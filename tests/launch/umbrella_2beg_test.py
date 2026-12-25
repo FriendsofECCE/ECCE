@@ -104,6 +104,8 @@ def main():
     ap.add_argument("--partition", default="normal")
     ap.add_argument("--png")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--together", action="store_true",
+                    help="all windows as one calculation in one job (#1506)")
     args = ap.parse_args()
     build = harness.buildtree.find(args.build)
     remote = args.host is not None
@@ -161,6 +163,35 @@ def main():
                             "procs=%s" % PROCS)[0] == 0
         return s.driver("mdsetup", url, "nerdegg", "%s/%s" % (args.rundir, name), ruser,
                         "queue=%s" % args.partition, "procs=%s" % PROCS, 'wall=0 12:00')[0] == 0
+
+    def finish(pull, wins, spacing, lo, hi):
+        # ---- panel: WHAM, PMF, pull page, RMSD / Rg ----------------------
+        csv = os.path.join(s.state, "pmf.csv")
+        for name, lines in (
+                ("pull", ["wait 8000", "shot pullpage", "umbrellaanalysis rms", "wait 4000",
+                          "shot rmsd", "umbrellaanalysis gyrate", "wait 4000", "shot gyrate", "quit"]),
+                ("pmf", ["wait 8000", "umbrellapage", "umbrellafind %s %s %s" % (spacing, lo, hi), "umbrellawham",
+                         "umbrellaexport %s" % csv, "umbrellastate", "wait 2000", "shot umbpage",
+                         "umbrellashot %s 900 700" % os.path.join(png, "pmf-shot.png"), "quit"])):
+            text, shots = bo.runScript(
+                s, display, genv, wrappers, ["-context", pull], lines, png, name,
+                {"ECCE_OPEN_PANEL": "Pull Force", "ECCE_OPEN_PANEL_SIZE": "1100x900"})
+            for l in text.splitlines():
+                if l.startswith("BUILDER: umbrella"):
+                    say(l)
+                m = re.match(r"BUILDER: umbrellastate .*gaps=(\d+)", l)
+                if m:
+                    check(int(m.group(1)) > 0, "the panel warns of %s gap(s): the short "
+                          "windows' PMF is not to be trusted" % m.group(1))
+            for k, v in shots.items():
+                dest = os.path.join(png, "%s-%s.png" % (name, k))
+                # runScript may already have written the shot there.
+                if os.path.abspath(v) != os.path.abspath(dest):
+                    shutil.copy(v, dest)
+        verify(csv, len(wins))
+        if os.path.exists(csv):
+            shutil.copy(csv, png)
+        return 1 if failures else 0
 
     def run_task(url, label, limit):
         t0 = time.time()
@@ -309,6 +340,20 @@ def main():
         eq, prod = ENV("WIN_EQ", "5000"), ENV("WIN_PROD", "20000")
         spacing, lo, hi = ENV("WIN_SPACING", "0.1"), ENV("WIN_FROM", "0.5"), ENV("WIN_TO", "1.5")
         t0 = time.time()
+        if args.together:
+            ans = org.ask("umbrellarunall %s %s %s %s %s %s" % (pull, spacing, lo, hi, eq, prod), 1800)
+            m = re.match(r"ok (\d+) \| (file://\S+)", ans)
+            if not check(m is not None and int(m.group(1)) >= 4, "umbrellarunall: %s" % ans[:300]):
+                return 1
+            item = m.group(2).rstrip("/") + "/"
+            note("windows made", "%.0f s" % (time.time() - t0))
+            if not run_task(item, os.path.basename(where(item)), 7200):
+                return 1
+            wins = ["w%02d" % (i + 1) for i in range(int(m.group(1)))]
+            back = [w for w in wins if all(os.path.exists(os.path.join(where(item), "Outputs", w + "_" + f))
+                                           for f in ("topol.tpr", "pullf.xvg", "pullx.xvg"))]
+            check(back == wins, "every window's results came back: %s" % back)
+            return finish(pull, wins, spacing, lo, hi)
         ans = org.ask("umbrellawindows %s %s %s %s %s %s" % (pull, spacing, lo, hi, eq, prod), 1800)
         say("umbrellawindows: %s" % ans[:300])
         note("windows made", "%.0f s" % (time.time() - t0))
@@ -347,32 +392,7 @@ def main():
                       and float(pl.get("pull-coord1-rate", "1")) == 0,
                       "%s: fixed reference (start no, init set, rate 0)" % t)
 
-        # ---- panel: WHAM, PMF, pull page, RMSD / Rg ----------------------
-        csv = os.path.join(s.state, "pmf.csv")
-        for name, lines in (
-                ("pull", ["wait 8000", "shot pullpage", "umbrellaanalysis rms", "wait 4000",
-                          "shot rmsd", "umbrellaanalysis gyrate", "wait 4000", "shot gyrate", "quit"]),
-                ("pmf", ["wait 8000", "umbrellapage", "umbrellafind %s %s %s" % (spacing, lo, hi), "umbrellawham",
-                         "umbrellaexport %s" % csv, "umbrellastate", "wait 2000", "shot umbpage",
-                         "umbrellashot %s 900 700" % os.path.join(png, "pmf-shot.png"), "quit"])):
-            text, shots = bo.runScript(
-                s, display, genv, wrappers, ["-context", pull], lines, png, name,
-                {"ECCE_OPEN_PANEL": "Pull Force", "ECCE_OPEN_PANEL_SIZE": "1100x900"})
-            for l in text.splitlines():
-                if l.startswith("BUILDER: umbrella"):
-                    say(l)
-                m = re.match(r"BUILDER: umbrellastate .*gaps=(\d+)", l)
-                if m:
-                    check(int(m.group(1)) > 0, "the panel warns of %s gap(s): the short "
-                          "windows' PMF is not to be trusted" % m.group(1))
-            for k, v in shots.items():
-                dest = os.path.join(png, "%s-%s.png" % (name, k))
-                # runScript may already have written the shot there.
-                if os.path.abspath(v) != os.path.abspath(dest):
-                    shutil.copy(v, dest)
-        verify(csv, len(wins))
-        if os.path.exists(csv):
-            shutil.copy(csv, png)
+        return finish(pull, wins, spacing, lo, hi)
     finally:
         if org is not None:
             org.stop()

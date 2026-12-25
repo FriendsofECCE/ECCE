@@ -216,6 +216,8 @@ class NModePanel : public NModesGUI,
       bool hasOtherSpectra() const { return !p_compare.empty() || !p_expX.empty(); }
       /** The panel's own layout: view toggle, viewer group, bottom row. */
       void buildLayout();
+      /** The notes, the table and the controls need more than a low pane. */
+      virtual bool scrollsWithoutPlot() const override { return true; }
       void syncViewControls();
       void showStyle(bool animation);
       void importExperimentalDialog();

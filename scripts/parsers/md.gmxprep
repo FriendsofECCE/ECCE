@@ -14,6 +14,8 @@
 #   the task model XML.  Both front ends fill the same R; only read_xml
 #   knows the model's element names.
 #
+# SOURCE=built: a complete system from a pack's builder on the client, staged as
+# topol.gmxmin and conf.gmxmin; no other key applies.
 # SOURCE=box adds BOX + a key of gmx_box.py (BOXKIND1, BOXN1, ...).
 # Keys: SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT PNAME NNAME
 #   HIS=auto only: pdb2gmx has no non-interactive way to pick a histidine
@@ -24,6 +26,7 @@
 
 import sys
 import gmx_box
+import gmx_run_lines
 from md_parse import WS, match, num, raw, write
 
 DEFAULT = dict(SOURCE=b'protein', FF=b'amber99sb-ildn', WATER=b'tip3p', HIS=b'auto',
@@ -88,7 +91,7 @@ def need(key, pattern, what):
     if not match(pattern, R[key]):
         die(key.encode('ascii') + b'=' + R[key] + b' is not ' + what + b'.')
 
-need('SOURCE', rb'^(protein|minff|box)$', b'a source this version prepares (protein, minff, box)')
+need('SOURCE', rb'^(protein|minff|box|built)$', b'a source this version prepares (protein, minff, box, built)')
 minff = R['SOURCE'] == b'minff'
 need('FF', rb'^[A-Za-z0-9][A-Za-z0-9_.+-]*$', b'a force field directory name')
 need('WATER', rb'^[a-z0-9-]+$', b'a water model name')
@@ -128,3 +131,7 @@ for key in 'SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT P
     write(key.encode('ascii') + b'=' + R[key] + b'\n')
 for line in box:
     write(line.encode('utf-8') + b'\n')
+if R['SOURCE'] in (b'protein', b'box'):
+    # The settings the force field was made with; the job puts them in the topology.
+    for line in gmx_run_lines.for_prepare(R['FF'].decode('ascii')):
+        write(b'RUN=' + line.encode('utf-8') + b'\n')

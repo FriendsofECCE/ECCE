@@ -191,6 +191,7 @@ void LaunchPanel::createControls()
     p_localCores            = false;
     p_threadsPanel          = NULL;
     p_threadsSpin           = NULL;
+    p_threadsRow            = NULL;
     p_gpuPanel              = NULL;
     p_gpuSpin               = NULL;
     p_gpuTypeChoice         = NULL;
@@ -881,6 +882,45 @@ void LaunchPanel::refreshLaunchControls(bool cnctAllwd)
     this->refreshRanksInfo();
     p_launchButton->Enable(launchAllwd);
     p_host->launchAllowed(launchAllwd, launchAllwd && p_jobStaged);
+    this->sayWhatIsMissing(launchAllwd, cnctAllwd);
+}
+
+
+/**
+ *  Launch is grey while a personal setting of the machine is empty, as after
+ *  loading a configuration file: name the empty boxes.
+ */
+void LaunchPanel::sayWhatIsMissing(bool launchAllwd, bool cnctAllwd)
+{
+    string what;
+    RefMachine *mach = p_slctPrefs != NULL ? p_slctPrefs->getRegisteredMachine()
+                                           : NULL;
+    if (!launchAllwd && mach != NULL && p_taskJob != NULL &&
+        p_taskJob->getState() == ResourceDescriptor::STATE_READY &&
+        mach->offersCode(p_taskJob->application()->getCodeName()))
+    {
+        auto lacks = [&what](const char* name) {
+            what += string(what.empty() ? "" : ", ") + name;
+        };
+        if (!cnctAllwd && !mach->noRemoteAccess() &&
+            p_slctPrefs->isOptionSupported("UN"))
+            lacks("user name");
+        if (p_slctPrefs->isOptionSupported("AA") && STLUtil::trim(
+                (string)p_allocAcctTextCtrl->GetValue()).empty())
+            lacks("project (account)");
+        if (p_slctPrefs->isOptionSupported("RD") && STLUtil::trim(
+                (string)p_calcDrctyTextCtrl->GetValue()).empty())
+            lacks("run directory");
+    }
+    string text = what.empty() ? string() : "Before you can launch on " +
+                  mach->refname() + ", fill in: " + what + ".";
+    if (text == p_missingSaid)
+        return;
+    if (text.empty())
+        sayClear();
+    else
+        say(text, WxFeedback::WARNING);
+    p_missingSaid = text;
 }
 
 
@@ -1457,7 +1497,7 @@ void LaunchPanel::updatePreferences()
         p_slctPrefs->setProcessors(p_batchProcsParamEdit->getValue());
         p_slctPrefs->setNodes(p_batchNodesParamEdit->getValue());
         if (p_threadsSpin != NULL)
-            p_slctPrefs->setThreads(p_threadsSpin->GetValue());
+            p_slctPrefs->setThreads(this->threadsPerProcess());
         if (p_gpuSpin != NULL)
         {
             p_slctPrefs->setGpus(p_gpuSpin->GetValue());
@@ -1598,6 +1638,7 @@ void LaunchPanel::say(const string& text, const WxFeedback::Severity& severity,
 
 void LaunchPanel::sayClear()
 {
+    p_missingSaid.clear();
     if (p_host->inlineWarnings())
         p_host->message("", (int)WxFeedback::INFO);
     else
@@ -3033,6 +3074,16 @@ void LaunchPanel::updateContext(const ResourceDescriptor::RUNSTATE& state)
         lastShown.clear();
     }
 
+    //  What the maker of the calculation wants said before it is launched,
+    //  such as what the time limit has to cover.
+    if (state == ResourceDescriptor::STATE_READY) {
+        const string note = p_taskJob->getProp(VDoc::getEcceNamespace() + ":launch.note");
+        if (!note.empty() && p_noteShownFor != p_taskJob->getURL().toString()) {
+            p_noteShownFor = p_taskJob->getURL().toString();
+            say(note, WxFeedback::INFO, false, true);
+        }
+    }
+
     this->refreshLaunchControls();
 }
 
@@ -3199,6 +3250,8 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     bool doLaunch =  fullLaunchFlag && !rgstn->userSubmit() && !localOnly;
 
     p_launchData = new Launch(p_taskJob, kvargs, doLaunch);
+    if (!p_launchData->settingsNote().empty())
+        say(p_launchData->settingsNote(), WxFeedback::INFO);
     bool valid = true;
     p_launchError = "";
 
@@ -3944,10 +3997,11 @@ void LaunchPanel::buildThreadsRow()
     row->AddSpacer(10);
     p_threadsSpin = new wxSpinCtrl(p_threadsPanel, wxID_ANY, "1",
         wxDefaultPosition, FromDIP(wxSize(80, -1)), wxSP_ARROW_KEYS, 1, 4096, 1);
-    p_threadsSpin->SetToolTip(_("OpenMP threads for each MPI rank. The processors "
-        "above are divided by this to give the number of ranks."));
+    p_threadsSpin->SetToolTip(_("OpenMP threads in each MPI process. The processors "
+        "above are divided by this to give the number of processes."));
     row->Add(p_threadsSpin, 0, wxALIGN_CENTER_VERTICAL, 3);
     col->Add(row, 0, wxGROW);
+    p_threadsRow = row;
 
     p_ranksInfoText = new ewxStaticText(p_threadsPanel, wxID_STATIC, "",
                                         wxDefaultPosition, wxDefaultSize, 0);
@@ -3976,6 +4030,40 @@ void LaunchPanel::buildThreadsRow()
 
 
 /**
+ *  Whether the calculation's program takes OpenMP threads in each MPI
+ *  process.  Without a calculation nothing is known, and the field stays.
+ */
+bool LaunchPanel::usesThreadsPerProcess() const
+{
+    if (!p_scriptCode.empty())
+    {
+        const JCode *code = CodeFactory::lookup(p_scriptCode.c_str());
+        return code != NULL && code->supportsThreadsPerProcess();
+    }
+    return p_taskJob == NULL || p_taskJob->application() == NULL ||
+        p_taskJob->application()->supportsThreadsPerProcess();
+}
+
+
+/**
+ *  1 for a program without such threads, also when the machine still
+ *  remembers more from another program.
+ */
+int LaunchPanel::threadsPerProcess() const
+{
+    return p_threadsSpin != NULL && this->usesThreadsPerProcess()
+        ? max(1, p_threadsSpin->GetValue()) : 1;
+}
+
+
+void LaunchPanel::setScriptCode(const string& name)
+{
+    p_scriptCode = name;
+    this->refreshLaunchControls();
+}
+
+
+/**
  *  Warning text (empty when fine) for a processor count that the threads
  *  per rank do not divide.  A warning only; launching is never blocked.
  */
@@ -3986,7 +4074,7 @@ string LaunchPanel::ranksWarning() const
         return "";
 
     int procs = p_batchProcsParamEdit->getValue();
-    int thr = p_threadsSpin->GetValue();
+    int thr = this->threadsPerProcess();
     int nodes = p_batchNodesPanel->IsShown() ? p_batchNodesParamEdit->getValue() : 1;
     if (thr < 1 || nodes < 1)
         return "";
@@ -4017,7 +4105,9 @@ void LaunchPanel::refreshRanksInfo()
         return;
 
     int procs = p_batchProcsParamEdit->getValue();
-    int thr = max(1, p_threadsSpin->GetValue());
+    bool threaded = this->usesThreadsPerProcess();
+    p_threadsPanel->GetSizer()->Show(p_threadsRow, threaded);
+    int thr = this->threadsPerProcess();
     int nodes = p_batchNodesPanel->IsShown() ? max(1, p_batchNodesParamEdit->getValue()) : 1;
     int ranks = max(1, procs / thr);
     //  "6 cores = 6 MPI processes x 1 thread, on 1 node"; when the threads
@@ -4030,6 +4120,10 @@ void LaunchPanel::refreshRanksInfo()
     if (thr > 1)
         line += " \xC3\x97 " + StringConverter::toString(thr) + " threads";
     line += ", on " + StringConverter::toString(nodes) + (nodes == 1 ? " node" : " nodes");
+    //  How the other programs share out the cores is theirs to say.
+    if (!threaded)
+        line = StringConverter::toString(procs) + (procs == 1 ? " core, " : " cores, ") +
+            StringConverter::toString(nodes) + (nodes == 1 ? " node" : " nodes");
     p_ranksInfoText->SetLabel(line);
 
     //  The only per-node memory figure a machine entry carries is the
@@ -4284,7 +4378,7 @@ string LaunchPanel::hookGet(const string& what)
         return p_coresWarnStaticText->IsShown()
                    ? (string)p_coresWarnStaticText->GetLabel() : "";
     if (what == "threads")
-        return StringConverter::toString(p_threadsSpin->GetValue());
+        return p_threadsSpin->IsShown() ? StringConverter::toString(p_threadsSpin->GetValue()) : "";
     if (what == "gpus")
         return p_gpuPanel->IsShown() ? StringConverter::toString(p_gpuSpin->GetValue()) : "";
     if (what == "gputype")

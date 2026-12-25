@@ -3,7 +3,7 @@
 # with ECCE_HOME inside the bundle and nothing taken from Homebrew.
 here=$(cd "$(dirname "$0")/.." && pwd)
 export ECCE_HOME="$here/Resources/ecce"
-# The bundled Python (with wxPython) comes first: the Details dialogs run
+# The bundled Python comes first: the Details dialogs run
 # `python3`.  libexec holds the broker; Finder's
 # own PATH has neither it nor the wrappers.
 export ECCE_PYTHON="$here/Resources/python/bin/python3"

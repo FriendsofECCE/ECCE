@@ -619,6 +619,7 @@
   <Importer>Gaussian-16.expt </Importer>
   <ParseSpecification>gaussian-16.desc </ParseSpecification>
   <LaunchPreprocessor>gaussian-16.launchpp </LaunchPreprocessor>
+  <LaunchAdds>^%nproc.*$</LaunchAdds>
   <RetainOutputFile>g16.chk</RetainOutputFile>
   <BasisTranslationScript>std2Gaussian-16</BasisTranslationScript>
 </IntegrationFiles>

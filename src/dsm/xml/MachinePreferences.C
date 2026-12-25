@@ -430,7 +430,7 @@ vector<string> MachinePreferences::parseFields(string pvals, char delim)
     while (startIdx < totalSize)
     {
         chpos = pvals.find(delim, startIdx);
-        numChars = ((chpos > 0) ? chpos : totalSize) - startIdx;
+        numChars = ((chpos >= 0) ? chpos : totalSize) - startIdx;
         fields.push_back(pvals.substr(startIdx, numChars));
 
         startIdx += numChars + 1;

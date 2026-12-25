@@ -30,6 +30,7 @@ ConstraintModel::ConstraintModel()
 {
   p_url = "";
   p_useSHAKE = USESHAKE;
+  p_allBonds = false;
   p_SHAKEOpt = SHAKEOPT;
   p_maxSlvIter = MAXSLVITER;
   p_slvTol = SLVTOL;
@@ -60,6 +61,11 @@ void ConstraintModel::setURL(string url)
 void ConstraintModel::setUseSHAKE(bool flag)
 {
   p_useSHAKE = flag;
+}
+
+void ConstraintModel::setAllBonds(bool flag)
+{
+  p_allBonds = flag;
 }
 
 void ConstraintModel::setSHAKEOpt(int opt)
@@ -147,6 +153,11 @@ bool ConstraintModel::getUseSHAKE() const
   return p_useSHAKE;
 }
 
+bool ConstraintModel::getAllBonds() const
+{
+  return p_allBonds;
+}
+
 int ConstraintModel::getSHAKEOpt() const
 {
   return p_SHAKEOpt;
@@ -209,6 +220,7 @@ void ConstraintModel::reset()
 {
   p_fixAtoms.clear();
   setUseSHAKE(ConstraintModel::USESHAKE);
+  setAllBonds(false);
   setSHAKEOpt(ConstraintModel::SHAKEOPT);
   setMaxSolventIter(ConstraintModel::MAXSLVITER);
   setSolventTol(ConstraintModel::SLVTOL);

@@ -99,7 +99,7 @@ K, kJ/mol, Pa and 1/Pa; only the last two are converted (to bar and 1/bar).
 | Interactions: cutoff radius | `rcoulomb`, `rvdw` |
 | Interactions: B-spline order | `pme-order` |
 | Interactions: pair-list update interval | `nstlist` |
-| Constraints: on | `constraints = h-bonds` |
+| Constraints: none / bonds with hydrogen / all bonds | `constraints = none` / `h-bonds` / `all-bonds` |
 | Optimize: maximum steps, initial step, maximum force | `nsteps`, `emstep`, `emtol` (integrator is always `steep`) |
 | Dynamics: time step | `dt`; `nsteps` is equilibration steps plus data steps |
 | Dynamics: initial time | `tinit`, never with `init-step` (GROMACS adds the two). A Dynamics task after another starts where the previous task's `.mdp` ended (`tinit + (init-step + nsteps)*dt`) unless an initial time is set; a zero initial time is the same as unset and means "continue". A pull with a rate starts at 0 (GROMACS places the spring at start + rate × clock); only one that resumes the same pull keeps the clock, with `pull-coord1-init` set to that pull's reference |
@@ -213,8 +213,8 @@ minff_topology.py minerals [--angle-k K]     # the tailored (TMINFF) minerals
 minff_topology.py fetch                       # download min.ff, print where
 ```
 
-`CELL` is a `.pdb`, `.gro` or `.cif` unit cell (anything atomipy's
-`import_auto` reads). `--substitute Al Mgo 4` replaces 4 atoms of type (or
+`CELL` is a `.pdb`, `.gro` or `.cif` unit cell (`.cif` needs
+gemmi). `--substitute Al Mgo 4` replaces 4 atoms of type (or
 element) `Al` by type `Mgo`, at least `--min-distance` angstrom apart;
 `--seed` makes it repeatable. OUTDIR gets `min.itp` (the mineral molecule,
 `MIN`), `conf.gro` (with the box), `topol.top`, `minff.json` (atoms, counts
@@ -222,7 +222,7 @@ per type, total charge, `untyped_atoms`, `types_missing_from_ff`, variant),
 and a copy of `min.ff/` so the directory runs on any machine. For
 `--variant tminff` also `min_bonded.itp`.
 
-**Pieces.** atomipy assigns types by nearest neighbours and computes the
+**Pieces.** `ecce_minerals.py` (derived from atomipy) assigns types by nearest neighbours and computes the
 oxygen charges for the particular structure (so an Al-to-Mg substitution
 changes the oxygens around it); its `write_itp` writes the bonds and
 angles, with the angle constant `--angle-k` written into every O-M-O
@@ -243,14 +243,13 @@ These are `#define`s in the topology, not `define =` in the `.mdp`, so the
 box, and without it `mdrun` stops with "inconsistent shifts" / a domain
 decomposition error.
 
-**atomipy and min.ff are bundled** (`third_party/`, installed to
-`lib/python/atomipy` and `data/minff/min.ff` of the client package; versions
-in `third_party/README.md`), so the MINFF route needs nothing installed or
-downloaded. atomipy needs `python3-numpy`, `python3-tqdm` and (for CIF unit
-cells) `python3-gemmi`, which the Debian client package depends on.
-`ECCE_ATOMIPY_PYTHON` (a python that has atomipy) and `ECCE_MINFF_DIR` (a
-minff checkout) override the bundled copies; with neither the bundle nor an
-override present the script says the installation is incomplete.
+**min.ff is bundled** (`third_party/`, installed to `data/minff/min.ff` of the
+client package; version in `third_party/README.md`) and the typing is ECCE's
+own (`scripts/ecce_minerals.py`, Python's standard library), so the MINFF route
+needs nothing installed or downloaded. Only `.cif` unit cells need
+`python3-gemmi`, which the Debian client package depends on. `ECCE_MINFF_DIR`
+(a minff checkout) overrides the bundled min.ff; with neither present the
+script says the installation is incomplete.
 `minff_topology.py fetch` downloads the pinned minff commit (`MINFF_COMMIT`)
 into `~/.cache/ecce/minff/<commit>`; only the tests use it, for minff's
 example systems.
@@ -266,13 +265,18 @@ then goes through `grompp` and 200 steepest-descent steps, and the
 potential energy must be finite and lower at the end. Charged systems
 (montmorillonite -48, substituted pyrophyllite -4) give grompp's net-charge
 warning, which the test allows (counter-ions are a later step).
+`minerals_test.py` (ctest `minff_minerals`, `minff_minerals_no_numpy`) compares
+154 structures with atomipy; `topology_test.py` (`minff_minerals_topology`)
+checks the bonds and angles by themselves: every angle's outer atoms are bonded
+to its middle atom, and the numbers per cell do not depend on the order of the
+atoms or the choice of the cell's axes.
 
-* **Linux:** `apt install gromacs python3-numpy python3-tqdm python3-gemmi`,
+* **Linux:** `apt install gromacs python3-numpy python3-tqdm python3-gemmi`
+  (numpy and tqdm for atomipy, which only the tests use),
   then `python3 tests/minff/run_tests.py` or `ctest -R minff` from a build
   (the bundled atomipy in `third_party/` is used from a source tree).
-* **macOS, Windows:** the installers must carry numpy, tqdm and gemmi for
-  the python that runs `minff_topology.py`; the test needs only the standard
-  library of the python that runs it.
+* **macOS, Windows:** `minff_topology.py` runs on the Python of the package;
+  `.cif` files are read where that Python has gemmi.
 
 ## Step 2 (scripts, task and editor built): Prepare
 

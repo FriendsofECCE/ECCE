@@ -85,6 +85,7 @@ class CalcEd: public CalcEdGUI,
     wxMenuBar *GetMenuBar() const;
     /// The frame's sizer, also while it is in the tab's page.
     wxSizer *mainSizer() const;
+    void layoutBoxes();
     // Parent for controls made after the window moved into a tab: a child
     // of the hidden frame would never show.
     wxWindow *clientParent();
@@ -280,7 +281,6 @@ class CalcEd: public CalcEdGUI,
     void urlChangeNotify(const string& topic) const;
     void publishVinaBox() const;
     bool generateInput(const bool& paramFlag);
-    bool inputEditedByHand();
     bool p_keepHandInput = false;   // set by doSave: leave the input alone
 
     wxWindowID doClose(const bool& allowCancel=true);

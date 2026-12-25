@@ -2,16 +2,19 @@
 """Reference types and charges straight from atomipy's own MINFF pipeline.
 
 Does not use scripts/minff_topology.py or atomipy's itp writer: the per-atom
-'type' and 'charge' fields are printed as JSON.  Run with a python that has
-atomipy.
+'type' and 'charge' fields are printed as JSON.  atomipy is the
+copy in third_party/python; it needs numpy and tqdm.
 
     oracle.py CELL NA NB NC [FROM TO COUNT SEED MINDIST]
 """
 import contextlib
 import json
+import os
 import sys
 
-import atomipy as ap
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                                "third_party", "python"))
+import atomipy as ap      # noqa: E402
 
 cell, na, nb, nc = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 with contextlib.redirect_stdout(sys.stderr):

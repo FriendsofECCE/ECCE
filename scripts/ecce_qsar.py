@@ -328,16 +328,11 @@ def _num(v):
 
 def _chemo():
     global CH
-    try:
-        CH = _load("ecce_qsar_chemo", "ecce_qsar_chemo.py")
-    except ImportError as e:
-        _fail("PCA and PLS need numpy (%s)" % e)
-    return CH
+    CH = _load("ecce_qsar_chemo", "ecce_qsar_chemo.py")
 
 
 def select_xy(head, rows, ys, exclude, skip_unconverged=True):
     """-> (kept row indices, x column names, X, y column names, Y, notes)."""
-    import numpy as np
     notes = []
     for c in list(ys) + list(exclude):
         if c not in head:
@@ -347,7 +342,7 @@ def select_xy(head, rows, ys, exclude, skip_unconverged=True):
     for i, r in enumerate(rows):
         if skip_unconverged and "opt_converged" in col and r[col["opt_converged"]] == "no":
             notes.append("%s left out: optimisation not converged" % r[col["name"]])
-        elif ys and any(not np.isfinite(_num(r[col[y]])) for y in ys):
+        elif ys and any(not math.isfinite(_num(r[col[y]])) for y in ys):
             notes.append("%s left out: no measured value" % r[col["name"]])
         else:
             keep.append(i)
@@ -356,29 +351,23 @@ def select_xy(head, rows, ys, exclude, skip_unconverged=True):
         if h in NON_X or h in ys or h in exclude:
             continue
         vals = [_num(rows[i][col[h]]) for i in keep]
-        if any(np.isfinite(v) for v in vals):
+        if any(math.isfinite(v) for v in vals):
             xnames.append(h)
-    X = np.array([[_num(rows[i][col[h]]) for h in xnames] for i in keep], float)
-    Y = np.array([[_num(rows[i][col[y]]) for y in ys] for i in keep], float) if ys else None
+    X = [[_num(rows[i][col[h]]) for h in xnames] for i in keep]
+    Y = [[_num(rows[i][col[y]]) for y in ys] for i in keep] if ys else None
     use, why = CH.usable_columns(X, xnames)
     for h, w in why.items():
         notes.append("column %s left out: %s" % (h, w))
-    return keep, [xnames[j] for j in use], X[:, use], list(ys), Y, notes
+    return keep, [xnames[j] for j in use], [[row[j] for j in use] for row in X], list(ys), Y, notes
 
 
 def _jsonable(o):
-    import numpy as np
-    if isinstance(o, np.ndarray):
-        return [None if (isinstance(x, float) and x != x) else x for x in o.tolist()] \
-            if o.ndim == 1 else [_jsonable(r) for r in o]
     if isinstance(o, dict):
         return {k: _jsonable(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
         return [_jsonable(v) for v in o]
-    if isinstance(o, (np.floating, float)):
-        return None if o != o else float(o)
-    if isinstance(o, np.integer):
-        return int(o)
+    if isinstance(o, float):
+        return None if o != o else o
     return o
 
 
@@ -468,9 +457,8 @@ def cmd_pca(a):
     head, rows = load_table(a.table)
     keep, xn, X, _, _, notes = select_xy(head, rows, a.y or [], a.exclude or [],
                                          not a.keep_unconverged)
-    if X.shape[0] < 4 or X.shape[1] < 2:
-        _fail("need at least 4 rows and 2 usable descriptor columns (have %d x %d)"
-              % X.shape)
+    if len(X) < 4 or len(xn) < 2:
+        _fail("need at least 4 rows and 2 usable descriptor columns (have %d x %d)" % (len(X), len(xn)))
     ni = head.index("name") if "name" in head else 0
     names = [rows[i][ni] for i in keep]
     m = CH.pca_model(X, a.scale, a.components, a.cv)
@@ -528,35 +516,34 @@ def _model_json(m, xn, yname):
             "intercept", "ncomp", "score_var", "s0", "wstar", "t2_limit", "dmodx_limit",
             "rmsee", "r2y_final", "q2_final", "rmsecv", "rmsep")
     d = {k: m[k] for k in keys if k in m}
-    d["loadings"] = m["loadings"][:, :m["ncomp"]]
+    d["loadings"] = [row[:m["ncomp"]] for row in m["loadings"]]
     d["variables"] = xn
     d["y"] = yname
     return _jsonable(d)
 
 
 def cmd_pls(a):
-    import numpy as np
     _chemo()
     head, rows = load_table(a.table)
     if len(a.y or []) != 1:
         _fail("pls needs exactly one --y column", 64)
     keep, xn, X, yn, Y, notes = select_xy(head, rows, a.y, a.exclude or [],
                                           not a.keep_unconverged)
-    if X.shape[0] < 8 or X.shape[1] < 2:
-        _fail("need at least 8 rows and 2 usable descriptor columns (have %d x %d)" % X.shape)
+    if len(X) < 8 or len(xn) < 2:
+        _fail("need at least 8 rows and 2 usable descriptor columns (have %d x %d)" % (len(X), len(xn)))
     ni = head.index("name") if "name" in head else 0
     names = [rows[i][ni] for i in keep]
-    y = Y[:, 0]
-    test = np.zeros(len(y), bool)
+    y = [row[0] for row in Y]
+    test = [False] * len(y)
     if a.test_names:
         want = set(a.test_names.split(","))
-        test = np.array([n in want for n in names])
+        test = [n in want for n in names]
         for w in want - set(names):
             notes.append("test molecule %s not in the table" % w)
     elif a.test_fraction:
-        rng = np.random.RandomState(a.seed)
         k = max(1, int(round(a.test_fraction * len(y))))
-        test[rng.permutation(len(y))[:k]] = True
+        for i in CH.RandomOrder(a.seed).permutation(len(y))[:k]:
+            test[i] = True
     m = CH.pls_model(X, y, a.scale, a.components, a.cv, test=test,
                      permutations=a.permutations, seed=a.seed)
     A = m["ncomp"]
@@ -572,7 +559,7 @@ def cmd_pls(a):
         out["permutation"] = {"r2_intercept": m["permutation"]["r2_intercept"],
                               "q2_intercept": m["permutation"]["q2_intercept"],
                               "n": a.permutations}
-    cvp = m["cv_predicted"][:, A - 1] if m["cv_predicted"] is not None else None
+    cvp = [row[A - 1] for row in m["cv_predicted"]] if m["cv_predicted"] is not None else None
     if a.outdir:
         os.makedirs(a.outdir, exist_ok=True)
         nc = len(m["r2y"])
@@ -584,7 +571,7 @@ def cmd_pls(a):
                       m["rmsecv"][i] if m["rmsecv"] is not None else None] for i in range(nc)])
         _write_rows(os.path.join(a.outdir, "pls_scores.csv"),
                     ["name"] + ["t%d" % (i + 1) for i in range(A)] + ["T2", "DModX"],
-                    [[names[j]] + list(m["scores"][i, :A]) + [m["t2"][i], m["dmodx"][i]]
+                    [[names[j]] + m["scores"][i][:A] + [m["t2"][i], m["dmodx"][i]]
                      for i, j in enumerate(tri)])
         _write_rows(os.path.join(a.outdir, "pls_vip.csv"),
                     ["variable", "VIP", "coefficient_scaled", "coefficient"],
@@ -648,13 +635,14 @@ def cmd_pls(a):
         summary.append("Test set: %d molecules; RMSEP %.3g%s; external Q² %.3f."
                        % (m["n_test"], m["rmsep"], error_unit, m["q2_ext"]))
     if "permutation" in m:
-        summary.append("Permutation (%d): R²Y intercept %.3f, Q² intercept %.3f."
-                       % (a.permutations, m["permutation"]["r2_intercept"], m["permutation"]["q2_intercept"]))
+        summary.append("Permutation (%d): R²Y intercept %s, Q² intercept %s."
+                       % (a.permutations, _display_number(m["permutation"]["r2_intercept"]),
+                          _display_number(m["permutation"]["q2_intercept"])))
     summary += _diagnostic_text(m, [names[j] for j in tri])
     summary += _collapsed_notes(notes, len(keep))
     headers = ["Component", "Kept (*)", "R²X", "Cumulative R²X", "X variance / %", "Cumulative X / %",
                "R²Y", "Cumulative R²Y", "Q²", "Cumulative Q²", "RMSEE / " + unit, "RMSECV / " + unit]
-    ssy = float(((y[tri] - m["y_mean"]) ** 2).sum())
+    ssy = sum((y[j] - m["y_mean"]) ** 2 for j in tri)
     display = [[i + 1, "*" if i < A else "", _display_number(m["r2x"][i]),
                 _display_number(m["r2x_cum"][i]), _display_number(100 * m["r2x"][i], 1),
                 _display_number(100 * m["r2x_cum"][i], 1), _display_number(m["r2y"][i]),
@@ -663,31 +651,26 @@ def cmd_pls(a):
                 _display_number(math.sqrt(max(0, ssy * (1 - m["r2y_cum"][i])) / max(m["n"] - i - 2, 1)), 2),
                 _display_number(_at(m, "rmsecv", i), 2)] for i in range(len(m["r2y"]))]
     vip = [[xn[j], _display_number(m["vip"][j], 2), C.column_definition(xn[j])["description"]]
-           for j in np.argsort(-m["vip"])[:10]]
+           for j in sorted(range(len(xn)), key=lambda j: -m["vip"][j])[:10]]
     _present(a, summary, headers, display, vip)
     return 0
 
 
 def cmd_predict(a):
-    import numpy as np
     _chemo()
     model = json.load(open(a.model))
-    m = {k: (np.array(v) if isinstance(v, list) else v) for k, v in model.items()
-         if k != "variables"}
     head, rows = load_table(a.table)
     col = {h: i for i, h in enumerate(head)}
     miss = [v for v in model["variables"] if v not in col]
     if miss:
         _fail("the table lacks %d descriptor columns of the model, e.g. %s" % (len(miss), miss[0]))
     ni = col.get("name", 0)
-    X = np.array([[_num(r[col[v]]) for v in model["variables"]] for r in rows], float)
-    ok = np.all(np.isfinite(X), axis=1)
-    pred = np.full(len(rows), np.nan)
-    t2 = np.full(len(rows), np.nan)
-    dm = np.full(len(rows), np.nan)
-    if ok.any():
-        pred[ok] = CH.pls_predict(m, X[ok])
-        t2[ok], dm[ok] = CH.pls_diagnose(m, X[ok])
+    X = [[_num(r[col[v]]) for v in model["variables"]] for r in rows]
+    ok = [all(map(math.isfinite, row)) for row in X]
+    whole = [row for row, fine in zip(X, ok) if fine]
+    values = zip(CH.pls_predict(model, whole), *CH.pls_diagnose(model, whole))
+    nan = float("nan")
+    pred, t2, dm = zip(*[next(values) if fine else (nan, nan, nan) for fine in ok]) if rows else ((), (), ())
     head_out = ["name", "predicted_" + model["y"], "T2", "DModX", "in_domain"]
     out = []
     for i, r in enumerate(rows):
@@ -778,7 +761,12 @@ def main(argv=None):
     if not getattr(a, "fn", None):
         p.print_help()
         return 64
-    return a.fn(a)
+    if a.fn not in (cmd_pca, cmd_pls, cmd_predict):
+        return a.fn(a)
+    try:
+        return a.fn(a)
+    except ValueError as e:
+        _fail(str(e))
 
 
 if __name__ == "__main__":

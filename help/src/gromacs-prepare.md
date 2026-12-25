@@ -18,7 +18,8 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
 
 **Structure**
 
-- **Source:** *Protein (pdb2gmx)* or *Mineral*. Choosing the mineral
+- **Source:** *Protein (pdb2gmx)*, *Mineral* or *Coarse-grained (Martini 3)*
+  (a lipid membrane, below). Choosing the mineral
   hides the settings that belong to a protein (structure, force field,
   histidines, box type); see "A mineral" below.
 - **Structure:** *from the Builder* uses the structure of the task, as it is
@@ -94,7 +95,8 @@ is stored in the task; Launch then only adds water and ions.
 - **Unit cell:** a `.pdb`, `.gro` or `.cif` file of the mineral's unit cell,
   with its cell. **Repeat (a b c)** repeats it along the cell axes, for
   example `4 3 3`. A layer or a stack drawn in the Builder, saved as a PDB
-  file with its cell, works too.
+  file with its cell, works too. The order of the atoms in the file and the
+  choice of the cell's axes make no difference to the bonds and angles.
 - **Substitutions:** atoms replaced at random, as `FROM,TO,COUNT` separated by
   semicolons. `Al,Mgo,4` puts four Mgo in place of Al, which gives the layer a
   charge of -4. **Random seed** makes the draw repeatable.
@@ -109,7 +111,9 @@ is stored in the task; Launch then only adds water and ions.
 - **Build topology** runs the build, and says how many atoms the mineral has,
   its charge, and whether some atoms found no MINFF type. Press it again after
   changing any of the settings above; the stored files are the ones of the
-  last build.
+  last build. ECCE 9.7.1 and older gave wrong angles when the first atom of the
+  file was an ion between the layers (potassium in muscovite, for example):
+  build such a mineral again.
 
 The mineral keeps its cell. **Water layer above the mineral** (0 by default)
 makes the cell longer along its third axis (c) by that many nm and fills the
@@ -125,6 +129,34 @@ lithium, calcium, copper(II) and others); the salt concentration is added on top
 The job has the same four steps as for a protein: the first reads the stored
 mineral instead of running pdb2gmx. The tasks after it run with periodic
 molecules switched on, because the mineral is bonded across the cell.
+
+## A membrane of beads (Martini 3)
+
+*Coarse-grained (Martini 3)* builds a lipid membrane in salt water. About four
+heavy atoms are one bead, so a small computer can follow a membrane for tens of
+nanoseconds.
+
+1. Choose up to four lipids and the share of each. If the shares do not add up
+   to 100 %, the message area says so; ECCE then takes them as parts of the
+   whole.
+2. The two halves of a membrane are its leaflets. For a membrane whose leaflets
+   differ, choose **The lower leaflet: each its own** and its lipids.
+3. Check the size, the water, the salt and the temperature. The membrane should
+   be fluid: DPPC needs about 323 K.
+4. Press **Build**, beside **Source**. **What was built**, below the settings,
+   shows the number of lipids, water and ions, and what to cite. In a wide
+   window it stands beside them. The Viewer shows the beads.
+5. Save and launch. If you change a setting later, the text says so and
+   **Build** gets a red frame: build again.
+
+![Prepare with a membrane of two lipids](img/gromacs-prepare-martini.png)
+
+Martini needs other settings than atoms do: longer time steps, other cut-offs
+and another treatment of charges. The Optimize, Equilibrate and Dynamics
+tasks take them from the topology (see *The tasks after it*).
+
+[A membrane, step by step](gromacs-membrane.md) takes a DPPC membrane through
+all tasks to its area per lipid and thickness.
 
 ## What the job does
 
@@ -174,9 +206,23 @@ study start from its structure and topology, and use its position restraints.
 Nothing has to be attached to them. To run a later task from a different
 structure, attach that structure to the task as usual.
 
+Some force fields need settings of their own: Martini 3, GROMOS and CHARMM36
+([which settings](gromacs-md-settings.md)). The topology then names them, and each task takes them over when you open its
+editor, if you have changed nothing there. The message area says so, and
+you see the values on the tabs: cut-offs, constraints, time step, number of steps, groups,
+temperature and pressure; the rest is under **Extra .mdp lines**. You can
+change them. Once you have, ECCE leaves your settings alone, also when you
+build the system again. To get the topology's settings back, press
+**Reset All**.
+
+**Verify** and Launch tell you when a run has other settings than its force
+field is made for. You can run it anyway. **Verify** also works before the
+Prepare job has run: it then checks the system as you built it.
+
 ## Limits
 
-- Proteins and minerals only. Ligands and force fields built by ECCE are not
+- Proteins, minerals, boxes of molecules and coarse-grained membranes only.
+  Ligands and force fields built by ECCE are not
   offered yet.
 - A single amino acid on its own (glycine, for instance) cannot be prepared:
   pdb2gmx needs a chain.

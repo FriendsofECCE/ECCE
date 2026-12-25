@@ -67,6 +67,7 @@
 #include "dsm/MachinePreferences.H"
 #include "dsm/JCode.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ActivityLog.H"
 #include "dsm/DavDebug.H"
@@ -84,8 +85,22 @@
 #include "comm/JobLogDates.H"
 #include "comm/OutputCopyCheck.H"
 #include "comm/CrestCheck.H"
+#include "comm/HeldValues.H"
 #include "tdat/TPerTab.H"
+#include "tdat/Fragment.H"
+#include "tdat/GeomConstraintModel.H"
+#include "tdat/GeomConstraintPick.H"
+#include "tdat/GeomConstraintRules.H"
+#include "tdat/GeomConstraintUse.H"
+#include "tdat/GeomRestraint.H"
+#include "tdat/LatticeDef.H"
+#include "tdat/PropTSVecTable.H"
+#include "tdat/TAtm.H"
+#include "util/JobProgress.H"
+#include "dsm/ICalculation.H"
+#include "dsm/MdTrace.H"
 #include <map>
+#include <memory>
 #include "comm/QueueWait.H"
 #include "util/WaitingJobs.H"
 
@@ -301,6 +316,9 @@ static long gSchedEndTime = -1;
 // call calcUpdateState() -- no output file or code to consult, unlike the
 // gensub-detected STATE_UNSUCCESSFUL case above.
 static string gFailReason;
+
+// The job is gone with status 302 and nobody cancelled it in ECCE.
+static bool gStatusUnavailable = false;
 
 // What could not be written into the calculation, as "name (reason)": the
 // data are then incomplete, which the end state must say (#1479).
@@ -994,6 +1012,134 @@ static string crestWarning(const string& outPath)
 }
 
 
+// The Geometry Constraints against the final structure (#1514).  False when
+// that cannot be judged (no structures were read, the run did not end
+// normally); text is then left alone.  Every program's results pass here.
+static bool heldValuesCheck(ResourceDescriptor::RUNSTATE state, string& text)
+{
+  if (state != ResourceDescriptor::STATE_COMPLETED &&
+      state != ResourceDescriptor::STATE_LOADED) return false;
+  const JCode* jc = calculation->application();
+  IPropCalculation* props = dynamic_cast<IPropCalculation*>(calculation);
+  ICalculation* chem = dynamic_cast<ICalculation*>(calculation);
+  if (jc == 0 || props == 0 || chem == 0) return false;
+  const string runtype = chem->runtype().name();
+  const GeomConstraintUse use = jc->constraintUse();
+  if (runtype.compare(0, 3, "Geo") != 0 || !use.usedBy(runtype) ||
+      use.takes("none")) return false;
+
+  std::unique_ptr<Fragment> frag(chem->fragment());
+  if (!frag || frag->numBeads() > 0) return false;
+  GeomConstraintModel model(*frag, GeomConstraintRules());
+  if (!chem->getGeomConstraintModel(model) || model.size() == 0)
+    return false;
+  std::vector<GeomConstraint*> all;
+  static const char* const kinds[4] = {"fixed", "bond", "angle", "torsion"};
+  for (int k = 0; k < 4; k++) {
+    std::unique_ptr<std::vector<GeomConstraint*> > some(
+        k == 0 ? model.getAtomConstraints() : k == 1 ? model.getBondConstraints()
+      : k == 2 ? model.getAngleConstraints() : model.getTorsionConstraints());
+    for (size_t i = 0; some && i < some->size(); i++) {
+      if ((*some)[i]->getScanSteps() > 0) return false;
+      // A restraint is a spring: it may give way.
+      if (use.takes(kinds[k]) && !dynamic_cast<GeomRestraint*>((*some)[i]))
+        all.push_back((*some)[i]);
+    }
+  }
+  if (all.empty()) return false;
+
+  JobProgress progress;
+  if (progress.parse(calculation->getProp(VDoc::getEcceNamespace() + ":progress"))) {
+    const JobProgress::Stage* opt = progress.stage("opt");
+    if (opt && opt->field("converged") == "no") return false;
+  }
+  TypedFile oFile;
+  calculation->getDataFile(JCode::PRIMARY_OUTPUT, oFile);
+  if (state == ResourceDescriptor::STATE_LOADED && !oFile.name().empty() &&
+      !HeldValues::endedNormally(tmpStorage + "/" + oFile.name(), jc->name()))
+    return false;
+
+  PropTSVecTable* trace = dynamic_cast<PropTSVecTable*>(props->getProperty("GEOMTRACE"));
+  if (trace == 0 || trace->tables() < 1) return false;
+  const std::vector<double>& last = trace->values(trace->tables() - 1);
+  // Some codes leave the dummy atoms out of the table.
+  const int atoms = (int)frag->numAtoms();
+  std::vector<int> row(atoms, -1);
+  int real = 0;
+  for (int i = 0; i < atoms; i++)
+    if (!frag->atomRef(i)->isDummy()) row[i] = real++;
+  if (last.size() == 3 * (size_t)atoms) {
+    for (int i = 0; i < atoms; i++) row[i] = i;
+  } else if (last.size() != 3 * (size_t)real) {
+    return false;
+  }
+
+  std::vector<HeldValues::Held> held;
+  std::vector<HeldValues::Fixed> fixed;
+  for (size_t i = 0; i < all.size(); i++) {
+    std::unique_ptr<std::vector<TAtm*> > of(all[i]->getAtoms());
+    HeldValues::Held h;
+    h.value = all[i]->getConstraintValue();
+    for (size_t k = 0; k < of->size(); k++) {
+      const int at = (*of)[k]->index();
+      if (at < 0 || at >= atoms) return false;
+      h.rows.push_back(row[at]);
+      h.label += (k ? "-" : "") + constraintAtomName(*frag, at);
+    }
+    if (std::find(h.rows.begin(), h.rows.end(), -1) != h.rows.end())
+      continue;   // on a dummy atom the results do not hold
+    if (h.rows.size() == 1) {
+      HeldValues::Fixed f = {h.rows[0], h.label};
+      fixed.push_back(f);
+    } else {
+      held.push_back(h);
+    }
+  }
+
+  std::vector<double> cell;
+  if (LatticeDef* lattice = frag->getLattice()) {
+    std::unique_ptr<std::vector<MPoint> > v(lattice->toVectors());
+    for (size_t k = 0; v && k < v->size() && k < 3; k++) {
+      cell.push_back((*v)[k].x());
+      cell.push_back((*v)[k].y());
+      cell.push_back((*v)[k].z());
+    }
+    // Atoms fixed in a cell that changes its shape move with it.
+    PropTSVecTable* cells = dynamic_cast<PropTSVecTable*>(props->getProperty("LATTICEVEC"));
+    std::vector<double> before, after;
+    if (MdTrace::cellOfStep(cells, 0, before) &&
+        MdTrace::cellOfStep(cells, trace->tables() - 1, after) && before != after)
+      fixed.clear();
+  }
+  // The structure in the calculation can be the final one: the start is the
+  // table's first.  With one table there is nothing to compare.
+  text = HeldValues::text(held, fixed, trace->values(0), last, cell);
+  return true;
+}
+
+
+static void storeStatusReason(const string& reason)
+{
+  vector<MetaDataResult> results(1);
+  results[0].name = VDoc::getEcceNamespace() + ":runStatusReason";
+  results[0].value = reason;
+  calculation->addProps(results);
+  calculation->notifyProperty("runStatusReason", reason);
+}
+
+
+// A re-parse changes no state and keeps the other warnings of the run; only
+// what this check says is replaced.
+static void heldValuesReparsed()
+{
+  string held;
+  if (!heldValuesCheck(calculation->getState(), held)) return;
+  const string was = calculation->getProp(VDoc::getEcceNamespace() + ":runStatusReason");
+  const string now = HeldValues::with(was, held);
+  if (now != was) storeStatusReason(now);
+}
+
+
 void recordStatusReason(const string& reason)
 {
   if (gReparse) return;
@@ -1016,11 +1162,7 @@ void recordStatusReason(const string& reason)
       return;
     }
   }
-  vector<MetaDataResult> results(1);
-  results[0].name = VDoc::getEcceNamespace() + ":runStatusReason";
-  results[0].value = reason;
-  calculation->addProps(results);
-  calculation->notifyProperty("runStatusReason", reason);
+  storeStatusReason(reason);
 }
 
 
@@ -1181,6 +1323,9 @@ int cleanup(int exitStatus)
   // state change arrives.
   progressStore(true);
 
+  if (gReparse && calculation && exitStatus == 0 && gNotStored.empty())
+    heldValuesReparsed();
+
   // A re-parse changes no state, so nothing else tells the Organizer it
   // has ended.
   if (gReparse && calculation)
@@ -1216,6 +1361,20 @@ int cleanup(int exitStatus)
         TDateTime sdate;
         sdate.setFromTimeT((time_t)startT);
         gStartDate = sdate.toString();
+      }
+    }
+
+    // A job of all umbrella windows that was told to stop, not by the user's
+    // cancel (STATE_KILLED) nor by a scheduler (305): its finished windows
+    // are results, as after a time limit.
+    if (endState == ResourceDescriptor::STATE_SYSTEM_FAILURE && gStatusUnavailable) {
+      TypedFile wFile;
+      calculation->getDataFile(JCode::PRIMARY_OUTPUT, wFile);
+      if (!wFile.name().empty() &&
+          JobFailureReason::windowsStopped(tmpStorage + "/" + wFile.name()) &&
+          !JobFailureReason::windowsNote(tmpStorage + "/ecce-windows.txt").empty()) {
+        endState = ResourceDescriptor::STATE_UNSUCCESSFUL;
+        gUnsuccessfulStatus = 302;
       }
     }
 
@@ -1297,6 +1456,9 @@ int cleanup(int exitStatus)
           if (!note.empty())
             reason += " " + note;
         }
+      } else if (gUnsuccessfulStatus == 302) {
+        reason = "The job was stopped on the machine, not by a cancel in ECCE.";
+        logMessage("Calculation Incomplete", reason);
       } else if (!outFile.name().empty()) {
         string outPath = tmpStorage + "/" + outFile.name();
 
@@ -1326,6 +1488,13 @@ int cleanup(int exitStatus)
           logMessage("Calculation Incomplete", reason);
         }
       }
+
+      //  A job of all umbrella windows: which are finished says more than
+      //  the job's own line, and is wanted beside the scheduler's verdict.
+      const string windows =
+          JobFailureReason::windowsNote(tmpStorage + "/ecce-windows.txt");
+      if (!windows.empty())
+        reason = (gUnsuccessfulStatus == 231 ? string() : reason + " ") + windows;
 
       if (gUnsuccessfulStatus != 305 && !gSchedulerErrFile.empty())
         reason += JobFailureReason::schedulerErrNote(
@@ -1359,6 +1528,8 @@ int cleanup(int exitStatus)
       // An import stays Loaded; what is missing is shown as its warning.
       if (!notStored.empty())
         warn += (warn.empty() ? "" : " ") + notStored;
+      string held;
+      if (heldValuesCheck(endState, held)) warn = HeldValues::with(warn, held);
       recordStatusReason(warn);
     }
   }
@@ -1965,6 +2136,47 @@ static bool copyOutputs(const vector<string>& files, const string& calcdir,
 }
 
 
+// wNN_<file>: one window of a job that runs all umbrella windows.
+static bool isWindowResult(const string& name)
+{
+  size_t digits = 1;
+  while (digits < name.size() && isdigit((unsigned char) name[digits])) digits++;
+  return digits > 2 && name[0] == 'w' && name[digits] == '_';
+}
+
+
+// Whether a finished window's file is still shorter than on the host after the
+// second copy: then it is named in the calculation's status and not stored,
+// and an earlier copy stays only when it is whole.  Only these files: they are
+// written once, before their size is sent, while another code may rewrite or
+// remove a log or restart file in between, and its job would end Incomplete.
+static bool arrivedShort(const string& name)
+{
+  if (!isWindowResult(name) || !UmbrellaWindows::runsAll(calculation)) return false;
+  std::map<string, long long>::const_iterator h = gHostSize.find(name);
+  if (h == gHostSize.end() || h->second < 0) return false;
+  const long long host = h->second;
+  const long long local = OutputCopyCheck::localSize(tmpStorage + "/" + name);
+  if (!OutputCopyCheck::copyIsShort(local, host)) return false;
+
+  const string why = local < 0 ? string("did not arrive")
+      : "arrived short: " + std::to_string(local) + " of " + std::to_string(host) + " bytes";
+  logErr("File Copy", name + " not stored: " + why);
+  SFile *stored = TempStorage::getTempFile();
+  const EcceURL url = calculation->getURL().getChild("Outputs").getChild(name);
+  const bool had = calculation->getAnyFile(url, stored) != 0;
+  if (had && OutputCopyCheck::localSize(stored->path()) == host) {
+    forgetNotStored(name);
+  } else {
+    if (had) calculation->putOutputFile(name, 0);
+    noteNotStored(name, why);
+  }
+  stored->remove();
+  delete stored;
+  return true;
+}
+
+
 // ------------------------------------------------------------------------- //
 // Copy the files remembered via fileAdd() into the current directory.
 // ------------------------------------------------------------------------- //
@@ -2220,7 +2432,7 @@ void interactGetFiles(void)
                     fi->fileName.c_str(), true);
     }
 
-    if (fi->dbStoreName) {
+    if (fi->dbStoreName && !arrivedShort(fi->fileName)) {
       // store file name in database
       calcPutOutFileName(fi->fileName, fi->parseType);
     }
@@ -3306,6 +3518,9 @@ string unsuccessfulReason(int status)
              "(exit code 231)";
     case 241:
       return "the code stopped without converging (exit code 241)";
+    case 251:
+      return "a module could not be loaded on the node the job ran on "
+             "(exit code 251)";
     default: {
       char buf[64];
       snprintf(buf, sizeof(buf), "job exited with status %d", status);
@@ -3381,6 +3596,7 @@ void interactStatus(char* statusData)
           : "The job ended with neither an output file nor a status file, "
             "and was not cancelled by the user";
         logErr("eccejobmonitor", gFailReason);
+        gStatusUnavailable = !emptyStatus;
         calcUpdateState(ResourceDescriptor::STATE_SYSTEM_FAILURE);
       }
     } else if (status == 303) {
@@ -3458,6 +3674,8 @@ void interactError(char* errorData)
 // ------------------------------------------------------------------------- //
 static bool isMdResult(const string& name)
 {
+  if (isWindowResult(name)) return true;
+
   MdAnalysisRun::Offer offer;
   return name == "traj.xtc" || name == "traj.trr" || name == "ener.edr" ||
          name == "topol.tpr" || name == "ecce_pp.top" ||

@@ -177,6 +177,33 @@ def main():
                               white(name, args) + ["quit"],
                               args.shots, structure=None)
 
+        # A flat molecule in an empty Builder is seen from its face (#564);
+        # only the camera turns.  Not one with depth, nor beside other atoms.
+        for name, smi, start, turns in (
+                ("butadiene", "C=CC=C", None, True),
+                ("benzene", "c1ccccc1", None, True),
+                ("cyclohexane-view", "C1CCCCC1", None, False),
+                ("beside", "C=CC=C", dms, False)):
+            text = eb.runBuilder(s, env, wrappers, "face-" + name,
+                                 ["wait 3000", "camerastate", "smiles " + smi,
+                                  "camerastate"] + white("face-" + name, args) +
+                                 ["coords", "quit"], args.shots, structure=start)
+            d = dumps(text)
+            back = [tuple(float(x) for x in m) for m in re.findall(
+                r"BUILDER: camerastate .* back=(\S+?),(\S+?),(\S+)", text)]
+            if not check(len(d) == 1 and len(back) == 2,
+                         "%s: atoms and two views (%s)" % (name, back)):
+                continue
+            if turns:
+                p = [a[1:] for a in d[0]]
+                off = [max(abs(sum((q[k] - p[0][k]) * b[k] for k in range(3)))
+                           for q in p) for b in back]
+                check(off[1] < 0.3, "%s: every atom at the depth of the first, "
+                      "within %.2f A (%.2f A in the old view)" % (name, off[1], off[0]))
+            else:
+                check(dist(back[0], back[1]) < 1e-4,
+                      "%s: the view keeps its direction (%s)" % (name, back))
+
         # 2. Beside an open structure.
         text = eb.runBuilder(s, env, wrappers, "smiles2",
                              ["wait 3000", "coords", "smiles " + CYS, "coords",

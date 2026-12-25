@@ -22,6 +22,11 @@ for f in *.ndx; do
 done
 [ -z "$ndx" ] && [ -f ecce_groups.ndx ] && ndx=ecce_groups.ndx
 grep -q ECCE-NETCHARGE-INTENDED topol.top && echo ECCE-NETCHARGE-INTENDED
+# Umbrella windows: the first one, as gromacs.launchpp checks it.
+case "$input" in *.gmxwin)
+  awk '$1=="%window" && d==""{d=$3} $1=="%section"{n++} /^%/{next} n==1{sub(/@ECCE_WINDOW_DISTANCE@/,d); print}' "$input" > ecce_window.mdp
+  input=ecce_window.mdp ;;
+esac
 echo "command: $program grompp -f $input -c conf.gro -r conf.gro -p topol.top ${ndx:+-n $ndx}"
 # The warnings are sorted on the user's machine; none may stop grompp here.
 "$program" grompp -f "$input" -c conf.gro -r conf.gro -p topol.top ${ndx:+-n "$ndx"} \

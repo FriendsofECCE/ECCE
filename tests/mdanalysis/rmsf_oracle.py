@@ -120,9 +120,9 @@ def main():
         split = sum(max(math.dist(m[0], p) for p in m) > 0.5 * BOX for m in mols)
         check(len(mols) >= 6 and split >= 6,
               "%d stored frames, %d cut by the box edge" % (len(mols), split))
-        # The last frame is the starting structure: the reference is cut as well.
-        gro(os.path.join(work, "start.gro"), mols[-1:], names)
-        gro(os.path.join(work, "whole.gro"), [placed(whole[-1], len(whole) - 1)], names)
+        # As in a run, the first frame is the starting structure; it is cut as well.
+        gro(os.path.join(work, "start.gro"), mols[:1], names)
+        gro(os.path.join(work, "whole.gro"), [placed(whole[0], 0)], names)
         gro(os.path.join(work, "frames.gro"), mols, names)
         out = os.path.join(work, "calc", "Outputs")
         os.makedirs(out)

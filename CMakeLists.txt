@@ -324,7 +324,13 @@ if(ECCE_PACK_SPECS OR ECCE_PACK_LEFT_OUT)
       if(_dir STREQUAL "")
         continue()
       endif()
+      get_filename_component(_folder ${_spec} DIRECTORY)
       foreach(_glob ${_words})
+        # A file in the pack's own folder is not in the install to begin with.
+        file(GLOB _own ${_folder}/${_part}/${_glob})
+        if(_own)
+          continue()
+        endif()
         file(GLOB _hits RELATIVE ${CMAKE_SOURCE_DIR}/${_dir} ${CMAKE_SOURCE_DIR}/${_dir}/${_glob})
         if(NOT _hits)
           message(FATAL_ERROR "${_spec}: no file matches ${_dir}/${_glob}")
@@ -347,6 +353,7 @@ ecce_library(ecceutil
   src/util/genutil
   src/util/jms
   src/util/mdanalysis
+  src/util/numerics
   src/util/units
 )
 target_compile_definitions(ecceutil PRIVATE ECCE_VERSION=\"${ECCE_VERSION_RAW}\")
@@ -628,6 +635,8 @@ ecce_library(eccewxguimd src/wxgui/mdtools)
 target_compile_definitions(eccewxguimd PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(eccewxguimd PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(eccewxguimd PRIVATE ${wxWidgets_LIBRARIES})
+# GROMACS Prepare shows the dialog a code pack brings for its source.
+target_link_libraries(eccewxguimd PUBLIC ecce-details-wx)
 
 ecce_library(eccewxguibasis src/wxgui/basistools)
 target_compile_definitions(eccewxguibasis PRIVATE ${wxWidgets_DEFINITIONS})
@@ -843,6 +852,13 @@ target_link_libraries(ecce-exclude-nodes PRIVATE eccetdat ecceutil ${XercesC_LIB
 add_executable(mdanalysis src/apps/mdanalysis/mdanalysis.C)
 
 target_link_libraries(mdanalysis PRIVATE ecceutil ${XercesC_LIBRARIES})
+# The numerics of the analysis scripts (WHAM, diffraction, PCA and PLS), which so
+# need no numpy (#1167).  -O3: the sums rely on the vectoriser, off at -O2.
+if(NOT MSVC)
+  set_source_files_properties(src/util/numerics/Diffraction.C src/util/numerics/Latent.C PROPERTIES COMPILE_OPTIONS -O3)
+endif()
+add_executable(ecce-numerics src/apps/numerics/ecce-numerics.C)
+target_link_libraries(ecce-numerics PRIVATE ecceutil ${XercesC_LIBRARIES})
 # An MO's atomic-orbital composition from a calculation folder (#161).
 # Installed as bin/mocomp; its wrapper is ecce-mocomp like every CLI app's.
 add_executable(mocomp src/apps/mocomp/mocomp.C)
@@ -1555,7 +1571,7 @@ set(ECCE_GUI_APPS
 set(ECCE_CLI_APPS
   load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-surface
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
-  cleansym cleansym_cpp symops symops_cpp mdanalysis)
+  cleansym cleansym_cpp symops symops_cpp mdanalysis ecce-numerics)
 if(LIBSSH_FOUND)
   list(APPEND ECCE_CLI_APPS eccesshmaster)
 endif()
@@ -1916,17 +1932,15 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-confsearch
 # Build button runs it as $ECCE_HOME/scripts/minff_topology.py on the client.
 if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/minff_topology.py)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/minff_topology.py
+                   ${CMAKE_SOURCE_DIR}/scripts/ecce_minerals.py
           DESTINATION scripts
           COMPONENT client)
 endif()
 
-# Bundled atomipy and min.ff (third_party/, see its README): minff_topology.py
-# looks for them at $ECCE_HOME/lib/python/atomipy and data/minff/min.ff.
-if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/python/atomipy)
-  install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/python/atomipy
-          DESTINATION lib/python
-          COMPONENT client
-          PATTERN "__pycache__" EXCLUDE)
+# min.ff (third_party/, see its README): minff_topology.py looks for it at
+# $ECCE_HOME/data/minff/min.ff.  third_party/python/atomipy is for tests only
+# and needs numpy: not installed (#1167).
+if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/minff)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/minff/
           DESTINATION data/minff
           COMPONENT client)
@@ -2408,17 +2422,15 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # dpkg-shlibdeps only catches linked .so's, not a spawned subprocess --
 # apache2 (the data server, see ecce-dataserver-start above) is invoked
 # as an external binary, not linked, so it has to be listed explicitly.
-# python3-wxgtk4.0 is the same story for scripts/codereg's Theory/Runtype
-# Details dialogs (see the scripts/codereg install() block above) -- a
-# spawned `python3 .../codereg/*.py`, not a linked dependency of any
-# ECCE binary, so dpkg-shlibdeps can't see it either.
+# python3-wxgtk4.0 is only suggested: ECCE's own Details dialogs are .dlg
+# files (#1157); a code pack made by others may still bring a Python one.
 # ECCE needs no Perl (#868).
 # openssl: ecce-remote-setup --tls makes and checks certificates with the
 # command line tool (#236); the libraries come from shlibdeps. Apache's
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
 # xterm: editing an input file with the default editor (vi) opens it in
 # an xterm (UserEditor.C).
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
 # NWChem is a real Debian package (confirmed working: /usr/bin/nwchem,
 # symlinked to nwchem.openmpi by the package itself) and the auto-register-
 # this-machine flow (RunMgmt::registerLocalMachine()) defaults new machine
@@ -2431,7 +2443,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, pyth
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel")
-set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser")
+set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser, python3-wxgtk4.0")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
 # strip debug symbols out of the packaged copies only, not the build tree.
@@ -2473,8 +2485,8 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_LICENSE "ECL-2.0")
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
   set(CPACK_RPM_PACKAGE_URL "https://github.com/FriendsofECCE/ECCE")
-  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-wxpython4, python3-numpy, python3-tqdm, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
-  set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox")
+  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
+  set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox, python3-wxpython4")
   set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
   #  /opt/ecce is ours, but /opt itself is owned by filesystem(5).  Without
   #  this the package claims /opt and conflicts with it.
@@ -2597,7 +2609,7 @@ if(ECCE_SPLIT_PACKAGES)
   set(CPACK_DEBIAN_CLIENT_PACKAGE_DESCRIPTION
     "Extensible Computational Chemistry Environment - client (GUI apps, input generators/parsers, job-launch tooling)")
   # apache2/apache2-utils move to ecce-server; everything else is needed
-  # here (python3-wxgtk4.0 for scripts/codereg, xterm for the reason
+  # here (xterm for the reason
   # given beside the monolithic set above).
   #
   # libmosquitto1 is what every messaging process links. A local session
@@ -2605,7 +2617,7 @@ if(ECCE_SPLIT_PACKAGES)
   # program; ecce-server, which a central server's account needs, depends
   # on it.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_DEPENDS
-      "python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, xterm, libmosquitto1, curl, openssl")
+      "python3-gemmi, xterm, libmosquitto1, curl, openssl")
   # A client on the SAME machine as a server benefits from it (the
   # default "everything on one box" case this project still ships), but
   # a client of an already-central server (#167/#138 -- the teaching
@@ -2619,7 +2631,7 @@ if(ECCE_SPLIT_PACKAGES)
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Suggests.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client")
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, xtb, cp2k, autodock-vina, openbabel, www-browser")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, xtb, cp2k, autodock-vina, openbabel, www-browser, python3-wxgtk4.0")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
   # owns e.g. /opt/ecce/bin/organizer is a file-already-owned conflict,
@@ -2653,9 +2665,9 @@ if(ECCE_SPLIT_PACKAGES)
     # the client needs only the library (a local session runs ECCE's own
     # broker, #1007), but there is no package with the library alone.
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
-        "python3-wxpython4, python3-numpy, python3-tqdm, xterm, mosquitto, curl, openssl${_coin_rpm}")
+        "xterm, mosquitto, curl, openssl${_coin_rpm}")
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
-        "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox")
+        "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox, python3-wxpython4")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
     # idiomatic equivalent for "this package supersedes an older one
     # that owned the same paths", and Conflicts blocks the two from
@@ -2830,6 +2842,20 @@ add_test(NAME cpucores COMMAND cpucores_test)
 add_executable(envswitches_test tests/envswitches/envswitches_test.C)
 target_link_libraries(envswitches_test PRIVATE ecceutil)
 add_test(NAME envswitches COMMAND envswitches_test)
+# Help > Report a Problem...: the archive and its masking, and the diagnostic
+# script as on macOS (#1100).
+add_executable(reportproblem_test tests/reportproblem/reportproblem_test.C
+  src/wxgui/ewxClasses/ewxReportProblem.C)
+target_compile_definitions(reportproblem_test PRIVATE ${wxWidgets_DEFINITIONS}
+  MASKING_TABLE="${CMAKE_SOURCE_DIR}/tests/reportproblem/masking.txt")
+target_include_directories(reportproblem_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(reportproblem_test PRIVATE ecceutil ${wxWidgets_LIBRARIES})
+add_test(NAME reportproblem COMMAND reportproblem_test)
+if(NOT WIN32)
+  add_test(NAME reportproblem_diagnose COMMAND ${PYTHON3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/reportproblem/diagnose_test.py
+    ${CMAKE_SOURCE_DIR}/packaging/ecce-diagnose)
+endif()
 
 # The viewer's software/hardware OpenGL path choice (#566).
 add_executable(glpath_test tests/glpath/glpath_test.C)
@@ -3019,6 +3045,10 @@ set_tests_properties(scan_xml PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 add_test(NAME gaussian_scan_decks
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_scan/run_tests.py)
+# tests/held_values (#1514): each installed program is asked whether it holds what ECCE writes.
+add_test(NAME held_values
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/held_values/run_tests.py)
+set_tests_properties(held_values PROPERTIES TIMEOUT 1500)
 add_test(NAME opt_hessian_decks
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/opt_hessian/run_tests.py)
 # Reference test for the symmetry helpers (#422): runs the Fortran binaries of
@@ -3394,6 +3424,10 @@ set_tests_properties(gmxanalysis_conductivity_charges PROPERTIES TIMEOUT 120 SKI
 add_test(NAME gmxanalysis_rmsd_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rmsd_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_rmsd_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1146: a protein of several chains, followed through the box, without gmx on the PATH.
+add_test(NAME gmxanalysis_whole_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/whole_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_whole_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_executable(pull_analysis_test tests/pull/pull_analysis_test.C src/apps/builder/PullAnalysis.C)
 target_include_directories(pull_analysis_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME pull_analysis COMMAND pull_analysis_test)
@@ -3572,6 +3606,22 @@ if(XVFB_RUN_FOR_GRIDVIEW)
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
+# tests/queues -- the window that asks for user name, project and run
+# directory after Load Configuration... (#1286).
+add_executable(personal_settings_dialog_test tests/queues/personal_settings_dialog_test.C)
+target_compile_definitions(personal_settings_dialog_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(personal_settings_dialog_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(personal_settings_dialog_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME personal-settings-dialog
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+                   $<TARGET_FILE:personal_settings_dialog_test>)
+  set_tests_properties(personal-settings-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
+    "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/apps -- the Organizer's start feedback when the tool's up notice comes
 # while the status line is drawn, and for repeated requests (#528).
 add_executable(tool_startup_unit tests/apps/tool_startup_unit.C
@@ -3605,6 +3655,23 @@ if(XVFB_RUN_FOR_GRIDVIEW)
   set_tests_properties(popup-messages PROPERTIES TIMEOUT 180
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
+endif()
+
+# The Organizer's waits: work that throws, a window that goes (#780).
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(wait_window_test tests/apps/wait_window_test.C
+    src/apps/organizer/ReconnectSelected.C)
+  target_compile_definitions(wait_window_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(wait_window_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src/apps/organizer)
+  target_link_libraries(wait_window_test PRIVATE eccewxgui eccecommxt eccecomm
+    eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES})
+  add_test(NAME wait-window
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wait_window_test>)
+  set_tests_properties(wait-window PROPERTIES TIMEOUT 60
+    ENVIRONMENT "GDK_BACKEND=x11;ECCE_NO_MESSAGING=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 
 # Add Server: the folder created is the one that was tested (no network).
@@ -3764,6 +3831,37 @@ add_test(NAME gromacs_wham_begin
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_begin_test.py)
 set_tests_properties(gromacs_wham_begin PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1146: ECCE's own WHAM against a known potential, and against gmx wham.
+add_test(NAME gromacs_own_wham
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/own_wham_test.py)
+set_tests_properties(gromacs_own_wham PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# #1167: the same with numpy hidden, against stored numbers.
+add_test(NAME gromacs_wham_no_numpy
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/wham_no_numpy_test.py)
+# #1146: windows, their start structures and WHAM with no gmx on the PATH.
+add_test(NAME gromacs_no_gmx_chain
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/no_gmx_chain_test.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gromacs_no_gmx_chain PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1506: all umbrella windows in one job, against one task per window.
+add_test(NAME gromacs_umbrella_windows_job
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_job_test.py)
+set_tests_properties(gromacs_umbrella_windows_job PROPERTIES
+                     TIMEOUT 3600 PROCESSORS 4 SKIP_RETURN_CODE 77)
+# The same job run again, with a stand-in for gmx.
+add_test(NAME gromacs_umbrella_windows_again
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_again_test.py)
+set_tests_properties(gromacs_umbrella_windows_again PROPERTIES TIMEOUT 300)
+# And with GROMACS, killed in the middle of a window.
+add_test(NAME gromacs_umbrella_windows_restart
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_restart_test.py)
+set_tests_properties(gromacs_umbrella_windows_restart PROPERTIES
+                     TIMEOUT 600 PROCESSORS 4 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_chain_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/chain_clock_test.py)
@@ -3777,6 +3875,15 @@ add_test(NAME gromacs_input_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/input_check_test.py)
 set_tests_properties(gromacs_input_check PROPERTIES TIMEOUT 300)
+add_test(NAME gromacs_run_lines
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/run_lines_test.py)
+set_tests_properties(gromacs_run_lines PROPERTIES TIMEOUT 300)
+# #1507: from a real Prepare to the run input of the next tasks.
+add_test(NAME gromacs_force_field_settings
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/force_field_test.py)
+set_tests_properties(gromacs_force_field_settings PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 # #1497: the rigid waters of the bundled force fields.
 add_test(NAME minff_water_geometry
          COMMAND ${PYTHON3_EXECUTABLE}
@@ -3915,6 +4022,10 @@ set_tests_properties(xrd_layer PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME xrd_frame
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/frame_test.py)
 set_tests_properties(xrd_frame PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+# #1167: every kind of run with numpy hidden, against the stored output.
+add_test(NAME xrd_reference
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/xrd/xrd_reference.py)
+set_tests_properties(xrd_reference PROPERTIES TIMEOUT 900)
 
 add_test(NAME qsar_descriptors
          COMMAND ${PYTHON3_EXECUTABLE}
@@ -3932,6 +4043,11 @@ set_tests_properties(qsar_sklearn PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME qsar_pls
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/qsar/pls_test.py)
+
+# #1167: every option with numpy hidden, against the stored output.
+add_test(NAME qsar_reference
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/qsar/qsar_reference.py)
+set_tests_properties(qsar_reference PROPERTIES TIMEOUT 600)
 
 # tests/siexport/rank_test.py -- ecce-si-export --rank (#703).
 add_test(NAME rank_table
@@ -3975,6 +4091,19 @@ add_test(NAME minff
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/minff/run_tests.py)
 set_tests_properties(minff PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+# #1167: ecce_minerals.py against atomipy, and with numpy hidden against its
+# stored output.
+add_test(NAME minff_minerals
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/minerals_test.py)
+add_test(NAME minff_minerals_no_numpy
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/minerals_test.py --stored)
+add_test(NAME minff_minerals_topology
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/topology_test.py)
+set_tests_properties(minff_minerals minff_minerals_no_numpy minff_minerals_topology PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
 # tests/clayff -- ClayFF force field (third_party/clayff) and
 # minff_topology.py --forcefield clayff; the NPT comparison with the papers
@@ -4057,6 +4186,14 @@ target_link_libraries(authcache_host_test PRIVATE
   ${XercesC_LIBRARIES})
 add_test(NAME authcache-host COMMAND authcache_host_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(authcache-host PROPERTIES TIMEOUT 60)
+# A login on a worker thread hands over a copy of the passwords (#780).
+add_executable(authcache_deferral_test tests/mqtt/authcache_deferral_test.C)
+target_include_directories(authcache_deferral_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(authcache_deferral_test PRIVATE eccercmd
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME authcache-deferral COMMAND authcache_deferral_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(authcache-deferral PROPERTIES TIMEOUT 60)
 endif()
 
 # tests/tls -- https data-server client (#236): pinned certificate, CA mode
@@ -4483,6 +4620,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  # One state file per umbrella window, joined into one table (#1506).
+  add_test(NAME parsers_monitor_join
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_join_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
   # Perl vs Python parity for scripts/eccejobmonitor{,.pl}: both ship, so this is
   # release-critical. It SKIPs (77, reported as skipped) only where perl is missing.
@@ -4552,13 +4694,15 @@ if(PYTHON3_EXECUTABLE)
              lammpstheory lammpsruntype cp2ktheory cp2kruntype
              qetheory qeruntype
              eccemdtheory eccemdruntype
-             nedtheory nedruntype)
+             nedtheory nedruntype
+             ged98theory ged98runtype ged03theory ged03runtype
+             ged09theory ged09runtype guktheory gukruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
     # was killed, which reads as a failure although nothing had failed.
     set(_timeout 7200)
-    if(_d MATCHES "^ged16")
+    if(_d MATCHES "^(ged|guk)")
       set(_extra --dedupe --jobs 4)   # half of an 8-core desk machine
     elseif(_d MATCHES "^(mopac|ned)")
       set(_extra --dedupe --jobs 3)
@@ -5330,6 +5474,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_close_asks PROPERTIES TIMEOUT 1800
                        SKIP_RETURN_CODE 77)
+  # The same under a window manager, and no edit lost by the way (#1291).
+  add_test(NAME apps_close_keeps_edits
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/close_keeps_edits_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_close_keeps_edits PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
   # The basis panel's contraction editor and exponents view (#1063).
   add_test(NAME apps_basis_contractions
            COMMAND ${CMAKE_COMMAND} -E env ECCE_CONTRACTIONS_ONLY=1
@@ -5425,6 +5576,26 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_stalls_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_stalls PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Every action that asks a machine that is slow, or never answers (#628).
+  add_test(NAME apps_remote_stalls_slow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/remote_stalls_test.py slow
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_remote_stalls_slow PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_remote_stalls_silent
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/remote_stalls_test.py silent
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_remote_stalls_silent PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # A removal or the session's end during the wait for a login (#780).
+  add_test(NAME apps_login_wait_notices
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/login_wait_notices_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_login_wait_notices PROPERTIES TIMEOUT 1500
                        SKIP_RETURN_CODE 77)
   # A node whose folder was renamed outside ECCE says so (#683).
   add_test(NAME apps_organizer_missing_node
@@ -5844,6 +6015,15 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_band_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # Every property panel with a plot at 1366 x 768: the plot can be read (#1225).
+  add_test(NAME apps_plot_panels
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/plot_panels_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_plot_panels PROPERTIES TIMEOUT 1800
                        SKIP_RETURN_CODE 77)
 
   # ecce-thermo --reactions: reaction overview data (#709).
@@ -6315,6 +6495,17 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:sessionReloadTest>)
   set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
 
+  # A shipped example replaces only an untouched copy, once complete (#569).
+  add_executable(exampleCopyTest tests/filedsi/exampleCopyTest.C)
+  target_link_libraries(exampleCopyTest PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME example_copy
+           COMMAND exampleCopyTest ${CMAKE_CURRENT_SOURCE_DIR}/data/client/examples
+                   ${CMAKE_BINARY_DIR}/example-copy-test)
+  set_tests_properties(example_copy PROPERTIES TIMEOUT 120
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
   # Tools > Allocations: every window that waits for a query is told.
   add_executable(allocation_waiters_test tests/allocations/waiters_test.C)
   target_link_libraries(allocation_waiters_test PRIVATE
@@ -6653,6 +6844,11 @@ if(PYTHON3_EXECUTABLE)
   # tests/queues/configdump: RefMachine::config() for config_test.py.
   add_executable(configdump tests/queues/configdump.C)
   target_link_libraries(configdump PRIVATE eccetdat ecceutil)
+  # tests/queues/sharedconfig: Preferences > Save/Load Configuration... .
+  add_executable(sharedconfig tests/queues/sharedconfig.C)
+  target_link_libraries(sharedconfig PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+    ${XercesC_LIBRARIES})
   # tests/queues/configedit: ConfigFile, MachineConfigDraft and MiniJson.
   add_executable(configedit tests/queues/configedit.C)
   target_link_libraries(configedit PRIVATE eccetdat ecceutil)
@@ -6791,6 +6987,17 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbscoordsys PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
+  # Which stored inputs count as edited, with the codes' own launch scripts.
+  add_executable(input_mark_test tests/input_mark/input_mark_test.C)
+  target_include_directories(input_mark_test PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(input_mark_test PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(input_mark_test PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME input_mark COMMAND input_mark_test ${CMAKE_CURRENT_SOURCE_DIR}
+           ${CMAKE_CURRENT_BINARY_DIR})
   add_executable(long_lines_deck tests/long_lines/deck_copy.C)
   add_test(NAME long_lines_deck COMMAND long_lines_deck)
   # Long records must neither truncate a reader nor leave it spinning on failbit.
@@ -7388,6 +7595,12 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gensub_gpu_test.py)
 
+  # A job whose module is missing on its node stops and names both; stand-ins
+  # for Lmod and the Tcl modules under each sh found here.
+  add_test(NAME gensub_module_missing
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/module_missing_test.py)
+
   # #1401: the machine's excluded nodes in the job script; gensub and the C++
   # check accept the same lists.
   add_test(NAME queues_exclude_nodes
@@ -7534,8 +7747,27 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/umbrella_2beg_test.py
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
-  set_tests_properties(launch_umbrella_2beg PROPERTIES TIMEOUT 7200
+  # The same with all windows in one job (#1506).
+  add_test(NAME launch_umbrella_2beg_together
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/umbrella_2beg_test.py
+                   --build ${CMAKE_BINARY_DIR} --together
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_umbrella_2beg launch_umbrella_2beg_together PROPERTIES TIMEOUT 7200
                        SKIP_RETURN_CODE 77 LABELS long)
+  # All umbrella windows in one job (#1506), from a local folder and from a data server.
+  add_test(NAME launch_gromacs_windows_job
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gromacs_windows_job_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  add_test(NAME launch_gromacs_windows_job_server
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gromacs_windows_job_test.py
+                   --build ${CMAKE_BINARY_DIR} --server
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_gromacs_windows_job launch_gromacs_windows_job_server
+                       PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
   # The GROMACS run importer (#375): a finished run becomes a study whose
   # energies come from the job monitor's parse of the logs.
   add_test(NAME launch_gromacs_import
@@ -7589,6 +7821,21 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_gromacs_prepare PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  # Prepare with a system built by a code pack, and the settings the later
+  # editors take from its topology (private Xvfb, no GROMACS); 77 without Xvfb.
+  add_test(NAME prepare_pack_source
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/prepare_pack_source_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(prepare_pack_source PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  # The same settings for a step that is launched and was never opened.
+  add_test(NAME run_settings_at_launch
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/run_settings_at_launch_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(run_settings_at_launch PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
   # The MD Optimize editor and the Organizer's editor button for a GROMACS
   # and an NWChem MD study (private Xvfb); skipped (77) without Xvfb.
   add_test(NAME launch_md_editors
@@ -8109,6 +8356,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME martini_bilayer
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/bilayer_test.py)
+  add_test(NAME martini_analysis
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/analysis_test.py $<TARGET_FILE:mdanalysis>)
   add_test(NAME martini_beads_view
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/beads_view_test.py)
@@ -8117,6 +8367,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/gmx_test.py)
     set_tests_properties(martini_gmx PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 PROCESSORS 2)
+    add_test(NAME martini_prepare
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/prepare_test.py)
+    set_tests_properties(martini_prepare PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   endif()
 
   # The order of the codes in New, the editor, Workflows and Preferences, from
@@ -8374,6 +8628,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues)
   set_tests_properties(queues_config PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+  # The configuration file carries what Register Machines can set.
+  add_test(NAME queues_machine_profile
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues/machine_profile_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues)
+  set_tests_properties(queues_machine_profile PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   # Which layer a machine comes from (user, server, install) and localhost.
   add_test(NAME queues_layers
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -9015,6 +9276,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/atom_table_cell
     apps/builder_coord_noise
     apps/builder_measure_label
+    apps/builder_undo_labels
     apps/diffraction_modes
     apps/ecceqm_point_orbitals
     apps/irc_panel
@@ -9145,7 +9407,8 @@ set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
 
 # These measure how long the program takes: a neighbour would be measured too.
 foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
-           apps_organizer_stalls apps_vina_save_timing)
+           apps_organizer_stalls apps_remote_stalls_slow apps_remote_stalls_silent
+           apps_vina_save_timing)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()
@@ -9218,4 +9481,12 @@ if(ECCE_CODE_PACKS AND PYTHON3_EXECUTABLE)
   set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                "ECCE_PACK_DIRS=set:${_testpacks}")
   set_property(TEST ${_alltests} APPEND PROPERTY FIXTURES_REQUIRED built_packs)
+endif()
+
+# The scripts under test run from the source tree, where ecce-numerics is not
+# beside them.
+if(TEST gromacs_own_wham)
+  get_property(_alltests DIRECTORY PROPERTY TESTS)
+  set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+               "ECCE_NUMERICS=set:$<TARGET_FILE:ecce-numerics>")
 endif()

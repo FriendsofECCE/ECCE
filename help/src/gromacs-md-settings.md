@@ -91,6 +91,47 @@ so and leaves the choice to you. It takes Berendsen, but warns that the
 barostat does not give a correct ensemble; ECCE lets that warning pass, so
 use Berendsen for equilibration only.
 
+## Settings that follow the force field
+
+A force field was fitted with certain cut-offs. With others, the density, the
+structure and the binding can come out differently. When **Prepare** has built
+a protein system or a box of molecules, the Optimize, Equilibrate and Dynamics
+tasks take these settings over when you open them, and the message area says so:
+
+| Force field | What ECCE sets | Why |
+|---|---|---|
+| GROMOS (43a1 to 54a8) | cut-offs 1.4 nm; all bonds held fixed in Equilibrate and Dynamics | fitted or tested with an outer cut-off of 1.4 nm and all bond lengths fixed |
+| CHARMM36 | cut-offs 1.2 nm; the van der Waals force switched off from 1.0 nm; no dispersion correction; bonds with hydrogen held fixed in Equilibrate and Dynamics | the GROMACS manual gives these settings |
+| AMBER, OPLS-AA, CHARMM27 | nothing: cut-offs stay 0.9 nm, bonds with hydrogen held fixed | the published values lie between 0.8 and 1.2 nm |
+
+You can change every value; ECCE then leaves your settings alone. The cut-off
+is on the **Interaction** tab, the bonds are on **Constraints**, and the switch
+is under **Extra .mdp lines**. Calculations you already have keep their values.
+
+GROMOS was made with a reaction field beyond the cut-off, and with a list that
+was updated less often for the far pairs, which GROMACS no longer has. ECCE uses
+PME unless you choose the reaction field on the Interaction tab.
+
+**Verify** and Launch tell you when a GROMOS or CHARMM36 run has a van der Waals
+cut-off that is more than 0.05 nm from the value in the table, or CHARMM36
+without its switch. You can run it anyway. A cut-off of 1.4 nm needs a box
+more than 2.8 nm wide.
+
+The papers behind the values are named in
+`scripts/parsers/gmx_force_fields.ini` in the ECCE folder.
+
+## Constraints
+
+**Bonds held at fixed length** on the Constraints tab has three choices:
+
+- **None**: every bond vibrates. Use a time step of 1 fs or less.
+- **Bonds with hydrogen (h-bonds)**: the usual choice, for 2 fs.
+- **All bonds (all-bonds)**: for GROMOS.
+
+Water stays rigid in all three, unless you ask for flexible water. If you
+write a `constraints` line under **Extra .mdp lines**, that line counts: the
+field then shows its value and cannot be changed until you remove the line.
+
 ## Extra .mdp lines
 
 Anything else goes in the last box, one `key = value` per line, for example

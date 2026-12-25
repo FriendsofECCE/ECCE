@@ -31,6 +31,7 @@
 #include "tdat/Fragment.H"
 #include "util/Event.H"
 #include "wxgui/ewxConfig.H"
+#include "wxgui/PlotWindow.H"
 #include "DensityFragments.H"
 #include "DensityProfilePanel.H"
 #include "MoPanel.H"
@@ -63,7 +64,7 @@ const int OFFSET_MAX = 500;           // slider range, +-5.00 A in 0.01 A
 
 
 /** Draws a Map; knows nothing of the calculation. */
-class DensityMapCanvas : public wxPanel
+class DensityMapCanvas : public wxPanel, public PlotWindow
 {
   public:
     DensityMapCanvas(wxWindow *parent)

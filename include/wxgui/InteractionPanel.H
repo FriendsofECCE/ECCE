@@ -103,6 +103,9 @@ class InteractionPanel:  public InteractionPanelGUI
     /// wxEVT_COMMAND_TEXT_ENTER event handler for ID_TEXTCTRL_INTRCT_LCUT
     virtual    void OnTextctrlIntrctLcutEnter( wxCommandEvent& event );
 
+    /// Types the value as the user would (test hook)
+    void typePairListInterval(int steps);
+
     /// wxEVT_COMMAND_TEXT_ENTER event handler for ID_TEXTCTRL_INTRCT_SFREQ
     virtual    void OnTextctrlIntrctSfreqEnter( wxCommandEvent& event );
 

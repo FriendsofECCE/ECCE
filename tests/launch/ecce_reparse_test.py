@@ -5,7 +5,8 @@ stored outputs of calculations, as Run Mgmt > Re-Parse Outputs does.
 A MOPAC output is imported, its Props are deleted, and ecce-reparse (by path)
 must print "name: done", exit 0 and bring the properties back; --json gives
 the same as an array. A Ready calculation (no output) and an unknown path are
-refused with a reason and exit 1. Without a session the command says so and
+refused with a reason and exit 1. A Gaussian optimisation whose output did not
+hold a Geometry Constraint gets a line that says so, once (#1514). Without a session the command says so and
 exits 2.
 
     tests/launch/ecce_reparse_test.py [--build DIR] [--keep]
@@ -193,6 +194,48 @@ def main():
         check(rc == 0 and data == [{"name": name, "status": "done", "reason": ""}],
               "--json: one done object, exit 0 (rc=%s)" % rc)
         check(sorted(e for e in os.listdir(props) if not e.startswith(".")) == before, "the properties are back again")
+
+        #  Held values are compared with the final structure (#1514).
+        seen = set(props_dirs())
+        with open(cmds, "a") as h:
+            h.write("import %s\n" % os.path.join(
+                REPO, "tests", "jobstore", "fixtures", "hooh_held_free.log"))
+        end = time.time() + 240
+        fresh = None
+        while time.time() < end and not fresh:
+            time.sleep(2)
+            fresh = [p for p in props_dirs() if p not in seen and
+                     os.path.exists(os.path.join(p, "GEOMTRACE"))]
+        if not check(bool(fresh), "the Gaussian output was imported"):
+            return 1
+        time.sleep(15)
+        held = os.path.dirname(fresh[0])
+
+        def reparsed(value, scan=""):
+            with open(os.path.join(held, "Parameters",
+                                   "GeomConstraintModel.gcst"), "w") as h:
+                h.write('<?xml version="1.0" encoding="utf-8" ?>\n'
+                        '<GeomConstraintModel>\n<Constraint type="Bond">\n'
+                        '  <Group>0 1 </Group>\n  <Value>%s</Value>\n%s'
+                        '</Constraint>\n</GeomConstraintModel>\n' % (value, scan))
+            rc, out, err = run(held)
+            check(rc == 0, "re-parsed with %s held (rc=%s)" % (value, rc))
+            with open(os.path.join(held, ".ecce-meta"), encoding="utf-8") as h:
+                return "".join(l for l in h if l.startswith(".\t") and
+                               ":runStatusReason\t" in l)
+
+        line = "O1-O2 was to be held at 1.600 \u00c5; the final structure has 1.396 \u00c5"
+        text = reparsed("1.6", '  <Scan steps="3" step="0.1"/>\n')
+        check("held" not in text, "a scan is not judged: %r" % text)
+        text = reparsed("1.6")
+        check(text.count(line) == 1, "a value that was not held is said: %r" % text)
+        text = reparsed("1.6")
+        check(text.count(line) == 1, "and once at the next reading: %r" % text)
+        r = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "ecce-check-props"),
+                            held], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        check(line in r.stdout.decode("utf-8"), "ecce-check-props shows it")
+        text = reparsed("1.396")
+        check("held" not in text, "a value that was held is not: %r" % text)
     finally:
         if org and org.poll() is None:
             org.terminate()

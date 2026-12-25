@@ -66,7 +66,8 @@ class WxJMSSubscriber : public wxEvtHandler {
     bool resumeMessaging();
     // On: callbacks wait instead of running (unlike holdMessages, nothing
     // is dropped); off: the waiting ones run, in order, from the event
-    // loop, and are dropped if the subscriber is gone by then.
+    // loop, and are dropped if the subscriber is gone by then. Counted, so
+    // overlapping waits end in any order: every on needs its off.
     void deferMessages(bool on);
     // The same for every subscriber of this process; each tool has its own.
     // Calls nest.
@@ -89,7 +90,7 @@ class WxJMSSubscriber : public wxEvtHandler {
     wxCbMap cbStructs;               /**< holds the Ecce app's callback classes & 
                                       * functions - one pair for each 
                                       * subscription */
-    std::atomic<bool> p_deferring{false};
+    std::atomic<int> p_deferring{0};    // GUI thread writes; any reads
     std::vector<std::pair<string, JMSMessage> > p_deferred;
     string p_toolName;               /**< Name of tool - used to stamp messages */
     bool p_messagingEnabled;         /**< Indicates if messaging is enabled */

@@ -7,6 +7,9 @@
 #ifndef _MDPANELHELPER_H
 #define _MDPANELHELPER_H
 
+#include <string>
+  using std::string;
+
 #include "dsm/ResourceDescriptor.H"
 
 class WxFeedback;
@@ -30,6 +33,10 @@ class MDPanelHelper
       virtual WxFeedback& getFeedback() = 0;
 
       virtual void notifyChange() = 0;
+
+      /// The value of an "Extra .mdp line" (GROMACS), which replaces what a
+      /// panel's own field says; empty: there is no such line.
+      virtual string extraMdpValue(const string& key) const { return ""; }
 
 };
 

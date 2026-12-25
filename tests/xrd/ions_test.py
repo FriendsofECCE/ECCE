@@ -23,7 +23,7 @@ try:
 except ImportError:
     print("SKIP: numpy or gemmi is not installed")
     sys.exit(77)
-import ecce_xrd as xrd  # noqa: E402
+import xrd_arrays as xrd  # noqa: E402
 
 CIF = os.path.join(ROOT, "tests", "fixtures", "cif")
 TOOL = os.path.join(ROOT, "scripts", "ecce_xrd.py")

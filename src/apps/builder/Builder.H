@@ -698,6 +698,11 @@ class Builder: public BuilderGUI,
       void urlRenameMCB(JMSMessage& msg);
       void urlRemoveMCB(JMSMessage& msg);
       void urlStateMCB(JMSMessage& msg);
+      /** Open the Launcher on a calculation. */
+      void openLauncher(const string& url);
+      /** Another calculation of the study changed: the Umbrella sampling
+          page of a pull run shows the windows' runs. */
+      void tellPullPanels(const string& url);
       void propertyChangeMCB(JMSMessage& msg);
       /** What a property-change message does; also the script hook "propchange". */
       void propertyChanged(const string& url, const string& name,
@@ -743,6 +748,8 @@ class Builder: public BuilderGUI,
       void updateContextPane();
       void sizeIndexPane();
       bool p_indexSized = false;
+      int p_indexPressed = 0;   // the list's height when the mouse went down in the column
+      int p_indexWish = 0;      // the height the user dragged it to, 0 = none
       void addToolPanel(wxWindow *panel, const string& name,
                         const bool& readOnlyDisabled=true,
                         const bool& alwaysFixed=true);
@@ -848,7 +855,8 @@ class Builder: public BuilderGUI,
       static bool isTabCommand(const std::string& command);
       bool runTabCommand(SceneScript& s, const vector<string>& w, const string& dir);
       bool sceneCommand(SceneScript& s, const vector<string>& w, const string& outdir);
-      void doSaveAs(const bool& imagesOnly=false);
+      // False when no structure was stored: Cancel, an image, or a failure.
+      bool doSaveAs(const bool& imagesOnly=false);
       void doSaveThumb();
       void doClose(const string& context="", const bool& autoOpen=true);
       bool traceStressCommand(SceneScript& s, const vector<string>& w);
@@ -1118,6 +1126,9 @@ class Builder: public BuilderGUI,
       //  Running calculations whose last geometry step was shown when
       //  their first orbitals arrived (#602); reset below Submitted.
       set<string> p_showedLastStep;
+      // Calculations whose stored structure another tool replaced
+      set<string> p_structureReplaced;
+      bool p_quietReload = false;   // read again without coming to the front
 
       //  The Periodic Builder was opened by the code, not the user: it is
       //  not saved as shown, so a non-periodic calculation opened next

@@ -21,7 +21,7 @@ Quick mode (default, for CI):
   simulations).  Tolerances are fixed in advance: lengths 1.5 % (portlandite
   3 %, its cell is soft), angles 3 degrees.
 
-Needs atomipy (bundled), gmx and, for the example cells, the minff repository
+Needs gmx and, for the example cells, the minff repository
 download that tests/minff uses (~/.cache/ecce/minff).  Exit 77 (CTest SKIP)
 without one of them.  Threads: gmx never gets more than 4.
 """
@@ -182,8 +182,7 @@ def minimise(out, label, define="", gro=None):
 
 def build(cell, out, rep):
     r = run([sys.executable, SCRIPT, "build", cell, "-o", out, "--forcefield", "clayff",
-             "--replicate", *map(str, rep), "--gui"], env=dict(os.environ, ECCE_MINFF_REEXEC="1",
-                                                                PYTHONPATH=mt._atomipy_env()["PYTHONPATH"]))
+             "--replicate", *map(str, rep), "--gui"])
     check(r.returncode == 0, "build %s %s" % (os.path.basename(cell), "x".join(map(str, rep))))
     if r.returncode:
         print(r.stderr[-1500:])
@@ -511,9 +510,6 @@ def main():
     ap.add_argument("--keep", action="store_true", help="keep the work directory")
     ap.add_argument("--only", help="comma-separated systems for --long")
     a = ap.parse_args()
-    if not mt.find_atomipy_python():
-        print("SKIP: atomipy is not installed")
-        return 77
     if not shutil.which("gmx"):
         print("SKIP: gmx is not installed")
         return 77
@@ -524,7 +520,6 @@ def main():
         return 77
     uc = os.path.join(ffdir, "Systems", "UC_conf")
     work = tempfile.mkdtemp(prefix=".work-", dir=HERE)
-    os.environ["ECCE_MINFF_REEXEC"] = "1"
     try:
         test_parameters()
         test_minerals(uc, work)

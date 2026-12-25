@@ -299,11 +299,19 @@ public:
     // the passwords it may need are looked up beforehand on the GUI thread,
     // and what it learns (accepted, refused) waits until that thread calls
     // applyDeferredPassCache().
-    struct PassCacheDeferral { std::map<string, string> known; };
+    // Made on the GUI thread too: it keeps a copy of the cache for a login
+    // that is handed to eccesshmaster.
+    struct PassCacheDeferral {
+      PassCacheDeferral();
+      std::map<string, string> known;
+      string cache;                     // AuthCache::pipeData() at that time
+    };
     static void prefetchPassCache(PassCacheDeferral& d, const string& shell,
                                   const string& machine, const string& userName);
     static void deferPassCache(PassCacheDeferral* d);   // this thread; 0 ends
     static void applyDeferredPassCache();
+    // The passwords eccesshmaster is given (AuthCache::pipeData's format).
+    static string masterPassData();
 
 private:
     // get/put for every overload: local cp, or SFTP for an ssh machine.

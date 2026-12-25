@@ -280,10 +280,12 @@ using std::vector;
 #include <wx/spinctrl.h>
 #include <wx/accel.h>
 #include "wxgui/ToolTabs.H"
+#include "PullPanel.H"
 #include "wxgui/InProcessTools.H"
 #include "wx/stopwatch.h"
 #include "Builder.H"
 #include "BuilderMessages.H"
+#include "CameraFit.H"
 
 static const char *PERSP_SVG = "svg/view-persp.svg";
 static const char *ORTHO_SVG = "svg/view-ortho.svg";
@@ -1890,7 +1892,8 @@ void Builder::setContext(const string& url, const bool& force)
   // The results of a run or an import can be stored after its Viewer was
   // opened; asked for again, an empty view reads them.
   const bool wasEmpty = p_calculation && p_calculation->getURL()==url && lacksStructure();
-  const bool reload = force || wasEmpty;
+  const bool replaced = p_structureReplaced.erase(url) > 0;
+  const bool reload = force || wasEmpty || replaced;
   PublishingBuilderMark publishing(this);
   wxBusyCursor busy;
   BuilderRedrawHold hold(this);
@@ -1900,7 +1903,7 @@ void Builder::setContext(const string& url, const bool& force)
   bool newContext = false;
 
   // Make sure it is raised/uniconified for popup dialogs
-  ewxRaiseWindow(this);
+  if (!p_quietReload) ewxRaiseWindow(this);
 
   if (p_calculation) {
     if (p_calculation->getURL()==url && !reload) {
@@ -3433,6 +3436,10 @@ void Builder::OnRedoClick( wxCommandEvent& event )
       }
 
       updateUndoMenus();
+
+      //  The view's selection still shows the atoms from before the Redo.
+      SGFragment *frag = getSG()->getFragment();
+      setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
 
    } catch (EcceException& ex) {
       wxLogWarning("%s", ex.what());
@@ -5652,8 +5659,7 @@ bool Builder::doSave()
       fprintf(stderr, "BUILDER: save goes to Save As\n");
       return true;
     }
-    doSaveAs();
-    return true;
+    return doSaveAs();
   }
   wxBusyCursor busy;
 
@@ -5705,9 +5711,9 @@ bool Builder::doSave()
       // Do after save so empirical formula is regenerated
       string formula = frag->formula();
       if (STLUtil::containsString(formula,string("Nub"))) {
-        showMessage("This chemical system still contains Nubs.  "
-            "Make sure you complete it before trying to run a calculation!",
-            false);
+        showMessage("Saved as it is. The structure has " + frag->openBondsText() +
+            ", drawn as stubs. A calculation needs them closed: Add H fills "
+            "them with hydrogen atoms, or select a stub and delete it.", false);
       }
       updateSave();
       updateResource();
@@ -5721,8 +5727,9 @@ bool Builder::doSave()
 }
 
 
-void Builder::doSaveAs(const bool& imagesOnly)
+bool Builder::doSaveAs(const bool& imagesOnly)
 {
+  bool stored = false;
   SaveExperimentAsDialog dialog(this);
   if (imagesOnly) {
     dialog.setSaveAsFilterIndex(dialog.getImageIndex());
@@ -5732,6 +5739,7 @@ void Builder::doSaveAs(const bool& imagesOnly)
     if (dialog.canSave()) {
       string context;
       if (dialog.doSave(getSG()->getFragment(), context)) {
+        stored = true;
         if (CalculationFactory::canOpen(context)) {
           string lastContext = p_calculation->getURL();
           setContext(context);
@@ -5784,6 +5792,7 @@ void Builder::doSaveAs(const bool& imagesOnly)
       delete file;
     }
   }
+  return stored;
 }
 
 
@@ -6309,8 +6318,17 @@ string Builder::addFromSmiles(const string& smiles, bool extended)
   cmd->getParameter("mode")->setString("add");
   cmd->getParameter("smiles")->setString(smiles);
   cmd->getParameter("extended")->setBoolean(extended);
+  const bool wasEmpty = getSG()->getFragment()->numAtoms() == 0;
   // execute() reports a failure itself; the text is only for the script.
-  return execute(cmd) ? "" : "Nothing was added.";
+  if (!execute(cmd)) return "Nothing was added.";
+  if (wasEmpty) {
+    SGFragment *made = getSG()->getFragment();
+    std::vector<SbVec3f> atoms;
+    for (int i = 0; i < made->numAtoms(); i++)
+      atoms.push_back(made->getAtomCoordinates(i));
+    faceFlatStructure(*p_viewer, atoms);
+  }
+  return "";
 }
 
 
@@ -9993,6 +10011,38 @@ void Builder::urlRemoveMCB(JMSMessage& msg)
  * MCB for runstate changes.
  * Only updates UI if the changed IPropCalculation is the current context.
  */
+void Builder::tellPullPanels(const string& url)
+{
+  if (!p_calculation) return;
+  for (PropertyPanel *p :
+       PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+    if (PullPanel *pull = dynamic_cast<PullPanel*>(p)) pull->taskChanged(url);
+}
+
+
+void Builder::openLauncher(const string& url)
+{
+  //  A tab or window of this program where there is one, else the gateway
+  //  starts the Launcher.
+  if (InProcessTools::handles(LAUNCHER)) {
+    JMSMessage *req = newMessage();
+    req->addProperty("appname", LAUNCHER);
+    req->addIntProperty("forcenew", 0);
+    req->addProperty("calcurl", url);
+    InProcessTools::open(*req);
+    delete req;
+    return;
+  }
+  Target gateway(GATEWAY, "");
+  JMSMessage *msg = newMessage(gateway);
+  msg->addProperty("appname", LAUNCHER);
+  msg->addIntProperty("forcenew", 0);
+  msg->addProperty("calcurl", url);
+  publish("ecce_get_app", *msg);
+  delete msg;
+}
+
+
 void Builder::urlStateMCB(JMSMessage& msg)
 {
   string urlstr = msg.getProperty("url");
@@ -10000,7 +10050,7 @@ void Builder::urlStateMCB(JMSMessage& msg)
   // if any of our calculations were affected by the state change
   // update the resource pool
   map<string, IPropCalculation*>::iterator iter = p_calculations.find(urlstr);
-  if (iter == p_calculations.end()) return;
+  if (iter == p_calculations.end()) { tellPullPanels(urlstr); return; }
 
   IPropCalculation *calc = iter->second;
   TaskJob * taskjob = dynamic_cast<TaskJob*>(calc);
@@ -10062,7 +10112,20 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
   PanelBuildGuard buildGuard(p_panelBuildDepth);
   // See if this change applies to one of our current calcs
   map<string, IPropCalculation*>::iterator iter = p_calculations.find(urlstr);
+  if (propName.compare(0, 11, "WINDOWSTATE") == 0) tellPullPanels(urlstr);
   if (iter == p_calculations.end()) return;
+
+  if (propName == "structure") {
+    // The user's own unsaved changes stay.
+    if (isDirty(iter->second)) return;
+    p_structureReplaced.insert(urlstr);
+    if (p_calculation && p_calculation->getURL() == urlstr) {
+      p_quietReload = true;
+      setContext(urlstr);
+      p_quietReload = false;
+    }
+    return;
+  }
 
   bool needUpate = false;
   IPropCalculation *calc = iter->second;
@@ -10176,12 +10239,16 @@ void Builder::quit(const bool& allowCancel)
       setContext(iter->first); // to show GUI to user
       ret = dlg.ShowModal();
       if (ret == wxID_YES) {
+        bool saved = false;
         //  Submitted after the edit: only a copy can keep the change.
         if (dynamic_cast<DefaultCalculation*>(p_calculation) || isReadOnly()) {
-          doSaveAs();
+          saved = doSaveAs();
         } else {
-          doSave();
+          saved = doSave();
         }
+        //  Not stored after all (Save As dismissed, a refusal): closing
+        //  would lose the edit, so it counts as Cancel (#1291).
+        if (!saved && allowCancel) ret = wxID_CANCEL;
       }
       if (ret == wxID_CANCEL) {
         break;

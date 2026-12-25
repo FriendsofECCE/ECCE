@@ -229,8 +229,10 @@ class CodeSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
         if values is None or self.configuring_code is None:
             return
         code_name = self.configuring_code
+        more = self.code_values.get(code_name, {}).get("moreSettings")
         self.code_values[code_name] = {
             "name": code_name,
+            **({"moreSettings": more} if more else {}),
             "program": values["program"],
             "modules": values["modules"].split(),
             "setup": values["setup"].strip(),
@@ -961,6 +963,8 @@ class CatalogScreen(Screen):
                     "codes": json.loads(values["codes"] or "[]"),
                     "queues": json.loads(values["queues"] or "[]"),
                     "settings": json.loads(values["settings"] or "[]"),
+                    # not in this form; kept as the client wrote them
+                    **{k: old[k] for k in ("moreSettings", "runDirectory") if k in old},
                 }
                 candidate = {"format": "ecce-configuration", "version": 2,
                              "dataServers": [], "computeResources": [entry], "jobCreationCodes": []}

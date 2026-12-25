@@ -42,6 +42,7 @@ class ConstraintModel
       /* Modifiers */
       void setURL(string url);
       void setUseSHAKE(bool flag);
+      void setAllBonds(bool flag);
       void setSHAKEOpt(int opt);
       void setMaxSolventIter(int iter);
       void setSolventTol(double tol);
@@ -59,6 +60,8 @@ class ConstraintModel
       /* Accessors */
       string getURL() const;
       bool getUseSHAKE() const;
+      /// GROMACS: with getUseSHAKE(), all bonds and not only those with hydrogen
+      bool getAllBonds() const;
       int getSHAKEOpt() const;
       int getMaxSolventIter() const;
       double getSolventTol() const;
@@ -81,6 +84,7 @@ class ConstraintModel
    private:
      string p_url;
      bool p_useSHAKE;
+     bool p_allBonds;
      int p_SHAKEOpt;
      int p_maxSlvIter;
      double p_slvTol;

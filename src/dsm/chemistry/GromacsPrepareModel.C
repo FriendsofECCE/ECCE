@@ -9,6 +9,7 @@ GromacsPrepareModel::GromacsPrepareModel()
 void GromacsPrepareModel::reset()
 {
    p_source = "protein";
+   p_builtName = p_builtValues = p_builtWith = p_builtText = "";
    p_ff = "amber99sb-ildn";
    p_water = "tip3p";
    p_his = "auto";

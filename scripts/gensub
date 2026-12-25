@@ -118,6 +118,41 @@ if ! command -v module >/dev/null 2>&1; then
   echo "module command not available in sh; 'module load' will fail (no Lmod or Environment Modules init file found)" >> LOGFILE
 fi
 """
+# A module can be missing on some nodes only, and `module` may return 0 all the
+# same: go by LOADEDMODULES and by what it prints.  A failure is only noted here,
+# since a later line may put it right; the job stops when the program is not there.
+MODULE_CHECK = r"""ecce_module() {
+  _ecce_was=${LOADEDMODULES-}; _ecce_rc=0; _ecce_all=; _ecce_named=
+  "module" "$@" 2> .ecce-module.err || _ecce_rc=$?
+  cat .ecce-module.err >&2
+  shift
+  for _ecce_m in "$@"; do
+    case $_ecce_m in -*) continue ;; esac
+    case ":${LOADEDMODULES-}:" in *":$_ecce_m:"*|*":$_ecce_m/"*) continue ;; esac
+    _ecce_all="$_ecce_all $_ecce_m"
+    if grep -F -e "$_ecce_m" .ecce-module.err >/dev/null 2>&1; then _ecce_named="$_ecce_named $_ecce_m"; fi
+  done
+  rm -f .ecce-module.err
+  if [ -z "$_ecce_all" ] || ! command -v module >/dev/null 2>&1; then return $_ecce_rc; fi
+  # Loaded under another name (an alias): something was loaded, and no complaint.
+  if [ $_ecce_rc -eq 0 ] && [ -z "$_ecce_named" ] && [ "$_ecce_was" != "${LOADEDMODULES-}" ]; then return 0; fi
+  ecce_missing="${_ecce_named:-$_ecce_all}"
+  echo "ECCE: could not load on the node `uname -n`: module$ecce_missing" | tee -a LOGFILE >&2
+  return $_ecce_rc
+}
+ecce_module_check() {
+  [ -n "${ecce_missing-}" ] || return 0
+  case $1 in
+    */*) if [ -e "$1" ]; then return 0; fi ;;
+    *) if command -v "$1" >/dev/null 2>&1; then return 0; fi ;;
+  esac
+  echo "ECCE: $1 was not found without the module; the job stops here - setting status to failed" | tee -a LOGFILE >&2
+  { echo; echo "-----ECCE Log Information-----"; cat LOGFILE; } >> OUTFILE
+  rm -f LOGFILE
+  echo 251 > STATUSFILE   # a module could not be loaded
+  exit 0
+}
+"""
 NWCHEM_RC = r"""  nwsolv=
   for d in /usr/share/nwchem/solvents "$NWCHEM_TOP/src/data/solvents" \
       "$(dirname "$(dirname "$(command -v "$nwchem" 2>/dev/null)")")/share/nwchem/solvents"; do
@@ -1293,7 +1328,7 @@ class Gensub:
 SOURCE=protein FF=amber99sb-ildn WATER=tip3p HIS=auto IGNH=1 MERGE=1 NEUT=1
 BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1
 EDGE= NOTE=
-rm -f box.top box.mols box?.gro
+rm -f box.top box.mols box?.gro run.lines
 while IFS='=' read -r k v; do
   case "$k" in
     SOURCE) SOURCE=$v;; FF) FF=$v;; WATER) WATER=$v;; HIS) HIS=$v;;
@@ -1301,6 +1336,7 @@ while IFS='=' read -r k v; do
     CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;
     EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf '%s\n' "$v" >> box.top;;
     MOL) printf '%s\n' "$v" >> box.mols;; GRO) printf '%s\n' "${v#? }" >> "box${v%% *}.gro";;
+    RUN) printf '; ECCE-RUN %s\n' "$v" >> run.lines;;
   esac
 done < @@IN@@
 rm -f @@OUT@@
@@ -1383,15 +1419,17 @@ GENION_RMIN=""
   fi
   case "$SOURCE" in
     minff) prepStep 1 minff;;
+    built) prepStep 1 built-system;;
     box) prepStep 1 insert-molecules;;
     *) prepStep 1 pdb2gmx;;
   esac
   case "$SOURCE" in
-    minff)
+    minff|built)
       # staged by Launch from what the editor built on the client; includes
       # in folders (min.ff/) arrive flat
       if [ ! -f topol.gmxmin ] || [ ! -f conf.gmxmin ]; then
-        echo "The mineral topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@
+        what=system; [ "$SOURCE" = minff ] && what=mineral
+        echo "The $what topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@
         exit 1
       fi
       for f in *__SLASH__*; do
@@ -1511,13 +1549,14 @@ GENION_RMIN=""
   KEEPBOX=0
   if [ "$PREBOX" = 1 ]; then
     case "$SOURCE" in
-      box) KEEPBOX=1;;
+      box|built) KEEPBOX=1;;
       minff) ;;
       *) [ "$PRESOLV" -gt 0 ] && KEEPBOX=1;;
     esac
   fi
   KEEPNOTE="Solvent already present in the structure; its cell is kept."
   [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."
+  [ "$SOURCE" = built ] && KEEPNOTE="The box is the one the system was built with."
   # A mineral typed with its water and ions (from the Builder, #1140): the
   # structure is the system; no water layer, and ions only to neutralise.
   MINFF_SYSTEM=0
@@ -1586,6 +1625,9 @@ GENION_RMIN=""
   if [ "$SOURCE" = box ]; then
     echo "The box is packed already; gmx solvate is not needed." >> @@OUT@@
     cp step2.gro step3.gro
+  elif [ "$SOURCE" = built ]; then
+    echo "The system was built with its water; gmx solvate is not needed." >> @@OUT@@
+    cp step2.gro step3.gro
   elif [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then
     echo "Solvent already present in the structure ($PRESOLV water molecules); gmx solvate skipped." >> @@OUT@@
     echo "Solvent already present in the structure; gmx solvate skipped." >> @@LOG@@
@@ -1639,7 +1681,10 @@ MDPEOF
   cp prep.step prep.grompp
   QSYS=`sed -n 's/.*System has non-zero total charge: *\([-0-9.eE+]*\).*/\1/p' prep.grompp | head -1`
   QSYS=${QSYS:-0}
-  if [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&
+  if [ "$SOURCE" = built ]; then
+    echo "The system was built with its ions (total charge $QSYS); genion adds none." >> @@OUT@@
+    cp step3.gro ion.gro
+  elif [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&
      { [ "$NEUT" = 0 ] || [ "`echo "$QSYS" | awk '{ print ($1 < 0.01 && $1 > -0.01) }'`" = 1 ]; }; then
     echo "The structure's ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@
     cp step3.gro ion.gro
@@ -1688,6 +1733,10 @@ MDPEOF
   # An unticked "Neutralise" is a decision; the MD tasks' grompp reads the
   # marker and lets the net-charge warning through instead of stopping.
   [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+  # What the force field asks of a run: the editors read the leading comments.
+  if [ -s run.lines ]; then
+    cat run.lines topol.top > run.top && mv run.top topol.top || exit 1
+  fi
   cp topol.top @@SYS@@.gmxtop || exit 1
 
   # The summary the Organizer and the Viewer show.  The numbers are gmx's
@@ -1698,6 +1747,9 @@ MDPEOF
   [ -n "$resid" ] || resid=`sed -n 's/^.* and \([0-9]*\) residues with.*/\1/p' prep.pdb2gmx | tail -1`
   molcount() { awk -v m="$1" '/\[ *molecules *\]/{f=1;next} f && $1==m {n+=$2} END{print n+0}' topol.top; }
   waters=`molcount SOL`
+  # a bead may stand for several molecules; its topology says how many
+  set -- `sed -n 's/^; ECCE-WATER \([A-Za-z0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' topol.top | head -n 1`
+  [ -n "$2" ] && waters=`expr \`molcount "$1"\` '*' "$2"`
   npos=`molcount "$PNAME"`
   nneg=`molcount "$NNAME"`
   chargeOf() { q=`sed -n 's/.*System has non-zero total charge: *\([-0-9.eE+]*\).*/\1/p' "$1" | head -1`; echo "${q:-0}"; }
@@ -1793,6 +1845,8 @@ prepStatus=$?
             retval += self.t('@cmd@\n', cmd=cmd)
         elif re.search(r'\.gmxprep$', self.v['inFile'], re.ASCII):
             retval += self.gromacsPrepare()
+        elif re.search(r'\.gmxwin$', self.v['inFile'], re.ASCII):
+            retval += self.gromacsWindows(gmx)
         else:
             restart = self.v['mdSystemName']+'_'+self.v['mdCalcName']+'.gro'
             mpi = re.search(r'gmx_mpi[^/]*$', gmx, re.ASCII) is not None
@@ -1983,6 +2037,295 @@ prepStatus=$?
             retval += '  ( exit $mdrunStatus )\n'
             retval += 'fi\n'
         return retval
+
+    #  Umbrella windows (input gromacs.gmxwin, written by ecce-umbrella pack):
+    #  each window in its own folder wNN, equilibration and then production, one
+    #  after the other.  A window that fails does not stop the next one.  Its
+    #  state is one line in wNN/ecce-window, replaced whole, which the monitor
+    #  joins into ecce-windows.txt (gromacs.desc).  ecceWindow runs one window
+    #  given its number, so an array element can call it alone.
+    #
+    #  A job run again in the same folder keeps the windows that are finished
+    #  and goes on with the others from their checkpoints.  wNN/ecce-input says
+    #  which input a window was made with; another input starts it afresh.
+    #  ecce-windows.have names the windows whose results ECCE holds (Launch).
+    def gromacsWindows(self, gmx):
+        mpi = re.search(r'gmx_mpi[^/]*$', gmx, re.ASCII) is not None
+        gpu = ''
+        setup = ''
+        if self.v['gpus']:
+            setup = self.t('nvidia-smi -L >> @logfile@ 2>&1\n'
+                           'echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> @logfile@\n')
+            gpu = ' -nb gpu -pme $gpuPme -bonded $gpuPme'
+        if mpi and not self.v['gpus']:
+            setup += 'OMP_NUM_THREADS=1; export OMP_NUM_THREADS\n'
+            run = self.t('mpirun -np @totalprocs@ "$gmx" mdrun "$@" -ntomp 1')
+        else:
+            setup += self.t('OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n')
+            #  Open MPI binds a lone rank to one core, and its threads with it.
+            run = self.t('mpirun -np 1 --bind-to none "$gmx" mdrun "$@" -ntomp @totalprocs@'
+                         if mpi else '"$gmx" mdrun "$@" -ntmpi 1 -ntomp @totalprocs@')+gpu
+        text = r"""
+@@CC@@ - Umbrella windows: equilibration and production of each, one after the other.
+unset CDPATH TAR_OPTIONS
+rm -f ecce-windows.txt @@OUT@@
+echo "GROMACS: umbrella windows, one after the other in this job" > @@OUT@@
+for f in *__SLASH__*; do
+  [ -f "$f" ] || continue
+  d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
+  mkdir -p "`dirname "$d"`" && mv "$f" "$d"
+done
+cat > ecce_gromppwarn.awk << 'ECCE_AWK_END'
+@@WARN@@ECCE_AWK_END
+winNdx=
+for f in *.ndx; do
+  [ -f "$f" ] && [ "$f" != ecce_groups.ndx ] && { winNdx=$f; break; }
+done
+[ -z "$winNdx" ] && [ -f ecce_groups.ndx ] && winNdx=ecce_groups.ndx
+winMarked=0
+grep -q ECCE-NETCHARGE-INTENDED topol.top && winMarked=1
+winArchive=`awk '$1=="%archive"{print $2; exit}' @@IN@@`
+winNumbers=`awk '$1=="%window"{print $2}' @@IN@@`
+winTotal=`echo "$winNumbers" | wc -w | tr -d ' '`
+winDone=0
+winResults="topol.tpr pullf.xvg pullx.xvg confout.gro md.log"
+@@SETUP@@
+@@CC@@ winState FOLDER NUMBER DISTANCE STATE PHASE PS OF [REASON]: written, then renamed.
+winState() {
+  winFolder=$1; shift
+  echo "ECCE-WINDOW $*" > "$winFolder/ecce-window.new" && mv -f "$winFolder/ecce-window.new" "$winFolder/ecce-window"
+}
+@@CC@@ winSection NAME: that part of the input, a GROMACS .mdp.
+winSection() {
+  awk -v want="$1" '/^%/{on=($1=="%section" && $2==want); next} on' @@IN@@
+}
+winPs() {
+  awk -F= '{k=tolower($1); gsub(/[ \t]/,"",k); gsub(/_/,"-",k); v=$2; sub(/;.*/,"",v)} k=="nsteps"{n=v+0} k=="dt"{d=v+0} END{if(d==0)d=0.001; printf "%g", n*d}' "$1"
+}
+@@CC@@ winSteps MDP: the step a run must reach; 0 for a minimisation, which may end before.
+winSteps() {
+  awk -F= '{k=tolower($1); gsub(/[ \t]/,"",k); gsub(/_/,"-",k); v=$2; sub(/;.*/,"",v)} k=="nsteps"{n=v+0} k=="init-step"{i=v+0}
+    k=="integrator"{gsub(/[ \t]/,"",v); g=tolower(v)} END{printf "%d", (g=="" || g ~ /^(md|sd|bd)/) ? n+i : 0}' "$1"
+}
+@@CC@@ winWhy FILE...: what GROMACS itself said, on one line.
+winWhy() {
+  cat "$@" 2>/dev/null | tr -d '\r' | awk '
+    function add(s){gsub(/^[ \t]+|[ \t]+$/,"",s); if(s!="") t=(t==""?s:t " " s)}
+    /^ERROR [0-9]+ \[/{if(first==""){on=1; t=""} next}
+    /^(Fatal error|Error in user input|Inconsistency in user input|Software inconsistency error|Input\/output error|File input\/output error|System I\/O error|Invalid command-line options):/{on=1; t=""; next}
+    on && (/^[ \t]*$/ || /^For more information/){on=0; if(first=="")first=t; next}
+    on{add($0)}
+    END{if(first=="")first=t; print substr(first,1,300)}'
+}
+@@CC@@ winGrompp FOLDER MDP CONF TPR [-t CPT]: stops on the warnings a single run stops on.
+winGrompp() {
+  ( cd -P "$1" || exit 1
+    m=$2; c=$3; o=$4; shift 4
+    set -- -f "$m" -c "$c" -r "$c" -p ../topol.top ${winNdx:+-n "../$winNdx"} -o "$o" -po "mdout_$m" "$@"
+    "$gmx" grompp "$@" -maxwarn 999 > grompp.out 2>&1 < /dev/null || exit 1
+    awk -v marked=$winMarked -f ../ecce_gromppwarn.awk grompp.out > grompp.warn
+    if [ "`sed -n 's/^stopping //p' grompp.warn`" != 0 ]; then
+      rm -f "$o"
+      "$gmx" grompp "$@" -maxwarn `sed -n 's/^harmless //p' grompp.warn` > grompp.out 2>&1 < /dev/null || exit 1
+    fi )
+}
+@@CC@@ winRun FOLDER MDP LOG arguments: mdrun, with the time reached in the state line.
+winRun() {
+  f=$1; m=$2; l=$3; shift 3
+  of=`winPs "$f/$m"`
+  winState "$f" $winN $winD running $winPhase ${winFrom:-0} $of
+  gpuPme=`tr 'A-Z' 'a-z' < "$f/$m" | sed -n 's/^[[:space:]]*integrator[[:space:]]*=[[:space:]]*\([a-z-]*\).*/\1/p' | tail -1`
+  case "${gpuPme:-md}" in md) gpuPme=gpu ;; *) gpuPme=auto ;; esac
+  me=$$
+  ( while kill -0 $me 2>/dev/null; do
+      sleep 10
+      at=`tail -c 40000 "$f/$l" 2>/dev/null | awk 'NF==2 && /^ +[0-9]+ +[0-9.]+ *$/{t=$2} END{print t+0}'`
+      winState "$f" $winN $winD running $winPhase $at $of
+    done ) &
+  winWatch=$!
+  ( cd -P "$f" && @@RUN@@ -g "$l" -cpt 5 ) > "$f/mdrun.out" 2>&1 < /dev/null
+  winStatus=$?
+  kill $winWatch 2>/dev/null; wait $winWatch 2>/dev/null
+  at=`tail -c 40000 "$f/$l" 2>/dev/null | awk 'NF==2 && /^ +[0-9]+ +[0-9.]+ *$/{t=$2} END{print t+0}'`
+}
+@@CC@@ winEnded MDP: whether mdrun did all of that part; else winNot says what is missing.
+@@CC@@ An mdrun told to stop also ends well and may write a final structure.
+winEnded() {
+  want=`winSteps "$winF/$1"`
+  got=`tail -c 40000 "$winF/$pLog" 2>/dev/null | awk '$1=="Step" && $2=="Time"{getline; s=$1} END{printf "%d", s}'`
+  winNot=
+  if [ "$winStatus" -ne 0 ]; then
+    winNot=`winWhy "$winF/mdrun.out" "$winF/$pLog"`
+    winNot=${winNot:-GROMACS stopped with exit status $winStatus}
+  elif [ "$got" -lt "$want" ] || ! grep -q '^Finished mdrun' "$winF/$pLog" 2>/dev/null; then
+    winNot="GROMACS stopped before the last step (step $got of $want)"
+  elif [ ! -s "$winF/$pGro" ]; then
+    winNot="GROMACS wrote no final structure"
+  else
+    for x in $pPull; do
+      grep -q '^[^#@]' "$winF/$x" 2>/dev/null || winNot="GROMACS wrote no pull data ($x)"
+    done
+  fi
+  [ -z "$winNot" ]
+}
+winMdrun() {
+  winRun "$winF" "$1" $pLog -s $pTpr -c $pGro -e $pEdr -x $pXtc -o $pTrr -cpo $pCpt -px $pPx -pf $pPf $winGoOn
+}
+@@CC@@ winPart MDP STRUCTURE [-t CPT]: one part of a window, from its checkpoint when it has one.
+winPart() {
+  pMdp=$1; pFrom=$2; shift 2
+  winGoOn=; winFrom=0
+  if [ -s "$winF/$pTpr" ] && [ -s "$winF/$pCpt" ] && [ -s "$winF/$pLog" ]; then
+    was=`wc -c < "$winF/$pLog"`
+    winGoOn="-cpi $pCpt"
+    winFrom=`tail -c 40000 "$winF/$pLog" | awk '$1=="Step" && $2=="Time"{getline; t=$2} END{print t+0}'`
+    echo "ECCE-WINDOWS continued: window $winN at $winD nm from its $winPhase checkpoint, near $winFrom ps" >> @@OUT@@
+    winMdrun "$pMdp"
+    winEnded "$pMdp" && return 0
+@@CC@@ Only a checkpoint that mdrun refuses is given up: it then wrote nothing to its log.
+    if [ "`wc -c < "$winF/$pLog"`" -ne "$was" ] || ! grep -i -q 'checkpoint\|checksum\|append' "$winF/mdrun.out"; then
+      winFail $at "$winNot"; return 1
+    fi
+    echo "ECCE-WINDOWS checkpoint not usable: the $winPhase of window $winN starts again: $winNot" >> @@OUT@@
+    winGoOn=; winFrom=0
+  fi
+  for x in $pTpr $pCpt $pLog $pGro $pEdr $pXtc $pTrr $pPx $pPf; do rm -f "$winF/$x"; done
+  winGrompp "$winF" "$pMdp" "$pFrom" $pTpr "$@" || { winFail 0 "`winWhy "$winF/grompp.out"`"; return 1; }
+  winMdrun "$pMdp"
+  winEnded "$pMdp" || { winFail $at "$winNot"; return 1; }
+}
+winFail() {
+  winState "$winF" $winN $winD failed $winPhase ${1:-0} ${of:-0} "$2"
+  echo "ECCE-WINDOWS failed: window $winN at $winD nm ($winPhase): $2" >> @@OUT@@
+  return 1
+}
+winFolderOf() { printf 'w%02d' "$1"; }
+@@CC@@ ecceWindow NUMBER: 0 when its production reached its last step.
+ecceWindow() {
+  winN=$1
+  winF=`winFolderOf $winN`
+  set -- `awk -v n="$winN" '$1=="%window" && $2==n{print $3, $4, $5, $6; exit}' @@IN@@`
+  winD=$1; member=$2; sum=$3; size=$4
+  winPhase=start; of=0; at=0
+  gzip -dc "$winArchive" 2>> @@LOG@@ | tar -xOf - "$member" > "$winF/start.gro" 2>> @@LOG@@
+  set -- `cksum < "$winF/start.gro"`
+  if [ "$1" != "$sum" ] || [ "$2" != "$size" ]; then
+    winFail 0 "the start structure did not arrive whole in the run directory"; return 1
+  fi
+  from=start.gro
+  winSection equilibration | sed "s/@ECCE_WINDOW_DISTANCE@/$winD/" > "$winF/eq.mdp"
+  winSection production | sed "s/@ECCE_WINDOW_DISTANCE@/$winD/" > "$winF/prod.mdp"
+  set --
+  if [ -s "$winF/eq.mdp" ]; then
+    winPhase=equilibration
+    pTpr=eq.tpr; pCpt=eq.cpt; pLog=eq.log; pGro=eq.gro; pEdr=eq.edr; pXtc=eq.xtc; pTrr=eq.trr
+    pPx=eq_pullx.xvg; pPf=eq_pullf.xvg; pPull=
+    if [ ! -f "$winF/eq.done" ]; then
+      winPart eq.mdp $from || return 1
+      : > "$winF/eq.done"
+    fi
+    from=eq.gro
+    set -- -t eq.cpt
+  fi
+  winPhase=production
+  pTpr=topol.tpr; pCpt=state.cpt; pLog=md.log; pGro=confout.gro; pEdr=ener.edr; pXtc=traj.xtc; pTrr=traj.trr
+  pPx=pullx.xvg; pPf=pullf.xvg; pPull="pullx.xvg pullf.xvg"
+  if [ ! -f "$winF/prod.done" ]; then
+    winPart prod.mdp $from "$@" || return 1
+    : > "$winF/prod.done"
+  fi
+  of=`winPs "$winF/prod.mdp"`
+  for f in $winResults; do
+    cp "$winF/$f" "${winF}_$f.new" && mv -f "${winF}_$f.new" "${winF}_$f" || { winFail $of "its results could not be copied: is the disk full?"; return 1; }
+  done
+  winState "$winF" $winN $winD "done" production $of $of "key=`cat "$winF/ecce-input"`"
+  echo "ECCE-WINDOWS finished: window $winN at $winD nm" >> @@OUT@@
+}
+
+winTable() {
+  for n in $winNumbers; do cat "`winFolderOf $n`/ecce-window"; done > ecce-windows.txt
+}
+@@CC@@ Told to stop: the finished windows are results, so say that it was that and no crash.
+canceljob() {
+  winTable
+  echo "ECCE-WINDOWS stopped: the job was told to stop" >> @@OUT@@
+  echo $X_INTERRUPTED > @@STATUS@@
+  exit 1
+}
+
+@@CC@@ What all windows are made from; each adds its own distance and structure.
+winBase=`{ awk '/^%section /{on=1} on' @@IN@@
+  find . \( -name 'w[0-9][0-9]*' -o -path ./Inputs -o -path ./Outputs -o -path ./Props -o -path ./Parameters \) -prune \
+    -o -type f \( -name '*.top' -o -name '*.itp' -o -name '*.ndx' \) -print | LC_ALL=C sort |
+    while IFS= read -r f; do echo "$f"; cat "$f"; done; } | cksum`
+@@CC@@ winKept FOLDER KEY: finished with this input, and its results are here.
+winKept() {
+  [ "`cat "$1/ecce-input" 2>/dev/null`" = "$2" ] && [ "`awk '{print $4}' "$1/ecce-window" 2>/dev/null`" = "done" ] || return 1
+  for f in $winResults; do
+    [ -s "${1}_$f" ] && continue
+    [ -s "$1/$f" ] && cp -p "$1/$f" "${1}_$f.new" && mv -f "${1}_$f.new" "${1}_$f" || return 1
+  done
+}
+for d in w[0-9][0-9]*; do
+  [ -d "$d" ] || continue
+  listed=0
+  for n in $winNumbers; do [ "`winFolderOf $n`" = "$d" ] && listed=1; done
+  [ $listed = 1 ] || rm -rf "$d" "${d}"_*
+done
+winSection production > ecce_production.mdp
+of=`winPs ecce_production.mdp`
+winChanged=0
+for n in $winNumbers; do
+  d=`winFolderOf $n`
+  set -- `awk -v n="$n" '$1=="%window" && $2==n{print $3, $5, $6; exit}' @@IN@@`
+  key=`echo "$winBase $1 $2 $3" | cksum | tr ' ' '-'`
+  if winKept "$d" "$key"; then
+    winDone=`expr $winDone + 1`
+    continue
+  fi
+  if grep -q -x "$n $key" ecce-windows.have 2>/dev/null; then
+    rm -rf "$d" "${d}"_*
+    mkdir "$d" || exit 1
+    echo "$key" > "$d/ecce-input"
+    winState "$d" $n $1 "done" production $of $of "key=$key"
+    winDone=`expr $winDone + 1`
+    continue
+  fi
+  rm -f "${d}"_*
+  if [ "`cat "$d/ecce-input" 2>/dev/null`" != "$key" ]; then
+    [ -d "$d" ] && winChanged=`expr $winChanged + 1`
+    rm -rf "$d"
+    mkdir "$d" || exit 1
+    echo "$key" > "$d/ecce-input"
+  fi
+  winState "$d" $n $1 waiting - 0 0
+done
+[ $winChanged -gt 0 ] && echo "The input is not the one of the last run in this folder: $winChanged windows start again from the beginning." >> @@OUT@@
+[ $winDone -gt 0 ] && echo "$winDone of $winTotal windows were finished before and are kept; this job runs the others." >> @@OUT@@
+echo "ECCE-WINDOWS done $winDone/$winTotal" >> @@OUT@@
+for n in $winNumbers; do
+  d=`winFolderOf $n`
+  [ "`awk '{print $4}' "$d/ecce-window"`" = "done" ] && continue
+  ecceWindow $n && winDone=`expr $winDone + 1`
+  echo "ECCE-WINDOWS done $winDone/$winTotal" >> @@OUT@@
+done
+winTable
+if [ "$winTotal" -gt 0 ] && [ "$winDone" -eq "$winTotal" ]; then
+  echo "All $winTotal windows are finished." >> @@OUT@@
+  true
+else
+  winMissing=`awk '$4!="done"{printf "%s%s (%s nm)", (n++?", ":""), $2, $3}' ecce-windows.txt`
+  echo "$winDone of $winTotal windows are finished; not finished: $winMissing" >> @@OUT@@
+  echo "$winDone of $winTotal windows are finished, not finished: window $winMissing - setting status to incomplete" >> @@LOG@@
+  ( exit $X_NOT_NORMAL )
+fi
+"""
+        for key, value in (('@@CC@@', self.v['CC']), ('@@WARN@@', self.warnAwk()), ('@@SETUP@@', setup),
+                           ('@@RUN@@', run), ('@@IN@@', self.v['inFile']),
+                           ('@@OUT@@', self.v['outFile']), ('@@STATUS@@', self.v['statusFile']),
+                           ('@@LOG@@', self.v['logfile'])):
+            text = text.replace(key, value)
+        return text
 
     #  The Speed Distribution and Displacement panels read ecce-parse-md.txt
     #  (gromacs.md), which ECCE's mdanalysis program writes from the topology,
@@ -2668,8 +3011,43 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         from grompp_warn import awk_program
         return awk_program()
 
+    def moduleLoads(self, text):
+        # The set-up lines that load a module by name go through ecce_module.
+        # Lines with quotes or substitutions are left alone: their text may be
+        # meant for another shell, which has no such function.
+        if '<<' in text:
+            return text
+        start = r'((?:^|;|&&|\|\||\b(?:then|do|else|if)\b)\s*)'
+        lines = records(text)
+        for i, line in enumerate(lines):
+            if not re.search(r'["\'`(\\]|^\s*#',line,re.ASCII):
+                line = re.sub(start+r'(?:module|ml)(\s+(?:load|add)\s)',r'\1ecce_module\2',line,flags=re.ASCII)
+                lines[i] = re.sub(start+r'ml(\s+[\w.+]+/)',r'\1ecce_module load\2',line,flags=re.ASCII)
+        return ''.join(lines)
+
+    def moduleFunctions(self):
+        text = MODULE_CHECK
+        for name, value in (('LOGFILE',self.v['logfile']), ('STATUSFILE',self.v['statusFile']),
+                            ('OUTFILE',self.v['qRunDir']+'/'+self.v['outFile'])):
+            text = text.replace(name,value)
+        return text
+
+    def moduleCheck(self, out):
+        # Only for a program the job is known to run: the registered one, and not
+        # when a custom command loads modules itself or runs something else.
+        program = self.gpuBuild() or self.config[self.v['lccode']]
+        for var, path, env in re.findall(r'^(\w+)=(.*)\nif \[ -n "\$\{(ECCE_\w+)\+set\}" \]; then$',out,re.M|re.ASCII):
+            if path not in (program, "'"+program.replace("'", "'\\''")+"'"):
+                continue
+            own = self.config[self.v['lccode']+'command'] or self.config[self.v['lccode'].replace('-','')+'command']
+            if re.search(r'\S',own) and (re.search(r'\b(?:module|ml|source)\b|^\s*\. ',own,re.M) or
+                                        not (re.search(r'\$\{?'+var+r'\b',own) or program in own)):
+                return ''
+            return 'ecce_module_check "${%s:-%s}"\n' % (env, path) if path == program else 'ecce_module_check %s\n' % path
+        return ''
+
     def addModulePrologue(self, text):
-        cmd = re.compile(r'(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)
+        cmd = re.compile(r'^ecce_module\(\) |(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)
         lines = records(text)
         for i, line in enumerate(lines):
             if not re.match(r'^\s*#',line,re.ASCII) and cmd.search(line):
@@ -2773,14 +3151,14 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         self.emit(self.t(
             '\n@CC@ Exit status and ECCE states...\n'
         )+self.defineStatusSymbols())
-        checkEnv = ''
+        checkEnv = loads = ''
         modules = self.config[self.v['lccode']+'modules']
         if self.gpuBuild('modules'):
             modules = self.gpuBuild('modules')
         if re.search(r'\S',modules,re.ASCII) and modules != '-':
             modules = re.sub(r'\s*\n\s*',' ',modules.strip(WS),flags=re.ASCII)
             checkEnv = self.t('module load @modules@\n',modules=modules)
-            self.emit(self.t('\n@CC@ Load the modules registered for this code\nmodule load @modules@\n',modules=modules))
+            loads = self.t('\n@CC@ Load the modules registered for this code\necce_module load @modules@\n',modules=modules)
         out = ''
         for suffix, generic, part in [('_setup','setup','before')]:
             key = self.v['lccode']+suffix
@@ -2788,7 +3166,11 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             if key in self.config:
                 out = self.shSnippet(key,self.config[key])
                 checkEnv += self.provideVariables(out)+'\n'
-                self.emit(self.mark(part,key)+self.provideVariables(out)+'\n'+self.mark('ecce'))
+                loads += self.mark(part,key)+self.moduleLoads(self.provideVariables(out))+'\n'+self.mark('ecce')
+        moduleCheck = 'ecce_module ' in loads
+        if moduleCheck:
+            self.emit(self.t('\n@CC@ Say which module is missing on this node\n')+self.moduleFunctions())
+        self.emit(loads)
         self.emit(self.t(
             '\n@CC@ Setting environment variables...\n'
         )+self.mark('environment',self.v['lccode']+'environment')+self.doEnvironment()+self.mark('ecce'))
@@ -2841,6 +3223,8 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             self.code_function = fct
             out = method()
             self.code_function = ''
+            if moduleCheck:
+                self.emit(self.moduleCheck(out))
         self.emit(self.provideVariables(out)+self.mark('ecce'))
         self.emit(self.t(
             '\n@CC@ - determine state...\n'

@@ -52,6 +52,9 @@ struct GromacsRun
    /// An umbrella window must stay at its target even where the PMF
    /// pushes it away during equilibration.
    double pullInit;
+   /// Mark of the settings taken over from the topology; it still fits the
+   /// model while the user has changed nothing.  Empty: none were.
+   string taken;
 
    /** Empty when grompp takes the barostat/type pair, else why not. */
    static string pairProblem(int barostat, int pcoupltype);

@@ -41,6 +41,9 @@ for `<ListPlace>` are `quantum`, `semiempirical`, `solids`, `md` and `tools`. Ke
 before `<ResourceType>`: the zip cannot be made without it. An icon of your own goes in
 `pixmaps/`, with a line `pixmaps foo.xpm` in `pack.txt`.
 
+**A pack without a code.** Leave `codes` empty. `packs/MARTINI` is one: scripts, and
+parameter files in `forcefield/` with the line `forcefield *`.
+
 **File endings.** Give the input and output endings no other code uses
 (`.fooin`, `.fooout`). `verifypattern` in the `.edml` is a text that only your
 program prints; ECCE recognises an output by it.
@@ -59,6 +62,12 @@ Values are bytes, and empty if the user has not opened the panel, so give the
 default here too. Each `##Name##` in `foo.tpl` calls the method `Name`
 of `ai.foo`. `self.atoms` holds the atoms as (symbol, (x, y, z)), in angstrom.
 All that can stand in a `.dlg` file: `docs/claude/codereg/dlg-grammar.md`.
+
+A pack may still bring a window written in Python (`footheory.py`, based on
+`templates.py`), but it needs wxPython. ECCE for Windows and macOS does not include it, and
+on Linux the user has to install it (`python3-wxgtk4.0` on Debian,
+`python3-wxpython4` on Fedora). Without it the user gets a message that says so instead of the
+window. A `.dlg` file with the same name beside the `.py` is used first, everywhere. So write a `.dlg`.
 Ask for memory in GB, and convert in `ai.foo` to what the program wants.
 
 ## A result
@@ -85,6 +94,20 @@ help pages and example calculations.
 A stage that takes hours after the results you want (frequencies after an optimisation)
 can be told to deliver them early: `Release=<regex>` in the entry, see
 `docs/claude/codereg/release-delivers-last-blocks-before-the-frequencies-602.md`.
+
+## What the launch script adds
+
+If `parsers/foo.launchpp` writes something into the input file, such as the
+number of processors, say what it looks like, in `cap/Foo.edml` after
+`<LaunchPreprocessor>`:
+
+```xml
+<LaunchAdds>^%threads [0-9]+$</LaunchAdds>
+```
+
+It is a regular expression for one line; the matched text is taken out before
+ECCE decides whether a file from an older version was edited by hand (a group
+in parentheses is kept).
 
 ## A check on the compute machine
 
@@ -153,6 +176,35 @@ knows; a setting of your own must be named in one more line, with the kind of it
 field (`menu`, `toggle`, `float`, `integer` or `text`), or it is dropped:
 
     EditorFields:	ES.Theory.SCF.Accuracy=float
+
+## An analysis of GROMACS runs
+
+A pack can add an analysis to the MD Analysis panel and to `ecce-gmxanalysis`. It
+needs two files in `parsers/`, both named in the `parsers` line of `pack.txt`.
+`packs/MARTINI` is the example. The first, `foo.mdanalysis`, has three lines:
+
+    key     membrane
+    label   Membrane: area per lipid and thickness
+    module  martini_membrane.py
+
+`key` is the name on the command line and may not be one of ECCE's own analyses;
+`label` is the entry in the panel's list. `module` is a Python file with three functions:
+
+| Function | What it gives |
+|----------|---------------|
+| `chosen(atoms)` | `{atom index from 0: anything}` for the atoms the analysis needs, empty if the run is not for it. `atoms` has (molecule number, molecule name, residue, atom name) of each atom. |
+| `offered(picked, box, heights)` | True if the first frame fits; only then is the analysis in the list. |
+| `result(atoms, picked, frames, begin)` | The curves of all frames, as a dictionary (below). |
+
+`frames` gives (time in ps, box lengths in nm, heights) one after the other: read it
+once, do not make a list of it. `heights` are the z of the chosen atoms in nm, in the order of `picked`;
+x and y are not given. `begin` is in ps, or None if the user gave none; choose
+one then. A `ValueError` is shown to the user as the reason.
+
+The dictionary has `begin` and `times` (ps), `x` and each of `series` (`name`, `unit`,
+`values`), `plots` (`name`, and `series`: the numbers of the curves in it, one unit
+in each plot) and `notes`, sentences for the user. ECCE makes the averages from `begin`
+on and their errors.
 
 ## What a pack cannot do yet
 

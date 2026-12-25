@@ -47,6 +47,7 @@
 #include "tdat/GUIValues.H"
 
 #include "dsm/DeckWriter.H"
+#include "dsm/InputMark.H"
 #include "dsm/GBSRules.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/TGBSGroup.H"
@@ -2597,6 +2598,9 @@ void CalcEd::updateNotes()
   // scan; for the others Verify says they are left out (#306).
   string note = supportsConstraints && constraintsUsed()
       ? constraintNote() : string();
+  // First: below longer notes it was not seen (#1513).
+  if (!p_notReadyWhy.empty())
+    note = p_notReadyWhy + (note.empty() ? "" : "\n") + note;
   if (symmetryMustBreak() && !useSymmetryBox())
     note += string(note.empty() ? "" : "\n") +
         "Symmetry off: a transition-state search / scan must be able to "
@@ -2643,8 +2647,6 @@ void CalcEd::updateNotes()
   if (p_inputFacts.compare(0, p_codeName.size() + 1, p_codeName + "\n") == 0)
     note += string(note.empty() ? "" : "\n") +
         p_inputFacts.substr(p_codeName.size() + 1);
-  if (!p_notReadyWhy.empty())
-    note += string(note.empty() ? "" : "\n") + p_notReadyWhy;
   if (!p_testNote.empty())
     note += string(note.empty() ? "" : "\n") + p_testNote;
   const wxString text = wxString::FromUTF8(note);
@@ -3640,7 +3642,7 @@ void CalcEd::CreateControls()
     wxMenu menu;
     const int d = wxWindow::NewControlId(), g = wxWindow::NewControlId(),
               o = wxWindow::NewControlId();
-    menu.Append(d, _("Duplicate"));
+    menu.Append(d, _("Duplicate (Starting Structure)"));
     menu.Append(g, _("Continue from Last Geometry"));
     menu.Append(o, _("Continue from Final Orbitals"));
     menu.Bind(wxEVT_MENU, [this, d, g](wxCommandEvent& e) {
@@ -4944,12 +4946,23 @@ void CalcEd::revealSettingsWhenShown(int tries)
 }
 
 
+// The two boxes are panels with a sizer of their own. The outer layout gives
+// a panel its size; one that keeps its size gets no size event, and so would
+// not place a new label or a button that has just been shown.
+void CalcEd::layoutBoxes()
+{
+  mainSizer()->Layout();
+  p_chemSysInner->Layout();
+  p_basisInner->Layout();
+}
+
+
 void CalcEd::updateAllFields()
 {
   refreshAllFields();
   enableAllFields();
   showAllFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -4959,7 +4972,7 @@ void CalcEd::updateChemSysFields()
   refreshChemSysFields();
   enableChemSysFields();
   showChemSysFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -4970,7 +4983,7 @@ void CalcEd::updateBasisSetFields()
   refreshBasisSetFields();
   enableBasisSetFields();
   showBasisSetFields();
-  mainSizer()->Layout();
+  layoutBoxes();
   refit();
 }
 
@@ -5388,8 +5401,9 @@ string CalcEd::notReadyReason(int *box) const
   }
   if (p_frag->containsNubs()) {
     *box = BOX_CHEMSYS;
-    return "Not ready: " + p_frag->openBondsText() + "; add hydrogens or "
-           "remove them in the Builder.";
+    return "Not ready: " + p_frag->openBondsText() + ", drawn as orange "
+           "balls. In the Builder, close them with Add H, or select the balls "
+           "and delete them.";
   }
   if (requiresMissingCell()) {
     *box = BOX_CHEMSYS;
@@ -5844,7 +5858,7 @@ bool CalcEd::generateInput(const bool& paramFlag)
     //  it just replaced was.
     if (success) {
       p_handEdited = false;
-      DeckWriter::storeInputFingerprint(p_iCalc);
+      InputMark::store(p_iCalc);
     }
 
     //  A deck has just been written, or the attempt to write one has
@@ -5878,6 +5892,9 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
     if (answer != wxID_CANCEL) {
       if (answer == wxID_YES) {
         doSave();
+        //  Cancel in one of Save's own questions: nothing was stored, and
+        //  closing would lose the edit (#1291).
+        if (allowCancel && hasUnsavedEdits()) return wxID_CANCEL;
       }
       Destroy();
     }
@@ -5886,19 +5903,6 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
   }
 
   return answer;
-}
-
-
-//  Series and Save both go through DeckWriter::generate, which records it.
-//  True only when a fingerprint exists and the file no longer matches it;
-//  calculations from before the fingerprint behave as they always did.
-bool CalcEd::inputEditedByHand()
-{
-  if (!p_iCalc) return false;
-  string want = p_iCalc->getProp(TaskJob::inputFingerprintProp());
-  if (want.empty()) return false;
-  const string have = DeckWriter::inputFingerprint(p_iCalc);
-  return !have.empty() && have != want;
 }
 
 
@@ -5938,7 +5942,8 @@ void CalcEd::doSave()
     //  Settings are saved either way; only the input file is at stake.
     //  ECCE_CALCED_HANDEDIT=keep|regenerate|cancel answers for tests.
     p_keepHandInput = false;
-    if (inputEditedByHand()) {
+    const InputMark::State edited = InputMark::state(p_iCalc);
+    if (edited != InputMark::UNTOUCHED) {
       int answer;
       const char *env = getenv("ECCE_CALCED_HANDEDIT");
       if (env) {
@@ -5947,10 +5952,16 @@ void CalcEd::doSave()
                : a == "cancel" ? wxID_CANCEL : wxID_YES;
       } else {
         ewxMessageDialog dialog(this,
-            "The input file was edited after ECCE generated it.\n\n"
-            "Saving now can regenerate it from the settings, which loses "
-            "your edits.",
-            "The input file was changed by hand",
+            edited == InputMark::EDITED
+              ? "The input file was edited after ECCE generated it.\n\n"
+                "Saving now can regenerate it from the settings, which loses "
+                "your edits."
+              : "The input file may have been edited, or written by an older "
+                "version of ECCE.\n\n"
+                "Saving now can regenerate it from the settings. If you never "
+                "edited it, choose Regenerate.",
+            edited == InputMark::EDITED ? "The input file was changed by hand"
+                                        : "Keep this input file?",
             wxYES_NO | wxCANCEL | wxICON_QUESTION | wxYES_DEFAULT);
         dialog.SetButtonLabel(wxID_YES, "Keep my input");
         dialog.SetButtonLabel(wxID_NO, "Regenerate");
@@ -6094,7 +6105,12 @@ void CalcEd::doSave()
     //  line that matters on screen -- the generator's own reason.
     //  Following it straight up with "Calculation saved" would bury
     //  that line and imply the deck is fine when it is not.
-    if (!p_inputGenFailed) {
+    const string blocked = isReady() ? string() : notReadyReason();
+    if (!blocked.empty()) {
+      p_feedback->setMessage("Calculation saved as " + p_iCalc->getName() +
+                             ", but it cannot be launched yet. " + blocked,
+                             WxFeedback::WARNING);
+    } else if (!p_inputGenFailed) {
       if (p_inputGenWarnings.empty()) {
         p_feedback->setMessage("Calculation saved as " + p_iCalc->getName() +
                                "." + (p_qstStatus.empty() ? string()

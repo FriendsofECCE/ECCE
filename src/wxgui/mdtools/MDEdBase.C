@@ -27,6 +27,7 @@
 #include "wxgui/WxHelpViewer.H"
 #include "wxgui/ToolTabs.H"
 #include "util/Ecce.H"
+#include "util/EcceMap.H"
 #include "util/Spawn.H"
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
@@ -44,11 +45,14 @@
 #include "tdat/AuthCache.H"
 #include "tdat/PropVector.H"
 
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/NWChemMDModel.H"
 #include "dsm/GromacsMDModel.H"
+#include "dsm/GromacsRunSettings.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/MdTask.H"
+#include "dsm/NWChemMDModelXMLizer.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceTool.H"
 
@@ -62,6 +66,7 @@
 #include "wxgui/WxFeedback.H"
 #include "wxgui/WxJMSMessageDispatch.H"
 
+#include "wxgui/ConstraintPanel.H"
 #include "wxgui/GromacsInputsPanel.H"
 #include "wxgui/GromacsRunPanel.H"
 #include "wxgui/WindowShot.H"
@@ -229,6 +234,7 @@ void MDEdBase::startTestHook()
  * inputs-warning       "shown" while the missing-inputs warning is in the message area
  * run                  what the Run settings page holds
  * run-set <field> <v>  set a field of that page as the user would (\n = newline)
+ * bonds [none|h-bonds|all-bonds]   the Constraints page of a GROMACS task: shown or chosen
  * launch               whether the Launch button is enabled
  * resume               "on" or "off": the continue-from-previous-task setting
  * title                the window's title
@@ -308,6 +314,12 @@ string MDEdBase::runTestCommand(const string& line)
       size_t bs;
       while ((bs = val.find("\\n")) != string::npos) val.replace(bs, 2, "\n");
       return p_gmxRun->setField(arg.substr(0, sp), val);
+   } else if (cmd == "bonds") {
+      for (size_t i = 0; p_isGromacs && i < p_notebook->GetPageCount(); i++) {
+         ConstraintPanel *p = dynamic_cast<ConstraintPanel*>(p_notebook->GetPage(i));
+         if (p != 0) return p->gromacsBonds(arg);
+      }
+      return "no Constraints page of a GROMACS task";
    } else if (cmd == "verify-checks") {
       string out = checkText();
       for (size_t i; (i = out.find('\n')) != string::npos;) out.replace(i, 1, " | ");
@@ -362,6 +374,15 @@ void MDEdBase::createPanels()
 }
 
 
+/** The calculation that runs all umbrella windows (#1506): its input is not
+ * one run's .mdp, which is all a Save here could write. */
+static bool runsAllWindows(ITaskModel *model)
+{
+   Resource *task = model ? EDSIFactory::getResource(EcceURL(model->getUrl())) : 0;
+   return task && task->getProp(UmbrellaWindows::propName("role")) == "windows";
+}
+
+
 /**
  * Disable the gui depending on the state.
  * @param state new state that will be taking effect.
@@ -369,6 +390,15 @@ void MDEdBase::createPanels()
  */
 void MDEdBase::updateDisabledState(ResourceDescriptor::RUNSTATE state, bool forceMsg)
 {
+   const bool windows = runsAllWindows(p_model);
+   if (windows && !p_windowsSaid) {
+      p_feedback->setMessage("This calculation runs all umbrella windows in one job, with the settings of the pull run. They cannot be changed here: make it again on the Umbrella sampling page of the pull run.", WxFeedback::INFO);
+      p_windowsSaid = true;
+   }
+   if (windows && state < ResourceDescriptor::STATE_SUBMITTED) {
+      state = ResourceDescriptor::STATE_SUBMITTED;
+      forceMsg = false;
+   }
 
    if (p_gmxInputs != 0) {
       p_gmxInputs->setEditable(state < ResourceDescriptor::STATE_SUBMITTED);
@@ -433,7 +463,7 @@ void MDEdBase::doSaveButtonClick(wxCommandEvent &event)
  */
 void MDEdBase::saveModelAndInputFile(MdTask *task)
 {
-   if (task) {
+   if (task && !runsAllWindows(p_model)) {
       MDCompositeModel& model = getMDModel();
 
       // can throw an exception
@@ -464,7 +494,7 @@ void MDEdBase::enableLaunch(bool flag)
     if (!p_gmxInputs->inputsReady(why)) {
       flag = false;
       p_feedback->setMessage("Launch is not possible yet: " + why +
-                             " Attach them on the Inputs tab.",
+                             (p_gmxInputs->builtNotRun() ? "" : " Attach them on the Inputs tab."),
                              WxFeedback::WARNING);
       p_inputsWarned = true;
     } else if (p_inputsWarned) {
@@ -488,8 +518,26 @@ void MDEdBase::enableLaunch(bool flag)
 
 void MDEdBase::gromacsInputsChanged()
 {
+  if (takeRunSettings(true)) {
+    refreshGUI();
+    applyCodeProfile(true);
+    setSaveState(false);
+  }
   if (p_gmxRun) p_gmxRun->refreshChains();
   enableLaunch(p_launchWanted);
+}
+
+
+bool MDEdBase::takeRunSettings(bool store)
+{
+  if (!p_isGromacs || p_model == 0) return false;
+  MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
+  if (task == 0) return false;
+  const GromacsRunSettings::Taken t = GromacsRunSettings::take(task, getMDModel(), store);
+  if (t.ready) setRunState(ResourceDescriptor::STATE_READY);
+  if (!t.problem.empty()) p_feedback->setMessage(t.problem, WxFeedback::WARNING);
+  else if (!t.said.empty()) p_feedback->setMessage(t.said, WxFeedback::INFO);
+  return t.changed;
 }
 
 
@@ -536,103 +584,6 @@ void MDEdBase::setPageShown(wxWindow *page, bool show)
 }
 
 
-// A GROMACS Dynamics task that follows another Dynamics task carries on the
-// simulation clock: the next .mdp's tinit starts where the previous
-// run ended.  The provider's stored .mdp is the only place that end state is
-// written, so it is read here and injected into the model XML that
-// generateInputFile pipes to md.gmxtask.  No provider (or a provider that is
-// not a GROMACS Dynamics task) means the clock starts at 0.
-static string providerClockXml(MdTask *task)
-{
-  if (task == 0) return "";
-  if (task->getApplicationType() != ResourceDescriptor::AT_GROMACS) return "";
-  ResourceDescriptor::CONTENTTYPE ct = task->getContentType();
-  if (ct != ResourceDescriptor::CT_MDDYNAMICS &&
-      ct != ResourceDescriptor::CT_MDEQUILIBRATE) return "";
-
-  Session *s = task->getSession();
-  MdTask *prov = s ? dynamic_cast<MdTask*>(task->getInputProvider(s)) : 0;
-  if (prov == 0) return "";
-  if (prov->getApplicationType() != ResourceDescriptor::AT_GROMACS) return "";
-  ResourceDescriptor::CONTENTTYPE pct = prov->getContentType();
-  if (pct != ResourceDescriptor::CT_MDDYNAMICS &&
-      pct != ResourceDescriptor::CT_MDEQUILIBRATE) return "";
-
-  istream *is = prov->getDataFile(JCode::PRIMARY_INPUT);
-  if (is == 0) return "";
-  string text;
-  StringConverter::streamToText(*is, text);
-  delete is;
-
-  double dt = 0, tinit = 0;
-  long nsteps = 0, initStep = 0;
-  string pull;                    // what a pull after this one must know
-  bool pulls = false;
-  std::istringstream in(text);
-  string line;
-  while (std::getline(in, line)) {
-    size_t eq = line.find('=');
-    if (eq == string::npos) continue;
-    string key = line.substr(0, eq);
-    size_t b = key.find_first_not_of(" \t");
-    size_t e = key.find_last_not_of(" \t");
-    if (b == string::npos) continue;
-    key = key.substr(b, e - b + 1);
-    //  grompp matches .mdp option names with - and _ alike and without
-    //  regard to case (as the extra-line merge does), so a key a user wrote
-    //  as "DT" or "init_step" is the same key here.
-    for (size_t i = 0; i < key.size(); i++) {
-      if (key[i] == '_') key[i] = '-';
-      else if (key[i] >= 'A' && key[i] <= 'Z') key[i] += 'a' - 'A';
-    }
-    string whole = line.substr(eq + 1, line.find(';', eq) - eq - 1);
-    if (key.compare(0, 4, "pull") == 0 || key == "dt" || key == "nsteps" ||
-        key == "tinit" || key == "init-step") {
-      pull += key + " =";
-      for (size_t i = 0; i < whole.size(); i++) {
-        if (whole[i] == '&') pull += "&amp;";
-        else if (whole[i] == '<') pull += "&lt;";
-        else if (whole[i] == '>') pull += "&gt;";
-        else if (whole[i] != '\r') pull += whole[i];
-      }
-      pull += "&#10;";
-    }
-    std::istringstream vs(line.substr(eq + 1));
-    string val;
-    vs >> val;                    // first whitespace-delimited token
-    if (val.empty() || val[0] == ';') continue;
-    size_t semi = val.find(';');
-    if (semi != string::npos) val = val.substr(0, semi);
-    if (key == "dt") dt = atof(val.c_str());
-    else if (key == "nsteps") nsteps = atol(val.c_str());
-    else if (key == "tinit") tinit = atof(val.c_str());
-    else if (key == "init-step") initStep = atol(val.c_str());
-    else if (key == "pull") pulls = val[0] == 'y' || val[0] == 'Y';
-  }
-
-  std::ostringstream os;
-  //  GROMACS's clock is tinit + (init-step + step) * dt; older stored runs
-  //  have both, and the times in their results are of that clock.
-  os.precision(12);
-  os << "<ProviderEndTime>" << (tinit + (initStep + nsteps) * dt)
-     << "</ProviderEndTime>";
-  if (pulls) {
-    //  md.gmxtask decides whether a pull after it goes on with its spring;
-    //  a stored point (time, coordinate, force) says where that spring was.
-    os << endl << "<ProviderPull>" << pull << "</ProviderPull>";
-    PropVector *t = dynamic_cast<PropVector*>(prov->getProperty("PULLTIME"));
-    PropVector *x = dynamic_cast<PropVector*>(prov->getProperty("PULLDIST"));
-    PropVector *f = dynamic_cast<PropVector*>(prov->getProperty("PULLFORCE"));
-    if (t && x && f && !t->values().empty() && !x->values().empty() &&
-        !f->values().empty()) {
-      os << endl << "<ProviderPullPoint>" << t->values().front() << " "
-         << x->values().front() << " " << f->values().front()
-         << "</ProviderPullPoint>";
-    }
-  }
-  return os.str();
-}
-
 /**
  * Re-generate the input file from the model and upload it to the data server.
  * @throw IOException if the input file generation failed for some reason or
@@ -640,60 +591,12 @@ static string providerClockXml(MdTask *task)
  */
 string MDEdBase::inputText(MdTask *task)
 {
-   MDCompositeModel& model = getMDModel();
-
-   const JCode *codecap = task->application();
-   if (codecap == 0) {
-     throw IOException("Could not find code cap file", WHERE);
-   }
-
-   string modelXml = task->serializeModel(&model);
-
-   // A chained task continues the provider's clock: insert the provider's
-   // end state just before the root element closes, where md.gmxtask reads
-   // it from the Top section.
-   string clockXml = providerClockXml(task);
-   if (!clockXml.empty()) {
-     string::size_type pos = modelXml.rfind("</NWChemMDModel>");
-     if (pos != string::npos) modelXml.insert(pos, clockXml);
-   }
-
-   // Write the model to a file
-   SFile *tmpModel = TempStorage::getTempFile();
-   ofstream outfile(tmpModel->path().c_str());
-   outfile << modelXml;
-   outfile.flush();
-   outfile.close();
-
-   // Run the conversion script
-   SFile *tmpInput = TempStorage::getTempFile();
-   string inputGenFile;
-   codecap->get_string("TaskInputGenerator", inputGenFile);
-   if (inputGenFile.empty()) {
-     throw IOException("Could not find input generator file name", WHERE);
-   }
-   Spawn::Options o;
-   o.inputFile = tmpModel->path();
-   o.outputFile = tmpInput->path();
-   int istatus = Spawn::run(
-      Spawn::script(Ecce::codeFile(Ecce::CodeParsers, inputGenFile)), o).status;
-   string text;
-   {
-      ifstream is(tmpInput->path().c_str(), std::ios::binary);
-      StringConverter::streamToText(is, text);
-   }
-   tmpInput->remove();
-   delete tmpInput;
-   tmpModel->remove();
-   delete tmpModel;
-   if (istatus != 0) {
-      throw IOException("Input file generation failed.", WHERE);
-   }
-   return text;
+   return GromacsRunSettings::inputText(task, getMDModel());
 }
 
 void MDEdBase::generateInputFile(MdTask *task)
 {
+   if (runsAllWindows(p_model)) return;
    std::istringstream ifs(inputText(task));
    const JCode *codecap = task->application();
 
@@ -715,7 +618,7 @@ void MDEdBase::generateInputFile(MdTask *task)
 
 void MDEdBase::stageForCheck(MdTask *, const string& dir)
 {
-   if (p_gmxInputs != 0) p_gmxInputs->stage(dir);
+   p_checkedBuilt = p_gmxInputs != 0 && p_gmxInputs->stage(dir);
 }
 
 string MDEdBase::checkText()
@@ -750,6 +653,9 @@ string MDEdBase::checkText()
       said = r.ok() && !r.out.empty() ? r.out :
          "The checks could not be run" +
          (r.problem.empty() ? "." : ": " + r.problem) + "\n" + r.out;
+      if (p_checkedBuilt)
+         said += "\nPrepare has not run yet: the system was checked as it was built there. "
+                 "Run Prepare before this task.";
    } catch (EcceException& ex) {
       said = string("The input could not be written: ") + ex.what();
    }
@@ -854,6 +760,11 @@ void MDEdBase::setContext(const string& urlstr)
 
         mdTask->getTaskModel(*p_model);
 
+        if (p_isGromacs && p_gmxInputs != 0) {
+          p_gmxInputs->setContext(urlstr);
+          takeRunSettings(true);
+        }
+
         // Until the user chooses, periodic molecules are on only where a
         // molecule runs through the cell's wall: a protein or a liquid in its
         // box would get a mineral's compressibility.  Otherwise it is left
@@ -882,7 +793,6 @@ void MDEdBase::setContext(const string& urlstr)
         p_msgDispatcher->setPollContext(urlstr);
 
         if (p_isGromacs && p_gmxInputs != 0) {
-          p_gmxInputs->setContext(urlstr);
           gromacsInputsChanged();
         }
       }
@@ -1001,6 +911,28 @@ WxFeedback& MDEdBase::getFeedback()
 {
    return *p_feedback;
 }
+
+string MDEdBase::extraMdpValue(const string& key) const
+{
+   const InteractionModel *im = getMDModel().getInteractionModel();
+   if (!p_isGromacs || im == 0) return "";
+   auto trim = [](const string& s) {
+      const size_t b = s.find_first_not_of(" \t\r");
+      return b == string::npos ? string() : s.substr(b, s.find_last_not_of(" \t\r") - b + 1);
+   };
+   std::istringstream in(im->getGromacsRun().extraMdp);
+   string line, value;
+   while (std::getline(in, line)) {
+      line = line.substr(0, line.find(';'));
+      const size_t eq = line.find('=');
+      if (eq == string::npos) continue;
+      string name = trim(line.substr(0, eq));            // grompp takes - and _ and any case
+      for (char& c : name) c = c == '_' ? '-' : (char)tolower((unsigned char)c);
+      if (name == key) value = trim(line.substr(eq + 1));
+   }
+   return value;
+}
+
 
 void MDEdBase::notifyChange()
 {
@@ -1268,6 +1200,12 @@ void MDEdBase::selectCode(bool gromacs)
    if (p_verify != 0) {
       p_verify->Show(gromacs);
       p_verify->GetParent()->Layout();
+      //  The frame was fitted before this button was there.
+      if (gromacs && GetSizer() != 0) {
+         const int need = GetSizer()->CalcMin().x;
+         if (GetMinClientSize().x < need) SetMinClientSize(wxSize(need, GetMinClientSize().y));
+         if (GetClientSize().x < need) SetClientSize(need, GetClientSize().y);
+      }
    }
    delete old;
 
@@ -1358,6 +1296,7 @@ void MDEdBase::doQuit(bool force, bool notifyEditor)
             saveModelAndInputFile(task);
          } catch (EcceException& ex) {
             p_feedback->setMessage(ex.what(), WxFeedback::ERROR);
+            return;   // not stored: closing would lose the edit (#1291)
          }
       } else if (status == wxID_CANCEL) {
          // abort the quit - not sure if this will cause problems...
@@ -1523,6 +1462,7 @@ void MDEdBase::OnButtonResetaClick( wxCommandEvent& event )
   int status = prompt.ShowModal();
   if (status == wxID_YES) {
     getMDModel().reset();
+    takeRunSettings(false);
     refreshGUI();
   }
 }

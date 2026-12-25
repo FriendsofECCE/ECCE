@@ -116,6 +116,7 @@ static std::string s_registerMessage;
 #include "dsm/StoredCalcCopy.H"
 #include "dsm/Series.H"
 #include "dsm/GromacsCalc.H"
+#include "dsm/GromacsRunSettings.H"
 #include "AnotherCodeDialog.H"
 #include "dsm/CodeChoice.H"
 static std::vector<std::pair<std::string, std::string> > anotherCodeList();
@@ -144,6 +145,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "dsm/Session.H"
 #include "dsm/VDoc.H"
 #include "dsm/ICalculation.H"
+#include "dsm/LaunchInfoRows.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/TGBSConfig.H"
@@ -203,6 +205,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "ProjectContextPanel.H"
 #include "util/JobProgress.H"
 #include "ProgressBox.H"
+#include "wxgui/WxJMSSubscriber.H"
 
 static string progressKey(const EcceURL & url);
 #include "ContextPanelInterface.H"
@@ -247,10 +250,13 @@ static const char *const kFirstStartSet = "getting-started";
 #include "CompareEnergiesDialog.H"
 #include "ReactionOverviewDialog.H"
 #include "RateBox.H"
+#include "wxgui/GibbsTreatmentPref.H"
 #include "CompareForcesDialog.H"
 #include "SiExport.H"
 #include "ChecksDialog.H"
 #include "AllocationsDialog.H"
+
+string machBrowserTestStatus(const string& machine);  // MachineBrowserWindow.C
 
 // The table shown: a project's, or the one under a workflow or study (#951).
 static ProjectContextPanel *tableOf(ContextPanelInterface *panel)
@@ -665,8 +671,12 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
             !(p_dockDlg && line.compare(0, 9, "docksetup") == 0)) break;
         *done = n;
         ++*depth;
+        // A command can end this window, and with it this very function.
+        const auto nested = depth;
+        wxWeakRef<CalcMgr> alive(this);
         runTestCommand(line);
-        --*depth;
+        if (!alive) return;
+        --*nested;
       }
     };
     timer->Bind(wxEVT_TIMER, pump);
@@ -769,9 +779,10 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  *                 the Screen Sites dialog: its defaults, and a capture
  * sitescreenresults <url>
  *                 Site Screening Results for the folder of <url>, as above
- * duplicate <url> [last]
+ * duplicate <url> [last|ask:start|ask:last|ask:cancel]
  *                 right-click <url> > New from This > Duplicate (or Continue
- *                 from Last Geometry); the tree's selection and
+ *                 from Last Geometry; ask: = the menu item with that answer to
+ *                 its question which structure); the tree's selection and
  *                 collapse events during it, then the tree
  * size <w> <h>   resize the Organizer window
  * firstvisible    the label of the tree's top visible row (its scroll)
@@ -794,7 +805,10 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  *                 (each "[-][N*]url,[-][N*]url"), " | " between lines
  *                 an optional third word names an ecce-thermo treatment for
  *                 the G row; the spread over treatments is always shown
- * comparedialog <sideA> <sideB> [png]
+ * gibbstreatment [name]
+ *                 how low frequencies enter the Gibbs energies all windows
+ *                 show (an ecce-thermo treatment); with a name, set it
+ * comparedialog <sideA> <sideB> [png|-] [T|-] [treatment]
  *                 open that dialog preset to the two sides, report its text
  *                 areas and the Copy text, and save a capture of it
  * progressbox     the shown summary's Progress box: shown or not, its
@@ -962,6 +976,7 @@ void CalcMgr::runTestCommand(const string& line)
   string command = line.substr(0, line.find(' '));
   string calcName = line.size() > command.size() + 1
                     ? line.substr(command.size() + 1) : string("calc");
+  wxWeakRef<CalcMgr> here(this);     // a command that waits can end it
   try {
     EDSIServerCentral central;
     EcceURL home = central.getDefaultUserHome();
@@ -2018,9 +2033,13 @@ void CalcMgr::runTestCommand(const string& line)
       } else if (command == "workflowstate") {
         TaskJob *t = dynamic_cast<TaskJob*>(step(b));
         if (!t) outcome = "error: no such step";
-        else outcome = "ok state=" + ResourceUtils::stateToString(t->getState()) +
-                       " notready=" + t->getProp(VDoc::getEcceNamespace() +
-                                                 WorkflowSteps::kNotReadyProp);
+        else {
+          const string rt = WorkflowSteps::untouchedRunType(t);
+          outcome = "ok state=" + ResourceUtils::stateToString(t->getState()) +
+                    (rt.empty() ? "" : " untouched=" + rt) + " notready=" +
+                    t->getProp(VDoc::getEcceNamespace() +
+                               WorkflowSteps::kNotReadyProp);
+        }
       } else if (command == "workflowclose") {
         p_treeCtrl->SelectItem(wfNode->GetId());
         for (int i = 0; i < 5; i++) wxYield();
@@ -2524,8 +2543,9 @@ void CalcMgr::runTestCommand(const string& line)
       words >> machine >> user >> file;
       if (user == "-") user = "";
       string error;
-      p_testTail = WxTailWindow::open(this, "test", machine, "", user, file,
-                                      error);
+      WxTailWindow *tail = followFile("test", machine, "", user, file, error);
+      if (!here) return;
+      p_testTail = tail;
       outcome = p_testTail ? "ok, " + p_testTail->backend()
                            : "error: " + error;
     } else if (command == "tail-wait") {
@@ -2533,6 +2553,7 @@ void CalcMgr::runTestCommand(const string& line)
       for (int i = 0; i < 600 && p_testTail && !seen; i++) {
         seen = p_testTail->text().find(calcName) != string::npos;
         if (!seen) { wxYield(); wxMilliSleep(100); }
+        if (!here) return;
       }
       outcome = !p_testTail ? "no tail window"
                 : seen ? "ok, " + std::to_string(p_testTail->lineCount()) +
@@ -3026,6 +3047,26 @@ void CalcMgr::runTestCommand(const string& line)
       } else {
         outcome = "no calculation panel";
       }
+    } else if (command == "progresspress") {
+      // "progresspress N": clicks button N of the progress box; "freed" when
+      // the box was deleted inside its own click (#780).
+      CalculationContextPanel *panel =
+          dynamic_cast<CalculationContextPanel*>(p_contextPanel);
+      wxWeakRef<ProgressBox> box(panel ? panel->getProgressBox() : 0);
+      wxButton *button = 0;
+      int n = atoi(calcName.c_str());
+      if (box)
+        for (wxWindow *w : box->GetChildren())
+          if (wxButton *b = dynamic_cast<wxButton*>(w))
+            if (n-- == 0) button = b;
+      if (!button) {
+        outcome = "no button";
+      } else {
+        wxCommandEvent press(wxEVT_BUTTON, button->GetId());
+        press.SetEventObject(button);
+        button->GetEventHandler()->ProcessEvent(press);
+        outcome = box ? "alive" : "freed";
+      }
     } else if (command == "progressbox") {
       // Yield first: idle events can replace the panel (#1431).
       for (int i = 0; i < 5; i++) wxYield();
@@ -3221,13 +3262,26 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream lines(d->resultText() + "\nCopy:\n" + d->copyText());
       for (string line; std::getline(lines, line); ) outcome += " | " + line;
       d->Destroy();
+    } else if (command == "gibbstreatment") {
+      // "gibbstreatment [name]": the treatment of low frequencies all windows
+      // use for Gibbs energies, after setting it when a name is given.
+      std::istringstream args(calcName);
+      string name;
+      args >> name;
+      if (!name.empty() && thermoTreatmentIndex(name) < 0) {
+        outcome = "error: no treatment " + name + "; one of";
+        for (const ThermoTreatmentInfo& t : thermoTreatments()) outcome += string(" ") + t.cli;
+      } else {
+        if (!name.empty()) GibbsTreatmentPref::set(name);
+        outcome = "ok " + GibbsTreatmentPref::get();
+      }
     } else if (command == "compareenergies" || command == "comparedialog") {
       // "compareenergies <sideA> <sideB>": the table and notes the dialog
       // shows; a side is "[-][N*]url,[-][N*]url".  "comparedialog <sideA>
       // <sideB> [png]": the dialog itself, its text areas, and a capture.
       std::istringstream args(calcName);
-      string ua, ub, png, kelvin;
-      args >> ua >> ub >> png >> kelvin;
+      string ua, ub, png, kelvin, shared;
+      args >> ua >> ub >> png >> kelvin >> shared;
       if (command == "compareenergies") {
         // The optional third word is an ecce-thermo treatment for the G row
         // ("stored" = the code's own), the fourth the T / K field (#1044).
@@ -3246,7 +3300,9 @@ void CalcMgr::runTestCommand(const string& line)
             calculationsIn(EcceURL(parseSide(ua)[0].first).getParent().toString()),
             parseSide(ua), parseSide(ub)); onHost(d);
         d->Show();
-        if (!kelvin.empty()) d->setTemperature(kelvin);
+        if (!kelvin.empty() && kelvin != "-") d->setTemperature(kelvin);
+        // As a choice in another window: this one has to follow.
+        if (!shared.empty()) GibbsTreatmentPref::set(shared);
         for (int i = 0; i < 5; i++) wxYield();
         if (!png.empty() && png != "-") ecceClientShot(d, wxString::FromUTF8(png.c_str()));
         outcome = "ok";
@@ -3625,7 +3681,13 @@ void CalcMgr::runTestCommand(const string& line)
         std::vector<string> events;
         p_testTreeEvents = &events;
         wxCommandEvent ev;
-        if (how == "last") OnDuplicate2Click(ev);
+        if (how.compare(0, 4, "ask:") == 0) {   // the menu item, its question answered
+          ev.SetId(wxID_DUPLICATE);
+          p_dlgAnswer = how.substr(4);
+          OnDuplicateClick(ev);
+          p_dlgAnswer.clear();
+        }
+        else if (how == "last") OnDuplicate2Click(ev);
         else OnDuplicateClick(ev);
         for (int i = 0; i < 5; i++) wxYield();
         p_testTreeEvents = 0;
@@ -3689,6 +3751,7 @@ void CalcMgr::runTestCommand(const string& line)
       }
       reconnectSelected(urls, false, &outcome, png, command == "reconnectselectedlist",
                         0, readyId);
+      if (!here) return;
     } else if (command == "anothercodegmx") {
       // "anothercodegmx MDP GRO TOP SUFFIX|- FOLDER|- SOURCE...": In Another
       // Code with GROMACS as the code, the files the dialogs would ask for
@@ -3738,9 +3801,13 @@ void CalcMgr::runTestCommand(const string& line)
       newSeries(EcceURL(t), sources, &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
-    } else if (command == "umbrellawindows") {
+    } else if (command == "umbrellawindows" || command == "umbrellarunall") {
       // "umbrellawindows PULL_URL SPACING FROM|- TO|- EQ_STEPS PROD_STEPS":
       // the window calculations of #762; the names made, " | " between.
+      // "umbrellarunall ...": the same windows as one calculation (#1506),
+      // whose address ("-": nothing left to run) and a sentence are the answer.
+      const bool together = command == "umbrellarunall";
+      Resource *made = 0;
       std::istringstream args(calcName);
       string u, from, to;
       double spacing = 0.2;
@@ -3749,7 +3816,7 @@ void CalcMgr::runTestCommand(const string& line)
       if (from == "-") from.clear();
       if (to == "-") to.clear();
       MdTask *pull = dynamic_cast<MdTask*>(EDSIFactory::getResource(EcceURL(u)));
-      string why;
+      string why, said;
       vector<UmbrellaWindows::Window> windows;
       vector<string> names;
       // mkdtemp: a fresh private directory, not a name another user can predict
@@ -3758,8 +3825,12 @@ void CalcMgr::runTestCommand(const string& line)
       if (dir.empty()) outcome = "failed: no temporary directory";
       else if (!pull) outcome = "failed: not a task";
       else if (!UmbrellaWindows::find(pull, spacing, from, to, dir, &windows, 0, &why) ||
-               !UmbrellaWindows::create(pull, windows, eq, prod, &names, &why))
+               !(together ? UmbrellaWindows::createAll(pull, windows, eq, prod, &made, &why, &said)
+                          : UmbrellaWindows::create(pull, windows, eq, prod, &names, &why)))
         outcome = "failed: " + why;
+      else if (together)
+        outcome = "ok " + std::to_string(windows.size()) + " | " +
+                  (made ? made->getURL().toString() : string("-")) + " | " + said;
       else {
         outcome = "ok " + std::to_string(windows.size());
         for (const string& n : names) outcome += " | " + n;
@@ -3848,6 +3919,7 @@ void CalcMgr::runTestCommand(const string& line)
       WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
       p_reconnectNote = "no such calculation";
       if (node) reconnectJob(node);
+      if (!here) return;
       outcome = p_reconnectNote;
     } else if (command == "terminatejob" || command == "checkonmachine") {
       // "terminatejob URL", "checkonmachine URL": Run Mgmt > Terminate and
@@ -3858,10 +3930,26 @@ void CalcMgr::runTestCommand(const string& line)
       else if (command == "terminatejob") outcome = terminateCalc(node);
       else {
         checkJobOnMachine(node);
+        if (!here) return;
         outcome = "";
         for (const string& line : p_machineCheck[progressKey(url)])
           outcome += (outcome.empty() ? "" : "; ") + line;
       }
+      if (!here) return;
+    } else if (command == "cleanrundir") {
+      // "cleanrundir URL": Run Mgmt > Clean Run Directory for one
+      // calculation; answers its message, or "done" when it has none.
+      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      outcome = node ? cleanRunDir(node) : string("no such calculation");
+      if (!here) return;
+      if (outcome.empty()) outcome = "done";
+      std::replace(outcome.begin(), outcome.end(), '\n', ' ');
+    } else if (command == "machinestatus") {
+      // "machinestatus MACHINE": Machine Status in the Machine Browser;
+      // answers the text it shows once the machine has answered.
+      startApp("MachineBrowser", 0, "");
+      outcome = machBrowserTestStatus(calcName);
+      std::replace(outcome.begin(), outcome.end(), '\n', ' ');
     } else if (command == "launchselectionrows") {
       // "launchselectionrows URL...": selects those rows in the project table
       // with the focus on the tree, then reports what Launch Selected would
@@ -4224,6 +4312,19 @@ void CalcMgr::runTestCommand(const string& line)
       for (int i = 0; i < n; i++)
         CallAfter([this]() { ToolTabs::screenWindow(this)->Close(); });
       outcome = "queued";
+    } else if (command == "endin") {
+      // "endin MS": the session's end reaches the window that much later,
+      // also when a wait is running then (#780).
+      wxTimer *end = new wxTimer;     // the program ends with it
+      wxWeakRef<CalcMgr> alive(this);
+      end->Bind(wxEVT_TIMER, [alive](wxTimerEvent&) {
+        if (!alive) return;
+        InProcessTools::closeAll(true);
+        if (MainFrame *host = MainFrame::instance()) host->shutdown();
+        else alive->Destroy();
+      });
+      end->StartOnce(atoi(calcName.c_str()));
+      outcome = "queued";
     } else if (command == "answer") {
       outcome = "no dialog";
       if (wxDialog *dlg = openModalDialog()) {
@@ -4466,6 +4567,9 @@ bool CalcMgr::rememberedServer(const string& ref) const
 
 // Ends an SSH folder's login; on a thread of its own while a worker holds the
 // lock: a connect or listing the user cancelled still runs to its end.
+// The answer to a command whose window went while it waited.
+static const char *const WINDOW_GONE = "the Organizer window was closed meanwhile";
+
 static void disconnectSsh(const string& ref)
 {
   if (SftpEDSI::loginBusy()) BackgroundWork::start([ref]() { SftpEDSI::disconnect(ref); });
@@ -6281,6 +6385,7 @@ void CalcMgr::OnRmTaskClick( wxCommandEvent& event )
 
   ResourceRmTask * rmTask = ResourceDescriptor::getResourceDescriptor().
     getRmTask(event.GetId());
+  wxWeakRef<CalcMgr> here(this);
   
   if        (rmTask->getName() == TAILOUTPUTFILE) {
     tailOutputFile();
@@ -6324,7 +6429,7 @@ void CalcMgr::OnRmTaskClick( wxCommandEvent& event )
     viewInputFile();
   }
 
-  stopDisabler();
+  if (here) stopDisabler();
 }
 
 
@@ -6496,11 +6601,61 @@ struct FrameHold {
 };
 
 
+// Whether the last stored geometry has other distances than the structure the
+// calculation started from.  Distances, since some programs store the trace
+// in an orientation of their own.
+static bool lastGeometryDiffers(PropertyTask *calc)
+{
+  PropTSVecTable *trace = dynamic_cast<PropTSVecTable*>(calc->getProperty("GEOMTRACE"));
+  if (!trace || trace->tables() < 1) return false;
+  std::unique_ptr<Fragment> frag(calc->fragment());
+  if (!frag) return false;
+  vector<const double*> from;
+  for (int i = 0; i < (int)frag->numAtoms(); i++)
+    if (!frag->atomRef(i)->isDummy()) from.push_back(frag->atomRef(i)->coordinates());
+  const vector<double>& to = trace->values(trace->tables() - 1);
+  if (to.size() == 3 * frag->numAtoms() && from.size() != frag->numAtoms()) {
+    from.clear();
+    for (int i = 0; i < (int)frag->numAtoms(); i++)
+      from.push_back(frag->atomRef(i)->coordinates());
+  }
+  if (from.size() * 3 != to.size()) return false;
+  auto apart = [](const double *p, const double *q) {
+    return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) +
+                     (p[2] - q[2]) * (p[2] - q[2]));
+  };
+  // Four reference atoms fix a structure; all pairs would be slow for a cell.
+  for (size_t r = 0; r < from.size() && r < 4; r++)
+    for (size_t i = r + 1; i < from.size(); i++)
+      if (std::fabs(apart(from[r], from[i]) - apart(&to[3 * r], &to[3 * i])) > 0.002)
+        return true;
+  return false;
+}
+
+
 /*!
  * wxEVT_COMMAND_MENU_SELECTED event handler for wxID_DUPLICATE
  */
 void CalcMgr::OnDuplicateClick( wxCommandEvent& event )
 {
+  // Only the menu item asks: a command must not stop at a question.
+  bool moved = false;
+  string name;
+  if (getSelection()) {
+    WxResourceTreeItemData *sel = findNode(p_currentSelection[0], false, true);
+    PropertyTask *calc = sel ? dynamic_cast<PropertyTask*>(sel->getResource()) : 0;
+    moved = calc && lastGeometryDiffers(calc);
+    if (moved) name = sel->getName();
+  }
+  if (moved && event.GetId() == wxID_DUPLICATE) {
+    const int answer = askWhichStructure(name);
+    if (answer == wxID_CANCEL) return;
+    if (answer == wxID_NO) {
+      OnDuplicate2Click(event);
+      return;
+    }
+  }
+
   startDisabler();
 
   //  The copy is added in place and selected; on MSW every step in between
@@ -6513,7 +6668,14 @@ void CalcMgr::OnDuplicateClick( wxCommandEvent& event )
     WxResourceTreeItemData * sel = findNode(p_currentSelection[0], false, true);
     if (dynamic_cast<TaskJob*>(sel->getResource())) {
       // it is a calculation, so duplicate it and select it in tree
-      if (duplicateForRerun(sel, true)) onSelectionChange(true);
+      if (duplicateForRerun(sel, true)) {
+        onSelectionChange(true);
+        if (moved) {
+          p_feedback->clearMessage();
+          setMessage("The copy has the structure " + name + " started from. "
+                     "Continue from Last Geometry takes the one it ended on.");
+        }
+      }
     } else {
       p_feedback->clearMessage();
       setMessage("Duplicate is only applicable to calculations.");
@@ -6819,7 +6981,9 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
       }
       if (active) {
         vector<string> ended;
+        wxWeakRef<CalcMgr> here(this);
         terminateForCommand(vector<EcceURL>(1, url), "continued from last geometry", ended);
+        if (!here) { no(WINDOW_GONE); return true; }
         const size_t a = ended.empty() ? string::npos : ended[0].find('\t');
         const size_t b = a == string::npos ? a : ended[0].find('\t', a + 1);
         if (b == string::npos || ended[0].substr(a + 1, b - a - 1) != "ok") {
@@ -6953,8 +7117,14 @@ bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
   for (size_t i = 0; i < urls.size(); i++) {
     WxResourceTreeItemData *item = findNodeFresh(urls[i], false);
     TaskJob *task = item ? dynamic_cast<TaskJob*>(item->getResource()) : 0;
-    if (task && task->getState() == ResourceDescriptor::STATE_CREATED)
-      lines.push_back(task->getName() + "\tno\tnot ready: state Created, open it in the Calculation Editor");
+    if (task && task->getState() == ResourceDescriptor::STATE_CREATED &&
+        !GromacsRunSettings::writtenAtLaunch(task)) {
+      const string formula = task->getProp(VDoc::getEcceNamespace() + ":empiricalFormula");
+      lines.push_back(task->getName() + "\tno\tnot ready: state Created, " +
+          (formula.find("Nub") != string::npos
+               ? LaunchInfoRows::notReadyText(formula)
+               : string("open it in the Calculation Editor")));
+    }
     else if (task) tasks.push_back(task);
     else lines.push_back(urls[i].toString() + "\tno\tnot a calculation in this session");
   }
@@ -7000,6 +7170,7 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
 {
   lines.clear();
   if (p_batch) return false;
+  wxWeakRef<CalcMgr> here(this);
   const string ns = VDoc::getEcceNamespace();
   for (const EcceURL& url : urls) {
     WxResourceTreeItemData *item = findNodeFresh(url, false);
@@ -7026,15 +7197,11 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
       continue;
     }
     RunMgmt::MachineCheck chk;
-    {
-      ReconnectSelected::DeferMessages defer;
-      chk = RunMgmt::checkOnMachine(task,
-          [this](const RCommandLogin& l, RCommand*& c, string& why) {
-            return ReconnectSelected::openLogin(this, 0, l, c, why);
-          },
-          [this](const string& what, const std::function<bool()>& work, bool& res) {
-            return ReconnectSelected::runRemote(this, 0, what, work, res);
-          });
+    if (!waitFor([&](ReconnectSelected::Wait& wait) {
+          chk = RunMgmt::checkOnMachine(task, wait.login(), wait.remote());
+        })) {
+      no(WINDOW_GONE);
+      return true;
     }
     if (!chk.reached) {
       no("cannot check the queue on " + from + ": " + chk.error + ". Nothing changed");
@@ -7053,6 +7220,7 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
 
     vector<string> ended;
     terminateForCommand(vector<EcceURL>(1, url), "", ended);
+    if (!here) { no(WINDOW_GONE); return true; }
     const size_t a = ended.empty() ? string::npos : ended[0].find('\t');
     const size_t b = a == string::npos ? a : ended[0].find('\t', a + 1);
     if (b == string::npos || ended[0].substr(a + 1, b - a - 1) != "ok") {
@@ -7072,8 +7240,11 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
                 now != ResourceDescriptor::STATE_RUNNING &&
                 now != ResourceDescriptor::STATE_WAITING;
       if (!settled) { wxYield(); wxMilliSleep(500); }
+      if (!here) { no(string("job ") + id + " was cancelled; " + WINDOW_GONE); return true; }
     }
-    if (!task || !settled || !stopOldMonitor(url)) {
+    const bool stopped = task && settled && stopOldMonitor(url);
+    if (!here) { no(string("job ") + id + " was cancelled; " + WINDOW_GONE); return true; }
+    if (!stopped) {
       no("job " + id + " was cancelled but the Organizer has not seen it end; "
          "check it, then ecce-launch it");
       continue;
@@ -7338,7 +7509,12 @@ bool CalcMgr::terminateForCommand(const vector<EcceURL>& urls,
     if (!reason.empty()) job->killReason(reason);
     const EcceURL url = n->getUrl();
     bool cancelled = false;
+    wxWeakRef<CalcMgr> here(this);
     const string msg = terminateCalc(n, &cancelled);
+    if (!here) {
+      lines.push_back(name + "\tno\t" + msg);
+      return true;
+    }
     updateUrl(url);
     // The wait handled events; the folder may have been read again.
     n = findNode(url, false, true);
@@ -7459,15 +7635,15 @@ bool CalcMgr::fetchForCommand(const EcceURL& url, const vector<string>& patterns
     lines.push_back(url.toString() + "\tno\tnot a calculation in this session");
     return true;
   }
+  const string name = n->getName();
+  string problem;
   OpenSshTransport::forgetMasterAttempts();
-  JobCatchUp::fetchFiles(task, patterns, listOnly,
-      [this](const RCommandLogin& l, RCommand*& c, string& why) {
-        return ReconnectSelected::openLogin(this, 0, l, c, why);
-      },
-      [this](const string& what, const std::function<bool()>& work, bool& res) {
-        return ReconnectSelected::runRemote(this, 0, what, work, res);
-      }, lines);
-  if (!listOnly) updateUrl(url);
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        JobCatchUp::fetchFiles(task, patterns, listOnly, wait.login(),
+                               wait.remote(), lines);
+      }, &problem)) problem = WINDOW_GONE;
+  else if (!listOnly) updateUrl(url);
+  if (!problem.empty()) lines.assign(1, name + "\tno\t" + problem);
   return true;
 }
 
@@ -7489,14 +7665,14 @@ bool CalcMgr::remoteForCommand(const EcceURL& url, const string& mode, bool forc
     lines.push_back(url.toString() + "\tno\tnot a calculation in this session");
     return true;
   }
+  const string name = task ? n->getName() : machine;
+  string problem;
   OpenSshTransport::forgetMasterAttempts();
-  JobCatchUp::remoteAction(task, mode, force, to, files, command, seconds,
-      [this](const RCommandLogin& l, RCommand*& c, string& why) {
-        return ReconnectSelected::openLogin(this, 0, l, c, why);
-      },
-      [this](const string& what, const std::function<bool()>& work, bool& res) {
-        return ReconnectSelected::runRemote(this, 0, what, work, res);
-      }, lines, machine, mkdir);
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        JobCatchUp::remoteAction(task, mode, force, to, files, command, seconds,
+                                 wait.login(), wait.remote(), lines, machine, mkdir);
+      }, &problem)) problem = WINDOW_GONE;
+  if (!problem.empty()) lines.push_back(name + "\tno\t" + problem);
   return true;
 }
 
@@ -7560,8 +7736,10 @@ void CalcMgr::OnTerminateSelectedClick( wxCommandEvent& event )
   for (WxResourceTreeItemData *n : live) jobs.push_back(n->getUrl());
   size_t tried = 0;
   bool cancelled = false;
+  wxWeakRef<CalcMgr> here(this);
   while (tried < jobs.size() && !cancelled) {
     terminateCalc(findNode(jobs[tried], false, true), &cancelled);
+    if (!here) return;
     updateUrl(jobs[tried]);
     if (!cancelled) tried++;
   }
@@ -8244,8 +8422,9 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
   // connection (and the per-host lock) that the later jobs and their job
   // stores reuse, so one machine asks once.
   OpenSshTransport::forgetMasterAttempts();
+  wxWeakRef<CalcMgr> here(this);
   ReconnectSelected::run(this, rows, interactive,
-      [this, authData](ReconnectSelected::Row& r, wxProgressDialog *pd) {
+      [this, authData, here](ReconnectSelected::Row& r, wxProgressDialog *pd) {
         EcceURL url(r.plan.url);
         // A Waiting job can still have its eccejobmaster, restarting the store.
         if (r.task->getState() != ResourceDescriptor::STATE_WAITING ||
@@ -8254,18 +8433,18 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
           msg->addProperty("url", url.toString());
           publish("ecce_ejs_kill", *msg);
           delete msg;
-          if (!stopOldMonitor(url)) {
+          const bool stopped = stopOldMonitor(url);
+          if (!here) return false;
+          if (!stopped) {
             r.outcome = "previous monitor still running";
             return false;
           }
         }
-        bool ok = JobCatchUp::reconnect(r.task, r.outcome,
-            [this, pd](const RCommandLogin& l, RCommand*& c, string& why) {
-              return ReconnectSelected::openLogin(this, pd, l, c, why);
-            },
-            [this, pd](const string& what, const std::function<bool()>& work, bool& res) {
-              return ReconnectSelected::runRemote(this, pd, what, work, res);
-            }, false, authData);
+        bool ok = false;
+        if (!waitFor([&](ReconnectSelected::Wait& wait) {
+              ok = JobCatchUp::reconnect(r.task, r.outcome, wait.login(pd),
+                                         wait.remote(pd), false, authData);
+            })) return false;
         if (ok) {
           p_contact.erase(progressKey(url));
           p_machineCheck.erase(progressKey(url));
@@ -8273,6 +8452,13 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
         updateUrl(url);
         return ok;
       });
+  if (!here) {
+    if (lines)
+      for (const ReconnectSelected::Row& r : rows)
+        lines->push_back(r.plan.name + (r.ok ? "\tok\t" : "\tno\t") +
+                         (r.ok ? "" : WINDOW_GONE));
+    return;
+  }
   if (interactive) ReconnectSelected::showResults(this, rows);
   if (lines) {
     for (size_t i = 0; i < rows.size(); i++) {
@@ -10629,6 +10815,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                                bool& created)
 {
   created = false;
+  p_examplesKept.clear();
   const ExampleSet *set = nullptr;
   for (const ExampleSet& s : exampleSets())
     if (setId == s.id) set = &s;
@@ -10693,6 +10880,8 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                   : nullptr;
   };
   std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
+  std::set<const ExampleOut *> stale;   // there, to be replaced
+  vector<string> kept;
   int nExamples = 0;
   const string stampKey = VDoc::getEcceNamespace() + ":exampleStamp";
   for (const ExampleTopic &topic : set->topics) {
@@ -10708,26 +10897,23 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         const string stored = dir + ex.dirRel + "/stored";
         const string calcName = StoredCalcCopy::calcName(stored);
         const string stamp = StoredCalcCopy::storedStamp(stored);
-        const string note = have->getProp(VDoc::getEcceNamespace() +
-                                          ":annotation");
         if (calcName == ex.calc && !getenv("ECCE_NO_PREPARSED") &&
             StoredCalcCopy::isCurrent(stored, dir + ex.rel) &&
             have->getProp(stampKey) != stamp) {
           const char *ours = exampleNote(folder ? folder->getName() : "",
                                          ex.calc);
-          if (!note.empty() &&
-              note != StoredCalcCopy::annotation(stored + "/" + calcName) &&
-              !(ours && note == ours)) {
-            cerr << "Organizer: example kept, annotation changed: "
-                 << ex.calc << endl;
+          string why;
+          if (StoredCalcCopy::untouched(have->getURL(), stored + "/" + calcName,
+                                        ours ? ours : "", why)) {
+            stale.insert(&ex);
           } else {
-            cerr << "Organizer: example refreshed: " << ex.calc << endl;
-            have->remove();
-            have = nullptr;
+            cerr << "Organizer: example kept: " << ex.calc << " (" << why
+                 << ")" << endl;
+            kept.push_back(ex.calc);
           }
         }
       }
-      if (!have) {
+      if (!have || stale.count(&ex)) {
         missing[&topic].push_back(&ex);
         nExamples++;
       }
@@ -10750,10 +10936,22 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
       }
     }
   }
+  if (!kept.empty()) {
+    p_examplesKept = "Not replaced by the new version, because they were "
+        "changed or are older: ";
+    for (size_t i = 0; i < kept.size() && i < 3; i++)
+      p_examplesKept += (i ? ", " : "") + kept[i];
+    if (kept.size() > 3)
+      p_examplesKept += " and " + std::to_string(kept.size() - 3) + " more";
+    p_examplesKept += ". To get a new one, rename yours and open the example "
+                      "set again.";
+  }
+  const string keptNote = p_examplesKept.empty() ? "" : " " + p_examplesKept;
   if (topUp && nExamples == 0) {
     findNode(topUrl.getChild(set->project), true, true);
     setContextPanel();
-    message = "The example calculations are in the project " + name + ".";
+    message = "The example calculations are in the project " + name + "." +
+              keptNote;
     return name;
   }
 
@@ -10886,15 +11084,19 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         }
         if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
-                                 why)) {
+                                 why, stale.count(&ex) > 0)) {
           cerr << "Organizer: example copied: " << calcName << " in "
                << std::chrono::duration<double>(
                       std::chrono::steady_clock::now() - c0).count()
                << " s" << endl;
           copied = true;
-          if (Resource *made = EDSIFactory::getResource(
-                  parent->getURL().getChild(calcName)))
-            made->addProp(stampKey, StoredCalcCopy::storedStamp(stored));
+          if (stale.count(&ex))
+            cerr << "Organizer: example refreshed: " << ex.calc << endl;
+        } else if (stale.count(&ex)) {
+          // the old one is still in its place; a parse would make a second
+          cerr << "Organizer: example not refreshed (" << why << ")" << endl;
+          added.erase(ex.calc);
+          p_batchError = ex.calc + ": " + why + ". The old one is unchanged";
         } else {
           if (!why.empty())
             cerr << "Organizer: example copy failed (" << why
@@ -11003,7 +11205,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         message += (i ? ", " : "") + addedTopics[i];
       message += ")";
     }
-    message += " to " + name + ".";
+    message += " to " + name + "." + keptNote;
     return name;
   }
   message = "Reading the results of the example calculations in " +
@@ -11076,17 +11278,20 @@ void CalcMgr::importExamplesOnce()
     if (sets.empty()) sets.insert(kFirstStartSet);
     // A failure stays on the message line: the closing note would
     // otherwise replace it at once.
-    string failed;
+    string failed, kept;
     for (const string &id : sets)
+    {
       if (openExampleSet(id, message, created).empty()) {
         cerr << "Organizer: " << message << endl;
         failed += (failed.empty() ? "" : " ") + message;
       }
+      if (!p_examplesKept.empty()) kept += " " + p_examplesKept;
+    }
     if (!failed.empty())
       setMessage(failed, WxFeedback::WARNING);
     else
       setMessage("The example calculations are now in Examples, sorted by "
-                 "topic.", WxFeedback::INFO);
+                 "topic." + kept, WxFeedback::INFO);
   } else if (!EDSIFactory::getResource(home.getChild("Examples"))) {
     string made = openExampleSet(kFirstStartSet, message, created);
     if (made.empty()) {
@@ -12632,7 +12837,8 @@ void CalcMgr::getContextMenu(wxMenu & menu)
   if (isCalculationNode) {
     wxMenu *from = new wxMenu();
     from->Append(wxID_DUPLICATE, _("Duplicate"),
-                 _("A copy of this calculation, ready to run"));
+                 _("A copy of this calculation, ready to run; asks which "
+                   "structure when the calculation changed it"));
     from->Append(wxID_DUPLICATE2, _("Continue from Last Geometry"),
                  _("A copy with the geometry this calculation ended on"));
     string why;
@@ -13724,6 +13930,12 @@ void CalcMgr::toolUp(const string& app, const string& url)
 }
 
 
+void CalcMgr::toolAlive(const string& app, const string& url, bool alive)
+{
+  if (p_toolStartup) p_toolStartup->sign(app, url, alive);
+}
+
+
 /**
  * Gets existing text property from selected url and sends to editing session.
  * It's used for annotations but could be used for any property the user might
@@ -13819,10 +14031,12 @@ void CalcMgr::notifyRename(const string& oldurl, const string& newurl,
 void CalcMgr::tailOutputFile()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    tailOutputFile(findNode(*itor, false, true));
-  }
+  // A copy: each one handles events while it connects.
+  const vector<EcceURL> urls = p_currentSelection;
+  wxWeakRef<CalcMgr> here(this);
+  for (size_t i = 0; here && i < urls.size(); i++)
+    if (WxResourceTreeItemData *node = findNode(urls[i], false, true))
+      tailOutputFile(node);
 }
 
 
@@ -13878,8 +14092,10 @@ void CalcMgr::terminateCalc()
     // A copy: each terminate handles events while it waits.
     const vector<EcceURL> urls = p_currentSelection;
     bool cancelled = false;
+    wxWeakRef<CalcMgr> here(this);
     for (size_t i = 0; i < urls.size() && !cancelled; i++) {
       terminateCalc(findNode(urls[i], false, true), &cancelled);
+      if (!here) return;
       updateUrl(urls[i]);
     }
   }
@@ -13922,11 +14138,31 @@ void CalcMgr::checkJob()
 void CalcMgr::reconnectJob()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    reconnectJob(findNode(*itor, false, true));
-    updateUrl(*itor);
+  // A copy: each one handles events while it waits.
+  const vector<EcceURL> urls = p_currentSelection;
+  wxWeakRef<CalcMgr> here(this);
+  for (size_t i = 0; i < urls.size(); i++) {
+    WxResourceTreeItemData *node = findNode(urls[i], false, true);
+    if (!node) continue;
+    reconnectJob(node);
+    if (!here) return;
+    updateUrl(urls[i]);
   }
+}
+
+
+// wxID_YES the structure it started from, wxID_NO the last one, wxID_CANCEL.
+int CalcMgr::askWhichStructure(const string& name)
+{
+  if (!p_dlgAnswer.empty())
+    return p_dlgAnswer == "cancel" ? wxID_CANCEL : p_dlgAnswer == "last" ? wxID_NO : wxID_YES;
+  wxMessageDialog ask(this, wxString::Format(_("Which structure should the copy of %s have?"),
+                                             wxString::FromUTF8(name.c_str())),
+                      _("Duplicate"), wxYES_NO | wxCANCEL | wxYES_DEFAULT | wxICON_QUESTION);
+  ask.SetExtendedMessage(_("The calculation changed the geometry. The copy can have the "
+                           "structure it started from, or the last geometry it reached."));
+  ask.SetYesNoCancelLabels(_("Starting Structure"), _("Last Geometry"), _("Cancel"));
+  return ask.ShowModal();
 }
 
 
@@ -13951,7 +14187,11 @@ string CalcMgr::runCalcAction(const string& action, const string& url,
   else if (action == "duplicate-last") OnDuplicate2Click(ev);
   else if (action == "duplicate-orbitals") OnDuplicate3Click(ev);
   else if (action == "rerun") resetForRerun();
-  else if (action == "terminate") terminateCalc();
+  else if (action == "terminate") {
+    wxWeakRef<CalcMgr> here(this);
+    terminateCalc();
+    if (!here) return WINDOW_GONE;
+  }
   else out = "unknown action " + action;
   p_dlgAnswer.clear();
   if (out == "ok" && action.compare(0, 9, "duplicate") == 0) {
@@ -14021,7 +14261,16 @@ void CalcMgr::resetForRerun()
     msg += "to ready, so that the ";
     msg += single ? "job can " : "jobs can ";
     msg += "be rerun from the start.\n\n";
-    msg += "Continue?";
+    string kept;
+    for (const EcceURL& u : selections) {
+      WxResourceTreeItemData *item = findNode(u, false, true);
+      const string one = item ? UmbrellaWindows::keptByReset(
+                                    dynamic_cast<TaskJob*>(item->getResource())) : string();
+      if (!one.empty()) kept += one + "\n\n";
+    }
+    if (single && !kept.empty())
+      msg = "Resetting to rerun this calculation will change the state to ready.\n\n";
+    msg += kept + "Continue?";
 
     string title = "Reset ";
     title += single ? "Calculation?" : "Calculations?";
@@ -14283,10 +14532,14 @@ void CalcMgr::markUnreviewed()
 void CalcMgr::cleanRunDir()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    cleanRunDir(findNode(*itor, false, true));
-    updateUrl(*itor);
+  // A copy: each one handles events while it waits.
+  const vector<EcceURL> urls = p_currentSelection;
+  bool cancelled = false;
+  wxWeakRef<CalcMgr> here(this);
+  for (size_t i = 0; i < urls.size() && !cancelled; i++) {
+    cleanRunDir(findNode(urls[i], false, true), &cancelled);
+    if (!here) return;
+    updateUrl(urls[i]);
   }
 }
 
@@ -14387,9 +14640,8 @@ void CalcMgr::tailOutputFile(WxResourceTreeItemData *itemData)
  * The Tail window for file on machine, or the Terminal when so configured.
  * Returns an error message, "" on success.
  */
-string CalcMgr::openTail(const string& calcName, const string& machine,
-                         const string& shell, const string& user,
-                         const string& file)
+string CalcMgr::openTail(string calcName, string machine, string shell,
+                         string user, string file)
 {
   bool inTerminal = false;
   const char *env = getenv("ECCE_TAIL_TERMINAL");
@@ -14414,10 +14666,69 @@ string CalcMgr::openTail(const string& calcName, const string& machine,
   }
 
   string error;
-  wxBusyCursor busy;
-  WxTailWindow *w = WxTailWindow::open(this, calcName, machine, shell, user,
-                                       file, error);
-  return w ? string("") : error;
+  followFile(calcName, machine, shell, user, file, error);
+  return error;
+}
+
+
+/**
+ * The Organizer's waits for a machine. False: this window is gone, and
+ * nothing of it, nor a calculation, may be touched. problem: what the work
+ * threw; shown here when the caller does not ask for it.
+ */
+bool CalcMgr::waitFor(const std::function<void(ReconnectSelected::Wait&)>& action,
+                      string *problem)
+{
+  ReconnectSelected::Wait wait(this);
+  if (!wait.run([&]() { action(wait); })) return false;
+  if (problem) *problem = wait.problem;
+  else if (!wait.problem.empty()) setMessage(wait.problem, WxFeedback::ERROR);
+  return true;
+}
+
+
+/**
+ * Connects off the GUI thread, then opens the Tail window; 0 with error set
+ * when that failed or was cancelled.  The arguments are copies: what they
+ * came from can be gone after the wait.
+ */
+WxTailWindow *CalcMgr::followFile(string calcName, string machine, string shell,
+                                  string user, string file, string& error)
+{
+  const int lines = WxTailWindow::DEFAULT_LINES;
+  RCommandLogin login;
+  if (!TailSource::loginFor(machine, shell, user, login, error)) return 0;
+
+  // Owned by the work too: after a Cancel it ends alone and logs out.
+  struct Opening {
+    TailSource source;
+    string why;
+    bool missing = false;
+  };
+  auto opening = std::make_shared<Opening>();
+  bool started = false;
+  string problem;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        RCommand *conn = 0;
+        if (!wait.login()(login, conn, error)) return;
+        if (!wait.remote()("Opening the file on " + machine + "...",
+                [opening, conn, file, lines]() {
+                  return opening->source.start(conn, file, lines, opening->why,
+                                               &opening->missing);
+                }, started))
+          error = "Cancelled while opening the file on " + machine;
+        else if (!started)
+          error = !opening->why.empty() ? opening->why
+                                        : "Unable to follow the file on " + machine;
+      }, &problem)) {
+    error = WINDOW_GONE;
+    return 0;
+  }
+  if (!problem.empty()) error += ": " + problem;
+  if (!started) return 0;
+  return WxTailWindow::open(this, calcName, file,
+             std::shared_ptr<TailSource>(opening, &opening->source),
+             opening->missing, lines);
 }
 
 
@@ -14524,17 +14835,13 @@ string CalcMgr::terminateCalc(WxResourceTreeItemData *itemData, bool *cancelled)
     delete msg;
     return "";
   }
-  string msg;
-  {
-    ReconnectSelected::DeferMessages defer;
-    msg = RunMgmt::terminate(calc,
-        [this](const RCommandLogin& l, RCommand*& c, string& why) {
-          return ReconnectSelected::openLogin(this, 0, l, c, why);
-        },
-        [this](const string& what, const std::function<bool()>& work, bool& res) {
-          return ReconnectSelected::runRemote(this, 0, what, work, res);
-        }, cancelled);
-  }
+  string msg, problem;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        msg = RunMgmt::terminate(calc, wait.login(), wait.remote(), cancelled);
+      }, &problem)) return WINDOW_GONE;
+  if (!problem.empty())
+    msg = msg.find("has been issued") != string::npos ? msg + "; " + problem
+        : "Request to terminate job " + job.jobid + " not issued--" + problem;
   setMessage(msg, WxFeedback::INFO);
   return msg;
 }
@@ -14571,16 +14878,9 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
   const EcceURL url = itemData->getUrl();
   const string name = itemData->getName();
   vector<string> lines;
-  {
-    ReconnectSelected::DeferMessages defer;
-    lines = RunMgmt::checkOnMachine(calc,
-        [this](const RCommandLogin& l, RCommand*& c, string& why) {
-          return ReconnectSelected::openLogin(this, 0, l, c, why);
-        },
-        [this](const string& what, const std::function<bool()>& work, bool& res) {
-          return ReconnectSelected::runRemote(this, 0, what, work, res);
-        }).describe();
-  }
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        lines = RunMgmt::checkOnMachine(calc, wait.login(), wait.remote()).describe();
+      })) return;
   time_t now = time(0);
   char at[32];
   strftime(at, sizeof at, "%H:%M", localtime(&now));
@@ -14598,10 +14898,13 @@ void CalcMgr::checkJobOnMachine(WxResourceTreeItemData *itemData)
  */
 // The old job store holds the job's WaitingJobs lock for as long as it runs.
 // A new store started before it is gone would meet its cleanup in the run
-// directory, so wait for the lock to go (at most 15 s).
+// directory, so wait for the lock to go (at most 15 s). The window can go
+// in this wait: false then, and the caller has to look.
 bool CalcMgr::stopOldMonitor(const EcceURL& url)
 {
   const string key = url.toString();
+  ReconnectSelected::DeferMessages defer;
+  wxWeakRef<CalcMgr> here(this);
   bool noted = false;
   for (int i = 0; i < 150 && WaitingJobs::watched(key); i++) {
     if (i == 10 && !noted) {
@@ -14610,6 +14913,7 @@ bool CalcMgr::stopOldMonitor(const EcceURL& url)
       noted = true;
     }
     wxYield();
+    if (!here) return false;
     wxMilliSleep(100);
   }
   return !WaitingJobs::watched(key);
@@ -14622,24 +14926,25 @@ void CalcMgr::catchUpWaitingJobs()
       !WaitingJobs::firstInSession(Ecce::sessionKey()))
     return;
 
-  ReconnectSelected::DeferMessages defer;
-  ewxProgressDialog* progress = 0;
+  wxWeakRef<wxProgressDialog> progress;   // a child of the window
   bool cancelled = false;   // one Cancel leaves the rest waiting
   const wxString checking = "Checking calculations that finished or ran on "
                             "while ECCE was away...";
-  vector<JobCatchUp::Result> results =
-    JobCatchUp::run([&](size_t done, size_t total) {
+  vector<JobCatchUp::Result> results;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+    results = JobCatchUp::run([&](size_t done, size_t total) {
       if (!progress)
         progress = new ewxProgressDialog("ECCE", checking, (int)total, this,
                                          wxPD_AUTO_HIDE | wxPD_CAN_ABORT);
+      wait.check();
       if (!cancelled && !progress->Update((int)done, checking)) cancelled = true;
+      wait.check();
       return !cancelled;
     }, [&](const RCommandLogin& l, RCommand*& c, string& why) {
       if (cancelled) { why = "Cancelled while connecting to " + l.machine; return false; }
-      return ReconnectSelected::openLogin(this, progress, l, c, why, &cancelled);
+      return wait.login(progress.get(), &cancelled)(l, c, why);
     }, [&](const string& what, const std::function<bool()>& work, bool& res) {
-      if (!cancelled &&
-          ReconnectSelected::runRemote(this, progress, what, work, res))
+      if (!cancelled && wait.remote(progress.get())(what, work, res))
         return true;
       cancelled = true;
       return false;
@@ -14663,7 +14968,8 @@ void CalcMgr::catchUpWaitingJobs()
       });
       return answer.get_future().get();
     });
-  delete progress;
+      })) return;
+  if (progress) delete progress.get();
 
   for (size_t i = 0; i < results.size(); i++) {
     setMessage(results[i].message,
@@ -14708,7 +15014,10 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
     msg->addProperty("url",url.toString());
     publish("ecce_ejs_kill",*msg);
     delete msg;
-    if (!stopOldMonitor(url)) {
+    wxWeakRef<CalcMgr> here(this);
+    const bool stopped = stopOldMonitor(url);
+    if (!here) return;
+    if (!stopped) {
       p_reconnectNote = "previous monitor still running";
       setMessage(p_reconnectNote, WxFeedback::ERROR);
       return;
@@ -14724,16 +15033,10 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
   }
 
   string message;
-  bool reconnected;
-  {
-    ReconnectSelected::DeferMessages defer;
+  bool reconnected = false;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
     reconnected = JobCatchUp::reconnect(calc, message,
-        [this](const RCommandLogin& l, RCommand*& c, string& why) {
-          return ReconnectSelected::openLogin(this, 0, l, c, why);
-        },
-        [this](const string& what, const std::function<bool()>& work, bool& res) {
-          return ReconnectSelected::runRemote(this, 0, what, work, res);
-        }, true, [](const string& url) {
+        wait.login(), wait.remote(), true, [](const string& url) {
           if (wxThread::IsMain()) {
             RCommand::applyDeferredPassCache();
             return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
@@ -14749,7 +15052,7 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
           });
           return answer.get_future().get();
         });
-  }
+      })) return;
   if (reconnected) {
     p_reconnectNote = "reconnected: " + message;
     setMessage(message, WxFeedback::INFO);
@@ -14785,7 +15088,11 @@ bool CalcMgr::resetForRerun(WxResourceTreeItemData *itemData,
   string message;
   bool ret = false;
   if (task && task->canChangeState(message)) {
-    ret = task->resetForRerun(tostate);
+    string kept;
+    if (UmbrellaWindows::resetKeeping(task, &ret, &kept)) {
+      if (!kept.empty()) setMessage(kept);
+    } else
+      ret = task->resetForRerun(tostate);
     if (PropertyTask *props = dynamic_cast<PropertyTask*>(task))
       props->flushPropertyCache();
     if (!ret) {
@@ -14917,17 +15224,23 @@ void CalcMgr::markUnreviewed(WxResourceTreeItemData *itemData)
  * @param itemData  the tree node containing the calculation from which to 
  *                  remove its run directory files
  */
-void CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData)
+string CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData, bool *cancelled)
 {
+  if (cancelled) *cancelled = false;
+  if (!itemData) return "the calculation is no longer there";
   // Get TaskJob
   TaskJob *taskJob = dynamic_cast<TaskJob*>(itemData->getResource());
   NULLPOINTEREXCEPTION(taskJob, "Unable to cast from Resource to TaskJob.");
 
-  string msg;
-  msg = RunMgmt::cleanServerDirs(taskJob);
+  string msg, problem;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        msg = RunMgmt::cleanServerDirs(taskJob, wait.login(), wait.remote(), cancelled);
+      }, &problem)) return WINDOW_GONE;
+  if (!problem.empty()) msg = "Run directory not removed: " + problem;
   if (msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }
+  return msg;
 }
 
 
@@ -16089,7 +16402,10 @@ void CalcMgr::autoRunWorkflow(Session *wf)
     p_autoLaunched.insert(key);
     WorkflowSteps::refreshFromSources(wf, ready[i]);
     urls.push_back(ready[i]->getURL());
-    names += (names.empty() ? "" : ", ") + ready[i]->getName();
+    // Nobody is asked here, so the message names a run type nobody chose.
+    const string rt = WorkflowSteps::untouchedRunType(ready[i]);
+    names += (names.empty() ? "" : ", ") + ready[i]->getName() +
+             (rt.empty() ? "" : " (run type still " + rt + ")");
   }
   if (urls.empty()) return;
   // No run log exists before a step runs, so the step carries the note.
@@ -16751,14 +17067,28 @@ void CalcMgr::contactChanged(const EcceURL & url)
 void CalcMgr::progressAction(int action, WxResourceTreeItemData * itemData)
 {
   if (!itemData) return;
-  if (action == 0) reconnectJob(itemData);
-  else if (action == 1) checkJobOnMachine(itemData);
-  else if (action == 2) tailOutputFile(itemData);
+  // After the click: the action can replace the panel, and with it the
+  // button whose handler this is.
+  const EcceURL url = itemData->getUrl();
+  CallAfter([this, action, url]() {
+    WxResourceTreeItemData *node = findNode(url, false, false);
+    if (!node) return;
+    if (action == 0) reconnectJob(node);
+    else if (action == 1) checkJobOnMachine(node);
+    else if (action == 2) tailOutputFile(node);
+  });
 }
 
 
 void CalcMgr::applyQueuedUpdates()
 {
+  // Something waits for a login and holds a calculation: a removal queued
+  // before that must not free it.
+  WxJMSSubscriber *subscriber = dynamic_cast<WxJMSSubscriber*>(wxTheApp);
+  if (subscriber && subscriber->deferring()) {
+    if (p_updateTimer && !p_queuedUpdates.empty()) p_updateTimer->StartOnce(150);
+    return;
+  }
   std::vector<std::pair<UpdateKind, string> > todo;
   todo.swap(p_queuedUpdates);
   if (todo.empty()) return;

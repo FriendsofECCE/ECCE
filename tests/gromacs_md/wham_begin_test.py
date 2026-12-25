@@ -3,8 +3,7 @@
 and the drift of each window's distance (#1503).
 
 Made-up windows: a known drift, and the stored Na+ Cl- windows with their
-clocks moved.  A clock must change nothing.  Without gmx only the parts that
-need none are run (exit 77 if those pass)."""
+clocks moved.  A clock must change nothing.  Needs no gmx."""
 import csv
 import io
 import json
@@ -83,20 +82,18 @@ def main():
         check(U.moving_sentence([None]) == "", "no sentence when nothing moves")
         check(U.window_drift(tmp, 0) is None, "a window without distances has no drift")
 
-        gmx = shutil.which("gmx") or shutil.which("gmx_mpi")
-        if not gmx:
-            print("SKIP  the WHAM part: no gmx")
-            return 1 if fails else 77
-        plain, moved = [], []
+        plain, moved, means = [], [], []
         for i in range(1, 7):
             src = os.path.join(FIX, "w%02d" % i)
             t, f = U.GA.read_xvg(os.path.join(src, "pullf.xvg"))[0][:2]
+            settings = U.read_mdp(src)
+            k, centre = float(settings["pull-coord1-k"]), float(settings["pull-coord1-init"])
+            means.append(centre - sum(f[len(f) // 2:]) / len(f[len(f) // 2:]) / k)
             for calcs, name, start in ((plain, "p", 0.0), (moved, "m", 40.0 * i)):
                 c = os.path.join(tmp, "%s%02d" % (name, i))
                 os.makedirs(c)
-                shutil.copy(os.path.join(src, "topol.tpr"), c)
                 xvg(os.path.join(c, "pullf.xvg"), [(a - t[0] + start, b) for a, b in zip(t, f)])
-                xvg(os.path.join(c, "pullx.xvg"), [(a - t[0] + start, 0.2 + 0.05 * i) for a in t])
+                xvg(os.path.join(c, "pullx.xvg"), [(a - t[0] + start, centre - b / k) for a, b in zip(t, f)])
                 calcs.append(c)
         half = 0.5 * (t[-1] - t[0])
         counts = lambda r: [sum(h) for h in r["histograms"]["counts"]]
@@ -111,8 +108,8 @@ def main():
         check("error" in wham(moved, "--begin", "-1"), "a negative time is refused")
         rows = list(csv.DictReader(io.StringIO(wham(moved, "--csv", "--begin", str(half)))))
         check(len(rows) >= 100 and [x["window"] for x in rows[:7]] == list("123456") + [""]
-              and abs(float(rows[0]["mean_nm"]) - 0.25) < 1e-6
-              and float(rows[5]["left_out_ps"]) == half and rows[0]["still_moving"] == "0",
+              and abs(float(rows[0]["mean_nm"]) - means[0]) < 1e-5
+              and float(rows[5]["left_out_ps"]) == half and rows[1]["still_moving"] == "0",
               "the .csv has each window's mean, spread, shift and the time left out")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

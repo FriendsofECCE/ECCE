@@ -49,6 +49,8 @@
   using std::vector;
   using std::string;
 
+#include "viz/AtomLinks.H"
+
 class SGFragment;
 class TAtm;
 class TranslateRadialDragger;
@@ -105,12 +107,19 @@ public:
   SGFragment *getFragment();
   void setFragment(SGFragment *frag);
 
+  /// To be called when m_selected has been filled.
+  void linkSelected();
+  /// Finds the atoms again in frag, less those that are gone; false if none
+  /// is left.
+  bool relink(SGFragment *frag);
+
   SoSeparator *getParent();
   void setParent(SoSeparator *frag);
 
 
 protected:
   SGFragment *p_frag;
+  AtomLinks p_links;
   SoSeparator *p_parent;
 
   // These sensors insures that the motionMatrix is updated 

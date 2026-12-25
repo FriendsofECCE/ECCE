@@ -225,6 +225,7 @@ string WorkflowSteps::defaultName(Session *wf, const Code& code)
 
 
 namespace {
+string nsKey(const char *suffix);
 void applyDefaultTheory(Resource *step);
 void carryMethod(Resource *source, Resource *made);
 bool isMethodKey(const string& key);
@@ -239,6 +240,9 @@ const char *const kClusterProp = ":workflow.cluster";
 // Marks the hand-made steps written and made Ready without their editor:
 // the xTB optimisation New step inserts before CREST, and that CREST step.
 const char *const kAutoReadyProp = ":workflow.auto";
+// A step its user saved in the editor before its source had run: Created
+// again, but not for want of settings.
+const char *const kSetUpProp = ":workflow.setup";
 }
 
 namespace {
@@ -915,6 +919,24 @@ vector<WorkflowSteps::Node> WorkflowSteps::tree(Session *wf)
     depth[n.step] = n.depth;
   }
   return walk.out;
+}
+
+
+string WorkflowSteps::untouchedRunType(Resource *step)
+{
+  ICalculation *calc = dynamic_cast<ICalculation*>(step);
+  TaskJob *job = dynamic_cast<TaskJob*>(step);
+  if (!calc || !job || job->getState() != ResourceDescriptor::STATE_CREATED)
+    return "";
+  for (const char *prop : {":recipe.step", kAutoReadyProp, kSetUpProp})
+    if (!step->getProp(nsKey(prop)).empty()) return "";
+  // Any run type but the code's first one was chosen (a join).
+  const string rt = calc->runtype().name();
+  const JCode *code = job->application();
+  std::unique_ptr<TTheory> theory(calc->theory());
+  if (rt.empty() || !code || !theory) return "";
+  std::unique_ptr<vector<TRunType> > types(code->runTypes(theory.get()));
+  return types && types->size() > 1 && (*types)[0].name() == rt ? rt : "";
 }
 
 
@@ -1805,8 +1827,10 @@ string WorkflowSteps::prepareStep(Session *wf, Resource *step)
   if (waiting || !step->getProp(nsKey(kCarryPendingProp)).empty()) {
     // The editor's Save makes a step Ready, but a deck written before its
     // source ran has the source's input structure, not its result (#926).
-    if (st == ResourceDescriptor::STATE_READY)
+    if (st == ResourceDescriptor::STATE_READY) {
+      if (!recipe) step->addProp(nsKey(kSetUpProp), "1");
       job->setState(ResourceDescriptor::STATE_CREATED);
+    }
     return "";                                        // waiting; the box says so
   }
   // Other hand-made steps become Ready only through their editor's Save.

@@ -7,6 +7,13 @@
 
 namespace JsonConfigurationProfile {
 
+const unsigned int CURRENT_REVISION = 4;
+
+struct Setting {
+  std::string name;
+  std::string value;
+};
+
 struct DataServer {
   std::string name;
   std::string url;
@@ -21,6 +28,8 @@ struct Code {
   std::string setup;
   std::string command;
   std::string environment;
+  // The keys of codeSettings(), named without the code.
+  std::vector<Setting> settings;
 };
 
 struct Queue {
@@ -36,15 +45,15 @@ struct Queue {
   unsigned int defScratch;
   std::string memUnits;
   std::string requestLines;
+  // Whether the file says anything about GPUs: older files do not.
+  bool gpusGiven;
+  unsigned int maxGpus;
+  std::string gpuTypes;
+  std::string gpuRequest;
 
   Queue() : minProcessors(0), maxProcessors(0), maxCPU(0), maxMemory(0),
             minScratch(0), defProcessors(0), defRun(0), defMemory(0),
-            defScratch(0) {}
-};
-
-struct Setting {
-  std::string name;
-  std::string value;
+            defScratch(0), gpusGiven(false), maxGpus(0) {}
 };
 
 struct ComputeResource {
@@ -59,19 +68,38 @@ struct ComputeResource {
   std::string queueManager;
   std::vector<Code> codes;
   std::vector<Queue> queues;
+  // The keys of machineSettings().
   std::vector<Setting> settings;
+  // Where a user's jobs run, with USER and PROJECT for what is personal.
+  std::string runDirectory;
 
   ComputeResource() : processors(0), nodes(0), allocationAccounts(false) {}
 };
 
 struct Profile {
   unsigned int version;
+  // Grows with optional fields, which an ECCE that does not know them skips.
+  // version is for a change it could not read, and stays 3 until then.
+  unsigned int revision;
   std::vector<DataServer> dataServers;
   std::vector<ComputeResource> computeResources;
   std::vector<std::string> jobCreationCodes;
 
-  Profile() : version(3) {}
+  Profile() : version(3), revision(CURRENT_REVISION) {}
 };
+
+// What a profile carries of CONFIG.<machine>, as Register Machines writes it.
+// "requestLines" stands for the block named after the queue manager.
+// tests/queues/machine_profile_test.py compares both lists with that window.
+const std::vector<std::string>& machineSettings();
+// The machine settings every revision has.
+bool inFirstRevision(const std::string& setting);
+// Per code: the end of the key after the code's name.
+const std::vector<std::string>& codeSettings();
+
+// False for text that holds a password, key, user name or project of someone;
+// the $account a job script fills in is none.
+bool shareable(const std::string& text);
 
 // Save atomically. Only data-server usernames are included; passwords and
 // compute-resource machine credentials are excluded.

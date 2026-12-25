@@ -101,6 +101,18 @@ class GromacsPrepareModel : public ITaskModel
       }
       void boxKey(const string& k, const string& v) { p_boxKeys[k] = v; }
 
+      // SOURCE built: which parsers/<name>.gmxsource made the system, its
+      // dialog's settings ("name=value" lines), those of the last build, and
+      // the builder's text about it
+      string builtName() const { return p_builtName; }
+      string builtValues() const { return p_builtValues; }
+      string builtWith() const { return p_builtWith; }
+      string builtText() const { return p_builtText; }
+      void builtName(const string& v) { p_builtName = v; }
+      void builtValues(const string& v) { p_builtValues = v; }
+      void builtWith(const string& v) { p_builtWith = v; }
+      void builtText(const string& v) { p_builtText = v; }
+
       /** The defaults; md.gmxprep and gensub carry the same ones. */
       void reset();
 
@@ -111,6 +123,7 @@ class GromacsPrepareModel : public ITaskModel
       string p_center, p_size, p_source, p_ff, p_water, p_his, p_box, p_pname, p_nname;
       string p_mvariant, p_mmineral, p_mrep, p_msubs, p_mseed, p_mcell, p_msummary, p_mions;
       string p_mff, p_mbend, p_mstruct;
+      string p_builtName, p_builtValues, p_builtWith, p_builtText;
       std::map<string, string> p_boxKeys;
       int p_mangle;
       bool p_ignh, p_merge, p_neut, p_mrigid;

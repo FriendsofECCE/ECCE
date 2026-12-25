@@ -10,6 +10,9 @@
 #include <thread>
 
 #include "LaunchSelected.H"
+#include "WorkflowSteps.H"
+#include "dsm/EDSIFactory.H"
+#include "dsm/Session.H"
 #include "comm/Launch.H"
 #include "comm/RCommand.H"
 #include "tdat/AuthCache.H"
@@ -55,6 +58,9 @@ vector<LaunchSelected::Row> LaunchSelected::plan(const vector<TaskJob*>& tasks,
     Row r;
     r.task = t;
     r.plan = LaunchBatch::plan(t, target);
+    //  Only in a workflow: elsewhere a script makes such calculations on purpose.
+    if (dynamic_cast<Session*>(EDSIFactory::getResource(t->getURL().getParent())))
+      r.untouched = WorkflowSteps::untouchedRunType(t);
     rows.push_back(r);
   }
   return rows;
@@ -96,6 +102,31 @@ bool LaunchSelected::confirm(wxWindow *parent, vector<Row>& rows,
   wxStaticText *headText = new wxStaticText(&dlg, wxID_ANY, "");
   top->Add(headText, 0, wxALL, 12);
 
+  //  A step added to a workflow starts with a run type nobody chose.
+  size_t made = 0;
+  string madeNames;
+  for (const Row& r : rows)
+    if (!r.untouched.empty()) {
+      made++;
+      madeNames += (made > 1 ? ", " : "") + r.plan.name + " (" + r.untouched + ")";
+    }
+  wxCheckBox *leaveOut = 0;
+  if (made > 0) {
+    wxStaticText *warn = new wxStaticText(&dlg, wxID_ANY, U(string(
+        "Never saved in the Calculation Editor, so the run type is still the one "
+        "the step was made with: ") + madeNames + "."));
+    warn->Wrap(940);
+    top->Add(warn, 0, wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    if (made < rows.size()) {
+      leaveOut = new wxCheckBox(&dlg, wxID_ANY, made == 1 ? "Leave this step out"
+                                                          : "Leave these steps out");
+      top->Add(leaveOut, 0, wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    }
+  }
+  auto leftOut = [&](const Row& r) {
+    return leaveOut && leaveOut->GetValue() && !r.untouched.empty();
+  };
+
   wxListCtrl *list = new wxListCtrl(&dlg, wxID_ANY, wxDefaultPosition,
                                     wxSize(960, 300), wxLC_REPORT | wxLC_SINGLE_SEL);
   const char *cols[] = {"Calculation", "Machine", "Queue", "Cores", "Wall time",
@@ -107,7 +138,7 @@ bool LaunchSelected::confirm(wxWindow *parent, vector<Row>& rows,
 
   auto refill = [&]() {
     size_t ready = 0;
-    for (const Row& r : rows) if (r.plan.ready) ready++;
+    for (const Row& r : rows) if (r.plan.ready && !leftOut(r)) ready++;
     wxString head;
     if (target.any())
       head.Printf("Submit %zu on %s with the settings below?", ready, U(target.machine));
@@ -120,8 +151,10 @@ bool LaunchSelected::confirm(wxWindow *parent, vector<Row>& rows,
     list->DeleteAllItems();
     //  Ready rows first, skipped ones after, so the batch reads as the list.
     order.clear();
-    for (size_t i = 0; i < rows.size(); i++) if (rows[i].plan.ready) order.push_back(i);
-    for (size_t i = 0; i < rows.size(); i++) if (!rows[i].plan.ready) order.push_back(i);
+    for (size_t i = 0; i < rows.size(); i++) 
+      if (rows[i].plan.ready && !leftOut(rows[i])) order.push_back(i);
+    for (size_t i = 0; i < rows.size(); i++) 
+      if (!rows[i].plan.ready || leftOut(rows[i])) order.push_back(i);
     for (size_t k = 0; k < order.size(); k++) {
       const LaunchBatch::Plan& p = rows[order[k]].plan;
       long item = list->InsertItem(k, U(p.name));
@@ -132,8 +165,9 @@ bool LaunchSelected::confirm(wxWindow *parent, vector<Row>& rows,
       string changed = p.changes.empty() ? (p.ready && p.retarget && p.notes.empty() ? "none" : "") : p.changes;
       if (!p.notes.empty()) changed += (changed.empty() ? "" : "; ") + p.notes;
       list->SetItem(item, 5, U(changed));
-      list->SetItem(item, 6, p.ready ? U("OK") : U("Skipped: " + p.problem));
-      if (!p.ready)
+      const bool out = leftOut(rows[order[k]]);
+      list->SetItem(item, 6, out ? U("Left out") : p.ready ? U("OK") : U("Skipped: " + p.problem));
+      if (!p.ready || out)
         list->SetItemTextColour(item, wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
     }
     go->Enable(ready > 0);
@@ -180,6 +214,7 @@ bool LaunchSelected::confirm(wxWindow *parent, vector<Row>& rows,
     target.profile = k >= 0 ? string(profileChoice->GetString(k).ToUTF8()) : string();
     replan();
   });
+  if (leaveOut) leaveOut->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) { refill(); });
   top->Add(list, 1, wxLEFT | wxRIGHT | wxEXPAND, 12);
 
   wxButton *openBtn = new wxButton(&dlg, wxID_ANY, "Open in Launcher");
@@ -205,13 +240,27 @@ bool LaunchSelected::confirm(wxWindow *parent, vector<Row>& rows,
   dlg.CentreOnParent();
 
   if (!shot.empty()) {
+    fprintf(stderr, "ECCE_TEST_ORGANIZER: launch question untouched: %s\n",
+            madeNames.c_str());
+    if (leaveOut) {
+      leaveOut->SetValue(true);
+      refill();
+      fprintf(stderr, "ECCE_TEST_ORGANIZER: launch question without them: %s\n",
+              (const char*)headText->GetLabel().ToUTF8());
+      leaveOut->SetValue(false);
+      refill();
+    }
     dlg.Show();
     for (int i = 0; i < 5; i++) { dlg.Update(); wxTheApp->Yield(true); wxMilliSleep(50); }
     ecceClientShot(&dlg, U(shot));
     dlg.Hide();
     return false;
   }
-  return dlg.ShowModal() == wxID_OK;
+  if (dlg.ShowModal() != wxID_OK) return false;
+  vector<Row> kept;
+  for (const Row& r : rows) if (!leftOut(r)) kept.push_back(r);
+  rows.swap(kept);
+  return true;
 }
 
 LaunchSelected::Batch::Batch(wxWindow *parent, const vector<Row>& rows,
@@ -351,6 +400,11 @@ void LaunchSelected::Batch::endRow(bool ok)
   Row& r = *p_cur;
   if (ok) {
     r.submitted = r.task->getState() <= ResourceDescriptor::STATE_COMPLETED;
+    const string note = p_job->settingsNote();
+    if (r.submitted && !note.empty()) {
+      r.outcome = note + (r.outcome.empty() ? "" : "\n" + r.outcome);
+      r.plan.notes += (r.plan.notes.empty() ? "" : "; ") + note;    // ecce-launch prints these
+    }
     if (!r.submitted && r.outcome.empty()) r.outcome = "the queue did not accept the job";
     if (r.submitted) LaunchBatch::clearFailure(r.task);
     else LaunchBatch::recordFailure(r.task, r.outcome);

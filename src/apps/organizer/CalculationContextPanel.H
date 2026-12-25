@@ -110,6 +110,7 @@ class CalculationContextPanel : public ewxScrolledWindow,
     bool p_energyRead = false;
     wxBoxSizer *p_progressSizer;
     wxBoxSizer *p_launchHolder;  // the Launch Info block (#648)
+    EcceTool *p_launchTool;      // its button; the tooltip says why not ready
     std::vector<wxFlexGridSizer*> p_firstGrids;  // first property grid of each tool
     // Whether createControls made the Basis Set rows: the code can change
     // after that (xTB calculation re-set up for ORCA), and refresh must only

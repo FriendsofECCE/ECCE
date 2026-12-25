@@ -316,6 +316,11 @@ namespace WorkflowSteps {
                                     std::vector<std::string> *excluded = 0,
                                     std::vector<std::string> *guesses = 0);
 
+  /// The run type of a step made by hand that still has the one it was made
+  /// with and was never saved in the editor; "" for any other step.  Only a
+  /// reason to warn: that run type can be the one its user wants.
+  std::string untouchedRunType(Resource *step);
+
   /// Why each step cannot be launched now ("already run", "excluded",
   /// "waiting for A, B"); a ready step has no entry.
   std::map<Resource*, std::string> stepBlockers(Session *wf);

@@ -2,8 +2,8 @@
 type: pitfall
 title: Fibre diffraction (ecce-xrd, #971) - helix sample geometry and Ewald effects
 area: services
-paths: [scripts/ecce_xrd.py, tools/fibre/make_samples.py, data/client/StructureLibrary/Teaching/Fibres, src/wxgui/wxdialogs/DiffractionDialog.C]
-issues: [971, 1233]
+paths: [scripts/ecce_xrd.py, src/util/numerics/Diffraction.C, tests/xrd, tools/fibre/make_samples.py, data/client/StructureLibrary/Teaching/Fibres, src/wxgui/wxdialogs/DiffractionDialog.C]
+issues: [971, 1167, 1233]
 ---
 - An ideal polyalanine helix at phi -57, psi -47 has a 5.64 A pitch with the
   Engh-Huber N-CA-C angle of 111.2; the canonical 3.6 residues per turn, 1.5 A
@@ -20,10 +20,17 @@ issues: [971, 1233]
   the structure file, an atom list and the fields, so a results window can open
   it the same way as the Builder.
 - Nearly all the time of a fibre pattern is the misalignment smear (pixels x up
-  to 500 turns, `Grid.smeared`) and, for a helix, the Bessel sums; the smear does
+  to 500 turns, `fibre` in `src/util/numerics/Diffraction.C`) and, for a helix, the Bessel sums; the smear does
   not depend on the atom count (#1233). A quadrant is calculated and mirrored; with
   a film tilt only left and right are equal. Do not coarsen the grid or the turns
   for speed: `test_pattern_values` holds the values to 1e-7.
+- An eigenvector has no sign of its own: `fibre_axis` sets it by a fixed rule, or
+  the printed axis turns round with every other way to calculate it.
+- `tests/xrd/xrd_reference.py` holds every kind of run to stored output, with
+  numpy hidden. A wanted change of the output needs `--store` for a new
+  reference; run the comparison first and read what else changed.
+- The other tests in `tests/xrd` may use numpy: `xrd_arrays.py` gives them the
+  script's functions with arrays in and out. The script itself takes lists.
 
 ## Powder (#587)
 

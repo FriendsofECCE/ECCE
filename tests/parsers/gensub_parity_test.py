@@ -198,6 +198,44 @@ genionRun() {
 '''
           .replace(b'@@CAPS@@', '|'.join(gmx_caps.NAMES).encode())),
     ('B', b'      cp prep.step prep.pdb2gmx\n', b'      prepIn=/dev/null\n      cp prep.step prep.pdb2gmx\n'),
+    # #1204: Prepare's source "built", a complete system from a pack's builder.
+    ('B', b'    minff) prepStep 1 minff;;\n', b'    minff) prepStep 1 minff;;\n    built) prepStep 1 built-system;;\n'),
+    ('B', b'    minff)\n      # staged by Launch', b'    minff|built)\n      # staged by Launch'),
+    ('B', b'        echo "The mineral topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@\n',
+            b'        what=system; [ "$SOURCE" = minff ] && what=mineral\n'
+            b'        echo "The $what topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@\n'),
+    ('B', b'      box) KEEPBOX=1;;\n', b'      box|built) KEEPBOX=1;;\n'),
+    ('B', b'KEEPNOTE="The box keeps the edge it was packed with."\n',
+            b'KEEPNOTE="The box keeps the edge it was packed with."\n'
+            b'  [ "$SOURCE" = built ] && KEEPNOTE="The box is the one the system was built with."\n'),
+    ('B', b'gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n',
+            b'gmx solvate is not needed." >> @@OUT@@\n    cp step2.gro step3.gro\n'
+            b'  elif [ "$SOURCE" = built ]; then\n'
+            b'    echo "The system was built with its water; gmx solvate is not needed." >> @@OUT@@\n'
+            b'    cp step2.gro step3.gro\n'),
+    ('B', b'  if [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&\n',
+            b'  if [ "$SOURCE" = built ]; then\n'
+            b'    echo "The system was built with its ions (total charge $QSYS); genion adds none." >> @@OUT@@\n'
+            b'    cp step3.gro ion.gro\n'
+            b'  elif [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&\n'),
+    ('B', b'  waters=`molcount SOL`\n', br'''  waters=`molcount SOL`
+  # a bead may stand for several molecules; its topology says how many
+  set -- `sed -n 's/^; ECCE-WATER \([A-Za-z0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' topol.top | head -n 1`
+  [ -n "$2" ] && waters=`expr \`molcount "$1"\` '*' "$2"`
+'''),
+    # The settings the force field was made with, for the editors (#1507).
+    ('B', b'rm -f box.top box.mols box?.gro\n', b'rm -f box.top box.mols box?.gro run.lines\n'),
+    ('B', b'''>> "box${v%% *}.gro";;
+''', br'''>> "box${v%% *}.gro";;
+    RUN) printf '; ECCE-RUN %s\n' "$v" >> run.lines;;
+'''),
+    ('B', b'''  [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+''', b'''  [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+  # What the force field asks of a run: the editors read the leading comments.
+  if [ -s run.lines ]; then
+    cat run.lines topol.top > run.top && mv run.top topol.top || exit 1
+  fi
+'''),
 )
 
 
@@ -232,6 +270,35 @@ def diverged(case, want, applied):
             stderr = stderr.replace(before, after)
             applied.add(index)
     return dict(want, files=files, stderr=encoded(stderr))
+
+
+def gensub_block(name):
+    """A constant of gensub as it stands in a script, with its file names filled in."""
+    return re.sub(rb'(LOG|OUT|STATUS)FILE', lambda m: rb'[^\n]*?', re.escape(gensub_constant(name)))
+
+
+MODULE_PROLOGUE = re.compile(gensub_block('MODULE_PROLOGUE')+rb'\n')
+MODULE_CHECK = re.compile(gensub_block('MODULE_CHECK'))
+
+
+def without_module_check(got, want):
+    """Both results without the lines that stop a job whose module is missing, and
+    how many scripts had them. The function that makes `module` known stands
+    earlier in such a script than Perl's did, so it is taken out of both."""
+    files, wanted, count = dict(got['files']), dict(want['files']), 0
+    for name, (data, mode) in got['files'].items():
+        raw, found = MODULE_CHECK.subn(b'', base64.b64decode(data))
+        if not found:
+            continue
+        count += 1
+        raw = MODULE_PROLOGUE.sub(b'', raw)
+        raw = re.sub(rb'\n#+ +Say which module is missing on this node\n', b'', raw)
+        raw = re.sub(rb'^ecce_module_check .*\n', b'', raw, flags=re.M)
+        files[name] = [encoded(re.sub(rb'\becce_module (load|add)\b', rb'module \1', raw)), mode]
+        if name in wanted:
+            data, mode = wanted[name]
+            wanted[name] = [encoded(MODULE_PROLOGUE.sub(b'', base64.b64decode(data))), mode]
+    return dict(got, files=files), dict(want, files=wanted), count
 
 
 def fixtures(directory, named=None):
@@ -623,6 +690,7 @@ def main():
     actual={}
     failures=[]
     applied=set()
+    checked=0
     with tempfile.TemporaryDirectory(prefix='.gensub-parity-',dir=str(REPO)) as tmp:
         if args.capture:
             args.capture.mkdir(parents=True,exist_ok=True)
@@ -652,6 +720,8 @@ def main():
             # the oracle itself); only the comparison sees the improvements.
             if want is not None:
                 want=diverged(case,want,applied)
+                got,want,n=without_module_check(got,want)
+                checked+=n
             if got != want:
                 failures.append(case['name'])
                 print('FAIL '+case['name'])
@@ -664,6 +734,9 @@ def main():
                 if stage in args.stage and index not in applied:
                     failures.append('declared divergence never matched: '+repr(before))
                     print('FAIL '+failures[-1])
+            if not checked:
+                failures.append('no job script checks its modules')
+                print('FAIL '+failures[-1])
         if failures:
             print('FAIL gensub stages %s:' % args.stage + ' %d/%d cases' % (len(failures),len(allcases)))
             return 1

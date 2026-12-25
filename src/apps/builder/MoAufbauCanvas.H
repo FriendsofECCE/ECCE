@@ -25,13 +25,14 @@
 #include <wx/dcmemory.h>
 #include <wx/panel.h>
 
+#include "wxgui/PlotWindow.H"
 #include "MoAufbauModel.H"
 #include "MoDiagramCanvas.H"
 
 using std::string;
 using std::vector;
 
-class MoAufbauCanvas : public wxPanel
+class MoAufbauCanvas : public wxPanel, public PlotWindow
 {
   public:
     MoAufbauCanvas(wxWindow *parent)

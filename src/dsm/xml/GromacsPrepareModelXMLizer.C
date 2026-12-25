@@ -13,6 +13,19 @@ using std::string;
 
 const string GromacsPrepareModelXMLizer::ROOTELEMENT = "GromacsPrepareModel";
 
+// Text from a pack's dialog and builder: it may hold any character.
+static string escaped(const string& text)
+{
+   string out;
+   for (size_t i = 0; i < text.size(); i++) {
+      if (text[i] == '&') out += "&amp;";
+      else if (text[i] == '<') out += "&lt;";
+      else if (text[i] == '>') out += "&gt;";
+      else out += text[i];
+   }
+   return out;
+}
+
 GromacsPrepareModelXMLizer::GromacsPrepareModelXMLizer() : XMLSerializer()
 {
 }
@@ -75,6 +88,10 @@ void GromacsPrepareModelXMLizer::deserialize(const string& data,
    for (size_t i = 0; i < sizeof(BOX) / sizeof(BOX[0]); i++)
       if (!(v = getTagValue(root, (string("Box") + BOX[i]).c_str())).empty())
          m->boxKey(BOX[i], v);
+   m->builtName(getTagValue(root, "BuiltName"));
+   m->builtValues(getTagValue(root, "BuiltValues"));
+   m->builtWith(getTagValue(root, "BuiltWith"));
+   m->builtText(getTagValue(root, "BuiltText"));
    if (!(v = getTagValue(root, "MinffIonSet")).empty()) m->minffIonSet(v);
    // a task stored before ClayFF was offered is MINFF
    if (!(v = getTagValue(root, "MineralForceField")).empty()) m->mineralForceField(v);
@@ -128,6 +145,11 @@ void GromacsPrepareModelXMLizer::serialize(const Serializable& object,
    for (std::map<string, string>::const_iterator it = m->boxKeys().begin();
         it != m->boxKeys().end(); ++it)
       os << "<Box" << it->first << ">" << it->second << "</Box" << it->first << ">\n";
+   if (m->source() == "built")
+      os << "<BuiltName>" << escaped(m->builtName()) << "</BuiltName>\n"
+         << "<BuiltValues>" << escaped(m->builtValues()) << "</BuiltValues>\n"
+         << "<BuiltWith>" << escaped(m->builtWith()) << "</BuiltWith>\n"
+         << "<BuiltText>" << escaped(m->builtText()) << "</BuiltText>\n";
    os << "</" << ROOTELEMENT << ">\n";
    data = os.str();
 }

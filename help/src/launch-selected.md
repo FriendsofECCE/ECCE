@@ -55,6 +55,8 @@ Launcher afterwards show where it ran.
   Register Machines...**, or choose another machine.
 - **no run directory stored**: with **As set up** the calculation has none;
   with a machine, its profile has none.
+- **no user name for ...**: ECCE does not know your login name on that machine.
+  Fill it in under **Tools > Register Machines...**.
 - **no core count stored**, or **no queue stored**.
 - **waits for ...**: an MD study task takes its starting structure from
   the task before it, which has not completed yet. Launch it after that task

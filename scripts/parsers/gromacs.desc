@@ -124,6 +124,21 @@ File=ecce-parse-pull.txt
 Begin=ecce-parse-pull.txt
 [END]
 
+# All umbrella windows in one job (input gromacs.gmxwin): each window keeps its
+# state in its own folder, and the monitor joins them while the job runs.
+[WINDOWSTATE]
+Script=gromacs.windows
+File=ecce-windows.txt
+Join=w[0-9]*/ecce-window
+Replace=yes
+Begin=ecce-windows.txt
+[END]
+
+[PROGRESS]
+Begin=^ECCE-WINDOWS done (\d+)/(\d+)
+Progress=windows point=$1/$2
+[END]
+
 # Speed distributions and mean-square displacements, from the trajectory by
 # the mdanalysis program (an imported run ships its ecce-parse-md.txt).
 [MDSPEED][MDMSD]

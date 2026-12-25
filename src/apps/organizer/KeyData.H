@@ -36,6 +36,10 @@ struct KeyDataResult {
   std::string text() const;             ///< the box as plain lines
 };
 
-KeyDataResult keyData(const std::vector<KeyStep>& steps);
+KeyDataResult keyData(const std::vector<KeyStep>& steps,
+                      const std::vector<double>& G = std::vector<double>(),
+                      const std::string& treatment = std::string());
+// G (hartree, one per step, unused where a step has none) replaces the
+// programs' own values; treatment then says in words how it was made.
 
 #endif

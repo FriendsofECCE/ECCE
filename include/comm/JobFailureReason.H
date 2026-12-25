@@ -553,6 +553,137 @@ inline bool matchEcceQmError(const std::vector<std::string>& lines,
 }
 
 // ------------------------------------------------------------------------
+// A module that is missing on the node the job ran on.  The job script says
+// which and where (scripts/gensub, ecce_module); in outputs from before that,
+// Lmod's or the Tcl modules' own words are there, without the node.
+// ------------------------------------------------------------------------
+inline std::string moduleReason(const std::string& names, const std::string& node)
+{
+  std::string shown;
+  size_t count = 0;
+  std::istringstream in(names);
+  for (std::string one; in >> one; count++)
+    shown += (count ? ", " : "") + one;
+  const std::string head = count > 1 ? "The modules " : "The module ";
+  const std::string tail = " could not be loaded on " +
+      (node.empty() ? std::string("the compute node") : "the node " + node) +
+      "; choose other nodes or another module in Register Machines";
+  // Shorten the names, not the advice.
+  const size_t used = head.size() + tail.size();
+  const size_t room = used + 20 < kMaxReasonLen ? kMaxReasonLen - used : 20;
+  return head + truncate(shown, room) + tail;
+}
+
+// The script's own lines, in the last log block of an output or in a stderr
+// file.  `stopped`: the script ended the job there, so this is the cause.
+inline bool findModuleNote(const std::vector<std::string>& lines,
+                           std::string& names, std::string& node, bool& stopped)
+{
+  static const std::string kNote = "ECCE: could not load on the node ";
+  static const std::string kStop = "was not found without the module; the job stops here";
+  names.clear(); node.clear(); stopped = false;
+  for (const std::string& line : lines) {
+    // An output that is appended to still has the log of the run before.
+    if (line.find("-----ECCE Log Information-----") != std::string::npos) {
+      names.clear(); node.clear(); stopped = false;
+    } else if (line.compare(0, kNote.size(), kNote) == 0) {
+      const size_t at = line.find(": module ", kNote.size());
+      if (at == std::string::npos) continue;
+      node = line.substr(kNote.size(), at - kNote.size());
+      node = node.substr(0, node.find('.'));
+      const std::string more = trimmed(line.substr(at + 9));
+      if ((" " + names + " ").find(" " + more + " ") == std::string::npos)
+        names += (names.empty() ? "" : " ") + more;
+    } else if (line.compare(0, 6, "ECCE: ") == 0 &&
+               line.find(kStop) != std::string::npos) {
+      stopped = true;
+    }
+  }
+  return !names.empty();
+}
+
+inline std::string unknownModules(const std::vector<std::string>& lines)
+{
+  static const std::regex quoted("\"([^\"\\s]+)\"");
+  static const std::regex tcl("Unable to locate a modulefile for '([^']+)'");
+  std::string names;
+  auto add = [&](const std::string& one) {
+    if ((" " + names + " ").find(" " + one + " ") == std::string::npos)
+      names += (names.empty() ? "" : " ") + one;
+  };
+  for (size_t i = 0; i < lines.size(); i++) {
+    std::smatch m;
+    if (std::regex_search(lines[i], m, tcl)) { add(m[1]); continue; }
+    if (lines[i].find("module(s) are unknown:") == std::string::npos &&
+        lines[i].find("exist but cannot be loaded as requested:") == std::string::npos)
+      continue;
+    // The names follow, on this line or the next ones up to an empty line.
+    std::string text = lines[i].substr(lines[i].rfind("ed:") != std::string::npos
+                                       ? lines[i].rfind("ed:") : lines[i].find("unknown:"));
+    for (size_t j = i + 1; j < lines.size() && j < i + 5 && !trimmed(lines[j]).empty(); j++)
+      if (lines[j].find("module spider") == std::string::npos)
+        text += " " + lines[j];
+    for (std::sregex_iterator it(text.begin(), text.end(), quoted), end; it != end; ++it)
+      add((*it)[1]);
+  }
+  return names;
+}
+
+// The shell, mpirun or the loader did not find a program or its library.
+inline bool programNotFound(const std::vector<std::string>& lines)
+{
+  static const std::regex shell(
+      ": (line )?[0-9]+: (\\S+): (not found|command not found|"
+      "No such file or directory)\\s*$");
+  for (const std::string& line : lines) {
+    if (line.size() > 1000) continue;
+    std::smatch m;
+    if (line.find("ound") == std::string::npos && line.find("No such file") == std::string::npos &&
+        line.find("shared libraries") == std::string::npos &&
+        line.find("unable to find the specified executable") == std::string::npos)
+      continue;
+    if (std::regex_search(line, m, shell)) {
+      if (m[2] != "module" && m[2] != "ml") return true;
+      continue;
+    }
+    if (line.find("error while loading shared libraries") != std::string::npos ||
+        line.find("unable to find the specified executable") != std::string::npos)
+      return true;
+  }
+  return false;
+}
+
+inline std::string moduleStopReason(const std::vector<std::string>& filePaths)
+{
+  for (const std::string& path : filePaths) {
+    std::string names, node;
+    bool stopped = false;
+    if (findModuleNote(readLines(path), names, node, stopped) && stopped)
+      return moduleReason(names, node);
+  }
+  return "";
+}
+
+inline std::string moduleMissingReason(const std::vector<std::string>& filePaths)
+{
+  std::string names, node, old;
+  bool absent = false;
+  for (const std::string& path : filePaths) {
+    const std::vector<std::string> lines = readLines(path);
+    absent = absent || programNotFound(lines);
+    bool stopped = false;
+    std::string n, where;
+    if (names.empty() && findModuleNote(lines, n, where, stopped)) {
+      names = n;
+      node = where;
+    }
+    if (old.empty()) old = unknownModules(lines);
+  }
+  if (!absent || (names.empty() && old.empty())) return "";
+  return names.empty() ? moduleReason(old, "") : moduleReason(names, node);
+}
+
+// ------------------------------------------------------------------------
 // Try every known pattern, in priority order (most specific/actionable
 // first), across the primary output file and then any auxiliary files
 // (stderr, etc) already available locally.  Returns "" if nothing
@@ -576,7 +707,18 @@ inline std::string extractReason(const std::vector<std::string>& filePaths)
     matchOrcaError,
   };
 
+  const std::string stop = moduleStopReason(filePaths);
+  if (!stop.empty())
+    return stop;
+
   for (size_t f = 0; f < filePaths.size(); f++) {
+    // Before stderr is read for a loose "ERROR", which the Tcl modules print,
+    // but after the code's own words: a code that ran was found.
+    if (f == 1) {
+      const std::string missing = moduleMissingReason(filePaths);
+      if (!missing.empty())
+        return missing;
+    }
     std::vector<std::string> lines = readLines(filePaths[f]);
     if (lines.empty())
       continue;
@@ -586,7 +728,7 @@ inline std::string extractReason(const std::vector<std::string>& filePaths)
         return truncate(reason);
     }
   }
-  return "";
+  return filePaths.size() == 1 ? moduleMissingReason(filePaths) : "";
 }
 
 // ------------------------------------------------------------------------
@@ -691,6 +833,75 @@ inline std::string hfxMemoryNote(const std::string& text)
   return "CP2K's HFX estimate: program size " + before + " MiB before HFX, " +
          after + " MiB after; ERIs in RAM " + ram +
          " MiB (set the memory per rank, or fewer ranks per node).";
+}
+
+// ------------------------------------------------------------------------
+// A job that runs all umbrella windows, from its table (one line per window,
+//   ECCE-WINDOW <number> <distance> <state> <phase> <ps> <of ps> [reason]):
+// how many are finished, and what became of each of the others.  "" when
+// there is no table.  "running" means stopped here: the job is over.
+// ------------------------------------------------------------------------
+inline std::string windowsNote(const std::string& path)
+{
+  const size_t maxNamed = 6;
+  int total = 0, done = 0;
+  std::vector<std::string> named;
+  std::string idle;                 // the windows never begun: "4-9, 12"
+  int first = 0, last = 0;
+  size_t idleCount = 0;
+  auto closeRange = [&]() {
+    if (first == 0) return;
+    idle += (idle.empty() ? "" : ", ") + std::to_string(first);
+    if (last > first) idle += "-" + std::to_string(last);
+    first = last = 0;
+  };
+  for (const std::string& line : readLines(path)) {
+    std::istringstream in(line);
+    std::string tag, distance, state, phase, ps, of, reason;
+    int number = 0;
+    if (!(in >> tag >> number >> distance >> state >> phase >> ps >> of) ||
+        tag != "ECCE-WINDOW")
+      continue;
+    std::getline(in, reason);
+    reason = trimmed(reason);
+    total++;
+    if (state == "done") {
+      done++;
+    } else if (state == "waiting") {
+      idleCount++;
+      if (first != 0 && number != last + 1) closeRange();
+      if (first == 0) first = number;
+      last = number;
+    } else {
+      std::string text = "window " + std::to_string(number) + " at " + distance + " nm ";
+      if (state == "failed")
+        text += "failed (" + phase + ")" + (reason.empty() ? "" : ": " + truncate(reason, 160));
+      else
+        text += "was stopped in the " + phase + " at " + ps + " of " + of + " ps";
+      named.push_back(text);
+    }
+  }
+  closeRange();
+  if (total == 0) return "";
+  std::string note = std::to_string(done) + " of " + std::to_string(total) +
+                     " umbrella windows are finished";
+  for (size_t i = 0; i < named.size() && i < maxNamed; i++)
+    note += "; " + named[i];
+  if (named.size() > maxNamed)
+    note += "; " + std::to_string(named.size() - maxNamed) + " more did not finish";
+  if (idleCount > 0)
+    note += std::string("; window") + (idleCount > 1 ? "s " : " ") + idle +
+            (idleCount > 1 ? " were" : " was") + " not run";
+  return note + ".";
+}
+
+// The job's own script says it was told to stop.  A crash of the machine
+// leaves the same table but not this line.
+inline bool windowsStopped(const std::string& outputPath)
+{
+  for (const std::string& line : readLines(outputPath))
+    if (line.compare(0, 21, "ECCE-WINDOWS stopped:") == 0) return true;
+  return false;
 }
 
 } // namespace JobFailureReason

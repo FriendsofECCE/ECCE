@@ -86,6 +86,7 @@
 #include "wxgui/ewxColorDialog.H"
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxNumericValidator.H"
+#include "wxgui/ewxPanel.H"
 #include "wxgui/ewxTextCtrl.H"
 #include "wxgui/ewxWindowUtils.H"
 #include "wxgui/SliderCombo.H"
@@ -778,7 +779,9 @@ void NModePanel::buildLayout()
    p_vecRadio->Bind(wxEVT_RADIOBUTTON, [pick](wxCommandEvent&) { pick(1); });
    group->Add(kind, 0, wxEXPAND);
 
-   p_viewerRow = new wxBoxSizer(wxHORIZONTAL);
+   //  Each group keeps its labels beside their boxes; a narrow dock wraps
+   //  between the groups instead of squeezing them into each other.
+   p_viewerRow = new wxWrapSizer(wxHORIZONTAL);
    p_viewerRow->Add(p_sliderSizer, 0, wxALIGN_CENTER_VERTICAL);
    p_viewerRow->Add(p_animateSizer, 0, wxALIGN_CENTER_VERTICAL);
    p_viewerRow->Add(p_vectorSizer, 0, wxALIGN_CENTER_VERTICAL);
@@ -2502,6 +2505,7 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
    fs::path tmp = fs::temp_directory_path(ec) /
                   ("ecce-displace-" + std::to_string((long)wxGetProcessId()));
    fs::create_directories(tmp, ec);
+   int imaginary = 0;
    {
       std::ofstream f((tmp / "modes").string());
       f.precision(10);
@@ -2514,6 +2518,7 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
       f << "modes " << nm << "\n";
       for (int m = 0; m < nm; m++) {
          f << vec->value(m) << "\n";
+         if (vec->value(m) < 0) imaginary++;
          for (int a = 0; a < nat; a++)
             f << vib->value(m, a, 0) << " " << vib->value(m, a, 1) << " "
               << vib->value(m, a, 2) << "\n";
@@ -2589,9 +2594,15 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
             if (t.name() == "GeoVib") rt = t;
       ic->runtype(rt);
       //  Settings of the frequency step make no sense for an optimisation.
-      GUIValues *g = rt.name() == "GeoVib" ? 0 : ic->guiparams();
+      GUIValues *g = ic->guiparams();
       if (g) {
-         g->deletePrefix("ES.Runtype.Vibration.");
+         if (rt.name() != "GeoVib") g->deletePrefix("ES.Runtype.Vibration.");
+         //  Off a transition state the way is downhill; the copied search
+         //  would climb back. Off one of several imaginary modes it is still
+         //  the search that is wanted.
+         GUIValue *find = g->get("ES.Runtype.GeomOpt.SearchFor");
+         if (find && (mode < 0 || (imaginary == 1 && vec->value(mode) < 0)))
+            find->setValue(string("Minimum"));
          ic->guiparams(g);
          delete g;
       }

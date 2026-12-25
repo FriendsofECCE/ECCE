@@ -1,8 +1,10 @@
+#!/usr/bin/env python3
 """A coarse-grained GROMACS system as ECCE's beads: chemsys.mvm text from the
 topology and the structure.  Reads the topology itself, as gmx need not be here.
 """
 import os
 import re
+import sys
 
 import md_structure
 
@@ -95,8 +97,9 @@ def system(top, defined=()):
             return None
         atoms, pairs = molecules[name]
         for kind, mass in atoms:
-            # The beads that place virtual sites carry their masses too (cholesterol).
-            if name in shared:
+            # The beads that place virtual sites carry their masses too (cholesterol),
+            # and Martini 3 gives its chloride bead the mass of the ion.
+            if name in shared or types.get(kind) in MASSES:
                 mass = types.get(kind, -1)
             if mass and mass not in MASSES:
                 return None
@@ -169,10 +172,10 @@ def mdp_defines(mdp):
     return [w[2:].split('=')[0] for line in found for w in line.split() if w.startswith('-D')]
 
 
-def structure(top, gro, mdp):
+def structure(top, gro, mdp=None):
     """chemsys.mvm text, or None for a system that is not made of beads."""
     try:
-        made = system(top, mdp_defines(mdp))
+        made = system(top, mdp_defines(mdp) if mdp else ())
         if not made:
             return None
         atoms, box = read_gro(gro)
@@ -198,3 +201,16 @@ def mark(mdp, beads):
     if new != text:
         with open(mdp, 'w', encoding='latin-1', newline='') as f:
             f.write(new)
+
+
+def main(args):
+    """gmx_beads.py TOPOL.TOP CONF.GRO OUT.MVM: writes OUT.MVM if the system is of beads."""
+    text = structure(args[0], args[1])
+    if text:
+        with open(args[2], 'w', encoding='latin-1', newline='') as f:
+            f.write(text)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

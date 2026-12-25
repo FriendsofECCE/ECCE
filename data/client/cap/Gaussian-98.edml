@@ -478,6 +478,7 @@
   <Importer>Gaussian-98.expt </Importer>
   <ParseSpecification>gaussian-98.desc </ParseSpecification>
   <LaunchPreprocessor>gaussian-98.launchpp </LaunchPreprocessor>
+  <LaunchAdds>^%nproc.*$</LaunchAdds>
   <BasisTranslationScript>std2Gaussian-98</BasisTranslationScript>
 </IntegrationFiles>
 

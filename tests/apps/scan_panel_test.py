@@ -222,6 +222,8 @@ def main():
             {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Relaxed Scan"})
         check("choose the run type in the Calculation Editor" in text,
               "the status says which run type to choose for the new calculation")
+        check("Vibration to see whether" in text and "Frequencies to see" not in text,
+              "by the name the editor's list has")
         check("scancsv points=7 ok" in text,
               "the panel opened with 7 scan points and exported")
         check("segmentation" not in text.lower(), "no crash in the Builder log")

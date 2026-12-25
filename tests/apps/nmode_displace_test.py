@@ -100,14 +100,14 @@ def verify(log, work, src):
     check("every displace command ran", len(blocks) == len(CASES), len(blocks))
     for (scene, cliArgs, count), block in zip(CASES, blocks):
         tag = "vibdisplace " + scene
-        got = re.findall(r"VIBDISPLACED: url=(\S*) vibkeys=(\d) runtype=(\S*) note=(.*?) xyz=(.*)$",
+        got = re.findall(r"VIBDISPLACED: url=(\S*) vibkeys=(\d) find=(\S*) runtype=(\S*) note=(.*?) xyz=(.*)$",
                          block, re.M)
         check(tag + ": error empty, %d new" % count,
               block.startswith("error= n=%d" % count) and len(got) == count, block[:120])
         want = subprocess.run([sys.executable, CLI, modes, "--source", name, "--lines"] + cliArgs,
                               capture_output=True, text=True, check=True).stdout.splitlines()
         n = len(els)
-        for k, (u, vibkeys, runtype, note, nxyz) in enumerate(got):
+        for k, (u, vibkeys, find, runtype, note, nxyz) in enumerate(got):
             chunk = want[k * (n + 1):(k + 1) * (n + 1)]
             exp = floats(" ".join(chunk[1:]))
             have = floats(nxyz)
@@ -120,6 +120,10 @@ def verify(log, work, src):
                   u.rsplit("/", 1)[0] == url.rsplit("/", 1)[0] and u != url, (u, url))
             check(tag + " #%d keeps the settings of the frequencies" % k,
                   vibkeys == "1", vibkeys)
+            #  The source searched for a transition state. Off all its
+            #  imaginary modes the way is downhill; off one of two it isn't.
+            wanted = "Minimum" if scene.startswith("all") else "Transition"
+            check(tag + " #%d looks for a %s" % (k, wanted), find == wanted, find)
 
 
 def main():
@@ -139,6 +143,8 @@ def main():
     freqs = floats(re.search(r">([^<]*)</vector>", text).group(1))
     new = "  ".join(repr(-f if i != 1 else f) for i, f in enumerate(freqs))
     open(vf, "w").write(re.sub(r">[^<]*</vector>", ">" + new + "</vector>", text))
+    with open(os.path.join(src, "Parameters", "SetupParams"), "a") as h:
+        h.write("ES.Runtype.GeomOpt.SearchFor|Transition State||1|1|menu_input\n")
     try:
         with xdisplay.Display() as display:
             log = []

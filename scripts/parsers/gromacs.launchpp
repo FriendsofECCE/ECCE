@@ -94,6 +94,26 @@ def stage(work):
             shutil.copyfile(name, target)
 
 
+def first_window(recipe):
+    """The first run of a set of umbrella windows, as a .mdp to check: the
+    others differ from it in the distance and the length only."""
+    distance, sections = '', {}
+    lines = None
+    for line in read(recipe).split('\n') if nonempty(recipe) else []:
+        if line.startswith('%'):
+            words = line.split()
+            lines = sections.setdefault(words[1], []) if words[0] == '%section' else None
+            if words[0] == '%window' and not distance:
+                distance = words[2]
+        elif lines is not None:
+            lines.append(line)
+    if not distance or not sections:
+        return recipe
+    first = '\n'.join(next(iter(sections.values()))) + '\n'
+    write('ecce_window.mdp', first.replace('@ECCE_WINDOW_DISTANCE@', distance))
+    return 'ecce_window.mdp'
+
+
 def adopt_beads(mdp):
     """Beads have no element, so ECCE gets their structure from the topology."""
     with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as work:
@@ -144,10 +164,12 @@ def minff_check_cutoff(gro):
     return rc if rc > 0 else 0.5
 
 
-def check_minff(gmx):
+def check_staged(gmx, mineral=True):
+    """A system built in the editor: does grompp take it?"""
     if not nonempty('topol.gmxmin') or not nonempty('conf.gmxmin'):
         emit('This Prepare has no mineral topology yet.\n'
-             'Open it in the GROMACS Prepare editor, choose the unit cell and press Build topology.\n', sys.stderr)
+             'Open it in the GROMACS Prepare editor, choose the unit cell and press Build topology.\n' if mineral else
+             'This Prepare has no system yet.\nOpen it in the GROMACS Prepare editor and press Build.\n', sys.stderr)
         return 1
     if not gmx:
         emit("gmx is not on this machine, so grompp is not tried here; it runs on the job's machine.\n")
@@ -160,14 +182,15 @@ def check_minff(gmx):
         rc = minff_check_cutoff('conf.gmxmin')
         write(os.path.join(tmp, 'check.mdp'),
               'integrator = steep\nnsteps = 0\ncutoff-scheme = Verlet\ncoulombtype = cutoff\n'
-              'rcoulomb = {0:g}\nrvdw = {0:g}\npbc = xyz\nperiodic-molecules = yes\n'.format(rc))
+              'rcoulomb = {0:g}\nrvdw = {0:g}\npbc = xyz\n'.format(rc) +
+              ('periodic-molecules = yes\n' if mineral else ''))
         cmd = [gmx, 'grompp', '-f', 'check.mdp', '-c', 'conf.gro', '-p', 'topol.top',
                '-o', 'check.tpr', '-po', 'mdout.mdp']
         status, out = run(cmd, tmp)
         if status:
             warn_and_exit('grompp', 'command: ' + ' '.join(cmd) + '\n\n' +
                           diagnostic(out, r'^(ERROR|WARNING|Fatal error)'))
-    emit('grompp accepted the mineral topology.\n')
+    emit('grompp accepted the %s topology.\n' % ('mineral' if mineral else "system's"))
     return 0
 
 
@@ -207,7 +230,9 @@ def check_prepare(mdp, gmx):
     except OSError:
         pass
     if recipe.get('SOURCE') == 'minff':
-        return check_minff(gmx)
+        return check_staged(gmx)
+    if recipe.get('SOURCE') == 'built':
+        return check_staged(gmx, mineral=False)
     if recipe.get('SOURCE') == 'box':
         # md.gmxprep worked out the amounts; nothing here comes from a file
         emit("The recipe is accepted; the box is packed on the job's machine.\n")
@@ -355,6 +380,8 @@ def main(args):
         return check_prepare(mdp, gmx)
     if nonempty('run.gmxtpr'):
         return 0
+    if mdp.endswith('.gmxwin'):
+        mdp = first_window(mdp)
     missing = []
     for path, label in [(mdp, 'the run-control file ' + mdp), ('topol.top', 'the topology (topol.top)'),
                         ('conf.gro', 'the starting structure (conf.gro)')]:

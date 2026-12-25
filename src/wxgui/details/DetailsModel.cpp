@@ -468,7 +468,7 @@ void Model::checkDependency()
       items_[t].value = nv;
       touch(t);
       if (!st.silent) changed(t);
-    } else {
+    } else if (st.type == Step::StatusMsg) {
       bool on = eval(st.when, true);
       if (on && !st.on)
         say(substitute(st.text, [this](const string& n, string& v) {
@@ -478,7 +478,32 @@ void Model::checkDependency()
   }
   if (--depth_ > 0) return;
   updateNotes();
+  checkSums();
   if (view_) view_->layoutChanged();
+}
+
+// Shares that must add up: said while they do not, empty once they do.
+void Model::checkSums()
+{
+  string all;
+  for (const Step& st : steps_) {
+    if (st.type != Step::SumMsg || !eval(st.when, true)) continue;
+    double sum = 0, v;
+    for (const string& name : st.terms) {
+      const int i = find(name);
+      if (i >= 0 && items_[i].shown && items_[i].enabled && toNumber(items_[i].value, v)) sum += v;
+    }
+    if (std::fabs(sum - st.total) < 0.05) continue;
+    char shown[32];
+    snprintf(shown, sizeof shown, "%.4g", sum);
+    all += (all.empty() ? "" : "\n") + substitute(st.text, [&](const string& n, string& out) {
+             if (n != "sum") return lookupAny(n, out);
+             out = shown;
+             return true; });
+  }
+  if (all == sumText_) return;
+  sumText_ = all;
+  say(all, all.empty() ? NORMAL : WARNING);
 }
 
 void Model::userEdit(int index, const string& text)
@@ -742,9 +767,12 @@ bool Model::build(string& error)
       counts_[L.get("name")] = fc;
     } else if (c == "status") {
       Step st;
-      st.type = Step::StatusMsg;
+      st.type = L.has("sum") ? Step::SumMsg : Step::StatusMsg;
       st.text = L.get("text");
       st.when = L.get("when");
+      std::istringstream terms(L.get("sum"));
+      for (string t; terms >> t; ) st.terms.push_back(t);
+      toNumber(L.get("total", "0"), st.total);
       steps_.push_back(st);
     } else if (std::find(kinds, kinds + 10, c) != kinds + 10) {
       if (curBox < 0 || !boxOn || !eval(L.get("when"), false)) continue;

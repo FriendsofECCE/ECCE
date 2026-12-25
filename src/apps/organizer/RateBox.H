@@ -20,7 +20,7 @@
 struct RateBoxResult {
   bool applicable = false;   ///< the workflow has a reactant and a TS step
   bool ready = false;        ///< ecce-rate answered
-  std::string level;         ///< "qrrho-grimme:100, 1 M standard state"
+  std::string level;         ///< "Grimme qRRHO, ... = 100 cm-1, 1 M standard state"
   std::string note;          ///< what is awaited, ecce-rate's refusal, or its notes
   std::vector<std::pair<std::string, std::string> > rows;   ///< label, value
   RateResult data;
@@ -32,7 +32,7 @@ struct RateBoxResult {
 bool rateRequest(const std::vector<KeyStep>& steps, RateRequest& req, std::string& waiting);
 
 RateBoxResult rateBox(const std::vector<KeyStep>& steps, const std::string& temperature,
-                      const std::string& treatment = "qrrho-grimme:100",
+                      const std::string& treatment = THERMO_DEFAULT_TREATMENT,
                       const std::string& standardState = "1M");
 
 /// A number as 1.234e-05.

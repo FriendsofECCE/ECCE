@@ -851,6 +851,13 @@ bool JCode::supportsBeads(void) const
   return supported;
 }
 
+bool JCode::supportsThreadsPerProcess(void) const
+{
+  bool supported = false;
+  get_bool("SupportsThreadsPerProcess", supported);
+  return supported;
+}
+
 bool JCode::isPeriodic(void) const
 {
   bool periodic = false;

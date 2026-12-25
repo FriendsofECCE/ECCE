@@ -192,7 +192,8 @@ private:
   unsigned long p_down;
 
   bool p_boxSelect;
-  /** The press that is down began on a selected atom (may move it). */
+  /** The press that is down began on a selected atom, or on a bond that is
+      selected or joins two selected atoms (may move the selection). */
   bool p_dragStarts;
   /** The press that is down is drawing a box. */
   bool p_banding;
@@ -202,6 +203,8 @@ private:
   void chooseGesture(SoHandleEventAction *action);
   bool measureClick(SoHandleEventAction *action);
   bool atomSelected(int atom) const;
+  bool bondSelected(const ChemDisplayPath& cdp) const;
+  bool dragBegins(const SoEvent *event) const;
   void showBand(bool on, short x1 = 0, short y1 = 0);
 
   /** Holds starting x point for current motion event in real coords. */
@@ -214,6 +217,10 @@ private:
   bool                p_inMotion;
   /** Which button is motion on?  1,2, or 3 */
   int                 p_motionButton;
+
+  /** Where button 1 went down: in pixels and in real coords. */
+  short p_pressX = 0, p_pressY = 0;
+  float p_pressReal[3] = {0, 0, 0};
 
   /** Registered MotionListeners. */
   vector<MotionListener*> p_motionListeners;

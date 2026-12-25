@@ -15,6 +15,10 @@ struct ThermoTreatmentInfo
    const char *label;     ///< as the GUI shows it (UTF-8)
 };
 
+// What every window and tool uses until the user chooses another: ORCA's own
+// default, so an ORCA calculation shows the numbers its output has.
+const char *const THERMO_DEFAULT_TREATMENT = "qrrho-grimme:100";
+
 struct ThermoValue
 {
    double H = 0, S = 0, G = 0;   ///< Hartree, J/mol/K, Hartree
@@ -40,6 +44,10 @@ struct ThermoRunResult
 };
 
 const std::vector<ThermoTreatmentInfo>& thermoTreatments();
+/** Position in thermoTreatments(), -1 when there is no such treatment. */
+int thermoTreatmentIndex(const std::string& cli);
+/** The treatment as the GUI names it; cli itself when unknown. */
+std::string thermoTreatmentLabel(const std::string& cli);
 
 /** Runs ecce-thermo on one calculation; oneMolar selects the 1 M standard state. */
 ThermoRunResult runThermo(const std::string& url, double kelvin, bool oneMolar,
@@ -52,6 +60,14 @@ ThermoRunResult runThermo(const std::string& url, double kelvin, bool oneMolar,
  */
 bool runThermoReactions(const std::string& file, const std::string& treatment,
                         std::string& csv, std::string& error, double kelvin = 298.15);
+
+/**
+ * G (hartree, 1 atm) of each calculation at its own temperature with the
+ * treatment.  All or none: false when one has no stored frequencies, so that
+ * two treatments are never mixed in a difference.
+ */
+bool thermoGibbs(const std::vector<std::string>& urls, const std::vector<double>& kelvin,
+                 const std::string& treatment, std::vector<double>& G);
 
 /** Hartree -> kJ/mol, the constant ecce-thermo uses. */
 double thermoHartreeToKJ(double hartree);

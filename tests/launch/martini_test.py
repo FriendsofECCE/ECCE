@@ -7,14 +7,17 @@ launched and followed by the real job monitor.  Then:
 
   * the structure ECCE shows has the beads: count, bonds, types and radii;
   * the frames are stored as BEADTRACE, each with its box;
-  * the structure has the coordinates and the cell of the last frame.
+  * the structure has the coordinates and the cell of the last frame;
+  * MD Analysis offers the analysis the pack brings and draws what
+    ecce-gmxanalysis prints, its field in ns and one plot for each unit.
 
     tests/launch/martini_test.py [--build DIR] [--shots DIR] [--keep]
 
---shots: the finished run in the Builder, from the side and from above.
+--shots: the finished run in the Builder, from the side and from above, and the panel.
 Exit status 77 (CTest SKIP) without gmx, Xvfb or the built binaries.
 """
 import argparse
+import json
 import os
 import re
 import shutil
@@ -191,6 +194,53 @@ def verify(s, url):
     check(long and max(long) < 7, "no bond crosses the cell", "%.1f Angstrom" % max(long or [0]))
 
 
+def curves(path):
+    """[(name, [(x, y)])] of a gmxa dump."""
+    with open(path, encoding="utf-8") as h:
+        parts = [l.rstrip("\n").split("|", 1) for l in h if "|" in l]
+    return [(name, [tuple(map(float, p.split())) for p in points.split(";") if p]) for name, points in parts]
+
+
+def panel(s, display, env, wrappers, url, shots):
+    say("--- MD Analysis: area per lipid and thickness")
+    import builder_overlay_test as bo
+    area, thick, out = (os.path.join(s.state, "membrane-" + n) for n in ("area.txt", "thickness.txt", "panel.csv"))
+    r = subprocess.run([sys.executable, os.path.join(s.home, "bin", "ecce-gmxanalysis"), calcDir(url), "membrane",
+                        "--begin", "400", "--json"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    said = json.loads(r.stdout.decode("utf-8") or "{}")
+    if not check("series" in said, "ecce-gmxanalysis membrane ran", said.get("error", r.stderr.decode("utf-8", "replace")[-500:])):
+        return
+    png = os.path.join(s.state, "png")
+    os.makedirs(png, exist_ok=True)
+    text, _ = bo.runScript(s, display, env, wrappers, ["-context", url], [
+        "wait 2000", "gmxa wait", "gmxa set rmax 1.0", "gmxa analysis membrane", "gmxa state", "gmxa run",
+        "gmxa state", "gmxa set begin 0.4", "gmxa run", "gmxa dump " + area, "gmxa csv " + out, "gmxa state", "shot area",
+        "gmxa set plot thickness", "gmxa dump " + thick, "shot thickness",
+        "gmxa analysis rdf", "gmxa state", "shot rdf-again", "quit"], png, "membrane",
+        {"ECCE_PANEL_MODE": "classic", "ECCE_OPEN_PANEL": "MD Analysis", "ECCE_OPEN_PANEL_SIZE": "760x700"})
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+        for name in os.listdir(png):
+            shutil.copy(os.path.join(png, name), shots)
+    bad = [l for l in text.splitlines() if l.startswith("ECCE_BUILDER_SCRIPT: gmxa") and not l.endswith(": ok")]
+    states = [l for l in text.splitlines() if l.startswith("BUILDER: gmxa ")]
+    if not check(not bad and len(states) == 4, "the script of the panel", bad or text[-1500:]):
+        return
+    check("analysis=membrane" in states[0], "the pack's analysis is in the list", states[0][:200])
+    check("area per lipid: average" in states[1] and "are left out" in states[1], "it runs with nothing typed", states[1][-600:])
+    check("the first 0.4 ns are left out" in states[2], "the field is in ns", states[2][-600:])
+    for path, plot in ((area, said["plots"][0]), (thick, said["plots"][1])):
+        want = [(said["series"][k]["name"], list(zip(said["x"]["values"], said["series"][k]["values"]))) for k in plot["series"]]
+        got = curves(path) if os.path.exists(path) else []
+        same = [n for n, _ in got] == [n for n, _ in want] and all(
+            len(a) == len(b) and all(abs(u - v) < 1e-5 for p, q in zip(a, b) for u, v in zip(p, q))
+            for (_, a), (_, b) in zip(got, want))
+        check(same, "the plot '%s' has the curves printed" % plot["name"], (got[:1], want[:1]))
+    with open(out, encoding="utf-8") as h:
+        head = [l for l in h if not l.startswith("#")][0]
+    check("area per lipid (nm" in head and "thickness (nm)" in head, "all curves are in the .csv", head)
+
+
 def pictures(s, display, env, wrappers, url, shots):
     import builder_overlay_test as bo
     os.makedirs(shots, exist_ok=True)
@@ -218,7 +268,8 @@ def main():
     if not shutil.which("Xvfb"):
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
-    programs = ("organizer",) + (("builder", "mdenergy") if args.shots else ())
+    import builder_overlay_test as bo
+    programs = ("organizer", "mdanalysis") + tuple(bo.GUI)
     for name in programs:
         if not os.access(harness.buildtree.exe(os.path.join(build, name)), os.X_OK):
             harness.buildtree.missing("%s is not built in %s" % (name, build))
@@ -228,6 +279,7 @@ def main():
     try:
         for name in programs:
             harness.link(os.path.join(build, name), os.path.join(s.home, "bin", name))
+        harness.link(os.path.join(REPO, "scripts", "ecce_gmxanalysis.py"), os.path.join(s.home, "bin", "ecce-gmxanalysis"))
         gateway = os.path.join(REPO, "packaging", "gateway")
         for name in os.listdir(gateway):
             if name.startswith("ecce-"):
@@ -247,6 +299,7 @@ def main():
             url = fromFiles(s, env, wrappers, files)
             if url and launched(s, url):
                 verify(s, url)
+                panel(s, display, env, wrappers, url, args.shots and os.path.abspath(args.shots))
                 if args.shots:
                     pictures(s, display, env, wrappers, url, os.path.abspath(args.shots))
     finally:

@@ -74,7 +74,18 @@ Say ("screen: " + [System.Windows.Forms.SystemInformation]::VirtualScreen)
 Shot "$Out\shots\00-desktop.png"
 if ($Msys -eq "") {
   Say ("path: " + $env:Path)
-  Say ("python wx: " + (& "$Stage\ecce\python\python3.exe" -c "import wx; print(wx.version())" 2>&1))
+  # The start-up card (ecce-splash) on the bundled Python alone: shown, then
+  # taken away by the file ecce.cmd leaves; its log says which.
+  $env:ECCE_SESSION_ID = "cardtest"
+  $card = Start-Process "$Stage\ecce\python\python3w.exe" "`"$Stage\ecce\bin\ecce-splash`"" -PassThru
+  Start-Sleep 10
+  Shot "$Out\shots\00-card.png"
+  New-Item -ItemType File -Force "$env:TEMP\ecce-splash-cardtest.stop" | Out-Null
+  if (-not $card.WaitForExit(15000)) { Stop-Process -Id $card.Id }
+  $cardLog = Get-Content "$env:USERPROFILE\.ECCE\start.log" -Tail 3
+  $cardLog | ForEach-Object { Say "card: $_" }
+  if (-not ($cardLog -match "stopped by ecce.cmd")) { Say "FAIL: the start-up card" }
+  Remove-Item Env:ECCE_SESSION_ID
   Say ("sh: " + ((& "$Stage\ecce\usr\bin\sh.exe" -c "echo ok") 2>&1))
 }
 

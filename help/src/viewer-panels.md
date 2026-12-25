@@ -315,8 +315,8 @@ file. **X axis: Step** gives the order in which the points were calculated.
 
 **New calculation from this point** copies the calculation with the structure
 of the point and keeps its run type. Choose the run type you want in the
-Calculation Editor before you launch it: Frequencies to check a maximum (one
-imaginary mode), Transition State to refine it.
+Calculation Editor before you launch it: **Vibration** to check a maximum (one
+imaginary mode), a **Transition State** type to refine it.
 
 ## Cell and stress along the steps
 

@@ -36,6 +36,8 @@
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/PropertyTask.H"
 #include "dsm/EDSIFactory.H"
+#include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/VDoc.H"
 
 #include "wxgui/ewxWindowUtils.H"
@@ -465,6 +467,10 @@ void WxFeedback::resetForRerun()
   if (p_confirmResets) {
     string msg = "Resetting to rerun this task will remove all existing"
                  " output data from the previous run.  Continue?";
+    const string kept = UmbrellaWindows::keptByReset(dynamic_cast<TaskJob*>(p_task));
+    if (!kept.empty())
+      msg = "Resetting to rerun this task makes it ready to launch again.  " + kept +
+            "  Continue?";
 
     ewxMessageDialog msgDlg(ewxWindowUtils::getTopWindow(this), msg,
                             "Reset Task?",
@@ -476,7 +482,11 @@ void WxFeedback::resetForRerun()
   }
 
   if (doit) {
-    p_task->resetForRerun(ResourceDescriptor::STATE_READY);
+    string kept;
+    if (UmbrellaWindows::resetKeeping(dynamic_cast<TaskJob*>(p_task), 0, &kept)) {
+      if (!kept.empty()) setMessage(kept);
+    } else
+      p_task->resetForRerun(ResourceDescriptor::STATE_READY);
   }
 }
 

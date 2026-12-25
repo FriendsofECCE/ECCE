@@ -41,6 +41,7 @@
 
 #include "tdat/MoAxis.H"
 #include "tdat/MoDiagram.H"
+#include "wxgui/PlotWindow.H"
 #include "MoLabelRows.H"
 
 using std::max;
@@ -75,7 +76,7 @@ class MoDiagramClickTarget
  * which levels exist, what is folded away and what connects to what.
  * This turns that into pixels.
  */
-class MoDiagramCanvas : public wxPanel, private MoLabelRows
+class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
 {
   public:
 

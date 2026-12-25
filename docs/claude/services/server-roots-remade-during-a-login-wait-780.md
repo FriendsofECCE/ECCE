@@ -20,6 +20,8 @@ context panel kept the pointer of the deleted item as well.
   the wait deletes it, so it is held by `wxWeakRef`, not `unique_ptr`.
 - Register Machines' `runBusy` defers broker messages, as the Launcher's and
   the Organizer's waits do; its callers use the window afterwards.
-- `deferMessages` is a flag, not a count: do not nest it.
+- `WxJMSSubscriber::deferMessages` is the one counter for held-back messages;
+  every on needs its off. Keep no second count or flag beside it: with two,
+  the wait that ended first let the messages through for the other.
 
 Test: the "kept" checks of `tests/apps/ssh_connect_async_test.py`.

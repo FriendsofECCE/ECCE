@@ -159,6 +159,7 @@ string JobProgress::title(const string& stage)
   if (stage == "neb") return "NEB";
   if (stage == "path") return "Reaction path";
   if (stage == "prepare") return "Prepare";
+  if (stage == "windows") return "Umbrella windows";
   if (stage == "crest") return "CREST";
   if (stage == "vina") return "Vina";
   // GROMACS names the stage by its integrator.
@@ -529,6 +530,8 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
             first += ", " + hessianPart(st.field("last")) + " done";
         }
       }
+      if (st.name == "windows")
+        first = fmt("%.0f", k) + fmt(" of %.0f done", n);
       if (st.name == "prepare") {
         // step k is under way, so the bar counts the finished ones
         b.fraction = st.field("done") == "yes" ? 1.0 : (k - 1) / n;
@@ -868,7 +871,9 @@ vector<string> JobProgress::summary(bool completed) const
     bool hasN = false;
     if (!split(st.field("point"), k, n, hasN)) continue;
     string line;
-    if (st.field("converged") == "yes")
+    if (st.name == "windows")
+      line = fmt("%.0f", k) + fmt(" of %.0f umbrella windows done", n);
+    else if (st.field("converged") == "yes")
       line = title(st.name) + " converged in " + fmt("%.0f", k) + " steps";
     else if (st.field("converged") == "no")
       line = title(st.name) + " did not converge in " + fmt("%.0f", k) + " steps";
@@ -994,6 +999,8 @@ string JobProgress::shortLine() const
       return st.field("done") == "yes" ? string("Prepare done")
                                        : "Prepare" + fmt(" %.0f", k) +
                                          (hasN ? fmt("/%.0f", n) : string());
+    if (st.name == "windows" && split(st.field("point"), k, n, hasN))
+      return fmt("%.0f", k) + fmt(" of %.0f windows done", n);
     if (st.name != "scf" && split(st.field("point"), k, n, hasN))
       return (title(st.name) == "Molecular dynamics" ? string("MD") : title(st.name)) +
              fmt(" %.0f", k) + (hasN ? fmt("/%.0f", n) : string());

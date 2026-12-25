@@ -4,7 +4,8 @@ Also defines some helper functions dealing with ranges.
 """
 
 
-
+# First: it handles a missing wxPython.
+from globals import *
 import wx
 import wx.lib.scrolledpanel
 import re
@@ -12,7 +13,6 @@ import string
 import webbrowser
 import os
 import math
-from globals import *
 
 
 

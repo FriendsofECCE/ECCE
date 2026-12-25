@@ -115,9 +115,12 @@ the open one, with the structure moved along the selected mode or along all
 imaginary modes. This is the usual way off a saddle point: a structure with
 an imaginary frequency is displaced and optimised again. The new calculation is
 an optimisation with frequencies where the code has one, so that it shows
-whether the imaginary mode has gone.
+whether the imaginary mode has gone. Displaced off a transition state, along its
+imaginary mode, it looks for a minimum (**Find:** in **Runtype Details...**).
+If the structure has several imaginary modes and you choose one of them, it
+goes on looking for a transition state.
 
-When an optimisation with frequencies (run type Optimisation + Frequencies)
+When an optimisation with frequencies (run type **GeoVib**)
 ends with imaginary modes smaller than 100 cm⁻¹ in magnitude, a line at the
 top of the panel says so: the optimisation stopped at a saddle for a soft
 motion, such as a methyl torsion. It is a warning only; **Displace...** along

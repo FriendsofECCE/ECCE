@@ -103,7 +103,7 @@ struct GmxAnalysisPanel::Job {
 IMPLEMENT_DYNAMIC_CLASS(GmxAnalysisPanel, VizPropertyPanel)
 
 GmxAnalysisPanel::GmxAnalysisPanel()
-  : VizPropertyPanel(), p_analysis(0), p_offered(false), p_rmaxLabel(0), p_binLabel(0), p_timeLabel(0), p_fields(0), p_ref(0), p_sel(0), p_group(0),
+  : VizPropertyPanel(), p_analysis(0), p_ownKeys(0), p_offered(false), p_rmaxLabel(0), p_binLabel(0), p_timeLabel(0), p_toLabel(0), p_fields(0), p_ref(0), p_sel(0), p_group(0),
     p_rmax(0), p_bin(0), p_slices(0), p_begin(0), p_end(0), p_distance(0), p_angle(0), p_axis(0), p_dens(0),
     p_show(0), p_per(0), p_against(0), p_againstText(0), p_colour(0), p_terms(0), p_run(0), p_add(0), p_tstar(0), p_tstarLabel(0), p_qRef(0), p_qSel(0), p_qLabel(0), p_qLabel2(0), p_adding(false), p_export(0), p_plot(0), p_table(0), p_results(0),
     p_status(0), p_showLabel(0), p_gauge(0), p_haveResult(false), p_started(0),
@@ -162,6 +162,7 @@ void GmxAnalysisPanel::build()
     p_keys.push_back(key);
     labels.Add(LABELS[i]);
   }
+  p_ownKeys = p_keys.size();
   p_analysis = new wxChoice(this, ID_ANALYSIS, wxDefaultPosition, wxDefaultSize, labels);
   p_analysis->SetSelection(0);
   row->Add(p_analysis, 0, MID);
@@ -235,6 +236,7 @@ void GmxAnalysisPanel::build()
   if (!p_offered) dens.Add("charge");
   p_dens = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, dens);
   p_dens->SetSelection(0);
+  p_dens->Bind(wxEVT_CHOICE, [this](wxCommandEvent& e) { updateRun(); e.Skip(); });
   p_dens->SetToolTip(p_offered ? U("Number density or mass density")
       : U("Number density (nm⁻³), mass density (kg m⁻³) or charge density (e nm⁻³)"));
   densRow->Add(p_dens, 0, MID);
@@ -277,12 +279,13 @@ void GmxAnalysisPanel::build()
   p_againstText->SetToolTip("A frame of the run: its time in ps. Another calculation: its folder.");
   againstRow->Add(p_againstText, 1, MID);
   p_fields->Add(againstRow, 1, wxEXPAND);
-  p_timeLabel = label("From (ps):");
+  p_timeText = "From (ps):";
+  p_timeLabel = label(p_timeText.c_str());
   wxBoxSizer *times = new wxBoxSizer(wxHORIZONTAL);
   p_begin = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
-  p_begin->SetToolTip("First time used; empty: the start of the run; for RDF, density and the energy averages that of its production.");
   times->Add(p_begin, 0, MID | wxRIGHT, 4);
-  times->Add(new wxStaticText(this, wxID_ANY, "to"), 0, MID | wxRIGHT, 4);
+  p_toLabel = new wxStaticText(this, wxID_ANY, "to");
+  times->Add(p_toLabel, 0, MID | wxRIGHT, 4);
   p_end = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
   p_end->SetToolTip("Last time used; empty: the end of the run.");
   times->Add(p_end, 0, MID);
@@ -413,15 +416,93 @@ void GmxAnalysisPanel::showFields()
     if (p_haveResult) redraw();
   }
   p_colour->Show(a == "rmsf");
-  if (en && p_terms->IsEmpty() && !p_job)
+  //  One field serves two units, ps and ns; its number does not carry over.
+  const bool pack = fromPack(a);
+  const wxString timeText = pack ? wxString("Leave out the first (ns):") : p_timeText;
+  if (p_timeLabel->GetLabel() != timeText) {
+    p_timeLabel->SetLabel(timeText);
+    if (p_toLabel->IsShown() == pack) {
+      p_autoBegin.clear();
+      p_begin->ChangeValue(wxEmptyString);
+      p_end->ChangeValue(wxEmptyString);
+    }
+  }
+  p_begin->SetToolTip(pack ? "The averages start here, the curves show the whole run; empty: a part chosen by the analysis."
+      : "First time used; empty: the start of the run; for RDF, density and the energy averages that of its production.");
+  p_toLabel->Show(!pack);
+  p_end->Show(!pack);
+  if (pack) showPlots();
+  if (en && p_terms->IsEmpty() && !p_job && blocked().empty())
     startJob({ "energy" }, "Reading the energy terms...", JOB_TERMS);
+  updateRun();
   Layout();
 }
+
+std::string GmxAnalysisPanel::blocked() const
+{
+  std::string key = analysis();
+  auto why = p_needsGmx.find(key);
+  if (why == p_needsGmx.end() && key == "density")
+    why = p_needsGmx.find(key + ":" + S(p_dens->GetStringSelection()));
+  return why == p_needsGmx.end() ? std::string() : why->second;
+}
+
+void GmxAnalysisPanel::updateRun()
+{
+  if (p_job) return;                 // finish() comes back here
+  const std::string why = blocked();
+  p_run->Enable(why.empty());
+  p_add->Enable(why.empty());
+  if (!why.empty()) {
+    wxString text = U(why);
+    text.Replace(". ", ".\n");       // the line does not wrap
+    setStatus(text);
+  } else if (p_saysWhy) {
+    setStatus("Choose the groups and press Run.");
+  }
+  p_saysWhy = !why.empty();
+}
+
+bool GmxAnalysisPanel::canRun() const { return p_run->IsEnabled(); }
 
 std::string GmxAnalysisPanel::analysis() const
 {
   const int i = p_analysis ? p_analysis->GetSelection() : 0;
   return i >= 0 && i < (int)p_keys.size() ? p_keys[i] : std::string(KEYS[0]);
+}
+
+bool GmxAnalysisPanel::fromPack(const std::string& key) const
+{
+  return std::find(p_keys.begin() + p_ownKeys, p_keys.end(), key) != p_keys.end();
+}
+
+void GmxAnalysisPanel::addOffers(const MiniJson& offers)
+{
+  for (const MiniJson& o : offers.items()) {
+    const std::string key = o.get("key").str(), text = o.get("label").str();
+    if (key.empty() || std::find(p_keys.begin(), p_keys.end(), key) != p_keys.end()) continue;
+    p_keys.push_back(key);
+    p_analysis->Append(U(text.empty() ? key : text));
+  }
+  Layout();
+}
+
+//  Curves of different units are drawn one plot at a time; the result names the plots.
+void GmxAnalysisPanel::showPlots()
+{
+  const auto& plots = p_result.get("plots").items();
+  const bool mine = p_haveResult && p_result.get("analysis").str() == analysis() && !plots.empty();
+  if (mine) {
+    wxArrayString names;
+    for (const MiniJson& p : plots) names.Add(U(p.get("name").str()));
+    if (p_show->GetStrings() != names) {
+      p_show->Set(names);
+      p_show->SetSelection(0);
+    }
+  }
+  p_showLabel->Show(mine);
+  p_show->Show(mine);
+  Layout();
 }
 
 bool GmxAnalysisPanel::setAnalysis(const std::string& key)
@@ -462,12 +543,15 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
     if (!p_axis->SetStringSelection(v)) return "no axis " + value;
   } else if (name == "dens") {
     if (!p_dens->SetStringSelection(v)) return "no density " + value;
+    updateRun();
   } else if (name == "per") {
     if (!p_per->SetStringSelection("per " + v)) return "no values per " + value;
   } else if (name == "colour") {
     if (!colourAtoms(value == "on")) return "not coloured";
   } else if (name == "plot") {
-    p_show->SetSelection(value == "cn" || value == "correlation" ? 1 : 0);
+    if (fromPack(analysis())) {
+      if (!p_show->SetStringSelection(v)) return "no plot " + value;
+    } else p_show->SetSelection(value == "cn" || value == "correlation" ? 1 : 0);
     redraw();
   } else if (name == "terms") {
     //  Comma-separated; ticks exactly these.
@@ -600,8 +684,12 @@ void GmxAnalysisPanel::startJob(const std::vector<std::string>& args,
 void GmxAnalysisPanel::onTimer(wxTimerEvent&)
 {
   if (!p_job) return;
-  if (p_job->done) finish(p_job);
-  else p_gauge->Pulse();
+  if (p_job->done) {
+    finish(p_job);
+    updateRun();
+  } else {
+    p_gauge->Pulse();
+  }
 }
 
 void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
@@ -624,6 +712,9 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
   }
   const std::string error = res.get("error").str();
   if (job->kind == JOB_GROUPS) {
+    p_needsGmx.clear();
+    for (const auto& w : res.get("needs_gmx").members()) p_needsGmx[w.first] = w.second.str();
+    addOffers(res.get("offers"));   // also beside an error: they may do without gmx
     if (!error.empty()) setStatus(U(error));
     else {
       fillPickers(res.get("groups"));
@@ -633,14 +724,15 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
       if (!nm.empty() && !ps.empty()) {
         if (analysis() != "conductivity" && analysis() != "viscosity") p_rmaxLabel->SetLabel(U("Cut-off (" + nm + "):"));
         p_binLabel->SetLabel(U("Bin width (" + nm + "):"));
-        p_timeLabel->SetLabel(U("From (" + ps + "):"));
+        p_timeText = U("From (" + ps + "):");
+        if (!fromPack(analysis())) p_timeLabel->SetLabel(p_timeText);
         Layout();
       }
       std::string notes;
       for (const MiniJson& n : res.get("notes").items()) notes += (notes.empty() ? "" : " ") + n.str();
       setStatus(notes.empty() ? wxString("Choose the groups and press Run.") : U(notes));
     }
-    if (analysis() == "energy" && p_terms->IsEmpty())
+    if (analysis() == "energy" && p_terms->IsEmpty() && blocked().empty())
       startJob({ "energy" }, "Reading the energy terms...", JOB_TERMS);
     return;
   }
@@ -673,8 +765,10 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
     return;
   }
   //  The start the averages used shows in "From"; it is not sent back, so the curve stays whole.
-  if (p_begin->GetValue().IsEmpty() || p_begin->GetValue() == p_autoBegin) {
-    p_autoBegin = res.get("begin").type() == MiniJson::Number ? U(fmt(num(res.get("begin")))) : wxString();
+  const bool pack = fromPack(res.get("analysis").str());
+  if (pack == fromPack(analysis()) && (p_begin->GetValue().IsEmpty() || p_begin->GetValue() == p_autoBegin)) {
+    p_autoBegin = res.get("begin").type() == MiniJson::Number 
+        ? U(fmt(num(res.get("begin")) / (pack ? 1000 : 1))) : wxString();
     p_begin->ChangeValue(p_autoBegin);
   }
   p_lastJson = last;
@@ -688,7 +782,8 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
   p_export->Enable(true);
   std::string notes;
   for (const MiniJson& n : res.get("notes").items()) notes += (notes.empty() ? "" : " ") + n.str();
-  setStatus(wxString::Format("Done in %ld s. ", (long)time(0) - p_started) + U(notes));
+  setStatus(wxString::Format("Done in %ld s. ", (long)time(0) - p_started) + (pack ? wxString() : U(notes)));
+  if (pack) showPlots();
   redraw();
   //  The colours are those of the result shown.
   if (hasFocus()) {
@@ -793,6 +888,8 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
 {
   wxArrayString items;
   items.Add("all");
+  const bool protein = num(groups.get("protein")) > 0;
+  if (protein) items.Add("protein");
   const char *kinds[][2] = { { "molecules", "molecule" }, { "residues", "residue" },
                              { "elements", "element" }, { "atomnames", "atom" } };
   for (auto& k : kinds) {
@@ -824,7 +921,8 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
       p_sel->SetValue(U(atom));
     }
   }
-  if (p_group->GetValue().IsEmpty() && !res.empty()) p_group->SetValue(U(first + res[0]));
+  if (p_group->GetValue().IsEmpty() && !res.empty())
+    p_group->SetValue(protein ? wxString("protein") : U(first + res[0]));
 }
 
 std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
@@ -918,7 +1016,10 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
                                                     : "Tick at least one energy term.";
     args.push_back("--terms"); args.push_back(terms);
   }
-  if (p_begin->GetValue() != p_autoBegin) number(p_begin, "--begin", "The start time");
+  if (p_begin->GetValue() != p_autoBegin) {
+    number(p_begin, "--begin", "The start time");
+    if (fromPack(a) && problem.empty() && args.size() > 2) args.back() = fmt(atof(args.back().c_str()) * 1000);
+  }
   number(p_end, "--end", "The end time");
   return args;
 }
@@ -927,6 +1028,10 @@ bool GmxAnalysisPanel::run(bool add)
 {
   if (p_job) {
     setStatus("Still running the last analysis.");
+    return false;
+  }
+  if (!blocked().empty()) {
+    updateRun();
     return false;
   }
   std::string problem;
@@ -971,11 +1076,22 @@ void GmxAnalysisPanel::redraw()
   p_plot->setXAxisLabel(U(xname + (xunit.empty() ? "" : " (" + xunit + ")")));
   std::vector<std::string> units;
   int drawn = 0;
+  //  The curves of the plot chosen; none named: all.
+  std::vector<int> plot;
+  std::string plotName;
+  const auto& plots = p_result.get("plots").items();
+  if (!plots.empty()) {
+    const int n = p_show->GetSelection();
+    const MiniJson& p = plots[a == analysis() && n > 0 && n < (int)plots.size() ? n : 0];
+    plotName = p.get("name").str();
+    for (const MiniJson& v : p.get("series").items()) plot.push_back((int)num(v));
+  }
   const auto& series = shown.get("series").items();
   const std::string key = a == "rdf" ? keyOf(p_result) : std::string();
   for (size_t k = 0; k < series.size(); k++) {
     //  g(r) and cn(r) differ by orders of magnitude: one at a time.
     if (a == "rdf" && (int)k != p_show->GetSelection()) continue;
+    if (!plot.empty() && std::find(plot.begin(), plot.end(), (int)k) == plot.end()) continue;
     std::vector<double> ys;
     for (const MiniJson& v : series[k].get("values").items()) ys.push_back(num(v));
     const int c = p_plot->addCurve(xs, ys, U(key.empty() ? series[k].get("name").str() : key), drawn,
@@ -1001,6 +1117,7 @@ void GmxAnalysisPanel::redraw()
     for (const MiniJson& t : p_result.get("plateau").items()) p_plot->addVLine(num(t), wxEmptyString);
   std::string ylab;
   if (a == "rdf") ylab = p_show->GetSelection() == 1 ? "cn(r)" : "g(r)";
+  else if (!plotName.empty()) ylab = (char)toupper((unsigned char)plotName[0]) + plotName.substr(1);
   else if (drawn == 1) ylab = series.empty() ? "" : series[0].get("name").str();
   else if (corr) ylab = "C(t)";
   else ylab = a == "energy" ? "Energy terms" : "Value";
@@ -1008,6 +1125,8 @@ void GmxAnalysisPanel::redraw()
   for (const std::string& u : units) if (!u.empty()) ustr += (ustr.empty() ? "" : ", ") + u;
   if (!ustr.empty()) ylab += " (" + ustr + ")";
   p_plot->setYAxisLabel(U(ylab));
+  if (!plotName.empty() && num(p_result.get("begin")) > 0)
+    p_plot->addVLine(num(p_result.get("begin")) / 1000, wxEmptyString);
   p_plot->fitAll();
 
   std::string text;
@@ -1028,7 +1147,7 @@ void GmxAnalysisPanel::redraw()
     text += g.get("selection").str() + ": " + g.get("atoms").str() + " atoms\n";
   for (const MiniJson& c : p_result.get("commands").items())
     text += c.str() + "\n";
-  if (a == "residence" || a == "conductivity" || a == "viscosity" || a == "elastic" || a == "heat")
+  if (a == "residence" || a == "conductivity" || a == "viscosity" || a == "elastic" || a == "heat" || fromPack(a))
     for (const MiniJson& n : p_result.get("notes").items()) text += n.str() + "\n";
   p_results->ChangeValue(U(text));
   p_plot->Refresh();

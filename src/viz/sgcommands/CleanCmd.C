@@ -143,11 +143,11 @@ bool CleanCmd::execute()
      // Copied from superclass undo
      //hack - should this be copied over in fragment?
      DisplayStyle ds = sg->getFragment()->getMainDisplayStyle();
-      sg->getCSTop()->removeAllChildren();
       frag = new SGFragment(*p_redo);
       frag->setMainDisplayStyle(ds);
-      sg->getCSTop()->addChild(frag);
-      sg->getCSTop()->addChild(sg->getDisplayGroup());
+      sg->replaceFragment(frag);
+      //  The constraints and the panels hold atoms of the old structure.
+      EventDispatcher::getDispatcher().publish(Event("GeomChange"));
    } else {
 
       if (frag->numAtoms() > 1 ) {
@@ -206,6 +206,7 @@ void CleanCmd::undo()
    SGContainer *sg = dynamic_cast<SGContainer*>(getReceiver());
    SGFragment *frag = sg->getFragment();
    if (p_undoFrag) {
+      delete p_redo;
       p_redo = new SGFragment(*frag);
    }
    FragCloneCmd::undo();

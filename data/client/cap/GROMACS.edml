@@ -34,6 +34,9 @@
        PDB is stored as .gmxpdb, not .pdb: a .pdb is the task's fragment
        and TaskJob::getDataFiles matches by type. -->
   <Input  type="primary" mimetype="chemical/x-gromacs-prepare">gromacs.gmxprep</Input>
+  <!-- All umbrella windows in one job (ecce-umbrella pack): the two .mdp
+       and one line per window; its start structures travel as one archive. -->
+  <Input  type="primary" mimetype="chemical/x-gromacs-windows">gromacs.gmxwin</Input>
   <!-- Attached by the user, matched by type: .itp and .ndx files the
        topology includes. -->
   <Input  type="auxiliary" mimetype="chemical/x-gromacs-include"></Input>
@@ -50,6 +53,7 @@
        <name>.ff__SLASH__<file>.gmxff (any file name a force field uses is
        typed by the one extension, which the job strips). -->
   <Input  type="auxiliary" mimetype="chemical/x-gromacs-forcefield"></Input>
+  <Input  type="auxiliary" mimetype="chemical/x-gromacs-window-starts"></Input>
   <Output type="primary" mimetype="chemical/x-gromacs-log">gromacs.gmxlog</Output>
   <Output type="parse" verifypattern="GROMACS:" mimetype="chemical/x-gromacs-log">gromacs.gmxlog</Output>
   <!-- Attached by the user, matched by type.  "topology" and "restart" are

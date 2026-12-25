@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstdlib>
 #include <iostream>
 using std::cout;
 using std::cerr;
@@ -599,21 +601,60 @@ void SGSelection::showBand(bool on, short x1, short y1)
   p_viewer->setRubberBand(p_banding, p_bandX0, p_bandY0, x1, y1);
 }
 
+//  The picked bond is selected, or both its atoms are.
+bool SGSelection::bondSelected(const ChemDisplayPath& cdp) const
+{
+  const MFVec2i &picked = cdp.getBondIndex();
+  if (picked.getNum() == 0) return false;
+  SoSearchAction search;                       // the structure drawn there
+  search.setType(ChemBaseData::getClassTypeId());
+  search.apply((SoPath*)cdp.getSoPath());
+  if (!search.getPath()) return false;
+  const ChemBaseData *frag = (ChemBaseData*)((SoFullPath*)search.getPath())->getTail();
+  int32_t bond, count;
+  picked[0].getValue(bond, count);
+  if (bond < 0 || bond >= frag->getNumberOfBonds()) return false;
+  if (atomSelected(frag->getBondFrom(bond)) && atomSelected(frag->getBondTo(bond)))
+    return true;
+  for (int d = 0; d < getNumDisplaysSelected(); d++) {
+    const MFVec2i &ranges = getDisplayPath(d)->getBondIndex();
+    for (int i = 0; i < ranges.getNum(); i++) {
+      int32_t start;
+      ranges[i].getValue(start, count);
+      if (bond >= start && (count == CHEM_DISPLAY_USE_REST_OF_BONDS ||
+                            bond < start + count)) return true;
+    }
+  }
+  return false;
+}
+
+//  A hand is never quite still in a click, so a quick press must travel some
+//  pixels; after a third of a second any movement is meant.
+bool SGSelection::dragBegins(const SoEvent *event) const
+{
+  if (p_down == 0 || !event->isOfType(SoLocation2Event::getClassTypeId()))
+    return false;
+  const SbVec2s pos = event->getPosition();
+  const int far = std::max(std::abs(pos[0] - p_pressX), std::abs(pos[1] - p_pressY));
+  return far >= 5 || (far > 0 && event->getTime().getMsecValue() - p_down > 333);
+}
+
 //  Decides at the press what the drag will be: a box from empty space,
-//  a move from a selected atom, nothing from any other pick.
+//  a move from a selected atom or bond, nothing from any other pick.
 void SGSelection::chooseGesture(SoHandleEventAction *action)
 {
   const SoPickedPoint *pp = action->getPickedPoint();
-  bool onSelectedAtom = false;
+  bool onSelection = false;
   if (pp) {
     ChemPath *cp = processPickedPoint(pp);
     if (cp && cp->isOfType(ChemDisplayPath::getClassTypeId())) {
       vector<int> atoms;
       readAtomSelection(*(ChemDisplayPath*)cp, atoms);
-      onSelectedAtom = !atoms.empty() && atomSelected(atoms[0]);
+      onSelection = atoms.empty() ? bondSelected(*(ChemDisplayPath*)cp)
+                                  : atomSelected(atoms[0]);
     }
   }
-  p_dragStarts = onSelectedAtom;
+  p_dragStarts = onSelection;
   const bool box = !pp;
   lassoType.setValue(box ? ChemSelection::DRAGGER : ChemSelection::NOLASSO);
   p_banding = box;
@@ -696,21 +737,18 @@ void SGSelection::handleEvent(SoHandleEventAction *action)
 
   if ((p_boxSelect ? p_dragStarts : viewer()->getSelectModeDrag()) &&
       p_isdown) {
-     // If we have recorded that down was pressed (but not up yet)
-     // then if some time has elapsed and we aren't already in 2d move mode,
-     // go into 2d move mode.
-     unsigned long time = event->getTime().getMsecValue();
      if (!p_inMotion) {
-        // The delta time used here is subject to fiddling
-        if (p_down > 0 && time - p_down > 333) {
-           //cout << "pdown" << p_down << "/" << time - p_down << endl;
-           //start motion
+        if (dragBegins(event)) {
 
            p_motionButton = 1;
            const SoMouseButtonEvent *be = (const SoMouseButtonEvent *) event;
            const SbViewVolume &vv =
               SoViewVolumeElement::get(action->getState());
            processMotion(vv, be, MotionData::START);
+           // The way since the press counts, so the atom stays under the pointer.
+           p_motionx = p_pressReal[0];
+           p_motiony = p_pressReal[1];
+           p_motionz = p_pressReal[2];
            p_inMotion = true;
         }
      }
@@ -756,6 +794,9 @@ void SGSelection::handleEvent(SoHandleEventAction *action)
          p_isdown = true;
          setDoubleClick( false );
          p_doubleClickAtom = -1;
+         event->getPosition().getValue(p_pressX, p_pressY);
+         getRealCoords(SoViewVolumeElement::get(action->getState()), be,
+                       p_pressReal[0], p_pressReal[1], p_pressReal[2]);
 
          // Start the atom drag timer so long as the user hasn't picked
          // some other draggable object.

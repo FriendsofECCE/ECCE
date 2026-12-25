@@ -118,6 +118,8 @@ so the inventory diff skips `enabled` for them; the lines they send cover it.
 A dialog that describes a folder gets an entry in `FOLDERS`: both forms are
 copied with the default folder replaced, once per folder content; `--inventory`
 lists the shown notes, which are compared with the text given there.
+`status sum="A B" total=100 text="... $sum ..."` adds up the settings that are
+shown and enabled and is said while the sum differs; the message goes when it fits.
 A `status` goes to the message area on a false-to-true change; the Python NEB
 dialog showed it as a label inside the box, so the native window has no empty
 line there.

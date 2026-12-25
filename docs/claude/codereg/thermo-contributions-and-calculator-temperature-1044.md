@@ -20,7 +20,8 @@ both (the test counts 15 widths per call).
 The Energy Calculator's T / K: `applyThermoTreatments(..., kelvin)` reruns
 ecce-thermo at kelvin when it differs from `gTemperature`, overwrites the H
 and G rows and their labels and sets `gTemperature`, so the 1 M correction,
-log K and the S row (in `sumTable`, (dH - dG)/T) follow. "The code's own"
+log K and the S row (in `sumTable`, (dH - dG)/T) follow. With an empty
+treatment (scripts only since #1512) it
 falls back to qrrho-grimme:100 off the stored temperature.
 ECCE-QM's `symmetry_number` line is THERMOSIGMA through `ecceqm.desc`; the
 stored ECCE-QM examples got the file added by hand from their `.qmout`, since

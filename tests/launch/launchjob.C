@@ -120,6 +120,7 @@
 #include "dsm/ResourceType.H"
 #include "dsm/Session.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Queue.H"
@@ -177,6 +178,14 @@ static bool setAnnotation(TaskJob* task, const string& text)
   return true;
 }
 
+static ResourceType* typeNamed(const string& name)
+{
+  vector<ResourceType*> types = ResourceDescriptor::getResourceDescriptor().getResourceTypes();
+  for (size_t i = 0; i < types.size(); i++)
+    if (types[i]->getName() == name) return types[i];
+  return 0;
+}
+
 static int doCreate(const vector<string>& a)
 {
   if (a.size() < 8) { cerr << "create: wrong argument count" << endl; return 2; }
@@ -198,6 +207,12 @@ static int doCreate(const vector<string>& a)
 
   Resource* project = parent->createChild(name + "-project", projType);
   if (!project) { cerr << "could not create project" << endl; return 1; }
+  //  A GROMACS MD task exists only inside a study.
+  if (code.compare(0, 11, "gromacs_md_") == 0) {
+    ResourceType* studyType = typeNamed("gromacs_md_study");
+    project = studyType ? project->createChild(name + "-study", studyType) : 0;
+    if (!project) { cerr << "could not create the study" << endl; return 1; }
+  }
   Resource* rsc = project->createChild(name, calcType);
   TaskJob* task = rsc ? dynamic_cast<TaskJob*>(rsc) : 0;
   if (!task) { cerr << "could not create calculation" << endl; return 1; }
@@ -302,14 +317,6 @@ static int doCreate(const vector<string>& a)
   }
   task->setState(ResourceDescriptor::STATE_READY);
   cout << task->getURL().toString() << endl;
-  return 0;
-}
-
-static ResourceType* typeNamed(const string& name)
-{
-  vector<ResourceType*> types = ResourceDescriptor::getResourceDescriptor().getResourceTypes();
-  for (size_t i = 0; i < types.size(); i++)
-    if (types[i]->getName() == name) return types[i];
   return 0;
 }
 
@@ -658,6 +665,7 @@ static int doLaunch(const string& url)
        << " parse=" << kv["##parse##"] << endl;
 
   Launch launch(task, kv, true);
+  if (!launch.settingsNote().empty()) cout << "settings: " << launch.settingsNote() << endl;
   bool valid = true;
   while (valid && !launch.done()) {
     cout << "launch: " << launch.description() << endl;
@@ -987,6 +995,11 @@ int main(int argc, char** argv)
     cout << t->getProp(VDoc::getEcceNamespace() + ":" + a[1]) << endl;
     return 0;
   }
+  if (mode == "setmeta" && a.size() == 3) {
+    TaskJob* t = getTask(a[0]);
+    if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
+    return t->addProp(VDoc::getEcceNamespace() + ":" + a[1], a[2]) ? 0 : 1;
+  }
   if (mode == "setstate" && a.size() == 2) {
     //  The stored state a job monitor would leave.
     TaskJob* t = getTask(a[0]);
@@ -1034,7 +1047,12 @@ int main(int argc, char** argv)
   if (mode == "rerun") {
     TaskJob* t = getTask(a[0]);
     if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
-    return t->resetForRerun() ? 0 : 1;
+    //  As the Organizer's Reset for Rerun.
+    bool ok = false;
+    string kept;
+    if (!UmbrellaWindows::resetKeeping(t, &ok, &kept)) ok = t->resetForRerun();
+    if (!kept.empty()) cout << kept << endl;
+    return ok ? 0 : 1;
   }
   if (mode == "names") {
     TaskJob* t = getTask(a[0]);

@@ -687,6 +687,10 @@ bool OpenSshTransport::sharedConnection() const
 // ---- opening the shared connection ----
 
 namespace {
+// One login at a time, held while ssh asks; gMasterMu guards only the two
+// lists below, as the window's thread takes it (forgetMasterAttempts).
+// Order: gMasterTurn first.
+std::mutex gMasterTurn;
 std::mutex gMasterMu;
 // Hosts that do not use ECCE's master directory: a refused or cancelled
 // attempt, and when, so that a monitor that reconnects every few seconds does
@@ -774,7 +778,7 @@ bool OpenSshTransport::openMaster()
   // Recorded before blocking: an outcome written after this was reached while
   // this caller waited, and answers for it too.
   const time_t waitedAt = time(0);
-  std::lock_guard<std::mutex> lock(gMasterMu);
+  std::lock_guard<std::mutex> turn(gMasterTurn);
   const bool owned = ownsFromDir();
   std::string base, outcomeFile;
   std::unique_ptr<HostLock> flk;
@@ -807,6 +811,7 @@ bool OpenSshTransport::openMaster()
     }
   } else {
     key = p_configFile + "\n" + p_user + "\n" + p_host + "\n" + p_jumpHost;
+    std::lock_guard<std::mutex> lock(gMasterMu);
     std::map<std::string, time_t>::iterator f = gMasterFailed.find(key);
     if (f != gMasterFailed.end() && time(0) - f->second < kRetryAfterSec) {
       p_cancelled = gMasterCancelled.count(key) > 0;
@@ -978,6 +983,7 @@ bool OpenSshTransport::openMaster()
                      : p_unreachable ? "unreachable" : "failed";
     writeSmall(outcomeFile, std::to_string((long)time(0)) + " " + word + "\n");
   } else {
+    std::lock_guard<std::mutex> lock(gMasterMu);
     if (ok) gMasterFailed.erase(key);
     else gMasterFailed[key] = time(0);
     if (p_cancelled) gMasterCancelled.insert(key);

@@ -240,6 +240,7 @@ void GmxPrepare::saveModelAndInputFile(MdTask *task)
       p_feedback->setMessage(why, WxFeedback::ERROR);
       return;
    }
+   p_panel->dropBuiltSystem();
    task->setTaskModel(p_model);
    setSaveState(false);
    if (p_feedback->getRunState() == ResourceDescriptor::STATE_READY) {
@@ -368,6 +369,12 @@ string GmxPrepare::verifyText()
              "Each kind is packed with gmx insert-molecules -box <edge> on the compute "
              "machine, ions first and water last. No solvate; genion only if a molecule "
              "of your own leaves a charge and there is water to replace.\n\nRecipe:\n\n" + recipe;
+   if (m->source() == "built")
+      return "Source:      " + p_panel->sourceLabel() + "\n\n" +
+             (m->builtText().empty() ? string("Nothing has been built yet: press Build on the System page.\n")
+                                     : m->builtText()) +
+             "\nThe system was built on this computer. The job takes it as it is (no pdb2gmx, "
+             "solvate or genion) and checks it with gmx grompp.\n\nRecipe:\n\n" + recipe;
    string wbox = "spc216.gro";
    if (w == "tip4p" || w == "tip4pew" || w == "opc" || w == "tip4p-fb") wbox = "tip4p.gro";
    else if (w == "tip5p") wbox = "tip5p.gro";
@@ -541,11 +548,11 @@ string GmxPrepare::verifyFilesText()
       else snprintf(line, sizeof line, "  %7ld bytes", size);
       o << "  " << shown[i] << string(width - shown[i].size(), ' ') << line << "\n";
    }
-   if (prepModel()->source() != "minff" && p_panel->sourceFile().empty())
+   if (prepModel()->source() != "minff" && prepModel()->source() != "built" && p_panel->sourceFile().empty())
       o << "  <system>.pdb: the Builder's structure, written when the job is launched\n";
    if (names.empty()) o << "  (none yet)\n";
    if (!topology.empty()) {
-      o << "\nThe mineral topology (topol.gmxmin), first lines:\n\n";
+      o << "\nThe topology that was built (topol.gmxmin), first lines:\n\n";
       std::istringstream in(topology);
       string l;
       for (int n = 0; n < 25 && std::getline(in, l); n++) o << "  " << l << "\n";
@@ -691,7 +698,12 @@ string GmxPrepare::runTestCommand(const string& line)
       if (sp == string::npos) return "usage: set <field> <value>";
       string message;
       bool ok = p_panel->testSet(arg.substr(0, sp), arg.substr(sp + 1), message);
+      std::replace(message.begin(), message.end(), '\n', ' ');   // one line for each answer
       return ok ? "ok" : "refused: " + message;
+   } else if (cmd == "frame") {   // as if the user pulled the window to W H
+      int w = 0, h = 0;
+      if (std::istringstream(arg) >> w >> h) SetSize(w, h);
+      return "ok";
    } else if (cmd == "size") {
       wxScrolledWindow *page = dynamic_cast<wxScrolledWindow*>(p_panel->GetParent());
       wxSize f = GetSize(), c = page ? page->GetClientSize() : wxSize(0, 0),

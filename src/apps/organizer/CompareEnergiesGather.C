@@ -19,6 +19,7 @@
 #include "util/EcceURL.H"
 #include "util/ThermoRun.H"
 
+#include <sstream>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -214,6 +215,33 @@ static const char *const kSpreadNote =
     "\xCE\x94G depends on modes that are poorly described as vibrations "
     "(Help: G over treatments).";
 
+bool ownDeltaG(const string& a, const string& b, double& kJ, double& kelvin)
+{
+  vector<EnergyTerm> side[2];
+  for (int s = 0; s < 2; s++) {
+    std::istringstream in(s ? b : a);
+    for (string item; std::getline(in, item, ','); ) {
+      const size_t from = item.find_first_not_of(" \t"), to = item.find_last_not_of(" \t");
+      if (from == string::npos) continue;
+      for (std::pair<string, int> t : parseSide(item.substr(from, to - from + 1))) {
+        if (t.first.find("://") == string::npos)
+          t.first = (t.first[0] == '/' ? "file://" : "file:///") + t.first;
+        side[s].push_back(gatherEnergyTerm(t.first, t.second));
+      }
+    }
+  }
+  if (side[0].empty() || side[1].empty()) return false;
+  const SumResult r = sumEnergies(side[0], side[1]);
+  if (!r.ok || !r.balanced) return false;
+  for (const SumRow& w : r.rows)
+    if (w.label.compare(0, 1, "G") == 0 && w.available) {
+      kJ = thermoHartreeToKJ(w.delta());
+      kelvin = r.gTemperature;
+      return true;
+    }
+  return false;
+}
+
 string applyThermoTreatments(SumResult& r, const vector<EnergyTerm>& a,
                              const vector<EnergyTerm>& b, const string& treatment,
                              double kelvin)
@@ -224,8 +252,12 @@ string applyThermoTreatments(SumResult& r, const vector<EnergyTerm>& a,
     if (w.label.compare(0, 1, "H") == 0) h = &w;
   }
   if (!g || !g->available) return "";
+  r.gIsOwn = true;
+  r.haveOwnG = r.balanced;
+  r.ownDeltaG = g->delta();
+  r.ownT = r.gTemperature;
   const bool retemp = kelvin > 0 && std::fabs(kelvin - r.gTemperature) > 0.005;
-  const string used = retemp && treatment.empty() ? string("qrrho-grimme:100") : treatment;
+  const string used = retemp && treatment.empty() ? string(THERMO_DEFAULT_TREATMENT) : treatment;
   double ha = 0, hb = 0;
   std::map<string, ThermoRunResult> runs;
   for (const vector<EnergyTerm> *side : {&a, &b})
@@ -263,6 +295,8 @@ string applyThermoTreatments(SumResult& r, const vector<EnergyTerm>& a,
   if (!used.empty()) {
     g->a = ga;
     g->b = gb;
+    r.gIsOwn = false;
+    r.gTreatment = thermoTreatmentLabel(used);
     for (const ThermoTreatmentInfo& info : tr)
       if (used == info.cli)
         r.notes.push_back(string(retemp ? "H and G are" : "G is") +

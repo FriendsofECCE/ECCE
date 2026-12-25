@@ -109,6 +109,8 @@ public:
         // has a &PDOS section (case-insensitive), else "" (#720).
         static string cp2kCopyBackPatterns(const string& deck);
         void clearLaunchWarning(void);
+        /** Settings this launch took over from the topology; "" for none. */
+        string settingsNote(void) const;
 
         // Where the generated input deck and submit script were written.
         // Meaningful for a noRemoteAccess launch (issue #94), where that
@@ -173,6 +175,7 @@ private:
         string                  p_lastMessage;
         string                  p_infoMessage;
         string                  p_launchWarning;
+        string                  p_settingsNote;
         // The launch script asked for the code's check on the compute machine.
         bool                    p_remoteCheck = false;
         CalcInfo               *p_cache;

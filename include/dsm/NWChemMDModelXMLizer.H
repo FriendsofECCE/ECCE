@@ -77,7 +77,8 @@ class NWChemMDModelXMLizer : public XMLSerializer
        *  Convenience methods for dumping out the contents of the different
        *  models associated with each of the panels in the MD task GUI.
        */
-      void dumpInteraction(InteractionModel *model, ostream &os);
+      void dumpInteraction(InteractionModel *model, ostream &os,
+                           bool all);
       void dumpConstraint(ConstraintModel *model, ostream &os);
       void dumpOptimize(OptimizeModel *model, ostream &os, bool all=false);
       void dumpControl(ControlModel *model, ostream &os);

@@ -1,0 +1,6 @@
+# An analysis of GROMACS runs that a pack brings to MD Analysis and
+# ecce-gmxanalysis: its name there, its entry in the list, and the Python module
+# (parsers/) that says which runs have it and does it (docs/adding-a-code.md).
+key     membrane
+label   Membrane: area per lipid and thickness
+module  martini_membrane.py

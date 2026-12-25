@@ -21,6 +21,7 @@
     using std::vector;
 
 
+#include "util/BackgroundWork.H"
 #include "util/STLUtil.H"
 #include "util/Ecce.H"
 #include "util/Preferences.H"
@@ -86,6 +87,9 @@ MachineBrowser::MachineBrowser(      wxWindow* parent,
              this->refreshLogins();
          }, p_loginTimer.GetId());
     p_loginTimer.Start(5000);
+    p_queryTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { this->queryAnswered(); },
+         p_queryTimer.GetId());
     TableColumn *clmn = NULL;
 
     p_machModel = new DefaultTableModel(8);
@@ -302,6 +306,15 @@ void MachineBrowser::refreshList()
     this->updateListModel();
     p_machView->update();
     p_slctElmt = (MachineTableElement *)(p_machView->getSelectedElement());
+
+    if (getenv("ECCE_TEST_ORGANIZER") != NULL)      // ecce_launch_test.py
+    {
+        string names;
+        for (int i = 0; i < MachinePreferences::countItems(); i++)
+            if (findTableElement(MachinePreferences::getItemAt(i)->getItemKey()))
+                names += " " + MachinePreferences::getItemAt(i)->getItemKey();
+        fprintf(stderr, "[MACHBROWSER] list:%s\n", names.c_str());
+    }
 }
 
 
@@ -394,13 +407,39 @@ void MachineBrowser::runTestHook(const string& png)
 }
 
 
+//  The window is looked up in each turn: closing it during the wait is a case
+//  to test too.
+string MachineBrowser::testStatus(const string& machine)
+{
+    auto browser = []() -> MachineBrowser* {
+        for (wxWindow *w : wxTopLevelWindows)
+            if (MachineBrowser *b = dynamic_cast<MachineBrowser*>(w))
+                if (!b->IsBeingDeleted())
+                    return b;
+        return NULL;
+    };
+    auto pump = []() { wxTheApp->Yield(true); wxMilliSleep(50); };
+    for (int i = 0; i < 200 && !browser(); i++) pump();
+    MachineBrowser *b = browser();
+    if (!b) return "no Machine Browser";
+    MachineTableElement *e = b->findTableElement(machine);
+    if (!e) return "no machine " + machine;
+    b->p_slctElmt = e;
+    b->refreshControls();
+    if (!b->p_machineQueryButton->IsEnabled()) return "not set up for access";
+    wxCommandEvent ev(wxEVT_BUTTON, b->p_machineQueryButton->GetId());
+    ev.SetEventObject(b->p_machineQueryButton);
+    b->p_machineQueryButton->GetEventHandler()->ProcessEvent(ev);
+    for (int i = 0; i < 2400 && (b = browser()) &&
+                    !b->p_machineQueryButton->IsEnabled(); i++) pump();
+    if (!b) return "closed";
+    return string(b->p_statusTextCtrl->GetValue().utf8_str());
+}
+
+
 void MachineBrowser::machineQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[0]);
-    p_statusTextCtrl->SetValue(queryStatus(0));
-    p_viewDetachButton->Enable(true);
+    this->startQuery(0);
 }
 
 
@@ -485,7 +524,7 @@ void MachineBrowser::updateQueryButtons()
     p_inCtrlUpdate = true;
 
     bool queryAllwd = (p_slctElmt != NULL)
-                            && p_slctElmt->isQueryAllowed();
+                            && p_slctElmt->isQueryAllowed() && !p_query;
 
     p_machineQueryButton->SetLabel(p_modeDscpns[0]);
     p_machineQueryButton->Enable(queryAllwd);
@@ -510,87 +549,111 @@ void MachineBrowser::updateQueryButtons()
 }
 
 
-string MachineBrowser::queryStatus(int mode)
+/**
+ *  Asks the selected machine; the answer goes into the text area when it
+ *  comes, and the window answers meanwhile.
+ */
+void MachineBrowser::startQuery(int mode)
 {
-    string result;
-    string dscpn;
-    string cmnd;
+    if (p_slctElmt == NULL || p_query) return;
 
     MachinePreferences *prefs = p_slctElmt->getPreferences();
     RefMachine *rgstn = prefs->getRegisteredMachine();
 
-    string fullName = rgstn->fullname();
-    string remShell = prefs->getRemoteShell();
-    string shell = rgstn->shell();
-    string userName = prefs->getUsername();
-    string shellPath = rgstn->shellPath();
-    string libPath = rgstn->libPath();
-    string sourceFile = rgstn->sourceFile();
-    string frontendMachine = rgstn->frontendMachine();
-    string frontendBypass = rgstn->frontendBypass();
+    RCommandLogin login;
+    login.machine = rgstn->fullname();
+    login.remShell = prefs->getRemoteShell();
+    login.locShell = rgstn->shell();
+    login.user = prefs->getUsername();
+    login.password = p_configDialog->getPassword();
+    login.frontend = rgstn->frontendMachine();
+    login.frontendBypass = rgstn->frontendBypass();
+    login.shellPath = rgstn->shellPath();
+    login.libPath = rgstn->libPath();
+    login.sourceFile = rgstn->sourceFile();
 
-    string password = p_configDialog->getPassword();
+    //  The stored passwords belong to this thread (see ReconnectSelected).
+    RCommand::applyDeferredPassCache();
+    auto known = std::make_shared<RCommand::PassCacheDeferral>();
+    const string who = login.user.empty() ? string(Ecce::realUser()) : login.user;
+    RCommand::prefetchPassCache(*known, "ssh", login.machine, who);
+    if (!login.frontend.empty())
+        RCommand::prefetchPassCache(*known, "ssh", login.frontend, who);
 
-    RCommand cnctn(fullName, remShell, shell, userName, password,
-                   frontendMachine, frontendBypass,
-                   shellPath, libPath, sourceFile);
+    auto query = std::make_shared<Query>();
+    query->machine = prefs->getItemKey();
+    p_query = query;
+    p_modeDscpnLabel->SetLabel(p_modeDscpns[mode]);
+    p_statusTextCtrl->SetValue(wxString::FromUTF8(
+        ("Asking " + login.machine + "...").c_str()));
+    p_viewDetachButton->Enable(false);
+    this->updateQueryButtons();
 
-    if (cnctn.isOpen())
-    {
-        cmnd = p_statusQueries[mode];
-        string mesg = "Can't execute query:  " + cmnd;
-        string output;
-
-        if (cnctn.execout(cmnd, output, mesg))
+    const string cmnd = p_statusQueries[mode];
+    BackgroundWork::start([query, login, known, cmnd]() {
+        RCommand::deferPassCache(known.get());
+        try
         {
-            result = output;
-
+            std::unique_ptr<RCommand> cnctn(login.open());
+            string output;
+            if (!cnctn->isOpen())
+                query->text = cnctn->commError();
+            else if (cnctn->execout(cmnd, output, "Can't execute query:  " + cmnd))
+                query->text = output;
+            else
+            {
+                query->text = cnctn->commError();
+                if (query->text.find("Command output buffer length exceeded") != string::npos)
+                    query->text += "\n\n" + output;
+            }
         }
-        else
+        catch (...)
         {
-            result = cnctn.commError();
-
-            if (result.find("Command output buffer length exceeded") != string::npos)
-                result += "\n\n" + output;
+            query->text = "The machine could not be asked.";
         }
-    }
-    else
-    {
-        result = cnctn.commError();
-    }
+        RCommand::deferPassCache(0);
+        query->done = true;
+    });
+    p_queryTimer.Start(100);
+}
 
+
+void MachineBrowser::queryAnswered()
+{
+    if (!p_query || !p_query->done) return;
+
+    p_queryTimer.Stop();
+    std::shared_ptr<Query> query;
+    query.swap(p_query);
+    RCommand::applyDeferredPassCache();
+
+    //  Another machine may have been chosen while this one was asked.
+    if (p_slctElmt != NULL &&
+        p_slctElmt->getPreferences()->getItemKey() == query->machine)
+    {
+        p_statusTextCtrl->SetValue(query->text);
+        p_viewDetachButton->Enable(true);
+    }
     this->refreshLogins();
-    return result;
+    this->updateQueryButtons();
 }
 
 
 void MachineBrowser::diskQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[1]);
-    p_statusTextCtrl->SetValue(queryStatus(1));
-    p_viewDetachButton->Enable(true);
+    this->startQuery(1);
 }
 
 
 void MachineBrowser::processQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[2]);
-    p_statusTextCtrl->SetValue(queryStatus(2));
-    p_viewDetachButton->Enable(true);
+    this->startQuery(2);
 }
 
 
 void MachineBrowser::allocQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[3]);
-    p_statusTextCtrl->SetValue(queryStatus(3));
-    p_viewDetachButton->Enable(true);
+    this->startQuery(3);
 }
 
 
@@ -678,6 +741,7 @@ void MachineBrowser::refreshControls()
 void MachineBrowser::mainWindowCloseCB(wxCloseEvent& event)
 {
     p_loginTimer.Stop();
+    p_queryTimer.Stop();
     p_statFrame->Destroy();
     this->Destroy();
 }

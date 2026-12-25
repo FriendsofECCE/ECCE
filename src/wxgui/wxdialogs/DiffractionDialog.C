@@ -30,6 +30,7 @@
 #include <map>
 #include "wxgui/WindowShot.H"
 #include "wxgui/OptionsFold.H"
+#include "wxgui/PlotWindow.H"
 #include <wx/slider.h>
 #include <wx/spinctrl.h>
 #include <wx/stopwatch.h>
@@ -98,7 +99,7 @@ string tool()
 
 // The image views (fibre, frame, layer): the dialog draws everything with
 // wxGraphicsContext; the panel only supplies the bitmap and the pointer.
-class DiffractionPanel : public wxPanel
+class DiffractionPanel : public wxPanel, public PlotWindow
 {
 public:
   DiffractionPanel(wxWindow *parent, DiffractionView *d)
@@ -260,7 +261,7 @@ private:
 
 
 // The powder pattern; the pointer reports the reflection nearest to it.
-class PowderPanel : public wxPanel
+class PowderPanel : public wxPanel, public PlotWindow
 {
 public:
   PowderPanel(wxWindow *parent, DiffractionView *d)

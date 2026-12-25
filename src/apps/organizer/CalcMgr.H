@@ -35,6 +35,7 @@
 
 #include "comm/LaunchBatch.H"
 #include "LaunchSelected.H"
+#include "ReconnectSelected.H"
 #include "dsm/TaskJob.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/ResourceType.H"
@@ -109,6 +110,8 @@ public:
 
   // A tool's window is up (#1071): ends its start feedback.
   void toolUp(const string& app, const string& url);
+  // The process of a tool that is not up yet still runs, or has ended.
+  void toolAlive(const string& app, const string& url, bool alive);
   // Structure files handed to ECCE from outside (second start with file
   // names, macOS open, Windows "Open with"): each opens in a Builder.
   void openStructureFiles(const std::vector<wxString>& paths);
@@ -203,6 +206,7 @@ public:
   // "yes" or "cancel" stands in for the reset/terminate confirm dialog.
   string p_dlgAnswer;
   int askOrAnswer(wxDialog& dlg);
+  int askWhichStructure(const std::string& name);
 
   void OnExitClick( wxCommandEvent& event );
 
@@ -562,6 +566,8 @@ public:
   // Session start (#208): catch up calculations waiting for login.
   void catchUpWaitingJobs();
   bool stopOldMonitor(const EcceURL& url);
+  bool waitFor(const std::function<void(ReconnectSelected::Wait&)>& action,
+               string *problem = 0);
   string p_reconnectNote;   // the single Reconnect's last message (test hook)
   // Re-parses started and not yet ended (URL -> name), and those that failed.
   std::map<string, string> p_reparsing;
@@ -841,8 +847,10 @@ protected:
   // This also allows the functions to be called as regular functions rather 
   // than always being in the context of the tree.
   void tailOutputFile(  WxResourceTreeItemData*);
-  string openTail(const string& calcName, const string& machine,
-                  const string& shell, const string& user, const string& file);
+  string openTail(string calcName, string machine, string shell, string user,
+                  string file);
+  WxTailWindow *followFile(string calcName, string machine, string shell,
+                           string user, string file, string& error);
   void shellInRunDir(   WxResourceTreeItemData*);
   void manageFiles(     WxResourceTreeItemData*);
   // cancelled: the user ended the wait; a batch stops there.
@@ -861,7 +869,7 @@ protected:
   void forceFail(       WxResourceTreeItemData*);
   void markReviewed(    WxResourceTreeItemData*);
   void markUnreviewed(  WxResourceTreeItemData*);
-  void cleanRunDir(     WxResourceTreeItemData*);
+  string cleanRunDir(   WxResourceTreeItemData*, bool *cancelled = 0);
   void viewRunLog(      WxResourceTreeItemData*);
   void viewOutputFile(  WxResourceTreeItemData*);
   void viewInputFile(   WxResourceTreeItemData*);
@@ -1012,6 +1020,8 @@ protected:
   // True while openExampleSet() imports several outputs: the tree is rebuilt
   // once at the end, not after each calculation (#263).
   bool p_batchImport = false;
+  // The examples openExampleSet() left as they are, a sentence for the user.
+  std::string p_examplesKept;
   // The workflow example being imported: target step -> source step (names).
   // A step joins its session, and the links are made, when its import is done.
   std::map<std::string, std::vector<std::pair<std::string, std::string> > >

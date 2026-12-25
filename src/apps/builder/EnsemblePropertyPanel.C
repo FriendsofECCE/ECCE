@@ -496,7 +496,7 @@ void EnsemblePropertyPanel::initialize()
   p_newCalcs = new wxButton(this, wxID_ANY, "New Calculation from Selected...");
   p_newCalcs->SetToolTip("Create one new calculation for each selected row, "
       "named <calculation>_<kind><rank>, in the same folder, with the code you "
-      "choose, a Geometry Optimization run type, this calculation's charge and "
+      "choose, run type Geometry, this calculation's charge and "
       "multiplicity and the structure of that row. Select several rows with Ctrl or Shift.");
   p_newCalcs->Bind(wxEVT_BUTTON, &EnsemblePropertyPanel::OnNewCalcs, this);
   //  Wraps: four buttons and a checkbox in one row are wider than the dock.
@@ -1219,15 +1219,15 @@ void EnsemblePropertyPanel::OnNewCalcs(wxCommandEvent&)
   int dflt = 0;
   const vector<string> choices = codeChoices(dflt);
   if (choices.empty()) {
-    wxMessageBox("No code with a Geometry run type is installed.",
+    wxMessageBox("No code with the run type Geometry is installed.",
                  "New calculation", wxOK | wxICON_WARNING, this);
     return;
   }
   wxArrayString labels;
   for (size_t i = 0; i < choices.size(); i++)
     labels.Add(wxString::FromUTF8(choices[i].substr(0, choices[i].find('|')).c_str()));
-  wxSingleChoiceDialog dlg(this, "Code for the new calculations (Geometry "
-      "Optimization run type):", "New calculation", labels);
+  wxSingleChoiceDialog dlg(this, "Code for the new calculations (run type "
+      "Geometry):", "New calculation", labels);
   dlg.SetSelection(dflt);
   if (dlg.ShowModal() != wxID_OK) return;
   const string typeName = choices[dlg.GetSelection()].substr(

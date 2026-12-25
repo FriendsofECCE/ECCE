@@ -29,6 +29,9 @@ on its run state.
   `.gro` and `.top` files instead of Prepare.
 - **Open Example Calculations**: shows the example calculations that come
   with ECCE; see [Example calculations](example-calculations.md).
+  A newer version of ECCE replaces an example only if you have not changed or
+  run it. One that is yours is kept, and the message names it; to get the new
+  example as well, rename yours and open the set again.
 - **Export > Supporting Information...**: writes the selected calculations
   as one multi-structure XYZ file, with an optional CSV or LaTeX table; see
   [Export for Supporting Information](si-export.md).
@@ -40,7 +43,8 @@ on its run state.
 - **New from This**: the same three items as **New from This** in the
   right-click menu.
   - **Duplicate**: a copy of the selected calculation with the same structure and
-    settings, ready to launch.
+    settings, ready to launch. When the calculation changed the geometry, it asks
+    whether the copy gets the **Starting Structure** or the **Last Geometry**.
   - **Continue from Last Geometry**: a copy that starts from the geometry the
     calculation ended on.
   - **Continue from Final Orbitals**: as the previous item, and the copy also
@@ -264,6 +268,27 @@ over these settings, and the tab says so.
   **Default** is `xterm` on Linux and Terminal on macOS.
 - **Web browser**: for Help. **Automatic** uses `xdg-open`,
   `x-www-browser` or `sensible-browser`, whichever is found first.
+- **Save Configuration...** writes your data servers and machines to one file,
+  for example for the students of a course: the machines as in Register
+  Machines, with queues, codes, modules, set-up commands and job submission
+  settings. Your user names on the machines, project numbers and passwords are
+  not in it; the run directory is written with the words USER and PROJECT in
+  their place. ECCE lists what it left out.
+- **Load Configuration...** says how many data servers and machines the file
+  has, and asks:
+    - **Merge** adds what is in the file to your settings; the rest of your
+      settings stay.
+    - **Replace** does the same, and also removes your other ECCE data servers
+      and your settings of these machines that the file does not have.
+
+  SSH folders and your other machines stay in both cases. ECCE then asks for
+  your **user name**, **project (account)** and **run directory** on each
+  machine; the run directory is filled in as you type. Machines on the same
+  host can share one set of answers. **Later**, or an empty box, is fine: fill
+  it in under **Tools > Register Machines...** before you launch a job. The
+  Launcher says what is missing. New data servers are not connected at once.
+  The [server administration tool](server-administration.md) reads and writes
+  the same files.
 
 ### Data
 
@@ -277,14 +302,6 @@ over these settings, and the tab says so.
   and **Certificate** selects a public PEM certificate for that HTTPS origin.
   Connecting still asks for the password; without a pin ECCE uses system trust
   and checks the host name.
-- **Save Configuration...** exports servers, public certificates, usernames,
-  machine definitions, queues, code paths, modules and code setup settings.
-  **Load Configuration...** previews an imported JSON profile and asks before
-  replacing existing definitions. Imported servers start disconnected.
-  Passwords and compute account credentials are excluded. Both the client and
-  [server administration tool](server-administration.md) read versions 1–3;
-  full configurations are saved as version 3. Version 1 supplies code overrides
-  for machines that are already registered.
 - **Discard the programs' own binary files once results.h5 is written**:
   for jobs that finish afterwards, and for Gaussian 16 checkpoint files only;
   see [The results file](results-file-format.md).
@@ -482,7 +499,8 @@ They offer the same settings and defaults as the Python versions, including
 COSMO solvent and custom dielectric constant, SCF and thread settings,
 geometry steps and gradient norm (kcal/mol/Å), and thermochemistry.
 Energy and Gradient have no run type settings. To use the Python versions instead, set
-`ECCE_PYTHON_DIALOGS=1`.
+`ECCE_PYTHON_DIALOGS=1`. They need wxPython (Debian: `python3-wxgtk4.0`);
+without it, and always on Windows and macOS, the C++ versions open.
 
 #### CREST and MLP (MACE) native Runtype Details
 

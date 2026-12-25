@@ -9,6 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [One treatment of low frequencies for every Gibbs energy shown (#1512)](gibbs-treatment-is-one-shared-setting-1512.md)
 - [One energy unit setting feeds every energy plot; a change redraws all followers (#520)](energy-unit-is-one-shared-setting-520.md)
 - [Coordination polyhedra (#1432): rebuilt with the cell images plus the paths that skip them; test hooks read the attached scene; exact snapped hull; pruned periodic search](coordination-polyhedra-1432.md)
 - [A list cell longer than its column is fitted with a "+n" tail (#1418)](list-cell-fitted-to-its-column.md)
@@ -45,6 +46,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [A property panel is built when it is on screen, not when wxAUI Show()s it in a hidden floating frame](mo-diagram-builds-when-a-calculation-opens.md)
 - [A property panel's SetSizeHints() lifts its docked pane's floor to the content height](property-panel-sizehints-lift-the-dock-floor.md)
 - [Tool panes that do not fit the right-hand column get no height and are drawn over the viewer](tool-column-shares-height-when-panes-do-not-fit.md)
+- [A panel with a plot scrolls in a low side column; its canvas carries PlotWindow](plots-in-a-low-side-column.md)
 - [The Properties list keeps eight rows under an open panel](properties-list-keeps-rows-under-a-tall-panel.md)
 - [The redraw sensor must not be drained inside `schedule()`: `SoWxEventHandler::setUpCallbacks()` only wakes idle](open-inventors-redraw-sensor-is-a-one.md)
 - [`ECCE_USE_COIN` (default ON) builds the viewer against Coin3D; `=OFF` keeps the vendored core for one release](ecce-use-coin-builds-the-viewer-against-coin3d.md)
@@ -154,6 +156,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Four places map geometry-trace rows onto a fragment (#912, #920)](trace-rows-onto-fragment-four-places.md)
 - [A second key for a panel: the first by name is not the stored one (#1202)](panel-with-two-trace-keys-1202.md)
 - [Show Water hides in SGContainer, not in the display style (#1201)](hidden-water-is-not-a-style-1201.md)
+- [A child panel that keeps its size is not laid out by the outer sizer (#564)](inner-panel-keeps-its-size-and-is-not-laid-out-564.md)
 - [Generic wx dialogs size to the longest message line: break it with \n (#905)](generic-dialogs-size-to-longest-line.md)
 - [Workflow table and boxes: one selection, multi-select (#951, #931)](workflow-table-and-boxes-one-selection-951.md)
 - [A resize also sends SASH_POS_CHANGED: store only a drag; ask a least height when it is used (#951)](splitter-resize-sends-sash-changed-951.md)

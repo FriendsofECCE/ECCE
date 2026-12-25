@@ -158,6 +158,8 @@ class LaunchPanel : public WxLauncherGUI,
         bool getAuthorization(AuthEvent& event);
         void setProcessors(int n);
         void setThreads(int n);
+        /** Tests: show the fields as for a calculation of this program. */
+        void setScriptCode(const string& name);
         void setGpus(int n, const string& type);
         void setWallTime(long minutes);
         void stageLaunchMenuItemClickCB(wxCommandEvent& event);
@@ -245,6 +247,8 @@ class LaunchPanel : public WxLauncherGUI,
         void showGpus(int n, const string& type);
         const Queue *selectedQueue() const;
         void refreshRanksInfo();
+        bool usesThreadsPerProcess() const;
+        int threadsPerProcess() const;
         string ranksWarning() const;
 
         void refreshPasswords(const string& shellName,
@@ -276,6 +280,7 @@ class LaunchPanel : public WxLauncherGUI,
 
         void refreshLaunchControls();
         void refreshLaunchControls(bool cnctAllwd);
+        void sayWhatIsMissing(bool launchAllwd, bool cnctAllwd);
 
         void verifyMachineListLocation(bool cnctAllwd);
         void relocateMachineListItem(int actlPostn, int trgtPostn);
@@ -307,6 +312,8 @@ class LaunchPanel : public WxLauncherGUI,
         ewxStaticText       *p_coresWarnStaticText;
         ewxPanel            *p_threadsPanel;
         wxSpinCtrl          *p_threadsSpin;
+        wxSizer             *p_threadsRow;
+        string               p_scriptCode;
         ewxPanel            *p_gpuPanel;
         wxSpinCtrl          *p_gpuSpin;
         wxChoice            *p_gpuTypeChoice;
@@ -410,6 +417,7 @@ class LaunchPanel : public WxLauncherGUI,
         bool                 p_inCtrlUpdate;
         bool                 p_editAllwd;
         bool                 p_jobStaged;
+        string               p_missingSaid;   // the message shown, if any
         LaunchHost          *p_host;
         std::set<string>     p_acked;        // inline hosts: warnings the user accepted
         string               p_pendingWarning;
@@ -420,6 +428,7 @@ class LaunchPanel : public WxLauncherGUI,
         string               p_filesStamp;       // of the machine and queue files shown
         bool                 p_launching = false; // launchCalc is running steps
         int                  p_launchGreyed = 0; // times the window was greyed in the last launch
+        string               p_noteShownFor;    // launch.note said for this one
         string               p_launchError;     // last step's failure, for the hook
  };
 

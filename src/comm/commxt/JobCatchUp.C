@@ -25,6 +25,7 @@
 #include "dsm/PropertyTask.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/VDoc.H"
 
@@ -152,7 +153,10 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
 
   // The new monitor parses the output from the start.
   PropertyTask* ptask = dynamic_cast<PropertyTask*>(calc);
-  if (ptask && !ptask->deleteProperties()) {
+  //  A job of all umbrella windows: some may be finished only in ECCE, left out
+  //  of the last run; what the job has replaces the rest.
+  const bool keep = UmbrellaWindows::runsAll(calc);
+  if (ptask && !keep && !ptask->deleteProperties()) {
     message = "Unable to delete existing output properties";
     return false;
   }
@@ -160,7 +164,7 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
   // Run logs of monitor errors are kept for debugging.
   if (state != ResourceDescriptor::STATE_FAILED)
     calc->removeJobLog();
-  calc->removeOutputFiles();
+  if (!keep) calc->removeOutputFiles();
 
   WaitingJobs::remove(calc->getURL().toString());
   calc->setState(ResourceDescriptor::STATE_SUBMITTED);
@@ -210,8 +214,18 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
       return true;
     };
     const string machine = calc->launchdata().machine;
-    if (!remote) ok = work();
-    else if (!remote("Copying the job monitor to " + machine + "...", work, ok)) {
+    const string url = calc->getURL().toString();
+    bool waited = true;
+    try {
+      if (!remote) ok = work();
+      else waited = remote("Copying the job monitor to " + machine + "...", work, ok);
+    } catch (...) {
+      //  The Organizer's window went in the wait, and the calculation with
+      //  it: the next session takes the job up.
+      WaitingJobs::add(url);
+      throw;
+    }
+    if (!waited) {
       message = "Cancelled while copying the job monitor to " + machine;
       leaveWaiting(calc, message);
       return false;
@@ -769,7 +783,8 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
         all = false;
         return true;
       }
-      if (rows.size() < 5 || rows[0].compare(0, 3, "RC ") != 0) {
+      if (rows.size() < 5 || rows[0].compare(0, 3, "RC ") != 0 ||
+          rows[1].size() < 4 || rows[3].size() < 4) {
         lines.push_back(name + "\tno\tunexpected answer from " + ld.machine);
         summary = "unexpected answer";
         all = false;

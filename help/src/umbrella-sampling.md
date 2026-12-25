@@ -12,8 +12,8 @@ or between two ions. The procedure has three steps, all done in ECCE:
    window's distance (0.4, 0.6, ... nm) by a harmonic spring. The spring's
    centre stays there for the whole window, also on a barrier, where the
    system would rather slide into the well beside it.
-3. **WHAM.** `gmx wham` combines the windows' histograms into the PMF. ECCE
-   plots the PMF and the histograms, and warns where neighbouring windows
+3. **WHAM** (weighted histogram analysis method) combines the windows'
+   histograms into the PMF. ECCE does this itself, without GROMACS. It plots the PMF and the histograms, and warns where neighbouring windows
    barely overlap.
 
 ## Before the pull run
@@ -72,24 +72,72 @@ On the **Umbrella sampling** page of the Pull Force panel (the **Pull run** page
    distance at 310 K, so windows 0.2 nm apart barely overlap and WHAM gets
    gaps. An ion pair needs about 0.05 nm. Leave
    **From** and **To** blank to cover the whole pull, or limit the range.
-2. Click **Find windows**. The list shows one row per window: the frame of
+2. Click **Find windows** (GROMACS need not be installed on this computer). The list shows one row per window: the frame of
    the trajectory, its time and its distance. A distance the pull passed
    too quickly to have a frame nearby is left out.
 3. Enter the **Equilibration steps** and **Production steps** per window and
-   click **Create window calculations**. ECCE adds two tasks per window to
+   click **Run all windows**. ECCE adds one calculation to the study,
+   `<pull>-windows`, and opens the Launcher on it with the machine settings of
+   the pull run. Submit it: one job runs the windows one after the other, each
+   with its equilibration and its production.
+4. The **time limit** in the Launcher covers all windows, not one. The Launcher
+   shows the sum, for example 46 × (100 + 500) ps = 27600 ps: find the speed
+   of the pull run (ns/day) in its log and allow for the whole.
+
+The table **Window runs** on the page has one row per window: its number, its
+distance, its state, how far its equilibration or production is, and the
+reason when it failed. It follows the job while it runs.
+
+- A window that fails does not stop the others. The calculation then ends as
+  Incomplete, and its message names the window, its distance and the reason.
+- When the job is stopped, by the time limit for example, the finished windows
+  are kept. A window that was running is `stopped` at the time shown, and the
+  ones after it are `not run`.
+- To run the windows that are left, click **Run all windows** again with the
+  same settings, or use **Reset for Rerun** on `<pull>-windows`, and submit it
+  again. The finished windows keep their results and are not computed again. A
+  window that was stopped goes on from its last checkpoint, if the run folder on
+  the machine is still there. When all are finished, ECCE says so and makes
+  nothing.
+- With other settings (the number of steps, for example), all windows are run
+  from the beginning, in a new calculation. To compute the same windows once
+  more, use **Duplicate for Rerun**.
+- **Reconnect** keeps the finished windows too.
+- When a file of a finished window does not arrive whole, ECCE does not store
+  it. The message of the calculation names the file, and the table shows the
+  window as `failed`. Use **Reconnect**, or run the job again: the file is
+  copied once more, without computing the window again.
+- The run input, the pull force and distance, the last structure and the log of
+  each finished window come back. The trajectories stay on the machine.
+- The settings are those of the pull run with the pull rate set to 0. They
+  cannot be changed in the editor of `<pull>-windows`; to change the lengths,
+  make it again with **Run all windows**.
+- To fill a gap in the PMF later, find windows over that range and click **Run
+  all windows** again: the next calculation is `<pull>-windows-2`, and its
+  windows are numbered after the ones that exist.
+
+### One calculation per window
+
+**Create window calculations** makes separate tasks instead, which can run side
+by side on a cluster and be sent to different machines:
+
+1. Click **Create window calculations**. ECCE adds two tasks per window to
    the study, named after the pull run: `<pull>-w01-eq` (equilibration,
    starting from the frame) and `<pull>-w01` (production, continuing from
    it). They keep every setting of the pull run, with the pull rate set to
    0: each window is held at the distance its frame started with.
-4. In the Organizer, select the window tasks and choose **Run Mgmt > Launch
+2. In the Organizer, select the window tasks and choose **Run Mgmt > Launch
    Selected**. Windows are independent of each other and can run at the same
    time, on any machine.
 
 ## 3. The PMF
 
-When the production windows are complete, click **Run WHAM** on the same
-panel. ECCE runs `gmx wham` on each window's run input (`topol.tpr`) and pull
-force output (`pullf.xvg`). The text above the plots names the pull run whose
+When the windows are finished, click **Run WHAM** on the same
+panel. It takes every finished window, from **Run all windows** and from
+separate window calculations alike, and names the windows it had to leave out
+because they are not finished. ECCE reads each window's distances
+(`pullx.xvg`) and pull forces (`pullf.xvg`); GROMACS need not be installed on
+this computer. The text above the plots names the pull run whose
 windows are used. A study may be renamed, moved or copied: its windows then
 belong to the pull run in the same study, never to the one in the original.
 WHAM shows:
@@ -106,6 +154,25 @@ WHAM shows:
   (empty: kT at the run temperature, 2.6 kJ/mol at 310 K), each maximum's
   barrier above the deepest minimum, and the highest minus the lowest PMF
   value. Smaller wiggles are statistical noise and are not listed.
+
+**The error of the PMF.** The bars on the curve and the numbers after ± are one
+standard deviation. ECCE cuts each window's run into blocks, draws blocks at
+random, makes 100 new PMFs from them and takes their spread. The error of a
+minimum is that against the zero of the PMF; the error of a barrier is that
+against the deepest minimum. A block must be longer than the time over which the
+distance remembers itself (the correlation time). **Details...** gives the
+length of the blocks and this time, and names the windows that are too short for
+independent blocks: the true error is then larger. The error does not show what
+the windows never sampled.
+
+**Gaps.** Where two neighbouring windows share almost no data (less than 1 %),
+the summary names the gap. The PMF on each side of it has the right shape, but
+the height of one side against the other is not known: a binding free energy
+across a gap means nothing. Where no window has any data, the curve is
+interrupted. Add windows there.
+
+A window without data, or shorter than the time left out, is not used, and the
+summary says which one and why. Windows may have different force constants.
 
 **Leave out the first ... ps of each window.** A window starts from a frame of
 the pull run, and its distance may drift before it settles. WHAM takes every
@@ -126,26 +193,26 @@ resized and from which text can be selected and copied: every minimum and
 maximum found (significant ones marked `*`), the range shown, the overlap of
 each pair of neighbouring windows in per cent, the warnings, the window
 calculations used (each with its mean distance, its spread and how far its mean
-moves from the first half to the second, in nm) and the `gmx wham` command. It has its own **Export
+moves from the first half to the second, in nm) and how the PMF was made. It has its own **Export
 .csv...**. The picture of the page (the PMF, the histograms and the short
 summary) leaves these details out.
 
 The PMF is shown only where the windows sampled: at the two ends, bins in
 which the summed histograms hold less than 1 % of the fullest bin are cut,
-since `gmx wham` extrapolates there and the profile shoots up.
+since the profile is only noise there.
 
 **Export .csv...** writes the whole PMF, including the cut ends (column
-`supported` is 0 there), every minimum and maximum found (`extremum`, with
+`supported` is 0 there), its error (`pmf_error_kJ_per_mol`), every minimum and maximum found (`extremum`, with
 `significant` 1 for those in the summary) and the histograms. The last six
 columns hold one row per window: `window`, `left_out_ps`, `mean_nm`,
 `spread_nm`, `shift_nm` and `still_moving` (1 or 0).
 
 **Remove the 2RT ln r volume term.** Along a distance between two centres of
 mass, more space is available at larger distances (a shell of radius r has
-an area proportional to r²). `gmx wham` leaves this term in its profile.
+an area proportional to r²). The PMF from WHAM holds this term.
 Ticking the box adds 2RT ln r, which gives the PMF of the pair itself: for
 an ion pair this is the curve usually published, flat at large distance.
-Leave it unticked to get the numbers `gmx wham` alone gives.
+Leave it unticked to get the same PMF as from `gmx wham`.
 
 ## An example: a sodium chloride ion pair
 
@@ -193,10 +260,9 @@ done in ECCE.
    Check the force and distance plots, and **RMSD...** and **Radius of
    gyration...** for the chains.
 7. On the **Umbrella sampling** page: spacing 0.1 nm, **Find windows**, then
-   **Create window calculations** (equilibration and production steps as
-   wanted). Launch the -eq tasks, and each production task when its -eq is
-   Complete.
-8. **Run WHAM** when the production runs are Complete. Read the binding free
+   **Run all windows** (equilibration and production steps as wanted), and
+   submit `<pull>-windows` in the Launcher with a time limit for all windows.
+8. **Run WHAM** when it is Complete. Read the binding free
    energy as the depth of the deepest minimum below the plateau at large
    distance, if the PMF has levelled off; if a warning names a gap, add a
    window there and run WHAM again.
@@ -219,9 +285,9 @@ these steps. Each one is done in ECCE as follows.
 | Run them on a GPU | give the queue its GPUs in Register Machines (Queues tab, **GPUs**) and GROMACS its GPU modules (Codes tab), then set **GPUs:** in the Launcher, or `gpus=1:h100` with `ecce-launch`. mdrun gets `-nb gpu -pme gpu -bonded gpu` for MD (`auto` for PME and bonded when minimising), not `-update gpu`, which is unsafe with the pull code (see [GROMACS MD: run settings](gromacs-md-settings.md#running-on-gpus)) |
 | Force against time, RMSD and radius of gyration of the pull | **Pull Force** in the pull task's Properties: **Export .csv...** for the force, **RMSD...** and **Radius of gyration...** |
 | Choose the starting conformations (distance range and spacing) | **Umbrella sampling** page: **Spacing**, **From**, **To**, **Find windows** |
-| Equilibrate and run every window | **Create window calculations**, then **Run Mgmt > Launch Selected** (windows run side by side on a cluster) |
+| Equilibrate and run every window | **Run all windows** (one job, window after window), or **Create window calculations** and **Run Mgmt > Launch Selected** (windows run side by side on a cluster) |
 | WHAM, the histogram plot and the PMF | **Run WHAM**: the PMF and the histograms are on the page, **Details...** has each pair's overlap |
-| Gaps in the sampling | the warning names the distance. Run **Find windows** with a smaller spacing over that range and **Create window calculations** again: the new windows are numbered after the ones that exist. Launch them, then **Run WHAM** again |
+| Gaps in the sampling | the warning names the distance. Run **Find windows** with a smaller spacing over that range and **Run all windows** again: the new windows are numbered after the ones that exist. When they are finished, **Run WHAM** again |
 | Binding free energy | the deepest minimum of the PMF below its plateau at large distance, in the summary and in **Export .csv...** |
 
 Reading the binding free energy needs the PMF to level off at large distance.
@@ -236,5 +302,9 @@ longer pull run) before extracting windows.
 ```
 ecce-umbrella windows <pull calc> [--spacing 0.1] [--from D] [--to D]
 ecce-umbrella extract <pull calc> --out DIR [--spacing 0.1]
-ecce-umbrella wham <window calc>... [--temp 300] [--bins 200] [--begin 500] [--jacobian]
+ecce-umbrella wham <window calc>... [--temp K] [--bins 200] [--begin 500] [--jacobian]
 ```
+
+`wham` takes the temperature from the windows' `.mdp` when `--temp` is not
+given. With `--engine gmx` it runs `gmx wham` instead, which needs GROMACS and
+each window's `topol.tpr`, and gives no errors.

@@ -594,9 +594,33 @@ static void namesInADirectory()
   rmdir(dir.c_str());
 }
 
+static void sums()
+{
+  std::istringstream in("dialog title=\"T\"\nlist ON = b\nbox label=\"B\"\n"
+      "float name=A default=100.0\ncombo name=C choices=\"a|b\" default=a\n"
+      "float name=B default=30.0 enable_if=\"C in @ON\"\n"
+      "status sum=\"A B\" total=100 text=\"it is $sum %\"\n");
+  Description d;
+  CHECK(d.parse(in));
+  Recorder r;
+  Model m(d, params());
+  string err;
+  CHECK(m.build(err));
+  m.attach(&r, &r);
+  m.initialize();
+  r.statuses.clear();
+  m.userEdit(m.find("C"), "b");
+  CHECK_EQ(r.statuses.back(), "1:it is 130 %");
+  m.userEdit(m.find("A"), "70");                          // it fits: the message goes
+  CHECK_EQ(r.statuses.back(), "0:");
+  m.userEdit(m.find("C"), "a");                           // B no longer applies
+  CHECK_EQ(r.statuses.back(), "1:it is 70 %");
+}
+
 int main()
 {
   expressions();
+  sums();
   numbers();
   parser();
   build();

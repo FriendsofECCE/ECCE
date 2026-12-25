@@ -1,15 +1,23 @@
 # MD Analysis of a GROMACS run
 
-The **MD Analysis** panel runs GROMACS's own analysis tools on the files a
-GROMACS run brought back: the trajectory (`traj.xtc`), the run input
-(`topol.tpr`) and the energy file (`ener.edr`). Open it from the
+The **MD Analysis** panel analyses the files a GROMACS run brought back: the
+trajectory (`traj.xtc`), the topology (`ecce_pp.top`) and the energy file
+(`ener.edr`). Open it from the
 **Properties** list, in the Energies group beside **Speed Distribution** and
 **Displacement (MSD)** (see [Speeds and diffusion](md-speeds-and-diffusion.md)).
-GROMACS (`gmx`) must be installed on the computer the Builder runs on: it lists
-the atoms of the run and makes most of the analyses. The radial distribution and
-the density profile are computed by ECCE itself, as for ECCE-MD and LAMMPS, with
-the results of `gmx rdf` and `gmx density`; where ECCE cannot read a run, GROMACS
-computes them and the panel says so.
+ECCE computes the analyses itself, so GROMACS need not be installed on this
+computer. Only these need it (`gmx`):
+
+- the **Energy terms** and the **viscosity**, which are read from `ener.edr`
+  (temperature, pressure, density and the energies against time are in the
+  **MD Summary** panel, without GROMACS);
+- the **charge** density profile, and the radial distribution and density
+  profile of a box that is not periodic in all three directions;
+- every analysis of a run stored without `ecce_pp.top`: its atoms are then
+  listed only in `topol.tpr`.
+
+Where GROMACS is missing, **Run** is grey for these and the line at the bottom
+of the panel says why.
 
 For runs of ECCE-MD and LAMMPS the panel offers the analyses ECCE makes itself,
 without `gmx`: the radial distribution and the density profile, and for ECCE-MD
@@ -20,7 +28,9 @@ the energy terms. It reads the trajectory that ECCE fetched with the run
 
 1. Choose the **Analysis**.
 2. Choose the groups. The lists hold every molecule type, residue name,
-   element and atom name of the run's topology. A group may also be typed:
+   element and atom name of the run's topology. `protein` is the whole protein;
+   a single chain is a molecule type, such as `molecule:Protein_chain_A`. A
+   group may also be typed:
    `residue:SOL & element:O` is the oxygen atoms of the water (both conditions
    hold), `element:Na,K` is the sodium and potassium atoms, `all` is every atom.
 3. Set the parameters of the analysis, and **From** and **to** (ps) to use
@@ -48,7 +58,7 @@ averages) and the GROMACS commands that were run, and can be copied.
   The energy terms of an ECCE-MD run show the whole run, but their averages start
   at production: **From** then shows that start and the line of averages says it
   ("Averages from 20 ps"); 0 averages the whole run.
-- **Energy terms**: `gmx energy`. Every term of the energy file is listed;
+- **Energy terms**: `gmx energy`, so GROMACS is needed. Every term of the energy file is listed;
   tick those to plot against time. For each the numbers give the average, the
   error estimate, the RMSD and the total drift (the change of a straight line
   fitted to the term from start to end), as GROMACS prints them. Terms of
@@ -58,7 +68,8 @@ averages) and the GROMACS commands that were run, and can be copied.
   chooses the reference: the start of the run, a frame of the run (give its
   time in ps), the average structure (the mean of the frames fitted on the
   start), or the starting structure of another calculation with the same atoms
-  (give its folder). The plot and the CSV name the reference.
+  (give its folder). The plot and the CSV name the reference. For a protein of
+  several chains see [Several chains](#several-chains).
 - **RMSF per atom or residue**: how much each atom moves about its average
   position during the run (root-mean-square fluctuation). The RMSD above has
   one value per frame and tells whether the whole structure has drifted from
@@ -66,10 +77,11 @@ averages) and the GROMACS commands that were run, and can be copied.
   flexible. In a protein the helices and sheets stay low, and loops and chain
   ends stand out as peaks; a residue that becomes quieter when a ligand is
   bound is held by it. See [RMSF](#rmsf) below.
-- **Radius of gyration**: `gmx gyrate`. The mass-weighted radius of gyration
+- **Radius of gyration**: the mass-weighted radius of gyration
   of the Group and its components about x, y and z. For a single molecule
   (a protein chain) it measures its size; for a group of separate molecules
-  (ions, solvent) it is the spread of the whole group.
+  (ions, solvent) it is the spread of the whole group. For a protein of
+  several chains see [Several chains](#several-chains).
 - **Density profile**: computed by ECCE, the charge density by `gmx density`. The number density (nm⁻³), mass density
   (kg m⁻³) or charge density (e nm⁻³) of the Group in **Slices** along the
   **Axis**, averaged over the frames: layers at an interface or in a slab.
@@ -78,6 +90,24 @@ averages) and the GROMACS commands that were run, and can be copied.
   bonded and for how much of the time; and the lifetime of the bonds. Use it to
   see which hydrogen bonds hold a structure or a ligand in place, and how fast
   they are exchanged in a liquid. See [Hydrogen bonds](#hydrogen-bonds) below.
+
+- **Membrane: area per lipid and thickness**: listed when the run holds a
+  membrane of two leaflets across z. Needs no groups. **Leave out the first (ns)**
+  is where the averages start (empty: a third of the run is left out); the
+  curves show the whole run, and **Plot** switches between area and
+  thickness. Cholesterol counts as a lipid. See
+  [A membrane, step by step](gromacs-membrane.md).
+
+## Several chains
+
+ECCE makes every molecule whole, puts up to 64 molecules of the group next to
+each other in the first frame, and follows each through the box from there. In a
+pull or an umbrella window, the two pull groups are put at the distance GROMACS
+holds them, so a chain that was pulled away is not folded back to the others.
+
+`gmx gyrate` and `gmx rms` leave each chain where the trajectory has it, often on
+another side of the box, and then give other numbers. They agree with ECCE after
+`gmx trjconv -pbc cluster`, or `-pbc nojump` when a chain leaves the others.
 
 ## RMSF
 

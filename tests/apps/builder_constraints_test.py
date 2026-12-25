@@ -73,7 +73,9 @@ def energyCase(display, url):
           "N-X-H picked centre-first reads as an angle about N: %s" % pick[0], tail)
     check("not form an angle" in pick[1] or "centre atom" in pick[1],
           "H-H-H says it is not an angle: %s" % pick[1], tail)
-    check("not bonded" in pick[2], "H-H says it is not a bond: %s" % pick[2], tail)
+    check("not bonded" in pick[2] and "Distance H2" in pick[2]
+          and "Bond H2" not in pick[2],
+          "H-H says it is a distance, not a bond: %s" % pick[2], tail)
     res = lines(log, r"constraints constrain:")
     check(len(res) == 4 and res[0].startswith(" Added Angle") and "centre N1" in res[0],
           "the reordered angle was added: %s" % (res[0] if res else "?"), tail)
