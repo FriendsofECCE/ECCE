@@ -92,7 +92,12 @@ lies 2.5 kJ/mol above it.
 
 For butane, 1-propanol and ethylene glycol, all conformers within 12 kJ/mol that
 CREST gives with the same method were found. For hexane, 10 of 11 were found; the
-missing one lies 11.5 kJ/mol above the lowest.
+missing one lies 11.5 kJ/mol above the lowest. For alanine dipeptide, 3 of 4 were
+found; the missing one lies 9.2 kJ/mol above the lowest. CREST also lists
+structures that differ only by the rotation of a methyl group, and these are not
+counted here. For aspirin, four conformers were found below the lowest one of the
+CREST search, by up to 22 kJ/mol. In these the O–H bond of the acid group points
+to the same side as its C=O bond.
 
 The output also gives the number of start structures, duplicates and omitted
 structures. If it contains `conformer_sampling random`, not all combinations were
