@@ -2,10 +2,11 @@
 #
 # The rule (help/src/qe-choosing-settings.md says the same): along each axis the
 # grid number times the distance between the lattice planes (the cell length, in a
-# rectangular cell) is at least 20 angstrom for an insulator and 50 for a metal.
-# That is a spacing of 2 pi / 20 = 0.31 and 0.126 per angstrom.  Silicon in its
+# rectangular cell) is at least 20 angstrom for an insulator and 36 for a metal.
+# That is a spacing of 2 pi / 20 = 0.31 and 0.17 per angstrom.  Silicon in its
 # cube of 8 atoms, 4 x 4 x 4, is then 0.2 mRy per atom from the converged energy; a
-# metal, with its Fermi surface, needs more.  An axis with empty
+# metal, with its Fermi surface, needs more: aluminium gets 16 x 16 x 16, a start
+# value that is to be checked.  An axis with empty
 # space (a molecule in a box, a slab) gets one point.
 #
 # The grid is never shifted, so it always holds the Gamma point, whether the
@@ -16,7 +17,7 @@ import math
 from pw_lattice import det
 
 INSULATOR = 20.0
-METAL = 50.0
+METAL = 36.0
 # Layers of a crystal are closer than this (angstrom); qe_check.py uses the same.
 EMPTY = 4.5
 

@@ -67,16 +67,16 @@ covers more of the crystal.
   repeat in any meaningful way, and the Gamma point is the fastest choice.
 - **Crystal:** leave `Automatic (from the cell)`. ECCE makes each grid number
   times the distance between the lattice planes at least 20 Å for an insulator
-  or semiconductor, and at least 50 Å for a metal. It shows the grid it
+  or semiconductor, and at least 36 Å for a metal. It shows the grid it
   recommends. In a rectangular cell the distance between the planes is the cell
   length; in a skewed cell it is shorter:
 
-  | Distance between planes | Insulator (20 Å) | Metal (50 Å) |
+  | Distance between planes | Insulator (20 Å) | Metal (36 Å) |
   | --- | --- | --- |
-  | 3.14 Å (silicon, 2 atoms) | 7 | 16 |
-  | 5.43 Å (silicon, 8 atoms) | 4 | 10 |
-  | 10 Å | 2 | 5 |
-  | 20 Å | 1 | 3 |
+  | 3.14 Å (silicon, 2 atoms) | 7 | 12 |
+  | 5.43 Å (silicon, 8 atoms) | 4 | 7 |
+  | 10 Å | 2 | 4 |
+  | 20 Å | 1 | 2 |
 
   ECCE counts a crystal as a metal when **Occupations:** is
   `Smearing (metal)` or a tetrahedron method. Choose that first.

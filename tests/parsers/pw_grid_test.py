@@ -43,11 +43,11 @@ def grid(cell, atoms, metal=False):
 
 check('cubic 5', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [4, 4, 4])
 check('cubic 4.99999', grid(cubic(4.99999), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)]), [4, 4, 4])
-check('the same, a metal', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)], True), [10, 10, 10])
+check('the same, a metal', grid(cubic(5.0), [('X', 0, 0, 0), ('X', 2.5, 2.5, 2.5)], True), [8, 8, 8])
 check('silicon, two atoms', grid(SI, SI2), [7, 7, 7])
 check('silicon, the cube of eight', grid(cubic(5.43), [('Si', x, x, x) for x in (0, 1.3575, 2.715, 4.0725)]), [4, 4, 4])
 check('graphite', grid(hexagonal(2.46, 6.7), CARBON + [('C', 0, 0, 3.35), ('C', 1.23, .71, 3.35)]), [10, 10, 3])
-check('graphene, a slab', grid(hexagonal(2.46, 15), CARBON, True), [24, 24, 1])
+check('graphene, a slab', grid(hexagonal(2.46, 15), CARBON, True), [17, 17, 1])
 check('water in a box, across the edge', grid(cubic(10), WATER), [1, 1, 1])
 check('a large crystal', grid(cubic(26), [('X', 2.0 * i, 2.0 * i, 2.0 * i) for i in range(13)]), [1, 1, 1])
 check('the slab says why', 'empty space along c' in recommend(hexagonal(2.46, 15), [a[1:] for a in CARBON], True)[1], True)
@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory() as t:
     err = qe('silicon', SI, SI2, AUTO, '7 7 7 0 0 0', ['44', '352'])
     check('the hints', re.findall(r'ai\.qe hint \[(.*?)\]: (Recommended.*)', err),
           [('cutoff', 'Recommended: 44 Ry'), ('kpoints', 'Recommended: 7 x 7 x 7')])
-    qe('a metal', SI, SI2, dict(AUTO, **{'PW.Occupations': 'Smearing (metal)'}), '16 16 16 0 0 0', ['44', '352'])
+    qe('a metal', SI, SI2, dict(AUTO, **{'PW.Occupations': 'Smearing (metal)'}), '12 12 12 0 0 0', ['44', '352'])
     qe('graphene', hexagonal(2.46, 15), CARBON, AUTO, '10 10 1 0 0 0', ['30', '240'])
     err = qe('water', cubic(10), WATER, AUTO, 'gamma', ['47', '423'])
     check('H suggests nothing', 'note [ecutwfc]: the pseudopotential file of H ' in err, True)
