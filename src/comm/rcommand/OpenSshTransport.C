@@ -1182,8 +1182,23 @@ bool OpenSshTransport::put(const std::string& localPath, const std::string& remo
   snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
   std::string p = shPath(remotePath);
   // The server's umask trimmed nothing here: chmod restores what was asked.
-  TransportResult r = runWithData("cat > " + p + " && chmod " + mode + " " + p +
-                                  "\n", in, -1, 120);
+  // cat takes a read error here and a lost connection for the end of the file:
+  // what is too short is removed, or it would pass for the whole one.  More
+  // than expected is a file that grew.  The ":" ends the shell, with the old
+  // file untouched, when it may not be written.
+#ifdef _WIN32
+  const long long size = 0;   // read as text: fewer bytes than the file has
+#else
+  const long long size = sb.st_size;
+#endif
+  TransportResult r = runWithData(
+      "( : > " + p + " ) || exit 1\n"
+      "if cat > " + p + " && { ! [ -f " + p + " ] || "
+      "[ \"$(($(wc -c < " + p + ")))\" -ge " +
+      std::to_string(size) + " ]; }; then\n"
+      "chmod " + mode + " " + p + "\nelse\n"
+      "echo 'the file did not arrive whole' >&2\n"
+      "[ -f " + p + " ] && rm -f " + p + "\nexit 1\nfi\n", in, -1, 120);
   close(in);
   if (r.status != 0 || !r.error.empty()) {
     std::string why = r.error.empty() ? r.err : r.error;

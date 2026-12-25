@@ -1102,6 +1102,8 @@ bool SshTransport::put(const std::string& localPath, const std::string& remotePa
   }
   sftp_close(f);
   close(in);
+  // A cut-off file would pass for the whole one.
+  if (!ok) sftp_unlink(p_sftp, remotePath.c_str());
   // The server's umask trimmed the creation mode; restore what was asked.
   if (ok && sftp_chmod(p_sftp, remotePath.c_str(), sb.st_mode & 07777) != SSH_OK) {
     error = "cannot set mode of " + remotePath + ": " + ssh_get_error(p_session);

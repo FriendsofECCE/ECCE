@@ -224,7 +224,8 @@ TransportResult runChild(ChildSpec& cs, const std::string& input, int inFd,
       if (got > 0) { pending.assign(buf, got); written = 0; }
       else if (got == 0) inDone = true;
       else if (errno != EINTR) {
-        // Closing the pipe here would pass a cut-off file as a whole one.
+        // The other side sees a plain end of the data; the status says that
+        // it was not, and put() has the far side compare the size.
         inError = std::string("cannot read the data to send: ") + strerror(errno);
         break;
       }
