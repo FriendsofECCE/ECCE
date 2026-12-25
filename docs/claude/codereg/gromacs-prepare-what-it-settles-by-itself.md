@@ -26,5 +26,12 @@ The rule: warn, never block; the user's file is never changed, only the copy for
   plus the atoms it lacks, with a warning. Two kinds of residue under one number count as places of one residue.
 - pdb2gmx reads only the first MODEL, and bonds no disulfide between chains that `-merge` keeps apart; both without a word.
 - pdb2gmx calls waters with four or five sites HO4 and HO5 in the .gro, but SOL in the topology.
-- Not solved: with `-merge all`, ions listed after the waters are counted as SOL in the topology, for every water model,
-  and grompp stops ("number of coordinates ... does not match").
+- With `-merge all` pdb2gmx counts ions listed after the waters as SOL, for every water model, and grompp stops; the job
+  puts their names back into `[ molecules ]`.
+- **Solvated already?** pdb2gmx writes the extent of the atoms as the box when the file has no CRYST1, and 0.1 nm for
+  1 1 1. The rule in gensub counts waters per heavy atom of the chains (a crystal has 0.1 to 0.3) and looks whether the
+  chains touch their image; without a usable cell it draws the box round the atoms.
+- A jump in the residue numbers is never closed over the wall. A Cys or Lys with a covalent partner keeps its usual
+  state, and a ligand moves with its chain.
+- **Nucleic acids:** gaps are looked for from O3' to P; the phosphate after a gap goes, because AMBER has none at a 5' end.
+  charmm27 takes no strand without `-ter` (it chooses NH3+ and COO-), with or without a gap: not solved.

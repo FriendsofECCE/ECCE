@@ -22,6 +22,8 @@ import run_tests as rt  # noqa: E402
 from run_tests import check, PARSERS, run  # noqa: E402
 from gmx_caps_test import topology, log  # noqa: E402
 sys.path.insert(0, PARSERS)
+import gmx_caps  # noqa: E402
+import gmx_ends  # noqa: E402
 import gmx_protein  # noqa: E402
 
 FFS = ["amber99sb-ildn", "charmm27", "oplsaa", "gromos54a7"]
@@ -189,6 +191,116 @@ def free_cysteine(tmp):
     return bare
 
 
+def line(res, n, atom, p, chain="A", kind="HETATM", element="", alt=" "):
+    return "%-6s%5d %-4s%s%-4s%s%4d    %8.3f%8.3f%8.3f  1.00  0.00          %2s\n" % (
+        (kind, 1, atom if len(atom) > 3 else " " + atom, alt, res, chain, n) + tuple(p) + (element,))
+
+
+def plus(p, *d):
+    return [a + b for a, b in zip(p, d)]
+
+
+def bonded(tmp, bare):
+    """Side chains with a partner, and partners on the other side of the wall."""
+    amber = "amber99sb-ildn"
+    sg = xyz(next(l for l in bare if l[12:16] == " SG "))
+    ligand = line("LIG", 90, "C1", plus(sg, 1.8, 0, 0), element="C") + line("LIG", 90, "C2", plus(sg, 3.3, 0, 0), element="C")
+    text, notes, warnings = both(tmp, "Cys with a ligand", "".join(bare) + ligand, amber)
+    check("CYM" not in text and len(warnings) == 1 and "bonded to LIG 90 chain A (0.18 nm)" in warnings[0],
+          "a Cys bonded to a ligand keeps its state: %s" % warnings)
+    zinc = line("ZN", 90, "ZN", plus(sg, 2.3, 0, 0), element="ZN")
+    check("CYM" in both(tmp, "Cys at zinc", "".join(bare) + zinc, amber)[0], "a Cys at a metal is still CYM")
+    cyx = "".join(moved(l, plus(xyz(l), 2, 0, 0), "B") for l in bare).replace(" CYS ", " CYX ")
+    check("CYM" not in both(tmp, "CYS and CYX", "".join(bare) + "TER\n" + cyx, amber)[0], "a bridge to a CYX")
+    cell = "CRYST1   40.000   40.000   40.000  90.00  90.00  90.00 P 1           1\n"
+    far = "".join(moved(l, plus(xyz(l), 42, 0, 0), "B") for l in bare)
+    text, notes, warnings = both(tmp, "bridge over the wall", cell + "".join(bare) + "TER\n" + far, amber)
+    check("CYM" not in text and any("through the wall" in w for w in warnings), "a bridge over the wall: %s" % warnings)
+    away = "".join(line("LIG", 90, a, plus(sg, x - 40, 0, 0), element="C") for a, x in (("C1", 1.8), ("C2", 3.3)))
+    text, notes, warnings = both(tmp, "ligand over the wall", cell + "".join(bare) + away, amber)
+    check(ligand in text and any("LIG 90 chain A goes to the chain" in n for n in notes), "the ligand comes along: %s" % notes)
+    nz = next(l for l in protein() if (number(l), l[12:16].strip()) == (8, "NZ"))
+    lys = "".join(l for l in protein() if (number(l), l[12:16].strip()) != (8, "HZ3"))
+    base = line("PLP", 90, "C4A", plus(xyz(nz), 0.8, 0.8, 0.6), element="C")
+    check("LYN" in both(tmp, "Lys", lys, amber)[0] or "LYSN" in both(tmp, "Lys", lys, amber)[0], "a Lys with two hydrogens")
+    text, notes, warnings = both(tmp, "Lys with a ligand", lys + base, amber)
+    check("LYSN" not in text and "bonded to PLP" in " ".join(warnings), "a Lys with a ligand keeps its state: %s" % warnings)
+
+
+def small_things(tmp):
+    whole, amber = protein(), "amber99sb-ildn"
+    # a gap that a lattice vector would close
+    c, n = [xyz(next(l for l in whole if (number(l), l[12:16].strip()) == k)) for k in ((9, "C"), (13, "N"))]
+    d = [a - b + s for a, b, s in zip(c, n, (41.3, 0, 0))]
+    cell = "CRYST1   40.000   40.000   40.000  90.00  90.00  90.00 P 1           1\n"
+    jump = "".join(l if number(l) < 10 else moved(l, plus(xyz(l), *d)) for l in gapped(whole))
+    text, notes, warnings = both(tmp, "gap at a lattice vector", cell + jump, amber)
+    check("TER" in text and len(warnings) == 1 and "3 residues are missing" in warnings[0], "a gap stays open: %s" % warnings)
+    # a real cell with one short axis, shorter than the longer side chains
+    short = "CRYST1    9.600   60.000   60.000  90.00  90.00  90.00 P 1           1\n"
+    cut = [moved(l, [xyz(l)[0] % 9.6] + xyz(l)[1:]) for l in whole]
+    text, notes, warnings = both(tmp, "short axis", short + "".join(cut), amber)
+    got = [xyz(l) for l in text.splitlines() if l.startswith("ATOM")]
+    shift = got[0][0] - xyz(whole[0])[0]
+    check(not warnings and all(abs(g[0] - xyz(l)[0] - shift) < 0.01 for g, l in zip(got, whole)),
+          "a chain in a short cell is whole again %s" % warnings)
+    # names at an end AMBER has not
+    asph = "".join(whole[:0] + [l[:17] + "ASPH" + l[21:] if l[17:20] == "ASP" else l for l in whole if number(l) > 8])
+    text, notes, warnings = both(tmp, "ASPH at an end", asph, amber)
+    check("ASPH" not in text and "usual state" in " ".join(warnings), "ASPH at an end is ASP again")
+    glu = line("GLUC", 1, "C1", (0, 0, 0)) + line("GLUH", 2, "N", (9, 0, 0)) + line("GLU", 3, "N", (18, 0, 0))
+    check(gmx_caps.acids(glu)["GLU"] == ["1", "0"], "GLUC gets no answer in the menu: %s" % gmx_caps.acids(glu))
+    # hydrogens come with a borrowed atom; mercury is no hydrogen; two kinds of residue in one place
+    alt = (line("THR", 1, "N", (0, 0, 0), element="N") + line("THR", 1, "CB", (1, 0, 0), element="C", alt="A") +
+           line("THR", 1, "OG1", (0, 1, 0), element="O", alt="A") + line("THR", 1, "CB", (1, 1, 0), element="C", alt="B") + line("THR", 1, "HB", (1, 2, 0), element="H", alt="B") +
+           line("THR", 1, "CG2", (2, 1, 0), element="C", alt="B") + line("THR", 1, "HG21", (3, 1, 0), element="H", alt="B"))
+    text = both(tmp, "borrowed atom", alt, amber)[0]
+    check("HG21" in text and " HB " not in text and text.count(" CB ") == 1, "its hydrogens come along, no others")
+    hg = line("HGX", 1, "C1", (0, 0, 0), element="C", alt="A") + "".join(
+        line("HGX", 1, a, (x, 0, 0), element=e, alt="B") for a, x, e in (("C1", 1, "C"), ("HG", 3, "HG")))
+    check(" HG " in both(tmp, "mercury", hg, amber)[0], "mercury is a heavy atom")
+    two = line("SER", 1, "N", (0, 0, 0)) + line("THR", 1, "CB", (1, 0, 0), alt="A") + line("SER", 1, "CB", (1, 1, 0), alt="B")
+    check("SER" not in both(tmp, "two kinds", two, amber)[0], "the shared atoms get the name of the kind used")
+    # numbers no awk can count
+    h36 = "".join(l[:22] + "A000" + l[26:] if number(l) == 13 else l for l in gapped(whole))
+    check("follow each other" in both(tmp, "hybrid-36", h36, amber)[2][0], "a number like A000 is not counted")
+    # a chromophore in the chain, and CHARMM's caps
+    c, n = [xyz(next(l for l in whole if (number(l), l[12:16].strip()) == k)) for k in ((9, "C"), (11, "N"))]
+    glh = [l[:17] + "ASPH" + l[21:] if number(l) == 9 else l for l in whole]
+    cro = [line("CRO", 10, "N1", plus(c, 1.3, 0, 0), element="N") + line("CRO", 10, "C3", plus(n, 1.3, 0, 0), element="C")]
+    inside = "".join([l for l in glh if number(l) < 10] + cro + [l for l in glh if number(l) > 10])
+    check("ASH" in both(tmp, "chromophore", inside, amber)[0], "a residue next to a chromophore is no chain end")
+    check(not gmx_ends.rewrite(inside, True)[1] or "ASP 9" not in " ".join(gmx_ends.rewrite(inside, True)[1]), "nor for its oxygens")
+
+
+def strands(tmp, jobs=None):
+    """Nucleic acids: a gap, and a strand cut by the wall."""
+    dna = []
+    names = (("P", 0, 0), ("OP1", 0, 1.4), ("OP2", 0, -1.4), ("O5'", 1.6, 0), ("C5'", 2.4, 1), ("C4'", 3.6, 0.4), ("O4'", 3.5, -1),
+             ("C1'", 4.8, -1.6), ("C2'", 5.9, -0.6), ("C3'", 4.9, 0.6), ("O3'", 5.2, 1.7), ("N1", 4.9, -3), ("C6", 3.8, -3.8),
+             ("C5", 3.9, -5.1), ("C7", 2.7, -6), ("C4", 5.2, -5.7), ("O4", 5.4, -6.9), ("N3", 6.3, -4.9), ("C2", 6.2, -3.5), ("O2", 7.2, -2.8))
+    for i in range(8):
+        dna += [line("DT", i + 1, a, (3 + 6.6 * i + x, 20 + 1.7 * i + y, 5 + 0.3 * k % 1), kind="ATOM", element=a[0])
+                for k, (a, x, y) in enumerate(names) if i or k > 2]
+    whole = "".join(dna)
+    check(both(tmp, "DNA", whole, "amber99sb-ildn") == (whole, [], []), "a whole strand is left alone")
+    gap = "".join(l for l in dna if number(l) not in (4, 5))
+    text, notes, warnings = both(tmp, "DNA with a gap", gap, "amber99sb-ildn")
+    check(len(warnings) == 1 and "Between DT 3 and DT 6 of chain A, 2 residues are missing" in warnings[0] and "TER" in text and
+          not any(l[12:16].strip() == "P" and number(l) == 6 for l in text.splitlines() if l.startswith("ATOM")),
+          "a gap in a strand: %s" % warnings)
+    cell = "CRYST1   30.000   50.000   50.000  90.00  90.00  90.00 P 1           1\n"
+    text, notes, warnings = both(tmp, "DNA cut by the wall", cell + "".join(moved(l, [xyz(l)[0] % 30] + xyz(l)[1:]) for l in dna),
+                                 "amber99sb-ildn")
+    check(not warnings and len(notes) == 1 and [xyz(l) for l in text.splitlines()[1:] if l] == [xyz(l) for l in dna],
+          "a strand cut by the wall is whole again: %s %s" % (notes, warnings))
+    if jobs:
+        ff = "amber99sb-ildn"
+        check("Long Bond" in jobs.pdb2gmx(gap, ff, "-ignh", "-merge", "all")[1], "pdb2gmx alone bonds over the missing nucleotides")
+        rc, out = jobs.pdb2gmx(gmx_protein.rewrite(gap, ff)[0], ff, "-ignh", "-merge", "all")
+        check(rc == 0 and "Long Bond" not in out, "%s takes the strand with its gap %s" % (ff, out[-500:] if rc else ""))
+
+
 def places(lines, n, want):
     """Residue n with the atoms want(name) asks for: the letters of its places, "" for one place."""
     out = []
@@ -331,8 +443,12 @@ def main():
         models(tmp)
         zinc(tmp)
         bare = free_cysteine(tmp)
+        bonded(tmp, bare)
+        small_things(tmp)
+        strands(tmp)
         if gmx:
             jobs = Jobs(gmx, tmp)
+            strands(tmp, jobs)
             gaps_with_gmx(jobs)
             states_with_gmx(jobs)
             d = jobs.prepare("".join(bare) + "END\n", "amber99sb-ildn")

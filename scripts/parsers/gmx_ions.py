@@ -21,14 +21,16 @@ def rewrite(text, ff):
     ion = {el.encode('ascii'): name.encode('ascii') for el, name in ions(ff).items()}
     # PDB columns and case folding follow the original byte-oriented reader.
     lines = text.encode('utf-8', 'surrogateescape').split(b'\n')
-    count = {}
+    count, keys, part = {}, [], 0       # two chains with one name can share a number
     for line in lines:
+        keys.append((part, line[17:27]))
         if line.startswith((b'ATOM  ', b'HETATM')):
-            key = line[17:27]
-            count[key] = count.get(key, 0) + 1
+            count[keys[-1]] = count.get(keys[-1], 0) + 1
+        elif line.startswith((b'TER', b'END')):
+            part += 1
     notes = []
     for i, line in enumerate(lines):
-        if not line.startswith((b'ATOM  ', b'HETATM')) or count[line[17:27]] != 1:
+        if not line.startswith((b'ATOM  ', b'HETATM')) or count[keys[i]] != 1:
             continue
         res = line[17:20].strip(b" \t\n\r\f\v")
         el = line[76:78].strip(b" \t\n\r\f\v").upper()
@@ -56,12 +58,13 @@ def awk_program():
 BEGIN {
   sub(/\.ff$/, "", ff)
 @@SETUP@@}
-{ line[NR] = $0 }
-/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }
+{ line[NR] = $0; key[NR] = np + 0 " " substr($0, 18, 10) }
+/^(TER|END)/ { np++ }
+/^(ATOM  |HETATM)/ { count[key[NR]]++ }
 END {
   for (i = 1; i <= NR; i++) {
     l = line[i]
-    if (l ~ /^(ATOM  |HETATM)/ && count[substr(l, 18, 10)] == 1) {
+    if (l ~ /^(ATOM  |HETATM)/ && count[key[i]] == 1) {
       res = trim(substr(l, 18, 3))
       el = toupper(trim(length(l) > 76 ? substr(l, 77, 2) : ""))
       if (el in ion && (res == "" || res == "UNK" || res == ion[el])) {

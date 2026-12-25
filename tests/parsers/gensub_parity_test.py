@@ -188,12 +188,23 @@ DIVERGENCES = (
 '''),
     # Gaps, chains cut by the cell and what else pdb2gmx would get wrong unsaid.
     ('B', b'      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes\n',
-            br'''      # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
-      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+            br'''      # what it would get wrong without a word: gaps, a chain cut by the cell
+      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk "$pdb" > prep_prot.pdb 2> prep.protein
       cat prep.protein >> @@OUT@@
+      # a lone UNK atom that is an ion gets the force field's name for it
+      awk -v ff="$FF" -f ecce_ions.awk prep_prot.pdb > prep_in.pdb 2> prep.ions
+      cat prep.ions >> @@OUT@@
       # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
 '''),
-    ('B', b'ecce_ends.awk prep_in.pdb >', b'ecce_ends.awk prep_prot.pdb >'),
+    # Alternate locations and models go before the ions are looked for.
+    ('B', b'{ line[NR] = $0 }\n/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }\n',
+          b'{ line[NR] = $0; key[NR] = np + 0 " " substr($0, 18, 10) }\n/^(TER|END)/ { np++ }\n'
+          b'/^(ATOM  |HETATM)/ { count[key[NR]]++ }\n'),
+    ('B', b'count[substr(l, 18, 10)] == 1', b'count[key[i]] == 1'),
+    ('B', b"""      # a lone UNK atom that is an ion gets the force field's name for it
+      awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
+      cat prep.ions >> @@OUT@@
+""", b''),
     ('B', b'      cp prep.step prep.pdb2gmx\n',
             b'      cp prep.step prep.pdb2gmx\n      awk -f ecce_protein.awk part=long prep.pdb2gmx 2>> @@OUT@@\n'),
     # The summary counts the residues of every chain, not of the last one.
