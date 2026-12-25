@@ -3,6 +3,7 @@
 
     ecce_code_test.py ECCE-SE
 """
+import math
 import os
 import re
 import subprocess
@@ -76,6 +77,50 @@ with tempfile.TemporaryDirectory(prefix='eccese_') as work:
     script('ECCE-SE.expt', 'a.seout', cwd=work)
     param = Path(work, 'a.param').read_text()
     check('RunType:\tGeoVib' in param and 'Convergence:\tTight' in param, 'the import keeps the set-up', param)
+
+    def run(name, *arguments):
+        done = subprocess.run([sys.argv[1], *arguments], cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        Path(work, name).write_bytes(done.stdout.replace(b'\r\n', b'\n'))
+        return done.returncode, keys(Path(work, name))
+
+    # Open shells, an ion and a metal: electrons counted from the occupations, frequencies as a cross-check.
+    Path(work, 'methyl.xyz').write_text('4\n\nC 0 0 0\nH 1.08 0 0.1\nH -0.54 0.935 0\nH -0.54 -0.935 0\n')
+    Path(work, 'oxygen.xyz').write_text('2\n\nO 0 0 0\nO 0 0 1.25\n')
+    Path(work, 'ammonium.xyz').write_text('5\n\nN 0 0 0\nH .6 .6 .6\nH -.6 -.6 .6\nH -.6 .6 -.6\nH .6 -.6 -.6\n')
+    ring = [(1.21, 1.65), (2.29, 1.65)]
+    Path(work, 'ferrocene.xyz').write_text('21\n\nFe 0 0 0\n' + ''.join(
+        '%s %.5f %.5f %.5f\n' % (s, r * math.cos(k * 0.4 * math.pi), r * math.sin(k * 0.4 * math.pi), side * z)
+        for side in (1, -1) for s, (r, z) in zip('CH', ring) for k in range(5)))
+    for name, options, electrons, single, linear in (
+            ('methyl', ['--uhf', '1'], 7, 1, 0), ('oxygen', ['--uhf', '2'], 12, 2, 1),
+            ('ammonium', ['--chrg', '1'], 8, 0, 0), ('ferrocene', [], 58, 0, 0)):
+        rc, got = run(name + '.seout', name + '.xyz', '--opt', '--hess', *options)
+        filled = [float(x) for x in got['ORBOCC'][-1]]
+        check(rc == 0 and abs(sum(filled) - electrons) < 1e-6 and sum(abs(x - 1) < 1e-6 for x in filled) == single,
+              name + ': electrons and unpaired ones', filled)
+        real = [float(x) for x in got['VIBFREQ'][-1] if abs(float(x)) > 1]
+        check(len(real) == 3 * len(got['MULLIKEN'][-1]) - 6 + linear and min(real) > 0, name + ': a minimum', real)
+        script('ECCE-SE.expt', name + '.seout', cwd=work)
+        param = Path(work, name + '.param').read_text()
+        check('Charge:\t%d\n' % (name == 'ammonium') in param and 'Multiplicity:\t%d\n' % (single + 1) in param,
+              name + ': charge and multiplicity in the import', param)
+
+    # A cycle that never settles gives no energy, charges or orbitals.
+    Path(work, 'b.sein').write_text('runtype optfreq\nscf_maxcycles 3\ngeometry\nO 0 0 0\nH .9 0 .1\nH -.2 .95 0\nend\n')
+    rc, got = run('b.seout', 'b.sein')
+    text = Path(work, 'b.seout').read_text()
+    check(rc == 2 and '\nnot_converged charges\nend_of_output\n' in text and not got, 'unconverged charges give no result', text)
+
+    # Cut off in the third step: the two whole steps, and no final energy.
+    whole = output.read_text()
+    third = whole.index('opt_step 3')
+    Path(work, 'cut.seout').write_text(whole[:whole.index('begin geometry', third) + 90])
+    got = keys(Path(work, 'cut.seout'))
+    check('TE' not in got and 'ORBENG' not in got and 'VIBFREQ' not in got and len(got['GEOMTRACE']) == 2,
+          'a run cut off has its whole steps and no result', {k: len(v) for k, v in got.items()})
+    script('ECCE-SE.expt', 'cut.seout', cwd=work)
+    frag = Path(work, 'cut.frag')
+    check(frag.exists() and 'num_atoms:\t3\n' in frag.read_text(), 'and can be imported with its last structure')
     deck(work, 'Energy', 2)
     report = script('verifyinput', '-f', 'a.sein', '-c', 'ECCE-SE', cwd=work)
     check('does not fit' in report, 'a wrong multiplicity is found', report)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Input Checker's rules for an ecce-se input (verifyinput calls check())."""
 VALUES = {'method': ('gfn2-xtb',), 'runtype': ('energy', 'optimize', 'frequency', 'optfreq'),
-          'opt_conv': ('normal', 'tight'), 'charge': None, 'multiplicity': None, 'maxsteps': None,
+          'opt_conv': ('normal', 'tight'), 'charge': None, 'multiplicity': None, 'maxsteps': None, 'scf_maxcycles': None,
           'electronic_temperature': None}
 SYMBOLS = ('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr '
            'Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm '

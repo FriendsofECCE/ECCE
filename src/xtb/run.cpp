@@ -59,9 +59,28 @@ void writeResult(std::ostream& os, const Molecule& mol, const Result& r) {
     os << i + 1 << " " << r.orbitalEnergies[i] << " " << r.occupations[i] << "\n";
   os << "end orbitals\n";
 }
+struct NoCharges : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// The charges of a neighbouring geometry can lead the cycle astray, so a
+// failure is tried once more from none.  What a cycle that never settled leaves
+// is no energy: the caller gets an exception, not a number.
+Result settled(const Molecule& mol, const Options& opt, Eigen::VectorXd& state, std::ostream& os) {
+  const bool started = state.size() > 0;
+  Result r = singlePoint(mol, opt, &state);
+  if (!r.converged && started) {
+    state.resize(0);
+    r = singlePoint(mol, opt, &state);
+  }
+  if (r.converged) return r;
+  state.resize(0);
+  os << "progress scf cycle=" << r.iterations << " converged=no\n";
+  throw NoCharges("the charges did not converge");
+}
 }  // namespace
 
-int runAndReport(const Molecule& start, const Options& options, const RunOptions& run, std::ostream& os) {
+int runAndReport(const Molecule& start, const Options& options, const RunOptions& run, std::ostream& os) try {
   const auto began = std::chrono::steady_clock::now();
   Molecule mol = start;
   Options opt = options;
@@ -89,8 +108,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     loose.tolerance = std::max(opt.tolerance, kLooseTolerance);
     const auto evaluate = [&](const qm::Molecule& m) {
       setPositions(mol, m);
-      const Result r = singlePoint(mol, loose, &state);
-      if (!r.converged) state.resize(0);  // not a start for the next geometry
+      const Result r = settled(mol, loose, state, os);
       return qm::OptEval{r.e.total(), flat(r.gradient), r.iterations, r.converged};
     };
     const qm::OptResult res = qm::optimize_geometry(toQm(mol), geo, evaluate, [&](const qm::OptStep& st) {
@@ -103,8 +121,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     os << "opt_converged " << (res.converged ? 1 : 0) << "\nopt_evaluations " << res.evaluations << "\n";
   }
 
-  const Result r = singlePoint(mol, opt, &state);
-  converged = converged && r.converged;
+  const Result r = settled(mol, opt, state, os);
   writeResult(os, mol, r);
   if (!run.xyzFile.empty()) {
     std::ofstream xyz(run.xyzFile);
@@ -117,7 +134,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     if (!xyz.flush()) throw std::runtime_error("cannot write " + run.xyzFile);
   }
 
-  if (run.frequencies && r.converged) {
+  if (run.frequencies) {
     int workers = 1;
 #ifdef _OPENMP
     workers = omp_get_max_threads();
@@ -128,7 +145,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
       setPositions(moved, m);
       Eigen::VectorXd own = state;
       const Result p = singlePoint(moved, opt, &own);
-      if (!p.converged) throw std::runtime_error("the charges did not converge at a displaced geometry");
+      if (!p.converged) throw NoCharges("the charges did not converge at a displaced geometry");
       qm::PointEval out;
       out.grad = flat(p.gradient);
       for (int k = 0; k < 3; ++k) out.dipole[k] = p.dipole[k];
@@ -149,8 +166,11 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
   }
   os << std::fixed << std::setprecision(2) << "wall_seconds "
      << std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() << "\n";
-  if (!converged) os << "not_converged " << (r.converged ? "geometry" : "charges") << "\n";
+  if (!converged) os << "not_converged geometry\n";
   os << "end_of_output\n";
   return converged ? 0 : 2;
+} catch (const NoCharges& e) {
+  os << "# " << e.what() << "\nnot_converged charges\nend_of_output\n";
+  return 2;
 }
 }  // namespace eccextb

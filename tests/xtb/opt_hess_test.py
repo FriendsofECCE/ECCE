@@ -73,6 +73,10 @@ def main():
         check(len(real) == len(theirs) and worst < FREQUENCY, '%s: %d frequencies, worst %.2f' % (name, len(real), worst))
     rc, text = run(sys.argv[1], 'water', 'optimize', 'maxsteps 1\n')
     check(rc == 2 and 'not_converged geometry' in text, 'out of steps is said and gives status 2')
+    # Soft torsions: 75 steps with the settings of ecce-qm.
+    rc, text = run(sys.argv[1], 'trimethylphosphate', 'optimize')
+    steps = int(re.search(r'^opt_evaluations (\d+)', text, re.M).group(1))
+    check(rc == 0 and steps <= 60, 'trimethyl phosphate in %d steps' % steps)
     for extra, why in (('charge one\n', 'line 4 .*not a number'), ('basis x\n', 'line 4 .*not a keyword'),
                        ('multiplicity 2\n', 'do not fit')):
         rc, text = run(sys.argv[1], 'water', 'energy', extra)

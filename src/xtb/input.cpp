@@ -95,6 +95,8 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
       run.convergence = value;
     } else if (key == "maxsteps") {
       if ((run.maxSteps = whole(value)) < 1) stop("maxsteps is 1 or more");
+    } else if (key == "scf_maxcycles") {
+      if ((opt.maxIterations = whole(value)) < 1) stop("scf_maxcycles is 1 or more");
     } else if (key == "electronic_temperature") {
       if (!((opt.temperature = real(value)) > 0)) stop("the temperature is above 0 K");
     } else {

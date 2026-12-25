@@ -24,6 +24,10 @@ except OSError as error:
 atoms = [row.split()[:6] for row in re.findall(r'^begin atoms.*\n([\s\S]*?)^end atoms', text, re.M)[0].splitlines()] \
     if re.search(r'^end atoms', text, re.M) else []
 if not atoms:
+    # A run that was cut off has only the structures of its steps: the last whole one.
+    steps = re.findall(r'^begin geometry.*\n([\s\S]*?)^end geometry', text, re.M)
+    atoms = [row.split()[:2] + ['0'] + row.split()[2:5] for row in steps[-1].splitlines()] if steps else []
+if not atoms:
     print('No molecular geometry found in ' + args[0])
     sys.exit(1)
 found = dict(re.findall(r'^(runtype|charge|multiplicity) +(\S+)', text, re.M))

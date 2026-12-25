@@ -196,6 +196,11 @@ Lines=1
 [END]
 
 [PROGRESS]
+Begin=^progress scf (.*)$
+Progress=scf $1
+[END]
+
+[PROGRESS]
 Begin=^progress opt (.*)$
 Progress=opt $1
 History=energy,maxgrad,rmsgrad
