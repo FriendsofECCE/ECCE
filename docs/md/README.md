@@ -123,6 +123,8 @@ top of `src/md/input.hpp`.
 | `spcfw` | flexible `water` | Wu, Tepper, Voth, J. Chem. Phys. 124, 024503 (2006) |
 | `nacl-spce`, `nacl-tip3p` | Na, Cl for that water | Joung, Cheatham, J. Phys. Chem. B 112, 9020 (2008), Table 5 |
 | `trappe` | CH4 (one site), `ethane`, `propane`, `methanol` | TraPPE-UA: Martin, Siepmann, J. Phys. Chem. B 102, 2569 (1998); Chen, Potoff, Siepmann, J. Phys. Chem. B 105, 3093 (2001) |
+| `kremer-grest` | `bead`, reduced units | Kremer, Grest, J. Chem. Phys. 92, 5057 (1990) |
+| `cooke-lipid` | `lipid` of three beads, reduced units | Cooke, Kremer, Deserno, Phys. Rev. E 72, 011506 (2005) |
 
 All use Lorentz-Berthelot mixing, the default. `noble-gases` and `trappe` were fitted
 with the whole Lennard-Jones potential, so use `lj_cutoff tail` to compare with
@@ -271,6 +273,9 @@ for more. The box edge must be at least twice the cutoff.
 | `md_equipartition` | 216 SPC/E, 1 fs, only the sum thermostatted: temperatures of translation and rotation | 301.1(7) and 295(2) K, expected 300 |
 | `md_models` | every parameter set, ions in water and mixtures: conserved quantity over 1000 steps | |
 | `md_equilibration` | 20 + 40 steps give the bits of 60; the averages are those of the 40; the conserved quantity goes on into nve | |
+| `md_beads`, `md_beads_lammps` | chains and lipids of beads: energy, pressure and forces of LAMMPS, stored and from `lmp` itself; forces against energy differences | 1e-8 or better |
+| `md_beads_melt` | size of the chains and pressure of a melt against stored LAMMPS runs | within 4.5 standard errors |
+| `md_beads_sheet` | a bilayer of 98 lipids after 100 tau; the same without attraction falls apart | |
 | `md_minimize`, `md_input` | Ar3 to -3 epsilon, both minimisers to the same NaCl lattice; mistakes in the input are named | |
 
 The averages are judged by their standard errors, from 25 blocks each: a

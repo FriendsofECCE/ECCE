@@ -21,4 +21,8 @@ issues: [1519]
   different numbers of threads part ways there. Compare from a restart file.
 - With `thermostat langevin` the centre of mass is not held: `removed_dof` is 0.
 - `spring` is a bond that does not exclude its pair, and `attraction` the cosine
-  well: both for the three-bead lipid, not yet checked against LAMMPS.
+  well; `model cooke-lipid` uses both and agrees with LAMMPS to 1e-11 (`md_beads`).
+- 320 of those lipids from `scatter` in a box of 14 sigma: one flat bilayer across
+  the box after 300 to 400 tau (order of the lipids along its normal 0.75, as in a
+  bilayer laid by hand). A sheet that has to span the box needs about 1.2 sigma^2
+  per lipid and side.
