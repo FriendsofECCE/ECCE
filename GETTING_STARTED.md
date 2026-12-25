@@ -593,8 +593,12 @@ onto the client, so students don't register machines by hand. The published
 files are readable without a login; `--login NAME` (password asked for, or in
 `ECCE_SETUP_PASSWORD`) is used if given. Run `sudo ecce-remote-setup --refresh`
 after the admin changes the list (`sudo ecce -admin` on the server publishes
-it, #188, #192). This copy stays until clients fetch the files themselves
-(#192 stage 3), which is also when the folder starts to need a login.
+it, #188, #192). From 9.8 a client also
+fetches the list itself: each `ecce -remote` start, after the login, takes what
+changed on the server into `~/.ECCE/server/<host>_<port>/site/` (a few seconds
+at most; without an answer the list fetched before is used). The user's own
+registrations come first, then this list, then the installation's files. A
+published `localhost` is ignored. Servers without an `INDEX` need the copy.
 The client finds the broker on the same host, port 8088 (set `ECCE_BROKER_PORT`
 in the client's environment if the server uses another).
 

@@ -1830,6 +1830,10 @@ copy to change or run the workflow.
 - **Data server**: calculations stored on a server that several users reach
   (`ecce -remote`); see "Data server" below.
 
+An `ecce -remote` start fetches the server's machines, queues and CONFIG files
+into `~/.ECCE/server/<host>_<port>/site/` when they changed. Don't edit files
+there: the next start replaces them. A user's own settings go in `~/.ECCE`.
+
 There are three deployment modes (GETTING_STARTED.md, "Deployment modes"),
 decided by the site's configuration in this order: a shared system broker
 (`siteconfig/SharedBroker`), then `ecce -remote`, otherwise local.

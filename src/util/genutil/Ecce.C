@@ -463,14 +463,18 @@ string Ecce::siteCacheKey()
   if (!getenv("ECCE_REMOTE_SERVER"))
     return "";
   std::ifstream in((remoteServerDir() + "/DataServers").c_str());
-  string line, url;
-  while (url.empty() && std::getline(in, line)) {
-    string::size_type b = line.find("<Url>");
-    if (b == string::npos) continue;
-    b += 5;
-    string::size_type e = line.find("</Url>", b);
-    url = line.substr(b, e == string::npos ? string::npos : e - b);
+  string text((std::istreambuf_iterator<char>(in)),
+              std::istreambuf_iterator<char>());
+  // The file's own explanation, in a comment, has a <Url> too.
+  string::size_type c;
+  while ((c = text.find("<!--")) != string::npos) {
+    string::size_type e = text.find("-->", c);
+    text.erase(c, e == string::npos ? string::npos : e + 3 - c);
   }
+  string url;
+  string::size_type u = text.find("<Url>");
+  if (u != string::npos)
+    url = text.substr(u + 5, text.find("</Url>", u) - u - 5);
   string::size_type s = url.find("://");
   if (s != string::npos) url = url.substr(s + 3);
   url = url.substr(0, url.find('/'));
