@@ -74,7 +74,7 @@ def main():
                     os.remove(path)
             res = builder(display, bare, "wait 4000\nmo spin\nexpect atoms 3\nquit\n", "ECCE_BUILDER_SCRIPT")
             log = res.log or ""
-            check(not res.crashed and "no field computed" in log and "expect atoms 3" in log,
+            check(not res.crashed and "needs the occupations" in log and "expect atoms 3" in log,
                   "`mo spin` without occupations is refused and the Builder runs on")
             if res.crashed or "no field computed" not in log:
                 print(log[-1500:])

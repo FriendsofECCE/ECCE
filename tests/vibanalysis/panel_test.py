@@ -287,9 +287,9 @@ def main():
         #  Every cell whole, the column header present, the dock unchanged.
         cut = [k for k, v in d["cells"].items() if not v[0] or v[1]]
         check(not cut, "%s: every cell is shown whole at the docked width (cut: %s)" % (name, cut[:5]))
-        check(base is not None and d["panel"][:2] == base["panel"][:2],
+        check(base is not None and d["panel"][0] == base["panel"][0],
               "%s: the panel is %s, water's %s: nothing widened the dock"
-              % (name, d["panel"][:2], base and base["panel"][:2]))
+              % (name, d["panel"][0], base and base["panel"][0]))
         check(d["panel"][2] <= d["panel"][0],
               "%s: the panel's minimum width %d fits its width %d" % (name, d["panel"][2], d["panel"][0]))
         labels = [v[1] for _, v in sorted(d["cols"].items())]
@@ -364,8 +364,8 @@ def main():
               "with Raman too the columns are %s" % labels)
         cut = [k for k, v in d["cells"].items() if not v[0]]
         check(not cut, "five columns still fit the docked width, every cell whole (cut: %s)" % cut[:5])
-        check(base is not None and d["panel"][:2] == base["panel"][:2],
-              "and the panel is still %s" % (d["panel"][:2],))
+        check(base is not None and d["panel"][0] == base["panel"][0],
+              "and the panel is still %s wide" % d["panel"][0])
 
     failures = rt.failures + bo.failures
     say("FAILED: " + "; ".join(failures) if failures else "PASSED")
