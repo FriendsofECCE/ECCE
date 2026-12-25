@@ -3551,6 +3551,8 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_ai_cpfrag
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_cpfrag_test.py)
   set_tests_properties(parsers_ai_orca parsers_ai_cpfrag PROPERTIES TIMEOUT 300)
+  add_test(NAME fetch_as_bytes
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/tools/fetch_as_bytes_test.py)
   add_test(NAME gmxtask_grid
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/gmxtask_grid_test.py)
   add_test(NAME parsers_ai_qe

@@ -38,6 +38,11 @@
 #include "util/PipeCloexec.H"
 #include "comm/SshMaster.H"
 
+// On Windows a file is text unless asked otherwise: each LF written becomes CR LF.
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
 namespace {
 
 typedef std::chrono::steady_clock Clock;
@@ -1121,7 +1126,7 @@ bool SshTransport::get(const std::string& remotePath, const std::string& localPa
     error = "cannot open " + remotePath + ": " + ssh_get_error(p_session);
     return false;
   }
-  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
   if (out < 0) {
     error = "cannot write " + localPath + ": " + strerror(errno);
     sftp_close(f);
@@ -1188,7 +1193,7 @@ bool SshTransport::nestedGet(const std::string& remote, const std::string& local
   size_t nl = r.out.find('\n');
   mode_t mode = nl == std::string::npos ? 0644 : (mode_t)strtol(r.out.c_str(), 0, 8);
   std::string data = nl == std::string::npos ? "" : b64Decode(r.out.substr(nl + 1));
-  int out = open(local.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  int out = open(local.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
   if (out < 0) { error = "cannot write " + local + ": " + strerror(errno); return false; }
   bool ok = true;
   for (size_t off = 0; off < data.size();) {
