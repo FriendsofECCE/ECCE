@@ -17,6 +17,7 @@ Exit status 77 (CTest SKIP) without configdump.
 import argparse
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,9 @@ sys.path.insert(0, os.path.join(REPO, "tests"))
 
 import buildtree  # noqa: E402
 SKIP = 77
+SELF = ["LocalHost", "127.0.0.1", "127.1", "::1", "0.0.0.0", "2130706433",
+        "-oProxyCommand=x", "a b", socket.gethostname(),
+        socket.gethostname().split(".")[0] + ".example.org"]
 failures = []
 
 
@@ -107,6 +111,8 @@ def main():
         # server: localhost (ignored), shared, srvonly
         write(os.path.join(srv, "Machines"),
               machine("localhost", "localhost.srv") + machine("shared", "shared.srv")
+              + machine("inner", "10.0.0.1")
+              + "".join(machine("self%d" % i, a) for i, a in enumerate(SELF))
               + machine("srvonly", "srvonly.srv"))
         write(os.path.join(srv, "Queues"),
               queues(("localhost", "PBS", "localhost.Q"), ("shared", "Slurm", "shared.Q"),
@@ -150,8 +156,17 @@ def main():
               "the server's queue manager for a shared machine, not the install's: %r" % q)
         check(q.get("localhost") == "Shell",
               "localhost's queue manager is the install's, not the server's")
-        check(q.get("srvonly") == "Shell" and q.get("minemachine") == "Shell",
-              "machines of the server and of the user have queue managers")
+        check(q.get("minemachine") == "Shell" and q.get("srvonly") == "-",
+              "a user's machine takes no queue from the server's of that name: %r" % q)
+        check(m.get("inner") == "10.0.0.1" and
+              not [n for n in m if n.startswith("self")],
+              "a server's machine is never this computer: %r" % m)
+        write(os.path.join(srv, "CONFIG.srvonly"), "sourceFile: /srv/start\n")
+        write(os.path.join(srv, "CONFIG.shared"), "sourceFile: /srv/start\n")
+        check("/srv/start" not in dump(remote, "srvonly"),
+              "nor its CONFIG")
+        check("/srv/start" in dump(remote, "shared"),
+              "the server's CONFIG is used for its own machine")
         qf = dump(remote, "-qfile", "shared.Q", "shared").strip()
         check(qf == os.path.join(mine, "shared.Q"), "the user's queue file wins: %s" % qf)
         os.unlink(os.path.join(mine, "shared.Q"))

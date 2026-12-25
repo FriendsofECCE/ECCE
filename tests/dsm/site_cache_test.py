@@ -156,6 +156,33 @@ def main():
     r = hostile("other files are ignored", ok, zero + "DataServers\n" + zero + "NUL.Q\n"
                 + zero + "localhost.Q\n" + zero + "run.sh\n", expect="UPDATED")
     check(set(r[2]) <= {"INDEX", "Machines"}, "  and not asked for")
+    # The cache folder: the user's own, no link, closed to others.
+    if os.name != "nt":
+        other = top + "/other"
+        update(where=other + "/s/k/site")
+        check(os.stat(other + "/s/k/site").st_mode & 0o77 == 0 and
+              os.stat(other + "/s/k").st_mode & 0o77 == 0,
+              "nobody else can read or write the cache")
+        os.chmod(other + "/s/k/site", 0o777)
+        update(where=other + "/s/k/site")
+        check(os.stat(other + "/s/k/site").st_mode & 0o77 == 0,
+              "a cache open to others is closed")
+        for what in ("site", "site.part"):
+            write(top + "/precious/letter", "dear\n")
+            os.makedirs(top + "/link-" + what + "/s/k")
+            os.symlink(top + "/precious", top + "/link-" + what + "/s/k/" + what)
+            r = update(where=top + "/link-" + what + "/s/k/site")
+            check(r[0] == "FAILED" and names(top + "/precious") == ["letter"],
+                  "%s as a link is refused and nothing behind it touched" % what)
+    for text, good in (("frontendMachine: gate.example.org\n", True),
+                       ("frontendMachine { gate }\n", True),
+                       ("FrontendMachine: a$(id)\n", False),
+                       ("frontendMachine {\n-oX=y\n}\n", False),
+                       ("frontendMachine -oX=y\n", False)):
+        write(site + "/CONFIG.alfa", text)
+        publish()
+        check((update()[0] != "FAILED") == good, "gateway %r" % text.strip())
+
     tmp.cleanup()
     print("%d failure(s)" % len(failures))
     return 1 if failures else 0

@@ -895,7 +895,38 @@ vector<string>* RefMachine::referenceNames(const machineContextEnum& context)
 // Private Member Functions
 // ------------------------
 
-void RefMachine::parseFile(ifstream& inFile, bool skipLocalhost)
+// Whether a machine a server lists may be used here.  One whose address is
+// this computer would run the server's commands on it instead of on a
+// compute machine.
+static bool serverMachineAllowed(const string& name, const string& address)
+{
+  if (name == "localhost") return false;
+  const string plain = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                       "0123456789._-";
+  if (name.find_first_not_of(plain + "+") != string::npos ||
+      address.empty() || address[0] == '-' ||
+      address.find_first_not_of(plain + ":[]") != string::npos)
+    return false;
+  string host;
+  StringConverter::toLower(address.c_str(), host);
+  if (host.compare(0, 9, "localhost") == 0 || host.compare(0, 4, "127.") == 0 ||
+      host.compare(0, 2, "0x") == 0 ||
+      host.find_first_not_of("0123456789") == string::npos ||
+      host.find_first_not_of("0.") == string::npos ||
+      host.find_first_not_of("01:[]") == string::npos ||
+      host.find("::ffff:") != string::npos)
+    return false;
+  char buf[256] = "";
+  if (gethostname(buf, sizeof(buf) - 1) != 0) return true;
+  string self;
+  StringConverter::toLower(buf, self);
+  const string shortName = self.substr(0, self.find('.'));
+  return shortName.empty() ||
+         (host != shortName && host != self &&
+          host.compare(0, self.size() + 1, self + ".") != 0);
+}
+
+void RefMachine::parseFile(ifstream& inFile, bool fromServer)
 {
   LineReader reader(inFile);
   string rwline, token;
@@ -909,7 +940,14 @@ void RefMachine::parseFile(ifstream& inFile, bool skipLocalhost)
     token = next.next();
     EE_RT_ASSERT(!token.empty(),EE_FATAL,rwline);
     // localhost is the client, whatever a server publishes (#192)
-    if (skipLocalhost && token == "localhost") continue;
+    if (fromServer) {
+      // not a second StringTokenizer: two at once share strtok's state
+      const string::size_type b =
+          rwline.find_first_not_of('\t', rwline.find('\t'));
+      if (b == string::npos ||
+          !serverMachineAllowed(token, rwline.substr(b, rwline.find('\t', b) - b)))
+        continue;
+    }
     found = false;
     if (s_refname_list != (vector<string>*)0) {
       vector<string>::iterator it;
@@ -1040,7 +1078,7 @@ bool RefMachine::initialize(const machineContextEnum& context)
     if (!file) continue;
     ret = true;
     if (!layer.user) haveSite = true;
-    parseFile(file, layer.fromServer);
+    parseFile(file, layer.fromServer && !layer.user);
   }
   if (context != RefMachine::userMachines) {
     EE_RT_ASSERT(haveSite, EE_FATAL, "Unable to load Machine information");

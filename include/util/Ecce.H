@@ -87,6 +87,10 @@ class Ecce
         bool fromServer;   // a cache of what the server publishes
       };
       static std::vector<SiteLayer> siteConfigLayers(const string& machine = "");
+      // Whether the central server's settings are for this machine: its
+      // Machines lists it, and a registration of the user's own with that
+      // name is for the same address.
+      static bool serverSiteApplies(const string& machine);
       // A server-side remote-submit request can prepend a private, per-job
       // machine-registration layer without changing the user's home files.
       static void setMachineProfileDirectory(const string& directory);

@@ -5,6 +5,10 @@
 #include "dsm/SiteCache.H"
 
 #include <openssl/evp.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -103,6 +107,54 @@ static bool machinesReadable(const string& text)
   return whole.empty() && text.find('\0') == string::npos;
 }
 
+// The gateway host is the one CONFIG value the user's own computer puts into
+// a command (ssh -J), so it must be a host name.
+static bool gatewayIsHost(const string& text)
+{
+  std::istringstream in(text);
+  string line;
+  while (std::getline(in, line)) {
+    const size_t b = line.find_first_not_of(" \t");
+    if (b == string::npos ||
+        lower(line.substr(b, 15)) != "frontendmachine") continue;
+    string value = line.substr(b + 15);
+    if (value.find('{') != string::npos) {
+      // A value that goes on over several lines is no host.
+      if (value.find('}') == string::npos) return false;
+      for (char& c : value) if (c == '{' || c == '}') c = ' ';
+    }
+    std::istringstream rest(value);
+    string word;
+    while (rest >> word) {
+      if (word[0] == ':') word.erase(0, 1);
+      if (word.empty() || word == "-") continue;
+      if (!isalnum((unsigned char)word[0]) ||
+          word.find_first_not_of("abcdefghijklmnopqrstuvwxyz"
+                                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                 "0123456789._-@:") != string::npos)
+        return false;
+    }
+  }
+  return true;
+}
+
+// A folder of the user's own.  Through a link the clean-up below would
+// delete files somewhere else.
+static bool ownFolder(const fs::path& path)
+{
+  std::error_code ec;
+  const fs::file_status st = fs::symlink_status(path, ec);
+  if (st.type() == fs::file_type::not_found) return true;
+  if (st.type() != fs::file_type::directory) return false;
+#ifndef _WIN32
+  struct stat sb;
+  if (lstat(path.c_str(), &sb) != 0 || sb.st_uid != geteuid()) return false;
+  // Nobody else may write what decides the commands of this user's jobs.
+  if ((sb.st_mode & 077) && chmod(path.c_str(), 0700) != 0) return false;
+#endif
+  return true;
+}
+
 bool SiteCache::accepts(const string& name, bool& unsafe)
 {
   unsafe = name.empty() || name.size() > 128 ||
@@ -191,6 +243,12 @@ SiteCache::Result SiteCache::update(const string& dirName, const Fetch& fetch,
 
   const fs::path dir(dirName), part(dirName + ".part");
   std::error_code ec;
+  fs::create_directories(dir.parent_path(), ec);
+  if (!ownFolder(dir.parent_path().parent_path()) ||
+      !ownFolder(dir.parent_path()) || !ownFolder(dir) || !ownFolder(part)) {
+    why = dir.parent_path().string() + " is a link or not a folder of yours";
+    return FAILED;
+  }
   vector<string> changed;
   std::set<string> names;
   size_t total = 0;
@@ -218,7 +276,15 @@ SiteCache::Result SiteCache::update(const string& dirName, const Fetch& fetch,
       why = "the server's Machines has an incomplete line";
       return FAILED;
     }
+    if (e.name.compare(0, 7, "CONFIG.") == 0 && !gatewayIsHost(body)) {
+      why = e.name + " has a gateway that is not a host name";
+      return FAILED;
+    }
     fs::create_directories(part, ec);
+    if (!ownFolder(part)) {
+      why = "cannot protect " + part.string();
+      return FAILED;
+    }
     if (!writeWhole(part / e.name, body)) {
       why = "cannot write in " + part.string();
       return FAILED;
@@ -235,7 +301,6 @@ SiteCache::Result SiteCache::update(const string& dirName, const Fetch& fetch,
   // A CONFIG or queue file is there before the lists that name it.
   std::stable_partition(changed.begin(), changed.end(), [](const string& n) {
     return n != "Machines" && n != "Queues"; });
-  fs::create_directories(dir.parent_path(), ec);
   if (!fs::exists(dir, ec)) {
     // The first time the folder appears complete or not at all.
     vector<fs::path> extra;

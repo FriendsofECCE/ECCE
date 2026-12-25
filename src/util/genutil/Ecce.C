@@ -67,6 +67,8 @@ using std::ostrstream;
 
 #include <iostream>
 #include <set>
+#include <map>
+#include <mutex>
 
 
 // ECCE_VERSION must be supplied by the Makefile.
@@ -497,6 +499,56 @@ static string serverCacheDir(const string& what)
   return isDir(dir) ? dir + "/" : "";
 }
 
+// The address a Machines file gives for a machine, "" if it lists none.  Kept
+// per file while it is unchanged: RefMachine::config() asks at every click.
+static string listedAddress(const string& file, const string& machine)
+{
+  struct Table { long long time, nsec, size; std::map<string,string> hosts; };
+  static std::map<string,Table> tables;
+  static std::mutex lock;
+  std::lock_guard<std::mutex> guard(lock);
+  struct stat st;
+  if (stat(file.c_str(), &st) != 0) { tables.erase(file); return ""; }
+#ifdef __linux__
+  const long long nsec = st.st_mtim.tv_nsec;
+#else
+  const long long nsec = 0;
+#endif
+  auto it = tables.find(file);
+  if (it == tables.end() || it->second.time != (long long)st.st_mtime ||
+      it->second.nsec != nsec || it->second.size != (long long)st.st_size) {
+    Table t = {(long long)st.st_mtime, nsec, (long long)st.st_size, {}};
+    std::ifstream in(file.c_str());
+    string line;
+    while (std::getline(in, line)) {
+      string::size_type tab = line.find('\t');
+      if (line.empty() || line[0] == '#' || tab == string::npos) continue;
+      string::size_type b = line.find_first_not_of('\t', tab);
+      if (b == string::npos) continue;
+      string host = line.substr(b, line.find_first_of("\t\r", b) - b);
+      for (char& c : host) c = (char)tolower((unsigned char)c);
+      t.hosts.insert(std::make_pair(line.substr(0, tab), host));
+    }
+    it = tables.insert_or_assign(file, t).first;
+  }
+  auto host = it->second.hosts.find(machine);
+  return host == it->second.hosts.end() ? "" : host->second;
+}
+
+bool Ecce::serverSiteApplies(const string& machine)
+{
+  if (machine == "localhost") return false;
+  string theirs, own;
+  for (const SiteLayer& l : siteConfigLayers()) {
+    if (l.user) {
+      if (own.empty()) own = listedAddress(l.dir + "MyMachines", machine);
+    } else if (l.fromServer) {
+      theirs = listedAddress(l.dir + "Machines", machine);
+    }
+  }
+  return !theirs.empty() && (own.empty() || own == theirs);
+}
+
 std::vector<Ecce::SiteLayer> Ecce::siteConfigLayers(const string& machine)
 {
   std::vector<SiteLayer> layers;
@@ -523,7 +575,7 @@ std::vector<Ecce::SiteLayer> Ecce::siteConfigLayers(const string& machine)
     layers.push_back(profile);
   }
   layers.push_back(l);
-  if (!siteDir.empty()) {
+  if (!siteDir.empty() && (machine.empty() || serverSiteApplies(machine))) {
     l.dir = siteDir; l.user = false; l.fromServer = true;
     layers.push_back(l);
   }

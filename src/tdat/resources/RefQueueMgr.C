@@ -139,26 +139,26 @@ void RefQueueManager::initialize(void)
 {
   if (p_extent == 0) {
     p_extent = new vector<RefQueueManager*>();
-    string path = Ecce::siteConfigFile(RefQueueManager::refQMgrLoadFile);
-    if (path.empty()) {
-      path = Ecce::ecceHome();
-      path.append("/siteconfig/");
-      path.append(RefQueueManager::refQMgrLoadFile);
-    }
-    Preferences prefs(path, true);
-    EE_RT_ASSERT(prefs.isValid(), EE_FATAL,
-	         "Error!  Must Have a Queue Manager Reference File!");
-    vector<string> queueManagers;
-    EE_RT_ASSERT(prefs.getStringList(RefQueueManager::refQMgrLoadFile,
-				       queueManagers),
-	         EE_FATAL,
-	         "Illegally Structured Queue Manager Reference File!");
-    RefQueueManager *newObject = (RefQueueManager*)0;
-    for (unsigned int index = 0; index < queueManagers.size(); index++) {
-      string& name = queueManagers[index];
-	   newObject = new RefQueueManager(name);
-      // Fetch and Fill Attributes
-      newObject->fillAttributesFrom(prefs);
+    // The installation's queue managers first: a server's file adds others,
+    // but its commands never replace those the user's own machines run.
+    std::vector<Ecce::SiteLayer> layers = Ecce::siteConfigLayers();
+    for (size_t i = layers.size(); i-- > 0; ) {
+      if (layers[i].user) continue;
+      Preferences prefs(layers[i].dir + RefQueueManager::refQMgrLoadFile, true);
+      vector<string> queueManagers;
+      const bool good = prefs.isValid() &&
+          prefs.getStringList(RefQueueManager::refQMgrLoadFile, queueManagers);
+      EE_RT_ASSERT(good || layers[i].fromServer, EE_FATAL,
+                   "Error!  Must Have a Queue Manager Reference File!");
+      if (!good) continue;
+      for (const string& name : queueManagers) {
+        bool known = false;
+        for (RefQueueManager* q : *p_extent)
+          if (q->name() == name) known = true;
+        if (known) continue;
+        RefQueueManager *newObject = new RefQueueManager(name);
+        newObject->fillAttributesFrom(prefs);
+      }
     }
   }
 }

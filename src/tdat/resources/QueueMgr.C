@@ -334,6 +334,8 @@ struct QLayers {
     for (size_t i = 0; i < layers.size(); i++) {
       if (!prefs[i]) continue;
       if (!layers[i].user) {
+        if (layers[i].fromServer && !Ecce::serverSiteApplies(machine))
+          continue;
         // one site layer supplies the machine: the first that lists it
         if (site) continue;
         if (find(lists[i].begin(), lists[i].end(), machine) == lists[i].end())
@@ -399,7 +401,9 @@ void QueueManager::initialize(void)
     for (int i = (int)normal.layers.size() - 1; i >= 0; i--) {
       for (unsigned int u = 0; u < normal.lists[i].size(); u++) {
         const string& m = normal.lists[i][u];
-        if (m == "localhost" && normal.layers[i].fromServer) continue;
+        if (normal.layers[i].fromServer &&
+            (m == "localhost" ||
+             (!normal.layers[i].user && !Ecce::serverSiteApplies(m)))) continue;
         if (find(machines.begin(), machines.end(), m) == machines.end())
           machines.push_back(m);
       }
