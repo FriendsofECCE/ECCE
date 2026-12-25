@@ -73,7 +73,7 @@ def main():
         check(len(real) == len(theirs) and worst < FREQUENCY, '%s: %d frequencies, worst %.2f' % (name, len(real), worst))
     rc, text = run(sys.argv[1], 'water', 'optimize', 'maxsteps 1\n')
     check(rc == 2 and 'not_converged geometry' in text, 'out of steps is said and gives status 2')
-    for extra, why in (('charge one\n', 'line 4 .*not a whole number'), ('basis x\n', 'line 4 .*not a keyword'),
+    for extra, why in (('charge one\n', 'line 4 .*not a number'), ('basis x\n', 'line 4 .*not a keyword'),
                        ('multiplicity 2\n', 'do not fit')):
         rc, text = run(sys.argv[1], 'water', 'energy', extra)
         check(rc == 1 and re.search(why, text), extra.strip() + ' is refused')
