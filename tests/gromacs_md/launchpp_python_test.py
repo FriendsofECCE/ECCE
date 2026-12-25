@@ -295,7 +295,10 @@ class Comparison:
 def mkndx(c):
     gro = (HERE / 'fixtures/conf.gro').read_bytes()
     top = (HERE / 'fixtures/topol.top').read_bytes()
-    base = {'conf.gro': gro, 'topol.top': top}
+    # The force field beside the topology: the Perl version stops where GROMACS is not installed.
+    base = {'conf.gro': gro, 'topol.top': top, 'oplsaa.ff/forcefield.itp': '; none needed\n',
+            'oplsaa.ff/spc.itp': '[ moleculetype ]\nSOL 2\n[ atoms ]\n1 opls_116 1 SOL OW 1 -0.82\n'
+                                 '2 opls_117 1 SOL HW1 1 0.41\n3 opls_117 1 SOL HW2 1 0.41\n'}
     for name, mdp, change, args, code in [
         ('none', '; no groups\n', {}, [], 0),
         ('residue-union', '; ecce-group Water = SOL SOL\n', {}, [], 0),
