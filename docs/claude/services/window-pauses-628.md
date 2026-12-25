@@ -35,9 +35,9 @@ Measured with 300 calculations and 5 s per remote command:
   Terminate does. The Machine Browser has no nested loop: the worker owns a
   `Query`, a timer looks at it, and a closed window only drops it.
 - A Tail window's source is closed on a worker (up to 3 s of answers).
-- Still ssh on the GUI thread by reading the code: `LaunchPanel.C`
-  (`shellOpenButtonClickCB`), `EcceShell::sshTerminal` (Shell in Run
-  Directory, Tail in a terminal), `updateCacheFromComputeHost`.
+- Still ssh on the GUI thread by reading the code: `EcceShell::sshTerminal`
+  (Shell in Run Directory, Tail in a terminal, the shell after Stage Launch),
+  `updateCacheFromComputeHost`.
 - A control socket path over 108 bytes silently turns the fake ssh of a test
   off (ECCE uses its built-in client): keep `ECCE_SSH_CONTROL_DIR` short.
 

@@ -11,7 +11,7 @@ A launch check (`Launch::launchWarning`) only appears while staging, so the
 summary dialog shows static checks (machine registered, queue, cores, wall
 time) and a check's text goes into the result list after the submit; the
 batch never stops for it. Steps run on a worker thread as in
-`WxLauncher::runLaunchStep`, so `CalcMgr::getAuthorization` forwards a login
+`LaunchPanel::runStep`, so `CalcMgr::getAuthorization` forwards a login
 to the GUI thread. Test hook: `launchselected URL...`.
 
 Which calculations: `CalcMgr::launchSelection()` takes the project table's

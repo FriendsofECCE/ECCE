@@ -582,6 +582,51 @@ void LaunchPanel::password1TextCtrlUpdateCB(wxCommandEvent& event)
 }
 
 
+namespace {
+//  Steps are running on the worker: no second start, and the panel stays.
+struct Running {
+    bool& f;
+    explicit Running(bool& flag) : f(flag) { f = true; }
+    ~Running() { f = false; }
+};
+
+wxWindow *toolPage(wxWindow *w)
+{
+    wxWindow *page = NULL;
+    for (; w && !page; w = w->GetParent())
+        if (ToolTabs::pageTool(w)) page = w;
+    return page;
+}
+
+//  While steps run.  Broker messages (state, invoke, quit, machine changes)
+//  touch the calculation the steps are using: they wait until the end.
+//  No input, but the window still repaints; only this tool's page is
+//  blocked: the tab bar and the other tabs stay usable (#1390).
+struct DeferMessages {
+    LaunchHost *s;
+    explicit DeferMessages(LaunchHost *own) : s(own) { if (s) s->deferMessages(true); }
+    ~DeferMessages() { if (s) s->deferMessages(false); }
+};
+struct StepGuard {
+    DeferMessages defer;        // ends last: input is back when they are handled
+    InputBlock    noInput;
+    StepGuard(LaunchHost *h, wxWindow *panel) : defer(h), noInput(NULL, toolPage(panel)) {}
+};
+
+//  The logins a launch can make, as RCommand keys them: shell, host, user.
+vector<vector<string> > loginKeys(RefMachine *rm, const string& remShell,
+                                  const string& user)
+{
+    vector<vector<string> > keys;
+    const string who = user.empty() ? string(Ecce::realUser()) : user;
+    for (const string& shell : {string("ssh"), remShell})
+        for (const string& host : {rm->refname(), rm->fullname(), rm->frontendMachine()})
+            if (!shell.empty() && !host.empty()) keys.push_back({shell, host, who});
+    return keys;
+}
+}
+
+
 /**
  *  Opens a remote shell window to the selected compute server.  Any changes to
  *  the preferences for the selected machine area saved before the shell is
@@ -604,13 +649,27 @@ void  LaunchPanel::shellOpenButtonClickCB(wxCommandEvent& event)
                         (rgstn->frontendBypass()=="" ||
                          !RCommand::isSameDomain(rgstn->frontendBypass())));
 
-    if (!frontendFlag) {
-        RCommand rcmd(rgstn->fullname(), remShell, rgstn->shell(), uname, pswd1,
-                      rgstn->frontendMachine(), rgstn->frontendBypass());
+    if (p_launching)
+        return;
 
-        if (!rcmd.isOpen())
+    const string refname = rgstn->refname();
+    if (!frontendFlag) {
+        const string host = rgstn->fullname(), locShell = rgstn->shell(),
+                     front = rgstn->frontendMachine(), bypass = rgstn->frontendBypass();
+        string failed;
+        Running running(p_launching);
+        StepGuard guard(p_host, this);
+        say("Verifying remote login...", WxFeedback::INFO);
+        const bool open = runStep([&]() {
+            RCommand rcmd(host, remShell, locShell, uname, pswd1, front, bypass);
+            if (rcmd.isOpen()) return true;
+            failed = rcmd.commError();
+            return false;
+        }, loginKeys(rgstn, remShell, uname));
+
+        if (!open)
         {
-            mesg = "Opening remote shell failed:  " + rcmd.commError();
+            mesg = "Opening remote shell failed:  " + failed;
             say(mesg, WxFeedback::ERROR, false);
             return;
         }
@@ -619,7 +678,7 @@ void  LaunchPanel::shellOpenButtonClickCB(wxCommandEvent& event)
     this->ensureEditsApplied();
 
     EcceShell *eshell = new EcceShell();
-    string result = eshell->topshell(rgstn->refname(), remShell, uname, pswd1);
+    string result = eshell->topshell(refname, remShell, uname, pswd1);
 
     if (result.size() == 0)
     {
@@ -3210,11 +3269,7 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
             WxFeedback::WARNING);
         return;
     }
-    struct Running {
-        bool& f;
-        explicit Running(bool& flag) : f(flag) { f = true; }
-        ~Running() { f = false; }
-    } running(p_launching);
+    Running running(p_launching);
 
     string mesg;
 
@@ -3240,6 +3295,19 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
         });
         return data.get_future().get();
     };
+    //  What the job store's monitor is given, for the same reason.
+    Launch::authPipeData = []() {
+        if (wxThread::IsMain()) {
+            RCommand::applyDeferredPassCache();
+            return AuthCache::getCache().pipeData();
+        }
+        std::promise<string> data;
+        wxTheApp->CallAfter([&data]() {
+            RCommand::applyDeferredPassCache();
+            data.set_value(AuthCache::getCache().pipeData());
+        });
+        return data.get_future().get();
+    };
 
     // userSubmit configuration setting forces a staged launch
     RefMachine *rgstn = p_slctPrefs->getRegisteredMachine();
@@ -3250,6 +3318,8 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     bool doLaunch =  fullLaunchFlag && !rgstn->userSubmit() && !localOnly;
 
     p_launchData = new Launch(p_taskJob, kvargs, doLaunch);
+    p_launchLogins = loginKeys(rgstn, p_slctPrefs->getRemoteShell(),
+                               p_slctPrefs->getUsername());
     if (!p_launchData->settingsNote().empty())
         say(p_launchData->settingsNote(), WxFeedback::INFO);
     bool valid = true;
@@ -3270,23 +3340,7 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
                                            WxFeedback::WARNING);
     }
 
-    //  Broker messages (state, invoke, quit, machine changes) touch the
-    //  calculation the steps are using: they wait until the launch ends.
-    struct DeferMessages {
-        LaunchHost *s;
-        DeferMessages(LaunchHost *own) : s(own)
-            { if (s) s->deferMessages(true); }
-        ~DeferMessages() { if (s) s->deferMessages(false); }
-    } defer(p_host);
-    //  No input while the steps run; the window still repaints. The log
-    //  lines go out without a flush: a flush is wxSafeYield, which greys
-    //  every window for each line (#1266); runLaunchStep paints them.
-    //  Only this tool's page is blocked: the tab bar and the other tabs stay
-    //  usable while a remote command waits (#1390).
-    wxWindow *page = NULL;
-    for (wxWindow *w = this; w && !page; w = w->GetParent())
-        if (ToolTabs::pageTool(w)) page = w;
-    InputBlock noInput(NULL, page);
+    StepGuard guard(p_host, this);
     GreyWatch watch(wxGetTopLevelParent(this), p_launchGreyed);
 
     while (valid && !p_launchData->done())
@@ -3294,7 +3348,10 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
         string dscpn = p_launchData->description();
         say(dscpn, WxFeedback::INFO);
 
-        if (!(valid = runLaunchStep()))
+        //  The log lines go out without a flush: a flush is wxSafeYield, which
+        //  greys every window for each line (#1266); the step paints them.
+        if (!(valid = runStep([this]() { return p_launchData->nextOperation(); },
+                              p_launchLogins)))
         {
             p_launchError = p_launchData->message();
             LaunchBatch::recordFailure(p_taskJob, p_launchError);
@@ -3395,20 +3452,28 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
 
 
 /**
- * One launch step on a worker thread while this thread keeps handling
- * events: steps wait on ssh, the data server and the queue's submit command,
- * and a window that stops answering is offered for killing by the desktop.
- * The caller has disabled input and deferred broker messages, so nothing
- * else touches the calculation meanwhile.
+ * One step on a worker thread while this thread keeps handling events: steps
+ * wait on ssh, the data server and the queue's submit command, and a window
+ * that stops answering is offered for killing by the desktop.  The caller
+ * holds a StepGuard, so nothing else touches the calculation meanwhile.
+ * AuthCache has no lock: the step's logins get the stored passwords now, and
+ * what they learn is stored here afterwards.
  */
-bool LaunchPanel::runLaunchStep()
+bool LaunchPanel::runStep(const std::function<bool()>& step,
+                          const vector<vector<string> >& logins)
 {
+    RCommand::applyDeferredPassCache();
+    RCommand::PassCacheDeferral known;
+    for (const vector<string>& k : logins)
+        RCommand::prefetchPassCache(known, k[0], k[1], k[2]);
+
     std::atomic<bool> finished(false);
     bool ok = false;
-    Launch *launch = p_launchData;
-    std::thread worker([launch, &ok, &finished]() {
-        try { ok = launch->nextOperation(); }
+    std::thread worker([&step, &known, &ok, &finished]() {
+        RCommand::deferPassCache(&known);
+        try { ok = step(); }
         catch (...) { ok = false; }
+        RCommand::deferPassCache(0);
         finished = true;
     });
     p_stepPumps = 0;
@@ -3420,6 +3485,7 @@ bool LaunchPanel::runLaunchStep()
         wxMilliSleep(20);
     } while (!finished);
     worker.join();
+    RCommand::applyDeferredPassCache();
     return ok;
 }
 
@@ -3428,7 +3494,7 @@ bool LaunchPanel::getAuthorization(AuthEvent& event)
 {
     if (wxThread::IsMain())
         return WxDavAuth::getAuthorization(event);
-    //  Asked from runLaunchStep's worker: runLaunchStep's loop runs this.
+    //  Asked from runStep's worker: runStep's loop runs this.
     std::promise<bool> answer;
     this->CallAfter([this, &event, &answer]() {
         answer.set_value(WxDavAuth::getAuthorization(event));
@@ -3683,10 +3749,32 @@ void LaunchPanel::cancelStagedLaunch()
 
 void LaunchPanel::finishStagedLaunch()
 {
-    if (p_launchData->validateLocalDir() &&
-        p_launchData->validateRemoteLogin() &&
-        p_launchData->generateJobMonitoringFiles() &&
-        p_launchData->doLaunch())
+    if (p_launching || p_launchData == NULL)
+        return;
+
+    //  These wait for the machine and for the queue, as the launch does.
+    const std::pair<const char*, bool (Launch::*)()> steps[] = {
+        {"Validating local directory...", &Launch::validateLocalDir},
+        {"Verifying remote login...", &Launch::validateRemoteLogin},
+        {"Generating job monitoring configuration files...",
+         &Launch::generateJobMonitoringFiles},
+        {"Running submit script...", &Launch::doLaunch}};
+    bool ok = true;
+    p_launchError = "";
+    Running running(p_launching);
+    //  To the end of this method: a state message handled earlier could
+    //  leave the calculation and delete p_launchData.
+    StepGuard guard(p_host, this);
+    for (const auto& s : steps)
+    {
+        say(s.first, WxFeedback::INFO);
+        auto operation = s.second;
+        ok = runStep([this, operation]() { return (p_launchData->*operation)(); },
+                     p_launchLogins);
+        if (!ok) break;
+    }
+
+    if (ok)
     {
         ResourceDescriptor::RUNSTATE currentState = p_taskJob->getState();
         calcStateNotify(currentState);
@@ -3705,8 +3793,9 @@ void LaunchPanel::finishStagedLaunch()
     }
     else
     {
-        LaunchBatch::recordFailure(p_taskJob, p_launchData->message());
-        say(p_launchData->message(), WxFeedback::ERROR);
+        p_launchError = p_launchData->message();
+        LaunchBatch::recordFailure(p_taskJob, p_launchError);
+        say(p_launchError, WxFeedback::ERROR);
         say("Job submission failed.",
                                        WxFeedback::ERROR);
         p_launchData->removeStaging();
