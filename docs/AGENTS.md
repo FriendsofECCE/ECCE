@@ -2823,6 +2823,14 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   GNOME screen reader, not ORCA.
 - **Modules:** `module load` names for that code only; machine-wide ones go
   on the Job script tab.
+  A module that does not load on the node, in **Modules** or in the set-up lines,
+  ends the job at once when the program is not found either: status 251,
+  `runStatusReason` "The module X could not be loaded on the node N; ...". Another
+  version goes in `<Code>Modules`; other nodes by queue, request line or
+  `ecce-exclude-nodes`. The script's own line in the output and stderr is
+  `ECCE: could not load on the node N: module X`; with a program that is found
+  (a full path) the job goes on and only this line is written. Lines with quotes
+  or `$( )` and a custom command's own `module load` are not checked.
 - **Valence electrons** (Quantum ESPRESSO): after a save the Calculation Editor's notes give the number,
   from each UPF's `z_valence` less the charge, when the files can be read on this machine. Any code's
   generator can report such a line: `ai.<code> fact: <text>` on stderr (kept in the calculation's

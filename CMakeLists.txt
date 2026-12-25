@@ -7548,6 +7548,12 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gensub_gpu_test.py)
 
+  # A job whose module is missing on its node stops and names both; stand-ins
+  # for Lmod and the Tcl modules under each sh found here.
+  add_test(NAME gensub_module_missing
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/module_missing_test.py)
+
   # #1401: the machine's excluded nodes in the job script; gensub and the C++
   # check accept the same lists.
   add_test(NAME queues_exclude_nodes

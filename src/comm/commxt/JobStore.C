@@ -3518,6 +3518,9 @@ string unsuccessfulReason(int status)
              "(exit code 231)";
     case 241:
       return "the code stopped without converging (exit code 241)";
+    case 251:
+      return "a module could not be loaded on the node the job ran on "
+             "(exit code 251)";
     default: {
       char buf[64];
       snprintf(buf, sizeof(buf), "job exited with status %d", status);

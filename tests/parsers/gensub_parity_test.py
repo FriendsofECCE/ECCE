@@ -272,6 +272,35 @@ def diverged(case, want, applied):
     return dict(want, files=files, stderr=encoded(stderr))
 
 
+def gensub_block(name):
+    """A constant of gensub as it stands in a script, with its file names filled in."""
+    return re.sub(rb'(LOG|OUT|STATUS)FILE', lambda m: rb'[^\n]*?', re.escape(gensub_constant(name)))
+
+
+MODULE_PROLOGUE = re.compile(gensub_block('MODULE_PROLOGUE')+rb'\n')
+MODULE_CHECK = re.compile(gensub_block('MODULE_CHECK'))
+
+
+def without_module_check(got, want):
+    """Both results without the lines that stop a job whose module is missing, and
+    how many scripts had them. The function that makes `module` known stands
+    earlier in such a script than Perl's did, so it is taken out of both."""
+    files, wanted, count = dict(got['files']), dict(want['files']), 0
+    for name, (data, mode) in got['files'].items():
+        raw, found = MODULE_CHECK.subn(b'', base64.b64decode(data))
+        if not found:
+            continue
+        count += 1
+        raw = MODULE_PROLOGUE.sub(b'', raw)
+        raw = re.sub(rb'\n#+ +Say which module is missing on this node\n', b'', raw)
+        raw = re.sub(rb'^ecce_module_check .*\n', b'', raw, flags=re.M)
+        files[name] = [encoded(re.sub(rb'\becce_module (load|add)\b', rb'module \1', raw)), mode]
+        if name in wanted:
+            data, mode = wanted[name]
+            wanted[name] = [encoded(MODULE_PROLOGUE.sub(b'', base64.b64decode(data))), mode]
+    return dict(got, files=files), dict(want, files=wanted), count
+
+
 def fixtures(directory, named=None):
     """Files under directory, skipping anything hidden: a left-over gitignored
     run directory or editor scratch file must not join the inventory and fail
@@ -661,6 +690,7 @@ def main():
     actual={}
     failures=[]
     applied=set()
+    checked=0
     with tempfile.TemporaryDirectory(prefix='.gensub-parity-',dir=str(REPO)) as tmp:
         if args.capture:
             args.capture.mkdir(parents=True,exist_ok=True)
@@ -690,6 +720,8 @@ def main():
             # the oracle itself); only the comparison sees the improvements.
             if want is not None:
                 want=diverged(case,want,applied)
+                got,want,n=without_module_check(got,want)
+                checked+=n
             if got != want:
                 failures.append(case['name'])
                 print('FAIL '+case['name'])
@@ -702,6 +734,9 @@ def main():
                 if stage in args.stage and index not in applied:
                     failures.append('declared divergence never matched: '+repr(before))
                     print('FAIL '+failures[-1])
+            if not checked:
+                failures.append('no job script checks its modules')
+                print('FAIL '+failures[-1])
         if failures:
             print('FAIL gensub stages %s:' % args.stage + ' %d/%d cases' % (len(failures),len(allcases)))
             return 1
