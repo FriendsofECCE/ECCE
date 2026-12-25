@@ -19,7 +19,6 @@ SHELL = {
     "src/apps/gateway/Gateway.C": (2, "stops the session's services"),
     "src/apps/organizer/CalcMgr.C": (3, "the same, and a test hook that reads the environment"),
     # Still to move.
-    "src/dock/DockObabel.C": (2, "words quoted; its library is linked without ecceutil"),
     "src/wxgui/wxdialogs/WxDavAuth.C": (1, "account set-up; the name is checked first"),
 }
 

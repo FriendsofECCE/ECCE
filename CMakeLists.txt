@@ -890,6 +890,8 @@ target_link_libraries(lineprofile PRIVATE
 # PDBQT preparation for docking (#455).  wx-free and self-contained so the
 # command, the job script and the editor cannot drift apart.
 ecce_library(eccedock src/dock)
+# Spawn, which starts Open Babel (#415).
+target_link_libraries(eccedock PUBLIC ecceutil)
 # Structure files read by the docking library open as a Fragment (#1343).
 target_link_libraries(eccetdat PUBLIC eccedock)
 add_executable(ecce-pdbqt src/apps/pdbqt/ecce-pdbqt.C)
