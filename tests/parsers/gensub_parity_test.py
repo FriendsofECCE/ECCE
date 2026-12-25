@@ -173,7 +173,9 @@ DIVERGENCES = (
     ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
     ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),
     ('B', b"  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx\n  # as SOL; keep them and the structure's cell, and add no more.\n",
-            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'),
+            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'
+            b'  # The structure calls a water with four or five sites HO4 or HO5.\n'),
+    ('B', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/'),
     ('B', b'  # A box of molecules is complete as packed, with or without water.\n', br'''  # A structure solvated in the Builder (#1118) keeps its cell and gets no
   # more water; one with only its crystal waters still needs the box filled.
   # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
@@ -182,7 +184,7 @@ DIVERGENCES = (
   KEPT=0
   if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
     set -- `awk -v w="$PRESOLV" '
-      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
+      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT|HO4|HO5) *$/) {
                  a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
                  m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
                last = $0 }

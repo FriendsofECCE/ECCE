@@ -5,7 +5,7 @@ Without gmx: the rule in the job script that tells a structure with a few
 crystal waters from one that is solvated already, on made-up structures.
 With gmx, through md.gmxprep, gromacs.launchpp and the job of gensub: Trp-cage
 or its neutral first nine residues with 1, 50 and 250 waters, with and without
-a cell in the file, and a system Prepare made, prepared a second time.
+a cell in the file, a water model with four sites, and a system Prepare made, prepared a second time.
 
     tests/gromacs_md/crystal_water_test.py [-v]
 """
@@ -98,24 +98,27 @@ def prepared(rundir):
            for l in lines[2:-1]]
     box = [float(x) for x in lines[-1].split()]
     ca = [p for r, a, p in pos if a == "CA"][0]
-    oxygens = [tuple(x - y for x, y in zip(p, ca)) for r, a, p in pos if (r, a) == ("SOL", "OW")]
-    mass = sum({"H": 1, "C": 12, "N": 14, "O": 16}.get(a.lstrip("0123456789")[0], 20) for _, a, _ in pos)
+    oxygens = [tuple(x - y for x, y in zip(p, ca)) for r, a, p in pos if r in ("SOL", "HO4") and a == "OW"]
+    mass = sum({"H": 1, "C": 12, "N": 14, "O": 16, "M": 0}.get(a.lstrip("0123456789")[0], 20) for _, a, _ in pos)
     mols = rt.molecules(os.path.join(rundir, "topol.top"))
     check(mols.get("SOL") == len(oxygens), "as many waters in the topology as in the structure")
     return mols, oxygens, mass * 0.00166054 / (box[0] * box[1] * box[2])
 
 
 def gmx_tests(gmx, home, tmp):
-    recipe = "SOURCE=protein\nFF=%s\nWATER=tip3p\nBOX=cubic\nDIST=1.0\nCONC=%s\n"
+    recipe = "SOURCE=protein\nFF=%s\nWATER=%s\nBOX=cubic\nDIST=1.0\nCONC=%s\n"
     pdb = os.path.join(tmp, "x.pdb")
     amber = "amber99sb-ildn"
     # neutral-1 needs no ions, so an unfilled box would pass without a word
+    # OPLS-AA's TIP4P has a fourth site, and pdb2gmx calls it HO4
     for name, ff, conc, last, count, shell, cell in (
             ("neutral-1", amber, "0", 9, 1, 4.5, None),
+            ("four-sites-10", "oplsaa", "0", 9, 10, 4.5, None),
             ("charged-50", "charmm27", "0.15", 20, 50, 4.5, None),
             ("cell-250", amber, "0.15", 20, 250, 8.0, 50.0)):
         waters = crystal_pdb(pdb, last, count, shell, cell)
-        d = rt.prepare(gmx, home, tmp, name, recipe % (ff, conc), pdb)
+        water = "tip4p" if ff == "oplsaa" else "tip3p"
+        d = rt.prepare(gmx, home, tmp, name, recipe % (ff, water, conc), pdb)
         if d is None:
             continue
         mols, oxygens, density = prepared(d)
@@ -129,12 +132,12 @@ def gmx_tests(gmx, home, tmp):
         check(m and int(m.group(1)) == count and count + int(m.group(2)) == mols["SOL"] + ions,
               "the report counts the waters kept and added (%s)" % (m and m.group(0)))
         check(conc == "0" or ions > 10, "the salt is there")
-        if name != "neutral-1":
+        if name not in ("neutral-1", "four-sites-10"):
             continue
         # once more, from what this Prepare made
         again = os.path.join(tmp, "again.pdb")
         rt.run([gmx, "editconf", "-f", "ion.gro", "-o", again], cwd=d)
-        d = rt.prepare(gmx, home, tmp, "again", recipe % (ff, conc), again)
+        d = rt.prepare(gmx, home, tmp, "again-" + name, recipe % (ff, water, "0"), again)
         if d:
             twice = prepared(d)[0]
             check(twice.get("SOL") == mols["SOL"], "a solvated system is not filled twice (%s)" % twice)
