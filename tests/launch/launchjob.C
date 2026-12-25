@@ -120,6 +120,7 @@
 #include "dsm/ResourceType.H"
 #include "dsm/Session.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Queue.H"
@@ -994,6 +995,11 @@ int main(int argc, char** argv)
     cout << t->getProp(VDoc::getEcceNamespace() + ":" + a[1]) << endl;
     return 0;
   }
+  if (mode == "setmeta" && a.size() == 3) {
+    TaskJob* t = getTask(a[0]);
+    if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
+    return t->addProp(VDoc::getEcceNamespace() + ":" + a[1], a[2]) ? 0 : 1;
+  }
   if (mode == "setstate" && a.size() == 2) {
     //  The stored state a job monitor would leave.
     TaskJob* t = getTask(a[0]);
@@ -1041,7 +1047,12 @@ int main(int argc, char** argv)
   if (mode == "rerun") {
     TaskJob* t = getTask(a[0]);
     if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
-    return t->resetForRerun() ? 0 : 1;
+    //  As the Organizer's Reset for Rerun.
+    bool ok = false;
+    string kept;
+    if (!UmbrellaWindows::resetKeeping(t, &ok, &kept)) ok = t->resetForRerun();
+    if (!kept.empty()) cout << kept << endl;
+    return ok ? 0 : 1;
   }
   if (mode == "names") {
     TaskJob* t = getTask(a[0]);

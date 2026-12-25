@@ -67,6 +67,7 @@
 #include "dsm/MachinePreferences.H"
 #include "dsm/JCode.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ActivityLog.H"
 #include "dsm/DavDebug.H"
@@ -2135,6 +2136,47 @@ static bool copyOutputs(const vector<string>& files, const string& calcdir,
 }
 
 
+// wNN_<file>: one window of a job that runs all umbrella windows.
+static bool isWindowResult(const string& name)
+{
+  size_t digits = 1;
+  while (digits < name.size() && isdigit((unsigned char) name[digits])) digits++;
+  return digits > 2 && name[0] == 'w' && name[digits] == '_';
+}
+
+
+// Whether a finished window's file is still shorter than on the host after the
+// second copy: then it is named in the calculation's status and not stored,
+// and an earlier copy stays only when it is whole.  Only these files: they are
+// written once, before their size is sent, while another code may rewrite or
+// remove a log or restart file in between, and its job would end Incomplete.
+static bool arrivedShort(const string& name)
+{
+  if (!isWindowResult(name) || !UmbrellaWindows::runsAll(calculation)) return false;
+  std::map<string, long long>::const_iterator h = gHostSize.find(name);
+  if (h == gHostSize.end() || h->second < 0) return false;
+  const long long host = h->second;
+  const long long local = OutputCopyCheck::localSize(tmpStorage + "/" + name);
+  if (!OutputCopyCheck::copyIsShort(local, host)) return false;
+
+  const string why = local < 0 ? string("did not arrive")
+      : "arrived short: " + std::to_string(local) + " of " + std::to_string(host) + " bytes";
+  logErr("File Copy", name + " not stored: " + why);
+  SFile *stored = TempStorage::getTempFile();
+  const EcceURL url = calculation->getURL().getChild("Outputs").getChild(name);
+  const bool had = calculation->getAnyFile(url, stored) != 0;
+  if (had && OutputCopyCheck::localSize(stored->path()) == host) {
+    forgetNotStored(name);
+  } else {
+    if (had) calculation->putOutputFile(name, 0);
+    noteNotStored(name, why);
+  }
+  stored->remove();
+  delete stored;
+  return true;
+}
+
+
 // ------------------------------------------------------------------------- //
 // Copy the files remembered via fileAdd() into the current directory.
 // ------------------------------------------------------------------------- //
@@ -2390,7 +2432,7 @@ void interactGetFiles(void)
                     fi->fileName.c_str(), true);
     }
 
-    if (fi->dbStoreName) {
+    if (fi->dbStoreName && !arrivedShort(fi->fileName)) {
       // store file name in database
       calcPutOutFileName(fi->fileName, fi->parseType);
     }
@@ -3629,10 +3671,7 @@ void interactError(char* errorData)
 // ------------------------------------------------------------------------- //
 static bool isMdResult(const string& name)
 {
-  //  wNN_<file>: one window of a job that runs all umbrella windows.
-  size_t digits = 1;
-  while (digits < name.size() && isdigit((unsigned char) name[digits])) digits++;
-  if (digits > 2 && name[0] == 'w' && name[digits] == '_') return true;
+  if (isWindowResult(name)) return true;
 
   MdAnalysisRun::Offer offer;
   return name == "traj.xtc" || name == "traj.trr" || name == "ener.edr" ||

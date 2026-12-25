@@ -93,6 +93,20 @@ reason when it failed. It follows the job while it runs.
 - When the job is stopped, by the time limit for example, the finished windows
   are kept. A window that was running is `stopped` at the time shown, and the
   ones after it are `not run`.
+- To run the windows that are left, click **Run all windows** again with the
+  same settings, or use **Reset for Rerun** on `<pull>-windows`, and submit it
+  again. The finished windows keep their results and are not computed again. A
+  window that was stopped goes on from its last checkpoint, if the run folder on
+  the machine is still there. When all are finished, ECCE says so and makes
+  nothing.
+- With other settings (the number of steps, for example), all windows are run
+  from the beginning, in a new calculation. To compute the same windows once
+  more, use **Duplicate for Rerun**.
+- **Reconnect** keeps the finished windows too.
+- When a file of a finished window does not arrive whole, ECCE does not store
+  it. The message of the calculation names the file, and the table shows the
+  window as `failed`. Use **Reconnect**, or run the job again: the file is
+  copied once more, without computing the window again.
 - The run input, the pull force and distance, the last structure and the log of
   each finished window come back. The trajectories stay on the machine.
 - The settings are those of the pull run with the pull rate set to 0. They

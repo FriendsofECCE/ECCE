@@ -69,6 +69,7 @@
 #include "dsm/NWChemMDModel.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "util/TypedFile.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/GromacsCalc.H"
@@ -2620,8 +2621,9 @@ bool Launch::moveFiles(void)
       }
     }
 
-    char** fromFiles = (char**)malloc((incount+6) * sizeof(char*));
+    char** fromFiles = (char**)malloc((incount+7) * sizeof(char*));
     fromFiles[incount+5] = NULL;
+    fromFiles[incount+6] = NULL;
 
     // primary input file
     string inputFileName = tmpInput;
@@ -2686,6 +2688,18 @@ bool Launch::moveFiles(void)
     // (JobStore's initMon chooses).
     string monitorPl = monitor + ".pl";
     fromFiles[incount+4] = (char*)monitorPl.c_str();
+
+    // The finished umbrella windows this calculation holds: the job need not
+    // compute them again.  Sent without any too, over the list of a run before.
+    string windowsHeld = p_cache->directory + "/ecce-windows.have";
+    if (!windowResults(p_taskjob).empty()) {
+      ofstream have(windowsHeld.c_str(), ios::out | ios::trunc | ios::binary);
+      have << "# finished windows that ECCE holds: number and input\n";
+      for (const string& line : UmbrellaWindows::held(p_taskjob))
+        have << line << "\n";
+      have.close();
+      fromFiles[incount+5] = (char*)windowsHeld.c_str();
+    }
 
     string password = (*p_options)["##password1##"];
     string toFile = p_cache->remoteDir;

@@ -7,6 +7,7 @@
 class MdTask;
 class MiniJson;
 class Resource;
+class TaskJob;
 
 /**
  * Umbrella sampling (#762): the window calculations cut from a GROMACS pull
@@ -31,10 +32,28 @@ public:
 
   /** All windows as one calculation (#1506), `<pull>-windows`, run one after
       the other in one job; Ready, not launched.  The windows' structures must
-      be in a folder that may be written to and is removed by the caller. */
+      be in a folder that may be written to and is removed by the caller.
+      Windows that such a calculation has finished with the same input are left
+      out, and one that holds all the others is made Ready again and returned.
+      *made stays 0 when nothing is left to run.  *said tells which it was. */
   static bool createAll(MdTask *pull, const std::vector<Window>& windows,
                         int eqSteps, int prodSteps,
-                        Resource **made, std::string *why);
+                        Resource **made, std::string *why, std::string *said = 0);
+
+  /** Whether the task runs all windows in one job (createAll). */
+  static bool runsAll(const Resource *task);
+
+  /** Reset for Rerun of such a task with finished windows: Ready, with their
+      results kept.  False, and nothing done, for any other task. */
+  static bool resetKeeping(TaskJob *job, bool *ok, std::string *said);
+
+  /** What that reset keeps, as a sentence for its question; "" for a task
+      whose results it removes. */
+  static std::string keptByReset(TaskJob *job);
+
+  /** The finished windows whose results the task holds, "<number> <input>"
+      each, as the job script reads them (ecce-windows.have). */
+  static std::vector<std::string> held(TaskJob *job);
 
   /** One window, whichever way it is run. */
   struct Row {
@@ -44,6 +63,7 @@ public:
     std::string phase;         ///< equilibration, production; "" for a task of its own
     double ps = 0, length = 0; ///< of that phase; length 0 = not known
     std::string reason;        ///< why it failed
+    std::string key;           ///< of a finished one of many: the input it was made with
     Resource *task = 0;
     bool single = true;        ///< a task of its own, not one of many in a job
   };

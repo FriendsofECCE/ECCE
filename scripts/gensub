@@ -2009,6 +2009,11 @@ prepStatus=$?
     #  state is one line in wNN/ecce-window, replaced whole, which the monitor
     #  joins into ecce-windows.txt (gromacs.desc).  ecceWindow runs one window
     #  given its number, so an array element can call it alone.
+    #
+    #  A job run again in the same folder keeps the windows that are finished
+    #  and goes on with the others from their checkpoints.  wNN/ecce-input says
+    #  which input a window was made with; another input starts it afresh.
+    #  ecce-windows.have names the windows whose results ECCE holds (Launch).
     def gromacsWindows(self, gmx):
         mpi = re.search(r'gmx_mpi[^/]*$', gmx, re.ASCII) is not None
         gpu = ''
@@ -2028,8 +2033,7 @@ prepStatus=$?
         text = r"""
 @@CC@@ - Umbrella windows: equilibration and production of each, one after the other.
 unset CDPATH TAR_OPTIONS
-rm -rf w[0-9][0-9]* ecce-windows.txt
-rm -f @@OUT@@
+rm -f ecce-windows.txt @@OUT@@
 echo "GROMACS: umbrella windows, one after the other in this job" > @@OUT@@
 for f in *__SLASH__*; do
   [ -f "$f" ] || continue
@@ -2049,6 +2053,7 @@ winArchive=`awk '$1=="%archive"{print $2; exit}' @@IN@@`
 winNumbers=`awk '$1=="%window"{print $2}' @@IN@@`
 winTotal=`echo "$winNumbers" | wc -w | tr -d ' '`
 winDone=0
+winResults="topol.tpr pullf.xvg pullx.xvg confout.gro md.log"
 @@SETUP@@
 @@CC@@ winState FOLDER NUMBER DISTANCE STATE PHASE PS OF [REASON]: written, then renamed.
 winState() {
@@ -2061,6 +2066,11 @@ winSection() {
 }
 winPs() {
   awk -F= '{k=tolower($1); gsub(/[ \t]/,"",k); gsub(/_/,"-",k); v=$2; sub(/;.*/,"",v)} k=="nsteps"{n=v+0} k=="dt"{d=v+0} END{if(d==0)d=0.001; printf "%g", n*d}' "$1"
+}
+@@CC@@ winSteps MDP: the step a run must reach; 0 for a minimisation, which may end before.
+winSteps() {
+  awk -F= '{k=tolower($1); gsub(/[ \t]/,"",k); gsub(/_/,"-",k); v=$2; sub(/;.*/,"",v)} k=="nsteps"{n=v+0} k=="init-step"{i=v+0}
+    k=="integrator"{gsub(/[ \t]/,"",v); g=tolower(v)} END{printf "%d", (g=="" || g ~ /^(md|sd|bd)/) ? n+i : 0}' "$1"
 }
 @@CC@@ winWhy FILE...: what GROMACS itself said, on one line.
 winWhy() {
@@ -2088,7 +2098,7 @@ winGrompp() {
 winRun() {
   f=$1; m=$2; l=$3; shift 3
   of=`winPs "$f/$m"`
-  winState "$f" $winN $winD running $winPhase 0 $of
+  winState "$f" $winN $winD running $winPhase ${winFrom:-0} $of
   gpuPme=`tr 'A-Z' 'a-z' < "$f/$m" | sed -n 's/^[[:space:]]*integrator[[:space:]]*=[[:space:]]*\([a-z-]*\).*/\1/p' | tail -1`
   case "${gpuPme:-md}" in md) gpuPme=gpu ;; *) gpuPme=auto ;; esac
   me=$$
@@ -2098,10 +2108,56 @@ winRun() {
       winState "$f" $winN $winD running $winPhase $at $of
     done ) &
   winWatch=$!
-  ( cd -P "$f" && @@RUN@@ -g "$l" ) > "$f/mdrun.out" 2>&1 < /dev/null
+  ( cd -P "$f" && @@RUN@@ -g "$l" -cpt 5 ) > "$f/mdrun.out" 2>&1 < /dev/null
   winStatus=$?
   kill $winWatch 2>/dev/null; wait $winWatch 2>/dev/null
   at=`tail -c 40000 "$f/$l" 2>/dev/null | awk 'NF==2 && /^ +[0-9]+ +[0-9.]+ *$/{t=$2} END{print t+0}'`
+}
+@@CC@@ winEnded MDP: whether mdrun did all of that part; else winNot says what is missing.
+@@CC@@ An mdrun told to stop also ends well and may write a final structure.
+winEnded() {
+  want=`winSteps "$winF/$1"`
+  got=`tail -c 40000 "$winF/$pLog" 2>/dev/null | awk '$1=="Step" && $2=="Time"{getline; s=$1} END{printf "%d", s}'`
+  winNot=
+  if [ "$winStatus" -ne 0 ]; then
+    winNot=`winWhy "$winF/mdrun.out" "$winF/$pLog"`
+    winNot=${winNot:-GROMACS stopped with exit status $winStatus}
+  elif [ "$got" -lt "$want" ] || ! grep -q '^Finished mdrun' "$winF/$pLog" 2>/dev/null; then
+    winNot="GROMACS stopped before the last step (step $got of $want)"
+  elif [ ! -s "$winF/$pGro" ]; then
+    winNot="GROMACS wrote no final structure"
+  else
+    for x in $pPull; do
+      grep -q '^[^#@]' "$winF/$x" 2>/dev/null || winNot="GROMACS wrote no pull data ($x)"
+    done
+  fi
+  [ -z "$winNot" ]
+}
+winMdrun() {
+  winRun "$winF" "$1" $pLog -s $pTpr -c $pGro -e $pEdr -x $pXtc -o $pTrr -cpo $pCpt -px $pPx -pf $pPf $winGoOn
+}
+@@CC@@ winPart MDP STRUCTURE [-t CPT]: one part of a window, from its checkpoint when it has one.
+winPart() {
+  pMdp=$1; pFrom=$2; shift 2
+  winGoOn=; winFrom=0
+  if [ -s "$winF/$pTpr" ] && [ -s "$winF/$pCpt" ] && [ -s "$winF/$pLog" ]; then
+    was=`wc -c < "$winF/$pLog"`
+    winGoOn="-cpi $pCpt"
+    winFrom=`tail -c 40000 "$winF/$pLog" | awk '$1=="Step" && $2=="Time"{getline; t=$2} END{print t+0}'`
+    echo "ECCE-WINDOWS continued: window $winN at $winD nm from its $winPhase checkpoint, near $winFrom ps" >> @@OUT@@
+    winMdrun "$pMdp"
+    winEnded "$pMdp" && return 0
+@@CC@@ Only a checkpoint that mdrun refuses is given up: it then wrote nothing to its log.
+    if [ "`wc -c < "$winF/$pLog"`" -ne "$was" ] || ! grep -i -q 'checkpoint\|checksum\|append' "$winF/mdrun.out"; then
+      winFail $at "$winNot"; return 1
+    fi
+    echo "ECCE-WINDOWS checkpoint not usable: the $winPhase of window $winN starts again: $winNot" >> @@OUT@@
+    winGoOn=; winFrom=0
+  fi
+  for x in $pTpr $pCpt $pLog $pGro $pEdr $pXtc $pTrr $pPx $pPf; do rm -f "$winF/$x"; done
+  winGrompp "$winF" "$pMdp" "$pFrom" $pTpr "$@" || { winFail 0 "`winWhy "$winF/grompp.out"`"; return 1; }
+  winMdrun "$pMdp"
+  winEnded "$pMdp" || { winFail $at "$winNot"; return 1; }
 }
 winFail() {
   winState "$winF" $winN $winD failed $winPhase ${1:-0} ${of:-0} "$2"
@@ -2127,26 +2183,27 @@ ecceWindow() {
   set --
   if [ -s "$winF/eq.mdp" ]; then
     winPhase=equilibration
-    winGrompp "$winF" eq.mdp $from eq.tpr || { winFail 0 "`winWhy "$winF/grompp.out"`"; return 1; }
-    winRun "$winF" eq.mdp eq.log -s eq.tpr -c eq.gro -e eq.edr -x eq.xtc -o eq.trr -cpo eq.cpt -px eq_pullx.xvg -pf eq_pullf.xvg
-    if [ ! -s "$winF/eq.gro" ]; then
-      why=`winWhy "$winF/mdrun.out" "$winF/eq.log"`
-      winFail $at "${why:-GROMACS stopped before the last step (exit status $winStatus)}"; return 1
+    pTpr=eq.tpr; pCpt=eq.cpt; pLog=eq.log; pGro=eq.gro; pEdr=eq.edr; pXtc=eq.xtc; pTrr=eq.trr
+    pPx=eq_pullx.xvg; pPf=eq_pullf.xvg; pPull=
+    if [ ! -f "$winF/eq.done" ]; then
+      winPart eq.mdp $from || return 1
+      : > "$winF/eq.done"
     fi
     from=eq.gro
     set -- -t eq.cpt
   fi
   winPhase=production
-  winGrompp "$winF" prod.mdp $from topol.tpr "$@" || { winFail 0 "`winWhy "$winF/grompp.out"`"; return 1; }
-  winRun "$winF" prod.mdp md.log -s topol.tpr -c confout.gro -e ener.edr -x traj.xtc -o traj.trr -cpo state.cpt -px pullx.xvg -pf pullf.xvg
-  if [ ! -s "$winF/confout.gro" ]; then
-    why=`winWhy "$winF/mdrun.out" "$winF/md.log"`
-    winFail $at "${why:-GROMACS stopped before the last step (exit status $winStatus)}"; return 1
+  pTpr=topol.tpr; pCpt=state.cpt; pLog=md.log; pGro=confout.gro; pEdr=ener.edr; pXtc=traj.xtc; pTrr=traj.trr
+  pPx=pullx.xvg; pPf=pullf.xvg; pPull="pullx.xvg pullf.xvg"
+  if [ ! -f "$winF/prod.done" ]; then
+    winPart prod.mdp $from "$@" || return 1
+    : > "$winF/prod.done"
   fi
-  for f in topol.tpr pullf.xvg pullx.xvg confout.gro md.log; do
+  of=`winPs "$winF/prod.mdp"`
+  for f in $winResults; do
     cp "$winF/$f" "${winF}_$f.new" && mv -f "${winF}_$f.new" "${winF}_$f" || { winFail $of "its results could not be copied: is the disk full?"; return 1; }
   done
-  winState "$winF" $winN $winD "done" production $of $of
+  winState "$winF" $winN $winD "done" production $of $of "key=`cat "$winF/ecce-input"`"
   echo "ECCE-WINDOWS finished: window $winN at $winD nm" >> @@OUT@@
 }
 
@@ -2161,14 +2218,59 @@ canceljob() {
   exit 1
 }
 
+@@CC@@ What all windows are made from; each adds its own distance and structure.
+winBase=`{ awk '/^%section /{on=1} on' @@IN@@
+  find . \( -name 'w[0-9][0-9]*' -o -path ./Inputs -o -path ./Outputs -o -path ./Props -o -path ./Parameters \) -prune \
+    -o -type f \( -name '*.top' -o -name '*.itp' -o -name '*.ndx' \) -print | LC_ALL=C sort |
+    while IFS= read -r f; do echo "$f"; cat "$f"; done; } | cksum`
+@@CC@@ winKept FOLDER KEY: finished with this input, and its results are here.
+winKept() {
+  [ "`cat "$1/ecce-input" 2>/dev/null`" = "$2" ] && [ "`awk '{print $4}' "$1/ecce-window" 2>/dev/null`" = "done" ] || return 1
+  for f in $winResults; do
+    [ -s "${1}_$f" ] && continue
+    [ -s "$1/$f" ] && cp -p "$1/$f" "${1}_$f.new" && mv -f "${1}_$f.new" "${1}_$f" || return 1
+  done
+}
+for d in w[0-9][0-9]*; do
+  [ -d "$d" ] || continue
+  listed=0
+  for n in $winNumbers; do [ "`winFolderOf $n`" = "$d" ] && listed=1; done
+  [ $listed = 1 ] || rm -rf "$d" "${d}"_*
+done
+winSection production > ecce_production.mdp
+of=`winPs ecce_production.mdp`
+winChanged=0
 for n in $winNumbers; do
   d=`winFolderOf $n`
-  mkdir "$d" || exit 1
+  set -- `awk -v n="$n" '$1=="%window" && $2==n{print $3, $5, $6; exit}' @@IN@@`
+  key=`echo "$winBase $1 $2 $3" | cksum | tr ' ' '-'`
+  if winKept "$d" "$key"; then
+    winDone=`expr $winDone + 1`
+    continue
+  fi
+  if grep -q -x "$n $key" ecce-windows.have 2>/dev/null; then
+    rm -rf "$d" "${d}"_*
+    mkdir "$d" || exit 1
+    echo "$key" > "$d/ecce-input"
+    winState "$d" $n $1 "done" production $of $of "key=$key"
+    winDone=`expr $winDone + 1`
+    continue
+  fi
   rm -f "${d}"_*
-  winState "$d" $n `awk -v n="$n" '$1=="%window" && $2==n{print $3; exit}' @@IN@@` waiting - 0 0
+  if [ "`cat "$d/ecce-input" 2>/dev/null`" != "$key" ]; then
+    [ -d "$d" ] && winChanged=`expr $winChanged + 1`
+    rm -rf "$d"
+    mkdir "$d" || exit 1
+    echo "$key" > "$d/ecce-input"
+  fi
+  winState "$d" $n $1 waiting - 0 0
 done
-echo "ECCE-WINDOWS done 0/$winTotal" >> @@OUT@@
+[ $winChanged -gt 0 ] && echo "The input is not the one of the last run in this folder: $winChanged windows start again from the beginning." >> @@OUT@@
+[ $winDone -gt 0 ] && echo "$winDone of $winTotal windows were finished before and are kept; this job runs the others." >> @@OUT@@
+echo "ECCE-WINDOWS done $winDone/$winTotal" >> @@OUT@@
 for n in $winNumbers; do
+  d=`winFolderOf $n`
+  [ "`awk '{print $4}' "$d/ecce-window"`" = "done" ] && continue
   ecceWindow $n && winDone=`expr $winDone + 1`
   echo "ECCE-WINDOWS done $winDone/$winTotal" >> @@OUT@@
 done

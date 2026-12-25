@@ -2833,7 +2833,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           string made;
           const bool ok = pp->umbrellaRunAll(atoi(w[1].c_str()), atoi(w[2].c_str()), &made);
           fprintf(stderr, "BUILDER: umbrellarunall %s %s\n", ok ? "ok" : "failed", made.c_str());
-          if (ok && w.size() > 3 && w[3] == "open") openLauncher(made);
+          if (ok && !made.empty() && w.size() > 3 && w[3] == "open") openLauncher(made);
         } else if (w[0] == "umbrellaruns") {
           //  the table of the windows' runs as the page shows it now
           fprintf(stderr, "BUILDER: umbrellaruns %s\n", pp->runsText().utf8_str().data());

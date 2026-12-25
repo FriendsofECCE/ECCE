@@ -25,6 +25,7 @@
 #include "dsm/PropertyTask.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/TaskJob.H"
+#include "dsm/UmbrellaWindows.H"
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/VDoc.H"
 
@@ -152,7 +153,10 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
 
   // The new monitor parses the output from the start.
   PropertyTask* ptask = dynamic_cast<PropertyTask*>(calc);
-  if (ptask && !ptask->deleteProperties()) {
+  //  A job of all umbrella windows: some may be finished only in ECCE, left out
+  //  of the last run; what the job has replaces the rest.
+  const bool keep = UmbrellaWindows::runsAll(calc);
+  if (ptask && !keep && !ptask->deleteProperties()) {
     message = "Unable to delete existing output properties";
     return false;
   }
@@ -160,7 +164,7 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
   // Run logs of monitor errors are kept for debugging.
   if (state != ResourceDescriptor::STATE_FAILED)
     calc->removeJobLog();
-  calc->removeOutputFiles();
+  if (!keep) calc->removeOutputFiles();
 
   WaitingJobs::remove(calc->getURL().toString());
   calc->setState(ResourceDescriptor::STATE_SUBMITTED);
