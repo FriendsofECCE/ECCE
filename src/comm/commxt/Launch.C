@@ -2692,7 +2692,7 @@ bool Launch::moveFiles(void)
     // The finished umbrella windows this calculation holds: the job need not
     // compute them again.  Sent without any too, over the list of a run before.
     string windowsHeld = p_cache->directory + "/ecce-windows.have";
-    if (UmbrellaWindows::runsAll(p_taskjob)) {
+    if (!windowResults(p_taskjob).empty()) {
       ofstream have(windowsHeld.c_str(), ios::out | ios::trunc | ios::binary);
       have << "# finished windows that ECCE holds: number and input\n";
       for (const string& line : UmbrellaWindows::held(p_taskjob))

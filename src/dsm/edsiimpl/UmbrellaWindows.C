@@ -397,7 +397,6 @@ bool UmbrellaWindows::runsAll(const Resource *task)
 vector<string> UmbrellaWindows::held(TaskJob *job)
 {
   vector<string> out;
-  if (!runsAll(job)) return out;
   for (const Row& r : windowRows(job))
     if (r.state == "done" && !r.key.empty() && notHeld(job, r.number).empty())
       out.push_back(std::to_string(r.number) + " " + r.key);
