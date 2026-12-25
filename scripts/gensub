@@ -1124,12 +1124,18 @@ class Gensub:
         result = self.pathVar('orca',exe,'ECCE_ORCA')+self.cpSplit(self.v['inFile'])
         result += self.t(
             'echo "Using ORCA path: $orca" >> @logfile@\n'
+            # ORCA runs xtb for its GFN methods: otool_xtb beside it, or XTBEXE.
+            'if [ -z "$XTBEXE" ] && [ ! -x "$(dirname "$(command -v "$orca" 2>/dev/null)")/otool_xtb" ]; then\n'
+            '  XTBEXE="@xtbexe@"; [ -n "$XTBEXE" ] || XTBEXE=$(command -v xtb 2>/dev/null)\n'
+            '  if [ -n "$XTBEXE" ]; then export XTBEXE; else unset XTBEXE; fi\n'
+            'fi\n'
             'orcafile=$(command -v "$orca" 2>/dev/null)\n'
             'orcabad=\n'
             'if [ -n "$orcafile" ] && head -n 1 "$orcafile" 2>/dev/null | grep -q python; then\n'
             '  orcabad="ORCA: $orcafile is the GNOME screen reader, not the ORCA quantum chemistry program. Set ORCA\'s full path for this machine in Tools > Register Machines > Codes."\n'
             '  echo "$orcabad" >> @logfile@\n'
-            'fi\n'
+            'fi\n',
+            xtbexe=self.config['xtb'] or ''
         )
         if cmd:
             result += cmd+'\n'
@@ -1152,11 +1158,29 @@ class Gensub:
             '  echo "ORCA: $orcampi not found, running on 1 core. Parallel ORCA needs Microsoft MPI (Windows) or Open MPI." >> @logfile@\n'
             "  grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' @inFile@ > @inFile@.nopal; mv @inFile@.nopal @inFile@\n"
             'fi\n'
+            'rm -f @inFile@.finalensemble.xyz\n'
             'if [ -z "$orcabad" ]; then "$orca" @inFile@ > @outFile@ 2>&1; else echo "$orcabad" > @outFile@; false; fi\n'
         )
             result += self.orcaIrcEnds(self.v['inFile'],self.v['outFile'])
+            result += self.orcaEnsemble()
         result += self.cpRuns(self.v['inFile'],self.v['outFile'],'"$orca" CPIN', "grep 'FINAL SINGLE POINT ENERGY' FILE | tail -1 | awk '{print $NF}'",True)
         return result
+
+    # GOAT writes its ensemble to a file, lowest first ("<Eh> converged=true"
+    # above each structure); orca.desc reads it from the output.
+    def orcaEnsemble(self):
+        return self.t(
+            'orcaStatus=$?\n'
+            'if grep -qiE "^!.*[[:space:]]GOAT" @inFile@ && [ -s @inFile@.finalensemble.xyz ]; then\n'
+            "  awk 'left==0 {if (NF==0) next; n=$1; left=n+1; f++; next}\n"
+            '    left==n+1 {en[f]=$1; left--; next}\n'
+            '    {a[f]=a[f] sprintf("%s %.8f %.8f %.8f\\n", $1, $2, $3, $4); left--}\n'
+            '    END {m=en[1]; for (i=2;i<=f;i++) if (en[i]<m) m=en[i];\n'
+            '      for (i=1;i<=f;i++) {print "ECCE-ORCA-CONFORMER " i;\n'
+            '        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n'
+            '        printf "%s", a[i]; print "ECCE-ORCA-ENDCONFORMER"}}\' @inFile@.finalensemble.xyz >> @outFile@\n'
+            'fi\n'
+            '(exit $orcaStatus)\n')
 
     def orcaIrcEnds(self, infile, outfile):
         # An IRC's two end points have their own orbitals (<job>_IRC_B.gbw and

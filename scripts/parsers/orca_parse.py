@@ -247,6 +247,9 @@ def orca_irc(key, runtype, data):
 
 
 def orca_geomtrace(key, runtype, data):
+    # A GOAT job prints only its first optimisation; the trace is the ensemble.
+    if "GOAT" in runtype:
+        return
     coord, symbols = [], []
     for line in lines(data):
         m = search(rb"^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", line)

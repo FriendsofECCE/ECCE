@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+# One conformer of a GOAT ensemble between the ECCE-ORCA-CONFORMER markers that
+# gensub appends to the output: "energy: <Eh> relative: <kcal/mol>", then the
+# atoms.  GEOMTRACE and CONFREL come from the same frame so they stay the same
+# length; the lowest one gives the energy of the calculation.
+import re
+import sys
+from xtb_parse import configure_streams, scalar
+
+configure_streams()
+rows, labels, energy, relative = [], [], None, None
+for line in sys.stdin:
+    m = re.search(r"^\s*energy:\s*(-?\d+\.\d+)\s+relative:\s*(-?\d+\.\d+)", line, re.ASCII)
+    if m:
+        energy, relative = m.groups()
+        continue
+    m = re.search(r"^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
+    if m:
+        rows.append(" ".join(m.groups()[1:]))
+        labels.append("{}-{}".format(len(rows), m.group(1)))
+if rows and relative is not None:
+    print("key: GEOMTRACE\nsize:\n1 {} 3\nrowlabels:\n {}".format(len(rows), " ".join(labels)))
+    print("columnlabels:\nX Y Z\nvalues:")
+    for row in rows:
+        print(" " + row)
+    print("units:\nAngstrom\nEND")
+    scalar("CONFREL", relative, "kcal/mol")
+    if float(relative) == 0:
+        scalar("TE", energy)

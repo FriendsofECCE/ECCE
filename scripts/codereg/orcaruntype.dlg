@@ -36,15 +36,22 @@ int name=ES.Runtype.IRC.MaximumStepsValue label="Max Steps per direction:" defau
 combo name=ES.Runtype.IRC.Direction label="Direction:" choices="Both|Forward|Backward" default=Both export=1
 combo name=ES.Runtype.IRC.InitHess label="Initial Hessian:" choices="Analytic|Numerical" default=Analytic export=1
 
+# ORCA's own global optimiser; ai.orca turns kJ/mol into the kcal/mol of %goat.
+box label="Conformer Search" cols=1 when="runtype==Conformer Search (GOAT)"
+float name=ES.Runtype.Conformers.EnergyWindowKJ label="Energy window:" unit=kJ/mol default=25.0 hard="(0..)" soft="[4..125]" export=1
+check name=ES.Runtype.Conformers.Entropy label=" Converge the conformational entropy too (slower)" default=0 export=1
+note label="GOAT runs hundreds of optimisations: use a fast method, GFN2-xTB or HF-3c."
+note label="GFN2-xTB and GFN-FF need the xtb program on the machine that runs the job."
+
 box label="Counterpoise Correction" cols=1 when="runtype==Energy"
 check name=ES.Runtype.Counterpoise label=" Counterpoise correction (structure with 2 or more fragments)" default=0 export=1
 check name=ES.Runtype.CounterpoiseOwn label=" Monomers in their own basis too (raw energy and BSSE)" default=0 enable_if="ES.Runtype.Counterpoise==1" export=1
 
-box label="Partial Charges" cols=2
+box label="Partial Charges" cols=2 when="runtype!=Conformer Search (GOAT)"
 check name=ES.Runtype.ORCA.UseCHELPG label=" CHELPG charges (ESP fit)" default=0 export=1
 check name=ES.Runtype.ORCA.UseHirshfeld label=" Hirshfeld charges" default=0 export=1
 check name=ES.Runtype.ORCA.UseMBIS label=" MBIS charges" default=0 export=1
 check name=ES.Runtype.ORCA.UseNBO label=" NBO analysis (natural charges)" default=0 export=1
 
-box label="Properties" cols=1
+box label="Properties" cols=1 when="runtype!=Conformer Search (GOAT)"
 check name=ES.Runtype.ORCA.UsePolarizability label=" Polarizability" default=0 export=1

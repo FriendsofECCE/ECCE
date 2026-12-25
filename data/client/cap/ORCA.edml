@@ -161,6 +161,7 @@
     <runtype>Transition State (NEB)</runtype>
     <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
+    <runtype>Conformer Search (GOAT)</runtype>
     <runtype>Magnetic</runtype>
   </Theory>
   <Theory category="SCF" name="UHF">
@@ -174,6 +175,7 @@
     <runtype>Transition State (NEB)</runtype>
     <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
+    <runtype>Conformer Search (GOAT)</runtype>
   </Theory>
   <!-- Restricted open shell, for the open-shell fragments of a fragment
        analysis (#201): one set of orbitals for both spins. -->
@@ -191,6 +193,7 @@
     <runtype>Transition State (NEB)</runtype>
     <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
+    <runtype>Conformer Search (GOAT)</runtype>
     <runtype>Magnetic</runtype>
   </Theory>
   <Theory category="DFT" name="RODFT">
@@ -207,6 +210,7 @@
     <runtype>Transition State (NEB)</runtype>
     <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
+    <runtype>Conformer Search (GOAT)</runtype>
   </Theory>
 
   <!-- MP2 and coupled cluster (issue #91). Runtypes are deliberately
@@ -266,6 +270,15 @@
   </Theory>
   <Theory category="CC" name="DLPNO-CCSD(T)">
     <runtype>Energy</runtype>
+  </Theory>
+
+  <!-- ORCA runs the xtb program for these two; only the conformer search is
+       offered, everything else is the xTB code's own. -->
+  <Theory category="SE" name="GFN2-xTB" needsBasis="false">
+    <runtype>Conformer Search (GOAT)</runtype>
+  </Theory>
+  <Theory category="SE" name="GFN-FF" needsBasis="false">
+    <runtype>Conformer Search (GOAT)</runtype>
   </Theory>
 
   <TheorySummary>

@@ -4,6 +4,7 @@ NEB_RUNTYPES = ("Transition State (NEB)",
                 "Transition State (NEB-CI)",
                 "Transition State (NEB-TS)",
                 "Transition State (NEB-TS) + Frequencies")
+GOAT = "Conformer Search (GOAT)"
 FREQ_RUNTYPES = ("Vibration", "GeoVib", NEB_RUNTYPES[3])
 
 # ECCE ORCA "Runtype Details" dialog (issue #38, reduced scope).
@@ -187,6 +188,29 @@ class OrcaRunTypePanel(EccePanel):
             ircSizer.AddWidget(self.ircHess)
             self.panelSizer.Add(ircSizer)
 
+        # ORCA's own global optimiser; ai.orca turns kJ/mol into kcal/mol.
+        if EcceGlobals.RunType == GOAT:
+            goatSizer = EcceBoxSizer(self, label="Conformer Search", cols=1)
+            self.goatWindow = EcceFloatSpin(self,
+                                            hardRange="(0..)",
+                                            softRange="[4..125]",
+                                            unit="kJ/mol",
+                                            name="ES.Runtype.Conformers.EnergyWindowKJ",
+                                            default=25.0,
+                                            label="Energy window:",
+                                            export=1)
+            goatSizer.AddWidget(self.goatWindow)
+            self.goatEntropy = EcceCheckBox(self,
+                                            label=" Converge the conformational entropy too (slower)",
+                                            name="ES.Runtype.Conformers.Entropy",
+                                            default=False,
+                                            export=1)
+            goatSizer.AddWidget(self.goatEntropy)
+            for text in ("GOAT runs hundreds of optimisations: use a fast method, GFN2-xTB or HF-3c.",
+                         "GFN2-xTB and GFN-FF need the xtb program on the machine that runs the job."):
+                goatSizer.AddWidget(wx.StaticText(self, -1, text))
+            self.panelSizer.Add(goatSizer)
+
         # Mulliken and Loewdin come with every ORCA job; these must be asked
         # for. ORCA computes them from the converged density of whatever job
         # ran, so they are offered for every run type. NBO needs NBOEXE in
@@ -207,42 +231,43 @@ class OrcaRunTypePanel(EccePanel):
             cpSizer.AddWidget(self.cpOwn)
             self.panelSizer.Add(cpSizer)
 
-        chargeSizer = EcceBoxSizer(self, label="Partial Charges", cols=2)
-        self.useChelpg = EcceCheckBox(self,
-                                      label=" CHELPG charges (ESP fit)",
-                                      name="ES.Runtype.ORCA.UseCHELPG",
-                                      default=False,
-                                      export=1)
-        chargeSizer.AddWidget(self.useChelpg)
-        self.useHirshfeld = EcceCheckBox(self,
-                                         label=" Hirshfeld charges",
-                                         name="ES.Runtype.ORCA.UseHirshfeld",
+        if EcceGlobals.RunType != GOAT:
+            chargeSizer = EcceBoxSizer(self, label="Partial Charges", cols=2)
+            self.useChelpg = EcceCheckBox(self,
+                                          label=" CHELPG charges (ESP fit)",
+                                          name="ES.Runtype.ORCA.UseCHELPG",
+                                          default=False,
+                                          export=1)
+            chargeSizer.AddWidget(self.useChelpg)
+            self.useHirshfeld = EcceCheckBox(self,
+                                             label=" Hirshfeld charges",
+                                             name="ES.Runtype.ORCA.UseHirshfeld",
+                                             default=False,
+                                             export=1)
+            chargeSizer.AddWidget(self.useHirshfeld)
+            self.useMbis = EcceCheckBox(self,
+                                        label=" MBIS charges",
+                                        name="ES.Runtype.ORCA.UseMBIS",
+                                        default=False,
+                                        export=1)
+            chargeSizer.AddWidget(self.useMbis)
+            self.useNbo = EcceCheckBox(self,
+                                       label=" NBO analysis (natural charges)",
+                                       name="ES.Runtype.ORCA.UseNBO",
+                                       default=False,
+                                       export=1)
+            chargeSizer.AddWidget(self.useNbo)
+            self.panelSizer.Add(chargeSizer)
+
+            # "%elprop Polar 1" for any run type; ai.orca writes it, orca.polar reads it.
+            polarSizer = EcceBoxSizer(self, label="Properties", cols=1)
+            self.usePolar = EcceCheckBox(self,
+                                         label=" Polarizability",
+                                         name="ES.Runtype.ORCA.UsePolarizability",
                                          default=False,
                                          export=1)
-        chargeSizer.AddWidget(self.useHirshfeld)
-        self.useMbis = EcceCheckBox(self,
-                                    label=" MBIS charges",
-                                    name="ES.Runtype.ORCA.UseMBIS",
-                                    default=False,
-                                    export=1)
-        chargeSizer.AddWidget(self.useMbis)
-        self.useNbo = EcceCheckBox(self,
-                                   label=" NBO analysis (natural charges)",
-                                   name="ES.Runtype.ORCA.UseNBO",
-                                   default=False,
-                                   export=1)
-        chargeSizer.AddWidget(self.useNbo)
-        self.panelSizer.Add(chargeSizer)
-
-        # "%elprop Polar 1" for any run type; ai.orca writes it, orca.polar reads it.
-        polarSizer = EcceBoxSizer(self, label="Properties", cols=1)
-        self.usePolar = EcceCheckBox(self,
-                                     label=" Polarizability",
-                                     name="ES.Runtype.ORCA.UsePolarizability",
-                                     default=False,
-                                     export=1)
-        polarSizer.AddWidget(self.usePolar)
-        self.panelSizer.Add(polarSizer)
+            polarSizer.AddWidget(self.usePolar)
+            self.panelSizer.Add(polarSizer)
 
         self.AddButtons()
 
