@@ -30,8 +30,9 @@ the second page.
 
 If something does not work, choose **Help > Report a Problem...**. It builds
 a zip file with the ECCE version, your system and the ECCE logs. Attach the
-zip to a new issue at <https://github.com/FriendsofECCE/ECCE/issues> and
-describe what you did and what happened.
+zip (read it first: the page is public) to a new issue at <https://github.com/FriendsofECCE/ECCE/issues> and
+describe what you did and what happened. If ECCE does not start, see
+[Reporting a problem](installation.md#reporting-a-problem).
 
 1. [Installation](installation.md): which packages to install, and what you
    see when you start ECCE for the first time.

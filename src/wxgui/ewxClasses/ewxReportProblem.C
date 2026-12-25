@@ -121,75 +121,6 @@ wxString failure(const wxString& what, int err, const wxString& dir)
   return text;
 }
 
-#ifdef __WXMSW__
-// Last 'maxBytes' of a file, so an old, large log cannot bloat the archive.
-void copyTail(const wxString& from, const wxString& to, wxFileOffset maxBytes)
-{
-  wxFFile in(from, "rb");
-  if (!in.IsOpened()) return;
-  wxFileOffset len = in.Length();
-  if (len > maxBytes) in.Seek(len - maxBytes);
-  wxFFile out(to, "wb");
-  if (!out.IsOpened()) return;
-  char buf[65536];
-  size_t n;
-  // From the start of a line: the name that marks a secret may be in the
-  // half that is gone.
-  bool skip = len > maxBytes;
-  while ((n = in.Read(buf, sizeof buf)) > 0) {
-    size_t from = 0;
-    if (skip) {
-      const void *feed = memchr(buf, '\n', n);
-      if (!feed) continue;
-      from = (const char *)feed - buf + 1;
-      skip = false;
-    }
-    out.Write(buf + from, n - from);
-  }
-}
-
-// No shell on a Windows PC: logs under ~/.ECCE (never credential files)
-// and the last ECCE crash records of the Application event log.
-void collectWindows(const wxString& dir)
-{
-  const wxString state = userHome() + "\\.ECCE";
-  wxArrayString logs;
-  wxDir::GetAllFiles(state, &logs, "*.log", wxDIR_FILES | wxDIR_DIRS);
-  wxDir::GetAllFiles(state, &logs, "error_log", wxDIR_FILES | wxDIR_DIRS);
-  wxFileName::Mkdir(dir + "\\logs", wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
-  int n = 0;
-  for (const wxString& f : logs) {
-    wxString low = f.Lower();
-    if (low.Contains("auth") || low.Contains("login") || low.Contains("passw"))
-      continue;
-    copyTail(f, wxString::Format("%s\\logs\\%03d-%s", dir, n++,
-                                 wxFileName(f).GetFullName()), 2 << 20);
-  }
-
-  wxArrayString out, err;
-  wxExecute("wevtutil qe Application /q:\"*[System[(EventID=1000)]]\" "
-            "/c:200 /rd:true /f:text", out, err,
-            wxEXEC_SYNC | wxEXEC_HIDE_CONSOLE);
-  wxString crashes, block;
-  int kept = 0;
-  auto flush = [&]() {
-    if (kept < 10 && block.Lower().Contains("ecce")) {
-      crashes += block + "\n";
-      ++kept;
-    }
-    block.clear();
-  };
-  for (const wxString& l : out) {
-    if (l.StartsWith("Event[")) flush();
-    block += l + "\n";
-  }
-  flush();
-  if (crashes.empty())
-    crashes = "No ECCE crash records among the last 200 application errors.\n";
-  for (const wxString& l : err) crashes += l + "\n";
-  writeText(dir + "\\crashes.txt", crashes);
-}
-#else
 class Finished : public wxProcess
 {
 public:
@@ -209,18 +140,25 @@ void drain(wxInputStream *in, wxString& text)
   }
 }
 
-// ecce-diagnose writes ecce-diagnostics-<host>-<time>.txt into 'dir'.
-void collectPosix(const wxString& dir, wxWindow *parent)
+// The command people run in a terminal too: one masked text file in 'dir'.
+void collectDiagnostics(const wxString& dir, wxWindow *parent)
 {
-  wxString diag = wxString::FromUTF8(Ecce::ecceHome()) + "/bin/ecce-diagnose";
+  const wxString home = wxString::FromUTF8(Ecce::ecceHome());
+#ifdef __WXMSW__
+  const wxString program = home + "\\python\\python3.exe",
+                 diag = home + "\\bin\\ecce_report.py";
+#else
+  const wxString program = "/bin/bash", diag = home + "/bin/ecce-diagnose";
+#endif
   if (!wxFileExists(diag)) {
     writeText(dir + "/diagnose-stdout.txt", "ecce-diagnose not found\n");
     return;
   }
   Finished *proc = new Finished;
   proc->Redirect();
-  long pid = ewxExecute({"/bin/bash", string(diag.ToUTF8()), "-o", string(dir.ToUTF8())},
-                        wxEXEC_ASYNC | wxEXEC_MAKE_GROUP_LEADER, proc);
+  long pid = ewxExecute({string(program.ToUTF8()), string(diag.ToUTF8()), "-o", string(dir.ToUTF8())},
+                        wxEXEC_ASYNC | wxEXEC_MAKE_GROUP_LEADER |
+                        wxEXEC_HIDE_CONSOLE, proc);
   if (!pid) {
     delete proc;
     writeText(dir + "/diagnose-stdout.txt",
@@ -247,6 +185,10 @@ void collectPosix(const wxString& dir, wxWindow *parent)
     delete proc;
   } else {
     text += "\n(stopped after 300 s)\n";
+#ifdef __WXMSW__
+    wxProcess::Kill(pid, wxSIGKILL, wxKILL_CHILDREN);
+    proc->Detach();   // deletes itself when the process has ended
+#else
     // wx collects the ended process in its event loop
     if (!ewxReportProblem::endProcessGroup(pid, 5000, [&]() {
           dlg.Pulse();
@@ -256,11 +198,12 @@ void collectPosix(const wxString& dir, wxWindow *parent)
         }))
       text += "(a part of it is still running)\n";
     if (proc->done) delete proc;
+#endif
   }
   if (!errors.empty()) text += "\nError output:\n" + errors;
+  text.Replace(userHome(), "~");   // the folder has the user's name
   writeText(dir + "/diagnose-stdout.txt", text);
 }
-#endif
 
 // False with errno set when the archive cannot be written.
 bool addDir(wxZipOutputStream& zip, const wxString& root, const wxString& rel)
@@ -357,11 +300,7 @@ wxString ewxReportProblem::collect(wxString& error, wxWindow *parent)
   try {
     writeText(version, ecce + wxGetOsDescription() + "\n" +
               wxString::FromUTF8(GLPath::describeForDisplay().c_str()) + "\n");
-#ifdef __WXMSW__
-    collectWindows(dir);
-#else
-    collectPosix(dir, parent);
-#endif
+    collectDiagnostics(dir, parent);
     step("diagnostics collected");
   } catch (std::exception& ex) {
     // An archive of what there is, with the reason in it
@@ -421,9 +360,9 @@ void ewxReportProblem::run(wxWindow *parent)
   }
   const wxString folder = wxFileName(archive).GetPath();
   wxString msg = "The diagnostics are collected in\n\n" + archive +
-    "\n\nPasswords, keys and tokens are masked in it, but it does contain "
-    "host names, user names and paths: look through it before sending it. Nothing has been "
-    "uploaded. Open the issue page and attach the archive there.";
+    "\n\nNothing has been sent. Passwords, names of people, computers and "
+    "calculations, and addresses are masked, but no program finds them all: "
+    "read the files in it before you attach it to the public issue page.";
   if (!error.empty()) msg += "\n\n" + error;
   for (;;) {
     wxMessageDialog dlg(parent, msg, "Report a Problem",

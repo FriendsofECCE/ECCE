@@ -765,7 +765,7 @@ jobs:
         shell: msys2 {0}
         run: |
           packaging/windows/bundle-runtime.sh "$PWD/stage/ecce"
-          cp packaging/windows/ecce.cmd packaging/windows/ecce.vbs packaging/windows/make-shortcuts.ps1 stage/ecce/
+          cp packaging/windows/ecce.cmd packaging/windows/ecce-diagnose.cmd packaging/windows/ecce.vbs packaging/windows/make-shortcuts.ps1 stage/ecce/
 
       - name: Download cache (Python)
         uses: actions/cache@v4

@@ -308,6 +308,7 @@ stamp=$(date +%Y%m%d-%H%M%S)
 bugname="ecce-bug-$stamp"
 export ECCE_BUG_DIR="$ECCE_REALUSERHOME/$bugname"
 mkdir -p "$ECCE_BUG_DIR" || { echo "ecce: cannot create $ECCE_BUG_DIR" >&2; exit 1; }
+chmod 700 "$ECCE_BUG_DIR"   # unmasked until the session has ended
 session_log="$ECCE_BUG_DIR/session.log"
 : > "$session_log"
 
@@ -346,7 +347,8 @@ marker="$ECCE_BUG_DIR/.session-start"
 } > "$ECCE_BUG_DIR/bug-mode.txt"
 
 bug_finish() {
-  trap - EXIT INT TERM HUP
+  trap - EXIT
+  trap 'echo "ecce --bug: stopped before names and passwords in $ECCE_BUG_DIR were masked. Do not send that folder." >&2; exit 1' INT TERM HUP
   echo "" >&2
   echo "ecce --bug: collecting logs (this takes about half a minute)..." >&2
   local f name off
@@ -361,6 +363,8 @@ bug_finish() {
   } > "$ECCE_BUG_DIR/services.txt" 2>&1
   for f in $bug_logs; do
     name=$(basename "$f")
+    # It lists the address of every calculation that was opened
+    [ "$name" = access_log ] && continue
     if [ ! -r "$f" ]; then
       echo "$f: absent or not readable here" >> "$ECCE_BUG_DIR/services.txt"
       continue
@@ -372,12 +376,13 @@ bug_finish() {
   # Job staging directories touched during the session: the logs and the
   # configuration, not the parse scripts and inputs.
   if [ -d "$jobroot" ]; then
-    local d
+    local d n=0
     for d in "$jobroot"/*/; do
       [ -d "$d" ] && [ "$d" -nt "$marker" ] || continue
-      mkdir -p "$ECCE_BUG_DIR/jobs/$(basename "$d")"
+      n=$((n + 1))   # the folder has the calculation's name
+      mkdir -p "$ECCE_BUG_DIR/jobs/job$n"
       cp -p "$d"/*.log* "$d"/*.conf "$d"/parseOut "$d"/submit__* \
-        "$ECCE_BUG_DIR/jobs/$(basename "$d")/" 2>/dev/null
+        "$ECCE_BUG_DIR/jobs/job$n/" 2>/dev/null
     done
   fi
   local diag="$ECCE_HOME/bin/ecce-diagnose"
@@ -392,6 +397,11 @@ bug_finish() {
     echo "ecce-diagnose not found" > "$ECCE_BUG_DIR/diagnose-stdout.txt"
   fi
   rm -f "$marker"
+  if ! "${ECCE_PYTHON:-python3}" "$ECCE_HOME/bin/ecce_report.py" --clean "$ECCE_BUG_DIR"; then
+    echo "ecce --bug: names and passwords in $ECCE_BUG_DIR cannot be masked, so no archive was made. Do not send that folder." >&2
+    return 1
+  fi
+  trap - INT TERM HUP
   local archive
   if command -v zip >/dev/null 2>&1; then
     archive="$ECCE_REALUSERHOME/$bugname.zip"
@@ -402,7 +412,7 @@ bug_finish() {
   fi
   local shown=$archive
   [ "$ECCE_REALUSERHOME" = "$HOME" ] && shown="~/$(basename "$archive")"
-  echo "ECCE bug report: attach $shown to your report. It contains no passwords, but it does contain host names, user names and paths." >&2
+  echo "ECCE bug report: attach $shown to your report. Nothing was sent. Passwords, names and addresses are masked, but no program finds them all: read the files before you attach it to a public page." >&2
 }
 
 # The session runs in its own process group, so that Ctrl-C can end all
