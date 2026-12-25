@@ -183,7 +183,22 @@ def units(run, work):
           "names are shortened, not lost (%s)" % labels[:3])
 
 
-PARTS = {"line": line, "export": export, "rotation": rotation, "units": units}
+def software(run, work):
+    """The MOs panel asks for see-through lobes before the first frame has
+    told which renderer there is: drawn by the processor, the first picture
+    must already be the quick one, not the sixth."""
+    text = run("software", ["wait 1500", "shot software"],
+               calculation(run, "water"), {"ECCE_PANEL_MODE": "detail",
+                                           "ECCE_OPEN_PANEL": "MOs",
+                                           "ECCE_GL_PATH": "software",
+                                           "ECCE_DEBUG_TRANSPARENCY": "1"})
+    frames = re.findall(r"first frame software=(\d) peeling=(\d)", text)
+    check(frames and all(f == ("1", "0") for f in frames),
+          "software drawing starts with quick transparency (%s)" % frames)
+
+
+PARTS = {"line": line, "export": export, "rotation": rotation, "units": units,
+         "software": software}
 
 
 def main():

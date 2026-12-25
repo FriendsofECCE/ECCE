@@ -1257,7 +1257,14 @@ void SoWxRenderArea::redraw()
     if (getenv("ECCE_DEBUG_TRANSPARENCY"))
       fprintf(stderr, "[TRANSPARENCY] first frame alpha bits=%d\n", (int)alphaBits);
     if (alphaBits < 8) { p_noAlpha = true; applyTransparency(); }
-    else if (p_softwareGL && p_blendNoStipple) applyTransparency();
+    //  A request made before this frame could not know the renderer, and
+    //  would keep the six passes until five slow frames had been drawn.
+    else if (p_softwareGL) applyTransparency();
+    if (getenv("ECCE_DEBUG_TRANSPARENCY"))
+      fprintf(stderr, "[TRANSPARENCY] first frame software=%d peeling=%d\n",
+              (int)p_softwareGL,
+              (int)(p_sceneMgr->getGLRenderAction()->getTransparencyType()
+                    == SoGLRenderAction::SORTED_LAYERS_BLEND));
   }
   const bool peeling = p_sceneMgr->getGLRenderAction()->getTransparencyType()
                        == SoGLRenderAction::SORTED_LAYERS_BLEND;
