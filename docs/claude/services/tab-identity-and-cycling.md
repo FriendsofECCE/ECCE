@@ -22,3 +22,7 @@ issues: [1256, 983]
   hook uses the raw Control key for Tab and the menu shows Cmd+Shift+] / [.
 - Hooks: `tabtips`, `nexttab`, `prevtab`, `tabkey next|prev|pgdn|pgup`,
   `windowitems`; section `runTabIdentity` (`--1256-only`).
+- A tab's label is `<calculation> – <tool>` (`tabLabels`), the tool alone comes
+  from the frame's title (`toolCaption`). Read the tool from the frame, never
+  from the page text: a calculation may be called "Viewer". `tabs` still
+  answers the tools only; `tablabels` answers what is drawn.
