@@ -5049,13 +5049,16 @@ bool CalcMgr::startListing()
   if (p_contextPanel && p_contextPanel->getWidget()) p_contextPanel->getWidget()->Hide();
   setMessage("Listing " + n->getName() + "...", WxFeedback::INFO);
   updateSelectionMenus();
-  BackgroundWork::start([job]() {
+  //  A login that was lost is made again here, with the stored password.
+  string user, host, folder;
+  ServerList::parseSsh(url, user, host, folder);
+  BackgroundWork::start(RCommand::offThread({"ssh"}, {host}, user, [job]() {
     string raw, err;
     unsigned gen = 0;
     const bool ok = SftpEDSI::fillListing(EcceURL(job->url), raw, err, gen);
     std::lock_guard<std::mutex> lock(job->mu);
     job->ok = ok; job->raw.swap(raw); job->err = err; job->gen = gen; job->done = true;
-  });
+  }));
   setListingMark(url, true);
   if (!p_listTimer) {
     p_listTimer = new wxTimer();   // deleted with this window
@@ -5104,6 +5107,7 @@ void CalcMgr::listingTick()
   }
   p_listing.reset();
   p_listTimer->Stop();
+  RCommand::applyDeferredPassCache();
   if (p_listingBar->IsShown()) { p_listingBar->Hide(); Layout(); }
   setListingMark(job->url, false);
   if (p_contextPanel && p_contextPanel->getWidget()) p_contextPanel->getWidget()->Show();
