@@ -30,7 +30,8 @@ class GromacsIncludes
        * it, then next to the topology.
        *
        * @param found    files that exist beside the topology, each once
-       * @param system   includes found only in GROMACS's own library
+       * @param system   includes found only in GROMACS's own library, or, on a
+       *                 computer without GROMACS, of a force field it brings
        * @param missing  includes found nowhere
        */
       static void collect(const string& topPath, vector<File>& found,

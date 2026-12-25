@@ -57,6 +57,23 @@ static vector<fs::path> libraryDirs()
   return dirs;
 }
 
+// A force field that GROMACS brings, when this computer has none of its folder:
+// the machine of the job has it, so it is not a file the user forgot.
+static bool withGromacs(const string& target, const vector<fs::path>& lib)
+{
+  static const std::set<string> names = {
+    "amber03", "amber94", "amber96", "amber99", "amber99sb", "amber99sb-ildn",
+    "amberGS", "amber14sb", "amber19sb", "charmm27", "gromos43a1", "gromos43a2",
+    "gromos45a3", "gromos53a5", "gromos53a6", "gromos54a7", "oplsaa" };
+  const size_t end = target.find(".ff/");
+  if (end == string::npos || names.count(target.substr(0, end)) == 0) return false;
+  for (size_t d = 0; d < lib.size(); d++) {
+    std::error_code ec;
+    if (fs::is_directory(lib[d] / target.substr(0, end + 3), ec)) return false;
+  }
+  return true;
+}
+
 static void follow(const fs::path& file, const fs::path& topDir,
                    const vector<fs::path>& lib, std::set<string>& visited,
                    vector<GromacsIncludes::File>& found,
@@ -82,6 +99,7 @@ static void follow(const fs::path& file, const fs::path& topDir,
         std::error_code ec;
         inLib = fs::is_regular_file(lib[d] / target, ec);
       }
+      inLib = inLib || withGromacs(target, lib);
       vector<string>& list = inLib ? system : missing;
       if (std::find(list.begin(), list.end(), target) == list.end())
         list.push_back(target);
