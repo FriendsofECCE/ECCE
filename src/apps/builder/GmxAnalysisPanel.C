@@ -142,10 +142,10 @@ bool GmxAnalysisPanel::isRelevant(IPropCalculation *propCalc) const
 {
   MdTask *md = dynamic_cast<MdTask*>(propCalc);
   MdAnalysisRun::Offer offer;
-  // mdanalysis works in nm and ps: it has no reading of a run in reduced units.
-  if (propCalc && propCalc->getProperty("LJTEVEC")) return false;
-  return (md && md->getApplicationType() == ResourceDescriptor::AT_GROMACS) ||
-         offerOf(propCalc, offer);
+  if (md && md->getApplicationType() == ResourceDescriptor::AT_GROMACS) return true;
+  if (!offerOf(propCalc, offer)) return false;
+  // Of ECCE-MD's runs in reduced units mdanalysis has no reading.
+  return offer.code != "ECCE-MD" || !propCalc->getProperty("LJTEVEC");
 }
 
 void GmxAnalysisPanel::build()
