@@ -129,7 +129,7 @@ DIVERGENCES = (
     ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_protein.awk << 'ECCE_AWK_END'\n"
           +gmx_protein.awk_program().encode()+b'ECCE_AWK_END\nprepStep() {'),
     ('B', b'      pdb=prep_in.pdb\n', br'''      # what pdb2gmx would get wrong without a word: gaps, a chain cut by the cell
-      awk -v ff="$FF" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
+      awk -v ff="$FF" -v merge="$MERGE" -f ecce_protein.awk prep_in.pdb > prep_prot.pdb 2> prep.protein
       cat prep.protein >> @@OUT@@
       pdb=prep_prot.pdb
 '''),

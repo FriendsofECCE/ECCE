@@ -81,9 +81,9 @@ def wrapped(lines):
     return CELL + "".join(out)
 
 
-def both(tmp, what, pdb, ff="oplsaa"):
+def both(tmp, what, pdb, ff="oplsaa", merge=True):
     """Python's result; every awk must give the same."""
-    text, notes, warnings = gmx_protein.rewrite(pdb, ff)
+    text, notes, warnings = gmx_protein.rewrite(pdb, ff, merge)
     with open(os.path.join(tmp, "protein.awk"), "w") as h:
         h.write(gmx_protein.awk_program())
     with open(os.path.join(tmp, "a.pdb"), "w") as h:
@@ -91,7 +91,7 @@ def both(tmp, what, pdb, ff="oplsaa"):
     want = sorted(["ECCE-PREPARE " + n for n in notes] + ["ECCE-PREPARE WARNING: " + w for w in warnings])
     for awk in ("mawk", "gawk", "awk"):
         if shutil.which(awk):
-            got = subprocess.run([awk, "-v", "ff=" + ff, "-f", "protein.awk", "a.pdb"], cwd=tmp,
+            got = subprocess.run([awk, "-v", "ff=" + ff, "-v", "merge=%d" % merge, "-f", "protein.awk", "a.pdb"], cwd=tmp,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             said = got.stderr.decode()
             check(got.stdout.decode() == text and sorted(said.splitlines()) == want,
@@ -179,6 +179,99 @@ def states(tmp):
     check("no such residue: it" in both(tmp, "other force field", pdb, "mine")[2][0], "a force field ECCE does not know")
 
 
+def cysteines():
+    """Trp-cage with SER 13 as a Cys; its hydroxyl hydrogen becomes the one on the sulfur."""
+    return [l[:12] + {"OG": " SG "}.get(l[12:16].strip(), l[12:16]) + " CYS" + l[20:] if number(l) == 13 else l
+            for l in protein()]
+
+
+def free_cysteine(tmp):
+    whole = cysteines()
+    bare = [l for l in whole if (number(l), l[12:16].strip()) != (13, "HG")]
+    check(len(bare) == len(whole) - 1, "the Cys had its hydrogen")
+    check(both(tmp, "Cys with its hydrogen", "".join(whole), "amber99sb-ildn")[1:] == ([], []), "a usual Cys: nothing said")
+    text, notes, warnings = both(tmp, "Cys without it", "".join(bare), "amber99sb-ildn")
+    check(notes == ["CYS 13 chain A: without its hydrogen, charge -1, as in the file (called CYM)"] and not warnings and
+          "CYM" in text, "AMBER: a Cys without its hydrogen is CYM %s" % notes)
+    for ff in FFS[1:]:
+        text, notes, warnings = both(tmp, "Cys without it, " + ff, "".join(bare), ff)
+        check(not notes and len(warnings) == 1 and "it gets its usual state" in warnings[0] and "CYM" not in text,
+              "%s has no such residue: %s" % (ff, warnings))
+    turning = [l for l in bare if l[12:16].strip() not in ("HG", "HG1", "HH")]
+    check(both(tmp, "no hydrogen that turns", "".join(turning), "amber99sb-ildn")[1:] == ([], []),
+          "a file without any hydrogen that turns says nothing about its Cys")
+    # a second sulfur 2 Angstrom away: a bridge
+    sg = next(l for l in bare if l[12:16] == " SG ")
+    other = [moved(l, [a + b for a, b in zip(xyz(l), (2.0, 0, 0))], "B") for l in bare]
+    pair = "".join(bare) + "TER\n" + "".join(other)
+    text, notes, warnings = both(tmp, "bridge, merged", pair, "amber99sb-ildn")
+    check(not notes and not warnings and sg in text, "a bridge between merged chains: nothing to say")
+    warnings = both(tmp, "bridge, not merged", pair, "amber99sb-ildn", False)[2]
+    check(len(warnings) == 1 and warnings[0].startswith(
+        "CYS 13 chain A and CYS 13 chain B are bridged (0.20 nm), but their chains stay separate"),
+        "a bridge between separate chains: %s" % warnings)
+    return bare
+
+
+def places(lines, n, want):
+    """Residue n with the atoms want(name) asks for: the letters of its places, "" for one place."""
+    out = []
+    for line in lines:
+        letters = want(line[12:16].strip()) if number(line) == n else ""
+        for k, c in enumerate(letters):
+            out.append(moved(line[:16] + c + line[17:], [x + 0.3 * k for x in xyz(line)]))
+        if not letters:
+            out.append(line)
+    return out
+
+
+def alternates(tmp):
+    whole = [l for l in protein() if l[12:16].strip()[0] not in "H123"]
+    side = "CB CG CD OE1 NE2".split()       # GLN 5
+    text, notes, warnings = both(tmp, "two places", "".join(places(whole, 5, lambda a: "AB" if a in side else "")))
+    check(text == "".join(whole) and not warnings and
+          notes == ["alternate locations: A is used, the others are left out, in GLN 5 chain A"], "A of two places: %s" % notes)
+    text, notes, warnings = both(tmp, "A lacks an atom", "".join(
+        places(whole, 5, lambda a: "" if a not in side else "B" if a == "NE2" else "AB")))
+    check(not warnings and "B is used" in notes[0] and text.count("GLN") == 9, "the complete place is taken: %s" % notes)
+    b = [l for l in text.split("\n") if l[17:20] == "GLN" and l[12:16].strip() in side[:4]]
+    check(all(abs(xyz(l)[0] - xyz(w)[0] - 0.3) < 1e-6 for l, w in
+              zip(b, [w for w in whole if number(w) == 5 and w[12:16].strip() in side[:4]])), "and no atom of the other")
+    text, notes, warnings = both(tmp, "none complete", "".join(
+        places(whole, 5, lambda a: "" if a not in side else {"NE2": "B", "OE1": "A"}.get(a, "AB"))))
+    check(text.count("GLN") == 9 and len(warnings) == 1 and "complete in GLN 5 chain A" in warnings[0],
+          "no complete place: no atom is lost, and it is said: %s" % warnings)
+    ser = [l[:16] + "B" + "THR" + l[20:] for l in whole if number(l) == 13]
+    mixed = [l[:16] + "A" + l[17:] if number(l) == 13 else l for l in whole]
+    at = 1 + max(i for i, l in enumerate(mixed) if number(l) == 13)
+    text = both(tmp, "two kinds of residue", "".join(mixed[:at] + ser + mixed[at:]))[0]
+    check(text == "".join(whole), "two kinds of residue under one number: the first is used")
+    water = "HETATM  900  O  %sHOH A%4d      50.000  50.000  50.000  1.00  0.00           O\n"
+    many = "".join(water % (c, n) for n in range(101, 111) for c in "AB")
+    text, notes, warnings = both(tmp, "waters", many)
+    check(text.count("HOH") == 10 and notes[0].endswith("HOH 106 chain A and 4 more"), "waters too, in one line: %s" % notes)
+
+
+def models(tmp):
+    one = "".join(protein())
+    text, notes, warnings = both(tmp, "models", "".join("MODEL     %4d\n%sENDMDL\n" % (n, one) for n in (1, 2, 3)) + "END\n")
+    check(text == "MODEL        1\n" + one + "ENDMDL\n" and len(warnings) == 1 and
+          warnings[0].startswith("The file has 3 models; only the first is used."), "three models: %s" % warnings)
+    check(not both(tmp, "one model", "MODEL        1\n" + one + "ENDMDL\nEND\n")[2], "one model: nothing said")
+
+
+def zinc(tmp):
+    bare = [l for l in cysteines() if l[12:16].strip()[0] not in "H123"]
+    p = xyz(next(l for l in bare if l[12:16] == " SG "))
+    ion = "HETATM  900 %s   %s A 201    " + "%8.3f%8.3f%8.3f" % (p[0] + 2.3, p[1], p[2]) + "  1.00  0.00\n"
+    warnings = both(tmp, "zinc", "".join(bare) + ion % ("ZN", " ZN"))[2]
+    check(len(warnings) == 1 and warnings[0].startswith("ZN 201 chain A is held by CYS 13 chain A. "), "zinc: %s" % warnings)
+    check(not both(tmp, "sodium", "".join(bare) + ion % ("NA", " NA"))[2], "a sodium ion there: nothing said")
+    given = [l for l in cysteines() if (number(l), l[12:16].strip()) != (13, "HG")]
+    check(not both(tmp, "settled", "".join(given) + ion % ("ZN", " ZN"), "amber99sb-ildn")[2],
+          "the file's hydrogens say it: nothing to warn of")
+
+
 def states_with_gmx(jobs):
     for ff in FFS:
         d = jobs.prepare(charged(), ff)
@@ -261,10 +354,16 @@ def main():
     try:
         gaps(tmp)
         states(tmp)
+        alternates(tmp)
+        models(tmp)
+        zinc(tmp)
+        bare = free_cysteine(tmp)
         if gmx:
             jobs = Jobs(gmx, tmp)
             gaps_with_gmx(jobs)
             states_with_gmx(jobs)
+            d = jobs.prepare("".join(bare) + "END\n", "amber99sb-ildn")
+            check(d and abs(topology(d)[1]) < 1e-3, "a Cys without its hydrogen: charge 0 where the chain has +1")
         else:
             print("gmx is not installed: only the changes to the file are tested")
     finally:

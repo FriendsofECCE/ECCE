@@ -381,6 +381,9 @@ charged ends instead of the bond pdb2gmx would make; building the loop is up to 
 wall of its cell (CRYST1) is put together. HIS, ASP, GLU, LYS and CYS keep the state the file's hydrogens give them, also with
 `IGNH=1` (`ECCE-PREPARE HIS 6 chain A: protonated ...`); a protonated ASP or GLU only with AMBER and CHARMM force fields, the
 others get a warning. Test: `gromacs_protein_file`.
+One alternate location is used per residue (`ECCE-PREPARE alternate locations: A is used ...`). Warnings also for several models
+(only the first is used), a disulfide between chains with `MERGE=0`, and a Cys or His within 0.30 nm of a metal ion.
+`residues=` in the `ECCE-PREPARE system` line counts all chains but the waters.
 
 For isolated GUI checks, `ECCE_BUILDER_SCRIPT` accepts `list Stress Tensor`,
 `stressinfo` (panel summary plus one `label N anchor=x,y,z` line per principal axis; anchors lie outside the cell), `vector STRESS` (the six rendered half-arrows),

@@ -63,6 +63,15 @@ starts.
   hydrogens GROMACS chooses. ECCE warns where it cannot keep a state: a
   protonated Asp or Glu with OPLS-AA or GROMOS becomes a charged one, and AMBER
   has none at the end of a chain.
+- **Alternate locations.** Where a residue lies in two places (A and B), one
+  place is used for the whole residue: the first that has all its atoms.
+- **Several models.** Only the first is used, and ECCE warns. The models of an
+  NMR structure are versions of one molecule; those of a biological assembly
+  are its parts, so join them into one model first.
+- **A disulfide bridge between two chains** needs *Merge chains into one
+  molecule*. ECCE warns if that is off.
+- **A Cys or His at a metal ion** such as zinc: GROMACS makes no bond to the
+  metal and does not look at it when it places hydrogens. ECCE warns.
 
 **Box and water**
 
