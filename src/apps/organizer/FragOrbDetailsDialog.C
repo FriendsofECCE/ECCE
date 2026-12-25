@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <sstream>
 
 #include <wx/button.h>
@@ -69,10 +70,17 @@ public:
     AutoSizeColumns(false);
     // Room for the sorting arrow beside the heading.
     for (int c = 0; c < GetNumberCols(); c++) SetColSize(c, GetColSize(c) + 18);
-    if (t.frontier >= 0) {
-      SetGridCursor(t.frontier, 0);
-      MakeCellVisible(std::min(t.frontier + 10, GetNumberRows() - 1), 0);
-    }
+    showFrontier();
+  }
+
+  /// The HOMO and LUMO in the middle: works only once the grid has its size.
+  void showFrontier()
+  {
+    if (p_table.frontier < 0) return;
+    SetGridCursor(p_table.frontier, 0);
+    const int half = GetClientSize().y / std::max(1, GetDefaultRowSize()) / 2;
+    MakeCellVisible(std::max(p_table.frontier - half + 1, 0), 0);
+    MakeCellVisible(std::min(p_table.frontier + half - 1, GetNumberRows() - 1), 0);
   }
 
   void sortBy(int col, bool ascending)
@@ -205,9 +213,19 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
   p_opdos->SetMinSize(wxSize(400, 200));
   right->Add(p_pdos, 1, wxEXPAND | wxBOTTOM, 6);
   right->Add(p_opdos, 1, wxEXPAND);
+  wxStaticText *overlap = new wxStaticText(spage, wxID_ANY, "");
+  right->Add(overlap, 0, wxEXPAND | wxALL, 4);
   spage->SetSizer(right);
   p_book->AddPage(spage, _("PDOS and OPDOS"));
   top->Add(p_book, 1, wxEXPAND | wxALL, 6);
+  // A page has its size only when it is first shown.
+  p_book->Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, [this, seen = std::set<int>()](wxBookCtrlEvent& e) mutable {
+    e.Skip();
+    if (!seen.insert(e.GetSelection()).second) return;
+    wxWindow *page = p_book->GetPage(e.GetSelection());
+    for (FragOrbGrid *g : {p_mos, p_fos})
+      if (g->GetParent() == page) CallAfter([g] { g->showFrontier(); });
+  });
 
   // Status in its own line, under the content and above the buttons.
   p_status = new wxStaticText(this, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
@@ -270,13 +288,15 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
       snprintf(line, sizeof line, "%.3f", p_dos.occupiedOverlap[p]);
       ov += (p ? ", " : "") + string(line);
     }
-    status += (status.empty() ? "" : "  ") + string("Gaussian broadening, FWHM 0.3 eV; occupied overlap population ") + ov + ".";
+    p_overlap = "Gaussian broadening, FWHM 0.3 eV; occupied overlap population " + ov + ".";
+    overlap->SetLabel(U(p_overlap));
   } else {
     p_pdos->setMessage(U("No density of states: " + p_dos.error));
     p_opdos->setMessage(U("No density of states: " + p_dos.error));
   }
   p_status->SetLabel(U(status));
   p_status->SetToolTip(U(status));
+  p_status->Show(!status.empty());
 
   p_canvas->onLevel([this](int level, bool) { showLevel(level); });
   for (wxSpinCtrl *c : {p_occupied, p_virtual, p_threshold})
@@ -302,7 +322,7 @@ string FragOrbDetailsDialog::report() const
   o << "table-lines=" << p_mos->GetNumberRows() << " pdos-curves=" << p_pdos->curveCount()
     << " opdos-curves=" << p_opdos->curveCount() << " points="
     << (p_pdos->curveCount() ? p_pdos->pointCount(0) : 0)
-    << " status=" << string(p_status->GetLabel().ToUTF8());
+    << " status=" << string(p_status->GetLabel().ToUTF8()) << " " << p_overlap;
   return o.str();
 }
 

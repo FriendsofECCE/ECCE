@@ -319,10 +319,12 @@ level, averaged over the complex level.
 1. the complex's levels in the window: **Occupied levels** from the HOMO
    level down and **Empty levels** from the LUMO level up (4 and 4 by
    default);
-2. every complex level that shares an FO level (with a line) with a drawn
-   occupied level, repeated until no level is added, so the antibonding
-   partner of a drawn bonding level is never left out, even far above the
-   window;
+2. for every FO level with a line to an occupied level of the window, the
+   empty complex level with the largest share of it, so the antibonding
+   partner is never left out, even far above the window; for an FO level with
+   lines to empty levels only, the occupied complex level with the largest
+   share of it. A note says how many further levels share a drawn FO level;
+   raise **Occupied levels** or **Empty levels** to see them;
 3. every FO level with a line to a drawn complex level.
 
 FO levels without such a line are not drawn; a note under the diagram says
@@ -334,7 +336,10 @@ and LUMO is never shortened.
 **Labels.** A complex level with lines from two fragments is labelled
 bonding or antibonding by the sign of the overlap population between the
 fragments' atoms in that orbital (its OPDOS contribution, per electron):
-positive bonding, negative antibonding. A complex level with lines from one
+positive bonding, negative antibonding. The percentage after it is the
+share of the first fragment, the sum of its lines (MO 52–54 HOMO, bonding,
+71 % Cr); it is left out when it is above 100 %, which a Mulliken share can
+be. The complex's HOMO and LUMO are marked. A complex level with lines from one
 fragment only is labelled with that fragment; one without lines has only its
 number. An FO level is labelled with its FO numbers and its place in its
 fragment (FO 43–45 LUMO).
@@ -349,8 +354,8 @@ levels are named by their shell instead, Cr 3d or Cr 4p, when one angular
 momentum makes up 90 % or more of the level (the principal quantum number
 is counted from the orbitals of that kind below it). A level reads ? when
 no symbol could be established: its orbitals do not span one irreducible
-representation cleanly, no shell dominates, or the point group is not
-found. The note under the diagram names each point group, or why there is
+representation cleanly, or no shell dominates. Without a point group, or in
+C1, there are no symbols. The note under the diagram names each point group, or why there is
 none.
 
 **Validity.** For every drawn complex level the diagram knows the sum of the
