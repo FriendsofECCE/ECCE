@@ -4444,6 +4444,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_ai_cpfrag
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_cpfrag_test.py)
   set_tests_properties(parsers_ai_orca parsers_ai_cpfrag PROPERTIES TIMEOUT 300)
+  add_test(NAME parsers_ai_fragment_guess
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_fragment_guess_test.py)
+  set_tests_properties(parsers_ai_fragment_guess PROPERTIES TIMEOUT 120)
   add_test(NAME parsers_ai_qe
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_qe_test.py)
   set_tests_properties(parsers_ai_qe PROPERTIES TIMEOUT 120)

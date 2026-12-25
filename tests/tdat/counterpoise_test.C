@@ -97,7 +97,15 @@ int main(int argc, char** argv)
    check(Counterpoise::setState(dimer, 1, 0, 1, error) && sameDefinition(dimer, before),
          "setting the charge back restores the definition");
    check(!Counterpoise::setState(dimer, 1, 0, 0, error) && sameDefinition(dimer, before),
-         "nonpositive multiplicity is refused without changing the model");
+         "multiplicity 0 is refused without changing the model");
+   check(!Counterpoise::setState(dimer, 1, 0, -2, error) &&
+         Counterpoise::setState(dimer, 1, 0, -3, error) && Counterpoise::validate(dimer, error),
+         "a negative multiplicity (spin down) follows the same electron count");
+   std::ostringstream down;
+   check(Counterpoise::writeOrcaXyz(down, dimer, 1, 1, error) &&
+         down.str().find("* xyz 0 3") == 0, "a spin-down monomer alone is written spin up");
+   check(Counterpoise::setState(dimer, 1, 0, 1, error) && sameDefinition(dimer, before),
+         "the state is set back");
    check(!Counterpoise::assignAtoms(dimer, 3, {6}, error) && sameDefinition(dimer, before),
          "out-of-range atom override is refused without changing the model");
    check(Counterpoise::setState(dimer, 2, 0, 3, error), "a water-fragment triplet can be specified explicitly");

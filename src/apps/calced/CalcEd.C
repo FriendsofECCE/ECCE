@@ -6494,6 +6494,9 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
 
     const vector<string> args = buildTheoryRuntypeArgs(true);
     cmd.insert(cmd.end(), args.begin(), args.end());
+    // The fragment guess is offered only for a structure with fragments.
+    wxSetEnv("ECCE_FRAGMENTS", wxString::Format("%d",
+             p_frag ? (int)p_frag->fragmentStates().size() : 0));
 
     // The dialog places itself over the editor before it is first shown,
     // instead of appearing where the window manager puts it and moving.

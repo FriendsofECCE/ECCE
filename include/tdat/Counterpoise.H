@@ -12,7 +12,7 @@ namespace Counterpoise {
 
 struct State {
   int charge = 0;
-  int multiplicity = 1;
+  int multiplicity = 1;   // negative: the unpaired electrons are spin down
 };
 using States = std::map<int, State>;
 

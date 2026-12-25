@@ -34,7 +34,7 @@ import sys
 
 from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
 from atom_basis import orcaAtomBasis
-from cpfrag import cpPlan, cpWriteDecks
+from cpfrag import cpPlan, cpWriteDecks, fragmentGuess
 import rigidscan
 from pertab import number_to_symbol
 from xtb_parse import options
@@ -49,6 +49,7 @@ class Orca(Generator):
         self.basis = b''
         self.explicit, self.basis_name = True, b''
         self.atom_basis = {}
+        self.flips, self.high_spin = [], 1
         self.perl_status = errno.ENOTTY
 
     def error(self, message, status=None):
@@ -111,7 +112,7 @@ class Orca(Generator):
         wanted = self.d.get(b'ES.Theory.UseSymmetry', self.value('ES.Theory.SCF.UseSymmetry'))
         runtype = self.value('RunType')
         scan = self.scans and re.search(b'Geo', runtype, re.I)
-        return b'UseSym' if wanted == b'1' and not self.IsNebTS(runtype) and not scan else b''
+        return b'UseSym' if wanted == b'1' and not self.IsNebTS(runtype) and not scan and not self.flips else b''
 
     # RI-J with either COSX or exact exchange; an explicit mode overrides
     # the old checkbox so choosing None also disables RI in older calculations.
@@ -494,7 +495,10 @@ class Orca(Generator):
         scf = b''
         if v('ES.Theory.SCF.ConvergenceIterations'):
             scf += b'  MaxIter ' + v('ES.Theory.SCF.ConvergenceIterations') + b'\n'
-        if v('ES.Theory.SCF.BrokenSymmetryGuess') == b'1' and v('Theory') in (b'UHF', b'UDFT'):
+        if self.flips:
+            if not self.point:
+                scf += b'  FlipSpin ' + b','.join(b'%d' % i for i in self.flips) + b'\n  FinalMs %.1f\n' % ((numeric(self.Multiplicity()) - 1) / 2)
+        elif v('ES.Theory.SCF.BrokenSymmetryGuess') == b'1' and v('Theory') in (b'UHF', b'UDFT'):
             scf += b'  GuessMix 75\n'
         if scf:
             result += b'%scf\n' + scf + b'end\n'
@@ -652,8 +656,26 @@ class Orca(Generator):
         return result
 
     def ChargeAndMultiplicity(self, *args):
-        return (self.value('Charge') or b'0') + b' ' + self.Multiplicity()
+        # FlipSpin starts from the high-spin state; FinalMs is the state asked for.
+        multiplicity = b'%d' % self.high_spin if self.flips and not self.point else self.Multiplicity()
+        return (self.value('Charge') or b'0') + b' ' + multiplicity
 
+
+    # Later points of a rigid scan read the orbitals of the first one, and the
+    # images of a path have no high-spin run of their own to start from.
+    def planFragmentGuess(self, frag_file, z):
+        if self.value('ES.Theory.SCF.FragmentGuess') != b'1':
+            return
+        why = (b'needs an unrestricted HF or DFT calculation' if self.value('Theory') not in (b'UHF', b'UDFT') else
+               b'is not used with a counterpoise correction' if self.value('ES.Runtype.Counterpoise') == b'1' else
+               b'is not used when the orbitals of another calculation are read' if self.OrbitalGuessFile() else
+               b'is not used for a reaction path' if self.IsNebTS(self.value('RunType')) or self.value('RunType') == b'IRC' else b'')
+        states, tags, warnings = ([], [], [b'the starting guess from fragments ' + why + b'; it is left out']) if why else fragmentGuess(
+            frag_file, self.value('Charge') or b'0', self.Multiplicity(), lambda i: z.get(self.atoms[i][0], 0))
+        for text in warnings:
+            sys.stderr.buffer.write(b'ai.orca: ' + text + b'.\n')
+        self.flips = [i for i, tag in enumerate(tags) if tag and states[tag - 1][1] < 0]
+        self.high_spin = 1 + sum(abs(m) - 1 for _, m in states)
 
     def Multiplicity(self, *args):
         match = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
@@ -767,6 +789,8 @@ class Orca(Generator):
                 self.title = re.sub(rb'^title:\s*', b'', line)
         if 'c' in flags:
             self.readCnstrntFile(base + '.con')
+        z = {symbol.encode(): number for number, symbol in number_to_symbol.items()}
+        self.planFragmentGuess(base + '.frag' if 'f' in flags else '', z)
         self.verifyRamanRequest()
         self.verifyRelativisticBasis()
         self.verifyGeometryRequest()
@@ -788,7 +812,6 @@ class Orca(Generator):
             self.modify(template)
         # The complex stays first; gensub splits monomers at ecce-run comments.
         # ORCA ghosts use Symbol: in the xyz block.
-        z = {symbol.encode(): number for number, symbol in number_to_symbol.items()}
         runs = cpPlan(base + '.frag' if 'f' in flags else '', self.d, self.value('Charge') or b'0', lambda i: z.get(self.atoms[i][0], 0))
         if runs:
             if self.atom_basis:

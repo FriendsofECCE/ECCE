@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -33,8 +34,10 @@ long long electrons(const Fragment& fragment, int id)
   return count;
 }
 
+// A negative multiplicity means the unpaired electrons are spin down.
 bool spinValid(long long count, int multiplicity)
 {
+  multiplicity = std::abs(multiplicity);
   return count >= 0 && multiplicity > 0 && multiplicity - 1 <= count &&
          (count - (multiplicity - 1)) % 2 == 0;
 }
@@ -271,7 +274,7 @@ bool applyDefinitions(Fragment& fragment, const std::string& line)
     int id = 0;
     State state;
     if (!(one >> id >> state.charge >> state.multiplicity) || id <= 0 ||
-        state.multiplicity <= 0 || !states.emplace(id, state).second) return false;
+        state.multiplicity == 0 || !states.emplace(id, state).second) return false;
   }
   std::vector<int> atoms;
   std::istringstream runs(line.substr(bar + 1));
@@ -300,12 +303,13 @@ bool writeOrcaXyz(std::ostream& out, const Fragment& fragment, int activeFragmen
   }
   const State state = activeFragment ? fragment.fragmentStates().at(activeFragment)
                                      : State{fragment.charge(), totalMultiplicity};
-  if (!spinValid(electrons(fragment, activeFragment) - state.charge, state.multiplicity)) {
+  if ((!activeFragment && totalMultiplicity <= 0) ||
+      !spinValid(electrons(fragment, activeFragment) - state.charge, state.multiplicity)) {
     error = "Total charge/multiplicity is incompatible with its electron count";
     return false;
   }
   std::ostringstream block;
-  block << "* xyz " << state.charge << " " << state.multiplicity << "\n";
+  block << "* xyz " << state.charge << " " << std::abs(state.multiplicity) << "\n";
   block << std::setprecision(15);
   for (size_t i = 0; i < fragment.numAtoms(); ++i) {
     const TAtm& atom = *fragment.atomRef(i);

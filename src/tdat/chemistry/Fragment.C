@@ -7223,7 +7223,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           Counterpoise::State state;
           std::istringstream stateLine(bufStore.data());
           stateLine >> id >> state.charge >> state.multiplicity;
-          if (!stateLine || id <= 0 || state.multiplicity <= 0 ||
+          if (!stateLine || id <= 0 || state.multiplicity == 0 ||
               id > INT_MAX - fragmentOffset ||
               p_fragmentStates.count(id + fragmentOffset)) {
             error = true;

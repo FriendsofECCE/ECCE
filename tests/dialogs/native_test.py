@@ -214,7 +214,11 @@ VARIANTS = (("mult1", dict(spinMultiplicity=1, reactionStudyFlag=0, numFrozenOrb
 
 # Argv and environment ("env") a dialog branches on that VARIANTS leave alone.
 B3LYP = "ECCE_NWCHEM_DFT_USE_B3LYP"
-EXTRA_VARIANTS = {"nedruntype.py": (
+FRAGMENTS = ("two fragments", dict(env={"ECCE_FRAGMENTS": "2"}))
+EXTRA_VARIANTS = {
+    "orcatheory.py": (FRAGMENTS,),
+    "ged16theory.py": (FRAGMENTS,),
+    "nedruntype.py": (
     ("ts step of a reaction", dict(spinMultiplicity=1, reactionStudyFlag=1,
                                    numFrozenOrbs=1,
                                    calculationName="Transition-State")),),
