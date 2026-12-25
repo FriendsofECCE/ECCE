@@ -891,21 +891,22 @@ target_link_libraries(lineprofile PRIVATE
 # command, the job script and the editor cannot drift apart.
 ecce_library(eccedock src/dock)
 # Spawn, which starts Open Babel (#415).
-target_link_libraries(eccedock PUBLIC ecceutil)
+# DockObabel.C needs ecceutil, which is not said here: eccetdat links eccedock, and
+# the apps' RESCAN group would go round in a circle.  Who links eccedock adds it.
 # Structure files read by the docking library open as a Fragment (#1343).
 target_link_libraries(eccetdat PUBLIC eccedock)
 add_executable(ecce-pdbqt src/apps/pdbqt/ecce-pdbqt.C)
-target_link_libraries(ecce-pdbqt PRIVATE eccedock)
+target_link_libraries(ecce-pdbqt PRIVATE eccedock ecceutil)
 # The receptor/ligand split for docking, shared by every caller (#1335).
 add_executable(ecce-docksplit src/apps/docksplit/ecce-docksplit.C)
-target_link_libraries(ecce-docksplit PRIVATE eccedock)
+target_link_libraries(ecce-docksplit PRIVATE eccedock ecceutil)
 
 # Binding-pocket detection (#1320): LIGSITE-style grid enclosure, wx-free.
 add_executable(ecce-pockets src/apps/pockets/ecce-pockets.C)
 target_link_libraries(ecce-pockets PRIVATE eccedock eccetdat ecceutil)
 # Area and volume of the molecular surfaces, against exact formulas (#969).
 add_executable(molsurface_test tests/surface/molsurface_test.C)
-target_link_libraries(molsurface_test PRIVATE eccedock)
+target_link_libraries(molsurface_test PRIVATE eccedock ecceutil)
 add_test(NAME molsurface COMMAND molsurface_test)
 # Accessible and excluded area per atom, polar and apolar (#1332).
 add_executable(ecce-surface src/apps/surface/ecce-surface.C)
@@ -3295,13 +3296,13 @@ set_tests_properties(solvate PROPERTIES
 
 # tests/dock (#1335): receptor/ligand split against the golden corpus, wx-free.
 add_executable(dock_split_test tests/dock/dock_split_test.C)
-target_link_libraries(dock_split_test PRIVATE eccedock)
+target_link_libraries(dock_split_test PRIVATE eccedock ecceutil)
 add_test(NAME dock_split COMMAND dock_split_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(dock_split PROPERTIES SKIP_RETURN_CODE 77
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=docksplit;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/docksplit-home")
 # The Poses panel splits poses with the stored input's residues, as the job did (#1337).
 add_executable(dock_pose_split_test tests/dock/dock_pose_split_test.C)
-target_link_libraries(dock_pose_split_test PRIVATE eccedock)
+target_link_libraries(dock_pose_split_test PRIVATE eccedock ecceutil)
 add_test(NAME dock_pose_split COMMAND dock_pose_split_test ${CMAKE_SOURCE_DIR})
 add_executable(dock_contacts_addh_test tests/dock/dock_contacts_addh_test.C)
 target_link_libraries(dock_contacts_addh_test PRIVATE eccedock eccetdat ecceutil)
@@ -3343,7 +3344,7 @@ set_tests_properties(dock_pistack PROPERTIES
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
 add_executable(dockread_dump tests/dock/dockread_dump.C)
-target_link_libraries(dockread_dump PRIVATE eccedock)
+target_link_libraries(dockread_dump PRIVATE eccedock ecceutil)
 foreach(_m native oracle bridge geometry orders)
   add_test(NAME structure_formats_${_m} COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/dock/structure_formats.py ${_m}
