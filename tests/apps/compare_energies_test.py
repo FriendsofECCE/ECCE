@@ -255,8 +255,8 @@ def run(display, pngs):
                       "%.3f vs %.3f" % (nums[2], want))
         shared, over = answers(log, "gibbstreatment"), answers(log, "reactionoverview")
         check(len(shared) == 2 and shared[0].endswith("ok qrrho-grimme:100") and
-              "no treatment nonsense" in shared[1], "the default treatment is Grimme at 100 cm-1", shared)
-        if check(len(over) == 2, "Reaction overview answered twice", over):
+              "no treatment nonsense" in shared[1], "the default treatment is Grimme at 100 cm-1", repr(shared))
+        if check(len(over) == 2, "Reaction overview answered twice", repr(over)):
             for i, (w0, words) in enumerate(((100.0, "Grimme qRRHO"), (0, "treated with RRHO"))):
                 want = gibbsByHand(SOFT_B, 298.15, w0) - gibbsByHand(SOFT_A, 298.15, w0)
                 # The row has the spread as a sixth number.
