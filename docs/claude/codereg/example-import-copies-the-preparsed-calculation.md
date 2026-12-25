@@ -66,3 +66,10 @@ always parses.
   `read` no) fails the copy, which then falls back to the parse; only a missing
   one means "no properties". Without that the copy would be stamped as current
   and lack them for good.
+- Every name of an archive is checked in one place, `StoredFiles::badName`,
+  before anything is read from it, and one bad name refuses the whole archive
+  (reason on stderr and from `StoredFiles::refused`). It judges `X.gz` as `X`
+  too, since `...gz` is unpacked as `..`. It is as strict on Linux as on
+  Windows: no `\`, `:`, device names, end dots, non-ASCII letters or names that
+  differ only in case, so an example must not be stored under such a name.
+  `tests/dsm/zipWriter.H` makes bad archives for the tests.

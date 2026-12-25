@@ -23,6 +23,15 @@ namespace StoredFiles {
 
   // The bytes of a file; false if it cannot be read or is damaged.
   bool read(const std::string& path, std::string& out);
+
+  // Why an archive with these entries must not be unpacked, "" if it may be:
+  // a name that leads out of its folder or that some system cannot write as
+  // it is, or two names that are one file there.  An entry that ends in "/"
+  // is a folder; X.gz counts as X, the name it is unpacked under.
+  std::string badName(const std::vector<std::string>& entries);
+
+  // Why the archive beside this path was refused, "" if none was.
+  std::string refused(const std::string& path);
 }
 
 #endif

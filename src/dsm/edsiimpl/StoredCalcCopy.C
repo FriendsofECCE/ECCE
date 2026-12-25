@@ -425,7 +425,11 @@ bool copy(Resource *project, const string& srcDir, const string& calcName,
   Records top;
   if (!readSidecar(srcDir, top, why)) return false;
   const vector<MetaDataResult>& self = top["."];
-  if (self.empty()) { why = "no properties in " + srcDir; return false; }
+  if (self.empty()) {
+    why = StoredFiles::refused(srcDir);
+    if (why.empty()) why = "no properties in " + srcDir;
+    return false;
+  }
 
   ResourceType *type = ResourceDescriptor::getResourceDescriptor().
       getResourceType(prop(self, "resourcetype"), prop(self, "contenttype"),

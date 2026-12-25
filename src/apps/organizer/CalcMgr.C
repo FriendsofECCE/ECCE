@@ -114,6 +114,7 @@ static std::string s_registerMessage;
 #include "dsm/DavCalculation.H"
 #include "dsm/NWChemMDModel.H"
 #include "dsm/StoredCalcCopy.H"
+#include "dsm/StoredFiles.H"
 #include "dsm/Series.H"
 #include "dsm/GromacsCalc.H"
 #include "dsm/GromacsRunSettings.H"
@@ -11127,7 +11128,8 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         // the only other sign is a slow first start.
         const bool usePreparsed = !getenv("ECCE_NO_PREPARSED");
         if (usePreparsed && calcName.empty()) {
-          why = "no single stored/<calc> in " + stored;
+          why = StoredFiles::refused(stored);
+          if (why.empty()) why = "no single stored/<calc> in " + stored;
         } else if (usePreparsed &&
                    !StoredCalcCopy::isCurrent(stored, dir + rel)) {
           const string have = StoredCalcCopy::storedStamp(stored);

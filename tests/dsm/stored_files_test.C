@@ -8,6 +8,7 @@
 
 #include "dsm/StoredFiles.H"
 #include "util/Filesystem.H"
+#include "zipWriter.H"
 
 namespace fs = ecce::fs;
 using std::string;
@@ -53,9 +54,50 @@ static void write(const fs::path& p, const string& text)
   std::ofstream(p, std::ios::binary) << text;
 }
 
+// Archives made here: one bad name refuses the whole archive.
+static void badNames(const string& scratch)
+{
+  const string in = "x/stored/c/";
+  const std::vector<std::vector<string> > bad = {
+    {in + "../../../../evil"}, {in + "..\\..\\evil"}, {"/etc/evil"},
+    {"../evil"}, {in + "C:evil"}, {in + "a//b"}, {in + "./b"}, {""},
+    {in + "...gz"}, {in + "..gz"}, {in + "a..gz"}, {in + "a .gz"},
+    {in + "NUL"}, {in + "nul.txt"}, {in + "Aux.gz"}, {in + "com1.log"},
+    {in + "LPT9/b"}, {in + "con .txt"}, {in + "a."}, {in + "a "},
+    {in + "d./b"}, {in + "a\nb"}, {in + string(1, '\0') + "a"},
+    {in + "a?b"}, {in + "\303\205"},
+    {in + "Output", in + "output"}, {in + "foo", in + "FOO.gz"},
+    {in + "foo", in + "foo.gz"}, {in + "Run/a", in + "run"},
+    {in + "Run/a", in + "run/b"}, {in + "a", in + "a"},
+    {in + "run.gz", in + "run/a"}, {in + "sub", in + "sub/"}};
+  int n = 0;
+  string text;
+  for (const auto& names : bad) {
+    check(!StoredFiles::badName(names).empty(), "refused: " + names.back());
+    const string set = scratch + "/bad-names/" + std::to_string(n++);
+    ZipWriter zip;
+    zip.add(in + "good", "good");
+    for (const string& name : names) zip.add(name, "evil");
+    write(set + "/stored.zip", zip.bytes());
+    check(!StoredFiles::read(set + "/" + in + "good", text) &&
+              StoredFiles::names(set + "/x/stored/c").empty(),
+          "nothing is given of " + names.back());
+    check(!StoredFiles::refused(set + "/" + in + "good").empty(),
+          "the reason for " + names.back());
+  }
+  const std::vector<string> good = {
+    in + ".ecce-meta", in + "a.gz", in + "b", in + ".gz", in + "console.txt",
+    in + "com10", in + "..a", in + "sub/", in + "sub/a", in + "sub/b.gz/c",
+    in + "sub/b", in + "(1) x+y,z~", "y/stored/c/a"};
+  const string why = StoredFiles::badName(good);
+  check(why.empty(), "good names: " + why);
+}
+
 int main(int argc, char **argv)
 {
   if (argc != 4) return 2;
+  fs::remove_all(string(argv[3]) + "/bad-names");
+  badNames(argv[3]);
   const string examples = argv[1], archives = argv[2], scratch = argv[3];
   size_t folders = 0;
   for (const auto& e : fs::recursive_directory_iterator(examples))
