@@ -22,4 +22,11 @@ struct Integrals {
 
 std::vector<Shell> makeShells(const Molecule& mol);
 Integrals computeIntegrals(const Molecule& mol, const std::vector<Shell>& shells);
+
+// Adds the derivative of sum_ij p(i,j) sum_o c_o(i,j) <i|o|j>, with o the overlap
+// and the nine moments, at fixed p and c. For the overlap c_o p is given as one
+// matrix, `ps`; for moment k it is p(i,j) times moment(k, atom of i).
+void addIntegralGradient(const Molecule& mol, const std::vector<Shell>& shells,
+                         const Eigen::MatrixXd& ps, const Eigen::MatrixXd& p,
+                         const Eigen::MatrixXd* moment, Eigen::Matrix3Xd& g);
 }  // namespace eccextb

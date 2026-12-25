@@ -15,6 +15,10 @@ int main(int argc, char** argv) {
   const Options opt;
   const Model m0(mol, opt);
 
+  Density d;
+  if (!iterate(m0, d).converged) return 2;
+  const MatrixXd none = MatrixXd::Zero(d.p.rows(), d.p.cols());
+
   struct Term {
     const char* name;
     std::function<double(const Model&)> energy;
@@ -27,6 +31,16 @@ int main(int argc, char** argv) {
        [&](Matrix3Xd& g) { addRepulsion(m0, g); }},
       {"coordination", [&](const Model& m) { return weights.dot(m.cn); },
        [&](Matrix3Xd& g) { addCoordination(m0, weights, g); }},
+      {"overlap", [&](const Model& m) { return d.w.cwiseProduct(m.ints.s).sum(); },
+       [&](Matrix3Xd& g) { addIntegralGradient(mol, m0.shells, d.w, none, nullptr, g); }},
+      {"H0", [&](const Model& m) { return d.p.cwiseProduct(m.h0).sum(); },
+       [&](Matrix3Xd& g) {
+         MatrixXd ps;
+         VectorXd cn = VectorXd::Zero(n);
+         addHueckel(m0, d.p, ps, cn, g);
+         addIntegralGradient(mol, m0.shells, ps, none, nullptr, g);
+         addCoordination(m0, cn, g);
+       }},
   };
 
   std::vector<Matrix3Xd> numeric(terms.size(), Matrix3Xd::Zero(3, n));

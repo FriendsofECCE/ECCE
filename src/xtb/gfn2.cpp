@@ -1,5 +1,5 @@
 #include "gfn2.hpp"
-#include "model.hpp"
+#include "gradient.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -54,9 +54,9 @@ VectorXd mix(std::deque<VectorXd>& xs, std::deque<VectorXd>& rs, double damp) {
 }
 }  // namespace
 
-Result singlePoint(const Molecule& mol, const Options& opt) {
-  if (mol.size() == 0) throw std::runtime_error("no atoms");
-  const Model model(mol, opt);
+Result iterate(const Model& model, Density& d) {
+  const Molecule& mol = model.mol;
+  const Options& opt = model.opt;
   const int nelec = int(std::lround(model.n0.sum())) - mol.charge;
   const int unpaired = mol.unpaired < 0 ? std::abs(nelec) % 2 : mol.unpaired;
   if (nelec < 0 || unpaired > nelec || (nelec - unpaired) % 2 || (nelec + unpaired) / 2 > model.h0.rows())
@@ -85,6 +85,9 @@ Result singlePoint(const Molecule& mol, const Options& opt) {
     // what is left to converge.
     if (res.converged || res.iterations == opt.maxIterations) {
       model.evaluate(out, res.e, v);
+      d.p = p;
+      d.w = c * (fa + fb).cwiseProduct(res.orbitalEnergies).asDiagonal() * c.transpose();
+      d.x = out;
       res.e.hueckel = p.cwiseProduct(model.h0).sum();
       res.charges = model.atomCharges(out);
       const int homo = int(ha) - 1;
@@ -98,5 +101,11 @@ Result singlePoint(const Molecule& mol, const Options& opt) {
     x = mix(xs, rs, 0.4);
   }
   return res;
+}
+
+Result singlePoint(const Molecule& mol, const Options& opt) {
+  if (mol.size() == 0) throw std::runtime_error("no atoms");
+  Density d;
+  return iterate(Model(mol, opt), d);
 }
 }  // namespace eccextb

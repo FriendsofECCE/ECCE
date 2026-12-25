@@ -32,4 +32,26 @@ void addCoordination(const Model& m, const VectorXd& dEdCn, Matrix3Xd& g) {
       addPair(m, a, b, r, dc * (dEdCn[a] + dEdCn[b]), g);
     }
 }
+
+void addHueckel(const Model& m, const MatrixXd& p, MatrixXd& ps, VectorXd& dEdCn, Matrix3Xd& g) {
+  const auto& sh = m.shells;
+  ps = MatrixXd::Zero(p.rows(), p.cols());
+  for (int s = 0; s < int(sh.size()); ++s) {
+    const Shell& a = sh[s];
+    const double dLevel = -0.1 * m.el[a.atom]->kcn[a.index] / kHartreeInEV;
+    dEdCn[a.atom] += dLevel * p.block(a.first, a.first, a.size(), a.size()).trace();
+    for (int t = 0; t < int(sh.size()); ++t) {
+      const Shell& b = sh[t];
+      if (a.atom == b.atom) continue;
+      const double r = (m.mol.xyz.col(a.atom) - m.mol.xyz.col(b.atom)).norm();
+      const auto [k, dk] = m.pairScale(a, b, r);
+      const double levels = m.level[s] + m.level[t];
+      const auto pab = p.block(a.first, b.first, a.size(), b.size());
+      const double overlap = pab.cwiseProduct(m.ints.s.block(a.first, b.first, a.size(), b.size())).sum();
+      ps.block(a.first, b.first, a.size(), b.size()) = k * levels * pab;
+      dEdCn[a.atom] += 2 * k * dLevel * overlap;  // once more as the column, t = s
+      if (t < s) addPair(m, a.atom, b.atom, r, 2 * dk * levels * overlap, g);
+    }
+  }
+}
 }  // namespace eccextb
