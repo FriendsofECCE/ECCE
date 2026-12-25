@@ -42,7 +42,8 @@ merged with a lower layer's), the user's `CONFIG.<m>` merges per key on top.
 `localhost` is always the client's: server layers are dropped for it.
 gensub gets the same list as `ECCE_SITECONFIG_DIRS` (set by `Launch.C`).
 Tests: `queues_config` (three layers, C++ against gensub), `queues_layers`.
-Before a cache exists (stage 3 of #192 writes it) nothing differs from local mode.
+`SiteCache::refresh()` writes the cache after the login; without one nothing
+differs from local mode. See `services/site-cache-of-a-remote-client-192.md`.
 
 **The invariant is tested**: `tests/queues/config_test.py` runs
 `build/configdump` (C++) and `GENSUB_DUMP_CONFIG=1 gensub` on one site+user

@@ -1833,6 +1833,9 @@ copy to change or run the workflow.
 An `ecce -remote` start fetches the server's machines, queues and CONFIG files
 into `~/.ECCE/server/<host>_<port>/site/` when they changed. Don't edit files
 there: the next start replaces them. A user's own settings go in `~/.ECCE`.
+They apply only to machines the server lists; a user's machine of the same name
+at another address takes nothing from them (GETTING_STARTED.md says what a
+server's administrator can change this way).
 
 There are three deployment modes (GETTING_STARTED.md, "Deployment modes"),
 decided by the site's configuration in this order: a shared system broker

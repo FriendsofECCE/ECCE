@@ -599,6 +599,18 @@ changed on the server into `~/.ECCE/server/<host>_<port>/site/` (a few seconds
 at most; without an answer the list fetched before is used). The user's own
 registrations come first, then this list, then the installation's files. A
 published `localhost` is ignored. Servers without an `INDEX` need the copy.
+
+**What this lets the server's administrator do.** The settings contain commands
+(module lines, start-up files, submit options) that run under each user's own
+account on the compute machines. Before, a change reached a client when somebody
+ran `ecce-remote-setup` there; now it does at the next start, without a question.
+Connect only to a server whose administrator you trust with that, and use https:
+over http, anyone on the network path can change the list. The limits: settings
+apply only to machines the server lists; a machine the user registered under the
+same name at another address keeps nothing of the server's; at the same address
+the user's own values win and the rest comes from the server; a listed machine
+whose address is the client itself is ignored; and the server's `QueueManagers`
+adds queue managers but does not change the installed ones.
 The client finds the broker on the same host, port 8088 (set `ECCE_BROKER_PORT`
 in the client's environment if the server uses another).
 

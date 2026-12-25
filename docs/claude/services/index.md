@@ -51,6 +51,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Series setup must read the named deck, not the first Inputs entry (#1081)](series-setup-reads-the-named-deck.md)
 - [TCP broker accounts are the data server logins](broker-accounts-are-the-data-server-logins.md)
 - [`ecce_auth_changed` carries no password](auth-changed-carries-no-password.md)
+- [A -remote client's cache of the server's machine list: what a server may decide](site-cache-of-a-remote-client-192.md)
 - [The data-server client speaks TLS only for https URLs, never falls back](https-data-server-client.md)
 - [Central-server TLS: ports, loopback, what must stay in step](tls-central-server.md)
 - [Per-session state is keyed by the session id, and the "is it already running?" checks must be too](per-user-service-state-is-keyed-by.md)

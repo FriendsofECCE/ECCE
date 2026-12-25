@@ -560,6 +560,14 @@ This opens Register Machines on the files in `$ECCE_HOME/siteconfig`
 without starting a session. It needs write access to that directory,
 hence `sudo`. The labels change: the layers are **Default setting** and
 **Site setting (replaces the default)**, and **Save** writes to
-`siteconfig` and not to `~/.ECCE`. Where a client keeps a copy of the
-server's machine list, re-run `sudo ecce-remote-setup <server-host>` on
-the client after changing the list.
+`siteconfig` and not to `~/.ECCE`. Each client fetches what changed the
+next time it starts, after the login. If the server does not answer, the
+list fetched before is used. Clients of an older server need
+`sudo ecce-remote-setup <server-host>` after a change.
+
+**What comes from the server.** The settings contain commands that run
+under your account on the compute machines, so connect only to a server
+whose administrator you trust. They apply only to the machines the server
+lists. If you registered a machine under the same name but with another
+address, it is your own machine and takes nothing from the server.
+`localhost` is always your own computer.
