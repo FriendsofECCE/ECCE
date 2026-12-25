@@ -29,6 +29,17 @@ struct OptOptions {
   double max_step = 4e-3, rms_step = 2e-3;
   double d_energy = 5e-6;
   double trust = 0.3, trust_max = 1.0;  // bohr, length of the whole step
+  // The next three serve methods whose energies cost little (ecce-se), where
+  // soft torsions decide the number of steps; the defaults are ecce-qm's.
+  double min_curvature = 0.02;   // hartree/bohr^2, of the model Hessian
+  // 0: one Hessian, updated all the way.  n: the model Hessian of each new
+  // geometry with the last n updates, so that bonds which have turned since
+  // the start don't keep their old directions.
+  int hessian_memory = 0;
+  // > 0: also converged when both gradients are below this fraction of their
+  // limits and the energy change below half of its own, whatever the step: on
+  // a flat surface the step stays long although nothing is left to gain.
+  double gradient_suffices = 0;
   // optimize_ts: the mode followed at the first step.  ts_mode is the 1-based
   // index among the vibrational modes by increasing eigenvalue; failing that
   // the mode that overlaps most with ts_follow (a bond, angle or torsion, for

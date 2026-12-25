@@ -81,6 +81,9 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
   if (run.optimize) {
     qm::OptOptions geo;
     geo.set_convergence(run.convergence);
+    geo.min_curvature = 0.005;
+    geo.hessian_memory = 20;
+    geo.gradient_suffices = 0.6;
     geo.max_steps = run.maxSteps > 0 ? run.maxSteps : std::max(200, 3 * mol.size());
     Options loose = opt;
     loose.tolerance = std::max(opt.tolerance, kLooseTolerance);
