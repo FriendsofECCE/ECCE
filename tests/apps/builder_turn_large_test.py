@@ -99,7 +99,10 @@ def main():
     if large:
         t, r = large["turning"], large["rest"]
         check(t["full"] == 0, "12000 atoms: none is drawn in full while turning", t)
-        check(t["dots"] == 12000, "every atom is there, as a dot", t)
+        #  A dot below 4 pixels in radius, else a ball of 36 triangles: which
+        #  one depends on the size of the window.
+        check(t["dots"] + t["triangles"] / 36 == 12000,
+              "every atom is there, as a dot or a simple ball", t)
         check(t["lines"] == 16000, "every bond is there, as two half lines", t)
         check(t["batches"] <= 40, "in a few batches", t)
         check(r["full"] >= 12000 and r["dots"] == 0 and r["frames"] == 1,
