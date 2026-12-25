@@ -3141,6 +3141,18 @@ the receptor/ligand summary line, not a Series note.
     ecce-batch-smiles --template proj/xtb-template proj/series logk.csv
     ecce-batch-smiles --template proj/1iep-vina proj/candidates candidates.csv
 
+Once the members have run, **`ecce-dock-compare` reads the series back** (#1373
+part 2): one row per ligand, best affinity first, with the poses within a
+window of the best, the residues the best pose touches, its hydrogen bonds and
+salt bridges, and any measured value the table carried. It reads the search box
+of every member and marks one that was docked in a different box, since only a
+shared box makes the scores comparable at all; and it prints, wherever the
+score is read, that a Vina score ranks the poses of one ligand well and
+different ligands poorly. `--csv` feeds `ecce-qsar`, `--json` a script.
+
+    ecce-dock-compare proj/candidates
+    ecce-dock-compare --window 2 --csv proj/candidates > series.csv
+
 ### ecce-qsar
 
     ecce-qsar table <folder|calc>... [--groups G,...] [--no-qm] [--csv FILE] [--json]
@@ -3287,6 +3299,7 @@ launcher, without command wrappers for these tools.
 | `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: (a ligand gets missing polar hydrogens atom by atom, also when it already has nonpolar ones, #1360) `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb [--keep-residue A,B]` (the protein is always kept; the named HETATM residues, waters too if named, are added to it, #1363), `--info FILE`. A ligand's formal charges are the input file's (SDF charge column / `M  CHG`) when it states any, otherwise derived from bond orders and valence (a `--frag` ligand always takes this route); if they cannot be derived the atoms stay neutral. One plain line `ecce-pdbqt: formal charges: ...` says which route was taken: on stdout with `-o`, on stderr otherwise (#1313) |
 | `ecce-pockets` | Binding-pocket detection on a PDB file (#1320, core only; not yet installed or in a menu): `FILE.pdb [--spacing A] [--margin A] [--probe A] [--max-ray A] [--min-score N] [--min-volume A3] [--lining A] [--top N] [--keep-water] [--keep-ligands] [--rank volume\|descriptors\|linear] [--w-apolar X] [--w-enclosure X] [--w-mouth X] [--w-size X] [--w-spread X] [--w-volume X] [--w-open X]`. `--rank descriptors` orders pockets by score x apolar-fraction^wA x enclosure^wE x (1 - mouth-fraction)^wM (exponents default 1; 0 drops a descriptor). `--rank linear` orders by a weighted sum of four descriptors -- point count, spread, volume and open surface -- each min-max normalised across the pockets of that one structure, which is how fpocket's own score works; the weights default to 0.48, 0.09, 0.04 and -0.40 (open surface counts against). The default `volume` order is unchanged. The listing adds apolar, mouth and rank per pocket. Prints each pocket's score, volume, centre, extent and lining residues; waters and residue-name-classified ligands are ignored by default. Warns when an element had no van der Waals radius |
 | `ecce-docksplit` | The docking receptor/ligand split (#1335), which `ai.vina`, `ai.xtb` and the Builder's Vina box use: `(FILE.pdb \| --frag FILE.frag) [--atoms LIST] [--print ligand\|receptor\|both\|report] [--no-residues] [--prog NAME]`; `ECCE_DOCKSPLIT` names the binary for the ai scripts. Prints the ligand (or receptor) atoms as 1-based ranges; the automatic-choice notes go to stderr; exit 1 with `docking error: ...` when the system is one molecule or the atoms are bad |
+| `ecce-dock-compare` | The comparison view of a docking series (#1373): `[--window KCAL] [--csv | --json] <folder or calculation>`. One row per ligand of the folder's Vina calculations, best affinity first: best score (kcal/mol), how many poses lie within `--window` of it (default 1), the pose count, the contacted residues of the best pose with its hydrogen bonds and salt bridges, and any `ecce:qsar.measured` value the batch table carried. The members share one receptor and one search box, so a member docked in a different box is marked `[a different box]` and the report is flagged not comparable. Every output repeats what a Vina score is worth: it ranks the poses of one ligand well and different ligands poorly. Exit 1 when the folder holds no docking calculation |
 | `ecce-site-screen` | Interstitial or vacancy site screening of a periodic host: `make <template> interstitial\|vacancy --element X`, then `results <folder>` for E - E(host) in eV |
 
 See the matching help page for inputs, options and units.

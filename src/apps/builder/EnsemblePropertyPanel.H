@@ -11,7 +11,7 @@
 #include <wx/timer.h>
 #include "dock/DockSplit.H"
 #include "inv/SbLinear.H"
-#include "dock/PoseData.H"
+#include "dsm/PoseData.H"
 #include "dock/ResidueContacts.H"
 
 #include "GeomTracePropertyPanel.H"

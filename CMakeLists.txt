@@ -791,6 +791,12 @@ target_include_directories(ecce-batch-smiles PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(ecce-batch-smiles PRIVATE
   eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
   eccetdat ecceutil ${XercesC_LIBRARIES})
+# The comparison view of a docking series: one row per ligand (#1373).
+add_executable(ecce-dock-compare src/apps/dockcompare/ecce-dock-compare.C)
+target_include_directories(ecce-dock-compare PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(ecce-dock-compare PRIVATE
+  eccecommxt eccecomm eccercmd eccedsi eccedock eccedav eccecipc eccefaces eccexml
+  eccetdat ecceutil ${XercesC_LIBRARIES})
 # MLP site screening: host + one calculation per site, and the results (#728).
 add_executable(ecce-site-screen src/apps/launch/ecce-site-screen.C)
 target_include_directories(ecce-site-screen PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -1521,7 +1527,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-dock-compare
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -6649,6 +6655,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_dock_series PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  # #1373 part 2: the comparison view of a docking series, over shipped docked
+  # examples; the stored POSESCORE file is the oracle.  Local data, no session.
+  add_test(NAME launch_dock_compare
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/dock_compare_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_dock_compare PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   # #329: a CP2K calculation in the real Calculation Editor (script hook, private
   # Xvfb): settings sent as the dialogs send them, the saved deck checked.
   add_test(NAME launch_cp2k_calced

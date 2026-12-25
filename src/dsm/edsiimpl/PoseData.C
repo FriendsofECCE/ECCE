@@ -2,7 +2,7 @@
  * @file PoseData.C
  * The stored poses of a docking calculation, read once (#1373).
  */
-#include "dock/PoseData.H"
+#include "dsm/PoseData.H"
 
 #include <algorithm>
 #include <cstdlib>
