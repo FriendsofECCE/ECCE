@@ -285,7 +285,7 @@ double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirr
   x.colwise() -= x.rowwise().mean().eval();
   y.colwise() -= y.rowwise().mean().eval();
   if (n < 3) return n < 2 || !(g == bondGraph(b)) ? 0 : std::fabs((x.col(0) - x.col(1)).norm() - (y.col(0) - y.col(1)).norm()) / 2;
-  const double reach = 0.5;
+  const double reach = 0.5;  // angstrom
   std::map<int, std::vector<int>> members;
   for (int i = 0; i < n; ++i) members[g.kind[i]].push_back(i);
   // Three atoms fix the position: those with the fewest like atoms, far from one line.
@@ -334,7 +334,9 @@ double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirr
           if ((ok = near >= 0)) { used[near] = true; other.col(e) = y.col(near); }
         }
         if (!ok) continue;
-        const double rmsd = std::sqrt((x - superpose(x, other, mirror) * other).squaredNorm() / n);
+        const Eigen::RowVectorXd off = (x - superpose(x, other, mirror) * other).colwise().norm();
+        if (off.maxCoeff() > reach) continue;  // one turned OH hides in the mean of many atoms
+        const double rmsd = std::sqrt(off.squaredNorm() / n);
         if (least < 0 || rmsd < least) least = rmsd;
         if (least < 0.02) return least;
       }
