@@ -17,4 +17,11 @@
 - **If you've attached a report to a public issue,** look through it. If you find a password, remove the file and change the password.
 - **macOS:** the collecting script stopped partway, so crash reports and recent jobs were missing. If the zip can't be made, ECCE now says why.
 
+## Your own calculations in Examples
+- **They stay now.** When a new version brought newer examples, ECCE replaced the old copies, also those you had run again or edited, unless you had changed the note. Now it replaces an example only if you haven't run or changed it. The others are kept, and a message names them (#569).
+
+## Configuration files
+- **Load Configuration... checks names and addresses strictly**, so that a file from somebody else can't bring anything unexpected. An entry that isn't allowed is left out, and ECCE says which and why; the rest is loaded. The same holds for saving. Still, only load a file if you know who made it.
+- Your own computer can't be an entry in such a file any more. The machines you have registered stay as they are.
+
 Nothing else has changed since 9.7.1.
