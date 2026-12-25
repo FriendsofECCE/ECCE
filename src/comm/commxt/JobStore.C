@@ -2156,7 +2156,10 @@ static bool askHostSizes(const vector<string>& patterns)
   TypedFile main;
   calculation->getDataFile(JCode::PRIMARY_OUTPUT, main);
   std::map<string, long long>::const_iterator h = gHostSize.find(main.name());
-  if (h != gHostSize.end()) sizes.insert(*h);
+  // Its size is the monitor's, so a larger copy of it is no fault.
+  if (h != gHostSize.end() && sizes.count(h->first) == 0)
+    sizes[h->first] = std::max(h->second, OutputCopyCheck::localSize(
+                                              tmpStorage + "/" + h->first));
   gHostSize.swap(sizes);
   gHostSizeFinal = true;
   if (!remoteconn->execout(
@@ -2203,12 +2206,12 @@ static bool isWindowResult(const string& name)
 }
 
 
-// Whether a file is still shorter than on the host after the second copy: then
+// Whether a file is still not the host's after the second copy: then
 // it is named in the calculation's status and not stored, and an earlier copy
 // stays only when it is whole.  With only the monitor's sizes this holds for a
 // finished window's files alone: they are written once, while another code may
 // rewrite or remove a file after its size was sent.
-static bool arrivedShort(const string& name)
+static bool arrivedNotWhole(const string& name)
 {
   if (!gHostSizeFinal && !gCopyFailed &&
       (!isWindowResult(name) || !UmbrellaWindows::runsAll(calculation))) return false;
@@ -2216,10 +2219,9 @@ static bool arrivedShort(const string& name)
   if (h == gHostSize.end() || h->second < 0) return false;
   const long long host = h->second;
   const long long local = OutputCopyCheck::localSize(tmpStorage + "/" + name);
-  if (!OutputCopyCheck::copyIsShort(local, host)) return false;
+  if (!OutputCopyCheck::copyIsNotWhole(local, host, gHostSizeFinal)) return false;
 
-  const string why = local < 0 ? string("did not arrive")
-      : "arrived short: " + std::to_string(local) + " of " + std::to_string(host) + " bytes";
+  const string why = OutputCopyCheck::notWholeText(local, host);
   logErr("File Copy", name + " not stored: " + why);
   SFile *stored = TempStorage::getTempFile();
   const string kept = storedName(name);
@@ -2399,7 +2401,7 @@ void interactGetFiles(void)
   logMessage("Benchmark", "After file copy of output files");
 
   // A copy that "succeeded" has still been seen to leave a named output
-  // missing or shorter than on the host, and one file that cannot be read ends
+  // missing or shorter than on the host, or larger, and one file that cannot be read ends
   // the copy of all after it: check each, copy the short ones again once.
   if (cpImportDir.empty() && !gReparse) {
     vector<string> patterns;
@@ -2409,8 +2411,8 @@ void interactGetFiles(void)
     vector<string> again;
     if (asked) {
       for (const auto& h : gHostSize)
-        if (OutputCopyCheck::copyIsShort(
-                OutputCopyCheck::localSize(calcdir + "/" + h.first), h.second))
+        if (OutputCopyCheck::copyIsNotWhole(
+                OutputCopyCheck::localSize(calcdir + "/" + h.first), h.second, true))
           again.push_back(cpRemoteDir + "/" + h.first);
     } else if (status) {
       for (fi = filesToGet.list; fi; fi = fi->next) {
@@ -2428,8 +2430,8 @@ void interactGetFiles(void)
       string names;
       for (size_t k = 0; k < again.size(); k++)
         names += " " + again[k].substr(again[k].rfind('/') + 1);
-      logErr("File Copy", "Copied back missing or shorter than on the "
-             "compute host, copying again:" + names);
+      logErr("File Copy", "Copied back missing or not the size it has "
+             "on the compute host, copying again:" + names);
       string err2;
       if (!asked) {
         if (!copyOutputs(again, calcdir, err2))
@@ -2446,6 +2448,20 @@ void interactGetFiles(void)
           logErr("File Copy", "The second copy of " + again[k] + " failed" +
                  (err2.empty() ? "" : ": " + err2));
         }
+        // Larger now: damaged, or the file grew since the host was asked.
+        bool larger = false;
+        for (const auto& h : gHostSize)
+          larger = larger ||
+              OutputCopyCheck::localSize(calcdir + "/" + h.first) > h.second;
+        const std::map<string, long long> before = gHostSize;
+        if (larger && askHostSizes(patterns))
+          for (auto& h : gHostSize) {
+            const auto b = before.find(h.first);
+            if (b != before.end())
+              h.second = OutputCopyCheck::sizeAfterRecopy(
+                  OutputCopyCheck::localSize(calcdir + "/" + h.first), b->second,
+                  h.second);
+          }
       }
     }
     if (!status && asked) {
@@ -2543,7 +2559,7 @@ void interactGetFiles(void)
     }
 
     if ((fi->dbStoreName || fi->dbStoreContents) &&
-        !arrivedShort(fi->fileName) && fi->dbStoreName) {
+        !arrivedNotWhole(fi->fileName) && fi->dbStoreName) {
       noteEarlier(fi->fileName);
       // store file name in database
       calcPutOutFileName(fi->fileName, fi->parseType);
@@ -2562,7 +2578,7 @@ void interactGetFiles(void)
     if (!localconn->execout(string("\\ls -d -- ") + pattern, lsout)) return;
     StringTokenizer files(lsout, "\n\r");
     while (!(fileName=files.next()).empty()) {
-      if (arrivedShort(fileName)) continue;
+      if (arrivedNotWhole(fileName)) continue;
       noteEarlier(fileName);
       calcPutOutFileName(fileName, "");
       storedExtra += " " + fileName;
@@ -2583,7 +2599,7 @@ void interactGetFiles(void)
       if (!named && OutputCopyCheck::storedByPattern(
                         h.first, cpMdStoreTrj == "server",
                         cpRxnMetadynamicsTask == "yes"))
-        (void)arrivedShort(h.first);
+        (void)arrivedNotWhole(h.first);
     }
 
   //  The auxiliary output a code asks to keep (ORCA's .gbw).  Only a
@@ -2593,7 +2609,7 @@ void interactGetFiles(void)
     string retain;
     string only;
     if (jc != 0 && jc->get_string("RetainOutputFile", only) && !only.empty()) {
-      if (!arrivedShort(only) && localconn->exists(tmpStorage + "/" + only)) {
+      if (!arrivedNotWhole(only) && localconn->exists(tmpStorage + "/" + only)) {
         noteEarlier(only);
         calcPutOutFileName(only, "");
       }
@@ -2601,7 +2617,7 @@ void interactGetFiles(void)
         retain == "yes") {
       vector<TypedFile> aux = jc->getCodeFiles(JCode::AUXILIARY_OUTPUT);
       for (size_t a = 0; a < aux.size(); a++) {
-        if (!aux[a].name().empty() && !arrivedShort(aux[a].name()) &&
+        if (!aux[a].name().empty() && !arrivedNotWhole(aux[a].name()) &&
             localconn->exists(tmpStorage + "/" + aux[a].name())) {
           noteEarlier(aux[a].name());
           calcPutOutFileName(aux[a].name(), "");
@@ -2628,7 +2644,7 @@ void interactGetFiles(void)
       StringTokenizer trjFiles(lsout, "\n\r");
       while (!(fileName=trjFiles.next()).empty()) {
         if (cpMdStoreTrj == "server") {
-          if (!arrivedShort(fileName)) {
+          if (!arrivedNotWhole(fileName)) {
             noteEarlier(fileName);
             calcPutOutFileName(fileName, "");
           }
@@ -2641,7 +2657,7 @@ void interactGetFiles(void)
       StringTokenizer rstFiles(lsout, "\n\r");
       while (!(fileName=rstFiles.next()).empty()) {
         if (cpMdStoreTrj == "server") {
-          if (!arrivedShort(fileName)) {
+          if (!arrivedNotWhole(fileName)) {
             noteEarlier(fileName);
             calcPutOutFileName(fileName, "");
           }
@@ -2654,7 +2670,7 @@ void interactGetFiles(void)
       StringTokenizer pmfFiles(lsout, "\n\r");
       while (!(fileName=pmfFiles.next()).empty()) {
         if (cpMdStoreTrj == "server") {
-          if (!arrivedShort(fileName)) {
+          if (!arrivedNotWhole(fileName)) {
             noteEarlier(fileName);
             calcPutOutFileName(fileName, "");
           }
