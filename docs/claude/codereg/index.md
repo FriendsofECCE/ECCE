@@ -296,6 +296,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ORCA's built-in cc-pVXZ is segmented, ECCE stores the general contraction](orca-library-basis-is-segmented-not-eccees-general-contraction.md) — why ORCA cc-pVXZ results.h5 fail their check (#942)
 - [The ML potential code (MLP): Python as the program, runner inlined by gensub, VERSION in .ecce-meta (#728)](ml-potential-code-registration-stage-1-728.md)
 - [MLP (MACE) stage 2A: Set up builds the environment detached with the model cache inside; Vibration lists projected rigid modes first at 0 (#728)](mlp-stage-2a-setup-and-vibration-728.md)
+- [ECCE-ML: MACE without PyTorch inside ecce-mlp-driver; <BuiltInProgram when=...> for a code with ECCE's own or a registered program (#955)](ecce-ml-in-the-driver-955.md)
 - [MLP site screening: ecce-sites (own space-group finder, voids, vacancy pairs), Series reads Lattice= from xyz, results as an ensemble (#728)](mlp-site-screening-728.md)
 - [AutoDock Vina: registered like CREST on the docking layer; the structure is the auxiliary input vina.vinafrag, the atom lists are ranges in the config (#455)](vina-code-registration-stage-1-455.md)
 - [xTB "Conformer search (simple)": ecce-confsearch inlined by gensub, ensemble in CREST frame format (#682)](xtb-simple-conformer-search-682.md)

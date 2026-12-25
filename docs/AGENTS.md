@@ -1921,7 +1921,7 @@ marked (experimental) are newer and less tested.
 | Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax (`ES.Runtype.PW.OptimizeCell` = 1, `.PressureConv` in kbar, 0.5 if absent), Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
 | CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
-| MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
+| MLP, MACE (experimental; ECCE-ML built in on `localhost`) | Energy, Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells and molecules | `mlp` |
 | Vina | Receptor and Ligand docking | AutoDock Vina poses and scores | `vina` |
 
 Quantum ESPRESSO: `verifyinput -c QuantumESPRESSO` (rules in `scripts/parsers/qe_check.py`, a file of the
@@ -3139,8 +3139,19 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   `ES.Theory.GPW.SpinDensityCube: 1` makes an unrestricted run write spin and
   total density cube files; they are stored in `Outputs/` and shown in the
   **Cube File** panel, for rectangular cells only.
-- **MLP:** the Program is a Python from an environment with PyTorch, ASE and
+- **MLP:** `ES.Theory.MLP.Program` chooses the program (#955).
+  `ECCE-ML (included)`, the default of a new calculation, runs on `localhost`
+  without registration; it needs only the published model file, in
+  `~/.cache/mace`, `~/ecce-mlp/venv/cache/mace` or `$ECCE_ML_MODELS` (a missing
+  file is named in the output with its page). On another machine it is
+  `$ECCE_HOME/bin/ecce-mlp-driver` there, or the line
+  `ecce-mlp-driver: /path/to/ecce-mlp-driver` in `CONFIG.<machine>`, which also
+  makes the machine offer MLP. It has no D3 dispersion and no GPU.
+  `Python environment`, also the meaning of a stored model without the
+  Program key, uses the registered Program: a Python with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
+  By hand: `engine=ecce-ml` in line 1 of the `.mlpin`, then
+  `$ECCE_HOME/bin/ecce-mlp-driver FILE.mlpin > FILE.mlpout`.
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so
   both must be installed.
 
@@ -4468,7 +4479,8 @@ launcher, without command wrappers for these tools.
 | `ecce-thermo` | Recompute thermochemistry from stored results; `--json` gives per treatment H, S, G and the contributions `U_trans/U_rot/U_vib/U_elec`, `ZPE` (kJ/mol), `S_*`, `Cv_*`, `Cv`, `Cp` (J/mol/K); `--contributions` prints them as text `--reaction "A + B -> C"` prints ΔG, ΔH and ΔS (`--json`: `deltaG`, `deltaH` in hartree, `deltaS_J_mol_K`) |
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
-| `ecce-mlp` | Run an ML potential job from its input file |
+| `ecce-mlp` | Run an ML potential job from its input file (Python environment) |
+| `ecce-ml` | Energy, forces and stress of an XYZ file from a MACE model file: `ecce-ml MODEL FILE.xyz [--single] [--threads N] [--energy]` |
 | `ecce-fetch-structure` | Find and download structures from the PDB and the COD |
 | `ecce-confsearch` | Run a simple conformer search from its input file |
 | `ecce-qm` | Run the bundled quantum chemistry program, when built |
