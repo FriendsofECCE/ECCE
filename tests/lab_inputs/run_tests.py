@@ -145,7 +145,8 @@ def mdp(text):
         key, eq, value = line.split(";")[0].partition("=")
         if eq:
             out[key.strip().replace("_", "-")] = " ".join(value.split())
-    return {k: v for k, v in out.items() if "pbcatom" not in k and
+    # The PME grid is GROMACS's own choice now (#1527).
+    return {k: v for k, v in out.items() if "pbcatom" not in k and not k.startswith("fourier-n") and
             (k != "tinit" or float(out.get("pull-coord1-rate", 0)))}
 
 

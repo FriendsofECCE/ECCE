@@ -19,6 +19,10 @@ NOT_REGISTERED = {
 
 def main():
     text = open(os.path.join(ROOT, "CMakeLists.txt")).read()
+    for folder in sorted(os.listdir(os.path.join(ROOT, "src"))):
+        own = os.path.join(ROOT, "src", folder, "CMakeLists.txt")
+        if os.path.exists(own):
+            text += open(own).read()
     for dp, _, fs in os.walk(os.path.join(ROOT, "tests")):
         for f in fs:
             if f.endswith(".cmake"):

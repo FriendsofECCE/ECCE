@@ -127,6 +127,15 @@ Frequency=all
 End=CARTESIAN COORDINATES \(A\.U\.\)
 [END]
 
+# GOAT: gensub appends the ensemble file in crest.conformers' frame format.
+[GEOMTRACE][CONFREL][TE]
+Script=orca.goat
+Begin=^ECCE-ORCA-CONFORMER\s
+Skip=1
+Frequency=all
+End=^ECCE-ORCA-ENDCONFORMER
+[END]
+
 # TE and TEVEC as two separate parse types (one Frequency=last, one
 # Frequency=all) does NOT work for ORCA, unlike NWChem's own [TEPROP]/
 # [TEVEC] split it was modeled on: NWChem has two genuinely different
@@ -935,4 +944,16 @@ Value=-
 Begin=^\s+(\d+)\s+(-\d+\.\d{6})\s+-?\d+\.\d{6}\s+(\d+\.\d{6})\s+(\d+\.\d{6})\s*$
 Progress={irc} point=$1/{ircmax} direction={ircdir} energy=$2 maxgrad=$3/{ircmaxg} rmsgrad=$4/{ircrmsg}
 History=energy
+[END]
+
+# GOAT: the workers of a global iteration, counted in the table of the main
+# output from 0.  How many iterations there will be is not known.
+[PROGRESS]
+Begin=^\s+Final number of workers\s+\.+\s+(\d+)
+Remember=goatn
+[END]
+
+[PROGRESS]
+Begin=^\s+\d+\s+\d+\.\d+\s+\d+\.\d+\s+\d\.\d+ : \d\.\d+\s+\d+\s+\d+\s+\S+\.goat\.(\d+)\.(\d+)\.out
+Progress=samples round=$1 point=$2/{goatn}
 [END]

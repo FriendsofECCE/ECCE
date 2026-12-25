@@ -246,12 +246,17 @@ option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
 option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code" ${ECCE_BUILD_QM})
 option(ECCE_BUILD_ML "Build and test ecce-ml, which runs MACE models without PyTorch" ${ECCE_BUILD_QM})
 option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
-# Whether the last two are codes in the menus (#1189, #1181). A pack with "offer
+option(ECCE_BUILD_SE "Build, test and install ecce-se, the built-in GFN2-xTB engine" ${ECCE_BUILD_QM})
+# Whether PW and MD are codes in the menus (#1189, #1181). A pack with "offer
 # SWITCH" in its pack.txt is neither built nor installed while that switch is off.
 option(ECCE_OFFER_PW "Offer the built-in plane-wave code ECCE-PW as a code in the menus" ${ECCE_BUILD_PW})
+option(ECCE_OFFER_SE "Offer the built-in semi-empirical code ECCE-SE as a code in the menus" ${ECCE_BUILD_SE})
 option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code in the menus" ${ECCE_BUILD_MD})
 if(ECCE_OFFER_MD AND NOT ECCE_BUILD_MD)
   message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
+endif()
+if(ECCE_OFFER_SE AND NOT ECCE_BUILD_SE)
+  message(FATAL_ERROR "ECCE_OFFER_SE needs ECCE_BUILD_SE")
 endif()
 if(ECCE_OFFER_PW AND NOT ECCE_BUILD_PW)
   message(FATAL_ERROR "ECCE_OFFER_PW needs ECCE_BUILD_PW")
@@ -4654,6 +4659,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_numfreq_route_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  add_test(NAME parsers_orca_goat
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_goat_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
   add_test(NAME parsers_orca_raman_b88_warning
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_raman_b88_warning_test.py
@@ -9020,6 +9030,13 @@ if(ECCE_BUILD_QM)
   add_subdirectory(src/qm)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
+# ecce-se: GFN2-xTB (#1520), the code ECCE-SE.
+if(ECCE_BUILD_SE)
+  add_subdirectory(src/xtb)
+endif()
+if(ECCE_OFFER_SE)
+  install(TARGETS ecce-se RUNTIME DESTINATION bin COMPONENT client)
+endif()
 # ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md; installed
 # with its pseudopotentials and their licence with ECCE_OFFER_PW.
 if(ECCE_BUILD_PW)
@@ -9205,6 +9222,9 @@ if(TARGET ecce-qm)
 endif()
 if(TARGET ecce-md)
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-md=bin/ecce-md)
+endif()
+if(TARGET ecce-se AND ECCE_OFFER_SE)
+  list(APPEND ECCE_COMMAND_WRAPPERS ecce-se=bin/ecce-se)
 endif()
 if(TARGET ecce-pw AND ECCE_OFFER_PW)  # installed only with that option
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-pw=bin/ecce-pw)
@@ -9751,7 +9771,7 @@ function(ecce_stretch_limits _dir)
   endforeach()
 endfunction()
 foreach(_d ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src/qm
-           ${CMAKE_CURRENT_SOURCE_DIR}/src/md ${CMAKE_CURRENT_SOURCE_DIR}/src/pw)
+           ${CMAKE_CURRENT_SOURCE_DIR}/src/md ${CMAKE_CURRENT_SOURCE_DIR}/src/pw ${CMAKE_CURRENT_SOURCE_DIR}/src/xtb)
   get_property(_known DIRECTORY PROPERTY SUBDIRECTORIES)
   if(_d STREQUAL CMAKE_CURRENT_SOURCE_DIR OR _d IN_LIST _known)
     ecce_stretch_limits(${_d})
@@ -9780,7 +9800,7 @@ function(ecce_guard_checks _dir)
   endforeach()
 endfunction()
 foreach(_d ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src/qm
-           ${CMAKE_CURRENT_SOURCE_DIR}/src/md ${CMAKE_CURRENT_SOURCE_DIR}/src/pw)
+           ${CMAKE_CURRENT_SOURCE_DIR}/src/md ${CMAKE_CURRENT_SOURCE_DIR}/src/pw ${CMAKE_CURRENT_SOURCE_DIR}/src/xtb)
   get_property(_known DIRECTORY PROPERTY SUBDIRECTORIES)
   if(_d STREQUAL CMAKE_CURRENT_SOURCE_DIR OR _d IN_LIST _known)
     ecce_guard_checks(${_d})

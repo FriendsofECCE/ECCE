@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <deque>
 
 namespace qm {
 
@@ -300,6 +301,14 @@ Molecule set_coordinate_rigid(const Molecule& mol, const GeoConstraint& c) {
 namespace {
 }  // namespace
 
+// H += k r r^T, where r is zero but for the atoms at: writing the whole matrix
+// for every coordinate took longer than a semi-empirical energy.
+void add_coordinate(Mat& H, double k, const Vec& r, const int* at, int nat) {
+  for (int i = 0; i < nat; ++i)
+    for (int j = 0; j < nat; ++j)
+      H.block<3, 3>(3 * at[i], 3 * at[j]) += k * r.segment<3>(3 * at[i]) * r.segment<3>(3 * at[j]).transpose();
+}
+
 Mat lindh_hessian(const Molecule& mol) {
   const int N = static_cast<int>(mol.atoms.size());
   const Vec x = coords(mol);
@@ -314,7 +323,7 @@ Mat lindh_hessian(const Molecule& mol) {
       if (w[a][b] == 0.0) continue;   // a dummy atom has no bonds
       const int at[2] = {a, b};
       const Vec r = b_row(x, distance, at, 2);
-      H += kr * w[a][b] * r * r.transpose();
+      add_coordinate(H, kr * w[a][b], r, at, 2);
     }
   for (int b = 0; b < N; ++b)
     for (int a = 0; a < N; ++a)
@@ -326,11 +335,14 @@ Mat lindh_hessian(const Molecule& mol) {
         const double th = angle(x, at);
         if (std::sin(th) < 0.05) continue;  // linear: the angle has no gradient
         const Vec r = b_row(x, angle, at, 3);
-        H += kphi * wt * r * r.transpose();
+        add_coordinate(H, kphi * wt, r, at, 3);
       }
+  double wmax = 0;
+  for (const auto& row : w)
+    for (double v : row) wmax = std::max(wmax, v);
   for (int b = 0; b < N; ++b)
     for (int c = 0; c < N; ++c) {
-      if (b >= c) continue;
+      if (b >= c || w[b][c] * wmax * wmax < cut) continue;  // no torsion about b-c counts
       for (int a = 0; a < N; ++a)
         for (int d = 0; d < N; ++d) {
           if (a == b || a == c || d == b || d == c || a == d) continue;
@@ -339,7 +351,7 @@ Mat lindh_hessian(const Molecule& mol) {
           const int at[4] = {a, b, c, d};
           if (std::sin(angle(x, at)) < 0.05 || std::sin(angle(x, at + 1)) < 0.05) continue;
           const Vec r = b_row(x, dihedral, at, 4);
-          H += ktau * wt * r * r.transpose();
+          add_coordinate(H, ktau * wt, r, at, 4);
         }
     }
   return H;
@@ -372,12 +384,21 @@ OptResult optimize_geometry(const Molecule& start, const OptOptions& opt,
 
   // Model Hessian, made positive definite in the vibrational space.
   Mat H = Mat::Zero(n, n);
-  if (step_space(x).cols() > 0) {   // a diatomic with its bond held has no free coordinate
+  auto model_hessian = [&] {
     const Mat Q = step_space(x);
+    if (Q.cols() == 0) return;   // a diatomic with its bond held has no free coordinate
     Eigen::SelfAdjointEigenSolver<Mat> es(Q.transpose() * lindh_hessian(mol) * Q);
-    Vec ev = es.eigenvalues().cwiseMax(0.02).cwiseMin(1.5);
+    Vec ev = es.eigenvalues().cwiseMax(opt.min_curvature).cwiseMin(1.5);
     H = Q * es.eigenvectors() * ev.asDiagonal() * es.eigenvectors().transpose() * Q.transpose();
-  }
+  };
+  auto bfgs = [&](const Vec& sp, const Vec& yp) {
+    const double ys = yp.dot(sp);
+    const Vec Hs = H * sp;
+    const double sHs = sp.dot(Hs);
+    if (ys > 1e-8 * sp.norm() * yp.norm() && sHs > 0) H += yp * yp.transpose() / ys - Hs * Hs.transpose() / sHs;
+  };
+  std::deque<std::pair<Vec, Vec>> updates;   // the last hessian_memory of them
+  model_hessian();
 
   OptEval cur = eval(mol);
   res.evaluations = 1;
@@ -421,11 +442,14 @@ OptResult optimize_geometry(const Molecule& start, const OptOptions& opt,
     st.d_energy = have_prev ? cur.energy - last_energy : 0.0;
     const bool conv = st.max_grad <= opt.max_grad && st.rms_grad <= opt.rms_grad && st.max_step <= opt.max_step &&
                       st.rms_step <= opt.rms_step && (!have_prev || std::fabs(st.d_energy) <= opt.d_energy);
+    const double f = opt.gradient_suffices;
+    const bool relaxed = f > 0 && have_prev && st.max_grad <= f * opt.max_grad && st.rms_grad <= f * opt.rms_grad &&
+                         std::fabs(st.d_energy) <= 0.5 * opt.d_energy;
     if (!reported) { if (on_step) on_step(st); reported = true; }
     res.mol = mol;
     res.grad = cur.grad;
     res.energy = cur.energy;
-    if (conv) { res.converged = true; break; }
+    if (conv || relaxed) { res.converged = true; break; }
     if (res.evaluations >= opt.max_steps) break;
 
     // Try the step.
@@ -445,10 +469,11 @@ OptResult optimize_geometry(const Molecule& start, const OptOptions& opt,
     {
       const Mat P = Q * Q.transpose();
       const Vec sp = P * s, yp = P * (gt - g);
-      const double ys = yp.dot(sp);
-      const Vec Hs = H * sp;
-      const double sHs = sp.dot(Hs);
-      if (ys > 1e-8 * sp.norm() * yp.norm() && sHs > 0) H += yp * yp.transpose() / ys - Hs * Hs.transpose() / sHs;
+      bfgs(sp, yp);
+      if (opt.hessian_memory > 0) {
+        updates.emplace_back(sp, yp);
+        if (static_cast<int>(updates.size()) > opt.hessian_memory) updates.pop_front();
+      }
     }
 
     if (dE > 1e-8 && trust > 1e-3) {   // the energy went up: retry from the same point, shorter
@@ -465,6 +490,10 @@ OptResult optimize_geometry(const Molecule& start, const OptOptions& opt,
     x = xt;
     cur = ev;
     g = gt;
+    if (opt.hessian_memory > 0) {
+      model_hessian();
+      for (const auto& u : updates) bfgs(u.first, u.second);
+    }
   }
   return res;
 }

@@ -1911,7 +1911,8 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; no solvent, constraints, TS or orbital pictures | `ecce-se` |
+| ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
@@ -1948,6 +1949,16 @@ no sign of it: the Stuttgart potentials rightly have none.
 
 `data/client/cap/` also holds older codes (Gaussian 98, 03 and 09, GAMESS-UK,
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
+
+ECCE-SE (#1520): `theory=SE:GFN2-xTB`, `ecce-se FILE.sein > FILE.seout`, or
+`ecce-se FILE.xyz [--chrg N] [--uhf N] [--opt [tight]] [--hess] [--xyz OUT.xyz]`
+(`--uhf`: unpaired electrons). Threads: `OMP_NUM_THREADS`. Exit status 0 done,
+1 refused or failed, 2 ended without converging: the output then has
+`not_converged geometry`, or `not_converged charges` and no final energy.
+Never compare its total energies with DFT ones (valence electrons only); don't
+use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
+(`Normal`, `Tight`), `ES.Runtype.ECCESE.MaxSteps`,
+`ES.Theory.SCF.ElectronicTemperature` (K).
 
 ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
 tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,
@@ -2072,6 +2083,17 @@ to the output. Properties (Hartree, Energies panel group Counterpoise):
 `EINTCP` = E_AB(AB) - sum E_X(AB), `EINTRAW` = E_AB(AB) - sum E_X(X),
 `EBSSE` = EINTCP - EINTRAW (positive), and the string `CPTABLE` with kJ/mol and
 kcal/mol. The raw energy and BSSE exist only with the own-basis runs.
+**ORCA conformer search.** Run type `Conformer Search (GOAT)`: HF, DFT, the
+composites, and category SE with `GFN2-xTB` or `GFN-FF` (offered for this run type
+only; no basis set; needs `xtb` on the compute machine).
+`ES.Runtype.Conformers.EnergyWindowKJ` is the window in kJ/mol (25; written as
+`%goat MaxEn` in kcal/mol), `ES.Runtype.Conformers.Entropy` = 1 writes
+`GOAT-ENTROPY`. The result is an ensemble like CREST's: `GEOMTRACE` and `CONFREL`
+(kcal/mol) with one value per conformer, the lowest one last; `TE` is the energy
+of the lowest. `ecce-ensemble pick` and "From the best conformers" rank by
+`CONFREL`, not by position. Use a fast method: a search is hundreds of
+optimisations. Help page: `orca-composite-methods`.
+
 The Relaxed Scan panel supports ECCE-QM and ORCA stored scans:
 `scan cpsingle [launch]` creates one sibling Energy calculation for all stored
 geometries; `launch` requests submission through the Organizer with the copied

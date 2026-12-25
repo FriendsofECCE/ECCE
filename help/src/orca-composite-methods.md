@@ -74,3 +74,46 @@ the same reactant, product and number of images; only NEB-TS uses a TS guess.
 When the job has finished, the energies and structures of the converged path
 are in the IRC Path panel, one point per image (the interpolated TS row of
 NEB-TS is not an image).
+
+## Conformer search with GOAT
+
+The run type **Conformer Search (GOAT)** finds the low-energy conformers of a
+molecule with GOAT, the global optimisation algorithm of ORCA 6 (B. de Souza,
+*Angew. Chem. Int. Ed.* 2025, **64**, e202500393,
+[doi:10.1002/anie.202500393](https://doi.org/10.1002/anie.202500393)). From an
+optimised structure, GOAT pushes the molecule uphill in energy in random
+directions until it crosses into another valley, and optimises it there. Several
+such searches run at the same time, and the rounds are repeated until the lowest
+energy no longer changes.
+
+The run type is available for Hartree-Fock, DFT and the composite methods, and
+for the tight-binding methods GFN2-xTB (C. Bannwarth, S. Ehlert, S. Grimme,
+*J. Chem. Theory Comput.* 2019, **15**, 1652–1671,
+[doi:10.1021/acs.jctc.8b01176](https://doi.org/10.1021/acs.jctc.8b01176)) and
+GFN-FF. A search takes hundreds of geometry optimisations, so a fast method is
+the usual choice: GFN2-xTB, or HF-3c. For 1-propanol (12 atoms) the search with
+GFN2-xTB took 3.5 minutes on 2 processors and gave five conformers within
+3 kcal/mol (12.6 kJ/mol).
+
+**Runtype Details** has two settings:
+
+- **Energy window** (25 kJ/mol by default): conformers higher than this above
+  the lowest are not kept.
+- **Converge the conformational entropy too (slower)**: writes `GOAT-ENTROPY`
+  instead of `GOAT`. The search then continues until the entropy of the ensemble
+  is converged as well.
+
+The conformers appear under **Properties > Conformers**, with the relative energy
+and the Boltzmann population of each at 298.15 K. The populations count every
+conformer once, as ORCA does; mirror images and rotamers are not weighted. The
+lowest conformer is the final structure of the calculation. A workflow step can
+start from the best conformers, for example to optimise them again with DFT:
+the order often changes with the method.
+
+GFN2-xTB and GFN-FF need the `xtb` program on the machine that runs the job. The
+job uses `otool_xtb` in the ORCA folder if it is there, then the program named by
+the variable `XTBEXE`, then the **xTB** path registered for the machine, then
+`xtb` on the `PATH`.
+
+[CREST](crest.md) is a separate program for the same task; its page says which
+of the two to use.

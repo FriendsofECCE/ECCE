@@ -126,6 +126,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "QsarWindow.H"
 #include "BatchSmilesDialog.H"
 #include "dsm/SiteScreen.H"
+#include "dsm/ScanPoint.H"
 #include <wx/spinctrl.h>
 #include <wx/radiobox.h>
 #include "dsm/DeckWriter.H"
@@ -6629,7 +6630,7 @@ static bool lastGeometryDiffers(PropertyTask *calc)
   vector<const double*> from;
   for (int i = 0; i < (int)frag->numAtoms(); i++)
     if (!frag->atomRef(i)->isDummy()) from.push_back(frag->atomRef(i)->coordinates());
-  const vector<double>& to = trace->values(trace->tables() - 1);
+  const vector<double>& to = trace->values(ScanPoint::finalFrame(calc, trace));
   if (to.size() == 3 * frag->numAtoms() && from.size() != frag->numAtoms()) {
     from.clear();
     for (int i = 0; i < (int)frag->numAtoms(); i++)
@@ -16059,10 +16060,10 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     PropTSVecTable *geotrace = (PropTSVecTable*)calc->getProperty("GEOMTRACE");
     if (geotrace) {
 
-      // Reset the Fragment coords with the last step
-      int numSteps = geotrace->tables();
+      // Reset the Fragment coords with the last step (ensemble: the lowest)
+      const int finalStep = ScanPoint::finalFrame(calc, geotrace);
       int numRows = frag->numAtoms();
-      const vector<double>& values = geotrace->values(numSteps-1);
+      const vector<double>& values = geotrace->values(finalStep);
       // A trace without the dummy atoms (MOPAC, Gaussian) maps onto the
       // other atoms in order.
       std::vector<int> target;
@@ -16088,7 +16089,7 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
 
       // A cell optimisation's last frame is in its last cell.
       MdTrace::putInCellOfStep(frag, dynamic_cast<PropTSVecTable*>(
-                                         calc->getProperty("LATTICEVEC")), numSteps - 1);
+                                         calc->getProperty("LATTICEVEC")), finalStep);
 
       // Set the Fragment
       calc->fragment(frag);

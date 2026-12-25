@@ -329,7 +329,7 @@ Geometry Trace. **Repeat:** says what **Play** does at the last point:
 **off** stops there, **from the start** starts again at the first point, and
 **back and forth** (the default on these two panels) plays backward to the
 first point and on until you press stop. The IRC Path panel gives the energy in the unit chosen under **Energy
-unit:** and the reaction coordinate in amu½·bohr.
+unit:** and the reaction coordinate in bohr·√amu.
 
 ## Reaction path settings (Gaussian 16)
 

@@ -83,6 +83,8 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [What the Progress box shows per code and run type (#970)](progress-by-code-and-run-type-970.md)
 - [xtb (xTB) is registered like MOPAC/CP2K: a one-file deck split by gensub, geometries appended to the output, orbitals, charges, vibrations and import of outside runs (#362)](xtb-code-registration-stage-1-362.md)
 - [CREST is registered like xtb: a two-part deck split by gensub, the ensemble appended to the output, relative energies as CONFREL (#682)](crest-code-registration-stage-1-682.md)
+- [The final frame of an ensemble is its lowest member, not the last frame: use ScanPoint::finalFrame](final-frame-of-an-ensemble-is-the-lowest-member.md)
+- [ORCA GOAT: gensub finds xtb and appends the ensemble, the lowest conformer last; stored like CREST's (#1533)](orca-goat-conformer-search-1533.md)
 - [CREST host and guest (#1469): the split is ecce-docksplit's, the parts are relaxed in gensub, and CREST 3.0.2 cannot hold the host](crest-host-guest-1469.md)
 - [xtb and a lone ion beside a rigid cluster (#643): $fix never moves it, --chrg gives it charge 0](xtb-lone-ion-beside-rigid-cluster-643.md)
 - [Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)](code-pack-manifest-format-475.md)
@@ -141,6 +143,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-PW examples (Al, Si, NaCl bands): made by make_pw_bands.py, stored by preparse.py; metals with fixed occupations (#1191)](ecce-pw-examples-1191.md)
 - [ECCE-MD as a code: what can be set up, parameters from the recognised molecules, a pack that comes with ECCE (#1181)](ecce-md-code-registration-1181.md)
 - [ECCE-MD class examples: made in src/md/examples, shipped as imports in General Chemistry (#1183)](ecce-md-examples-1183.md)
+- [ECCE-SE is a built-in code from a pack: <BuiltInProgram>, ecce-qm's output format, and the optimiser both programs share (#1520)](ecce-se-built-in-code-1520.md)
 - [ECCE-QM is a bundled code: where it is wired, and the per-code flags it introduced](ecce-qm-is-a-bundled-code.md)
 - [Native ecce-dialog engine (pilot): a .dlg per Details dialog, same wire protocol as the Python dialog](native-dialog-engine-pilot.md)
 - [.dlg grammar and the engine behind it (src/wxgui/details, #411): lines, expressions, build time vs live rules, oracle](dlg-grammar.md)
@@ -346,3 +349,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [LAMMPS machine-learned potentials: SNAP needs its ZBL part, and what each LAMMPS can run (#1177)](lammps-machine-learned-potentials-1177.md)
 - [Reading GROMACS energy files (.edr) without gmx (#1146)](gromacs-energy-files-are-read-by-mdanalysis-1146.md) - precision, versions, whose averages, blocks
 - [Several chains and the periodic box; what needs gmx (#1146)](chains-of-a-protein-and-the-periodic-box-1146.md) - gmx gyrate/rms leave each chain in its written image; a pulled chain near half the box
+- [GFN2-xTB constants and conventions the paper leaves out](gfn2-xtb-constants-the-paper-leaves-out.md)

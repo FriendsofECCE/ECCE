@@ -248,6 +248,8 @@ AddType  chemical/x-eccemd-input  .mdin
 AddType  chemical/x-eccemd-output .mdout
 AddType  chemical/x-eccepw-input .epwin
 AddType  chemical/x-eccepw-output .epwout
+AddType  chemical/x-eccese-input .sein
+AddType  chemical/x-eccese-output .seout
 
 # MOPAC. Same reasoning as ORCA above, with one MOPAC-specific twist:
 # the input file has to be named ".mop" and nothing else, because MOPAC

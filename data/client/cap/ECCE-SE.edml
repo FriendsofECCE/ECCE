@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- ECCE-SE: ecce-se (src/xtb), the semi-empirical engine that comes with ECCE
+     (GFN2-xTB, #1520).  No basis set; its output has no orbital coefficients. -->
+
+<appdescriptor>
+
+<!-- Comes with ECCE and runs on localhost unregistered (RefMachine::bundledCode). -->
+<BuiltInProgram>ecce-se</BuiltInProgram>
+
+<SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
+<SupportsMODiagram>false</SupportsMODiagram>
+
+<Editor theorydialog="eccesetheory.dlg" runtypedialog="ecceseruntype.dlg">
+  <Theory category="SE" name="GFN2-xTB" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
+  </Theory>
+
+  <RuntypeSummary>
+    <item key="ES.Runtype.ECCESE.Convergence" label="Convergence"></item>
+  </RuntypeSummary>
+</Editor>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-eccese-input" comment="true" commentstring="#">eccese.sein</Input>
+  <Output type="primary" mimetype="chemical/x-eccese-output">eccese.seout</Output>
+  <Output type="parse" verifypattern="program ecce-se" mimetype="chemical/x-eccese-output">eccese.seout</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>eccese.tpl</Template>
+  <InputGenerator>ai.eccese</InputGenerator>
+  <Importer>ECCE-SE.expt</Importer>
+  <ParseSpecification>eccese.desc</ParseSpecification>
+  <LaunchPreprocessor>eccese.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+</appdescriptor>

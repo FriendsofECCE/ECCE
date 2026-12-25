@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # They come with ECCE: no path to register.
-BUILT_IN = ("ECCE-QM", "ECCE-MD", "ECCE-PW")
+BUILT_IN = ("ECCE-QM", "ECCE-MD", "ECCE-PW", "ECCE-SE")
 
 
 def _pack_folders(ecce_home: Path) -> list[Path]:

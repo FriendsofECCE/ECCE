@@ -1189,7 +1189,7 @@ quit
           "#SBATCH --partition=short" in script and
           script.count("--partition") == 1,
           "the job script has the replaced header, once")
-    check("module load site\nmodule load mine" in script and "echo done" in script,
+    check("ecce_module load site\necce_module load mine" in script and "echo done" in script,
           "the job script has the setup and wrap-up text")
 
     # "no value": header and setup cleared, wrap-up changed
@@ -2725,7 +2725,7 @@ quit
           "request lines: the site's header, placeholders filled: %r"
           % section("request"))
     #  gensub puts its own module-command preamble ahead of the site's text.
-    check("module load site-mpi" in section("before", "site"),
+    check("ecce_module load site-mpi" in section("before", "site"),
           "before: the site's setup: %r" % section("before")[-3:])
     check([l for l in section("env", "user") if l] ==
           ['export OMP_NUM_THREADS="4"',
