@@ -7,7 +7,6 @@
 - **Gaussian 16 and dummy atoms:** a value that involved a dummy atom, for example the distance to the centre of a ring, was held between two other atoms. Gaussian can't hold such a value, so ECCE now refuses to write the input and says why.
 - **NWChem** held values in the usual case, but not when symmetry was on and the hold broke it, when internal coordinates (AutoZ) were off, or with the Stepper optimiser. ECCE now writes such an input without symmetry, with internal coordinates and for the usual optimiser. In linear molecules NWChem still doesn't hold a distance; ECCE warns when it writes the input.
 - In Gaussian, fixed atoms and relaxed scans were right. ORCA and ECCE-QM held every value we tried, or stopped with an error.
-
 - **GROMACS: a protein with crystal water got no solvent.** If the structure file contained any water, even one molecule, ECCE took it for a finished solution and added none (9.6.0 to 9.7.1). Often the job stopped with "Not enough solvent for adding ions", but it could also run on with the protein in a nearly empty box. ECCE now keeps the waters of the file and fills the rest of the box. Water called TIP3 in the file still stops the job: rename it to HOH.
 
 ## What to do
@@ -26,5 +25,8 @@
 ## Configuration files
 - **Load Configuration... checks names and addresses strictly**, so that a file from somebody else can't bring anything unexpected. An entry that isn't allowed is left out, and ECCE says which and why; the rest is loaded. The same holds for saving. Still, only load a file if you know who made it.
 - Your own computer can't be an entry in such a file any more. The machines you have registered stay as they are.
+
+## Known, and not corrected here
+- **GROMACS: a protein with missing residues.** If the structure file lacks residues inside a chain, the two sides of the gap are joined with a bond, without a message. Check the file first (REMARK 465 in a PDB file lists missing residues) and complete the chain before you prepare it. A later version will end the chain there and name the residues (#1517).
 
 Nothing else has changed since 9.7.1.
