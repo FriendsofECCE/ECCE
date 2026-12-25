@@ -18,6 +18,7 @@
 #include "comm/OpenSshTransport.H"
 #include "comm/RCommand.H"
 #include "comm/RemoteSteps.H"
+#include "comm/SendFile.H"
 using std::string;
 typedef RemoteTransport RT;
 
@@ -205,6 +206,39 @@ int main(int argc, char **argv)
   two.push_back(w + "/a/" + names[1]);
   write(two.back(), "other");
   check(t.putAll(two, w + "/none/x", err) == RT::PUT_NOT_HERE, "two files of one name: one by one");
+
+  // As on Windows: text gets the line ends of the other side, a file with a
+  // NUL or a Ctrl-Z arrives byte for byte, and sizes are of what was sent.
+  SendFile::unixLines = true;
+  const string edge(65535, 'x');   // the CR LF lies across two reads
+  struct { const char *name; string is, want; } kinds[] = {
+    {"text", "a\r\nb\r\r\nc\rd\n\r", "a\nb\r\nc\rd\n\r"}, {"edge", edge + "\r\n", edge + "\n"},
+    {"unix", "a\nb\n", "a\nb\n"}, {"empty", "", ""},
+    {"nul", string("a\r\n\0b\r\n", 8), string("a\r\n\0b\r\n", 8)},
+    {"ctrlz", edge + "\r\n\x1a\r\n", edge + "\r\n\x1a\r\n"}};
+  mkdir((w + "/win").c_str(), 0755);
+  std::vector<string> winFiles;
+  for (const auto& k : kinds) {
+    winFiles.push_back(w + "/win/" + k.name);
+    write(winFiles.back(), k.is);
+    const SendFile one(winFiles.back());
+    check(one.fd >= 0 && one.size == (long long)k.want.size(), string("the size sent of ") + k.name);
+    const string to = w + "/win/one-" + k.name;
+    check(t.put(winFiles.back(), to, err) && slurp(to) == k.want, string("put as from Windows: ") + k.name);
+  }
+  check(t.putAll(winFiles, w + "/winall", err) == RT::PUT_DONE, "putAll as from Windows: " + err);
+  for (const auto& k : kinds) check(slurp(w + "/winall/" + k.name) == k.want, string("  ") + k.name);
+  // Short by one byte: seen, also when the text was changed on the way.
+  setenv("ECCE_TEST_DATA", "head -c 9", 1);
+  check(!t.put(winFiles[0], w + "/win/short", err) && access((w + "/win/short").c_str(), F_OK) != 0,
+        "a text that arrives short: " + err);
+  unsetenv("ECCE_TEST_DATA");
+  for (const bool as : {true, false}) {
+    SendFile::unixLines = as;   // a folder opens, but gives a read error
+    err.clear();
+    check(!t.put(w + "/win", w + "/x", err) && access((w + "/x").c_str(), F_OK) != 0 && err != "",
+          "a failed read is no end of the file: " + err);
+  }
 
   // A read that fails on this side is not the end of the file.
   int dir = open(w.c_str(), O_RDONLY);
