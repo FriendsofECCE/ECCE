@@ -3253,20 +3253,21 @@ sub JobOutputGet
                             # EOF, once the job's end can be seen here
                             last if ($gEndSeen);
                             &JobEndWait();
-                            &FileReopen($fullCurrFile, \*JOF);
-                            next;
                         }
                         else
                         {
                             # pause to give filesystem more time
                             sleep $gConfig{'timePauseJobDone'};
-
-                            # attempt to force a filesystem flush
-                            &FileReopen($fullCurrFile, \*JOF);
-
-                            # try again
-                            next;
                         }
+
+                        # attempt to force a filesystem flush.  The job may
+                        # have removed the file at its end: the open file is
+                        # then read to its end.
+                        &FileReopen($fullCurrFile, \*JOF)
+                            if (-e $fullCurrFile);
+
+                        # try again
+                        next;
                     }
                 }
             }

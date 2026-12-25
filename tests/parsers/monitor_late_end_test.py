@@ -24,8 +24,9 @@ import monitor_release_test as base  # noqa: E402
 TEXT = os.path.join(FIX, "orca", "h2o_optfreq.out")
 
 
-def run(command, work, state, late, status="0"):
-    """All messages; `late`: seconds between the state and the output's end."""
+def run(command, work, state, late, status="0", remove=False):
+    """All messages; `late`: seconds between the state and the output's end;
+    `remove`: the job removes its output at the very end."""
     os.makedirs(os.path.join(work, "bin"))
     now = os.path.join(work, "state")
     with open(now, "w") as fh:
@@ -62,6 +63,10 @@ def run(command, work, state, late, status="0"):
             time.sleep(late)
             job_out.write(text[cut:])
             job_out.close()
+            if remove:
+                time.sleep(1)
+                os.remove(os.path.join(work, "job.out"))
+                time.sleep(2)
             if status:
                 with open(os.path.join(work, ".ecce.status"), "w") as fh:
                     fh.write(status + "\n")
@@ -80,10 +85,13 @@ def main():
         for lang, command in MONITORS:
             whole = None
             # The last: a job the scheduler stopped, its status never written.
-            for state, late, status in (("COMPLETED", 0, "0"), ("COMPLETING", 5, "0"),
-                                        ("TIMEOUT", 2, "")):
-                print("%s monitor, %s, the end %d s later" % (lang, state, late))
-                msgs = run(command, os.path.join(top, lang + state), state, late, status)
+            for state, late, status, remove in (
+                    ("COMPLETED", 0, "0", False), ("COMPLETING", 5, "0", False),
+                    ("TIMEOUT", 2, "", False), ("COMPLETED", 3, "0", True)):
+                print("%s monitor, %s, the end %d s later%s" %
+                      (lang, state, late, ", then removed" if remove else ""))
+                msgs = run(command, os.path.join(top, lang + state + str(late)),
+                           state, late, status, remove)
                 got = sorted(b[1:3] for b in blocks(msgs))
                 whole = whole or got
                 check(got == whole, "%d of %d blocks arrive%s" % (

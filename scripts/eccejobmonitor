@@ -2655,12 +2655,13 @@ def JobOutputGet():
                             if gEndSeen:
                                 break
                             JobEndWait()
-                            jof = FileReopen(fullCurrFile, jof)
-                            continue
                         else:
                             time.sleep(int(gConfig['timePauseJobDone']))
+                        # The job may have removed it at its end: the open
+                        # file is then read to its end.
+                        if os.path.exists(fullCurrFile):
                             jof = FileReopen(fullCurrFile, jof)
-                            continue
+                        continue
             else:
                 # Drain any lines buffered during live reading before switching
                 # to direct EOF reading for multi-file MD jobs.
