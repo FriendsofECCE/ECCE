@@ -112,6 +112,32 @@ the entry for another queue manager has no `$account`, the warning names
 that instead. These are warnings only: **Launch anyway** goes ahead. Use
 **Copy site setting** as above to keep the site's lines and add to them.
 
+## A module is missing on some nodes
+
+Clusters often have several kinds of nodes, and a module can be installed on
+some of them only. When a module of the code (**Modules**, or a `module load`
+line in the set-up lines) cannot be loaded and the program is not found
+either, the job stops at once. The calculation becomes Incomplete, and the
+Progress box says, for example: "The module gaussian/16.C.02 could not be
+loaded on the node b-cn0001; choose other nodes or another module in Register
+Machines".
+
+What to do:
+
+1. Log in to the cluster and type `module spider gaussian` (the name of your
+   module). It lists the versions there are. The cluster's own pages say
+   which nodes have them.
+2. To use another version, type its name in **Modules** for the code and
+   click **Save**.
+3. To keep the version, send the jobs to nodes that have it: choose another
+   queue in the Launcher, add the cluster's own request line for that kind of
+   node on the **Job script** tab, or list the nodes to avoid in **Excluded
+   nodes** (next section).
+4. Launch the calculation again.
+
+A job that finds its program although a module failed goes on as usual; the
+end of its output then names the module, in case something else is missing.
+
 ## Keep jobs off some nodes
 
 On a Slurm cluster, **Excluded nodes** on the **Job script** tab lists
