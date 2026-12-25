@@ -14,6 +14,7 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <utility>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -134,11 +135,17 @@ Eigen::Matrix3d superpose(const Eigen::Matrix3Xd& a, const Eigen::Matrix3Xd& b, 
   return svd.matrixU() * sign.asDiagonal() * svd.matrixV().transpose();
 }
 
-bool clash(const Molecule& m, const std::vector<std::vector<int>>& apart) {
+// The shortest distance between atoms more than two bonds apart, in sums of
+// their covalent radii.
+const double kClash = 1.4;  // below: no start
+const double kTight = 1.9;  // below: opened first (H-H 1.2 angstrom, C-H 2.0)
+double closest(const Molecule& m, const std::vector<std::vector<int>>& apart) {
+  double least = 9;
   for (int i = 0; i < m.size(); ++i)
     for (int j = 0; j < i; ++j)
-      if ((apart[i][j] < 0 || apart[i][j] > 2) && distance(m, i, j) < 1.4 * covalentSum(m.z[i], m.z[j])) return true;
-  return false;
+      if (apart[i][j] < 0 || apart[i][j] > 2)
+        least = std::min(least, distance(m, i, j) / covalentSum(m.z[i], m.z[j]));
+  return least;
 }
 }  // namespace
 
@@ -397,7 +404,7 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
   const bool systematic = all <= opt.starts;
   std::mt19937_64 random(static_cast<unsigned long long>(opt.seed));  // its numbers are the same everywhere
   const auto fraction = [&] { return double(random() >> 11) / 9007199254740992.0; };
-  std::vector<Molecule> starts;
+  std::vector<Molecule> starts, second;
   std::set<std::vector<int>> tried;
   int clashing = 0;
   const long long most = systematic ? (long long)(all) : 20LL * opt.starts;
@@ -412,11 +419,34 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
     if (!tried.insert(pick).second) continue;
     Molecule m = first.mol;
     for (std::size_t k = 0; k < rotors.size(); ++k) setTorsion(m, rotors[k], rotors[k].angles[pick[k]]);
-    if (clash(m, apart)) { ++clashing; continue; }
-    // A symmetric start would stay on a saddle point.
-    for (double& v : m.xyz.reshaped()) v += 0.04 * (fraction() - 0.5);
-    starts.push_back(m);
+    std::vector<std::pair<double, Molecule>> made;
+    const double d = closest(m, apart);
+    if (d >= kTight) {
+      made.emplace_back(-d, m);
+    } else {
+      // Two neighbouring torsions of 60 and -60 degrees avoid each other: one of
+      // them opens to about 95, and which one makes two conformers.
+      for (std::size_t k = 0; k < rotors.size(); ++k)
+        for (double by : {35.0, -35.0}) {
+          Molecule other = m;
+          setTorsion(other, rotors[k], rotors[k].angles[pick[k]] + by);
+          if (const double free = closest(other, apart); free >= kClash) made.emplace_back(-free, other);
+        }
+      std::stable_sort(made.begin(), made.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+      if (made.size() > 2) made.resize(2);
+      if (made.empty() && d >= kClash) made.emplace_back(-d, m);
+      if (made.empty()) ++clashing;
+    }
+    for (auto& start : made) {
+      // A symmetric start would stay on a saddle point.
+      for (Eigen::Index v = 0; v < start.second.xyz.size(); ++v) start.second.xyz.data()[v] += 0.04 * (fraction() - 0.5);
+    }
+    if (!made.empty()) starts.push_back(made[0].second);
+    if (made.size() > 1) second.push_back(made[1].second);
   }
+  // The second way out of a clash only where the limit leaves room.
+  for (const Molecule& m : second)
+    if (int(starts.size()) < opt.starts) starts.push_back(m);
   os << "conformer_combinations " << std::setprecision(0) << all << "\nconformer_sampling "
      << (systematic ? "systematic" : "random") << "\n";
   if (!systematic) os << "conformer_seed " << opt.seed << "\n";
