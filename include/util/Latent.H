@@ -1,6 +1,7 @@
 #ifndef LATENT_H
 #define LATENT_H
 
+#include <cstddef>
 #include <vector>
 
 //  Latent-variable models of a table (rows: molecules, columns: descriptors):

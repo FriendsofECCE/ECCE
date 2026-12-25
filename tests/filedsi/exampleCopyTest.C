@@ -9,8 +9,10 @@
 #include <iterator>
 #include <sstream>
 #include <string>
-#include <sys/resource.h>
 #include <vector>
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -207,7 +209,10 @@ int main(int argc, char **argv)
   check(StoredCalcCopy::untouched(url, stored, "", why),
         "an older copy that lacks a result is untouched", why);
   const string before = content(dir);
+#ifndef _WIN32
   signal(SIGXFSZ, SIG_IGN);
+#endif
+#ifndef _WIN32
   struct rlimit old, small;
   getrlimit(RLIMIT_FSIZE, &old);
   small = old;
@@ -219,6 +224,7 @@ int main(int argc, char **argv)
   check(!made && !why.empty(), "a full disk fails the copy");
   check(content(dir) == before, "and the old one is as it was");
   check(entries(user + "/proj") == 1, "and nothing half is left");
+#endif
 
   // what an interrupted copy left is cleared; without the mark it is kept
   fs::create_directories(user + "/proj/" + calc + "-example-new");
