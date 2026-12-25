@@ -49,6 +49,9 @@ VOLATILE = {"owner", "creationdate", "createdWith", "currentVersion",
 # eta is an IRC's or scan's time-to-go estimate, from the parse's own clock;
 # idle is not zero when a busy machine keeps the monitor waiting.
 CLOCK = re.compile(r"(seq|sent|at|eta|idle)=[0-9.]+")
+# A curve (opt~, scf~) goes back as far as the monitor's messages did, less far
+# on a slow machine: only its last points are compared.
+CURVE = re.compile(r"=((?:[-+0-9.e]+,){10,}[-+0-9.e]+)")
 IGNORED_FILES = re.compile(r"(^|/)(Thumbnail[^/]*|[^/]*\.lock)$")
 DATE = re.compile(r"\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d\d \w{3} \d{4} "
                   r"\d\d:\d\d:\d\d GMT")
@@ -79,6 +82,7 @@ def records(path):
             name = parts[1].rsplit(":", 1)[-1]
             if name in VOLATILE:
                 continue
+            parts[3] = CURVE.sub(lambda m: "=..." + ",".join(m.group(1).split(",")[-10:]), parts[3])
             found[(parts[0], parts[1])] = CLOCK.sub(r"\1=<t>",
                                                     DATE.sub("<date>", parts[3]))
     return found
