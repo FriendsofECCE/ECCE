@@ -125,13 +125,20 @@ def export(run, work):
           "used last, named after calculation and panel (%s)" % got)
 
 
+def fields(text):
+    """(number, x, y, width, width needed) of X, Y, Z at each "rotationfields"."""
+    got = [tuple(map(int, m)) for m in re.findall(
+        r"BUILDER: rotationfield [XYZ] value=(-?\d+) at (\d+) (\d+) "
+        r"width=(\d+) needs=(\d+)", text)]
+    return [got[i:i + 3] for i in range(0, len(got), 3)]
+
+
 def rotation(run, work):
-    """Typed through X into the fields below the view's lower left corner."""
+    """Typed through X into the fields below the view."""
     def typed(field, number, key):
         def act(env, text):
-            x, y = map(int, re.findall(r"BUILDER: viewpos \S+ at (\d+) (\d+)",
-                                       text)[-1])
-            for words in (["mousemove", str(x + 96 + 86 * field), str(y + 20)],
+            x, y = fields(text)[-1][field][1:3]
+            for words in (["mousemove", str(x), str(y)],
                           ["click", "--repeat", "3", "1"], ["type", number],
                           ["key", key]):
                 subprocess.run(["xdotool"] + words, env=env)
@@ -139,13 +146,22 @@ def rotation(run, work):
         return act
     for n, (key, want) in enumerate((("Return", (0, -1, 0)), ("Tab", (-1, 0, 0)),
                                      ("Return", (0, 0, 1)))):
-        got = views(run("rotation-%d" % n, ["viewpos 0 1", "shot act", "wait 500",
+        got = views(run("rotation-%d" % n, ["rotationfields", "shot act", "wait 500",
                                             "camerastate"],
                         acts={"act": typed(n, "90", key)}))
         check(len(got) == 1 and same(got[0][0], want, 0.02) and
               (n != 2 or abs(got[0][1][1]) > 0.99),
               "90 and %s in Rotation %s turns about %s (%s)"
               % (key, "XYZ"[n], "xyz"[n], got))
+    text = run("rotation-line", ["rotationfields", "camerastate", "rotate 40",
+                                 "resetview", "rotationfields", "camerastate"],
+               car(os.path.join(work, "h2.car"), H2_Z))
+    got = fields(text)
+    if check(len(got) == 2, "the fields at opening and after Reset View (%s)" % got):
+        check(all(f[3] >= f[4] for f in got[0]),
+              "number and both buttons of a field fit (%s)" % got[0])
+        check(all(abs(g[1][0]) == 90 for g in got),
+              "the fields show the turned view of H2 at once (%s)" % got)
 
 
 PARTS = {"line": line, "export": export, "rotation": rotation}

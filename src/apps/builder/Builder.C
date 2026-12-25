@@ -1231,6 +1231,14 @@ void Builder::createMainPanel()
 
 
 
+//  Room for "-179" and both buttons, whose width is the theme's.
+static wxSize rotatorSize(const wxSpinCtrl *field)
+{
+  return wxSize(field->GetSizeFromTextSize(field->GetTextExtent("-179").x).x,
+                -1);
+}
+
+
 void Builder::createRotators(wxWindow *parent)
 {
   //  Where the row no longer fits the pane's width it wraps.  A box sizer
@@ -1243,21 +1251,21 @@ void Builder::createRotators(wxWindow *parent)
   p_xrot = new wxSpinCtrl(parent, ID_ROT_X, "0", wxDefaultPosition,
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
-  p_xrot->SetMinSize(wxSize(p_xrot->GetTextExtent("-179").x + 44, -1));
+  p_xrot->SetMinSize(rotatorSize(p_xrot));
   p_rotSizer->Add(p_xrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->Add(new wxStaticText(parent, -1, "Y"), 0,
                   wxALIGN_CENTER|wxLEFT, 5);
   p_yrot = new wxSpinCtrl(parent, ID_ROT_Y, "0", wxDefaultPosition,
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
-  p_yrot->SetMinSize(wxSize(p_yrot->GetTextExtent("-179").x + 44, -1));
+  p_yrot->SetMinSize(rotatorSize(p_yrot));
   p_rotSizer->Add(p_yrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->Add(new wxStaticText(parent, -1, "Z"), 0,
                    wxALIGN_CENTER|wxLEFT, 5);
   p_zrot = new wxSpinCtrl(parent, ID_ROT_Z, "0", wxDefaultPosition,
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
-  p_zrot->SetMinSize(wxSize(p_zrot->GetTextExtent("-179").x + 44, -1));
+  p_zrot->SetMinSize(rotatorSize(p_zrot));
   p_rotSizer->Add(p_zrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->AddStretchSpacer(1);
 
@@ -3146,7 +3154,11 @@ void Builder::startView()
 {
    SoCamera *cam = p_viewer ? p_viewer->getCamera() : 0;
    SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
-   if (!cam || !frag || p_homeStored) return;
+   if (!cam) return;
+   if (!frag || p_homeStored) {
+      showRotation();
+      return;
+   }
    if (p_lineTurned && cam->orientation.getValue().equals(p_lineView, 1e-4f)) {
       cam->orientation = p_viewBeforeLine;
       p_viewer->viewAll();
@@ -3157,6 +3169,7 @@ void Builder::startView()
       p_viewBeforeLine = before;
       p_lineView = cam->orientation.getValue();
    }
+   showRotation();
 }
 
 //  Whether an atom lies outside the 3-D view (a margin of 4 % keeps an
@@ -4963,20 +4976,15 @@ void Builder::OnToolTranslatemClick( wxCommandEvent& event )
 
 void Builder::OnToolGohomeClick( wxCommandEvent& event )
 {
-  p_xrot->SetValue(0);
-  p_yrot->SetValue(0);
-  p_zrot->SetValue(0);
   Command *cmd = new GoHomeCmd("Go Home", p_viewer);
   execute(cmd);
+  showRotation();
 }
 
 // Camera only: orientation back to the home orientation and the whole
 // system in view.  Atom coordinates and edits are untouched.
 void Builder::OnToolResetViewClick( wxCommandEvent& event )
 {
-  p_xrot->SetValue(0);
-  p_yrot->SetValue(0);
-  p_zrot->SetValue(0);
   p_viewer->resetToHomePosition();
   p_viewer->viewAll();
   startView();
@@ -4984,11 +4992,9 @@ void Builder::OnToolResetViewClick( wxCommandEvent& event )
 
 void Builder::OnToolSethomeClick( wxCommandEvent& event )
 {
-  p_xrot->SetValue(0);
-  p_yrot->SetValue(0);
-  p_zrot->SetValue(0);
   Command *cmd = new SetHomeCmd("Set Home", p_viewer);
   execute(cmd);
+  showRotation();
   p_homeStored = true;
 }
 

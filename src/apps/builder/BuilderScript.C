@@ -2436,6 +2436,16 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         wxCommandEvent press;
         if (w[0] == "sethome") OnToolSethomeClick(press);
         else OnToolResetViewClick(press);
+      } else if (w[0] == "rotationfields") {
+        //  The Rotation fields: number, where to click, width given and needed.
+        wxSpinCtrl *const field[] = {p_xrot, p_yrot, p_zrot};
+        for (int i = 0; i < 3; i++) {
+          const wxPoint at = field[i]->GetScreenPosition();
+          const wxSize got = field[i]->GetSize();
+          fprintf(stderr, "BUILDER: rotationfield %c value=%d at %d %d "
+                  "width=%d needs=%d\n", "XYZ"[i], field[i]->GetValue(),
+                  at.x + 15, at.y + got.y/2, got.x, field[i]->GetBestSize().x);
+        }
       } else if (w[0] == "camerastate") {
         SoCamera *cam = p_viewer->getCamera();
         const SbVec3f p = cam->position.getValue();
