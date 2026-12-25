@@ -38,7 +38,7 @@ failures = []
 
 checked = []
 # The scenarios below; a run that reports fewer checks than this skipped some.
-EXPECTED_CHECKS = 5
+EXPECTED_CHECKS = 6
 
 
 def check(ok, what, detail=""):
@@ -147,6 +147,13 @@ def checkDirty(display):
             time.sleep(1)
         changed = (len(infos) >= 2 and "nubs=0" not in infos[0]
                    and "nubs=0" in infos[1])
+        said = [l for l in org.logText(mark).splitlines()
+                if "BUILDER: message: Saved as it is." in l]
+        check(len(said) == 1 and "open bonds (on C" in said[0]
+              and "orange balls" in said[0] and "Add H" in said[0]
+              and "delete them" in said[0],
+              "Save with open bonds says that it saved, what is open and the "
+              "way out (#1513)", "\n".join(said))
         asked, tabs = org.closeTab("Builder")
         check(changed and asked is True, "Generate Bonds after a save (nubs "
               "deleted) asks on close", "info=%s asked=%s tabs=%s" % (infos, asked, tabs))
