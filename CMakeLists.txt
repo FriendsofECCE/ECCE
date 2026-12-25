@@ -1468,6 +1468,7 @@ install(FILES ${CMAKE_SOURCE_DIR}/packaging/dataserver/httpd.conf.ecce
 install(PROGRAMS
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-remote-setup
           ${CMAKE_SOURCE_DIR}/packaging/ecce-diagnose
+          ${CMAKE_SOURCE_DIR}/packaging/ecce_report.py
         DESTINATION bin
         COMPONENT client)
 
@@ -2866,6 +2867,9 @@ target_compile_definitions(reportproblem_test PRIVATE ${wxWidgets_DEFINITIONS}
 target_include_directories(reportproblem_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(reportproblem_test PRIVATE ecceutil ${wxWidgets_LIBRARIES})
 add_test(NAME reportproblem COMMAND reportproblem_test)
+# User, computer and calculation names in the same reports (#143).
+add_test(NAME reportproblem_names COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/reportproblem/names_test.py)
 if(NOT WIN32)
   add_test(NAME reportproblem_diagnose COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/reportproblem/diagnose_test.py

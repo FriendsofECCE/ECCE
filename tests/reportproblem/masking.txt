@@ -1,5 +1,5 @@
 # What the masking of problem reports must do (#1100), run through both
-# util/SecretMask (reportproblem_test) and mask() of packaging/ecce-diagnose
+# util/SecretMask (reportproblem_test) and packaging/ecce_report.py
 # (diagnose_test.py). "input ==> result"; a line without the arrow must stay
 # as it is. <TAB> and <LF> are a tab and a line feed. All secrets are made up.
 

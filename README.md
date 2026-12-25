@@ -93,8 +93,10 @@ videos with subtitles: installing ECCE, a first calculation with ECCE-QM
 Questions, and how you use ECCE, are welcome in
 [Discussions](https://github.com/FriendsofECCE/ECCE/discussions).
 Run the session that goes wrong with `ecce --bug`. When it ends, ECCE
-collects its logs into `~/ecce-bug-<time>.zip` (no passwords, but host
-names, user names and paths). Attach that to a
+collects its logs into `~/ecce-bug-<time>.zip`. If ECCE does not
+start, run `ecce-diagnose` instead (Windows: `ecce-diagnose.cmd` in ECCE's
+folder). Passwords, names and addresses are masked, but read the files before
+you attach them to a
 [new issue](https://github.com/FriendsofECCE/ECCE/issues/new), with what
 you did and what you expected.
 

@@ -417,8 +417,25 @@ logs of the services and the checks that ECCE's diagnostic tool makes. On
 macOS it also holds the crash reports macOS wrote for ECCE's programs in the
 last seven days (the newest five, from `~/Library/Logs/DiagnosticReports`);
 crash reports of other programs are left out. On
-Windows it holds the ECCE version, the Windows version, the ECCE logs and the
-last ECCE crash records of the Windows event log.
+Windows it holds the ECCE version, the Windows version, the graphics driver,
+the end of the ECCE logs and the last ECCE crash records of the Windows event
+log.
+
+**If ECCE does not start**, run the same tool yourself. It writes one text
+file, `ecce-diagnostics-<date>.txt`, and prints where it is:
+
+- Linux: type `ecce-diagnose` in a terminal. The file is written to the folder
+  you are in.
+- macOS: type
+  `/Applications/ECCE.app/Contents/Resources/ecce/bin/ecce-diagnose` in
+  Terminal.
+- Windows: double-click `ecce-diagnose.cmd` in the folder ECCE is installed
+  in. The file is written to your desktop.
+
+ECCE sends nothing by itself. Passwords, keys, user names, computer names,
+addresses, folders and the names of your calculations are replaced by words
+such as `<masked>`, `<user>` and `<name>`. No program finds them all, so read
+the files before you attach them to a public page.
 
 A window then shows where the archive is. **Open folder** shows it in your
 file manager, and **Open issue page** opens ECCE's page for a new issue in
