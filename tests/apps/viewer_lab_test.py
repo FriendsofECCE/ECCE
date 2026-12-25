@@ -112,6 +112,14 @@ def fields(text):
     return [got[i:i + 3] for i in range(0, len(got), 3)]
 
 
+def fields(text):
+    """(number, x, y, width, width needed) of X, Y, Z at each "rotationfields"."""
+    got = [tuple(map(int, m)) for m in re.findall(
+        r"BUILDER: rotationfield [XYZ] value=(-?\d+) at (\d+) (\d+) "
+        r"width=(\d+) needs=(\d+)", text)]
+    return [got[i:i + 3] for i in range(0, len(got), 3)]
+
+
 def rotation(run, work):
     """Typed through X into the fields below the view."""
     def typed(field, number, key):

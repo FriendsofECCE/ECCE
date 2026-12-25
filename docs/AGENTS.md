@@ -357,7 +357,9 @@ scrolling panel (Rotation X/Y/Z) keep the wheel.
 
 Rotation X/Y/Z below the 3-D view turn about the screen's horizontal, vertical
 and line of sight (Y and Z were exchanged up to 9.7.2); Enter or leaving the
-field applies the number, and the fields follow a dragged view.
+field applies the number, and the fields follow a dragged view, Reset View and
+the view a linear molecule opens with. Script: `rotationfields` prints number,
+place and width of the three.
 
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
 bottom left of the 3-D view; with two atoms the distance `El N - El M  d Å`
