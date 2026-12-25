@@ -38,6 +38,7 @@
 #include "comm/OpenSshTransport.H"
 #include "comm/Launch.H"
 #include <fstream>
+#include <map>
 #include "util/TempStorage.H"
 #include "dsm/ActivityLog.H"
 #include "dsm/MachinePreferences.H"
@@ -62,6 +63,33 @@ static void leaveWaiting(TaskJob* calc, const string& why)
                      "Management > Reconnect.";
   calc->addProps(results);
   calc->notifyProperty("runStatusReason", results[0].value);
+}
+
+
+//  The names, on the compute host, of the main outputs the calculation holds.
+static vector<string> storedOutputs(const TaskJob* calc)
+{
+  vector<string> names;
+  for (const EcceURL& u : calc->getDataFiles(JCode::PRIMARY_OUTPUT)) {
+    const string name = u.getFilePathTail();
+    //  A data server escapes a name ("%20"); such a file is not looked for.
+    if (u.toString().find("/Outputs/") != string::npos &&
+        name.find('%') == string::npos)
+      names.push_back(name);
+  }
+  if (!calc->application()) return names;
+  const std::map<string, string> suffixes =
+      calc->application()->getSuffixMapping();
+  for (string& name : names)
+    for (const auto& m : suffixes) {
+      const string to = "." + m.second;
+      if (name.size() > to.size() &&
+          name.compare(name.size() - to.size(), to.size(), to) == 0) {
+        name = name.substr(0, name.size() - m.second.size()) + m.first;
+        break;
+      }
+    }
+  return names;
 }
 
 
@@ -151,23 +179,9 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
     }
   }
 
-  // The new monitor parses the output from the start.
-  PropertyTask* ptask = dynamic_cast<PropertyTask*>(calc);
   //  A job of all umbrella windows: some may be finished only in ECCE, left out
   //  of the last run; what the job has replaces the rest.
   const bool keep = UmbrellaWindows::runsAll(calc);
-  if (ptask && !keep && !ptask->deleteProperties()) {
-    message = "Unable to delete existing output properties";
-    return false;
-  }
-
-  // Run logs of monitor errors are kept for debugging.
-  if (state != ResourceDescriptor::STATE_FAILED)
-    calc->removeJobLog();
-  if (!keep) calc->removeOutputFiles();
-
-  WaitingJobs::remove(calc->getURL().toString());
-  calc->setState(ResourceDescriptor::STATE_SUBMITTED);
 
   EcceMap kvargs;
   if (!calc->application()) {
@@ -207,8 +221,15 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
   bool ok = launch->validateLocalDir() &&
             launch->validateRemoteLogin() &&
             launch->generateJobMonitoringFiles();
+  //  The stored results are removed only when the run folder can replace them.
+  const vector<string> stored = keep ? vector<string>() : storedOutputs(calc);
+  std::shared_ptr<bool> gone = std::make_shared<bool>(false);
   if (ok) {
-    std::function<bool()> work = [launch]() {
+    std::function<bool()> work = [launch, stored, gone]() {
+      if (!launch->runFolderHolds(stored)) {
+        *gone = true;
+        return false;
+      }
       if (!launch->moveJobMonitoringFiles()) return false;
       launch->prepareJobStore();
       return true;
@@ -230,6 +251,28 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
       leaveWaiting(calc, message);
       return false;
     }
+  }
+  if (!ok && *gone && state != ResourceDescriptor::STATE_WAITING &&
+      state != ResourceDescriptor::STATE_SUBMITTED &&
+      state != ResourceDescriptor::STATE_RUNNING) {
+    //  An ended job: trying again at each session start would not help.
+    message = launch->message();
+    return false;
+  }
+  if (ok) {
+    // The new monitor parses the output from the start.
+    PropertyTask* ptask = dynamic_cast<PropertyTask*>(calc);
+    if (ptask && !keep && !ptask->deleteProperties()) {
+      message = "Unable to delete existing output properties";
+      leaveWaiting(calc, message);
+      return false;
+    }
+    // Run logs of monitor errors are kept for debugging.
+    if (state != ResourceDescriptor::STATE_FAILED)
+      calc->removeJobLog();
+    if (!keep) calc->removeOutputFiles();
+    WaitingJobs::remove(calc->getURL().toString());
+    calc->setState(ResourceDescriptor::STATE_SUBMITTED);
   }
   ok = ok && launch->startJobStore("");
   if (ok) {

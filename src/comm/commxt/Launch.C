@@ -2883,6 +2883,25 @@ void Launch::writeRunFolderCopy(void)
 }
 
 
+bool Launch::runFolderHolds(const vector<string>& names)
+{
+  const string where = p_cache->remoteDir + " on " + p_cache->machineName;
+  if (!p_connection->directory(p_cache->remoteDir)) {
+    p_lastMessage = "The run folder " + where + " is not there or cannot be "
+                    "read. The results stored in ECCE were kept.";
+    return false;
+  }
+  for (size_t i = 0; i < names.size(); i++) {
+    const string path = p_cache->remoteDir + "/" + names[i];
+    if (p_connection->exec("test -s " + RCommand::quotePath(path))) return true;
+  }
+  if (names.empty()) return true;
+  p_lastMessage = "The run folder " + where + " no longer has " + names[0] +
+                  ". The results stored in ECCE were kept.";
+  return false;
+}
+
+
 //////////////////////////////////////////////////////////////////////////////
 //
 //  Description

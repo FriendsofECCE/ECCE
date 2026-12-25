@@ -71,3 +71,10 @@ Hooks: `reconnectjob URL` (the single Reconnect; answers `reconnected: ...`,
 `failed: ...` or `previous monitor still running`);
 `ECCE_TEST_EJS_KILL_DELAY_MS` delays the old store's exit. Test:
 `tests/launch/reconnect_race_test.py`.
+
+**Stored results go last.** `JobCatchUp::reconnect()` logs in, checks the run
+folder (`Launch::runFolderHolds`: it is there, and still has a main output
+that ECCE holds) and copies the monitor files before it deletes properties
+and outputs, right before `startJobStore`. A folder cleaned up by the cluster
+therefore costs nothing; an ended job then keeps its state, an active one
+waits. Test: `tests/launch/reconnect_keeps_results_test.py`.

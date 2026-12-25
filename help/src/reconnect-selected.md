@@ -46,3 +46,7 @@ calculation answer slowly until then.
 A calculation that fails to reconnect stays **Waiting for Login**, with the
 reason shown in the Organizer's status line, and is tried again at the next
 start of ECCE.
+
+A reconnect fetches the results again and then replaces the stored ones. If
+the run folder, or the main output in it, is gone from the compute machine,
+ECCE says so and the results stored in ECCE stay as they are.
