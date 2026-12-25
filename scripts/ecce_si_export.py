@@ -107,8 +107,22 @@ def _chemsys(calc):
     return els, xyz, charge
 
 
+def _final_index(calc, count):
+    """Index of the result among GEOMTRACE's frames: the last one, or the
+    lowest member of an ensemble (one ranking value per frame)."""
+    for key in ("CONFREL", "POSESCORE", "SITEDE"):
+        try:
+            root = ET.parse(os.path.join(calc, "Props", key)).getroot()
+            vals = [float(x) for x in " ".join(root.itertext()).split()]
+        except (OSError, ET.ParseError, ValueError):
+            continue
+        if vals and len(vals) == count:
+            return vals.index(min(vals))
+    return count - 1
+
+
 def _final_frame(calc, n):
-    """The last GEOMTRACE frame as n x 3 (Angstrom), or None."""
+    """The result's GEOMTRACE frame as n x 3 (Angstrom), or None."""
     path = os.path.join(calc, "Props", "GEOMTRACE")
     try:
         root = ET.parse(path).getroot()
@@ -118,7 +132,7 @@ def _final_frame(calc, n):
     steps = [c for c in root if c.tag in ("step", "matrix")] or [root]
     if rows != n or cols != 3:
         return None
-    vals = [float(x) for x in (steps[-1].text or "").split()]
+    vals = [float(x) for x in (steps[_final_index(calc, len(steps))].text or "").split()]
     if len(vals) < 3 * n:
         return None
     return [vals[3 * i:3 * i + 3] for i in range(n)]

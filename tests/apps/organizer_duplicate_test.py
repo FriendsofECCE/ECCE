@@ -13,9 +13,12 @@ A copy's state (#1264): a stored example (imported, state Loaded) and a
 completed calculation give a ready copy with an input deck; one whose
 settings are incomplete (no basis set) stays created.
 
+The last geometry of a conformer search is its lowest conformer.
+
 Same installed tree and isolation as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
 """
+import math
 import os
 import re
 import shutil
@@ -35,6 +38,7 @@ SKIP = 77
 PROJECT_META = os.path.join(ROOT, "tools", "screenshots", "data",
                             "project.ecce-meta")
 CALC = os.path.join(HERE, "fixtures", "calc-water-opt")
+CREST = os.path.join(HERE, "fixtures", "crest-butane-ensemble")
 EXAMPLE = os.path.join(ROOT, "data", "client", "examples", "genchem",
                        "molecular-orbitals-of-diatomics", "ecceqm-LiF",
                        "stored", "LiF")
@@ -65,6 +69,10 @@ def run(display, data, work):
     shutil.copytree(EXAMPLE, os.path.join(gamma, "incomplete"), symlinks=True)
     os.remove(os.path.join(gamma, "incomplete", "Parameters",
                            "BasisSet.ecce_basisset"))
+    conf = os.path.join(root, "conf")
+    os.makedirs(conf)
+    shutil.copy(PROJECT_META, os.path.join(conf, ".ecce-meta"))
+    shutil.copytree(CREST, os.path.join(conf, "crest"), symlinks=True)
     url = "file://" + root
     # beta is opened (expanded) first; duplicating in alpha must not close it.
     commands = ["summary %s/beta/water" % url,
@@ -74,6 +82,7 @@ def run(display, data, work):
     # The calculation moved the atoms: the menu item asks which structure.
     commands += ["duplicate %s/delta/water ask:%s" % (url, answer)
                  for answer in ("cancel", "start", "last")]
+    commands += ["duplicate %s/conf/crest last" % url]
     script = os.path.join(work, "commands")
     with open(script, "w") as handle:
         handle.write("\n".join(commands) + "\n")
@@ -86,6 +95,7 @@ def run(display, data, work):
         return fail(what, "CRASHED (%s)" % result.signalName, log)
     check_states(gamma, log)
     check_structures(os.path.join(root, "delta"), log)
+    check_conformer(conf, log)
     got = re.findall(r"ECCE_TEST_ORGANIZER: (duplicate \S+/alpha/.+?): (ok.*)$",
                      log, re.M)
     if len(got) < 2:
@@ -136,6 +146,33 @@ def check_structures(delta, log):
              "0.948 and 1.000" % lengths, log)
     else:
         print("ok    cancel, starting structure, last geometry: %s" % lengths)
+
+
+def distances(xyz):
+    points = [xyz[i:i + 3] for i in range(0, len(xyz), 3)]
+    return [math.dist(p, q) for i, p in enumerate(points) for q in points[:i]]
+
+
+def check_conformer(conf, log):
+    """The copy of the ensemble starts from frame 2 of 6, the lowest."""
+    what = "last geometry of a conformer search"
+    copies = sorted(set(os.listdir(conf)) - {"crest", ".ecce-meta"})
+    if len(copies) != 1:
+        return fail(what, "expected one copy, found %s" % copies, log)
+    with open(os.path.join(conf, copies[0], "Parameters", "chemsys.mvm")) as handle:
+        atoms = re.findall(r"^\s*(?:\d+\s+)?[CH]\w*((?:\s+-?\d+\.?\d*(?:e-?\d+)?){3})",
+                           handle.read(), re.M)
+    got = distances([float(x) for a in atoms for x in a.split()])
+    with open(os.path.join(CREST, "Props", "GEOMTRACE")) as handle:
+        steps = re.findall(r"<step number=\"\d+\">(.*?)</step>", handle.read(), re.S)
+    near = [n + 1 for n, step in enumerate(steps)
+            for want in [distances([float(x) for x in step.split()])]
+            if len(want) == len(got)
+            and max(abs(a - b) for a, b in zip(want, got)) < 0.01]
+    if near != [2]:
+        fail(what, "the copy has frame %s, expected 2" % (near or "none"), log)
+    else:
+        print("ok    %s: the lowest conformer" % what)
 
 
 def state_of(calc):
