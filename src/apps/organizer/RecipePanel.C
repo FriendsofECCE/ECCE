@@ -726,6 +726,8 @@ void RecipePanel::changed()
     if (text.empty() && !p_z.empty()) {
       checkFragments(fragments(), p_z, p_charge, &warning);
       text = warning;
+      const string note = metalFieldNote(*recipe(), *variant(), fragments(), p_z);
+      if (!note.empty()) text += (text.empty() ? "" : "\n") + note;
     }
     p_problem->SetLabel(U(text));
     p_problem->Wrap(490);

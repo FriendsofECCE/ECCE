@@ -668,6 +668,30 @@ string checkFragments(const vector<RecipeFragment>& fragments, const vector<int>
 }
 
 
+string metalFieldNote(const Recipe& recipe, const RecipeVariant& variant,
+                      const vector<RecipeFragment>& fragments, const vector<int>& z)
+{
+  auto hasField = [](const RecipeVariant& v) {
+    for (const RecipeStep& s : v.steps) if (s.metalField) return true;
+    return false;
+  };
+  vector<vector<int> > atoms;
+  string why;
+  if (!hasFragmentSteps(variant) || hasField(variant) || z.empty() ||
+      !resolveFragments(fragments, (int)z.size(), atoms, why)) return "";
+  for (size_t k = 0; k < fragments.size(); k++) {
+    if (fragments[k].free || atoms[k].size() != 1 || !isMetal(z[atoms[k][0]])) continue;
+    string note = "Fragment " + std::to_string(k + 1) + " is a single metal atom. " +
+                  variant.label + " fills its d orbitals without regard to the ligands, "
+                  "so the metal's share of the complex's orbitals can be wrong.";
+    for (const RecipeVariant& v : recipe.variants)
+      if (hasField(v)) { note += " The " + v.label + " variant has a step that chooses them."; break; }
+    return note;
+  }
+  return "";
+}
+
+
 bool codeAvailable(const string& code, const std::set<string>& registered)
 {
   return registered.empty() || registered.count(code) > 0;

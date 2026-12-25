@@ -12,3 +12,19 @@ variant: orca | ORCA | ORCA
 step: orca | complex | ORCA | sp | Energy | single point of the complex | structure
 step: orca | fragment | ORCA | sp | Energy | single point of a fragment | fragment, field
 link: orca | complex | fragment | geometry
+
+# ECCE-QM keeps the input geometry and runs an open shell restricted by default.
+# It has no "field" step: which d orbitals a lone metal atom fills is not chosen.
+variant: qm | ECCE-QM | ECCE-QM
+step: qm | complex | ECCE-QM | sp | Energy | single point of the complex | structure
+step: qm | fragment | ECCE-QM | sp | Energy | single point of a fragment | fragment
+link: qm | complex | fragment | geometry
+
+# With symmetry on, Gaussian turns each molecule to its own standard orientation
+# and the fragments' atoms no longer lie on the complex's: NoSymm in every step.
+variant: g16 | Gaussian 16 | G16
+step: g16 | complex | G16 | sp | Energy | single point of the complex | structure
+step: g16 | fragment | G16 | sp | Energy | single point of a fragment | fragment
+set: g16 | complex | ES.Theory.UseSymmetry | 0
+set: g16 | fragment | ES.Theory.UseSymmetry | 0
+link: g16 | complex | fragment | geometry
