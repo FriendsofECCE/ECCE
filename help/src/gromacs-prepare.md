@@ -35,7 +35,8 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
   **Import...** adds a force field folder (`<name>.ff`) or a zip file holding
   one to your library; its files travel with the job.
 - **Water model:** only the water models the chosen force field offers are
-  listed. AMBER force fields start with TIP3P, CHARMM27 with TIP3P, OPLS-AA
+  listed. For a protein, TIP4P-Ew and TIP5P (Ewald) are not among them, because
+  `pdb2gmx` does not take them; for a box of molecules they are. AMBER force fields start with TIP3P, CHARMM27 with TIP3P, OPLS-AA
   keeps TIP3P if it is chosen and otherwise offers TIP4P first, and the GROMOS
   force fields offer SPC and SPC/E.
 - **Histidines:** automatic. A histidine already named HID, HIE or HIP in the
