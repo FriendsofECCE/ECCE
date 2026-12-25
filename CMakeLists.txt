@@ -6733,6 +6733,9 @@ if(PYTHON3_EXECUTABLE)
   # tests/queues/configdump: RefMachine::config() for config_test.py.
   add_executable(configdump tests/queues/configdump.C)
   target_link_libraries(configdump PRIVATE eccetdat ecceutil)
+  # tests/queues/sharedconfig: Preferences > Save/Load Configuration... .
+  add_executable(sharedconfig tests/queues/sharedconfig.C)
+  target_link_libraries(sharedconfig PRIVATE eccetdat ecceutil)
   # tests/queues/configedit: ConfigFile, MachineConfigDraft and MiniJson.
   add_executable(configedit tests/queues/configedit.C)
   target_link_libraries(configedit PRIVATE eccetdat ecceutil)
@@ -8506,6 +8509,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues)
   set_tests_properties(queues_config PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+  # The configuration file carries what Register Machines can set.
+  add_test(NAME queues_machine_profile
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues/machine_profile_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues)
+  set_tests_properties(queues_machine_profile PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   # Which layer a machine comes from (user, server, install) and localhost.
   add_test(NAME queues_layers
            COMMAND ${PYTHON3_EXECUTABLE}

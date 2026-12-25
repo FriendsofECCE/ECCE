@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstdlib>
 #include <fstream>
+#include <regex>
 #include <sstream>
 
 #ifdef _WIN32
@@ -52,24 +53,7 @@ string lower(const string& s)
 
 bool safeCodeText(const string& value)
 {
-  const string text = lower(value);
-  const char* const sensitive[] = {
-    "password", "passwd", "credential", "token", "secret", "username",
-    "user=", "--account", "account="
-  };
-  for (size_t i = 0; i < sizeof(sensitive)/sizeof(sensitive[0]); ++i)
-    if (text.find(sensitive[i]) != string::npos) return false;
-  size_t account = text.find("account");
-  while (account != string::npos) {
-    const size_t end = account + 7;
-    const bool leftBoundary = account == 0 ||
-        !((text[account - 1] >= 'a' && text[account - 1] <= 'z'));
-    const bool rightBoundary = end == text.size() ||
-        !(text[end] >= 'a' && text[end] <= 'z');
-    if (leftBoundary && rightBoundary) return false;
-    account = text.find("account", end);
-  }
-  return value.find('\0') == string::npos;
+  return JsonConfigurationProfile::shareable(value);
 }
 
 bool validEnvironment(const string& value)
@@ -106,14 +90,66 @@ bool validCodeBlock(const string& value)
   return true;
 }
 
-bool allowedMachineSetting(const string& key)
+// The settings an ECCE before revision 4 takes; it refuses a file that has
+// others under "settings", so those go under "moreSettings".
+bool firstSetting(const string& key)
 {
+  static const char* const first[] = {
+    "shell", "sourcefile", "allocationcommand", "frontendmachine",
+    "frontendbypass", "perlpath", "pythonpath", "qmgrpath", "libpath",
+    "xappspath", "noremoteaccess", "usersubmit", "singleconnect",
+    "checkscratch", "issamedomain" };
   const string k = lower(key);
-  return k == "shell" || k == "sourcefile" || k == "allocationcommand" ||
-      k == "frontendmachine" || k == "frontendbypass" || k == "perlpath" || k == "pythonpath" ||
-      k == "qmgrpath" || k == "libpath" || k == "xappspath" ||
-      k == "noremoteaccess" || k == "usersubmit" ||
-      k == "singleconnect" || k == "checkscratch" || k == "issamedomain";
+  for (size_t i = 0; i < sizeof(first)/sizeof(first[0]); ++i)
+    if (k == first[i]) return true;
+  return false;
+}
+
+bool listed(const vector<string>& names, const string& key)
+{
+  for (size_t i = 0; i < names.size(); ++i)
+    if (lower(names[i]) == lower(key)) return true;
+  return false;
+}
+
+bool validSettings(const vector<JsonConfigurationProfile::Setting>& settings,
+                   const vector<string>& names, string& error, bool saving)
+{
+  for (size_t j = 0; j < settings.size(); ++j) {
+    const JsonConfigurationProfile::Setting& s = settings[j];
+    if (!listed(names, s.name) || s.value.empty() ||
+        (saving && !safeCodeText(s.value)) || !validCodeBlock(s.value) ||
+        (firstSetting(s.name) &&
+         s.value.find_first_of("\r\n") != string::npos)) {
+      error = "The setting '" + s.name + "' is not allowed in a configuration file.";
+      return false;
+    }
+    for (size_t prior = 0; prior < j; ++prior)
+      if (lower(settings[prior].name) == lower(s.name)) {
+        error = "The setting '" + s.name + "' appears more than once.";
+        return false;
+      }
+  }
+  return true;
+}
+
+void writeSettings(std::ostringstream& out,
+                   const vector<JsonConfigurationProfile::Setting>& settings,
+                   bool first)
+{
+  bool any = false;
+  for (size_t j = 0; j < settings.size() && !any; ++j)
+    any = firstSetting(settings[j].name) == first;
+  if (!any && !first) return;
+  out << (first ? ",\"settings\":" : ",\"moreSettings\":") << '[';
+  any = false;
+  for (size_t j = 0; j < settings.size(); ++j) {
+    if (firstSetting(settings[j].name) != first) continue;
+    out << (any ? "," : "") << "{\"name\":" << quote(settings[j].name)
+        << ",\"value\":" << quote(settings[j].value) << "}";
+    any = true;
+  }
+  out << ']';
 }
 
 void strings(std::ostringstream& out, const vector<string>& values)
@@ -136,7 +172,9 @@ bool credentialFreeUrl(const string& url)
   return at == string::npos || (end != string::npos && at > end);
 }
 
-bool valid(const JsonConfigurationProfile::Profile& p, string& error)
+// A file is never written with a secret in it; one that has some still loads.
+bool valid(const JsonConfigurationProfile::Profile& p, string& error,
+           bool saving)
 {
   for (size_t i = 0; i < p.dataServers.size(); ++i) {
     const JsonConfigurationProfile::DataServer& s = p.dataServers[i];
@@ -188,6 +226,10 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
         error = "A compute resource contains a code with no name.";
         return false;
       }
+      if (!validSettings(r.codes[j].settings,
+                         JsonConfigurationProfile::codeSettings(), error,
+                         saving))
+        return false;
       for (size_t prior = 0; prior < j; ++prior) {
         if (r.codes[prior].name == r.codes[j].name) {
           error = "A code name appears more than once in a compute resource.";
@@ -213,6 +255,13 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
         error = "Queue memory units contain an invalid character.";
         return false;
       }
+      if (q.gpuTypes.find_first_of(",|\t\r\n") != string::npos ||
+          q.gpuRequest.find_first_of("\r\n") != string::npos ||
+          (saving && (!safeCodeText(q.gpuRequest) ||
+                      !safeCodeText(q.requestLines)))) {
+        error = "The request lines or GPUs of queue " + q.name + " are not valid.";
+        return false;
+      }
       for (size_t prior = 0; prior < j; ++prior) {
         if (r.queues[prior].name == q.name) {
           error = "A queue name appears more than once in a compute resource.";
@@ -220,20 +269,13 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
         }
       }
     }
-    for (size_t j = 0; j < r.settings.size(); ++j) {
-      const JsonConfigurationProfile::Setting& setting = r.settings[j];
-      if (!allowedMachineSetting(setting.name) || setting.value.empty() ||
-          setting.name.find_first_of(":{}\t\r\n") != string::npos ||
-          setting.value.find_first_of("\r\n") != string::npos) {
-        error = "A machine setting is not allowed in a configuration profile.";
-        return false;
-      }
-      for (size_t prior = 0; prior < j; ++prior) {
-        if (lower(r.settings[prior].name) == lower(setting.name)) {
-          error = "A machine setting appears more than once.";
-          return false;
-        }
-      }
+    if (!validSettings(r.settings, JsonConfigurationProfile::machineSettings(),
+                       error, saving))
+      return false;
+    if (r.runDirectory.find_first_of("\t\r\n") != string::npos ||
+        (saving && !safeCodeText(r.runDirectory))) {
+      error = "The run directory of " + r.name + " is not valid.";
+      return false;
     }
     if (p.version >= 2 &&
         ((r.queueManager == "None" && !r.queues.empty()) ||
@@ -250,6 +292,22 @@ bool readString(const MiniJson& object, const string& key, string& value)
   const MiniJson& v = object.get(key);
   if (!v.isString()) return false;
   value = v.str();
+  return true;
+}
+
+// Optional; a setting of a newer ECCE is passed over.
+bool readMoreSettings(const MiniJson& list, const vector<string>& names,
+                      vector<JsonConfigurationProfile::Setting>& out)
+{
+  if (list.isNull()) return true;
+  if (list.type() != MiniJson::Array) return false;
+  for (size_t j = 0; j < list.items().size(); ++j) {
+    JsonConfigurationProfile::Setting s;
+    if (!readString(list.items()[j], "name", s.name) ||
+        !readString(list.items()[j], "value", s.value))
+      return false;
+    if (listed(names, s.name)) out.push_back(s);
+  }
   return true;
 }
 
@@ -281,15 +339,68 @@ bool readUnsigned(const MiniJson& object, const string& key, unsigned int& value
 
 namespace JsonConfigurationProfile {
 
+const vector<string>& machineSettings()
+{
+  static const vector<string> names = {
+    "shell", "sourceFile", "allocationCommand", "frontendMachine",
+    "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath",
+    "xappsPath", "noRemoteAccess", "userSubmit", "singleConnect",
+    "checkScratch", "isSameDomain",
+    "requestLines", "excludeNodes", "setup", "wrapup", "condorAllowTmp" };
+  return names;
+}
+
+bool inFirstRevision(const string& setting) { return firstSetting(setting); }
+
+const vector<string>& codeSettings()
+{
+  static const vector<string> names = {
+    "PseudoDir", "Gpu", "GpuModules", "_wrapup", "_loophole",
+    "FilesToRemove", "PrelimFilesToRemove" };
+  return names;
+}
+
+bool shareable(const string& value)
+{
+  if (value.find('\0') != string::npos) return false;
+  static const std::regex placeholder(
+      "(--account[= ]+|\\baccount=)?\"?\\$(\\{account\\}|account\\b)\"?",
+      std::regex::icase);
+  static const std::regex project(
+      "(^|\n)[ \t]*#(SBATCH|PBS|MSUB|\\$)[ \t]+-A[ \t]*[^ \t\r\n]",
+      std::regex::icase);
+  const string text = lower(std::regex_replace(value, placeholder, ""));
+  const char* const sensitive[] = {
+    "password", "passwd", "passphrase", "credential", "token", "secret",
+    "private key", "api_key", "apikey", "username", "user=", "--account",
+    "account="
+  };
+  for (size_t i = 0; i < sizeof(sensitive)/sizeof(sensitive[0]); ++i)
+    if (text.find(sensitive[i]) != string::npos) return false;
+  size_t account = text.find("account");
+  while (account != string::npos) {
+    const size_t end = account + 7;
+    const bool leftBoundary = account == 0 ||
+        !((text[account - 1] >= 'a' && text[account - 1] <= 'z'));
+    const bool rightBoundary = end == text.size() ||
+        !(text[end] >= 'a' && text[end] <= 'z');
+    if (leftBoundary && rightBoundary) return false;
+    account = text.find("account", end);
+  }
+  return !std::regex_search(text, project);
+}
+
 bool save(const string& path, const Profile& profile, string& error)
 {
   if (path.empty()) { error = "Choose a file name."; return false; }
-  if (!valid(profile, error)) return false;
+  if (!valid(profile, error, true)) return false;
 
   // Legacy overrides lack the registration details required by newer versions.
   std::ostringstream out;
   out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": "
       << (profile.version == 1 ? 1 : 3) << ",\n";
+  if (profile.revision > 3)
+    out << "  \"revision\": " << profile.revision << ",\n";
   out << "  \"dataServers\": [";
   for (size_t i = 0; i < profile.dataServers.size(); ++i) {
     const DataServer& s = profile.dataServers[i];
@@ -320,6 +431,7 @@ bool save(const string& path, const Profile& profile, string& error)
       out << ",\"setup\":" << quote(c.setup)
           << ",\"command\":" << quote(c.command)
           << ",\"environment\":" << quote(c.environment);
+      writeSettings(out, c.settings, false);
       out << '}';
     }
     out << "],\"queues\":[";
@@ -336,15 +448,19 @@ bool save(const string& path, const Profile& profile, string& error)
           << ",\"defMemory\":" << q.defMemory
           << ",\"defScratch\":" << q.defScratch
           << ",\"memUnits\":" << quote(q.memUnits)
-          << ",\"requestLines\":" << quote(q.requestLines) << "}";
+          << ",\"requestLines\":" << quote(q.requestLines);
+      if (q.gpusGiven)
+        out << ",\"maxGpus\":" << q.maxGpus
+            << ",\"gpuTypes\":" << quote(q.gpuTypes)
+            << ",\"gpuRequest\":" << quote(q.gpuRequest);
+      out << "}";
     }
-    out << "],\"settings\":[";
-    for (size_t j = 0; j < r.settings.size(); ++j) {
-      const Setting& setting = r.settings[j];
-      out << (j ? "," : "") << "{\"name\":" << quote(setting.name)
-          << ",\"value\":" << quote(setting.value) << "}";
-    }
-    out << "]}";
+    out << ']';
+    writeSettings(out, r.settings, true);
+    writeSettings(out, r.settings, false);
+    if (!r.runDirectory.empty())
+      out << ",\"runDirectory\":" << quote(r.runDirectory);
+    out << "}";
   }
   if (!profile.computeResources.empty()) out << '\n' << "  ";
   out << "],\n  \"jobCreationCodes\": ";
@@ -398,7 +514,11 @@ bool load(const string& path, Profile& profile, string& error)
       root.get("version").type() != MiniJson::Number ||
       (root.get("version").str() != "1" && root.get("version").str() != "2" &&
        root.get("version").str() != "3")) {
-    error = "This is not a supported ECCE configuration profile.";
+    error = format == "ecce-configuration" &&
+        root.get("version").type() == MiniJson::Number &&
+        atoi(root.get("version").str().c_str()) > 3
+      ? "This configuration file was made by a newer ECCE. Install that version to load it."
+      : "This is not an ECCE configuration file.";
     return false;
   }
   const bool fullMachineDefinitions = root.get("version").str() == "2" ||
@@ -406,6 +526,12 @@ bool load(const string& path, Profile& profile, string& error)
 
   Profile parsed;
   parsed.version = static_cast<unsigned int>(atoi(root.get("version").str().c_str()));
+  parsed.revision = parsed.version;
+  if (!root.get("revision").isNull() &&
+      !readUnsigned(root, "revision", parsed.revision)) {
+    error = "The configuration file has an invalid revision.";
+    return false;
+  }
   const MiniJson& servers = root.get("dataServers");
   if (servers.type() != MiniJson::Array) {
     error = "The configuration has no valid data server list.";
@@ -489,6 +615,11 @@ bool load(const string& path, Profile& profile, string& error)
         error = "A code entry has an invalid optional setting.";
         return false;
       }
+      if (!readMoreSettings(code.get("moreSettings"), codeSettings(),
+                            c.settings)) {
+        error = "A code entry has an invalid setting.";
+        return false;
+      }
       r.codes.push_back(c);
     }
     if (fullMachineDefinitions) {
@@ -511,6 +642,14 @@ bool load(const string& path, Profile& profile, string& error)
           error = "A queue entry is missing a required field.";
           return false;
         }
+        q.gpusGiven = !entry.get("maxGpus").isNull();
+        if (q.gpusGiven &&
+            (!readUnsigned(entry, "maxGpus", q.maxGpus) ||
+             !readString(entry, "gpuTypes", q.gpuTypes) ||
+             !readString(entry, "gpuRequest", q.gpuRequest))) {
+          error = "The GPUs of a queue are not valid.";
+          return false;
+        }
         r.queues.push_back(q);
       }
       const MiniJson& settings = item.get("settings");
@@ -523,6 +662,13 @@ bool load(const string& path, Profile& profile, string& error)
         }
         r.settings.push_back(setting);
       }
+      if (!readMoreSettings(item.get("moreSettings"), machineSettings(),
+                            r.settings) ||
+          (!item.get("runDirectory").isNull() &&
+           !readString(item, "runDirectory", r.runDirectory))) {
+        error = "A machine setting is not valid.";
+        return false;
+      }
     }
     parsed.computeResources.push_back(r);
   }
@@ -530,7 +676,7 @@ bool load(const string& path, Profile& profile, string& error)
     error = "The configuration has no valid job creation code list.";
     return false;
   }
-  if (!valid(parsed, error)) return false;
+  if (!valid(parsed, error, false)) return false;
   profile = parsed;
   return true;
 }

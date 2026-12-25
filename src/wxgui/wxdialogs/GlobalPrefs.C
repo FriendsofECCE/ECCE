@@ -43,10 +43,7 @@
 #include "util/LocalData.H"
 #include "util/ServerList.H"
 #include "util/Bookmark.H"
-#include "util/ProcessMachine.H"
-#include "tdat/ConfigFile.H"
-#include "tdat/Queue.H"
-#include "tdat/QueueMgr.H"
+#include "tdat/SharedConfiguration.H"
 #include "util/WindowLayout.H"
 
 #include "dsm/ResourceDescriptor.H"
@@ -118,50 +115,6 @@ namespace {
     string::size_type a = s.find_first_not_of(" \t");
     if (a == string::npos) return "";
     return s.substr(a, s.find_last_not_of(" \t") - a + 1);
-  }
-
-  vector<string> splitWords(const string& s)
-  {
-    std::istringstream in(s);
-    vector<string> words;
-    string word;
-    while (in >> word) words.push_back(word);
-    return words;
-  }
-
-  string lowerAscii(string s)
-  {
-    for (size_t i = 0; i < s.size(); ++i)
-      s[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i])));
-    return s;
-  }
-
-  bool safeProfileValue(const string& value, const string& localUser,
-                        const string& remoteUser)
-  {
-    const string lower = lowerAscii(value);
-    const char* sensitive[] = { "password", "passwd", "credential", "token",
-                                "secret", "username", "user=", "--account",
-                                "account=" };
-    for (size_t i = 0; i < sizeof(sensitive)/sizeof(sensitive[0]); ++i)
-      if (lower.find(sensitive[i]) != string::npos) return false;
-    if ((!localUser.empty() && value.find(localUser) != string::npos) ||
-        (!remoteUser.empty() && value.find(remoteUser) != string::npos))
-      return false;
-    return true;
-  }
-
-  string profileRequestLines(const string& lines, const string& localUser,
-                             const string& remoteUser)
-  {
-    std::istringstream input(lines);
-    string line, result;
-    while (std::getline(input, line)) {
-      if (!safeProfileValue(line, localUser, remoteUser)) continue;
-      if (!result.empty()) result += '\n';
-      result += line;
-    }
-    return result;
   }
 
   string readPinnedCertificate(const string& url)
@@ -1555,110 +1508,21 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
   }
 
   profile.jobCreationCodes = CodeFactory::getMachineCodeNames();
+  vector<string> leftOut;
   vector<string>* names = RefMachine::referenceNames(RefMachine::allMachines);
   for (size_t i = 0; names != NULL && i < names->size(); ++i) {
     if ((*names)[i] == "localhost") continue;
-    RefMachine* machine = RefMachine::refLookup((*names)[i]);
-    if (machine == NULL) continue;
+    SharedConfiguration::Personal own;
+    MachinePreferences* prefs = MachinePreferences::lookup((*names)[i]);
+    if (prefs != NULL) {
+      own.username = prefs->getUsername();
+      own.account = prefs->getAllocationAccount();
+      own.runDirectory = prefs->getRemoteDirectory();
+    }
     JsonConfigurationProfile::ComputeResource resource;
-    resource.name = machine->refname();
-    resource.host = machine->fullname();
-    resource.vendor = machine->vendor();
-    resource.model = machine->model();
-    resource.processor = machine->proctype();
-    resource.processors = machine->proccount();
-    resource.nodes = machine->nodes();
-    resource.allocationAccounts =
-        machine->launchOptions().find("AA") != string::npos;
-    MachinePreferences* prefs = MachinePreferences::lookup(machine->refname());
-    const string localUser = Ecce::realUser();
-    const string remoteUser = prefs == NULL ? string() : prefs->getUsername();
-    resource.queueManager = "None";
-    const QueueManager* queueManager = QueueManager::lookup(resource.name);
-    if (queueManager != NULL) {
-      resource.queueManager = queueManager->queueMgrName();
-      const ESQHDict* queueDict = queueManager->queues();
-      if (queueDict != NULL) {
-        for (ESQHDict::const_iterator q = queueDict->begin();
-             q != queueDict->end(); ++q) {
-          const Queue* source = q->second;
-          if (source == NULL) continue;
-          JsonConfigurationProfile::Queue queue;
-          queue.name = source->name();
-          queue.minProcessors = source->minProcessors();
-          queue.maxProcessors = source->maxProcessors();
-          queue.maxCPU = source->runLimit();
-          queue.maxMemory = source->memLimit();
-          queue.minScratch = source->scratchLimit();
-          queue.defProcessors = source->defProcessors();
-          queue.defRun = source->defRun();
-          queue.defMemory = source->defMemory();
-          queue.defScratch = source->defScratch();
-          queue.memUnits = source->memUnits();
-          queue.requestLines = profileRequestLines(source->requestLines(),
-                                                    localUser, remoteUser);
-          resource.queues.push_back(queue);
-        }
-      }
-    }
-    map<string,string> config = RefMachine::config(machine->refname());
-    const char* profileSettings[] = {
-      "shell", "sourceFile", "allocationCommand", "frontendMachine",
-      "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
-      "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
-      "isSameDomain"
-    };
-    for (size_t j = 0; j < sizeof(profileSettings)/sizeof(profileSettings[0]); ++j) {
-      const string key = lowerAscii(profileSettings[j]);
-      map<string,string>::const_iterator setting = config.find(key);
-      if (setting == config.end() || setting->second.empty()) continue;
-      const string& value = setting->second;
-      if (!safeProfileValue(value, localUser, remoteUser) ||
-          (!localUser.empty() && value.find("/" + localUser + "/") != string::npos) ||
-          (!remoteUser.empty() && value.find("/" + remoteUser + "/") != string::npos))
-        continue;
-      JsonConfigurationProfile::Setting exported;
-      exported.name = profileSettings[j];
-      exported.value = value;
-      resource.settings.push_back(exported);
-    }
-    for (size_t j = 0; j < profile.jobCreationCodes.size(); ++j) {
-      const string& codeName = profile.jobCreationCodes[j];
-      if (!machine->offersCode(codeName)) continue;
-      JsonConfigurationProfile::Code code;
-      code.name = codeName;
-      code.program = RefMachine::exePath(codeName, machine->refname(),
-                                         machine->vendor(), machine->model());
-      const string modulesKey = lowerAscii(codeName) + "modules";
-      map<string,string>::const_iterator modules = config.find(modulesKey);
-      if (modules != config.end()) code.modules = splitWords(modules->second);
-      map<string,string>::const_iterator setup =
-          config.find(lowerAscii(codeName) + "_setup");
-      if (setup != config.end() &&
-          safeProfileValue(setup->second, localUser, remoteUser))
-        code.setup = setup->second;
-      map<string,string>::const_iterator command =
-          config.find(lowerAscii(codeName) + "command");
-      if (command != config.end() &&
-          safeProfileValue(command->second, localUser, remoteUser))
-        code.command = command->second;
-      map<string,string>::const_iterator environment =
-          config.find(lowerAscii(codeName) + "environment");
-      if (environment != config.end() &&
-          safeProfileValue(environment->second, localUser, remoteUser))
-        code.environment = environment->second;
-      // Do not export a literal local or remote login embedded in a custom
-      // executable path. Module names are identifiers, not credentials.
-      if ((!localUser.empty() &&
-           code.program.find("/" + localUser + "/") != string::npos) ||
-          (!remoteUser.empty() &&
-           code.program.find("/" + remoteUser + "/") != string::npos) ||
-          !safeProfileValue(code.program, localUser, remoteUser))
-        code.program.clear();
-      resource.codes.push_back(code);
-    }
-    profile.computeResources.push_back(resource);
-    delete machine;
+    if (SharedConfiguration::collect((*names)[i], profile.jobCreationCodes,
+                                     Ecce::realUser(), own, resource, leftOut))
+      profile.computeResources.push_back(resource);
   }
   delete names;
 
@@ -1670,7 +1534,16 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     message.ShowModal();
     return;
   }
-  ewxMessageDialog message(this, _("Configuration saved."),
+  wxString saved = _("Configuration saved. It holds no passwords, and no user names or project numbers of the machines.");
+  if (!leftOut.empty()) {
+    saved += "\n\n" + wxString(_("Left out, because it names you or your project or looks like a password:"));
+    const size_t shown = 8;
+    for (size_t i = 0; i < leftOut.size() && i < shown; ++i)
+      saved += "\n- " + wxString::FromUTF8(leftOut[i].c_str());
+    if (leftOut.size() > shown)
+      saved += "\n" + wxString::Format(_("and %d more"), (int)(leftOut.size() - shown));
+  }
+  ewxMessageDialog message(this, saved,
                            _("Save Configuration"), wxOK|wxICON_INFORMATION);
   message.ShowModal();
 }
@@ -1802,169 +1675,11 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     if (!replaced) updatedServers.push_back(importedServers[i]);
   }
 
-  if (profile.version >= 2) {
-    for (size_t i = 0; i < profile.computeResources.size(); ++i) {
-      const JsonConfigurationProfile::ComputeResource& resource = profile.computeResources[i];
-      string form = "type=accept";
-      form += ProcessMachine::field("siteconfig", "false");
-      form += ProcessMachine::field("config", "external");
-      form += ProcessMachine::field("machine", resource.host);
-      form += ProcessMachine::field("name", resource.name);
-      form += ProcessMachine::field(
-          "vendor", resource.vendor.empty() ? "Unspecified" : resource.vendor);
-      form += ProcessMachine::field(
-          "model", resource.model.empty() ? "Unspecified" : resource.model);
-      form += ProcessMachine::field(
-          "processor", resource.processor.empty() ? "Unspecified" : resource.processor);
-      form += ProcessMachine::field("procs", std::to_string(resource.processors));
-      form += ProcessMachine::field("nodes", std::to_string(resource.nodes));
-      form += ProcessMachine::field("ssh", "true");
-      string registeredCodes;
-      for (size_t j = 0; j < resource.codes.size(); ++j) {
-        if (j) registeredCodes += ",";
-        registeredCodes += resource.codes[j].name;
-      }
-      form += ProcessMachine::field("registeredcodes", registeredCodes);
-      for (size_t j = 0; j < resource.codes.size(); ++j) {
-        const JsonConfigurationProfile::Code& code = resource.codes[j];
-        form += ProcessMachine::field(code.name,
-                                      code.program.empty() ? "EMSL" : code.program);
-      }
-      form += ProcessMachine::field("AA",
-                                    resource.allocationAccounts ? "true" : "false");
-      form += ProcessMachine::field("qmgr", resource.queueManager);
-      form += ProcessMachine::field("numQueues",
-                                    std::to_string(resource.queues.size()));
-      for (size_t j = 0; j < resource.queues.size(); ++j) {
-        const JsonConfigurationProfile::Queue& queue = resource.queues[j];
-        std::ostringstream details;
-        details << "name|" << queue.name
-                << ",minNodes|" << queue.minProcessors
-                << ",maxNodes|" << queue.maxProcessors
-                << ",maxCPU|" << queue.maxCPU
-                << ",maxMemory|" << queue.maxMemory
-                << ",minScratch|" << queue.minScratch
-                << ",defProcessors|" << queue.defProcessors
-                << ",defRun|" << queue.defRun
-                << ",defMemory|" << queue.defMemory
-                << ",defScratch|" << queue.defScratch
-                << ",memUnits|" << queue.memUnits;
-        string requestLines;
-        static const char hex[] = "0123456789ABCDEF";
-        for (size_t k = 0; k < queue.requestLines.size(); ++k) {
-          const unsigned char c = static_cast<unsigned char>(queue.requestLines[k]);
-          if (c == '%' || c == ',' || c == '|' || c == '\n' || c == '\r') {
-            requestLines += '%';
-            requestLines += hex[c >> 4];
-            requestLines += hex[c & 15];
-          } else requestLines += static_cast<char>(c);
-        }
-        details << ",requestLines|" << requestLines << ",";
-        form += ProcessMachine::field("q" + std::to_string(j), details.str());
-      }
-      if (ProcessMachine::run(form) != 0) {
-        const string failed = resource.name;
-        ewxMessageDialog errorDlg(this,
-            wxString::Format(_("Could not register compute resource '%s' in your user configuration."),
-                             wxString::FromUTF8(failed.c_str())),
-            _("Load Configuration"), wxOK|wxICON_ERROR);
-        errorDlg.ShowModal();
-        return;
-      }
-    }
-  }
-
-  // Write machine settings first. ConfigFile updates only the imported code
-  // keys in the user's layer, leaving site definitions and unrelated settings
-  // intact. Replace clears absent values for the codes in this profile.
-  string prefDir = Ecce::realUserPrefPath();
-  vector<ConfigFile> stagedConfigs;
-  for (size_t i = 0; i < profile.computeResources.size(); ++i) {
-    const JsonConfigurationProfile::ComputeResource& resource = profile.computeResources[i];
-    ConfigFile config;
-    const string configPath = prefDir + "CONFIG." + resource.name;
-    if (!config.load(configPath)) {
-      ewxMessageDialog errorDlg(this, _("Could not read a user machine configuration file."),
-                                _("Load Configuration"), wxOK|wxICON_ERROR);
-      errorDlg.ShowModal();
-      return;
-    }
-    bool configValid = true;
-    string configError;
-    for (size_t j = 0; j < resource.settings.size(); ++j) {
-      if (!config.set(resource.settings[j].name, resource.settings[j].value,
-                      &configError)) {
-        configValid = false;
-        break;
-      }
-    }
-    for (size_t j = 0; j < resource.codes.size(); ++j) {
-      if (!configValid) break;
-      const JsonConfigurationProfile::Code& code = resource.codes[j];
-      string modules;
-      for (size_t k = 0; k < code.modules.size(); ++k) {
-        if (k) modules += " ";
-        modules += code.modules[k];
-      }
-      const string modulesKey = lowerAscii(code.name) + "modules";
-      if (!code.program.empty() && code.program != "EMSL") {
-        if (!config.set(code.name, code.program, &configError)) {
-          configValid = false;
-          break;
-        }
-      } else if (replace) config.clear(code.name);
-      if (!modules.empty()) {
-        if (!config.set(modulesKey, modules, &configError)) {
-          configValid = false;
-          break;
-        }
-      } else if (replace) config.clear(modulesKey);
-      const string codeKeys[] = {
-        lowerAscii(code.name) + "_setup",
-        lowerAscii(code.name) + "command",
-        lowerAscii(code.name) + "environment"
-      };
-      const string codeValues[] = {code.setup, code.command, code.environment};
-      for (size_t k = 0; k < 3; ++k) {
-        if (!codeValues[k].empty()) {
-          if (!config.set(codeKeys[k], codeValues[k], &configError)) {
-            configValid = false;
-            break;
-          }
-        } else if (replace) config.clear(codeKeys[k]);
-      }
-    }
-    if (replace && profile.version >= 2) {
-      const char* replaceable[] = {
-        "shell", "sourceFile", "allocationCommand", "frontendMachine",
-        "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
-        "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
-        "isSameDomain"
-      };
-      for (size_t j = 0; j < sizeof(replaceable)/sizeof(replaceable[0]); ++j) {
-        bool included = false;
-        for (size_t k = 0; k < resource.settings.size(); ++k)
-          if (lowerAscii(resource.settings[k].name) == lowerAscii(replaceable[j]))
-            included = true;
-        if (!included) config.clear(replaceable[j]);
-      }
-    }
-    if (!configValid) {
-      ewxMessageDialog errorDlg(this, wxString::FromUTF8(configError.c_str()),
-                                _("Load Configuration"), wxOK|wxICON_ERROR);
-      errorDlg.ShowModal();
-      return;
-    }
-    stagedConfigs.push_back(config);
-  }
-  for (size_t i = 0; i < stagedConfigs.size(); ++i) {
-    string configError;
-    if (stagedConfigs[i].modified() && !stagedConfigs[i].save(&configError)) {
-      ewxMessageDialog errorDlg(this, wxString::FromUTF8(configError.c_str()),
-                                _("Load Configuration"), wxOK|wxICON_ERROR);
-      errorDlg.ShowModal();
-      return;
-    }
+  if (!SharedConfiguration::apply(profile, replace, error)) {
+    ewxMessageDialog errorDlg(this, wxString::FromUTF8(error.c_str()),
+                              _("Load Configuration"), wxOK|wxICON_ERROR);
+    errorDlg.ShowModal();
+    return;
   }
 
   // Save each pin against its URL origin; host-only/global certificate state
@@ -1988,10 +1703,6 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
                               _("Load Configuration"), wxOK|wxICON_ERROR);
     errorDlg.ShowModal();
     return;
-  }
-  if (profile.version >= 2) {
-    RefMachine::markUpdateUserPrefs();
-    QueueManager::finalize();
   }
   updateDataPage();
   ewxMessageDialog done(this,
