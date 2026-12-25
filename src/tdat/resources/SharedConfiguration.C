@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -278,7 +278,7 @@ private:
   static bool content(const string& path, bool& there, string& text)
   {
     std::error_code none;
-    there = std::filesystem::exists(path, none);
+    there = ecce::fs::exists(path, none);
     text.clear();
     if (!there) return !none;
     std::ifstream in(path.c_str(), std::ios::binary);
