@@ -47,6 +47,10 @@ public:
       results kept.  False, and nothing done, for any other task. */
   static bool resetKeeping(TaskJob *job, bool *ok, std::string *said);
 
+  /** What that reset keeps, as a sentence for its question; "" for a task
+      whose results it removes. */
+  static std::string keptByReset(TaskJob *job);
+
   /** The finished windows whose results the task holds, "<number> <input>"
       each, as the job script reads them (ecce-windows.have). */
   static std::vector<std::string> held(TaskJob *job);

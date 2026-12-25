@@ -14188,7 +14188,16 @@ void CalcMgr::resetForRerun()
     msg += "to ready, so that the ";
     msg += single ? "job can " : "jobs can ";
     msg += "be rerun from the start.\n\n";
-    msg += "Continue?";
+    string kept;
+    for (const EcceURL& u : selections) {
+      WxResourceTreeItemData *item = findNode(u, false, true);
+      const string one = item ? UmbrellaWindows::keptByReset(
+                                    dynamic_cast<TaskJob*>(item->getResource())) : string();
+      if (!one.empty()) kept += one + "\n\n";
+    }
+    if (single && !kept.empty())
+      msg = "Resetting to rerun this calculation will change the state to ready.\n\n";
+    msg += kept + "Continue?";
 
     string title = "Reset ";
     title += single ? "Calculation?" : "Calculations?";

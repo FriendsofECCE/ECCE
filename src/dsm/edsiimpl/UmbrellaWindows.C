@@ -460,11 +460,28 @@ static void setLaunchNote(TaskJob *task, int n, int kept, const Deck& deck)
   task->addProp(VDoc::getEcceNamespace() + ":launch.note", note.str());
 }
 
+static int finished(const vector<UmbrellaWindows::Row>& all)
+{
+  return std::count_if(all.begin(), all.end(),
+                       [](const UmbrellaWindows::Row& r) { return r.state == "done"; });
+}
+
+string UmbrellaWindows::keptByReset(TaskJob *job)
+{
+  if (!runsAll(job)) return "";
+  const vector<Row> all = windowRows(job);
+  const int done = finished(all);
+  if (done == 0) return "";
+  return std::to_string(done) + " of " + std::to_string(all.size()) + " windows of " +
+         job->getURL().getFilePathTail() + " are finished. Their results are kept, and they "
+         "are not computed again.";
+}
+
 bool UmbrellaWindows::resetKeeping(TaskJob *job, bool *ok, string *said)
 {
   if (!runsAll(job)) return false;
   const vector<Row> all = windowRows(job);
-  const int done = std::count_if(all.begin(), all.end(), [](const Row& r) { return r.state == "done"; });
+  const int done = finished(all);
   if (done == 0) return false;
   const int left = (int)all.size() - done;
   const bool reset = job->resetForRestart();
