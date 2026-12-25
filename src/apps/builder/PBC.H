@@ -6,6 +6,7 @@
 #include "util/Listener.H"
   using ecce::Listener;
 
+#include "tdat/CrystalSystem.H"
 #include "wxviz/WxVizTool.H"
 
 #include "PBCGUI.H"
@@ -75,8 +76,7 @@ class PBC : public PBCGUI,
       virtual    void OnSpinctrlPbcZrepTextUpdated( wxCommandEvent& event );
       virtual    void OnCheckboxPbcShowlatticeClick( wxCommandEvent& event );
       virtual    void OnCheckboxPbcCenterClick( wxCommandEvent& event );
-      virtual    void OnCheckboxPbcEqualClick( wxCommandEvent& event );
-      void       syncEqualCell();
+      virtual    void OnChoicePbcSystemSelected( wxCommandEvent& event );
       virtual    void OnButtonPbcReplicateClick( wxCommandEvent& event );
       virtual    void OnButtonPbcFoldClick( wxCommandEvent& event );
       virtual    void OnButtonPbcSuperClick( wxCommandEvent& event );
@@ -92,9 +92,18 @@ class PBC : public PBCGUI,
    protected:
       void center(bool docenter);
       void vectorChanged();
-      void unitCellChanged();
-    void applyCrystalSystem(double& a, double& b, double& c,
-                            double& alpha, double& beta, double& gamma);
+      void unitCellChanged(bool spaceGroupFirst = false);
+      /// The crystal system the cell is kept in; TRICLINIC ties nothing.
+      CrystalSystem::System p_system = CrystalSystem::TRICLINIC;
+      /// Keep the cell in this system.  A cell that does not fit is changed
+      /// only on a yes: "" asks the user, "yes" and "no" are a script's answer.
+      bool keepSystem(CrystalSystem::System system, const string& answer);
+      /// The choice, the grey fields and the line below follow p_system.
+      void showSystem();
+      CrystalSystem::System spaceGroupSystem();
+      CrystalSystem::Cell cellFromFields();
+      void cellToFields(const CrystalSystem::Cell& cell);
+      bool latticeCell(CrystalSystem::Cell& cell);
       void stashFragment();
       void indicateHaveLattice();
       void updateReplicateBtn(int x, int y, int z);

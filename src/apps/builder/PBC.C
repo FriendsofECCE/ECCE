@@ -19,6 +19,7 @@ using namespace ecce;
 
 
 #include "wxgui/ewxChoice.H"
+#include "wxgui/ewxMessageDialog.H"
 #include "wxgui/ewxSpinCtrl.H"
 #include "wxgui/ewxCheckBox.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -253,7 +254,7 @@ bool PBC::Create( wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxS
       [this]() { return &getFW().getSceneGraph(); },
       []() { ecce::EventDispatcher::getDispatcher().publish(ecce::Event("LatticePlanesChanged", "")); });
   p_latticePanel->GetSizer()->Add(p_planeBox, 0, wxGROW | wxTOP, 4);
-  p_unitsText = new wxTextCtrl(p_latticePanel, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 40),
+  p_unitsText = new wxTextCtrl(p_latticePanel, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 84),
                                wxTE_MULTILINE | wxTE_READONLY | wxTE_NO_VSCROLL);
   p_latticePanel->GetSizer()->Add(p_unitsText, 0, wxGROW | wxTOP, 4);
   p_siteBox = new SiteBox(p_latticePanel,
@@ -579,10 +580,11 @@ void PBC::refresh()
          txt->SetValue(cellText(beta));
          txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_GAMMA);
          txt->SetValue(cellText(gamma));
-         //  A cell loaded from elsewhere that is not a = b = c drops the tie.
-         wxCheckBox *eq = (wxCheckBox*)FindWindow(ID_CHECKBOX_PBC_EQUAL);
-         if (eq != 0 && eq->GetValue() && (b != a || c != a)) eq->SetValue(false);
-         syncEqualCell();
+         //  A cell from elsewhere that does not fit the choice is left as it
+         //  is and drops the choice.
+         const CrystalSystem::Cell cell = {{ a, b, c, alpha, beta, gamma }};
+         if (!CrystalSystem::fits(p_system, cell)) p_system = CrystalSystem::TRICLINIC;
+         showSystem();
 
          vector<MPoint> *vecs = lattice->toVectors();
          MPoint a1 = (*vecs)[0];
@@ -652,8 +654,25 @@ void PBC::showFormulaUnits()
   if (p_unitsText == 0) return;
   SGFragment *frag = getFW().getSceneGraph().getFragment();
   LatticeDef *lattice = frag ? frag->getLattice() : 0;
-  if (lattice == 0 || frag->numAtoms() == 0) {
+  if (lattice == 0) {
     p_unitsText->SetValue("");
+    return;
+  }
+  CrystalSystem::Cell cell;
+  latticeCell(cell);
+  const CrystalSystem::System group = spaceGroupSystem(), like = CrystalSystem::suggest(cell);
+  std::string note;
+  if (p_system != CrystalSystem::TRICLINIC)
+    note = std::string("Kept ") + CrystalSystem::name(p_system) + ": "
+         + CrystalSystem::rule(p_system) + ".";
+  else if (group != CrystalSystem::TRICLINIC)
+    note = std::string("An edit follows the space group, ") + CrystalSystem::name(group)
+         + ": " + CrystalSystem::rule(group) + ".";
+  else if (like != CrystalSystem::TRICLINIC)
+    note = std::string("This cell looks ") + CrystalSystem::name(like) + ": "
+         + CrystalSystem::rule(like) + ". Choose it in Keep cell to keep it so.";
+  if (frag->numAtoms() == 0) {
+    p_unitsText->SetValue(wxString::FromUTF8(note.c_str()));
     return;
   }
   int n1, n2, n3;
@@ -666,12 +685,15 @@ void PBC::showFormulaUnits()
     atoms.push_back(std::make_pair(a->atomicSymbol(), a->occupancy() / reps));
   }
   CellSites::Units u = CellSites::formulaUnits(atoms);
-  p_unitsText->SetValue(wxString("Formula units per cell: ") + u.text);
+  p_unitsText->SetValue(wxString("Formula units per cell: ") + u.text + "\n"
+                        + wxString::FromUTF8(note.c_str()));
 }
 
 std::string PBC::formulaUnitsText() const
 {
-  return p_unitsText ? std::string(p_unitsText->GetValue().ToUTF8().data()) : std::string();
+  if (!p_unitsText) return std::string();
+  const std::string text = p_unitsText->GetValue().ToUTF8().data();
+  return text.substr(0, text.find('\n'));
 }
 
 void PBC::enforceUniform(int x)
@@ -775,14 +797,49 @@ bool PBC::latticeShown()
     return s && s->whichChild.getValue() == SO_SWITCH_ALL;
 }
 
-/**
- * User changed one of the a,b,c,alpha,beta,gamma...
- */
-//  The chosen space group fixes some cell parameters (cubic: a = b = c,
-//  all 90 degrees), so only the free ones need typing; the fields show the
-//  result.  Rhombohedral R groups are left alone (two settings exist).
-void PBC::applyCrystalSystem(double& a, double& b, double& c,
-                             double& alpha, double& beta, double& gamma)
+static const wxWindowID *cellFieldIds()
+{
+   static const wxWindowID ids[6] = { PBCGUI::ID_TEXTCTRL_PBC_A,
+      PBCGUI::ID_TEXTCTRL_PBC_B, PBCGUI::ID_TEXTCTRL_PBC_C,
+      PBCGUI::ID_TEXTCTRL_PBC_ALPHA, PBCGUI::ID_TEXTCTRL_PBC_BETA,
+      PBCGUI::ID_TEXTCTRL_PBC_GAMMA };
+   return ids;
+}
+
+bool PBC::latticeCell(CrystalSystem::Cell& cell)
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   LatticeDef *lattice = frag ? frag->getLattice() : 0;
+   if (lattice == 0) return false;
+   double *v = cell.v;
+   lattice->getLattice(v[0], v[1], v[2], v[3], v[4], v[5]);
+   return true;
+}
+
+//  The fields show six digits; one that was not typed into keeps the full
+//  value of the lattice.
+CrystalSystem::Cell PBC::cellFromFields()
+{
+   CrystalSystem::Cell cell = {{ 0, 0, 0, 90, 90, 90 }};
+   latticeCell(cell);
+   for (int i = 0; i < 6; i++) {
+      wxTextCtrl *t = (wxTextCtrl*)FindWindow(cellFieldIds()[i]);
+      double typed;
+      if (t->GetValue() != cellText(cell.v[i])
+          && sscanf(t->GetValue().c_str(), "%lf", &typed) == 1)
+         cell.v[i] = typed;
+   }
+   return cell;
+}
+
+void PBC::cellToFields(const CrystalSystem::Cell& cell)
+{
+   for (int i = 0; i < 6; i++)
+      ((wxTextCtrl*)FindWindow(cellFieldIds()[i]))->ChangeValue(cellText(cell.v[i]));
+}
+
+//  What the chosen space group asks of the cell.
+CrystalSystem::System PBC::spaceGroupSystem()
 {
    wxComboCtrl *cc = (wxComboCtrl*)FindWindow(ID_COMBO_SPACE_GROUP);
    string sym = cc ? cc->GetValue().ToStdString() : string();
@@ -791,63 +848,80 @@ void PBC::applyCrystalSystem(double& a, double& b, double& c,
    int n = 0;
    for (size_t i = 0; i < groups.size(); i++)
       if (groups[i] == sym) n = (int)i + 1;
-   if (n <= 2 || sym.empty() || sym[0] == 'R') return;
-   if (n <= 15) { alpha = gamma = 90.0; }
-   else if (n <= 74) { alpha = beta = gamma = 90.0; }
-   else if (n <= 142) { b = a; alpha = beta = gamma = 90.0; }
-   else if (n <= 194) { b = a; alpha = beta = 90.0; gamma = 120.0; }
-   else { b = c = a; alpha = beta = gamma = 90.0; }
-   const struct { wxWindowID id; double v; } f[] = {
-      { ID_TEXTCTRL_PBC_B, b }, { ID_TEXTCTRL_PBC_C, c },
-      { ID_TEXTCTRL_PBC_ALPHA, alpha }, { ID_TEXTCTRL_PBC_BETA, beta },
-      { ID_TEXTCTRL_PBC_GAMMA, gamma } };
-   for (const auto& x : f)
-      if (wxTextCtrl *t = dynamic_cast<wxTextCtrl*>(FindWindow(x.id)))
-         t->ChangeValue(cellText(x.v));
+   return CrystalSystem::ofSpaceGroup(n, !sym.empty() && sym[0] == 'R');
 }
 
-
-void PBC::unitCellChanged()
+void PBC::showSystem()
 {
-   SGFragment *frag = getFW().getSceneGraph().getFragment();
-   if (frag) {
-      LatticeDef *lattice = frag->getLattice();
-      if (lattice) {
-         ewxTextCtrl *txt;
-         ewxCheckBox *lock;
-         double a,b,c,alpha,beta,gamma;
-         syncEqualCell();
-         //TODO turn this into a command so it can be undone
-         txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_A);
-         sscanf(txt->GetValue().c_str(), "%lf",&a);
-         txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_B);
-         sscanf(txt->GetValue().c_str(), "%lf",&b);
-         txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_C);
-         sscanf(txt->GetValue().c_str(), "%lf",&c);
-         txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_ALPHA);
-         sscanf(txt->GetValue().c_str(), "%lf",&alpha);
-         txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_BETA);
-         sscanf(txt->GetValue().c_str(), "%lf",&beta);
-         txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_GAMMA);
-         sscanf(txt->GetValue().c_str(), "%lf",&gamma);
-         lock = (ewxCheckBox*)FindWindow(ID_CHECKBOX_PBC_LOCK);
-         applyCrystalSystem(a, b, c, alpha, beta, gamma);
+   ((ewxChoice*)FindWindow(ID_CHOICE_PBC_SYSTEM))->SetSelection((int)p_system);
+   //  Read-only: updateReadOnly() has disabled a, and the rest follows it.
+   const bool editable = FindWindow(ID_TEXTCTRL_PBC_A)->IsThisEnabled();
+   FindWindow(ID_CHOICE_PBC_SYSTEM)->Enable(editable);
+   for (int i = 1; i < 6; i++)
+      FindWindow(cellFieldIds()[i])->Enable(
+            editable && !CrystalSystem::isTied(p_system, i));
+}
 
-         WxVizToolFW &fw = getFW();
-         PBCCmd *cmd = new PBCEditLatticeCmd("Edit Lattice", 
-                                              &fw.getSceneGraph(), p_baseFrag);
-         cmd->getParameter("a")->setDouble(a);
-         cmd->getParameter("b")->setDouble(b);
-         cmd->getParameter("c")->setDouble(c);
-         cmd->getParameter("alpha")->setDouble(alpha);
-         cmd->getParameter("beta")->setDouble(beta);
-         cmd->getParameter("gamma")->setDouble(gamma);
-         cmd->getParameter("lock")->setBoolean(lock->IsChecked());
-         execute(cmd);
-
+bool PBC::keepSystem(CrystalSystem::System system, const string& answer)
+{
+   const CrystalSystem::Cell cell = cellFromFields();
+   if (!CrystalSystem::fits(system, cell)) {
+      bool yes = answer == "yes";
+      if (answer.empty()) {
+         ewxMessageDialog dlg(this,
+            wxString::Format(_("This cell is not %s. Change it?"),
+                             wxString(CrystalSystem::name(system)))
+            + "\n\n" + wxString::FromUTF8(CrystalSystem::changes(system, cell).c_str()),
+            _("Periodic Builder"), wxYES_NO|wxICON_QUESTION, wxDefaultPosition);
+         yes = dlg.ShowModal() == wxID_YES;
+      }
+      if (!yes) {
+         showSystem();   // the choice goes back to what it was
+         return false;
       }
    }
+   p_system = system;
+   const CrystalSystem::Cell to = CrystalSystem::applied(system, cell);
+   CrystalSystem::Cell now;
+   if (latticeCell(now) && !CrystalSystem::same(to, now, 1e-6, 1e-6)) {
+      cellToFields(to);
+      unitCellChanged();
+   }
+   showSystem();
+   showFormulaUnits();
+   return true;
+}
 
+/**
+ * User changed one of the a,b,c,alpha,beta,gamma...
+ * The values tied by the crystal system follow.  Without a chosen system, and
+ * for Generate, the space group says which.
+ */
+void PBC::unitCellChanged(bool spaceGroupFirst)
+{
+   CrystalSystem::Cell cell;
+   if (!latticeCell(cell)) return;
+
+   cell = cellFromFields();
+   const CrystalSystem::System keep = p_system, group = spaceGroupSystem();
+   const bool byGroup = group != CrystalSystem::TRICLINIC
+                     && (spaceGroupFirst || keep == CrystalSystem::TRICLINIC);
+   cell = CrystalSystem::applied(byGroup ? group : keep, cell);
+   cellToFields(cell);
+
+   WxVizToolFW &fw = getFW();
+   PBCCmd *cmd = new PBCEditLatticeCmd("Edit Lattice", &fw.getSceneGraph(),
+                                       p_baseFrag);
+   const char *const names[6] = { "a", "b", "c", "alpha", "beta", "gamma" };
+   for (int i = 0; i < 6; i++) cmd->getParameter(names[i])->setDouble(cell.v[i]);
+   ewxCheckBox *lock = (ewxCheckBox*)FindWindow(ID_CHECKBOX_PBC_LOCK);
+   cmd->getParameter("lock")->setBoolean(lock->IsChecked());
+   execute(cmd);
+
+   //  execute() shows the old cell on its way, which may have dropped the choice.
+   if (latticeCell(cell) && CrystalSystem::fits(keep, cell)) p_system = keep;
+   showSystem();
+   showFormulaUnits();
 }
 
 void PBC::vectorChanged()
@@ -1134,7 +1208,7 @@ void PBC::OnPbcGenerateClick( wxCommandEvent& event )
       wxLogWarning("You must specify a valid space group.");
    } else {
       // the cell as the chosen group's crystal system has it
-      unitCellChanged();
+      unitCellChanged(true);
 
       SGFragment *frag = getFW().getSceneGraph().getFragment();
       string origsym = frag->pointGroup();
@@ -1171,30 +1245,9 @@ void PBC::OnCheckboxPbcShowlatticeClick( wxCommandEvent& event )
    event.Skip();
 }
 
-//  With "b and c equal a" ticked, b and c follow a and cannot be typed.
-void PBC::syncEqualCell()
+void PBC::OnChoicePbcSystemSelected( wxCommandEvent& event )
 {
-   wxCheckBox *eq = (wxCheckBox*)FindWindow(ID_CHECKBOX_PBC_EQUAL);
-   const bool on = eq != 0 && eq->GetValue();
-   wxTextCtrl *a = (wxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_A);
-   wxTextCtrl *b = (wxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_B);
-   wxTextCtrl *c = (wxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_C);
-   if (a == 0 || b == 0 || c == 0) return;
-   if (on) {
-      b->SetValue(a->GetValue());
-      c->SetValue(a->GetValue());
-   }
-   //  Read-only: updateReadOnly() has disabled a, and the rest follows it.
-   const bool editable = a->IsThisEnabled();
-   b->Enable(editable && !on);
-   c->Enable(editable && !on);
-   if (eq != 0) eq->Enable(editable);
-}
-
-void PBC::OnCheckboxPbcEqualClick( wxCommandEvent& event )
-{
-   syncEqualCell();
-   unitCellChanged();
+   keepSystem((CrystalSystem::System)event.GetSelection(), "");
    event.Skip();
 }
 
@@ -1298,6 +1351,8 @@ void PBC::OnButtonPbcEquivrectClick( wxCommandEvent& event )
  *   create | delete | fold | generate | unitcell   the buttons
  *   type Lattice|"Lattice Vectors"                 Cell Type:
  *   cell a b c alpha beta gamma                    the fields, each Enter
+ *   system NAME [yes|no]                           Keep cell, and the answer
+ *                                                  when the cell must change
  *   spacegroup NAME                                Sym. Group
  *   sites replace|remove|add|select|voids|fill k=v ...   the Sites fold
  *   info                                           what the panel shows
@@ -1361,14 +1416,13 @@ string PBC::scriptCommand(const vector<string>& w)
       }
       return "";
    }
-   if ((what == "center" || what == "showlattice" || what == "equal") && w.size() == 2) {
+   if ((what == "center" || what == "showlattice") && w.size() == 2) {
       // Center Lattice / Show Lattice, ticked or cleared as a click does.
       SGFragment *frag = getFW().getSceneGraph().getFragment();
       const bool box = what == "showlattice" && getFW().getSceneGraph().frameBox();
       if (!box && (!frag || !frag->getLattice())) return what + ": no lattice";
       const wxWindowID id = what == "center" ? ID_CHECKBOX_PBC_CENTER
-                          : what == "equal" ? ID_CHECKBOX_PBC_EQUAL
-                                            : ID_CHECKBOX_PBC_SHOWLATTICE;
+                                              : ID_CHECKBOX_PBC_SHOWLATTICE;
       wxCheckBox *tick = (wxCheckBox*)FindWindow(id);
       if (!tick) return what + ": no check box";
       tick->SetValue(w[1] == "on");
@@ -1377,6 +1431,25 @@ string PBC::scriptCommand(const vector<string>& w)
       ev.SetInt(w[1] == "on" ? 1 : 0);
       GetEventHandler()->ProcessEvent(ev);
       return "";
+   }
+   if ((what == "system" && (w.size() == 2 || w.size() == 3))
+       || (what == "equal" && w.size() == 2)) {
+      CrystalSystem::Cell cell;
+      if (!latticeCell(cell)) return what + ": no lattice";
+      CrystalSystem::System system = CrystalSystem::TRICLINIC;
+      string answer = w.size() == 3 ? w[2] : "no";
+      if (what == "equal") {
+         //  The tick box of older versions; the angles stay as they are.
+         cell = cellFromFields();
+         if (w[1] == "on")
+            system = CrystalSystem::fits(CrystalSystem::ORTHORHOMBIC, cell)
+                   ? CrystalSystem::CUBIC : CrystalSystem::RHOMBOHEDRAL;
+         answer = "yes";
+      } else if (!CrystalSystem::fromName(w[1], system)) {
+         return "system: no crystal system " + w[1];
+      }
+      if (keepSystem(system, answer) || w.size() == 3) return "";
+      return "system: the cell is not " + w[1] + "; add yes to change it";
    }
    if (what == "spacegroup" && w.size() == 2) {
       wxComboCtrl *cc = (wxComboCtrl*)FindWindow(ID_COMBO_SPACE_GROUP);
@@ -1388,10 +1461,11 @@ string PBC::scriptCommand(const vector<string>& w)
       LatticeDef *lattice = frag ? frag->getLattice() : 0;
       wxComboCtrl *cc = (wxComboCtrl*)FindWindow(ID_COMBO_SPACE_GROUP);
       ewxTextCtrl *a = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_A);
-      fprintf(stderr, "PBC: lattice=%d atoms=%d a=%s spacegroup=%s\n",
+      fprintf(stderr, "PBC: lattice=%d atoms=%d a=%s spacegroup=%s system=%s\n",
               lattice != 0, frag ? (int)frag->numAtoms() : -1,
               a->GetValue().ToStdString().c_str(),
-              cc->GetValue().ToStdString().c_str());
+              cc->GetValue().ToStdString().c_str(),
+              CrystalSystem::name(p_system));
       return "";
    }
    return "unknown or malformed pbc command";

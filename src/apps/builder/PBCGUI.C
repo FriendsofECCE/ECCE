@@ -48,7 +48,7 @@ const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_A2Z = wxNewId();
 const wxWindowID PBCGUI::ID_CHECKBOX_PBC_LOCK = wxNewId();
 const wxWindowID PBCGUI::ID_BUTTON_PBC_EQUIVRECT = wxNewId();
 const wxWindowID PBCGUI::ID_CHECKBOX_PBC_CENTER = wxNewId();
-const wxWindowID PBCGUI::ID_CHECKBOX_PBC_EQUAL = wxNewId();
+const wxWindowID PBCGUI::ID_CHOICE_PBC_SYSTEM = wxNewId();
 const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_B = wxNewId();
 const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_A2X = wxNewId();
 const wxWindowID PBCGUI::ID_PANEL = wxNewId();
@@ -121,7 +121,7 @@ BEGIN_EVENT_TABLE( PBCGUI, ewxPanel )
 
     EVT_TEXT_ENTER( ID_TEXTCTRL_PBC_GAMMA, PBCGUI::OnTextctrlPbcGammaEnter )
 
-    EVT_CHECKBOX( ID_CHECKBOX_PBC_EQUAL, PBCGUI::OnCheckboxPbcEqualClick )
+    EVT_CHOICE( ID_CHOICE_PBC_SYSTEM, PBCGUI::OnChoicePbcSystemSelected )
     EVT_CHECKBOX( ID_CHECKBOX_PBC_CENTER, PBCGUI::OnCheckboxPbcCenterClick )
 
     EVT_CHECKBOX( ID_CHECKBOX_PBC_SHOWLATTICE, PBCGUI::OnCheckboxPbcShowlatticeClick )
@@ -353,11 +353,17 @@ void PBCGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl36 = new ewxTextCtrl( p_latticePanel, ID_TEXTCTRL_PBC_GAMMA, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemFlexGridSizer24->Add(itemTextCtrl36, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL|wxALL, 2);
 
-    ewxCheckBox* equalBox = new ewxCheckBox( p_latticePanel, ID_CHECKBOX_PBC_EQUAL, _("b and c equal a"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE );
-    equalBox->SetValue(false);
+    wxBoxSizer* systemSizer = new wxBoxSizer(wxHORIZONTAL);
+    itemBoxSizer7->Add(systemSizer, 0, wxALIGN_LEFT|wxALL, 0);
+    systemSizer->Add(new ewxStaticText( p_latticePanel, wxID_STATIC, _("Keep cell:") ), 0, wxALIGN_CENTER_VERTICAL|wxALL, 2);
+    // In the order of CrystalSystem::System.
+    wxString systems[] = { _("Free (triclinic)"), _("Monoclinic"), _("Orthorhombic"),
+        _("Tetragonal"), _("Hexagonal"), _("Rhombohedral"), _("Cubic") };
+    ewxChoice* systemChoice = new ewxChoice( p_latticePanel, ID_CHOICE_PBC_SYSTEM, wxDefaultPosition, wxDefaultSize, 7, systems, 0 );
+    systemChoice->SetSelection(0);
     if (ShowToolTips())
-        equalBox->SetToolTip(_("Keeps b and c equal to a, as in a cubic cell (all angles 90°). Untick to type them separately, for example for a tetragonal cell."));
-    itemBoxSizer7->Add(equalBox, 0, wxALIGN_LEFT|wxALL, 2);
+        systemChoice->SetToolTip(_("Keeps the lengths and angles of a crystal system together: in a tetragonal cell b follows a and all angles are 90 degrees. Values that follow others are grey."));
+    systemSizer->Add(systemChoice, 0, wxALIGN_CENTER_VERTICAL|wxALL, 2);
 
     wxBoxSizer* itemBoxSizer37Rows = new wxBoxSizer(wxVERTICAL);
     itemBoxSizer7->Add(itemBoxSizer37Rows, 0, wxALIGN_LEFT|wxALL, 0);
@@ -671,7 +677,7 @@ void PBCGUI::OnTextctrlPbcGammaEnter( wxCommandEvent& event )
  * wxEVT_COMMAND_CHECKBOX_CLICKED event handler for ID_CHECKBOX_PBC_CENTER
  */
 
-void PBCGUI::OnCheckboxPbcEqualClick( wxCommandEvent& event )
+void PBCGUI::OnChoicePbcSystemSelected( wxCommandEvent& event )
 {
     event.Skip();
 }

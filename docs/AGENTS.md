@@ -331,8 +331,15 @@ window: `tdat/SiteOps.H`. Tests: `site_ops`, `site_labels`, `step_cell`, `apps_p
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
-Lattice boxes, and `pbc equal on|off` its "b and c equal a" box (b and c then
-follow a (an error without a lattice; `showlattice` also works on the box
+Lattice boxes. `pbc system NAME [yes|no]` is its **Keep cell** choice
+(`triclinic`, `monoclinic`, `orthorhombic`, `tetragonal`, `hexagonal`,
+`rhombohedral`, `cubic`): the tied lengths and angles then follow the typed
+ones. `yes` lets a cell that does not fit be changed; without an answer such a
+cell stays as it is and the command is an error. `pbc info` prints `system=`.
+`pbc equal on|off` still works: cubic, or rhombohedral when the angles are not
+90 degrees. Rule without a window: `tdat/CrystalSystem.H`; tests:
+`crystal_system`, `apps_pbc_edit`. All of these are errors without a lattice,
+except that `showlattice` also works on the box
 of an MD frame, below). A CIF imported by a script has
 its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
 are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
