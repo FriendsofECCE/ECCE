@@ -87,6 +87,12 @@ assignments and states in the MVM structure; XYZ does not preserve them.
 Atom overrides retain existing states; correct any incompatible state after
 moving atoms.
 
+A negative multiplicity (`fragment 2 charge -1 mult -2`) means that the
+unpaired electrons point down. It matters for the
+[starting guess from fragments](calculation-steps.md#starting-guess-from-fragments-orca-and-gaussian-16)
+of ORCA and Gaussian 16; a counterpoise correction uses the number without its
+sign.
+
 `counterpoise orca FOLDER [MULT [ROUTE...]]` writes `complex.inp` and one
 `fragment-N.inp` per fragment at the same geometry, using `Symbol:` ghost
 centres for every partner atom. Each monomer uses its fragment charge and

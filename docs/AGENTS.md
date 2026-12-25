@@ -1242,7 +1242,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`) commands:
 | `fragments` | Print per-fragment atoms, charge and multiplicity; initialise connected-molecule defaults when unassigned |
 | `fragments auto` | Reset to connected molecules, numbered from 1 by first atom; neutral defaults, multiplicity from electron parity |
 | `fragment N atoms LIST` | Move listed 1-based atoms into fragment N; spaces, commas and ranges such as `1-3` accepted |
-| `fragment N charge Q mult M` | Set one fragment's state; the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
+| `fragment N charge Q mult M` | Set one fragment's state (negative M: unpaired electrons spin down, for the starting guess below); the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
 | `counterpoise orca FOLDER [MULT [ROUTE...]]` | Write `complex.inp` and `fragment-N.inp`, partner atoms as ORCA `Symbol:` ghosts; default route `HF def2-SVP` |
 
 MULT is the complex multiplicity (default calculation multiplicity, else
@@ -1261,6 +1261,29 @@ stores the definitions only, in `ecce:fragmentDefinitions` of the calculation:
 state, structure file and results are not touched, and any other save is still
 refused (#1108). These fragment/export hooks only write inputs. The Counterpoise Energy
 option and Relaxed Scan action below run calculations and collect energies. See [Scripting help](../help/src/scripting-and-ai.md#fragments-and-orca-counterpoise-inputs).
+
+## Starting guess from fragments (ORCA, Gaussian 16; #252)
+
+SetupParams key `ES.Theory.SCF.FragmentGuess: 1`, theory UHF or UDFT, structure
+with two or more fragments. Builder script, for a copper(II) dimer:
+`fragment 1 charge -1 mult 2`, `fragment 2 charge -1 mult -2`, `save`
+(-2: one unpaired electron, spin down). The calculation's own charge and
+multiplicity are the state asked for and should be the sums over the fragments
+(here -2 and 1); a mismatch only gives a note in Verify.
+ORCA gets the high-spin multiplicity on the `* xyz` line with `FlipSpin` (atoms
+of the spin-down fragments) and `FinalMs`; Gaussian 16 gets `Guess=(Fragment=N)`,
+`NoSymm`, `(Fragment=n)` tags and signed fragment states. Left out with a
+warning: counterpoise, orbitals read from another calculation, QST, ORCA NEB-TS
+and IRC, and in Gaussian 16 an atom in no fragment. There is no window for
+defining fragments. The tick in Theory Details shows when the environment
+variable `ECCE_FRAGMENTS` is 2 or more; the Calculation Editor sets it.
+
+Check the result: `SPINMOM` (Mulliken spin per atom, up minus down; panel
+**Mulliken Spin Moments**) has opposite signs on the two ions, and `S2`
+(panel **S\*\*2**; Gaussian: before annihilation) is near 1 for one electron on each, not
+0 (closed shell). ORCA and Gaussian 16 store both for every unrestricted run
+that prints them; calculations finished before this have `SPINMOM` only after
+an import of their output.
 
 ## Properties list click diagnostics (#965)
 

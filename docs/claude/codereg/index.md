@@ -60,6 +60,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 ## Entries
 
 - [Counterpoise fragments: wx-free structure storage and ORCA ghost-input export (#1091)](counterpoise-fragments.md)
+- [Starting guess from fragments, and the spin per atom that shows whether it worked (#252)](fragment-guess-and-spin-populations-252.md)
 
 ### Getting a calculation set up (the "code registration" system)
 

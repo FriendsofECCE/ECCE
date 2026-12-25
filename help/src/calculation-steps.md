@@ -431,6 +431,63 @@ the CPCM model only; SMD needs solvent parameters that ORCA keeps for its named
 solvents. The Calculation Summary shows such a solvent as `Custom (ε = 30.0,
 n = 1.42)`.
 
+## Starting guess from fragments (ORCA and Gaussian 16)
+
+In a molecule with two metal ions, the unpaired electrons of one ion can point
+up and those of the other down: together a singlet, with spin on both ions
+(antiferromagnetic coupling). An ordinary start seldom finds that state. With
+**Starting guess from fragments (their charges and spins)** you say which atoms
+belong together and how the spin points on each part, and the SCF starts there.
+
+The tick is in **Theory Details**, in the **Initial Guess** box. It is shown for
+an unrestricted HF or DFT calculation (UHF or UDFT) whose structure has two or
+more fragments.
+
+Fragments are defined with a Builder script; there is no window for it yet (see
+[Fragments](scripting-and-ai.md#fragments-and-orca-counterpoise-inputs)). Each
+fragment has a charge and a multiplicity. **A negative multiplicity means that
+the unpaired electrons of that fragment point down**: 2 is one electron up, -2
+one electron down. Put every atom in a fragment.
+
+Example: the copper(II) dimer [Cu₂Cl₆]²⁻, with atoms 1 and 2 copper, 3 to 5 the
+chlorides given to the first copper and 6 to 8 those given to the second. Each
+half is CuCl₃⁻ with one unpaired electron:
+
+```text
+fragments auto
+fragment 1 atoms 1,3-5
+fragment 2 atoms 2,6-8
+fragment 1 charge -1 mult 2
+fragment 2 charge -1 mult -2
+save
+```
+
+1. In the Calculation Editor set the charge to -2 and the multiplicity to 1:
+   the charge and spin of the whole molecule. They must be the sums over the
+   fragments; **Verify** says so if they are not.
+2. Choose an unrestricted DFT calculation, open **Theory Details** and tick
+   **Starting guess from fragments**.
+3. For the high-spin state, make a second calculation with multiplicity 3 and
+   `fragment 2 charge -1 mult 2`.
+
+ECCE writes `FlipSpin` and `FinalMs` for ORCA, and `Guess=(Fragment=2)` with the
+charge and multiplicity of each fragment for Gaussian 16. Symmetry is switched
+off. The tick is ignored, with a note in **Verify**, for a counterpoise correction, when
+the orbitals of another calculation are read, and for reaction-path searches
+(also ORCA's IRC).
+
+**Did it work?** The SCF can still end in another state, so look at two results:
+
+- **Mulliken Spin Moments** (Properties, Charges) gives spin up minus spin down
+  on each atom. In the state asked for, one copper is clearly positive and the
+  other clearly negative. All zeros means the closed-shell solution.
+- **S\*\*2** (Properties, Summary): 0 is the closed-shell solution, near 1 is one
+  electron up on one ion and one down on the other, and 2 is the triplet. For
+  Gaussian 16 it is the value before annihilation.
+
+The broken-symmetry state is a mixture of singlet and triplet, not a pure
+singlet, and its energy lies between theirs.
+
 ## Geometry optimisation settings (ORCA)
 
 In **Runtype Details...** of an ORCA **Geometry** or **GeoVib** calculation:

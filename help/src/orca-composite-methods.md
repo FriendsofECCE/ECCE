@@ -52,6 +52,10 @@ the SCF still returns to the closed-shell solution. ⟨S²⟩ in the output show
 which one was found (0 closed shell; near 1 for two separated electrons of
 opposite spin).
 
+For two metal ions with opposite spins, start from
+[fragments](calculation-steps.md#starting-guess-from-fragments-orca-and-gaussian-16)
+instead.
+
 ## CCSD optimisations and scans
 
 CCSD offers the Gradient and Geometry run types, so a bond can be scanned at
