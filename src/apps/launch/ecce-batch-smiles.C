@@ -9,7 +9,10 @@
  * after the batch).  The measured values are stored on
  * each calculation (ecce:qsar.measured, JSON keyed by the column header).
  *
- *   --template CALC     the setup to use (a calculation path or URL)
+ *   --template CALC     the setup to use (a calculation path or URL).  A Vina
+ *                       calculation makes a docking series (#1373): each row's
+ *                       molecule becomes the ligand of the template's receptor,
+ *                       in the template's search box, so the scores compare.
  *   --name COL --smiles COL --response COL (repeatable) --no-responses
  *                       columns by header or 1-based number; default: guessed
  *   --header yes|no     whether the first line is a header (default: guessed)

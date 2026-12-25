@@ -1,4 +1,5 @@
 #include "util/Spawn.H"
+#include "util/VizThumbnail.H"
 #include "util/LiveCount.H"
 #ifdef _WIN32
 #include <algorithm>
@@ -349,6 +350,7 @@ CalcEd::CalcEd( wxWindow* parent, wxWindowID id, const wxString& caption,
  *   runtype <label>   choose a run type as the Runtype menu does
  *   detail <key> <v>  set one run type/theory detail, as its dialog sends it
  *   details <prefix>  the details whose key starts with <prefix>
+ *   thumbinfo         what the Chemical System box draws (#1421)
  */
 void CalcEd::runTestCommand(const string& line)
 {
@@ -492,6 +494,8 @@ void CalcEd::runTestCommand(const string& line)
     outcome = std::string(setupCommand(wxString::FromUTF8(line.substr(6).c_str())).utf8_str());
   } else if (line == "watch" || line.compare(0, 6, "watch ") == 0) {
     outcome = watchCommand(line.size() > 6 ? line.substr(6) : "");
+  } else if (line == "thumbinfo") {
+    outcome = chemSysThumbInfo();
   } else if (line == "quit") {
     cerr << "ECCE_TEST_CALCED: quit: ok" << endl;
     closeTheoryApp(true);
@@ -5086,6 +5090,7 @@ void CalcEd::refreshChemSysThumb()
 
   if (p_iCalc) {
     SFile *thumbnail = TempStorage::getTempFile();
+    if (!p_iCalc->getThumbnail(thumbnail)) requestChemSysThumb();
     if (p_iCalc->getThumbnail(thumbnail)) {
       wxLogNull quiet;   // an unreadable thumbnail is shown as the plain icon
       wxBitmap bitmap(thumbnail->path(), wxBITMAP_TYPE_JPEG);
@@ -5107,6 +5112,65 @@ void CalcEd::refreshChemSysThumb()
     //  if it were a thumbnail.
     p_builderTool->clearBitMap();
   }
+}
+
+
+void CalcEd::requestChemSysThumb()
+{
+  //  The renderer works in its own process and publishes the stored
+  //  thumbnail back, which brings us here again; ask once per calculation.
+  if (!p_iCalc || getenv("ECCE_NO_VIZIMAGES")) return;
+  const string url = p_iCalc->getURL().toString();
+  //  The renderer is started by the gateway when the request reaches it; a
+  //  request published while this editor's own connection is still coming up
+  //  is lost, so ask again if no picture has arrived (#1421).
+  const long now = (long)wxGetLocalTime();
+  std::map<std::string, long>::iterator seen = p_thumbAsked.find(url);
+  if (seen != p_thumbAsked.end() && now - seen->second < 15) return;
+  p_thumbAsked[url] = now;
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
+  Fragment fragment;
+  if (!task || !task->hasFragment() || !task->getFragment(fragment) ||
+      fragment.numAtoms() == 0) return;
+  VizThumbnail::thumbnail(CALCED, url);
+}
+
+
+std::string CalcEd::chemSysThumbInfo()
+{
+  string stored = "no";
+  if (p_iCalc) {
+    SFile *t = TempStorage::getTempFile();
+    if (p_iCalc->getThumbnail(t)) stored = t->size() > 0 ? "yes" : "empty";
+    t->remove();
+    delete t;
+  }
+  //  Reports what the box would draw now, so it asks for the picture as the
+  //  editor itself does.
+  refreshChemSysThumb();
+  string asked = "no";
+  int atoms = -1;
+  if (p_iCalc) {
+    asked = p_thumbAsked.count(p_iCalc->getURL().toString()) ? "yes" : "no";
+    ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
+    Fragment f;
+    if (task && task->hasFragment() && task->getFragment(f)) atoms = f.numAtoms();
+  }
+  stored += " asked=" + asked + " atoms=" + std::to_string(atoms);
+  const wxBitmap& shown = p_builderTool ? p_builderTool->thumbnail() : wxNullBitmap;
+  if (!shown.IsOk()) return "stored=" + stored + " shown=icon size=0x0 ink=0";
+  const wxImage img = shown.ConvertToImage();
+  const unsigned char *d = img.GetData();
+  //  Ink: pixels that differ from the corner, i.e. anything drawn on the
+  //  background.  A blank square has none.
+  long ink = 0;
+  const int n = img.GetWidth() * img.GetHeight();
+  for (int i = 0; i < n; ++i)
+    if (abs(d[3 * i] - d[0]) > 12 || abs(d[3 * i + 1] - d[1]) > 12 ||
+        abs(d[3 * i + 2] - d[2]) > 12) ink++;
+  char buf[64];
+  snprintf(buf, sizeof buf, " size=%dx%d ink=%ld", img.GetWidth(), img.GetHeight(), ink);
+  return "stored=" + stored + " shown=thumbnail" + buf;
 }
 
 

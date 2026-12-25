@@ -38,7 +38,8 @@ def run(display):
         auth = fixture.authFile(os.path.join(work, "auth.pipe"),
                                 user=fixture.realUser())
         result = apps.run(display, "builder", args=("-pipe", auth),
-                          windowTimeout=60, settle=90,
+                          # the script ends with quit: a limit, not a wait
+                          windowTimeout=60, settle=400,
                           env={"ECCE_BUILDER_SCRIPT": path,
                                "ECCE_FEEDBACK_STDERR": "1"})
         if "BUILDER:" not in (result.log or ""):

@@ -292,6 +292,10 @@ void CalcEdMessages::calcPropertyMCB(JMSMessage& msg)
     if (name.find("reviewed") == string::npos && name != "thumbnail") {
       wxCommandEvent event;
       p_calced->propertyMCB(event);
+    } else if (name == "thumbnail") {
+      //  The picture the editor asked for has been stored: show it, without
+      //  the reload that would auto-save an open editor (#1238, #1421).
+      p_calced->refreshChemSysThumb();
     }
   }
 }

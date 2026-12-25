@@ -179,6 +179,9 @@ def main():
                     time.sleep(1)
                 check("ES.Runtype.Vina.BoxAuto=" in landed,
                       "the run type dialog's values reached the editor: " + landed)
+                #  The Chemical System thumbnail (#1421) is not checked here:
+                #  this session runs no gateway, and the gateway is what
+                #  starts the renderer.  calced_thumbnail_test.py has one.
                 time.sleep(3)
                 # displaced: a box on the real site, which the input ligand is not in.
                 boxset = (("ES.Runtype.Vina.BoxAuto", "0"),

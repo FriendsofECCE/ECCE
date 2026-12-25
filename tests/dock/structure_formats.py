@@ -162,10 +162,43 @@ USER_CHARGES
         a, b = ours(q, "pdbqt")
         check(b is not None and [x[0] for x in a] == ["C", "O"], "g.pdbqt: G0 dropped, CG0 is C: %s" % (a,))
         geometry()
-        # V3000 without Open Babel says so.
+        # V3000 is read here, with no Open Babel anywhere (#1383): a writer
+        # must use it past 999 atoms, so every protein-sized file is one.
         env = dict(os.environ, ECCE_OBABEL="/nonexistent/obabel", PATH="")
         a, b = ours(fix + "/acetic_v3000.mol", "mol", env)
-        check(b is None and "V3000" in a and "Open Babel" in a, "V3000 error: %s" % (a,))
+        check(b is not None, "acetic_v3000.mol without obabel: %s" % (a,))
+        if b is not None:
+            check([x[0] for x in a] == ["C", "C", "O", "O"], "v3000 elements: %s" % (a,))
+            check(len(b) == 3 and sorted(x[2] for x in b) == [1, 1, 2],
+                  "v3000 bonds: one C=O, two single: %s" % (b,))
+            check(abs(a[3][1] - 2.1) < 1e-6 and abs(a[3][3] - 0.2) < 1e-6,
+                  "v3000 coordinates: %s" % (a[3],))
+        # Charges and non-contiguous indices, as a large file renumbered by
+        # hand would have them.
+        v = os.path.join(d, "charged_v3000.mol")
+        open(v, "w").write("""x
+
+
+  0  0  0     0  0            999 V3000
+M  V30 BEGIN CTAB
+M  V30 COUNTS 3 2 0 0 0
+M  V30 BEGIN ATOM
+M  V30 7 N 0.0000 0.0000 0.0000 0 CHG=1
+M  V30 9 O 1.4000 0.0000 0.0000 0 CHG=-1
+M  V30 11 O 2.1000 1.0000 0.0000 0
+M  V30 END ATOM
+M  V30 BEGIN BOND
+M  V30 1 1 7 9
+M  V30 2 2 7 11
+M  V30 END BOND
+M  V30 END CTAB
+M  END
+""")
+        a, b = ours(v, "mol", env)
+        check(b is not None and [x[0] for x in a] == ["N", "O", "O"],
+              "charged_v3000: %s" % (a,))
+        check(b is not None and sorted(b) == [(0, 1, 1), (0, 2, 2)],
+              "charged_v3000 bonds by atom index, not file index: %s" % (b,))
         # With obabel hidden, no bridge format is claimed.
         r = subprocess.run([dump, "--canread", "smi"], capture_output=True, text=True, env=env)
         check(r.stdout.strip() == "0", "canRead(smi) is false when obabel is hidden")
@@ -312,7 +345,7 @@ def oracle():
     compare("benzamide.mol2", fix + "/benzamide.mol2", "mol2")
     compare("multi.sdf", fix + "/multi.sdf", "sdf")
     compare("poses.pdbqt", fix + "/poses.pdbqt", "pdbqt", perceived=True)
-    # V3000 reaches us through the bridge; the oracle is obabel itself.
+    # V3000 is read by our own code now; obabel is still the oracle for it.
     compare("acetic_v3000.mol", fix + "/acetic_v3000.mol", "mol")
 
 
@@ -326,6 +359,18 @@ def bridge():
         open(smi, "w").write("c1ccccc1O phenol\n")
         r = subprocess.run([dump, "--canread", "smi"], capture_output=True, text=True)
         check(r.stdout.strip() == "1", "canRead(smi) with obabel")
+        # A protein straight through the bridge (#1383).  Open Babel writes
+        # the intermediate SDF in V3000 because the file is past 999 atoms,
+        # so this read used to fail, and with a message saying obabel was
+        # missing.  No user-facing path sends a PDB here -- FragUtil::load
+        # has restorePDB for its residues -- but the class is asked for one.
+        pdb = os.path.join(os.path.dirname(fix.rstrip("/")), "fixtures", "1iep.pdb")
+        if os.path.exists(pdb):
+            a, b = ours(pdb, "pdb")
+            check(b is not None, "1iep.pdb through the bridge: %s" % (a,))
+            if b is not None:
+                check(len(a) > 999, "1iep.pdb: %d atoms, so the SDF was V3000" % len(a))
+                check(len(b) > 999, "1iep.pdb: bonds came through too (%d)" % len(b))
         a, b = ours(smi, "smi")
         check(b is not None and len(a) == 13, "smi: 3D structure with hydrogens: %s" % (len(a) if b is not None else a,))
         if b is not None:

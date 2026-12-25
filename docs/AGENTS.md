@@ -2615,6 +2615,27 @@ whole result is `unjudged` and the status says "salt bridges could not be judged
 hydrogens needs bond-order perception, which the panel does not do. A contacting residue that
 is not a standard amino acid (e.g. HEM) is unjudged on its own row only: it gets a `?`
 in `residues=` (e.g. `HEM401?`), the status names it, and the other rows stay judged.
+`pistack=<n>|unjudged cationpi=<n>|unjudged halogen=<n>|unjudged` (#1369): the three
+interaction types that need rings. All three are judged only when the ligand's bonds
+are in the pose; a pose read back from a PDBQT carries none, so they print `unjudged`
+and the status says "pi stacking, cation-pi and halogen bonds could not be judged:
+the ligand's bonds are not in the pose". The receptor's aromatic rings come from
+residue and atom names (PHE, TYR, TRP's two rings, HIS and its HID/HIE/HIP/HSD/HSE/HSP
+spellings), never perception; the ligand's are perceived from its bonds. `=` in
+`residues=` marks a pi stack: two ring planes within 30 degrees and centroids within
+5.5 A slipped by at most 2.0 A (face to face), or planes past 60 degrees with one
+ring's edge on the other's axis (edge to face). Angles in between get no mark, and two
+rings side by side in one plane are not a stack. `^` marks cation-pi: a Lys NZ or
+Arg NE/NH1/NH2, or a positive ligand atom, within 6.0 A of a ring centroid and within
+30 degrees of its normal, i.e. over the face and not in the plane. `x` marks a halogen
+bond: a ligand Cl, Br or I within 4.0 A of a receptor O, N or S with the C-X...A angle
+at least 140 degrees, so the acceptor is at the sigma hole; the halogen must have
+exactly one heavy neighbour and it must be a carbon, so an N-Cl or an S-Br is left
+unmarked rather than marked on an angle that then means something else. A ring too
+puckered to have a face (any atom more than 0.35 A off its own best plane) is not
+used, the face-to-face slip is measured on both rings, and all three marks are only
+put on residues the contact test already found, so an interaction whose atoms are all
+further apart than the contact distance has no row and is not reported.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
 `contacts`, `contacts_total`. The key table's column is "RMSD to selected"; for a
 Poses ensemble it is "Ligand RMSD to selected" and the fit covers the ligand atoms
@@ -4015,8 +4036,28 @@ makes again the calculations of the same name that were never launched;
 row: `name: made <url> (charge N)` or `name: not made: reason`. Exit 0 all
 made, 1 some not, 2 no folder or table, 64 usage error.
 
+A **Vina calculation as the template makes a docking series** (#1373): the row's
+molecule becomes the ligand, the template's receptor and its search box, its
+exhaustiveness and the rest of its set-up are kept, and the box is never
+recomputed, since affinities from different boxes do not compare. Every member
+carries the box as a placed one (`ES.Runtype.Vina.BoxAuto` 0) and its ligand
+starts at the box centre. A template whose box is **automatic** would give each
+member a box centred on its own ligand, so the box is worked out once from the
+template's ligand, by ai.vina's rule (the bounding box plus the margin on each
+side, at least 16 A), and frozen on every member; the row's note says so. A
+template whose automatic box was **never placed** (`ES.Runtype.Vina.BoxUnplaced`
+1, how Docking set-up leaves it) is refused for every row: that box follows the
+ligand parked clear of the receptor, not a binding site, so place a box on the
+template first (Builder, Tools > Docking Box Around Selection).
+`ES.Runtype.Docking.LigandAtoms` is the row's own ligand and `LigandCharge` its
+net formal charge; where the bonding does not decide the charge the template's
+value stays and the row's note says so. A row whose molecule cannot be prepared
+drops out with its reason and the others are made. The note of a docking row is
+the receptor/ligand summary line, not a Series note.
+
     ecce-batch-smiles --dry-run proj/series logk.csv
     ecce-batch-smiles --template proj/xtb-template proj/series logk.csv
+    ecce-batch-smiles --template proj/1iep-vina proj/candidates candidates.csv
 
 ### ecce-surface
 

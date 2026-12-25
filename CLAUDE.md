@@ -30,15 +30,15 @@ subagent flags, directly.
 - Releases are tagged on `main`, which is the **9.x line** (9.0.0-dev
   from 2026-10-01; the breaking changes — split packages, sh job
   scripts, no site-defined shells, "killed" only on a user cancel —
-  made it 9.0.0). **8.x gets bug fixes only** (Andy, 2026-10-01): each
-  8.x patch release goes on its own `release/X.Y.Z` branch off the
-  previous tag, with the fix cherry-picked from `main` (`-x`), as
-  8.18.1 and 8.18.2 were. Before tagging, run `tests/teaching` on the
-  release branch; after tagging, fast-forward `stable-8` to the new
-  tag and push it, since it is what 8.x users build from. After
+  made it 9.0.0). **8.x and 9.4.x have ended** (Andy,
+  2026-12-23) with 8.18.15 and 9.4.17: no more backports, and
+  `stable-8` stays at v8.18.15. A patch release of the current line
+  goes on `release/X.Y.Z` off the previous tag, with the fixes
+  cherry-picked from `main` (`-x`); run `tests/teaching` there before
+  tagging. After
   publishing any non-prerelease release, refresh the apt repository:
   `gh workflow run update.yml -R FriendsofECCE/apt -f tag=vX.Y.Z`
-  (it also runs daily on its own and picks up the latest release). **9.4.x is long-term support until summer 2027: bug-fix backports** (the teaching version, 2026-10-29; extended from 2026-11-16 on 2026-11-06): fixes cherry-picked (`-x`) onto `release/9.4.N` off the previous 9.4 tag, as for 8.x. The `v9` branch was merged into `main` and retired
+  (it also runs daily on its own and picks up the latest release). The `v9` branch was merged into `main` and retired
   (`archive/v9`); work that needs isolation goes on short-lived `wip/*`
   branches. Old branches (`develop`, `modernize-build`, `stable`,
   `master`, `make`) were consolidated into `main` and renamed to

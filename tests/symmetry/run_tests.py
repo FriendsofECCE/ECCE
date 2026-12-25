@@ -1439,7 +1439,7 @@ def checkCanvas(verbose):
 
     command = [out]
     if not os.environ.get("DISPLAY"):
-        command = ["xvfb-run", "-a"] + command
+        command = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset"] + command
     proc = subprocess.run(command, capture_output=True, text=True)
     if verbose or proc.returncode != 0:
         print(proc.stdout, end="")

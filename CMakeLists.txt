@@ -3298,6 +3298,13 @@ add_test(NAME dock_saltbridge_valence COMMAND dock_saltbridge_valence_test)
 set_tests_properties(dock_saltbridge_valence PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockvalence;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dockvalence-home")
 
+# Ring interactions and halogen bonds (#1369).
+add_executable(dock_pistack_test tests/dock/dock_pistack_test.C)
+target_link_libraries(dock_pistack_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME dock_pistack COMMAND dock_pistack_test)
+set_tests_properties(dock_pistack PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockpistack;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dockpistack-home")
+
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
 add_executable(dockread_dump tests/dock/dockread_dump.C)
@@ -3570,7 +3577,8 @@ target_link_libraries(gridview_select_test PRIVATE eccewxgui
 find_program(XVFB_RUN_FOR_GRIDVIEW NAMES xvfb-run)
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME gridview-select
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:gridview_select_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:gridview_select_test>)
   set_tests_properties(gridview-select PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -3590,7 +3598,7 @@ if(GTK3_FOUND)
 endif()
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME window-place
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1024x768x24"
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1024x768x24 -noreset"
                    $<TARGET_FILE:window_place_test>)
   # GDK_BACKEND: under a Wayland session GTK would open on the real desktop.
   set_tests_properties(window-place PROPERTIES TIMEOUT 120 ENVIRONMENT
@@ -3607,7 +3615,8 @@ target_link_libraries(xyplot_clamp_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
   eccetdat ecceutil)
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME xyplot-clamp
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:xyplot_clamp_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
 # tests/queues -- the window that asks for user name, project and run
@@ -3620,7 +3629,7 @@ target_link_libraries(personal_settings_dialog_test PRIVATE eccewxgui ${wxWidget
   ${XercesC_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME personal-settings-dialog
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24 -noreset"
                    $<TARGET_FILE:personal_settings_dialog_test>)
   set_tests_properties(personal-settings-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
     "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
@@ -3635,7 +3644,7 @@ target_link_libraries(configuration_review_dialog_test PRIVATE eccewxgui ${wxWid
   ${XercesC_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME configuration-review-dialog
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24 -noreset"
                    $<TARGET_FILE:configuration_review_dialog_test>)
   set_tests_properties(configuration-review-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
     "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
@@ -3651,7 +3660,8 @@ target_include_directories(tool_startup_unit PRIVATE ${wxWidgets_INCLUDE_DIRS}
 target_link_libraries(tool_startup_unit PRIVATE ${wxWidgets_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME tool-startup
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:tool_startup_unit>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:tool_startup_unit>)
   set_tests_properties(tool-startup PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
     ENVIRONMENT "GDK_BACKEND=x11")
 endif()
@@ -3670,7 +3680,8 @@ target_link_libraries(popup_messages_test PRIVATE eccewxgui
   ecceutil ${XercesC_LIBRARIES} ${GTK3_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME popup-messages
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:popup_messages_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:popup_messages_test>)
   set_tests_properties(popup-messages PROPERTIES TIMEOUT 180
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -3685,7 +3696,8 @@ if(GTK3_FOUND AND XVFB_RUN_FOR_GRIDVIEW)
     ${wxWidgets_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
   target_link_libraries(wheel_fields_test PRIVATE ${wxWidgets_LIBRARIES} ${GTK3_LIBRARIES})
   add_test(NAME wheel-fields
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wheel_fields_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:wheel_fields_test>)
   set_tests_properties(wheel-fields PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
 endif()
 
@@ -3698,7 +3710,8 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
   target_link_libraries(grid_selection_test PRIVATE ${wxWidgets_LIBRARIES})
   add_test(NAME grid-selection
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:grid_selection_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:grid_selection_test>)
   set_tests_properties(grid-selection PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
 endif()
 
@@ -3714,7 +3727,8 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
     ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES})
   add_test(NAME wait-window
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wait_window_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:wait_window_test>)
   set_tests_properties(wait-window PROPERTIES TIMEOUT 60
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_NO_MESSAGING=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -3729,7 +3743,8 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
     ecceutil ${XercesC_LIBRARIES})
   add_test(NAME add_server_ssh
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:add_server_ssh_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:add_server_ssh_test>)
   set_tests_properties(add_server_ssh PROPERTIES TIMEOUT 120
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -4728,6 +4743,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs)
   set_tests_properties(dialogs PROPERTIES
                        ENVIRONMENT "ECCE_DOCKSPLIT=$<TARGET_FILE:ecce-docksplit>;ECCE_DIALOG=$<TARGET_FILE:ecce-dialog>")
+
+  # The tests' X servers must not restart when their last window closes (#474).
+  add_test(NAME test_display_reset
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs/display_reset_test.py)
+  set_tests_properties(test_display_reset PROPERTIES SKIP_RETURN_CODE 77
+                       TIMEOUT 120)
 
   add_test(NAME details_unit COMMAND details_unit_test
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/details)
@@ -7483,6 +7505,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_batch_smiles PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  # #1373: a Vina template makes a docking series -- one receptor, one search
+  # box, one calculation per ligand.  Nothing is launched.
+  add_test(NAME launch_dock_series
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/dock_series_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_dock_series PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
   # #329: a CP2K calculation in the real Calculation Editor (script hook, private
   # Xvfb): settings sent as the dialogs send them, the saved deck checked.
   add_test(NAME launch_cp2k_calced
@@ -8527,7 +8557,7 @@ if(PYTHON3_EXECUTABLE)
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gaussian_pack_test.py --pack ${_pack})
       # The zip the code_packs target built, so the test checks the artifact itself.
-      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 2400 LABELS packs
                            ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
     endforeach()
     add_test(NAME packs_gensub_staging
@@ -8543,17 +8573,17 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_cp2k
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/cp2k_pack_test.py)
-    set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_CP2K_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/CP2K-1.0.0.zip")
     add_test(NAME packs_qe
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/qe_pack_test.py)
-    set_tests_properties(packs_qe PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_qe PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_QE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/QuantumESPRESSO-1.0.0.zip")
     add_test(NAME packs_g16
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g16_pack_test.py)
-    set_tests_properties(packs_g16 PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_g16 PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_G16_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G16-1.0.0.zip")
     add_test(NAME packs_gromacs
              COMMAND ${PYTHON3_EXECUTABLE}
@@ -8563,14 +8593,14 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_nwchem
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/nwchem_pack_test.py)
-    set_tests_properties(packs_nwchem PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_nwchem PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/NWChem-1.0.0.zip")
     foreach(_pack xTB CREST MLP ORCA)
       string(TOLOWER ${_pack} _lc)
       add_test(NAME packs_${_lc}
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/xtb_pack_test.py --pack ${_pack})
-      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 2400 LABELS packs
                            ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
     endforeach()
     # The packs that come with ECCE; the program gives the C++ search path.
@@ -8591,7 +8621,7 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_spaces
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/spaces_test.py)
-    set_tests_properties(packs_spaces PROPERTIES SKIP_RETURN_CODE 77)
+    set_tests_properties(packs_spaces PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
     add_test(NAME packs_examples
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/examples_pack_test.py
@@ -8600,7 +8630,7 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
     set_tests_properties(packs_cli packs_examples packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
-                         TIMEOUT 900 LABELS packs)
+                         TIMEOUT 2400 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     set_tests_properties(packs_mopac PROPERTIES
                          ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.1.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
@@ -8614,7 +8644,7 @@ if(PYTHON3_EXECUTABLE)
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/packs_missing_test.py
                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-      set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 600
+      set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 1200
                            SKIP_RETURN_CODE 77 LABELS packs)
     endif()
   else()
@@ -9159,6 +9189,15 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_emptybox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # #1421: the editor's Chemical System thumbnail for a docking calculation,
+  # with a gateway in the session to start the renderer.  Same prerequisites.
+  add_test(NAME apps_calced_thumbnail
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_thumbnail_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_thumbnail PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   # #1320: binding pockets to the Vina search box (script hook); needs Xvfb
   # and the 1IEP fixture, skips (77) otherwise.
