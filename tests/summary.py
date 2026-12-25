@@ -6,6 +6,7 @@
 ctest runs this at the end (CTestCustom.cmake). A test that skips without a line
 that says so is only seen in what ctest printed. A log is what ctest printed
 with --output-on-failure, or Testing/Temporary/LastTest.log.
+tests/guard writes the lines CHECKS, SKIPPED and PARTLY SKIPPED.
 """
 
 import glob
@@ -14,7 +15,18 @@ import re
 import sys
 
 WHY = re.compile(r"^\W*(?:skip(?:ped|ping|s)?\b(?! cases?:)[:\s-]*)(.*)", re.I)
+RAN = re.compile(r"^CHECKS: (\d+) of (\d+) check lines ran")
+PART = "PARTLY SKIPPED: "
 PRINTED = re.compile(r"\d+/\d+ +Test +#\d+: (\S+) \.*\s*(.*?)\s+([\d.]+) sec")
+
+
+def passedOrSkipped(lines):
+    """What a test that did not fail comes down to."""
+    if any(l.startswith(PART) for l in lines):
+        return "part"
+    if any(RAN.match(l) for l in lines):        # the guard heard no skip
+        return "part" if any(re.match(r"\W*SKIP", l) for l in lines) else "passed"
+    return "skipped" if any(WHY.match(l.strip()) for l in lines) else "passed"
 
 
 def fromLastTest(text):
@@ -28,14 +40,16 @@ def fromLastTest(text):
         end = part.split("<end of output>")[-1]
         lines = out.split("\n")
         #  This log calls a skipped test passed and a stopped one failed.
-        state = ("failed" if "Test Passed." not in end else
-                 "skipped" if any(WHY.match(l.strip()) for l in lines) else "passed")
+        state = "failed" if "Test Passed." not in end else passedOrSkipped(lines)
         yield name[1], state, float(took[1]) if took else 0.0, lines
 
 
 def fromPrinted(text):
     """The same from what ctest printed."""
     now = None
+    #  ctest prints no output of a skipped test; this script's own table does.
+    told = dict(re.findall(r"^  (\S+) +(\S.*)", "".join(
+        re.findall(r"^Skipped[^\n]*: \d+\n((?:  .*\n)*)", text, re.M)), re.M))
     for line in text.split("\n"):
         m = PRINTED.search(line)
         if m:
@@ -45,12 +59,15 @@ def fromPrinted(text):
             state = ("passed" if word == "Passed" else "skipped" if "Skip" in word else
                      "timeout" if "Timeout" in word else
                      "disabled" if "Disabled" in word else "failed")
-            now = (m[1], state, float(m[3]), [])
+            now = (m[1], state, float(m[3]), ["SKIPPED: " + told[m[1]]]
+                   if state == "skipped" and m[1] in told else [])
         elif now and re.match(r"\s*Start +\d+: |\d+% tests passed", line):
             yield now
             now = None
         elif now:
             now[3].append(line)
+            if now[1] == "passed" and line.startswith(PART):
+                now = (now[0], "part") + now[2:]
     if now:
         yield now
 
@@ -69,6 +86,9 @@ def limits(build):
 
 def reason(output):
     """The last line that says why a test was skipped."""
+    for line in output:
+        if line.startswith((PART, "SKIPPED: ")):
+            return line.split(": ", 1)[1]
     for line in reversed(output):
         m = WHY.match(line.strip())
         if m and m[1]:
@@ -98,7 +118,14 @@ def report(tests, limit, out=sys.stdout):
     out.write("\n==== The run in short: %d tests, %d passed ====\n"
               % (len(tests), sum(t[1] == "passed" for t in tests)))
     table("Failed", [(n, firstFault(s, o)) for n, s, _, o in tests if s in ("failed", "timeout")])
-    table("Skipped, whole or in part", [(n, reason(o)) for n, s, _, o in tests if s == "skipped"])
+    table("Skipped", [(n, reason(o)) for n, s, _, o in tests if s == "skipped"])
+    table("Partly skipped", [(n, reason(o)) for n, s, _, o in tests if s == "part"])
+    #  A body left early after its first check still passes: look at these.
+    few = [(int(m[1]) / int(m[2]), n, "%s of %s check lines" % (m[1], m[2]))
+           for n, s, _, o in tests if s in ("passed", "part")
+           for m in map(RAN.match, o) if m and int(m[2]) > 3 and 3 * int(m[1]) < int(m[2])]
+    if few:
+        table("Passed with few of their checks run", [f[1:] for f in sorted(few)])
     #  Slow: more than half of the limit, or one of the five longest over 5 min.
     longest = sorted((t[2] for t in tests), reverse=True)[:5]
     slow = [(n, "%.0f s%s" % (t, " of %.0f" % limit[n] if n in limit else ""))

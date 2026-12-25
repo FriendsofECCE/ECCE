@@ -1793,6 +1793,16 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/offload_ctest_empty_test.py)
 endif()
 
+# #1309: a test that ran none of its checks fails, skipped parts are told.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_check_guard COMMAND ${PYTHON3_EXECUTABLE}
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_guard_test.py)
+  add_test(NAME tools_tests_check_something COMMAND ${PYTHON3_EXECUTABLE}
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/tests_check_something_test.py)
+  add_test(NAME tools_summary COMMAND ${PYTHON3_EXECUTABLE}
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/summary_test.py)
+endif()
+
 # #1302: a stopped or disconnected offload wrapper kills its remote job.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_offload_orphans
@@ -9605,6 +9615,35 @@ foreach(_d ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src/qm
   get_property(_known DIRECTORY PROPERTY SUBDIRECTORIES)
   if(_d STREQUAL CMAKE_CURRENT_SOURCE_DIR OR _d IN_LIST _known)
     ecce_stretch_limits(${_d})
+  endif()
+endforeach()
+
+# A test script that ran none of its checks must not pass (#1309): Python loads
+# tests/guard before every test. It ends with 77 when a script says that it
+# skips, so 77 means "skipped" for every test.
+function(ecce_guard_checks _dir)
+  set(_in)
+  if(NOT _dir STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    if(CMAKE_VERSION VERSION_LESS 3.28)
+      return()
+    endif()
+    set(_in DIRECTORY ${_dir})
+  endif()
+  get_property(_tests DIRECTORY ${_dir} PROPERTY TESTS)
+  foreach(_t IN LISTS _tests)
+    set_property(TEST ${_t} ${_in} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                 "PYTHONPATH=path_list_prepend:${CMAKE_SOURCE_DIR}/tests/guard")
+    get_property(_skip TEST ${_t} ${_in} PROPERTY SKIP_RETURN_CODE)
+    if(NOT _skip)
+      set_property(TEST ${_t} ${_in} PROPERTY SKIP_RETURN_CODE 77)
+    endif()
+  endforeach()
+endfunction()
+foreach(_d ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src/qm
+           ${CMAKE_CURRENT_SOURCE_DIR}/src/md ${CMAKE_CURRENT_SOURCE_DIR}/src/pw)
+  get_property(_known DIRECTORY PROPERTY SUBDIRECTORIES)
+  if(_d STREQUAL CMAKE_CURRENT_SOURCE_DIR OR _d IN_LIST _known)
+    ecce_guard_checks(${_d})
   endif()
 endforeach()
 

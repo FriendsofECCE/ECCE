@@ -413,6 +413,17 @@ Before every case each ECCE binary still running on the test display is
 killed and checked gone: an app the gateway spawned is outside `ecce`'s
 process group, and one left over held a later case's session open.
 
+## A test that checks nothing fails
+
+ctest starts every Python test with `tests/guard`, which notes the check lines
+that ran and ends the output with `CHECKS: 12 of 14 check lines ran`. None of
+them: the test fails. State a part that cannot run as
+`print("SKIPPED rotation: xdotool is not installed")`; when nothing can run,
+print `SKIP: reason` and exit 77. `tests/summary.py LOG` lists the failed,
+skipped and partly skipped tests of a run with the reasons. Declare the number
+of checks with `checks.Checks(N, "name")` in a new script: the guard is content
+with one check, the declared number is not.
+
 ## Adding an app
 
 Nothing to do: it is discovered. If it needs an argument to be useful, add

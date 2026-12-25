@@ -465,7 +465,10 @@ distinct when generating decks. CP2K project names and QE prefixes still use
 their existing identifier filtering and 40-character limit. Regression test:
 `ctest -R inputgen_titles`.
 
-Every `ctest` run ends with a short list: failed, skipped with the reason, slow.
+Every `ctest` run ends with a short list: failed, skipped with the reason, partly
+skipped, passed with few of their checks run, slow. A skipped test is not a passed
+one. A test script that ran none of its checks fails (`tests/guard`). To skip a
+part, `print("SKIPPED part: reason")`; to skip all, print the reason and exit 77.
 For a log of a run: `tests/summary.py LOG`. Time limits stretch on a busy machine;
 `ECCE_TEST_PATIENCE=4` stretches them by hand.
 
