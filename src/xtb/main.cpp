@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
 // ecce-xtb FILE.xyz [--chrg N] [--uhf N] [--etemp K] [--grad] [--no-multipoles] [--no-dispersion]
 #include "gfn2.hpp"
 

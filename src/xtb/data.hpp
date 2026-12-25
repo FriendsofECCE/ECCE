@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
 // Numbers of the GFN2-xTB method for one element. Lengths in bohr, element
 // parameters in the units of the parameter file (levels in eV, some scaled by
 // 10 or 100: gfn2.cpp converts them where they are used).

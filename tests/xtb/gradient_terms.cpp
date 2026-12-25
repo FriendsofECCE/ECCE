@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
 // gradient_terms FILE.xyz [CHARGE]: each part of the gradient against central
 // differences of the same part of the energy, at a fixed density.
 #include "gradient.hpp"

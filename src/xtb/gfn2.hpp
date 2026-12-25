@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
 // GFN2-xTB: Bannwarth, Ehlert, Grimme, J. Chem. Theory Comput. 2019, 15, 1652
 // (doi 10.1021/acs.jctc.8b01176), written from the equations of that paper;
 // "Eq." in the sources means its numbering. Energies and their gradient.

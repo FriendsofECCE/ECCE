@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LGPL-3.0-or-later
 """run_tests.py ECCE-XTB: every energy term against the stored numbers of xtb."""
 import json
 import os

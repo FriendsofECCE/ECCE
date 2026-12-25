@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
 #include "d4.hpp"
 #include "data.hpp"
 

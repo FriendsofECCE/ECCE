@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: LGPL-3.0-or-later
 """Writes reference.json from the installed xtb: make_reference.py > reference.json"""
 import json
 import os
@@ -32,6 +31,6 @@ for name, charge, uhf in CASES:
     out[label] = dict(
         {t: float(re.search(r":: (?:-> )?" + t + r"\s+(-?\d+\.\d+)", summary).group(1)) for t in TERMS},
         file=name + ".xyz", charge=charge, uhf=uhf, charges=q, gradient=g)
-json.dump({"SPDX-License-Identifier": "LGPL-3.0-or-later", "program": "xtb " + version, "options": "--gfn 2 --grad --acc 0.0001", "cases": out},
+json.dump({"program": "xtb " + version, "options": "--gfn 2 --grad --acc 0.0001", "cases": out},
           sys.stdout, indent=1)
 print()
