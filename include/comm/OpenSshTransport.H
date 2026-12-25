@@ -201,6 +201,8 @@ private:
   // True when r says a login is needed on a host that shares connections and
   // an askpass program is set.
   bool wantsMaster(const TransportResult& r) const;
+  // ssh's 255 came before the script was sent: no login, no host.
+  static bool neverSent(const TransportResult& r);
   // Opens the shared connection through askpass; true when it is live.  One
   // attempt at a time per host, and none for a while after a failed one.
   bool openMaster();

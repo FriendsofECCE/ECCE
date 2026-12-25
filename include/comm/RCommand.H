@@ -86,6 +86,9 @@ public:
               const string& errorMessage="", const int& timeout=0);
     bool execout(const string& command, string& output,
                  const string& errorMessage="", const int& timeout=0);
+    // execout() for a command that must not run twice, as a job submission:
+    // after a lost connection it is not sent again, see connectionLost().
+    bool execOnce(const string& command, string& output, const int& timeout=0);
     bool execbg(const string& command, string& output,
                 const string& errorMessage="");
 
@@ -158,6 +161,9 @@ public:
     bool loginUnreachable(void) const { return p_loginUnreachable; }
     // The last execout() was stopped by its timeout.
     bool timedOut(void) const { return p_timedOut; }
+    // The connection ended under the last execOnce() or execbg(): the command
+    // may have run, and nobody knows.
+    bool connectionLost(void) const { return p_lost; }
 
     // Asked when an ssh host key is not in known_hosts.
     // Return true to accept and record it.  Unset, the key is refused and
@@ -326,6 +332,7 @@ private:
     bool p_loginRefused = false;
     bool p_loginUnreachable = false;
     bool p_timedOut = false;
+    bool p_lost = false;
     bool p_shareLogin = false;
     string p_sharedLoginError;
     // Some short-lived control connections must not publish their SSH
