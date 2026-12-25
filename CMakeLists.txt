@@ -4872,6 +4872,11 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR} --libssh $<BOOL:${LIBSSH_FOUND}>
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify)
 
+  # Static: ask, write, read, show, for every code (#125).
+  add_test(NAME capability_matrix
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify/capability_matrix_test.py)
+
   add_test(NAME inputgen_titles
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/inputgen/title_test.py)
