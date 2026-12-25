@@ -1795,10 +1795,12 @@ endif()
 
 # #1309: a test that ran none of its checks fails, skipped parts are told.
 if(PYTHON3_EXECUTABLE)
-  foreach(_t check_guard tests_check_something summary)
-    add_test(NAME tools_${_t} COMMAND ${PYTHON3_EXECUTABLE}
-             ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/${_t}_test.py)
-  endforeach()
+  add_test(NAME tools_check_guard COMMAND ${PYTHON3_EXECUTABLE}
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_guard_test.py)
+  add_test(NAME tools_tests_check_something COMMAND ${PYTHON3_EXECUTABLE}
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/tests_check_something_test.py)
+  add_test(NAME tools_summary COMMAND ${PYTHON3_EXECUTABLE}
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/summary_test.py)
 endif()
 
 # #1302: a stopped or disconnected offload wrapper kills its remote job.
