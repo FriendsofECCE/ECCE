@@ -354,7 +354,10 @@ void WxFeedback::setMessage(const string& message,
    else if (severity == WxFeedback::SYSTEM) 
      (*text) << "SYSTEM: ";
 
-   (*text) << message.c_str();
+   // Units and names are UTF-8 on every platform (Windows' char is not).
+   wxString shown = wxString::FromUTF8(message.c_str());
+   if (shown.empty()) shown = message.c_str();
+   (*text) << shown;
 
    if ((p_beepWarn && (severity == WxFeedback::WARNING)) ||
        (p_beepError && (severity==ERROR || severity==SYSTEM))) {

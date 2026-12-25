@@ -111,6 +111,7 @@
 #include "inv/elements/SoLazyElement.H"
 #endif
 
+#include "WireframeFog.H"
 #include "inv/ChemKit/ChemDetail.H"
 #include "inv/ChemKit/ChemDisplay.H"
 #include "inv/ChemKit/ChemBaseDataElement.H"
@@ -326,24 +327,12 @@ printf("In ChemDisplay::renderBondsAsWireframe\n");
 		wfRec.stipple = false;
 		wfRec.v.clear();
 
-		// A mild depth cue for the wireframe alone: the far side of the
-		// clip range fades 40 % into the background. Not when the viewer's
-		// own Depth cueing already has fog on.
+		// A depth cue for the wireframe alone. Not when the viewer's own
+		// Depth cueing already has fog on.
 		glPushAttrib(GL_ENABLE_BIT | GL_FOG_BIT | GL_POINT_BIT |
 			GL_COLOR_BUFFER_BIT | GL_HINT_BIT);
-		if (!renderAsPoints && !glIsEnabled(GL_FOG)) {
-			const SbViewVolume &vv = SoViewVolumeElement::get(state);
-			const float nr = vv.getNearDist(), fr = nr + vv.getDepth();
-			if (fr > nr) {
-				float bg[4];
-				glGetFloatv(GL_COLOR_CLEAR_VALUE, bg);
-				glFogi(GL_FOG_MODE, GL_LINEAR);
-				glFogfv(GL_FOG_COLOR, bg);
-				glFogf(GL_FOG_START, nr);
-				glFogf(GL_FOG_END, (fr - 0.6f * nr) / 0.4f);
-				glEnable(GL_FOG);
-			}
-		}
+		if (!renderAsPoints && !glIsEnabled(GL_FOG))
+			wireframeFog(state, chemData, cdp);
 
 	    // Turn off lighting
 #ifdef IV2_0

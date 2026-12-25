@@ -92,8 +92,9 @@ cannot do.
 ### Was the value held?
 
 When a Geometry or GeoVib run has ended, ECCE compares the final structure with
-the constraints. If a value was not held, a warning stands in the **Progress**
-box of the calculation, with a line for each value:
+the constraints. If a value was not held, a warning stands at the top of the
+**Progress** box of the calculation, with a line for each value, and the
+Organizer's message area says the same when you select the calculation:
 
 ```
 Geometry Constraints not held:

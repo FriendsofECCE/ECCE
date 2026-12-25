@@ -3,13 +3,14 @@
 
     tests/apps/viewer_lab_test.py [--build DIR] [--shots DIR] [--keep] [PART...]
 Headless through ECCE_BUILDER_SCRIPT, one part per fault: line (a linear
-molecule opens seen from its side), export (folder and name an export offers),
+molecule opens seen from its side), flat (a flat one from its face), export (folder and name an export offers),
 rotation (numbers typed into Rotation X/Y/Z), units (value and unit of an
 energy whole in a narrow column).
 
 Exit status 77 (skip) without Xvfb or the built Builder.
 """
 import argparse
+import math
 import os
 import re
 import shutil
@@ -47,6 +48,8 @@ CO2_Z = [("C", 0, 0, 0), ("O", 0, 0, 1.16), ("O", 0, 0, -1.16)]
 CO_X = [("C", -0.56, 0, 0), ("O", 0.56, 0, 0)]
 N2_Y = [("N", 0, -0.55, 0), ("N", 0, 0.55, 0)]
 WATER = [("O", 0, 0, 0.12), ("H", 0, 0.76, -0.47), ("H", 0, -0.76, -0.47)]
+NH3 = [("N", 0, 0, 0.12), ("H", 0.94, 0, -0.27), ("H", -0.47, 0.81, -0.27),
+       ("H", -0.47, -0.81, -0.27)]
 
 
 def views(text):
@@ -64,7 +67,7 @@ def line(run, work):
     for name, atoms, axis, turns in (
             ("h2", H2_Z, 2, True), ("co2", CO2_Z, 2, True),
             ("n2", N2_Y, 1, True), ("co", CO_X, 0, False),
-            ("water", WATER, None, False)):
+            ("nh3", NH3, None, False)):
         text = run("line-" + name, ["camerastate", "resetview", "camerastate",
                                     "shot pic" + name],
                    car(os.path.join(work, name + ".car"), atoms))
@@ -78,10 +81,10 @@ def line(run, work):
         if not turns:
             check(all(same(b, (0, 0, 1)) for b, r in got),
                   "%s: the usual view is kept (%s)" % (name, got))
-    h2, water = (os.path.join(work, n + ".car") for n in ("h2", "water"))
+    h2, nh3 = (os.path.join(work, n + ".car") for n in ("h2", "nh3"))
     #  "context" opens the next structure as File > Open does; "import" would
     #  only add its atoms to the one on the screen.
-    got = views(run("line-next", ["camerastate", "context " + water,
+    got = views(run("line-next", ["camerastate", "context " + nh3,
                                   "wait 1500", "camerastate", "context " + h2,
                                   "wait 1500", "camerastate"], h2))
     if check(len(got) == 3, "three structures one after the other (%s)" % got):
@@ -90,22 +93,56 @@ def line(run, work):
         check(abs(got[2][1][2]) > 0.98,
               "H2 opened again is seen from the side (%s)" % got)
     got = views(run("line-back", ["context " + h2, "wait 1500", "camerastate",
-                                  "context " + water, "wait 1500",
-                                  "camerastate"], water))
+                                  "context " + nh3, "wait 1500",
+                                  "camerastate"], nh3))
     check(len(got) == 2 and abs(got[0][1][2]) > 0.98 and
           same(got[1][0], (0, 0, 1)) and same(got[1][1], (1, 0, 0)),
           "back from H2 to an open structure: its usual view again (%s)" % got)
     got = views(run("line-turned", ["rotate 40", "camerastate",
-                                    "context " + water, "wait 1500",
+                                    "context " + nh3, "wait 1500",
                                     "camerastate", "context " + h2,
                                     "wait 1500", "camerastate"], h2))
     check(len(got) == 3 and all(same(g[0], got[0][0]) and
                                 same(g[1], got[0][1]) for g in got),
           "a view the user turned stays (%s)" % got)
     got = views(run("line-stored", ["sethome", "context " + h2, "wait 1500",
-                                    "camerastate"], water))
+                                    "camerastate"], nh3))
     check(len(got) == 1 and same(got[0][0], (0, 0, 1)),
           "a home view the user stored stays (%s)" % got)
+
+
+def flat(run, work):
+    """Flat molecules open from the face, a stored or turned view stays."""
+    #  Edge on in the usual view: the molecule lies in the xz or yz plane.
+    formaldehyde = [("C", 0, 0, -0.53), ("O", 0, 0, 0.68),
+                    ("H", 0.94, 0, -1.11), ("H", -0.94, 0, -1.11)]
+    ring = [(math.cos(k * math.pi / 3), math.sin(k * math.pi / 3))
+            for k in range(6)]
+    benzene = [(sym, r * x, 0, r * z) for sym, r in (("C", 1.39), ("H", 2.48))
+               for x, z in ring]
+    paths = {}
+    for name, atoms, normal in (("water", WATER, 0),
+                                ("formaldehyde", formaldehyde, 1),
+                                ("benzene", benzene, 1)):
+        paths[name] = car(os.path.join(work, name + ".car"), atoms)
+        got = views(run("flat-" + name, ["camerastate", "resetview",
+                                         "camerastate", "shot pic" + name],
+                        paths[name]))
+        check(len(got) == 2 and all(abs(b[normal]) > 0.99 for b, r in got),
+              "%s: seen from its face, at opening and after Reset View (%s)"
+              % (name, got))
+    got = views(run("flat-stored", ["sethome", "context " + paths["benzene"],
+                                    "wait 1500", "camerastate"],
+                    os.path.join(work, "nh3.car") if os.path.exists(
+                        os.path.join(work, "nh3.car"))
+                    else car(os.path.join(work, "nh3.car"), NH3)))
+    check(len(got) == 1 and same(got[0][0], (0, 0, 1)),
+          "flat: a home view the user stored stays (%s)" % got)
+    big = [("C", 1.4 * (k % 16), 0, 1.4 * (k // 16)) for k in range(208)]
+    got = views(run("flat-big", ["camerastate"],
+                    car(os.path.join(work, "big.car"), big)))
+    check(len(got) == 1 and same(got[0][0], (0, 0, 1)),
+          "flat: a sheet of 208 atoms keeps the usual view (%s)" % got)
 
 
 def calculation(run, name):
@@ -220,7 +257,7 @@ def software(run, work):
           "software drawing starts with quick transparency (%s)" % frames)
 
 
-PARTS = {"line": line, "export": export, "rotation": rotation, "units": units,
+PARTS = {"line": line, "flat": flat, "export": export, "rotation": rotation, "units": units,
          "software": software}
 
 

@@ -119,7 +119,7 @@ bool VizRender::thumbnail(const string& urlstr, int width, int height)
 
     // center the fragment in the viewer
     viewer->viewAll();
-    layLineAcross(*viewer, *sgfrag);
+    faceFlatStructure(*viewer, *sgfrag);
 
     // loadDisplayStyle gave the viewer the Background preference.
     const SbColor bg = viewer->getBackgroundColor();

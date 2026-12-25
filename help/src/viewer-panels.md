@@ -16,7 +16,8 @@ brings the starting layout back.
 ## The direction you look from
 
 A linear molecule (H₂, CO₂, acetylene) opens seen from its side, with its axis
-across the picture. Other molecules open in the usual view. **Reset View**
+across the picture. A flat molecule (water, formaldehyde, benzene) opens seen
+from its face. Other molecules, crystals and anything over 200 atoms open in the usual view. **Reset View**
 (the Home key) goes back to it. If you have stored a view with **Set the home
 view**, that view is used instead and nothing is turned for you.
 

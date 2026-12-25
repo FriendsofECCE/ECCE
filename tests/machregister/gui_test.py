@@ -361,6 +361,7 @@ select cluster
 tab queues
 set queue short
 expect field q-defprocs 0
+expect column q-maxgpus q-maxmem
 set q-defprocs 4
 set q-defwall 0.5
 set q-defmem 8

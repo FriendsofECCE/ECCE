@@ -16,7 +16,8 @@ whole system in view; atoms and edits are not touched. Scene command
 first one on Coin (0 differing pixels).
 
 All structures open in one Builder share that camera. `Builder::startView`
-lays a linear molecule across the screen when it is opened, and
+lays a linear molecule across the screen, or turns to the face of a flat one
+(`faceFlatStructure`, the one rule, also for SMILES and the small pictures), when it is opened, and
 `setContext` calls it again on a return to an open structure, unless the user
 has turned the view. The script command `import` adds atoms to the structure on
 the screen and chooses no view; use `context FILE` to test an opening.

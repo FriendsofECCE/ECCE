@@ -4,11 +4,11 @@
 class SGFragment;
 class SGViewer;
 
-/// Turns the camera (never the atoms) so that a molecule whose atoms lie on
-/// one line (two atoms or more) is seen from its side, the line across the
-/// screen, and frames it.  From its end it looks like a single atom.
-/// Returns whether the camera turned; anything else, and a crystal, whose
-/// atoms on a line say nothing about it, keeps the view.
-bool layLineAcross(SGViewer& viewer, SGFragment& frag);
+/// The view a structure opens with.  Turns the camera (never the atoms) to
+/// the face of a flat structure, its longest direction across the screen, or
+/// lays a linear one across the screen, and frames it.
+/// A structure that is not flat, or already seen from its face, a crystal and
+/// anything over 200 atoms keep the view; returns whether the camera turned.
+bool faceFlatStructure(SGViewer& viewer, SGFragment& frag);
 
 #endif

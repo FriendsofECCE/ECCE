@@ -25,6 +25,9 @@ change you make. It disappears when you close the panel.
 
 ## Show
 
+The map starts at the highest occupied orbital (HOMO). In a low panel the list
+of contour values names only some of the lines; all of them are drawn.
+
 - **Total density**: the sum over all occupied orbitals, in electrons per
   bohr³.
 - **One orbital**: the orbital chosen in the **MOs** panel. Select another
@@ -37,7 +40,8 @@ change you make. It disappears when you close the panel.
   is an equally good answer, so **One orbital** shows one arbitrary member of
   the set, and the map says which one. The sum |ψ₁|² + |ψ₂|² of all members
   does not depend on that choice, has no signs, and for a linear molecule is
-  the same all the way around the axis. Orbitals count as degenerate when
+  the same all the way around the axis. For an orbital that is alone at its
+  energy the map says "not degenerate" and shows that orbital squared. Orbitals count as degenerate when
   their energies agree to 0.000015 hartree, the same limit the MO diagram uses.
 
 ### Show each orbital in 3-D

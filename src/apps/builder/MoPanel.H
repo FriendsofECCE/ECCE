@@ -355,6 +355,7 @@ class MoPanel : public MoGUI,
 
       void scrollToSelection();
       void onGridWindowSize(wxSizeEvent& event);
+      void fitMainAtoms();
       void onIdle(wxIdleEvent& event);
       bool p_scrollPending = false;
 

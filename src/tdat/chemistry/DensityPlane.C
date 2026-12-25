@@ -1060,8 +1060,14 @@ bool Evaluator::map(const Plane& plane, Quantity q, int mo, bool beta,
     }
   } else if (q == ORBITAL_SET) {
     char buf[160];
-    snprintf(buf, sizeof buf, "Sum of the %d degenerate orbitals, MOs %d-%d "
-             "(sum of squares)", (int)set.size(), set.front(), set.back());
+    const char *spin = beta ? " beta" : "";
+    if (set.size() == 1)
+      snprintf(buf, sizeof buf, "MO %d%s%s, not degenerate, this orbital alone "
+               "(squared)", mo, spin, !beta && mo == homo() ? " (HOMO)" : "");
+    else
+      snprintf(buf, sizeof buf, "MOs %d-%d%s added, %d degenerate orbitals "
+               "(sum of squares)", set.front(), set.back(), spin,
+               (int)set.size());
     out.title = buf;
     if (!beta && set.front() <= homo() && set.back() > homo())
       out.title += " - partly occupied";

@@ -251,6 +251,23 @@ static void placeAtomLabels(wxDC& dc, const Map& m, const vector<wxPoint>& mark,
   }
 }
 
+//  The title without its last parts ("MOs 20-21 added" of "MOs 20-21 added,
+//  sum of squares") when the whole of it is too wide.
+static wxString titleThatFits(wxDC& dc, wxString title, int room)
+{
+  while (dc.GetTextExtent(title).x > room) {
+    size_t cut = wxString::npos;
+    for (const char *sep : { ", ", "  ", " - " }) {
+      const size_t at = title.rfind(sep);
+      if (at != wxString::npos && at > 0 && (cut == wxString::npos || at > cut))
+        cut = at;
+    }
+    if (cut == wxString::npos) break;
+    title.Truncate(cut);
+  }
+  return title;
+}
+
 void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
                      const Map& map, const wxString& message, bool fill,
                      DensityMapLayout *layout)
@@ -275,10 +292,12 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
   wxFont bold = base; bold.SetWeight(wxFONTWEIGHT_BOLD);
   dc.SetFont(bold);
   //  Never into the legend column: the status line carries the full title.
-  dc.DrawText(wxControl::Ellipsize(wxString::FromUTF8(m.title.c_str()), dc,
-                  wxELLIPSIZE_END, std::max(40, g.below ? size.x - left - 6
-                                                    : wxRound(ox + pw) + 8 - left)),
-              left, 8);
+  const int titleRoom = std::max(40, g.below ? size.x - left - 6
+                                             : wxRound(ox + pw) + 8 - left);
+  where.title = wxControl::Ellipsize(
+      titleThatFits(dc, wxString::FromUTF8(m.title.c_str()), titleRoom), dc,
+      wxELLIPSIZE_END, titleRoom);
+  dc.DrawText(where.title, left, 8);
   dc.SetFont(base);
 
   //  Frame and Angstrom axes.
@@ -562,14 +581,24 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
     dc.DrawText(wxString::Format("log scale, from %s", levelText(lo)), lx, ly);
     ly += 17;
   }
-  for (size_t k = 0; k < legend.size(); k++, ly += 17) {
+  //  A low panel names every second (third ...) level, evenly spread, rather
+  //  than losing the end of the list; the node line is always named.
+  const int under = zero ? 0 : m.quantity == ORBITAL ? 42 : 25;
+  const int rows = std::max(2, (size.y - ly - under) / 17);
+  const int levels = (int)legend.size() - (nodes && !legend.empty() ? 1 : 0);
+  const int rowsForLevels = std::max(1, rows - ((int)legend.size() - levels));
+  const int every = std::max(1, (levels + rowsForLevels - 1) / rowsForLevels);
+  for (int k = 0; k < (int)legend.size(); k++) {
+    if (k < levels && k % every != 0) continue;
     dc.SetPen(wxPen(legend[k].colour, 2, legend[k].style));
     dc.DrawLine(lx, ly + 8, lx + 26, ly + 8);
     dc.SetTextForeground(*wxBLACK);
-    wxString t = nodes && k + 1 == legend.size()
+    wxString t = k >= levels
         ? wxString::FromUTF8("node (\xCF\x88 = 0)") : levelText(legend[k].value);
     if (m.quantity == ORBITAL && legend[k].value > 0) t = "+" + t;
     dc.DrawText(t, lx + 32, ly);
+    where.side.push_back(wxRect(wxPoint(lx + 32, ly), dc.GetTextExtent(t)));
+    ly += 17;
   }
   if (legend.empty() && !m.difference) {
     dc.DrawText(fabs(m.zmax) + fabs(m.zmin) > 0 ? "no level reached" : "zero in this plane", lx, ly);

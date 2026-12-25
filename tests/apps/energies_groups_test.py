@@ -179,6 +179,24 @@ def main():
             clipped = [f[0] for f in fits if f[2] > f[3] or f[1] > f[3]]
             check(not clipped, "every value and unit lies inside the panel "
                   "(panel %s px): %s" % (fits[0][3] if fits else "?", clipped))
+            columns = [l[len("BUILDER: column "):].split(" | ") for l in text.splitlines()
+                       if l.startswith("BUILDER: column ")]
+            for what, at in (("values end", 1), ("units start", 2)):
+                xs = [int(c[at]) for c in columns if c[at] != "-"]
+                #  a pixel of rounding on either side
+                check(xs and max(xs) - min(xs) <= 2,
+                      "the %s in one column: %s" % (what, sorted(set(xs))))
+            decimals = {}
+            group = ""
+            for r in opened:
+                if r.startswith("H "):
+                    group = r[2:]
+                    continue
+                key, value, unit = (r[2:].split(" | ") + [""])[:3]
+                if unit.strip():
+                    decimals.setdefault((group, unit), set()).add(len(value.partition(".")[2]))
+            check(decimals and all(len(d) == 1 for d in decimals.values()),
+                  "the same decimals within a group: %s" % decimals)
             # Copy all (#408): one tab-separated line per value row shown
             copied = [l[len("BUILDER: copy "):] for l in text.splitlines()
                       if l.startswith("BUILDER: copy ")]

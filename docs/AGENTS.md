@@ -607,10 +607,11 @@ CP2K ingestion and directional surfaces are not
 implemented. See [Viewer panels](../help/src/viewer-panels.md).
 
 A linear molecule (two atoms or more, no cell) opens seen from its side, its
-axis across the screen (`layLineAcross`, `wxviz/LineView.H`; also Reset View and
+axis across the screen, and a flat one (up to 200 atoms) from its face
+(`faceFlatStructure`, `wxviz/LineView.H`; also Reset View and
 the Organizer's small picture); only the camera turns, and not after `sethome`.
 Script: `sethome`, `resetview`, `camerastate` (prints `back=` and `right=`);
-test `tests/apps/viewer_lab_test.py line`.
+test `tests/apps/viewer_lab_test.py line flat`.
 
 The mouse wheel over a number field, choice or slider in a scrolling panel
 scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed
@@ -744,7 +745,7 @@ FAIL when there is none), `constraints list` and `constraints stored`; `save` wr
 
 Whether an optimisation held them: after a Geometry or GeoVib run, an import or a re-parse the job store compares
 the last GEOMTRACE table with the stored constraints (0.01 Angstrom, 0.5 degrees, fixed atoms 0.01 Angstrom after
-superposition). What was not held is in `ecce:runStatusReason` (the warning in the Progress box): the line
+superposition). What was not held is in `ecce:runStatusReason` (the warning at the top of the Progress box, and in the Organizer's message area): the line
 `Geometry Constraints not held:`, then one line per value, "C1-C11 was to be held at 2.200 Å; the final structure has 1.536 Å".
 `ecce-check-props <folder>` prints them (`<calculation> <tab> not held <tab> <code> <tab> <line>`, exit 1), and the
 Checks table (`ecce-si-export --checks`) has "held values not held" under `problems`. Never use such a result as the held

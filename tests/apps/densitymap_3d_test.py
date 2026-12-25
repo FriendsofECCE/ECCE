@@ -212,6 +212,8 @@ def alone(display, folder, url):
         return
     number, spin = dm[0][1].get("mo", "0 ?").split()
     check(dm[0][1].get("draw3d") == "1", "alone: ticked by default", dm[0])
+    check("(HOMO)" in dm[0][1].get("title", ""), "alone: starts at the HOMO",
+          dm[0])
     n = drawn(out, "first", "%s %s" % (spin, number),
               "alone: One orbital draws the map's orbital, MOs panel unopened")
     check(n == 1, "alone: drawn once", n)

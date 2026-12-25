@@ -45,7 +45,7 @@ RemoteFileChooser::RemoteFileChooser(wxWindow* parent, const wxString& title,
     {
         if (err.empty())
             err = p_remote->error();
-        p_status->SetLabel("Could not connect: " +
+        p_status->SetLabelText("Could not connect: " +
             wxString::FromUTF8(err.c_str()) +
             "\nType the path in the Program box instead, or use Find.");
         p_up->Disable();
@@ -87,7 +87,7 @@ void RemoteFileChooser::list(const string& dir)
     if (!ok)
     {
         //  Stay on the folder listed last; the text says why.
-        p_status->SetLabel(wxString::FromUTF8(
+        p_status->SetLabelText(wxString::FromUTF8(
             (out.empty() ? "Cannot list " + dir : out).c_str()));
         p_pathBox->SetValue(wxString::FromUTF8(p_dir.c_str()));
         Layout();

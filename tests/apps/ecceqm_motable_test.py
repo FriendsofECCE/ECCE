@@ -160,6 +160,15 @@ def check(state, localised, view=""):
             col = header.index(w)
             if not all(r[col] for r in rows if len(r) > col):
                 problems.append("empty %r cells" % w)
+    if not localised:
+        if state.get("mainAtomsLeft") != "1":
+            problems.append("Main atoms is not left-aligned")
+        if int(state.get("mainAtomsPastEdge", 999)) > 0:
+            problems.append("Main atoms ends %s px past the table's edge"
+                            % state.get("mainAtomsPastEdge"))
+        if int(state.get("mainAtomsWidth", 0)) < 60:
+            problems.append("Main atoms heading cut: %s px"
+                            % state.get("mainAtomsWidth"))
     if int(state.get("headerHeight", 999)) > 40:
         problems.append("header %s px high" % state.get("headerHeight"))
     if int(state.get("overlaps", 1)) != 0:
