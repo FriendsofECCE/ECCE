@@ -5725,8 +5725,9 @@ bool Builder::doSave()
       string formula = frag->formula();
       if (STLUtil::containsString(formula,string("Nub"))) {
         showMessage("Saved as it is. The structure has " + frag->openBondsText() +
-            ", drawn as stubs. A calculation needs them closed: Add H fills "
-            "them with hydrogen atoms, or select a stub and delete it.", false);
+            ", drawn as orange balls. A calculation needs them closed: Add H "
+            "puts a hydrogen atom on each, or select the balls and delete "
+            "them.", false);
       }
       updateSave();
       updateResource();
