@@ -2183,6 +2183,14 @@ For each task: what the user does in the GUI, and what you run.
 **Bond a pi ligand.** User: Metal-π bond kind, click the metal, then one atom of the
 ligand; the flat ring, the open chain (allyl, s-cis butadiene) or else the C=C of that
 atom is bonded (`Fragment::bondPiLigand`, #327). Several picked atoms: exactly those.
+Flat rings have three to eight atoms; a chain twisted by more than 25 degrees, or an
+enone, binds its C=C only. For COD and NBD pick the four C=C carbons (eta4).
+The pi ligands are in `data/client/StructureLibrary/Inorganic/Ligands`, pi carbons
+first, no nubs, the charge only in the comment line: Cyclopentadienyl,
+Pentamethylcyclopentadienyl, Indenyl, Benzene, Hexamethylbenzene, p_Cymene, Tropylium,
+Cyclooctatetraenide, Allyl, Butadiene, Cyclooctadiene, Norbornadiene,
+Dibenzylideneacetone, Ethene, Acetylene, Diphenylacetylene. A new one goes into
+`tests/structlib/pi_ligand_check.py` too.
 
 **Find a structure in the library.** User: **Search all libraries** above the
 list of the Structure Library panel (name, folder, or start of the formula, or a
