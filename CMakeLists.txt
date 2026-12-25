@@ -3236,6 +3236,13 @@ add_test(NAME site_ops COMMAND site_ops_test)
 add_executable(crystal_system_test tests/crystalsystem/crystal_system_test.C)
 target_link_libraries(crystal_system_test PRIVATE eccetdat ecceutil)
 add_test(NAME crystal_system COMMAND crystal_system_test)
+# tests/primitivecell (#1523): the smallest cell of a crystal; and that the
+# band paths of the plane-wave codes know the cells it makes.
+add_executable(primitive_cell_test tests/primitivecell/primitive_cell_test.C)
+target_link_libraries(primitive_cell_test PRIVATE eccetdat ecceutil)
+add_test(NAME primitive_cell COMMAND primitive_cell_test)
+add_test(NAME primitive_cell_bandpath COMMAND python3
+  ${CMAKE_SOURCE_DIR}/tests/primitivecell/bandpath_test.py $<TARGET_FILE:primitive_cell_test>)
 add_executable(site_label_test tests/siteops/site_label_test.C)
 target_include_directories(site_label_test PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(site_label_test PRIVATE eccetdat ecceutil)
