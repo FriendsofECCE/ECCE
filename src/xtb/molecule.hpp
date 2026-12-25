@@ -5,8 +5,8 @@
 
 namespace eccextb {
 
-// The parameters were fitted with these older constants; newer ones move the
-// energy of a molecule in the sixth decimal.
+// The levels are given in eV: this value, not the present CODATA one, is part of
+// the method (the difference is about 1e-6 hartree for caffeine).
 constexpr double kHartreeInEV = 27.21138505;
 constexpr double kBohrInAngstrom = 0.52917721092;
 

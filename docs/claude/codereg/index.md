@@ -344,3 +344,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [LAMMPS machine-learned potentials: SNAP needs its ZBL part, and what each LAMMPS can run (#1177)](lammps-machine-learned-potentials-1177.md)
 - [Reading GROMACS energy files (.edr) without gmx (#1146)](gromacs-energy-files-are-read-by-mdanalysis-1146.md) - precision, versions, whose averages, blocks
 - [Several chains and the periodic box; what needs gmx (#1146)](chains-of-a-protein-and-the-periodic-box-1146.md) - gmx gyrate/rms leave each chain in its written image; a pulled chain near half the box
+- [GFN2-xTB constants and conventions the paper leaves out](gfn2-xtb-constants-the-paper-leaves-out.md)
