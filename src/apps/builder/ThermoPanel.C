@@ -15,6 +15,7 @@
 #include "util/Ecce.H"
 
 #include "ThermoPanel.H"
+#include "wxgui/GridSelection.H"
 #include "wxgui/GibbsTreatmentPref.H"
 
 namespace {
@@ -113,10 +114,12 @@ bool ThermoPanel::Create(IPropCalculation *calculation,
   p_text->SetMinSize(wxSize(1, -1));
   p_body->GetSizer()->Add(p_text, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
   p_grid = new wxGrid(p_body, wxID_ANY, wxDefaultPosition, wxSize(1, 110));
+  readableSelection(p_grid);
   p_grid->CreateGrid(3, 2);
   p_grid->EnableEditing(false);
   p_body->GetSizer()->Add(p_grid, 0, wxEXPAND | wxALL, 3);
   p_contrib = new wxGrid(p_body, wxID_ANY, wxDefaultPosition, wxSize(1, 150));
+  readableSelection(p_contrib);
   p_contrib->CreateGrid(5, 5);
   p_contrib->EnableEditing(false);
   p_body->GetSizer()->Add(p_contrib, 0, wxEXPAND | wxALL, 3);

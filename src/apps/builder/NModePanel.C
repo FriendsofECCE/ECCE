@@ -1,5 +1,6 @@
 #include <memory>
 #include "util/BackgroundWork.H"
+#include "wxgui/GridSelection.H"
 #include "wxgui/ExportFileDialog.H"
 #include "util/Spawn.H"
 #include "util/UnitDisplay.H"
@@ -1537,6 +1538,7 @@ bool NModePanel::matchBands(const string& otherName, const string& atoms,
       p_bandNote = new wxStaticText(pane, wxID_ANY, "");
       top->Add(p_bandNote, 0, wxEXPAND | wxALL, 6);
       p_bandGrid = new wxGrid(pane, wxID_ANY);
+      readableSelection(p_bandGrid);
       p_bandGrid->CreateGrid(0, 9);
       p_bandGrid->EnableEditing(false);
       p_bandGrid->SetRowLabelSize(0);
@@ -3574,6 +3576,7 @@ bool NModePanel::showComposition(int chBends, wxString *error)
       p_compNote = new wxStaticText(pane, wxID_ANY, "");
       top->Add(p_compNote, 0, wxEXPAND | wxALL, 6);
       p_compGrid = new wxGrid(pane, wxID_ANY);
+      readableSelection(p_compGrid);
       p_compGrid->CreateGrid(0, 5);
       p_compGrid->EnableEditing(false);
       p_compGrid->SetRowLabelSize(0);

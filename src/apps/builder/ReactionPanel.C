@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "wxgui/GridSelection.H"
 #include "wxgui/EnergyUnitPref.H"
 #include "wxgui/ExportFileDialog.H"
 #include "wxgui/GibbsTreatmentPref.H"
@@ -195,6 +196,7 @@ bool ReactionPanel::Create(IPropCalculation *calculation,
   GetSizer()->Add(p_text, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
 
   p_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(1, 120));
+  readableSelection(p_grid);
   p_grid->CreateGrid(0, 5);
   p_grid->EnableEditing(false);
   p_grid->SetDefaultCellFont(p_grid->GetDefaultCellFont().Smaller());
