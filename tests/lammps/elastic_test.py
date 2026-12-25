@@ -84,6 +84,11 @@ def decks(top):
     count = next(line[6:] for line in (PARSERS / 'lammps.desc').read_text().splitlines() if line.startswith('Begin=^run') and '(\\d+)' in line)
     ends = [int(m) for m in re.findall(count, text or '', re.M)]
     check(ends == [1000] + [40000] * 13, 'Progress counts to the end of the last cell', ends)
+    for more in ({}, dict(ContinueFrom='x')):
+        text, err = ask(MD, Ensemble='NVT', Steps=39950, ThermoEvery=100, **more)
+        runs = [line.split() for line in (text or '').splitlines() if line.startswith('run ')]
+        total = sum(int(r[1]) for r in runs) if more else int(runs[-1][1])
+        check(len(runs) == 13 and total == 39950, 'every step asked for is run' + (', continued' if more else ''), err or runs)
     for settings, word in ((dict(Ensemble='NPT', Steps=39000), 'NVT'), (dict(Ensemble='NVT', Steps=5000), 'at least 16900'),
                            (dict(Ensemble='NVT', Steps=39000, Stretch=1), 'stretching'), (dict(Ensemble='NVT', Steps=39000, ElasticStrainHot=9), 'at most 5'),
                            (dict(Ensemble='NVT', Steps=39000, TemperatureRamp=1, FinalTemperature=500), 'ramp')):
