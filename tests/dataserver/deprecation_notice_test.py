@@ -55,7 +55,7 @@ def main():
         rc, err = run(user)
         check(rc == 0 and "per-user data server is deprecated" in err,
               "a per-user start logs the deprecation and goes on", (rc, err))
-        check(os.path.exists(notice(user)) and "9.8" in open(notice(user)).read(),
+        check(os.path.exists(notice(user)) and "9.9" in open(notice(user)).read(),
               "the first start leaves the notice for the Gateway")
         os.unlink(notice(user))   # what the Gateway does when it has shown it
         rc, err = run(user)
@@ -89,7 +89,7 @@ def main():
             list(pool.map(lambda _: run(race), range(8)))
         files = sorted(os.listdir(os.path.join(race, ".ECCE")))
         check(files == ["dataserver-notice", "dataserver-notice-shown"]
-              and open(notice(race)).read().count("9.8") == 1,
+              and open(notice(race)).read().count("9.9") == 1,
               "eight starts at once write one whole notice", files)
 
         start = open(os.path.join(DS, "ecce-dataserver-start")).read()
