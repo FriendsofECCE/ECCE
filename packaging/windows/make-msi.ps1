@@ -91,16 +91,18 @@ $wxs = @"
                  Value="&quot;[System64Folder]taskkill.exe&quot; /F /IM vizthumbnail.exe" />
     <CustomAction Id="StopHelper" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
 
-    <!-- Files the program wrote into its own folder; ecce-local and ~/.ECCE are elsewhere.
-         Not util:RemoveFolderEx: its wildcards match the installed files too, so each is removed twice. -->
-    <SetProperty Id="RemoveLeftovers" Sequence="execute" Before="RemoveLeftovers"
+    <!-- The whole program folder in one go, with the files the program wrote into it, before
+         Windows Installer's own pass: that takes up to 20 ms for a file that is there and
+         under 1 ms for one that is gone.  ecce-local and ~/.ECCE are elsewhere.
+         Not util:RemoveFolderEx: its wildcards make a second pass over every file. -->
+    <SetProperty Id="ClearFolder" Sequence="execute" Before="ClearFolder"
                  Value="&quot;[System64Folder]cmd.exe&quot; /D /C rmdir /S /Q &quot;[INSTALLFOLDER_PATH]&quot;" />
-    <CustomAction Id="RemoveLeftovers" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="ClearFolder" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="StopHelper" Before="InstallValidate" />
-      <!-- Rollback keeps a copy of every file until the end.  An upgrade keeps it. -->
+      <!-- Rollback keeps a copy of each file still there until the end.  An upgrade keeps it. -->
       <DisableRollback After="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
-      <Custom Action="RemoveLeftovers" After="RemoveFolders" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="ClearFolder" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
     </InstallExecuteSequence>
 
     <!-- Welcome, progress and exit pages; Repair/Remove when run again.  The
