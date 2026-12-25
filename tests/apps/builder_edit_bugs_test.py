@@ -60,9 +60,10 @@ def drag(env, x0, y0, x1, y1, shot=None):
 
 
 def runBuilder(s, env, wrappers, name, lines, shots=None, extra=None,
-               structure=STRUCTURE):
+               structure=STRUCTURE, acts=None):
     """Runs the Builder on benzene; at "shot dragN" drags across the view
-    between the last two viewpos points, at "shot picN" saves the screen."""
+    between the last two viewpos points, at "shot picN" saves the screen, at
+    "shot NAME" calls acts[NAME](env, log so far)."""
     work = os.path.join(s.state, name)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -84,7 +85,9 @@ def runBuilder(s, env, wrappers, name, lines, shots=None, extra=None,
             if os.path.exists(ready):
                 with open(log, errors="replace") as handle:
                     text = handle.read()
-                if pending[0].startswith("drag"):
+                if acts and pending[0] in acts:
+                    acts[pending[0]](env, text)
+                elif pending[0].startswith("drag"):
                     pts = re.findall(r"BUILDER: (?:viewpos|atompos) \S+ at "
                                      r"(-?\d+) (-?\d+)", text)[-2:]
                     if len(pts) == 2:

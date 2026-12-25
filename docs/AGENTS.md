@@ -355,6 +355,10 @@ scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed
 for the whole program by the Builder; test `wheel-fields`). Fields outside a
 scrolling panel (Rotation X/Y/Z) keep the wheel.
 
+Rotation X/Y/Z below the 3-D view turn about the screen's horizontal, vertical
+and line of sight (Y and Z were exchanged up to 9.7.2); Enter or leaving the
+field applies the number, and the fields follow a dragged view.
+
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
 bottom left of the 3-D view; with two atoms the distance `El N - El M  d Å`
 (#1236). Builder script `selectoverlay [N [M]]` (from 1; Builder and Viewer tabs and the scene script) selects those atoms and

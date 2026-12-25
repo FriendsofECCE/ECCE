@@ -470,6 +470,8 @@ class Builder: public BuilderGUI,
       virtual void OnSize( wxSizeEvent& event );
       virtual void OnKeyDown( wxKeyEvent& event );
       virtual void rotateTo(float x, float y, float z);
+      void applyRotation();
+      void showRotation();
 
       // File menu events
       virtual void OnNewClick( wxCommandEvent& event );
@@ -892,9 +894,7 @@ class Builder: public BuilderGUI,
       bool p_lineTurned = false;       // startView() laid a line across
       SbRotation p_viewBeforeLine;
       SbRotation p_lineView;
-      int p_rotx;
-      int p_roty;
-      int p_rotz;
+      SbRotation p_rotShown = SbRotation::identity();   // the view the Rotation fields show
 
       /** buffer for cut/copy/paste. */
       Fragment *p_copyBuffer;
