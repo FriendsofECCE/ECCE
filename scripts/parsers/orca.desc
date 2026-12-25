@@ -947,13 +947,13 @@ History=energy
 [END]
 
 # GOAT: the workers of a global iteration, counted in the table of the main
-# output, and the lowest energy after each iteration.
+# output from 0.  How many iterations there will be is not known.
 [PROGRESS]
 Begin=^\s+Final number of workers\s+\.+\s+(\d+)
 Remember=goatn
 [END]
 
 [PROGRESS]
-Begin=^\s+\d+\s+\d+\.\d+\s+\d+\.\d+\s+\d\.\d+ : \d\.\d+\s+\d+\s+\d+\s+\S+\.goat\.\d+\.(\d+)\.out
-Progress=samples point=$1/{goatn}
+Begin=^\s+\d+\s+\d+\.\d+\s+\d+\.\d+\s+\d\.\d+ : \d\.\d+\s+\d+\s+\d+\s+\S+\.goat\.(\d+)\.(\d+)\.out
+Progress=samples round=$1 point=$2/{goatn}
 [END]

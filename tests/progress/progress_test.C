@@ -297,6 +297,18 @@ int main()
     check(db.size() == 1 && db[0].fraction == 1.0, "a finished Prepare's bar is full");
   }
 
+  // Rounds that start again (ORCA's GOAT): the round and the count, no time.
+  {
+    JobProgress gr;
+    gr.parse("# seq=1\nsamples round=1 point=3/8 eta=40\n");
+    vector<JobProgress::Block> gb = gr.running(0);
+    check(gb.size() == 1 && !gb[0].lines.empty() &&
+          gb[0].lines[0] == "iteration 2, step 3 of 8",
+          "rounds: iteration and count, no time left");
+    check(gr.shortLine().find("left") == string::npos,
+          "cell of a job in rounds: " + gr.shortLine());
+  }
+
   // CREST (#810): the rows, and the cell while it samples.
   {
     JobProgress cr;
