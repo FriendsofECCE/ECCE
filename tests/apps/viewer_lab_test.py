@@ -4,7 +4,8 @@
     tests/apps/viewer_lab_test.py [--build DIR] [--shots DIR] [--keep] [PART...]
 Headless through ECCE_BUILDER_SCRIPT, one part per fault: line (a linear
 molecule opens seen from its side), export (folder and name an export offers),
-rotation (numbers typed into Rotation X/Y/Z).
+rotation (numbers typed into Rotation X/Y/Z), units (value and unit of an
+energy whole in a narrow column).
 
 Exit status 77 (skip) without Xvfb or the built Builder.
 """
@@ -164,7 +165,25 @@ def rotation(run, work):
               "the fields show the turned view of H2 at once (%s)" % got)
 
 
-PARTS = {"line": line, "export": export, "rotation": rotation}
+def units(run, work):
+    text = run("units", ["framesize 1366 768", "wait 1000", "columnwidth 380",
+                         "wait 1500", "shot units", "rows Energies",
+                         "columnwidth 330", "wait 1500", "rows Energies"],
+               calculation(run, "water"), {"ECCE_PANEL_MODE": "detail",
+                                           "ECCE_OPEN_PANEL": "Energies"})
+    fits = re.findall(r"BUILDER: fit (.*) \| \d+ \| (\d+) \| (\d+)", text)
+    check(len(fits) >= 4 and all(int(u) <= int(w) for _, u, w in fits),
+          "the unit of every energy is inside the panel (%s)" % fits)
+    widths = {int(w) for _, _, w in fits}
+    check(len(widths) == 2 and max(widths) < 400,
+          "both narrow widths were tried (%s)" % widths)
+    labels = re.findall(r"BUILDER: selectable (.*) \| (.*) \| [01]", text)
+    check(any("Hartree" in l for _, l in labels) and
+          all(k[:8] in l for k, l in labels),
+          "names are shortened, not lost (%s)" % labels[:3])
+
+
+PARTS = {"line": line, "export": export, "rotation": rotation, "units": units}
 
 
 def main():
