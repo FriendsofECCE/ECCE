@@ -348,6 +348,8 @@ def main():
     for exe in bo.GUI:
         harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
     harness.link(UMB, os.path.join(s.home, "bin", "ecce-umbrella"))
+    #  Else ecce-umbrella takes that of an ECCE installed on the computer.
+    harness.link(os.path.join(build, "mdanalysis"), os.path.join(s.home, "bin", "mdanalysis"))
     gw = os.path.join(REPO, "packaging", "gateway")
     for name in os.listdir(gw):
         if name.startswith("ecce-"):
