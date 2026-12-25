@@ -40,7 +40,8 @@ def fromLastTest(text):
         end = part.split("<end of output>")[-1]
         lines = out.split("\n")
         #  This log calls a skipped test passed and a stopped one failed.
-        state = "failed" if "Test Passed." not in end else passedOrSkipped(lines)
+        good = "Test Passed." in end or "Test Pass Reason:" in end    # the second: PASS_REGULAR_EXPRESSION
+        state = passedOrSkipped(lines) if good else "failed"
         yield name[1], state, float(took[1]) if took else 0.0, lines
 
 

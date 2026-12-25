@@ -18,6 +18,7 @@ PRINTED = (LINE % ("whole", "Passed", "CHECKS: 9 of 9 check lines ran\n")
            + "\nSkipped: 1\n  none                    no gmx\n\nSlow: 0\n")
 LAST = "".join("%s\n1/9 Testing: %s\nOutput:\n%s\n%s\n<end of output>\nTest time =   1.00 sec\n%s\n"
                % ("-" * 58, name, "-" * 58, out, end) for name, out, end in (
+    ("matched", "energy 1.6 eV", "Test Pass Reason:\nRequired regular expression found. Regex=[energy]"),
     ("whole", "skipped 3 blank lines\nCHECKS: 9 of 9 check lines ran", "Test Passed."),
     ("part", "PARTLY SKIPPED: rotation: no xdotool", "Test Passed."),
     ("none", "SKIPPED: no gmx", "Test Passed."),
@@ -38,6 +39,7 @@ def main():
         state = {t[0]: t[1] for t in tests}
         check(state["whole"] == "passed" and state["broken"] == "failed", name + ": passed and failed")
         check(state["part"] == "part" and state["none"] == "skipped", name + ": part and whole skip")
+        check(state.get("matched", "passed") == "passed", name + ": passed by its expected text")
         out = io.StringIO()
         summary.report(tests, {}, out)
         lines = [" ".join(l.split()) for l in out.getvalue().splitlines()]
