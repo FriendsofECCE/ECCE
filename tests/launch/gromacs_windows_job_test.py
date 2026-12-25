@@ -14,8 +14,8 @@ and job store:
     window's results are there. Reset for Rerun and Launch keep them, also when
     the run folder no longer has that window; so does Reconnect; the last
     launch computes only what is left;
-  * a result file that arrives shorter than the monitor said is named and not
-    stored, and the next launch brings it.
+  * a result file that arrives shorter than it is in the run folder is named
+    and not stored, and the next launch brings it.
 
     tests/launch/gromacs_windows_job_test.py [--build DIR] [--server] [--keep]
 
@@ -186,22 +186,34 @@ class Stop(object):
                 self.count = stopJob(self.rundir)
 
 
-def shortMonitor(s):
-    """This session's job monitor says w02_md.log is 1000 bytes longer than it
-    is, which to ECCE is a file that did not arrive whole. Returns the undo."""
-    scripts = os.path.join(s.home, "scripts")
+SHORT_COPY = """#!/bin/sh
+# cp, but w02_md.log loses its last 1000 bytes on its way out of the run folder
+PATH=%s; export PATH
+cp "$@" || exit
+for to; do :; done
+for from; do
+  case "$from" in */w02_md.log)
+    [ -d "$to" ] && ! [ "$to" -ef "$(dirname "$from")" ] &&
+      truncate -s -1000 "$to/w02_md.log" && echo "$from" >> "%s";;
+  esac
+done
+exit 0
+"""
+
+
+def shortCopy(s, seen):
+    """This session copies w02_md.log back 1000 bytes short, each time; `seen`
+    gets a line for each. Not a wrong size from the monitor: ECCE asks the run
+    folder itself. Returns the undo."""
+    scripts = os.path.join(s.home, "scripts")     # first in the session's PATH
     real = os.path.realpath(scripts)
-    text = content(os.path.join(real, "eccejobmonitor"))
-    size = b"count += ':%d' % size"
-    check(text.count(size) == 1, "the monitor names a file's size in one place")
     os.unlink(scripts)
     os.mkdir(scripts)
     for name in os.listdir(real):
         os.symlink(os.path.join(real, name), os.path.join(scripts, name))
-    own = os.path.join(scripts, "eccejobmonitor")
-    os.unlink(own)
-    with open(own, "wb") as h:
-        h.write(text.replace(size, b"count += ':%d' % (size + 1000 * (file_name == 'w02_md.log'))"))
+    own = os.path.join(scripts, "cp")
+    with open(own, "w") as h:
+        h.write(SHORT_COPY % (os.environ["PATH"], seen))
     os.chmod(own, 0o755)
 
     def undo():
@@ -344,13 +356,16 @@ def main():
                 check(results(job[1], 2) == list(RESULTS) and results(job[1], 3) == list(RESULTS),
                       "windows 2 and 3 came back")
 
-        undo = shortMonitor(s)
+        seen = os.path.join(tmp, "short-copies")
+        undo = shortCopy(s, seen)
         try:
             job = launched("short")
             state = follow(s, job[0], job[1], 900)[0] if job else ""
         finally:
             undo()
         if job:
+            check(os.path.exists(seen) and content(seen).count(b"\n") == 2,
+                  "the file was copied twice, short both times")
             why = s.reason_of(job[0])
             check(state == "unsuccessful" and "w02_md.log (arrived short: " in why,
                   "a short file makes it %s: %s" % (state, why))
