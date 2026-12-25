@@ -300,6 +300,10 @@ with the same force field.
 
 CHARMM proteins run with their torsion maps (CMAP).
 
+**Constrained bonds**, *h-bonds*, holds every bond of a hydrogen. GROMACS goes by the first letter of
+the atom's name: in a molecule from a topology file of your own, hydrogens named like `1HB` stay flexible there and
+are held here.
+
 **Cutoffs**: a force field is made for certain cutoffs. With **as in the GROMACS run (.mdp)**
 ECCE takes the cutoff, the switch or shift and the correction beyond the cutoff from the
 `.mdp` file in the folder; if there are several, from the newest. With **those given below**,

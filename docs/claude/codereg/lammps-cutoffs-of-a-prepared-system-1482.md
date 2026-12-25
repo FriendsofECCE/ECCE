@@ -16,6 +16,7 @@ issues: [1482, 1483]
 - Compare a deck with stored GROMACS energies with `Constraints = none`: fix shake takes the held bonds out of PotEng.
 - GROMACS' own `h-bonds` goes by the first letter of the atom name and leaves 1HB flexible (checked with
   `gmx dump`); ECCE goes by element, so the LAMMPS run has more constraints for such names.
+  No `.rtp` of GROMACS has such names, so a Prepare with those force fields never makes them; a molecule's own `.itp` can.
 - A restart file has the pair style with its cutoffs, correction and coefficients. The deck gives `pair_style`,
   `pair_modify` and every `pair_coeff` again after `read_restart`, or a change in the continued run is ignored;
   not `bond_style` and the like, which would forget their coefficients. The comments must stay too: a Martini
