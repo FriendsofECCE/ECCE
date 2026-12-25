@@ -4157,6 +4157,15 @@ void CalcMgr::runTestCommand(const string& line)
         string state;
         args >> state;
         outcome = p_prefs->tickAdvanced(arg, state == "on") ? "ok" : "unknown switch";
+      } else if (what == "loadconfig") {
+        // "prefs loadconfig [FILE]": Load Configuration's file dialog, or
+        // with FILE what follows it. Queued: both are modal.
+        p_prefs->CallAfter([w = p_prefs, arg]() {
+          if (!arg.empty()) { w->loadConfiguration(wxString::FromUTF8(arg.c_str())); return; }
+          wxCommandEvent none;
+          w->OnLoadConfiguration(none);
+        });
+        outcome = "queued";
       } else if (what == "childenv") {
         // "prefs childenv VAR": what a program started now would see.
         string cmd = "printf %s \"${" + arg + "-UNSET}\"";

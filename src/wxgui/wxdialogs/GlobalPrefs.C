@@ -1603,12 +1603,16 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
   wxFileDialog dlg(this, _("Load ECCE configuration"), wxEmptyString,
                    wxEmptyString, "JSON files (*.json)|*.json",
                    wxFD_OPEN|wxFD_FILE_MUST_EXIST);
-  if (dlg.ShowModal() != wxID_OK) return;
+  if (dlg.ShowModal() == wxID_OK) loadConfiguration(dlg.GetPath());
+}
 
+
+void GlobalPrefs::loadConfiguration(const wxString& path)
+{
   JsonConfigurationProfile::Profile profile;
   string error;
   vector<string> machinesLeftOut;
-  if (!JsonConfigurationProfile::load(dlg.GetPath().ToStdString(), profile,
+  if (!JsonConfigurationProfile::load(path.ToStdString(), profile,
                                       error, &machinesLeftOut)) {
     ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
                              _("Load Configuration"), wxOK|wxICON_ERROR);

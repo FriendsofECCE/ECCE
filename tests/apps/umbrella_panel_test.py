@@ -222,7 +222,7 @@ def runAll(s, org, display, env, wrappers, args, png, pull, sdir, base, wins, la
          "umbrellaruns", "wait 500", "shot runs", "umbrellawham", "umbrellastate", "wait 1000",
          "shot whamall", "quit"],
         png, "runall", {"ECCE_PANEL_MODE": args.panel_mode, "ECCE_OPEN_PANEL": "Pull Force",
-                        "ECCE_OPEN_PANEL_SIZE": "1000x1000"})
+                        **({} if args.look else {"ECCE_OPEN_PANEL_SIZE": "1000x1000"})})
     t.join()
     seen = [[r.split(";") for r in l.split("umbrellaruns ", 1)[1].split(" | ")]
             for l in text.splitlines() if l.startswith("BUILDER: umbrellaruns")]
@@ -320,6 +320,8 @@ def main():
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
     ap.add_argument("--png")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--look", metavar="DIR",
+                    help="every picture into DIR, docked on a 1366x768 screen")
     ap.add_argument("--fixture", default=FIX, help="folder with pull/ and wNN/ (the full run's too)")
     ap.add_argument("--jacobian", action="store_true")
     ap.add_argument("--windows", type=int, default=0, help="at most this many windows (0: all)")
@@ -343,7 +345,7 @@ def main():
     import xdisplay
 
     s = harness.Session(build, "umbpanel", {"GROMACS": gmx}, local=True, keep=args.keep)
-    png = os.path.join(s.state, "png")
+    png = os.path.abspath(args.look) if args.look else os.path.join(s.state, "png")
     os.makedirs(png, exist_ok=True)
     for exe in bo.GUI:
         harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
@@ -389,7 +391,7 @@ def main():
                 f.write(vector(key, vals, units))
 
         display = xdisplay.Display(
-            screen="1366x768x24" if args.clip else "1500x1000x24").__enter__()
+            screen="1366x768x24" if args.clip or args.look else "1500x1000x24").__enter__()
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         org = Organizer(s, display, wrappers, env)
@@ -468,10 +470,10 @@ def main():
              "umbrellashot %s 900 600" % shot, "umbrellastate", "wait 1500", "shot page",
              "umbrelladetails", "wait 1500", "shot details", "umbrelladetails close",
              "umbrellaanalysis gyrate", "wait 1500", "shot analysis",
-             "umbrellawham begin=2", "umbrellaexport %s.begin" % csv,
+             "umbrellawham begin=2", "wait 1000", "shot leftout", "umbrellaexport %s.begin" % csv,
              "umbrellawham begin=soon", "quit"],
             png, "umbrella", {"ECCE_PANEL_MODE": args.panel_mode, "ECCE_OPEN_PANEL": "Pull Force",
-                              "ECCE_OPEN_PANEL_SIZE": "1000x1000"})
+                              **({} if args.look else {"ECCE_OPEN_PANEL_SIZE": "1000x1000"})})
         for l in text.splitlines():
             if l.startswith("BUILDER: umbrella"):
                 say(l)

@@ -49,6 +49,16 @@ bool MetaEdApp::OnInit()
   SetTopWindow(p_metaed);
   registerTopShell(p_metaed);
 
+  //  Test hook: press a Details button once the window is up (pictures).
+  if (const char *which = getenv("ECCE_METADYN_DETAILS")) {
+    const bool theory = strcmp(which, "theory") == 0;
+    p_metaed->CallAfter([this, theory]() {
+      wxCommandEvent none;
+      if (theory) p_metaed->OnButtonMetaedTheoryClick(none);
+      else p_metaed->OnButtonMetaedRuntypeClick(none);
+    });
+  }
+
   //  Subscribe to Messages
   subscribeMessages();
   startSubscriber();

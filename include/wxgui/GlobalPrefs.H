@@ -48,6 +48,8 @@ public:
   bool chooseColourScheme(const string& scheme);
   string colourSchemeShown() const;
   bool tickAdvanced(const string& key, bool on);   // as a click does
+  void OnLoadConfiguration(wxCommandEvent& event);
+  void loadConfiguration(const wxString& path);    // after the file dialog
   string dataTest(const string& line);             // "prefs data ..."
   string windowsTest(const string& line);          // "prefs windows ..."
 
@@ -100,7 +102,6 @@ private:
   bool loadServerCertificate(const string& address, const string& path,
                              string& error);
   void OnSaveConfiguration(wxCommandEvent& event);
-  void OnLoadConfiguration(wxCommandEvent& event);
   void updateServerButtons();
   long selectedServer() const;
   ProgramRow makeProgramRow(wxWindow* page, wxSizer* sizer,
