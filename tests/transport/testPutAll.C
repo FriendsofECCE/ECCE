@@ -135,6 +135,29 @@ int main(int argc, char **argv)
             slurp(d + "/cut/file0") == "old" && entries(d + "/cut") == 2, n + ": a folder in the way: " + err);
     }
 
+  // One file on its own: what is cut off on the way, or cannot be read to its
+  // end here, does not stay there under the file's name.
+  setenv("ECCE_TEST_LOGIN", "/bin/sh", 1);
+  {
+    const string to = w + "/none/single";
+    string err;
+    setenv("ECCE_TEST_DATA", "head -c 100000", 1);
+    check(!t.put(files[0], to, err) && !err.empty() && access(to.c_str(), F_OK) != 0,
+          "one file cut off on the way is not left: " + err);
+    unsetenv("ECCE_TEST_DATA");
+    write(to, "old");
+    // A folder can be opened, but not read: a read error after the start.
+    check(!t.put(w + "/a", to, err) && err.find("cannot read") != string::npos &&
+          access(to.c_str(), F_OK) != 0, "a file that cannot be read here is not left: " + err);
+    write(to, "old", 0444);
+    check(geteuid() == 0 || (!t.put(files[0], to, err) && slurp(to) == "old"),
+          "a protected file there is left as it is");
+    unlink(to.c_str());
+    check(t.put(files[4], to, err) && slurp(to).empty() && t.put(files[0], to, err) &&
+          slurp(to) == slurp(files[0]), "one file, and an empty one, arrive whole");
+    unlink(to.c_str());
+  }
+
   // A rename that fails, or a session that ends, among the renames: every
   // file is as it was, also those whose new version was in place already.
   mkdir((w + "/badmv").c_str(), 0755);
@@ -241,6 +264,14 @@ int main(int argc, char **argv)
     std::vector<string> gone;
     while (struct dirent *e = readdir(p)) if (e->d_name[0] != '.') gone.push_back(w + "/ctl/" + e->d_name);
     closedir(p);
+    // A new login within the same second, in the same place of the file system.
+    usleep(1100000 - (std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count() % 1000000));
+    for (const string& g : gone) chmod(g.c_str(), 0600);
+    const string early = two2.loginScope();
+    usleep(50000);
+    for (const string& g : gone) chmod(g.c_str(), 0600);
+    check(early != "" && two2.loginScope() != early, "a login renewed within a second: not shared");
     for (const string& g : gone) { rename(g.c_str(), (g + ".was").c_str()); }
   }
   RCommand three("host.test", "ssh", "bash", "user", "");

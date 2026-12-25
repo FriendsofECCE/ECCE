@@ -6928,6 +6928,15 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME launch_submit_once COMMAND testSubmitOnce)
   set_tests_properties(launch_submit_once PROPERTIES TIMEOUT 180
     ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+  # The old files of a run directory, and the answers a batch keeps.
+  add_executable(testLaunchFiles tests/launch/testLaunchFiles.C)
+  target_include_directories(testLaunchFiles PRIVATE ${XercesC_INCLUDE_DIRS})
+  target_link_libraries(testLaunchFiles PRIVATE
+    eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
+    eccetdat ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME launch_old_files COMMAND testLaunchFiles)
+  set_tests_properties(launch_old_files PROPERTIES TIMEOUT 180
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
   endif()
   # #720: the copy-back wildcards a CP2K deck's sections ask for.
   add_executable(testCp2kPatterns tests/launch/testCp2kPatterns.C)
