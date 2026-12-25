@@ -53,16 +53,21 @@ def rewrite(text, rtp, ff):
     """The PDB text with the force field's names for the caps, and a note for each cap."""
     known = entries(rtp)
     lines = text.encode('utf-8', 'surrogateescape').split(b'\n')
-    atoms, order = {}, []
+    atoms, order, part, parts = {}, [], 0, []       # two chains with one name can share a number
     for line in lines:
+        parts.append(part)
+        if line.startswith((b'TER', b'END')):
+            part += 1
         if line.startswith((b'ATOM  ', b'HETATM')) and line[17:20].decode('latin-1') in NAMES:
-            if line[17:27] not in atoms:
-                order.append(line[17:27])
-            atoms.setdefault(line[17:27], set()).add(line[12:16].decode('latin-1').strip())
+            key = (part, line[17:27])
+            if key not in atoms:
+                order.append(key)
+            atoms.setdefault(key, set()).add(line[12:16].decode('latin-1').strip())
     notes, new = [], {}
-    for key in order:
+    for whole in order:
+        key = whole[1]
         res = key[:3].decode('ascii')
-        if not is_cap(res, atoms[key]):
+        if not is_cap(res, atoms[whole]):
             continue
         choice = [res] + (METHYLAMIDE if kind(res) == 'NME' else [])
         name = next((r for r in choice if r in known), '')
@@ -75,11 +80,11 @@ def rewrite(text, rtp, ff):
             note += ': the force field {} has no such cap'.format(ff)
         notes.append(note)
         if name:
-            new[key] = name
+            new[whole] = name
     for i, line in enumerate(lines):
-        if not line.startswith((b'ATOM  ', b'HETATM')) or line[17:27] not in new:
+        if not line.startswith((b'ATOM  ', b'HETATM')) or (parts[i], line[17:27]) not in new:
             continue
-        name = new[line[17:27]]
+        name = new[parts[i], line[17:27]]
         atom = line[12:16].decode('latin-1').strip()
         for names in ATOMS[kind(name)]:
             names = names.split()
@@ -99,7 +104,7 @@ def acids(pdb):
             last = None
         if line.startswith(('ATOM  ', 'HETATM')) and line[17:27] != last:
             last = line[17:27]
-            if last[:3] in given:
+            if last[:3] in given and last[3:4] in (' ', 'H'):       # GLUC is another residue
                 given[last[:3]].append('1' if last[3] == 'H' else '0')
     return given
 
@@ -175,7 +180,7 @@ part == "acids" {
   if ($0 ~ /^(TER|END)/) lastkey = ""
   if ($0 ~ /^(ATOM  |HETATM)/ && substr($0, 18, 10) != lastkey) {
     lastkey = substr($0, 18, 10); r = substr(lastkey, 1, 3)
-    if (r == "ASP" || r == "GLU") acid[r, ++nacid[r]] = substr(lastkey, 4, 1) == "H" ? 1 : 0
+    if ((r == "ASP" || r == "GLU") && substr(lastkey, 4, 1) ~ /[ H]/) acid[r, ++nacid[r]] = substr(lastkey, 4, 1) == "H" ? 1 : 0
   }
   next
 }
@@ -189,9 +194,10 @@ part == "menus" {
   } else if (n && isc[n] && !(n in ans) && $0 ~ /^[ \t]*[0-9]+: None[ \t]*$/) { a = $1; sub(/:/, "", a); ans[n] = a }
   next
 }
-{ line[++nl] = $0 }
+{ line[++nl] = $0; tail[nl] = np + 0 }
+/^(TER|END)/ { np++ }
 /^(ATOM  |HETATM)/ && (substr($0, 18, 3) in cap) {
-  key = substr($0, 18, 10)
+  key = substr($0, 18, 10) tail[nl]
   if (!(key in first)) { first[key] = 1; order[++nk] = key }
   got[key, trim(substr($0, 13, 4))] = 1
 }
@@ -208,7 +214,7 @@ END {
     if (!isCap(r, got, key)) continue
     name = known(r) ? r : ""
     if (name == "" && cap[r] == "NME") for (j = nalt; j > 0; j--) if (known(alt[j])) name = alt[j]
-    note = "capped end " r " " trim(substr(key, 6))
+    note = "capped end " r " " trim(substr(key, 6, 5))
     c = trim(substr(key, 5, 1)); if (c != "") note = note " chain " c
     if (name != "" && name != r) note = note ", called " name " in " ff
     else if (rtp && name == "") note = note ": the force field " ff " has no such cap"
@@ -216,7 +222,7 @@ END {
     if (name != "") to[key] = name
   }
   for (i = 1; i <= nl; i++) {
-    l = line[i]; key = substr(l, 18, 10)
+    l = line[i]; key = substr(l, 18, 10) tail[i]
     if (l ~ /^(ATOM  |HETATM)/ && (key in to)) {
       a = atomName(trim(substr(l, 13, 4)), to[key])
       l = substr(l, 1, 12) (length(a) > 3 ? a : sprintf(" %-3s", a)) substr(l, 17, 1) to[key] substr(l, 21)

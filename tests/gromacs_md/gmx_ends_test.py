@@ -28,7 +28,7 @@ ROW = "%-6s%5d %-4s %3s %s%4d    %8.3f%8.3f%8.3f  1.00  0.00\n"
 
 
 def rows(res, chain, n, names, tag="ATOM"):
-    return "".join(ROW % (tag, i, a if len(a) > 3 else " " + a, res, chain, n, i, 0, 0)
+    return "".join(ROW % (tag, i, a if len(a) > 3 else " " + a, res, chain, n, i, 10 * n, 0)
                    for i, a in enumerate(names.split(), 1))
 
 

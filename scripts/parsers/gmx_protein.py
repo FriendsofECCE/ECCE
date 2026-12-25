@@ -14,6 +14,10 @@ import re
 
 CAPS = ['NH2', 'NME', 'NAC', 'CT3', 'NMA']      # after the last residue; ACE before the first
 BOND = 2.5          # Angstrom; pdb2gmx calls a longer bond a "Long Bond"
+LINK = 2.0          # Angstrom; no bond between C, N, O and P is longer
+ANCHORS = ['SG', 'NZ', 'OG', 'OG1', 'OH', 'ND1', 'ND2', 'NE2', 'OD1', 'OD2', 'OE1', 'OE2']     # may hold a ligand
+WATERS = ['HOH', 'WAT', 'SOL', 'TIP', 'DOD', 'H2O']
+CROWD = 20          # a molecule with more copies is no ligand
 SPREAD = 10.0       # no atom of a residue is farther from its CA
 STATES = {'HISH': 'protonated, charge +1', 'HISD': 'its hydrogen on ND1', 'HISE': 'its hydrogen on NE2',
           'ASPH': 'protonated, no charge', 'GLUH': 'protonated, no charge', 'LYSN': 'one hydrogen less, no charge',
@@ -25,6 +29,11 @@ OWN_NAMES = [('^amber', {'ASPH': 'ASH', 'GLUH': 'GLH'}), ('^charmm', {'ASPH': 'A
 NO_END = ['ASH', 'GLH', 'LYSN', 'CYM']          # AMBER has these only inside a chain
 ADVICE = ('GROMACS would join them with a bond. ECCE ends the chain there: both ends are free and charged. '
           'Build the missing part, or cap the two ends, if the gap is near what you study.')
+STRAND = ('GROMACS would join them with a bond. ECCE ends the strand there and leaves out the phosphate after the gap, '
+          'as at the start of any strand. Build the missing part if the gap is near what you study.')
+LINKED = ('so it gets its usual state. pdb2gmx makes such a bond only when the force field knows it: '
+          'look for it in the topology.')
+WALL = 'are bridged through the wall of the cell; pdb2gmx does not make that bond.'
 METALS = ['ZN', 'FE', 'CU', 'NI', 'CO', 'MN', 'CD']
 HOLDS = 3.0         # Angstrom from such a metal to the S or N that holds it
 LISTED = 6          # residues named in one line
@@ -48,16 +57,30 @@ def vectors(line):
         a, b, c, al, be, ga = [float(line[i:j]) for i, j in ((6, 15), (15, 24), (24, 33), (33, 40), (40, 47), (47, 54))]
     except ValueError:
         return None
-    if min(a, b, c) < 10 or min(al, be, ga) <= 0:
+    if min(a, b, c) < 3 or min(al, be, ga) <= 0:
         return None
     ca, cb, cg = [math.cos(x * math.pi / 180) for x in (al, be, ga)]
     sg = math.sin(ga * math.pi / 180)
     cy = (ca - cb * cg) / sg
-    return a, b * cg, b * sg, c * cb, c * cy, c * math.sqrt(max(1 - cb * cb - cy * cy, 1e-6))
+    return a, b * cg, b * sg, c * cb, c * cy, c * math.sqrt(max(1 - cb * cb - cy * cy, 1e-6)), min(a, b, c)
 
 
 def own_names(ff):
     return next((names for pattern, names in OWN_NAMES if re.search(pattern, ff)), None)
+
+
+def is_hydrogen(line):
+    """By the element; by the atom's name where the file gives none (HG may be mercury)."""
+    element = line[76:78].strip().upper()
+    return (element if element.isalpha() else line[12:16].strip().lstrip(b'0123456789')[:1]) in (b'H', b'D')
+
+
+def holder(name, heavy):
+    """The heavy atom of the names given that hydrogen `name` is on, going by its name."""
+    if name[:1].isdigit():
+        name = name[1:] + name[:1]
+    fit = [a for a in heavy if len(a) > 1 and name[1:].startswith(a[1:])]
+    return max(fit, key=len) if fit else None
 
 
 def one_place(lines):
@@ -88,7 +111,7 @@ def one_place(lines):
             c, name = first[i][16:17], first[i][12:16].strip()
             if c.strip():
                 atoms = have.setdefault(c, [])
-                if name.lstrip(b'0123456789')[:1] not in (b'H', b'D'):
+                if not is_hydrogen(first[i]):
                     atoms.append((first[i][17:20], name))
                     if atoms[-1] not in every:
                         every.append(atoms[-1])
@@ -98,14 +121,26 @@ def one_place(lines):
         pick = whole[0] if whole else next(iter(have))
         kinds = [first[i][17:20] for i in group if first[i][16:17] == pick]
         lacks = [a for a in every if a not in have[pick] and a[0] in kinds]
+        lent = {}       # the hydrogens come with the atom they are on
+        for i in group:
+            atom = (first[i][17:20], first[i][12:16].strip())
+            if first[i][16:17].strip() and atom in lacks:
+                lent.setdefault(atom, first[i][16:17])
         for i in group:
             c, atom = first[i][16:17], (first[i][17:20], first[i][12:16].strip())
             if not c.strip():
+                if first[i][17:20] not in kinds:    # shared by two kinds of residue
+                    first[i] = first[i][:17] + kinds[0] + first[i][20:]
                 continue
-            if c != pick and atom not in lacks:
-                drop.add(i)
-                continue
-            if c != pick:
+            if c != pick and is_hydrogen(first[i]):
+                on = holder(atom[1], [a[1] for a in every if a[0] == atom[0]])
+                if lent.get((atom[0], on)) != c:
+                    drop.add(i)
+                    continue
+            elif c != pick:
+                if atom not in lacks:
+                    drop.add(i)
+                    continue
                 lacks.remove(atom)
             blank.add(i)
         line = first[group[0]]
@@ -143,6 +178,12 @@ def rewrite(text, ff, merge=True):
             part += 1
         elif line.startswith(b'CRYST1') and not cell:
             cell = vectors(line.decode('latin-1'))
+    for j, a in enumerate(atoms):       # CHARMM's names in the caps
+        r = keys[j][1][:3].decode('latin-1')
+        if r == 'ACE' and 'C' not in a and 'CY' in a:
+            a['C'] = a['CY']
+        if r in CAPS and 'N' not in a and 'NT' in a:
+            a['N'] = a['NT']
     moved = {}
 
     def at(i):
@@ -173,52 +214,149 @@ def rewrite(text, ff, merge=True):
         return ((backbone(j) or (res(j) == 'ACE' and 'C' in atoms[j])) and
                 (backbone(j + 1) or (res(j + 1) in CAPS and 'N' in atoms[j + 1])))
 
-    def near(i, ref, limit):
-        """Moves atom i by whole cells next to ref when only that brings it within the limit."""
-        p = at(i)
-        d = distance(p, ref)
-        if d <= limit or not cell:
-            return d
-        ax, bx, by, cx, cy, cz = cell
+    def sugar(j, atom):
+        """An atom of a nucleotide, None when residue j is none or lacks it."""
+        a = atoms[j]
+        if not (("C3'" in a and "C4'" in a) or ('C3*' in a and 'C4*' in a)):
+            return None
+        return a.get(atom + "'", a.get(atom + '*'))
+
+    def link(j):
+        """The two atoms that join residue j to the one before it, None when nothing does."""
+        if joined(j - 1):
+            return atoms[j - 1]['C'], atoms[j]['N']
+        if j < 1 or keys[j][0] != keys[j - 1][0] or keys[j][1][4:5] != keys[j - 1][1][4:5]:
+            return None
+        one, two = sugar(j - 1, 'O3'), sugar(j, 'C3') and atoms[j].get('P', sugar(j, 'O5'))
+        return (one, two) if one is not None and two is not None else None
+
+    def shift(p, ref):
+        """The whole cells that bring point p closest to ref."""
+        if not cell:
+            return 0, 0, 0
+        ax, bx, by, cx, cy, cz = cell[:6]
         x, y, z = [q - r for q, r in zip(p, ref)]
         n3 = math.floor(z / cz + 0.5)
         y, x = y - n3 * cy, x - n3 * cx
         n2 = math.floor(y / by + 0.5)
         x -= n2 * bx
         n1 = math.floor(x / ax + 0.5)
-        s = (-n1 * ax - n2 * bx - n3 * cx, -n2 * by - n3 * cy, -n3 * cz)
+        return -n1 * ax - n2 * bx - n3 * cx, -n2 * by - n3 * cy, -n3 * cz
+
+    def apart(i, k):
+        return distance(at(i), at(k))
+
+    def gap(i, k):
+        """The distance of two atoms, or of their nearest images."""
+        p, ref = at(i), at(k)
+        d = distance(p, ref)
+        return min(d, distance([q + s for q, s in zip(p, shift(p, ref))], ref)) if cell and d > 1 else d
+
+    def near(i, ref, limit):
+        """Moves atom i by whole cells next to ref when only that brings it within the limit."""
+        p = at(i)
+        d = distance(p, ref)
+        if d <= limit or not cell:
+            return d
+        s = shift(p, ref)
         if distance([q + t for q, t in zip(p, s)], ref) > limit:
             return d
         old = moved.get(i, (0, 0, 0))
         moved[i] = [q + t for q, t in zip(old, s)]
         return 0
 
-    breaks, said = {}, ''
+    def gather(j, hub):
+        """Puts residue j together round its atom hub; bond by bond in a cell not much larger than it."""
+        placed, left = [hub], [i for i in rows[j] if i != hub]
+        n = 0
+        while cell and cell[6] < 2 * SPREAD and n < len(placed):
+            p, n = placed[n], n + 1
+            for i in list(left):
+                limit = 1.4 if is_hydrogen(lines[i]) or is_hydrogen(lines[p]) else LINK
+                if gap(i, p) < limit:
+                    near(i, at(p), limit)
+                    left.remove(i)
+                    placed.append(i)
+        for i in left:
+            near(i, at(hub), SPREAD)
+
+    def limit_of(i):
+        return BOND if lines[i][12:16].strip().startswith(b'S') else LINK
+
+    breaks, said, lost = {}, '', set()
     for j in range(len(keys)):
-        if not (backbone(j) or joined(j) or joined(j - 1)):
+        ends = link(j)
+        if not (backbone(j) or joined(j) or ends or sugar(j, 'C3') is not None):
             continue
         before = len(moved)
-        if joined(j - 1):
-            d = near(atoms[j]['N'], at(atoms[j - 1]['C']), BOND)
+        if ends:
+            try:
+                gone = int(re.sub(r'\D+$', '', number(j))) - int(re.sub(r'\D+$', '', number(j - 1))) - 1
+            except ValueError:
+                gone = 0
+            # where residues are missing, an image next door is another molecule
+            d = apart(*ends) if gone > 0 else near(ends[1], at(ends[0]), BOND)
             if d > BOND:
                 breaks[rows[j][0]] = 1
-                try:
-                    gone = int(re.sub(r'\D+$', '', number(j))) - int(re.sub(r'\D+$', '', number(j - 1))) - 1
-                except ValueError:
-                    gone = 0
-                pair = '{} {} and {} {}{}'.format(res(j - 1), number(j - 1), res(j), number(j), chain(j))
+                strand = not joined(j - 1)
+                if strand:
+                    lost.update(i for a, i in atoms[j].items() if a in ('P', 'OP1', 'OP2', 'OP3', 'O1P', 'O2P', 'O3P'))
+                pair = '{} {} and {} {}{}'.format(res(j - 1).strip(), number(j - 1), res(j).strip(), number(j), chain(j))
                 warnings.append((('Between {}, {} residue{} missing ({:.2f} nm). '.format(
                     pair, gone, ' is' if gone == 1 else 's are', d / 10) if gone > 0 else
-                    '{} follow each other in the file but are {:.2f} nm apart. '.format(pair, d / 10))) + ADVICE)
+                    '{} follow each other in the file but are {:.2f} nm apart. '.format(pair, d / 10))) + (STRAND if strand else ADVICE))
         if backbone(j):
             near(atoms[j]['CA'], at(atoms[j]['N']), BOND)
-        hub = at(atoms[j].get('CA' if backbone(j) else 'N', rows[j][0]))
-        for i in rows[j]:
-            near(i, hub, SPREAD)
+        gather(j, atoms[j]['CA'] if backbone(j) else atoms[j].get('N', rows[j][0]) if joined(j) or joined(j - 1) else
+               ends[1] if ends else sugar(j, 'C3'))
         if len(moved) > before and said != keys[j][1][4:5] + b'%d' % keys[j][0]:
             said = keys[j][1][4:5] + b'%d' % keys[j][0]
             notes.append('{} is cut by the wall of its cell; it is put together from {} {} on'.format(
-                chain(j)[4:] or 'the chain', res(j), number(j)))
+                chain(j)[4:] or 'the chain', res(j).strip(), number(j)))
+
+    # a ligand bonded to a chain goes where the chain went
+    kinds = [res(j) for j in range(len(keys))]
+    loose = [j for j in range(len(keys)) if cell and len(rows[j]) > 1 and not backbone(j) and not joined(j) and
+             not joined(j - 1) and sugar(j, 'C3') is None and kinds[j] not in WATERS and kinds.count(kinds[j]) <= CROWD]
+    fresh = [i for j in range(len(keys)) if backbone(j) for i in rows[j]
+             if loose and lines[i][12:16].decode('latin-1').strip() in ANCHORS]
+    while fresh and loose:
+        reached = []
+        for j in list(loose):
+            hit = next(((i, k) for i in rows[j] if not is_hydrogen(lines[i]) for k in fresh
+                        if gap(i, k) < limit_of(k)), None)
+            if hit:
+                before = len(moved)
+                near(hit[0], at(hit[1]), limit_of(hit[1]))
+                gather(j, hit[0])
+                if len(moved) > before:
+                    notes.append('{} {}{} goes to the chain it is bonded to'.format(
+                        res(j).strip(), number(j), chain(j).replace(' of', '')))
+                loose.remove(j)
+                reached += [i for i in rows[j] if not is_hydrogen(lines[i])]
+        fresh = reached
+
+    # what a side chain may be bonded to besides a Cys
+    guests = [(k, i) for k in range(len(keys)) if not backbone(k) and kinds[k] not in WATERS for i in rows[k]
+              if not is_hydrogen(lines[i]) and
+              lines[i][12:16].decode('latin-1').strip().rstrip('0123456789') not in METALS]
+    linked = []
+
+    def bonded(j, atom):
+        """Whether that atom of residue j is bonded to something that is no part of its chain."""
+        i = atoms[j].get(atom)
+        for k, g in guests if i is not None else []:
+            d = gap(g, i)
+            if k != j and d < limit_of(i):
+                linked.append('{} is bonded to {} ({:.2f} nm), {}'.format(who(j), who(k), d / 10, LINKED))
+                return True
+        return False
+
+    def tied(j, k, atom):
+        """A residue without N, CA and C goes on with the chain at that atom of residue j."""
+        return (0 <= k < len(keys) and keys[j][0] == keys[k][0] and keys[j][1][4:5] == keys[k][1][4:5] and
+                not backbone(k) and kinds[k] not in WATERS and any(gap(i, atoms[j][atom]) < LINK for i in rows[k]))
+
     def has(j, *names):
         return any(n in atoms[j] or n[-1:] + n[:-1] in atoms[j] for n in names)
 
@@ -231,57 +369,65 @@ def rewrite(text, ff, merge=True):
             return 'ASPH'
         if r == 'GLUH' or (r == 'GLU' and has(j, 'HE1', 'HE2')):
             return 'GLUH'
-        if r == 'LYS' and has(j, 'HZ1') + has(j, 'HZ2') + has(j, 'HZ3') == 2:
+        if r == 'LYS' and has(j, 'HZ1') + has(j, 'HZ2') + has(j, 'HZ3') == 2 and not bonded(j, 'NZ'):
             return 'LYSN'
         if r == 'CYS' and turning and has(j, 'HB1', 'HB2', 'HB3') and not has(j, 'HG', 'HG1') and 'SG' in atoms[j]:
-            if not any(k != j and distance(at(atoms[j]['SG']), at(atoms[k]['SG'])) < BOND
-                       for k in range(len(keys)) if res(k) == 'CYS' and 'SG' in atoms[k]):
+            if not any(k != j and gap(atoms[j]['SG'], atoms[k]['SG']) < BOND
+                       for k in range(len(keys)) if res(k) in ('CYS', 'CYX') and 'SG' in atoms[k]) and \
+                    not bonded(j, 'SG'):
                 return 'CYM'
         return ''
 
     # a file from X-rays may lack only the hydrogens that can turn: then a Cys without HG says nothing
     turning = any((res(j) in ('SER', 'CYS') and has(j, 'HG', 'HG1')) or (res(j) == 'THR' and has(j, 'HG1')) or
                   (res(j) == 'TYR' and has(j, 'HH')) for j in range(len(keys)))
+
+    def who(j):
+        return '{} {}{}'.format(res(j).strip(), number(j), chain(j).replace(' of', ''))
+
+    def usual(j):
+        if keys[j][1][:4] in (b'ASPH', b'GLUH'):    # or it would still get an answer in a menu
+            names.update((i, keys[j][1][:3] + b' ') for i in rows[j])
+
     own, names, settled = own_names(ff), {}, set()
     for j in range(len(keys)):
         s = state(j) if backbone(j) else ''
         if not s:
             continue
         inside = [joined(k) and rows[k + 1][0] not in breaks for k in (j - 1, j)]
+        inside = [inside[0] or tied(j, j - 1, 'N'), inside[1] or tied(j, j + 1, 'C')]
         name = '' if own is None else own.get(s, s)
-        who = '{} {}{}: {}'.format(res(j), number(j), chain(j).replace(' of', ''), STATES[s])
+        what = '{}: {}'.format(who(j), STATES[s])
         if not name or (name in NO_END and ff.startswith('amber') and not all(inside)):
             warnings.append('{} in the file. {} has no such residue{}: it gets its usual state.'.format(
-                who, ff, ' at a chain end' if name else ''))
+                what, ff, ' at a chain end' if name else ''))
+            usual(j)
             continue
         settled.add(j)
-        notes.append('{}, as in the file (called {})'.format(who, name))
+        notes.append('{}, as in the file (called {})'.format(what, name))
         for i in rows[j]:
             names[i] = name.ljust(4).encode('ascii')
 
-    def who(j):
-        return '{} {}{}'.format(res(j).strip(), number(j), chain(j).replace(' of', ''))
-
-    def apart(j, a, k, b):
-        return distance(at(atoms[j][a]), at(atoms[k][b]))
-
+    warnings += linked
     unit, sulfur = [], []
     for j in range(len(keys)):
         same = j and keys[j][0] == keys[j - 1][0] and keys[j][1][4:5] == keys[j - 1][1][4:5] and rows[j][0] not in breaks
         unit.append(unit[-1] if same else j)
         if res(j) in ('CYS', 'CYX') and 'SG' in atoms[j]:
             sulfur.append(j)
-    for n, j in enumerate(sulfur if not merge else []):
+    for n, j in enumerate(sulfur):
         for k in sulfur[n + 1:]:
-            if unit[j] != unit[k] and apart(j, 'SG', k, 'SG') < BOND:
-                warnings.append('{} and {} are bridged ({:.2f} nm), {}'.format(
-                    who(j), who(k), apart(j, 'SG', k, 'SG') / 10, BRIDGE))
+            d = apart(atoms[j]['SG'], atoms[k]['SG'])
+            if d < BOND and not merge and unit[j] != unit[k]:
+                warnings.append('{} and {} are bridged ({:.2f} nm), {}'.format(who(j), who(k), d / 10, BRIDGE))
+            elif d >= BOND and cell and gap(atoms[j]['SG'], atoms[k]['SG']) < BOND:
+                warnings.append('{} and {} {}'.format(who(j), who(k), WALL))
     for j in range(len(keys)):
         if len(rows[j]) != 1 or not set(atoms[j]) & set(METALS):
             continue
         metal = list(atoms[j])[0]
         holds = [who(k) for k in range(len(keys)) if k not in settled and
-                 any(a in atoms[k] and apart(k, a, j, metal) < HOLDS
+                 any(a in atoms[k] and apart(atoms[k][a], atoms[j][metal]) < HOLDS
                      for a in {'CYS': ['SG'], 'HIS': ['ND1', 'NE2']}.get(res(k), []))]
         if holds:
             warnings.append('{} is held by {}. {}'.format(who(j), ', '.join(holds), METAL))
@@ -289,6 +435,8 @@ def rewrite(text, ff, merge=True):
     for i, line in enumerate(lines):
         if i in breaks:
             out.append(b'TER')
+        if i in lost:
+            continue
         if i in moved:
             line = line[:30] + ''.join('%8.3f' % x for x in at(i)).encode('ascii') + line[54:]
         if i in names:
@@ -312,6 +460,10 @@ def awk_program():
     output; what there is to say goes to stderr."""
     setup = '  split("{}", w, " "); for (i in w) iscap[w[i]] = 1\n'.format(' '.join(CAPS))
     setup += '  BOND = {}; SPREAD = {}\n  ADVICE = "{}"\n'.format(BOND, SPREAD, ADVICE)
+    for var, words in (('anchor', ANCHORS), ('iswater', WATERS), ('phosphate', ['P', 'OP1', 'OP2', 'OP3', 'O1P', 'O2P', 'O3P'])):
+        setup += '  split("{}", w, " "); for (i in w) {}[w[i]] = 1\n'.format(' '.join(words), var)
+    setup += '  LINK = {}; CROWD = {}\n'.format(LINK, CROWD)
+    setup += ''.join('  {} = "{}"\n'.format(*s) for s in (('STRAND', STRAND), ('LINKED', LINKED), ('WALL', WALL)))
     setup += ''.join('  told["{}"] = "{}"\n'.format(*s) for s in sorted(STATES.items()))
     setup += '  split("{}", w, " "); for (i in w) noend[w[i]] = 1\n'.format(' '.join(NO_END))
     setup += '  split("{}", w, " "); for (i in w) ismetal[w[i]] = 1\n'.format(' '.join(METALS))
@@ -328,8 +480,9 @@ function warn(s) { note("WARNING: " s) }
 function vectors(l,  a, b, c, ca, cb, cg, sg, r) {
   a = substr(l, 7, 9) + 0; b = substr(l, 16, 9) + 0; c = substr(l, 25, 9) + 0
   ca = substr(l, 34, 7) + 0; cb = substr(l, 41, 7) + 0; cg = substr(l, 48, 7) + 0
-  if (a < 10 || b < 10 || c < 10 || ca <= 0 || cb <= 0 || cg <= 0) return
+  if (a < 3 || b < 3 || c < 3 || ca <= 0 || cb <= 0 || cg <= 0) return
   r = atan2(0, -1) / 180; sg = sin(cg * r); ca = cos(ca * r); cb = cos(cb * r); cg = cos(cg * r)
+  small = a < b ? a : b; if (c < small) small = c
   ax = a; bx = b * cg; by = b * sg; cx = c * cb; r = (ca - cb * cg) / sg; cy = c * r
   r = 1 - cb * cb - r * r; cz = c * sqrt(r > 1e-6 ? r : 1e-6)
 }
@@ -343,15 +496,99 @@ function joined(j) {
          (backbone(j + 1) || ((res(j + 1) in iscap) && ((j + 1, "N") in has)))
 }
 function dist(x, y, z) { return sqrt(x * x + y * y + z * z) }
-# Moves atom i by whole cells next to atom r when only that brings it within the limit.
-function near(i, r, limit,  x, y, z, d, n1, n2, n3, sx, sy, sz) {
-  x = X[i] - X[r]; y = Y[i] - Y[r]; z = Z[i] - Z[r]; d = dist(x, y, z)
-  if (d <= limit || !ax) return d
+function hydrogen(l,  e) {
+  e = toupper(trim(substr(l, 77, 2)))
+  if (e !~ /^[A-Z]+$/) { e = trim(substr(l, 13, 4)); sub(/^[0-9]+/, "", e); e = substr(e, 1, 1) }
+  return e == "H" || e == "D"
+}
+# The atom of nucleotide j, 0 when it is none or lacks it.
+function sugar(j, a,  p) {
+  p = (j, "C3\047") in has && (j, "C4\047") in has
+  if (!p && !(((j, "C3*") in has) && ((j, "C4*") in has))) return 0
+  return ((j, a "\047") in has) ? has[j, a "\047"] : ((j, a "*") in has) ? has[j, a "*"] : 0
+}
+# Sets e1 and e2, the atoms that join residue j to the one before it.
+function link(j) {
+  if (joined(j - 1)) { e1 = has[j - 1, "C"]; e2 = has[j, "N"]; return 1 }
+  if (j < 2 || part_of[j] != part_of[j - 1] || substr(id[j], 5, 1) != substr(id[j - 1], 5, 1)) return 0
+  e1 = sugar(j - 1, "O3"); e2 = sugar(j, "C3") ? (((j, "P") in has) ? has[j, "P"] : sugar(j, "O5")) : 0
+  return e1 && e2
+}
+# Sets sx, sy, sz, the whole cells that bring atom i closest to atom r.
+function shift(i, r,  x, y, z, n1, n2, n3) {
+  x = X[i] - X[r]; y = Y[i] - Y[r]; z = Z[i] - Z[r]
   n3 = floor(z / cz + 0.5); n2 = floor((y - n3 * cy) / by + 0.5); n1 = floor((x - n3 * cx - n2 * bx) / ax + 0.5)
   sx = -n1 * ax - n2 * bx - n3 * cx; sy = -n2 * by - n3 * cy; sz = -n3 * cz
-  if (dist(x + sx, y + sy, z + sz) > limit) return d
+  return dist(x + sx, y + sy, z + sz)
+}
+function apart(i, k) { return dist(X[i] - X[k], Y[i] - Y[k], Z[i] - Z[k]) }
+function gap(i, k,  d, e) {
+  d = apart(i, k); if (!ax || d <= 1) return d
+  e = shift(i, k); return e < d ? e : d
+}
+# Moves atom i by whole cells next to atom r when only that brings it within the limit.
+function near(i, r, limit,  d) {
+  d = apart(i, r)
+  if (d <= limit || !ax || shift(i, r) > limit) return d
   X[i] += sx; Y[i] += sy; Z[i] += sz
   if (!(i in moved)) { moved[i] = 1; nmoved++ }
+  return 0
+}
+# Puts residue j together round its atom hub; bond by bond in a cell not much larger than it.
+function gather(j, hub,  i, n, m, p, limit, placed, done) {
+  placed[m = 1] = hub; done[hub] = 1
+  if (ax && small < 2 * SPREAD) for (n = 1; n <= m; n++) {
+    p = placed[n]
+    for (i = from[j]; i <= upto[j]; i++) if ((i in isatom) && !(i in done)) {
+      limit = hydrogen(line[i]) || hydrogen(line[p]) ? 1.4 : LINK
+      if (gap(i, p) < limit) { near(i, p, limit); done[i] = 1; placed[++m] = i }
+    }
+  }
+  for (i = from[j]; i <= upto[j]; i++) if ((i in isatom) && !(i in done)) near(i, hub, SPREAD)
+}
+function limit_of(i) { return trim(substr(line[i], 13, 4)) ~ /^S/ ? BOND : LINK }
+# A ligand bonded to a chain goes where the chain went.
+function ligands(  i, j, k, h, hit, nf, fresh, nn, reached, loose, any, count, before) {
+  if (!ax) return
+  for (j = 1; j <= nr; j++) count[res(j)]++
+  for (j = 1; j <= nr; j++) if (natoms[j] > 1 && !backbone(j) && !joined(j) && !joined(j - 1) && !sugar(j, "C3") &&
+                                !(res(j) in iswater) && count[res(j)] <= CROWD) { loose[j] = 1; any = 1 }
+  if (!any) return
+  for (j = 1; j <= nr; j++) if (backbone(j)) for (i = from[j]; i <= upto[j]; i++)
+    if ((i in isatom) && (trim(substr(line[i], 13, 4)) in anchor)) fresh[++nf] = i
+  while (nf) {
+    nn = 0
+    for (j = 1; j <= nr; j++) if (j in loose) {
+      hit = 0
+      for (i = from[j]; i <= upto[j] && !hit; i++) if ((i in isatom) && !hydrogen(line[i]))
+        for (k = 1; k <= nf; k++) if (gap(i, fresh[k]) < limit_of(fresh[k])) { hit = i; h = fresh[k]; break }
+      if (!hit) continue
+      before = nmoved; near(hit, h, limit_of(h)); gather(j, hit)
+      if (nmoved > before) note(who(j) " goes to the chain it is bonded to")
+      delete loose[j]
+      for (i = from[j]; i <= upto[j]; i++) if ((i in isatom) && !hydrogen(line[i])) reached[++nn] = i
+    }
+    for (k = 1; k <= nn; k++) fresh[k] = reached[k]
+    nf = nn
+  }
+}
+function bonded(j, a,  i, k, g, n, d) {
+  if (!((j, a) in has)) return 0
+  i = has[j, a]
+  for (k = 1; k <= nr; k++) if (k != j && !backbone(k) && !(res(k) in iswater))
+    for (g = from[k]; g <= upto[k]; g++) if ((g in isatom) && !hydrogen(line[g])) {
+      n = trim(substr(line[g], 13, 4)); sub(/[0-9]+$/, "", n)
+      if (n in ismetal) continue
+      d = gap(g, i)
+      if (d < limit_of(i)) { link_of[++nlinks] = sprintf("%s is bonded to %s (%.2f nm), ", who(j), who(k), d / 10) LINKED; return 1 }
+    }
+  return 0
+}
+# A residue without N, CA and C goes on with the chain at that atom of residue j.
+function tied(j, k, a,  i) {
+  if (k < 1 || k > nr || part_of[j] != part_of[k] || substr(id[j], 5, 1) != substr(id[k], 5, 1) || backbone(k) ||
+      (res(k) in iswater)) return 0
+  for (i = from[k]; i <= upto[k]; i++) if ((i in isatom) && gap(i, has[j, a]) < LINK) return 1
   return 0
 }
 function got(j, a) { return ((j, a) in has) || ((j, substr(a, length(a)) substr(a, 1, length(a) - 1)) in has) }
@@ -361,26 +598,29 @@ function state(j,  r, k, d, e) {
   if (r == "HIS") { d = got(j, "HD1"); e = got(j, "HE2"); return d && e ? "HISH" : d ? "HISD" : e ? "HISE" : "" }
   if (r == "ASPH" || (r == "ASP" && (got(j, "HD1") || got(j, "HD2")))) return "ASPH"
   if (r == "GLUH" || (r == "GLU" && (got(j, "HE1") || got(j, "HE2")))) return "GLUH"
-  if (r == "LYS" && got(j, "HZ1") + got(j, "HZ2") + got(j, "HZ3") == 2) return "LYSN"
+  if (r == "LYS" && got(j, "HZ1") + got(j, "HZ2") + got(j, "HZ3") == 2 && !bonded(j, "NZ")) return "LYSN"
   if (r != "CYS" || !turning || !((j, "SG") in has) || got(j, "HG") || got(j, "HG1") ||
       !(got(j, "HB1") || got(j, "HB2") || got(j, "HB3"))) return ""
-  d = has[j, "SG"]
-  for (k = 1; k <= nr; k++) if (k != j && res(k) == "CYS" && ((k, "SG") in has)) {
-    e = has[k, "SG"]
-    if (dist(X[d] - X[e], Y[d] - Y[e], Z[d] - Z[e]) < BOND) return ""
-  }
+  for (k = 1; k <= nr; k++)
+    if (k != j && (res(k) == "CYS" || res(k) == "CYX") && ((k, "SG") in has) && gap(has[j, "SG"], has[k, "SG"]) < BOND) return ""
+  if (bonded(j, "SG")) return ""
   return "CYM"
+}
+# A residue called ASPH or GLUH would still get an answer in a menu.
+function usual(j,  i) {
+  if (substr(id[j], 1, 4) ~ /^(ASPH|GLUH)$/)
+    for (i = from[j]; i <= upto[j]; i++) if (i in isatom) called[i] = res(j)
 }
 function isatomline(l) { return l ~ /^(ATOM  |HETATM)/ }
 function some(list, n) { return list (n > LISTED ? " and " (n - LISTED) " more" : "") }
 # One alternate location for the lines first to last, all of one residue number.
-function place(first, last,  i, k, m, c, a, l, nc, cs, ne, every, have, pick, kind, all, lacks, need, who, kinds) {
+function place(first, last,  i, k, m, c, a, l, nc, cs, ne, every, have, pick, kind, all, lacks, need, who, kinds, main, lent, on, n) {
   for (i = first; i <= last; i++) {
     l = raw[i]; c = substr(l, 17, 1)
     if (!isatomline(l) || c !~ /[^ \t]/) continue
     if (!((c, "") in have)) { have[c, ""] = 1; cs[++nc] = c }
-    a = trim(substr(l, 13, 4)); kind = a; sub(/^[0-9]+/, "", kind)
-    if (kind ~ /^[HD]/) continue
+    a = trim(substr(l, 13, 4))
+    if (hydrogen(l)) continue
     a = substr(l, 18, 3) a; have[c, a] = 1
     if (!(a in every)) { every[a] = 1; ne++ }
   }
@@ -393,11 +633,26 @@ function place(first, last,  i, k, m, c, a, l, nc, cs, ne, every, have, pick, ki
   for (i = first; i <= last; i++) if (isatomline(raw[i]) && substr(raw[i], 17, 1) == pick) {
     kind = substr(raw[i], 18, 3); if (who == "") who = kind; kinds[kind] = 1
   }
+  main = who
   for (a in every) if (!((pick, a) in have) && (substr(a, 1, 3) in kinds)) { lacks[a] = 1; need = 1 }
+  for (i = first; i <= last; i++) if (isatomline(raw[i]) && substr(raw[i], 17, 1) ~ /[^ \t]/) {
+    a = substr(raw[i], 18, 3) trim(substr(raw[i], 13, 4))
+    if ((a in lacks) && !(a in lent)) lent[a] = substr(raw[i], 17, 1)
+  }
   for (i = first; i <= last; i++) {
     l = raw[i]; c = substr(l, 17, 1)
-    if (!isatomline(l) || c !~ /[^ \t]/) continue
-    if (c != pick) {
+    if (!isatomline(l)) continue
+    if (c !~ /[^ \t]/) {
+      if (!(substr(l, 18, 3) in kinds)) raw[i] = substr(l, 1, 17) main substr(l, 21)
+      continue
+    }
+    if (c != pick && hydrogen(l)) {
+      n = trim(substr(l, 13, 4)); if (n ~ /^[0-9]/) n = substr(n, 2) substr(n, 1, 1)
+      on = ""
+      for (a in every) if (substr(a, 1, 3) == substr(l, 18, 3) && length(a) > 4 && length(a) > length(on) &&
+                           index(substr(n, 2), substr(a, 5)) == 1) on = a
+      if (on == "" || !(on in lent) || lent[on] != c) { dropped[i] = 1; continue }
+    } else if (c != pick) {
       a = substr(l, 18, 3) trim(substr(l, 13, 4))
       if (!(a in lacks)) { dropped[i] = 1; continue }
       delete lacks[a]
@@ -440,7 +695,6 @@ function take(l,  key, a) {
   X[nl] = substr(l, 31, 8) + 0; Y[nl] = substr(l, 39, 8) + 0; Z[nl] = substr(l, 47, 8) + 0
 }
 function who(j) { return trim(res(j)) " " num(j) chain(j) }
-function apart(i, k) { return dist(X[i] - X[k], Y[i] - Y[k], Z[i] - Z[k]) }
 function holds(k, a, i) { return ((k, a) in has) && apart(has[k, a], i) < HOLDS }
 function bridges(  j, k, n, unit, sulfur, d) {
   for (j = 1; j <= nr; j++) {
@@ -448,9 +702,12 @@ function bridges(  j, k, n, unit, sulfur, d) {
               !(from[j] in cut) ? unit[j - 1] : j
     if ((res(j) == "CYS" || res(j) == "CYX") && ((j, "SG") in has)) sulfur[++n] = j
   }
-  for (j = 1; j < n; j++) for (k = j + 1; k <= n; k++) if (unit[sulfur[j]] != unit[sulfur[k]]) {
+  for (j = 1; j < n; j++) for (k = j + 1; k <= n; k++) {
     d = apart(has[sulfur[j], "SG"], has[sulfur[k], "SG"])
-    if (d < BOND) warn(sprintf("%s and %s are bridged (%.2f nm), ", who(sulfur[j]), who(sulfur[k]), d / 10) BRIDGE)
+    if (d < BOND && (merge == "" || merge == "0") && unit[sulfur[j]] != unit[sulfur[k]])
+      warn(sprintf("%s and %s are bridged (%.2f nm), ", who(sulfur[j]), who(sulfur[k]), d / 10) BRIDGE)
+    else if (d >= BOND && ax && gap(has[sulfur[j], "SG"], has[sulfur[k], "SG"]) < BOND)
+      warn(who(sulfur[j]) " and " who(sulfur[k]) " " WALL)
   }
 }
 function metals(  j, k, s) {
@@ -480,29 +737,39 @@ END {
   }
   one_place()
   for (i = 1; i <= nraw; i++) if (!(i in dropped)) take(raw[i])
+  for (j = 1; j <= nr; j++) {               # the names of CHARMM in the caps
+    if (res(j) == "ACE" && !((j, "C") in has) && ((j, "CY") in has)) has[j, "C"] = has[j, "CY"]
+    if ((res(j) in iscap) && !((j, "N") in has) && ((j, "NT") in has)) has[j, "N"] = has[j, "NT"]
+  }
   for (j = 1; j <= nr; j++) {
-    if (!backbone(j) && !joined(j) && !joined(j - 1)) continue
+    ends = link(j)
+    if (!backbone(j) && !joined(j) && !ends && !sugar(j, "C3")) continue
     before = nmoved
-    if (joined(j - 1)) {
-      d = near(has[j, "N"], has[j - 1, "C"], BOND)
+    if (ends) {
+      gone = num(j) ~ /^-?[0-9]+[^0-9]*$/ && num(j - 1) ~ /^-?[0-9]+[^0-9]*$/ ? num(j) - num(j - 1) - 1 : 0
+      d = gone > 0 ? apart(e1, e2) : near(e2, e1, BOND)
       if (d > BOND) {
-        cut[from[j]] = 1; gone = num(j) - num(j - 1) - 1
-        c = chain(j); s = res(j - 1) " " num(j - 1) " and " res(j) " " num(j) (c == "" ? "" : " of" c)
+        cut[from[j]] = 1; strand = !joined(j - 1)
+        if (strand) for (i = from[j]; i <= upto[j]; i++) if ((i in isatom) && (trim(substr(line[i], 13, 4)) in phosphate)) lost[i] = 1
+        c = chain(j); s = trim(res(j - 1)) " " num(j - 1) " and " trim(res(j)) " " num(j) (c == "" ? "" : " of" c)
         if (gone > 0) s = sprintf("Between %s, %d residue%s missing (%.2f nm). ", s, gone, gone == 1 ? " is" : "s are", d / 10)
         else s = sprintf("%s follow each other in the file but are %.2f nm apart. ", s, d / 10)
-        warn(s ADVICE)
+        warn(s (strand ? STRAND : ADVICE))
       }
     }
-    hub = backbone(j) ? has[j, "CA"] : ((j, "N") in has) ? has[j, "N"] : from[j]
+    if (backbone(j)) hub = has[j, "CA"]
+    else if (joined(j) || joined(j - 1)) hub = ((j, "N") in has) ? has[j, "N"] : from[j]
+    else hub = ends ? e2 : sugar(j, "C3")
     if (backbone(j)) near(hub, has[j, "N"], BOND)
-    for (i = from[j]; i <= upto[j]; i++) if (i in isatom) near(i, hub, SPREAD)
+    gather(j, hub)
     s = substr(id[j], 5, 1) part_of[j]
     if (nmoved > before && said != s) {
       said = s
       c = substr(chain(j), 2)
-      note((c == "" ? "the chain" : c) " is cut by the wall of its cell; it is put together from " res(j) " " num(j) " on")
+      note((c == "" ? "the chain" : c) " is cut by the wall of its cell; it is put together from " trim(res(j)) " " num(j) " on")
     }
   }
+  ligands()
   for (j = 1; j <= nr; j++) {
     r = res(j)
     if (((r == "SER" || r == "CYS") && (got(j, "HG") || got(j, "HG1"))) || (r == "THR" && got(j, "HG1")) ||
@@ -514,18 +781,22 @@ END {
     name = !family ? "" : (s in own) ? own[s] : s
     what = who(j) ": " told[s]
     if (name == "" || ((name in noend) && ff ~ /^amber/ &&
-                       (!joined(j - 1) || (from[j] in cut) || !joined(j) || (from[j + 1] in cut)))) {
+                       (((!joined(j - 1) || (from[j] in cut)) && !tied(j, j - 1, "N")) ||
+                        ((!joined(j) || (from[j + 1] in cut)) && !tied(j, j + 1, "C"))))) {
       warn(what " in the file. " ff " has no such residue" (name == "" ? "" : " at a chain end") ": it gets its usual state.")
+      usual(j)
       continue
     }
     note(what ", as in the file (called " name ")"); settled[j] = 1
     for (i = from[j]; i <= upto[j]; i++) if (i in isatom) called[i] = name
   }
-  if (merge == "0") bridges()
+  for (i = 1; i <= nlinks; i++) warn(link_of[i])
+  bridges()
   metals()
   for (i = 1; i <= nl; i++) {
     l = line[i]
     if (i in cut) print "TER"
+    if (i in lost) continue
     if (i in moved) l = substr(l, 1, 30) sprintf("%8.3f%8.3f%8.3f", X[i], Y[i], Z[i]) substr(l, 55)
     if (i in called) l = substr(l, 1, 17) sprintf("%-4s", called[i]) substr(l, 22)
     print l
