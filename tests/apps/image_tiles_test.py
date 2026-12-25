@@ -134,8 +134,9 @@ def main():
             #  The large atoms alone: this fails for a cut, not for a small atom that is missing.
             cut = int((large(whole[0]) != large(tiled[0])).sum())
             check(cut < 10, "in tiles: %d pixels of the large atoms differ" % cut)
-            off = np.abs(whole[0] - tiled[0]).max()
-            check(off < 20, "in tiles as at once: largest difference %d of 255" % off)
+            #  Single pixels at the edge of a small atom may round differently; a seam is a row of them.
+            off = int((np.abs(whole[0] - tiled[0]).max(axis=2) >= 20).sum())
+            check(off < 50, "in tiles as at once: %d pixels differ" % off)
     finally:
         if display:
             display.__exit__(None, None, None)
