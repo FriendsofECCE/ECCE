@@ -22,3 +22,11 @@ whose SI prints all element parameters). Not in the text, or easy to get wrong:
   `extract_data.py` reads them from xtb 6.7.1's program (fixed addresses).
   Take the reference charges and the hydrogens' charges from the GFN2 set;
   the program holds several sets.
+
+**Gradient.** xtb 6.7.1's own gradient differs from the differences of its own
+energy by up to 2.5e-7 hartree/bohr (carbon in formaldehyde; about 4e-8 in
+methane, 2e-8 in fluoromethane). `src/xtb` follows the energy there, so do not
+tighten the 1e-6 of `tests/xtb/run_tests.py` below 1e-6 nor "correct" the terms
+to match. `xtb-gradient-terms` checks each term against its own energy.
+`src/xtb` is a separate LGPL program: no code from `src/qm`, nothing linked into
+ECCE's libraries.
