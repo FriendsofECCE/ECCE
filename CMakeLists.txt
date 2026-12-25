@@ -4655,6 +4655,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_workflow_readonly PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Duplicate and Continue from Last Geometry; a conformer search's result (#1534).
+  add_test(NAME apps_organizer_duplicate
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_duplicate_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_duplicate PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # Protonation Sites recipe: CREST's launch check and the protomer after it (#851).
   add_test(NAME apps_workflow_protonation
            COMMAND ${PYTHON3_EXECUTABLE}
