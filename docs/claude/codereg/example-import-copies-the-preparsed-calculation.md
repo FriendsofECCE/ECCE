@@ -73,3 +73,7 @@ always parses.
   Windows: no `\`, `:`, device names, end dots, non-ASCII letters or names that
   differ only in case, so an example must not be stored under such a name.
   `tests/dsm/zipWriter.H` makes bad archives for the tests.
+- `StoredFiles` keeps an archive's index, not the open file, and looks at the
+  archive's size and time at each access: one may be added, replaced or removed
+  while ECCE runs. It reads plain and DEFLATE entries and skips folder entries.
+  Test: `ctest -R stored_files` (no GUI).

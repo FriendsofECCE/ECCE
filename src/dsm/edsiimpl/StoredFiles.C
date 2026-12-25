@@ -18,10 +18,13 @@ using std::vector;
 
 namespace {
 
-// A zip file whose entries are not compressed (the packages compress it).
+// A zip file.  ECCE's own are not compressed (the packages are); one made by
+// another tool may be.  The file is open only while it is read: Windows can
+// neither replace nor remove an open one.
 class Archive {
 public:
-  explicit Archive(const string& path) : p_in(path.c_str(), std::ios::binary)
+  Archive(const string& path, const struct stat& st)
+    : p_path(path), p_size(st.st_size), p_time(st.st_mtime)
   {
     if (!index()) p_reason = "it is damaged";
     if (p_reason.empty()) {
@@ -36,6 +39,11 @@ public:
   }
 
   const string& reason() const { return p_reason; }
+
+  bool same(const struct stat& st) const
+  {
+    return p_size == (unsigned long long)st.st_size && p_time == st.st_mtime;
+  }
 
   bool holds(const string& dir) const
   {
@@ -67,17 +75,47 @@ public:
   {
     auto it = p_entries.find(name);
     if (it == p_entries.end()) return false;
+    const Entry& e = it->second;
+    std::ifstream in(p_path.c_str(), std::ios::binary);
     string head;
-    if (!bytes(it->second.header, 30, head) || head.compare(0, 4, "PK\3\4") != 0)
+    if (!bytes(in, e.header, 30, head) || head.compare(0, 4, "PK\3\4") != 0)
       return false;
-    return bytes(it->second.header + 30ULL + num(head, 26, 2) + num(head, 28, 2),
-                 it->second.size, out) &&
-           crc32(crc32(0, 0, 0), reinterpret_cast<const Bytef*>(out.data()),
-                 out.size()) == it->second.crc;
+    const unsigned long long at =
+        e.header + 30ULL + num(head, 26, 2) + num(head, 28, 2);
+    if (e.deflated) {
+      string body;
+      if (!bytes(in, at, e.packed, body) || !unpack(body, e.size, out))
+        return false;
+    } else if (!bytes(in, at, e.size, out)) {
+      return false;
+    }
+    return crc32(crc32(0, 0, 0), reinterpret_cast<const Bytef*>(out.data()),
+                 out.size()) == e.crc;
   }
 
 private:
-  struct Entry { unsigned long header, size, crc; };
+  struct Entry { unsigned long header, packed, size, crc; bool deflated; };
+
+  // False unless it gives exactly the size the index says, so a small file
+  // cannot fill the memory.
+  static bool unpack(string& body, size_t size, string& out)
+  {
+    out.clear();
+    z_stream z = z_stream();
+    if (inflateInit2(&z, -MAX_WBITS) != Z_OK) return false;
+    z.next_in = reinterpret_cast<Bytef*>(&body[0]);
+    z.avail_in = body.size();
+    char buf[65536];
+    int state = Z_OK;
+    while (state == Z_OK && out.size() <= size) {
+      z.next_out = reinterpret_cast<Bytef*>(buf);
+      z.avail_out = sizeof buf;
+      state = inflate(&z, Z_NO_FLUSH);
+      out.append(buf, sizeof buf - z.avail_out);
+    }
+    inflateEnd(&z);
+    return state == Z_STREAM_END && out.size() == size;
+  }
 
   static unsigned long num(const string& s, size_t at, int n)
   {
@@ -86,41 +124,51 @@ private:
     return v;
   }
 
-  bool bytes(unsigned long long at, size_t n, string& out)
+  bool bytes(std::ifstream& in, unsigned long long at, size_t n,
+             string& out) const
   {
     out.clear();
     if (at + n > p_size) return false;
     out.resize(n);
-    p_in.clear();
-    p_in.seekg(at);
-    return n == 0 || p_in.read(&out[0], n);
+    in.clear();
+    in.seekg(at);
+    return n == 0 || in.read(&out[0], n);
   }
 
   bool index()
   {
-    if (!p_in.seekg(0, std::ios::end)) return false;
-    p_size = p_in.tellg();
+    std::ifstream in(p_path.c_str(), std::ios::binary);
+    if (!in) return false;
     const size_t tail = std::min<unsigned long long>(p_size, 22 + 65535);
     string end, dir;
-    if (!bytes(p_size - tail, tail, end)) return false;
+    if (!bytes(in, p_size - tail, tail, end)) return false;
     const size_t e = end.rfind("PK\5\6");
     if (e == string::npos || e + 22 > end.size()) return false;
-    if (!bytes(num(end, e + 16, 4), num(end, e + 12, 4), dir)) return false;
+    if (!bytes(in, num(end, e + 16, 4), num(end, e + 12, 4), dir)) return false;
     size_t at = 0;
     for (unsigned long n = num(end, e + 10, 2); n > 0; n--) {
       if (at + 46 > dir.size() || dir.compare(at, 4, "PK\1\2") != 0) return false;
       const size_t len = num(dir, at + 28, 2);
-      if (at + 46 + len > dir.size() || num(dir, at + 10, 2) != 0) return false;
+      if (at + 46 + len > dir.size()) return false;
       p_all.push_back(dir.substr(at + 46, len));
-      p_entries[p_all.back()] = {
-          num(dir, at + 42, 4), num(dir, at + 24, 4), num(dir, at + 16, 4)};
+      const unsigned long method = num(dir, at + 10, 2);
+      if ((method != 0 && method != 8) || num(dir, at + 8, 2) & 1) {
+        p_reason = "it is encrypted or compressed in a way ECCE cannot read";
+        return true;
+      }
+      // A folder's own entry says nothing the files in it don't say.
+      if (p_all.back().empty() || p_all.back().back() != '/')
+        p_entries[p_all.back()] = {
+            num(dir, at + 42, 4), num(dir, at + 20, 4), num(dir, at + 24, 4),
+            num(dir, at + 16, 4), method == 8};
       at += 46 + len + num(dir, at + 30, 2) + num(dir, at + 32, 2);
     }
     return true;
   }
 
-  std::ifstream p_in;
-  unsigned long long p_size = 0;
+  string p_path;
+  unsigned long long p_size;
+  time_t p_time;
   map<string, Entry> p_entries;
   vector<string> p_all;   // every name as written, repeated ones too
   string p_reason;
@@ -187,16 +235,18 @@ Archive *archiveOf(const string& path, string& inside)
     cut = path.rfind('/', cut - 1);
     if (cut == string::npos) return 0;
     const string dir = path.substr(0, cut);
-    auto it = archives.find(dir);
-    if (it == archives.end()) {
-      const string zip = dir + "/stored.zip";
-      it = archives.emplace(dir, std::unique_ptr<Archive>(
-               onDisk(zip) ? new Archive(zip) : 0)).first;
+    // Looked up each time: one may be downloaded or replaced while ECCE runs.
+    const string zip = dir + "/stored.zip";
+    struct stat st;
+    if (stat(zip.c_str(), &st) != 0) {
+      archives.erase(dir);
+      continue;
     }
-    if (it->second &&
-        it->second->holds(path.substr(cut + 1, at + 7 - cut - 1))) {
+    std::unique_ptr<Archive>& a = archives[dir];
+    if (!a || !a->same(st)) a.reset(new Archive(zip, st));
+    if (a->holds(path.substr(cut + 1, at + 7 - cut - 1))) {
       inside = path.substr(cut + 1);
-      return it->second.get();
+      return a.get();
     }
   }
   return 0;
