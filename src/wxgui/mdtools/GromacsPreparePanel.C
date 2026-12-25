@@ -119,8 +119,9 @@ static const int NFF = sizeof(FORCEFIELDS) / sizeof(FORCEFIELDS[0]);
 static const char *BOXES[][2] = {
   { "dodecahedron", "Rhombic dodecahedron" }, { "cubic", "Cubic" },
   { "octahedron", "Truncated octahedron" },   { "triclinic", "Triclinic" },
+  { "cell", "The structure's own cell" },
 };
-static const int NBOX = 4;
+static const int NBOX = 5;
 
 struct IonInfo { const char *id; const char *label; };
 static const IonInfo POSITIVE[] = { { "NA", "Sodium (NA)" }, { "K", "Potassium (K)" } };
@@ -622,6 +623,9 @@ GromacsPreparePanel::GromacsPreparePanel(MDEdBase *owner, wxWindow *parent)
   wxArrayString boxes;
   for (int i = 0; i < NBOX; i++) boxes.Add(U(BOXES[i][1]));
   p_box = new ewxChoice(box, ID_BOX, wxDefaultPosition, wxDefaultSize, boxes);
+  p_box->SetToolTip(_("The box is made round the structure at the distance to the edge below. "
+                      "\"The structure's own cell\" takes the cell you see in the Builder "
+                      "instead and leaves the structure where it is in it."));
   p_proteinOnly.push_back(p_box);
   g->Add(p_box, 0);
   p_distLabel = label(box, _("Distance to edge:"));
@@ -826,12 +830,7 @@ void GromacsPreparePanel::showFields()
   p_ignh->Enable(p_editable);
   p_neut->Enable(p_editable);
   p_merge->Enable(p_editable);
-  p_box->Enable(p_editable);
-  p_dist->Enable(p_editable);
-  p_center->Enable(p_editable);
-  p_size->Enable(p_editable);
-  p_box->Enable(p_editable && p_model && p_model->boxSize().empty());
-  p_dist->Enable(p_editable && (isMinff() || !p_model || p_model->boxSize().empty()));
+  enableBox();
   p_conc->Enable(p_editable);
   p_rmin->Enable(p_editable);
   p_pion->Enable(p_editable);
@@ -1509,11 +1508,25 @@ void GromacsPreparePanel::OnCheck(wxCommandEvent&)
   changed();
 }
 
+//  A size replaces the distance and the shape; the structure's own cell replaces
+//  the distance, the centre and the size.
+void GromacsPreparePanel::enableBox()
+{
+  const bool sized = p_model && !p_model->boxSize().empty();
+  const bool cell = !isMinff() && !sized && p_model && p_model->boxType() == "cell";
+  p_box->Enable(p_editable && !sized);
+  p_dist->Enable(p_editable && (isMinff() || (!sized && !cell)));
+  p_center->Enable(p_editable && !cell);
+  p_size->Enable(p_editable && !cell);
+}
+
+
 void GromacsPreparePanel::OnBox(wxCommandEvent&)
 {
   if (p_refreshing || p_model == 0) return;
   int b = p_box->GetSelection();
   if (b >= 0 && b < NBOX) p_model->boxType(BOXES[b][0]);
+  enableBox();
   changed();
 }
 
@@ -2093,9 +2106,7 @@ void GromacsPreparePanel::OnNumber(wxCommandEvent&)
   if (parseCenter(string(p_size->GetValue().ToUTF8()), size) && positiveTriple(size)) {
     p_model->boxSize(size);
     p_badSize.clear();
-    // the size replaces the distance and the box shape
-    p_box->Enable(p_editable && size.empty());
-    if (!isMinff()) p_dist->Enable(p_editable && size.empty());
+    enableBox();
   } else {
     p_badSize = "The box size must be empty or three lengths (x y z) above 0 nm.";
   }

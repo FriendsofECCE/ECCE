@@ -94,6 +94,7 @@ class GromacsPreparePanel : public ewxPanel
       void OnBrowse(wxCommandEvent& event);
       void OnCheck(wxCommandEvent& event);
       void OnBox(wxCommandEvent& event);
+      void enableBox();
       void OnIon(wxCommandEvent& event);
       void OnNumber(wxCommandEvent& event);
       void OnOtherForceField(wxCommandEvent& event);

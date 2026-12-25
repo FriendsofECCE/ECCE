@@ -1639,14 +1639,19 @@ GENION_RMIN=""
   fi
   # A box of molecules is complete as packed, with or without water.
   KEEPBOX=0
+  OWNCELL=0
+  # 1 A is what a file without a cell says
+  [ "$BOX" = cell ] && PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 >= 0.3 && $2 >= 0.3 && $3 >= 0.3) }'`
   if [ "$PREBOX" = 1 ]; then
     case "$SOURCE" in
       box|built) KEEPBOX=1;;
       minff) ;;
-      *) [ "$PRESOLV" -gt 0 ] && [ -z "$EXTENT" ] && KEEPBOX=1;;
+      *) [ "$PRESOLV" -gt 0 ] && [ -z "$EXTENT" ] && KEEPBOX=1
+         [ "$BOX" = cell ] && [ "$PRESOLV" -eq 0 ] && [ -z "$SIZE" ] && OWNCELL=1 && KEEPBOX=1;;
     esac
   fi
   KEEPNOTE="Solvent already present in the structure; its cell is kept."
+  [ $OWNCELL = 1 ] && KEEPNOTE="The structure's own cell is the box."
   [ "$SOURCE" = box ] && KEEPNOTE="The box keeps the edge it was packed with."
   [ "$SOURCE" = built ] && KEEPNOTE="The box is the one the system was built with."
   # A mineral typed with its water and ions (from the Builder, #1140): the
@@ -1660,6 +1665,10 @@ GENION_RMIN=""
          END { print "Molecules in the structure: " s }' topol.top >> @@OUT@@
   fi
   prepStep 2 editconf
+  if [ "$SOURCE" = protein ] && [ "$BOX" = cell ] && [ -z "$SIZE$EXTENT" ] && [ $KEEPBOX = 0 ]; then
+    echo "The structure has no cell to use as the box; choose a box type with a distance to the edge." >> @@OUT@@
+    exit 1
+  fi
   if [ $KEEPBOX = 1 ]; then
     cp step1.gro step2.gro
     # the box in editconf's wording, which the summary below reads

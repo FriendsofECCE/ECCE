@@ -22,7 +22,8 @@ sys.path.insert(0, HERE)
 import run_tests as rt  # noqa: E402
 from run_tests import check, PARSERS, run  # noqa: E402
 sys.path.insert(0, PARSERS)
-import gmx_caps  # noqa: E402
+import gmx_caps
+import gmx_check  # noqa: E402
 
 FFS = ["gromos53a6", "gromos54a7", "charmm27", "oplsaa", "amber99sb-ildn"]
 
@@ -118,6 +119,36 @@ def twins(tmp, awkfile):
               "awk and Python give the same answers: %s" % (want,))
 
 
+def own_cell(gmx, home, tmp):
+    """BOX=cell: the box is the cell of the file, and the structure stays where it is."""
+    recipe = "SOURCE=protein\nFF=amber99sb-ildn\nWATER=tip3p\nBOX=cell\nCONC=0\nMERGE=0\n"
+    chain = peptide("A", 0, end="NME") + "END\n"
+    cell = "CRYST1   34.000   36.000   38.000  90.00  90.00 120.00 P 1           1\n"
+    pdb = os.path.join(tmp, "cell.pdb")
+    for name, text in (("own cell", cell + chain), ("no cell", chain),
+                       ("dummy cell", cell.replace("34", " 1").replace("36", " 1").replace("38", " 1") + chain)):
+        with open(pdb, "w") as h:
+            h.write(text)
+        said = " ".join(t for t, _ in gmx_check.prepare({"BOX": "cell"}, pdb))
+        check(("has none" in said) == (name != "own cell"), "%s: %s" % (name, said))
+        if name != "own cell":
+            continue
+        d = rt.prepare(gmx, home, tmp, "cell", recipe, pdb)
+        if not check(d is not None, "Prepare in the structure's own cell runs"):
+            continue
+        said = open(os.path.join(d, "gromacs.gmxlog"), errors="replace").read()
+        check("box=cell a=3.400 b=3.600 c=3.800" in said and "gamma=120.00" in said, "the box is the cell of the file")
+        ca = [r for r in open(os.path.join(d, "step2.gro")) if r[5:15].split() == ["ACE", "CH3"]]
+        want = [float(r[k:k + 8]) / 10 for r in chain.split("\n")[:1] for k in (30, 38, 46)]
+        check(ca and max(abs(float(ca[0][20 + 8 * k:28 + 8 * k]) - want[k]) for k in range(3)) < 2e-3,
+              "the structure stays where it is: %s %s" % (ca, want))
+    small = cell.replace("34.000", "16.000")
+    with open(pdb, "w") as h:
+        h.write(small + chain)
+    found = gmx_check.prepare({"BOX": "cell"}, pdb)
+    check(any("own copy in the next cell" in t and not stops for t, stops in found), "a small cell: warned %s" % found)
+
+
 def main():
     rt.verbose = "-v" in sys.argv
     gmx = rt.find_gmx()
@@ -166,6 +197,7 @@ def main():
                 check(("-ter" in log(d)) == (name == "both"), "%s, %s: -ter is used for caps only" % (ff, name))
             check(n["both"][0] - n["free"][0] == 12 - 3 and abs(n["both"][1] - 1) < 1e-3 and
                   abs(n["free"][1] - 1) < 1e-3, "%s: the caps have all their atoms, charge +1 (%s)" % (ff, n))
+        own_cell(gmx, home, tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("%d failures" % len(rt.failures) if rt.failures else "all passed")

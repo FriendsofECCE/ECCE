@@ -95,6 +95,10 @@ so in the output. Verify shows the same text before you launch.
 
 - **Box type:** rhombic dodecahedron (the default, with the fewest water
   molecules for a given distance), cubic, truncated octahedron or triclinic.
+  *The structure's own cell* takes the cell you see in the Builder as the box
+  instead, and leaves the structure where it is in it. **Verify** and Launch
+  warn when the structure has no cell, or when the molecule comes closer than
+  1 nm to its own copy in the next cell.
 - **Distance to edge:** the least distance between the protein and the box
   edge, in nm. The default is 1.0 nm.
 
