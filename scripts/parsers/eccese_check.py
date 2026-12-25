@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The Input Checker's rules for an ecce-se input (verifyinput calls check())."""
-VALUES = {'method': ('gfn2-xtb',), 'runtype': ('energy', 'optimize', 'frequency', 'optfreq'),
+VALUES = {'method': ('gfn2-xtb',), 'runtype': ('energy', 'optimize', 'frequency', 'optfreq', 'conformers'),
           'opt_conv': ('normal', 'tight'), 'charge': None, 'multiplicity': None, 'maxsteps': None, 'scf_maxcycles': None,
+          'conf_window': None, 'conf_starts': None, 'conf_seed': None,
           'electronic_temperature': None}
 SYMBOLS = ('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr '
            'Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm '
@@ -54,6 +55,9 @@ def check(lines, told, finding):
         if number(value) < 1 or (electrons - number(value)) % 2 != 1:
             finding('BAD', n, 'multiplicity', 'Multiplicity {} does not fit {:g} electrons; ecce-se stops.'.format(value, electrons))
     n, run = keys.get('runtype', (1, 'energy'))
+    for key in ('conf_window', 'conf_starts'):
+        if key in keys and number(keys[key][1]) <= 0:
+            finding('BAD', keys[key][0], key, key + ' is a number above zero; ecce-se stops on this line.')
     if run in ('frequency', 'optfreq') and max(numbers) > KRYPTON:
         finding('BAD', n, 'elements', 'ecce-se computes frequencies for the elements H to Kr only; it stops on '
                 + SYMBOLS[max(numbers) - 1] + '. Energies and geometries work for H to Rn.')

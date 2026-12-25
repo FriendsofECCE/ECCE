@@ -211,6 +211,8 @@ std::vector<Rotor> findRotors(const Molecule& m, const Graph& g) {
         };
         // Slightly out of the plane, where the forces of a planar start vanish by symmetry.
         if (inRing(a) && inRing(c)) angles = {40, -40, 140, -140};
+        else if ((inRing(a) || inRing(c)) && m.z[reference(m, g, a, b)] > 1 && m.z[reference(m, g, c, before)] > 1)
+          angles = {10, 90, 190, -90};  // an ortho group turns an aryl ether or ester out of the plane
         else angles = {10, 190};
         if (atA == 2 || atC == 2) angles.resize(angles.size() / 2);
       } else if (atA == 3 || atC == 3) {

@@ -58,7 +58,8 @@ def keys(output):
 
 
 with tempfile.TemporaryDirectory(prefix='eccese_') as work:
-    for runtype, word in (('Energy', 'energy'), ('Geometry', 'optimize'), ('Vibration', 'frequency')):
+    for runtype, word in (('Energy', 'energy'), ('Geometry', 'optimize'), ('Vibration', 'frequency'),
+                          ('Conformer Search', 'conformers')):
         text, said = deck(work, runtype)
         check('\nruntype %s\n' % word in text, runtype + ' in the input', text + said)
     text, said = deck(work, 'GeoVib', 1, 'ES.Runtype.ECCESE.Convergence:\tTight\nES.Runtype.ECCESE.MaxSteps:\t50\n')
@@ -84,6 +85,43 @@ with tempfile.TemporaryDirectory(prefix='eccese_') as work:
         done = subprocess.run([sys.argv[1], *arguments], cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         Path(work, name).write_bytes(done.stdout.replace(b'\r\n', b'\n'))
         return done.returncode, keys(Path(work, name))
+
+    # Conformers: the ensemble as Properties > Conformers and ScanPoint::finalFrame read it.
+    chain = [('C', -1.9, .1, 0), ('C', -.6, -.7, 0), ('C', .6, .25, 0), ('C', 1.9, -.55, 0), ('H', -2.77, -.56, 0),
+             ('H', -1.95, .74, .88), ('H', -1.95, .74, -.88), ('H', -.57, -1.34, .88), ('H', -.57, -1.34, -.88),
+             ('H', .57, .89, .88), ('H', .57, .89, -.88), ('H', 2.77, .11, 0), ('H', 1.95, -1.19, .88), ('H', 1.95, -1.19, -.88)]
+    propanol = chain[:3] + [('O', 1.8, -.5, 0), ('H', 2.55, .1, 0)] + chain[4:11]
+    results = {}
+    for name, atoms, count in (('butane', chain, 2), ('propanol', propanol, 5)):
+        rows = '\n'.join('%s %s %s %s' % atom for atom in atoms)
+        Path(work, name + '.sein').write_text('runtype conformers\nconf_window 30\nconf_starts 50\ngeometry\n%s\nend\n' % rows)
+        report = script('verifyinput', '-f', name + '.sein', '-c', 'ECCE-SE', cwd=work)
+        check('BAD' not in report, name + ': the Input Checker accepts a search', report)
+        rc, got = run(name + '.seout', name + '.sein')
+        results[name] = Path(work, name + '.seout').read_text()
+        relative = [float(x[0]) for x in got.get('CONFREL', [])]
+        check(rc == 0 and len(relative) == count == len(got.get('GEOMTRACE', [])) and relative[0] == 0
+              and relative == sorted(relative), '%s: %d conformers, the lowest first' % (name, count), relative)
+        check(len(got.get('TE', [])) == 1 and len(got['MULLIKEN'][-1]) == len(atoms), name + ': results of the lowest', sorted(got))
+        if name == 'butane':
+            check(2 < relative[-1] * 4.184 < 3, 'butane: gauche above anti by 2 to 3 kJ/mol', relative)
+            table = re.findall(r'^\d+ -\S+ \S+ \S+ ([12]) \S+$', results[name], re.M)
+            check(table == ['1', '2'] and 'mirror images count as one' in results[name], 'gauche is a pair of mirror images', table)
+    script('ECCE-SE.expt', 'butane.seout', cwd=work)
+    param = Path(work, 'butane.param').read_text()
+    check('RunType:\tConformer Search' in param and 'ConformerWindow:\t30' in param and 'ConformerStarts:\t50' in param,
+          'the import keeps the search', param)
+    # The same result on any number of threads, and with random starts too.
+    Path(work, 'few.sein').write_text(Path(work, 'propanol.sein').read_text().replace('starts 50', 'starts 6'))
+    for name in ('propanol', 'few'):
+        outputs = []
+        for threads in '1', '3':
+            done = subprocess.run([sys.argv[1], name + '.sein'], cwd=work, stdout=subprocess.PIPE,
+                                  env=dict(os.environ, OMP_NUM_THREADS=threads))
+            text = done.stdout.decode().replace('\r\n', '\n')
+            outputs.append(text[text.index('begin rotors'):text.index('begin atoms')])
+        check(outputs[0] == outputs[1], name + ': the same with 1 and 3 threads')
+    check('conformer_sampling random' in outputs[0], 'random starts above the limit')
 
     # Open shells, an ion and a metal: electrons counted from the occupations, frequencies as a cross-check.
     Path(work, 'methyl.xyz').write_text('4\n\nC 0 0 0\nH 1.08 0 0.1\nH -0.54 0.935 0\nH -0.54 -0.935 0\n')

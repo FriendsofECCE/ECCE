@@ -7,7 +7,8 @@ import re
 
 from ai_common import Generator, main, numeric
 
-RUNTYPES = {b'Energy': b'energy', b'Geometry': b'optimize', b'Vibration': b'frequency', b'GeoVib': b'optfreq'}
+RUNTYPES = {b'Energy': b'energy', b'Geometry': b'optimize', b'Vibration': b'frequency', b'GeoVib': b'optfreq',
+            b'Conformer Search': b'conformers'}
 
 
 class EcceSe(Generator):
@@ -20,7 +21,7 @@ class EcceSe(Generator):
     def RunType(self, *args):
         run = self.value('RunType')
         if run not in RUNTYPES:
-            self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration and GeoVib only)")
+            self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration, GeoVib and Conformer Search only)")
         return RUNTYPES[run]
 
     def Multiplicity(self, *args):
@@ -34,6 +35,11 @@ class EcceSe(Generator):
             steps = self.value('ES.Runtype.ECCESE.MaxSteps')
             if re.match(rb'^\s*[1-9]\d*\s*$', steps):
                 lines.append(b'maxsteps ' + steps.strip())
+        if self.value('RunType') == b'Conformer Search':
+            for word, key in ((b'conf_window ', 'Window'), (b'conf_starts ', 'Starts')):
+                said = self.value('ES.Runtype.ECCESE.Conformer' + key).strip()
+                if re.match(rb'^\d*\.?\d+$' if key == 'Window' else rb'^\d+$', said) and numeric(said) > 0:
+                    lines.append(word + said)
         temperature = self.value('ES.Theory.SCF.ElectronicTemperature')
         if re.match(rb'^\s*\d*\.?\d+\s*$', temperature) and numeric(temperature) not in (0, 300):
             lines.append(b'electronic_temperature ' + temperature.strip())
