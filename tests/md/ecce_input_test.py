@@ -129,7 +129,7 @@ def verify(folder, text):
 
 def tables():
     cpp = (REPO / 'src/md/input.cpp').read_text()
-    real = set(re.findall(r'key == "([a-z_]+)"', cpp[cpp.index('key == "title"'):cpp.index('unknown keyword')]))
+    real = set(re.findall(r'key == "([a-z_]+)"', cpp[cpp.index('if (key == "units")'):cpp.index('unknown keyword')]))
     check(len(real) > 30 and real == eccemd_check.KEYWORDS, 'the checker knows the keywords of input.cpp',
           sorted(real ^ eccemd_check.KEYWORDS))
     types, shapes, names = {}, {}, {}
@@ -147,6 +147,10 @@ def tables():
                 names.setdefault(molecule, {}).setdefault(model, []).append(words[1])
             elif words[0] == 'bond' and words[4] == 'rigid':
                 shapes.setdefault((model, molecule), []).append((int(words[1]) - 1, int(words[2]) - 1, float(words[3])))
+    # The beads are not made from molecules of atoms; the checker has their types.
+    for model, kinds in eccemd_check.BEADS.items():
+        check(tuple(types.pop(model, ())) == kinds, 'the beads of ' + model + ' are those of models.cpp')
+    names.pop('lipid', None)
     check(types == known.TYPES, 'masses and charges are those of models.cpp', types)
     want = {name: [list(sites)] for name, sites in known.KNOWN.values() if len(sites) > 1}
     check({k: [list(x) for x in {tuple(v) for v in m.values()}] for k, m in names.items()} == want and
@@ -197,7 +201,7 @@ def main():
 
         fill, box = decks.get('water-fill-npt', ''), decks.get('nacl-crystal', '')
         for what, bad, words in (
-                ('a keyword that is none', fill + 'thermostat nose\n', 'no keyword "thermostat"'),
+                ('a keyword that is none', fill + 'thermostats nose\n', 'no keyword "thermostat"'),
                 ('a model that is none', fill.replace('spce', 'spc9'), 'no model "spc9"'),
                 ('no atoms', fill.replace('fill water 216\n', ''), 'There are no atoms'),
                 ('a molecule of no model', fill.replace('fill water', 'fill benzene'), 'fill needs a molecule'),

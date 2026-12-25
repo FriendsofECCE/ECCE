@@ -11,6 +11,17 @@ Skip=0
 Lines=1
 [END]
 
+# A row of a run of beads, in reduced units: the number of beads, a whole number,
+# is last. These keys carry no unit, and the energies are per bead.
+[LJTEVEC][LJPEVEC][LJTEMPVEC][LJPRESSVEC]
+Script=eccemd.thermo
+Batch=yes
+Begin=^\s*\d+\s+-?\d+\.\d{4}\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}(?:\s+-?\d+\.\d+)*\s+\d+\s*$
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
 # One row of a minimisation: step, potential energy, largest force.
 [TE][TEVEC][MDPEVEC]
 Script=eccemd.thermo
@@ -49,7 +60,7 @@ Lines=1
 [END]
 
 # The input and at most 101 frames of eccemd.gro (eccemd_job.py).
-[GEOMTRACE][LATTICEVEC][FRAMETIME]
+[GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
 Script=eccemd.geomtrace
 File=ecce-parse-traj.txt
 Replace=yes
@@ -58,7 +69,7 @@ Begin=ecce-parse-traj.txt
 
 # The frames so far, while the job runs (#752). The entry above replaces them
 # at the end.
-[TRAJLIVE][GEOMTRACE][LATTICEVEC][FRAMETIME]
+[TRAJLIVE][GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
 Script=eccemd.livetrace
 File=ecce-live-traj.txt
 Follow=yes
@@ -73,6 +84,7 @@ File=ecce-parse-md.txt
 Begin=ecce-parse-md.txt
 [END]
 
+# The curves leave out the rows of beads, for they are labelled kJ/mol, K and bar.
 # The Progress box; "cg" is titled Minimisation. A run counts to its last step,
 # which is more than its number of steps when it continues another.
 [PROGRESS]
@@ -101,21 +113,21 @@ Progress=md point=$1/{laststep}
 [END]
 
 [PROGRESS]
-Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+-?\d+\.\d{4}\s+(-?\d+\.\d{6})(?:\s+-?\d+\.\d{6}){4}
+Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+-?\d+\.\d{4}\s+(-?\d+\.\d{6})(?:\s+-?\d+\.\d{6}){4}(?:\s+-?\d+\.\d+)*\s*$
 Progress=gmx-epot step=$1 time=$2 epot=$3
 History=epot
 Average=epot
 [END]
 
 [PROGRESS]
-Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+(-?\d+\.\d{4})(?:\s+-?\d+\.\d{6}){5}
+Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+(-?\d+\.\d{4})(?:\s+-?\d+\.\d{6}){5}(?:\s+-?\d+\.\d+)*\s*$
 Progress=gmx-temp step=$1 time=$2 temp=$3
 History=temp
 Average=temp
 [END]
 
 [PROGRESS]
-Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}\s+(-?\d+\.\d{4})(?:\s|$)
+Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}\s+(-?\d+\.\d{4})(?:\s+-?\d+\.\d+)*\s*$
 Progress=gmx-pres step=$1 time=$2 pres=$3
 History=pres
 Average=pres

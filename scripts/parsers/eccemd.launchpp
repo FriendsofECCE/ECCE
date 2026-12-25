@@ -8,6 +8,7 @@
 import math
 import random
 
+import eccemd_beads
 import md_structure
 from eccemd_molecules import neighbours
 
@@ -28,6 +29,9 @@ def structure(deck):
 
     The molecules are on a lattice as ecce-md puts them, but not at the same
     places: it draws those itself, and the first frame has them."""
+    if eccemd_beads.marked(deck):
+        made = eccemd_beads.structure(deck)
+        return made and md_structure.mvm(*made)
     box, seed, copies, size, fills, molecules = None, 1, 0, 0, {}, {}
     for words in (line.split() for line in deck.splitlines()):
         if words[:1] == ['box'] and len(words) == 4:

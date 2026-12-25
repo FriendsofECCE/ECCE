@@ -203,6 +203,8 @@ void write_thermo_head(std::ostream& os, const System& s, Ensemble e) {
   if (e != Ensemble::NVE) put(os, " %16s", "conserved");
   if (e == Ensemble::NPT) put(os, " %14s %12s", "volume", "density");
   if (flexible(s)) put(os, " %16s", "bonded");
+  // Last, and whole: a reader knows by it that the row is in reduced units.
+  if (s.reduced) put(os, " %8s", "beads");
   os << "\n";
 }
 
@@ -213,6 +215,7 @@ void write_thermo(std::ostream& os, const Thermo& t, const System& s, Ensemble e
   if (e != Ensemble::NVE) put(os, " %16.6f", t.conserved);
   if (e == Ensemble::NPT) put(os, " %14.6f %12.6f", t.volume, t.density);
   if (flexible(s)) put(os, " %16.6f", t.bonded);
+  if (s.reduced) put(os, " %8d", static_cast<int>(s.size()));
   os << "\n";
   os.flush();                      // a running job is watched
 }

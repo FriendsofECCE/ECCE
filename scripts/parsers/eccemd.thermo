@@ -14,6 +14,12 @@ def emit(key, value, units):
 # The job store may send several rows in one input (Batch=yes).
 for line in sys.stdin:
     row = line.split()
+    if len(row) >= 10 and row[-1].isdigit():             # beads: their number is last
+        beads = int(row[-1])
+        for key, value in (('LJTEVEC', float(row[5]) / beads), ('LJPEVEC', float(row[3]) / beads),
+                           ('LJTEMPVEC', float(row[2])), ('LJPRESSVEC', float(row[8]))):
+            print('key: %s\nsize:\n1\nvalues:\n%.10g\nEND' % (key, value))
+        continue
     if len(row) == 3:                                    # a minimisation
         potential = total = float(row[1])
     elif len(row) >= 8:

@@ -8496,6 +8496,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME eccemd_results
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_results_test.py ${_md_program})
+  add_test(NAME eccemd_beads
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_beads_test.py ${_md_program})
   add_test(NAME eccemd_made_structure
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/made_structure_test.py ${_md_program})
@@ -8516,7 +8519,7 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/stored_frames_test.py
                    --program $<TARGET_FILE:mdanalysis>)
   set_tests_properties(eccemd_stored_frames PROPERTIES TIMEOUT 300)
-  set_tests_properties(eccemd_input eccemd_examples eccemd_code eccemd_results eccemd_made_structure eccemd_analysis PROPERTIES TIMEOUT 300)
+  set_tests_properties(eccemd_input eccemd_examples eccemd_code eccemd_results eccemd_beads eccemd_made_structure eccemd_analysis PROPERTIES TIMEOUT 300)
 
   # Martini 3 bilayers for GROMACS (#1201): the builder alone, and one short run.
   add_test(NAME martini_bilayer
