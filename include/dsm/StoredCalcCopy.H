@@ -17,7 +17,8 @@ class Resource;
  */
 namespace StoredCalcCopy {
   // "<format> <fnv1a-64 of the output file> <size>": what a pre-parsed copy
-  // records about the output it was made from.
+  // records about the output it was made from.  dir/stamp may add " <number>":
+  // the same output stored anew, so that users get the better copy.
   std::string stampOf(const std::string& outputFile);
 
   // True if dir/stamp says the copy was made from this output by this format.

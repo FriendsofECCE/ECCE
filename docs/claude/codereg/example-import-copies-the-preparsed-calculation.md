@@ -38,6 +38,8 @@ always parses.
   would repeat at every top-up) and `StoredCalcCopy::untouched` says the user's
   copy is still ECCE's: stamped, no launch data, annotation, input and output
   files the same as the shipped ones, nothing added, the name in the same case.
+  A copy stored anew from the same output has the same stamp and would reach
+  nobody who has the old one: write a number behind it (`1 <hash> <size> 2`).
   In doubt it is kept and named in the message, so an example whose INPUT or
   output was re-made, one from before #1434 (no stamp) and a workflow step with
   an attached Hessian are not refreshed (#569).

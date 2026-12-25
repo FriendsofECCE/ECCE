@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <vector>
 
 #include "dsm/EDSIFactory.H"
@@ -113,6 +114,16 @@ int main(int argc, char **argv)
   check(slurp(dir + "/.ecce-meta").find("exampleUnfinished") == string::npos,
         "no mark is left");
   check(entries(user + "/proj") == 1, "nothing beside the copy");
+  {
+    const string dir = user + "/anew", out = user + "/anew.out";
+    ::mkdir(dir.c_str(), 0755);
+    put(out, "output");
+    const string s = StoredCalcCopy::stampOf(out);
+    put(dir + "/stamp", s + " 2\n");
+    check(StoredCalcCopy::isCurrent(dir, out), "stored anew is current");
+    put(dir + "/stamp", s + "2\n");
+    check(!StoredCalcCopy::isCurrent(dir, out), "another size is not");
+  }
   put(dir + "/Thumbnail.jpeg", "x");
   put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
   check(StoredCalcCopy::untouched(url, stored, "ECCE's note", why),

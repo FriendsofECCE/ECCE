@@ -30,7 +30,7 @@ SETS = {"getting-started": ("Examples/Getting_Started", 6),
         "computational": ("Examples/Computational", 4),
         "organic": ("Examples/Organic_Chemistry", 35),
         "spectroscopy": ("Examples/Spectroscopy", 19),
-        "genchem": ("Examples/General_Chemistry", 137),
+        "genchem": ("Examples/General_Chemistry", 139),
         "workflows": ("Examples/Workflows", 9),
         "test": ("Examples/Test", 22),
         "docking": ("Examples/Docking", 3)}
@@ -378,7 +378,8 @@ def staleInstall(root, setIds):
                 continue
             others = [os.path.join(b, n) for n in sorted(os.listdir(b))
                       if os.path.isfile(os.path.join(b, n))]
-            if have not in {stampOf(o) for o in others}:
+            # a third number marks a copy stored anew from the same output
+            if " ".join(have.split()[:3]) not in {stampOf(o) for o in others}:
                 problems.append("%s: stamp %r matches none of its files"
                                 % (b, have))
     return problems

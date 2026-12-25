@@ -226,6 +226,10 @@ def main():
             dest = os.path.join(EXAMPLES, setId, example, "stored")
             oldH5 = os.path.join(dest, calc, "Outputs", "results.h5")
             kept = open(oldH5, "rb").read() if os.path.exists(oldH5) else None
+            oldStamp = ""
+            if os.path.exists(os.path.join(dest, "stamp")):
+                with open(os.path.join(dest, "stamp")) as f:
+                    oldStamp = f.readline().strip()
             shutil.rmtree(dest, ignore_errors=True)
             shutil.copytree(os.path.join(parent, calc),
                             os.path.join(dest, calc), symlinks=True,
@@ -244,9 +248,12 @@ def main():
                     os.remove(fresh)
                 else:
                     os.replace(fresh, oldH5)
-            with open(os.path.join(dest, "stamp"), "w") as f:
-                f.write(stamp(os.path.join(EXAMPLES, setId, example, output))
-                        + "\n")
+            # "<stamp> <number>" is a copy stored anew from the same output;
+            # keep the number (raise it by hand when users shall get the copy).
+            new = stamp(os.path.join(EXAMPLES, setId, example, output))
+            path = os.path.join(dest, "stamp")
+            with open(path, "w") as f:
+                f.write((oldStamp if oldStamp.startswith(new + " ") else new) + "\n")
             print("stored", setId, example)
         shutil.rmtree(out, ignore_errors=True)
     return 0

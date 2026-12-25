@@ -8445,7 +8445,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "52";
+const char *const kExampleSetVersion = "53";
 
 string treeName(string s)
 {
@@ -9507,6 +9507,11 @@ static const struct { const char *name, *text; } kNotes[] = {
      "localised. This calculation shows He2+, with two electrons in the "
      "bonding and one in the antibonding orbital, which makes a bond of half"
      " the strength of the one in H2."},
+    {"He2_cation_paired_orbitals",
+     "He2+ (paired orbitals). ECCE-QM, restricted open-shell HF/cc-pVTZ, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of He2+ and their energies in one list, where an orbital has "
+     "2, 1 or 0 electrons; He2_cation has a list for each spin."},
     {"Li2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the single sigma bond of Li2, built "
@@ -9528,6 +9533,11 @@ static const struct { const char *name, *text; } kNotes[] = {
      "ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the two unpaired electrons of O2 in "
      "the two pi* orbitals."},
+    {"O2_paired_orbitals",
+     "O2 (paired orbitals). ECCE-QM, restricted open-shell B3LYP/6-31G*, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of O2 and their energies in one list, where an orbital has 2, "
+     "1 or 0 electrons; O2 has a list for each spin."},
     {"CH3F",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows the polar C-F bond of fluoromethane,"
