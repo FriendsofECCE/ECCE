@@ -5,6 +5,8 @@
 #ifndef VIZTHUMBNAILAPP_H_
 #define VIZTHUMBNAILAPP_H_
 
+#include <wx/timer.h>
+
 #include "wxgui/ewxApp.H"
 #include "wxgui/WxJMSMessageDispatch.H"
 #include "wxgui/WxDavAuth.H"
@@ -38,6 +40,8 @@ class VizThumbnailApp : public ewxApp, public WxDavAuth,
    protected:
       void render(JMSMessage& msg);
       void notifySuccess(const string& appName, const string& error = "");
+
+      wxTimer p_requestTimer;
 };
 
 DECLARE_APP(VizThumbnailApp)

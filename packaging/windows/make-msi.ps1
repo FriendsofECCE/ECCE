@@ -64,7 +64,7 @@ foreach ($m in [regex]::Matches($sb.ToString(), 'Component Id="(c\d+)"')) {
 # Fixed: the same product line must keep the same UpgradeCode.
 $upgrade = "6b1f5d0e-3c52-4c0a-9a43-2f6f3c1e9d17"
 $wxs = @"
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="ECCE" Manufacturer="FriendsofECCE" Version="$msiVer" UpgradeCode="$upgrade"
            Scope="perUser" InstallerVersion="500" Language="1033">
     <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallValidate"
@@ -78,10 +78,30 @@ $wxs = @"
       <RegistrySearch Id="InstDir" Root="HKCU" Key="Software\FriendsofECCE\ECCE" Name="InstallDir" Type="directory" />
     </Property>
 
-    <!-- RemoveFolderEx needs the path; the registry search finds nothing on a first install,
-         and it runs before CostInitialize, so [INSTALLFOLDER] is not resolved yet. -->
-    <SetProperty Id="INSTALLFOLDER_PATH" Value="[LocalAppDataFolder]Programs\ECCE\" Sequence="execute" Before="Wix4RemoveFoldersEx_X64"
+    <!-- The folder to clear at uninstall; the search finds nothing in an install that lost its registry value. -->
+    <SetProperty Id="INSTALLFOLDER_PATH" Value="[LocalAppDataFolder]Programs\ECCE\" Sequence="execute" After="AppSearch"
                  Condition="NOT INSTALLFOLDER_PATH" />
+
+    <!-- No restore point, short costing, fewer progress messages (#815). -->
+    <Property Id="MSIFASTINSTALL" Value="7" />
+
+    <!-- The picture helper has no window; while it runs, Windows Installer stops
+         at a "files in use" question the user cannot answer by closing anything (#815). -->
+    <SetProperty Action="SetStopHelper" Id="WixQuietExecCmdLine" Sequence="execute" Before="StopHelper"
+                 Value="&quot;[System64Folder]taskkill.exe&quot; /F /IM vizthumbnail.exe" />
+    <CustomAction Id="StopHelper" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
+
+    <!-- Files the program wrote into its own folder; ecce-local and ~/.ECCE are elsewhere.
+         Not util:RemoveFolderEx: its wildcards match the installed files too, so each is removed twice. -->
+    <SetProperty Id="RemoveLeftovers" Sequence="execute" Before="RemoveLeftovers"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /D /C rmdir /S /Q &quot;[INSTALLFOLDER_PATH]&quot;" />
+    <CustomAction Id="RemoveLeftovers" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="StopHelper" Before="InstallValidate" />
+      <!-- Rollback keeps a copy of every file until the end.  An upgrade keeps it. -->
+      <DisableRollback After="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RemoveLeftovers" After="RemoveFolders" Condition="REMOVE=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
 
     <!-- Welcome, progress and exit pages; Repair/Remove when run again.  The
          licence and folder pages are skipped: the location is fixed and per-user. -->
@@ -128,8 +148,6 @@ $($sb.ToString())
           <RemoveFolder Id="RmMenu" On="uninstall" />
           <RegistryValue Root="HKCU" Key="Software\FriendsofECCE\ECCE" Name="InstallDir"
                          Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
-          <!-- Files the program writes into its own folder; ecce-local and ~/.ECCE are elsewhere. -->
-          <util:RemoveFolderEx On="uninstall" Property="INSTALLFOLDER_PATH" />
         </Component>
       </Directory>
     </StandardDirectory>

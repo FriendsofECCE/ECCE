@@ -83,6 +83,12 @@ bool VizThumbnailApp::OnInit()
   startSubscriber();
   notifyReady();
 
+  // If the program that asked has closed, no request and no quit message ever
+  // comes.  Left running, this windowless program keeps the session's broker
+  // up and stops an uninstall on Windows (#815).
+  p_requestTimer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) { ExitMainLoop(); });
+  p_requestTimer.StartOnce(120000);
+
   return true;
 }
 
@@ -118,6 +124,7 @@ void VizThumbnailApp::subscribeMessages()
 
 void VizThumbnailApp::invokeMCB(JMSMessage& msg)
 {
+  p_requestTimer.Stop();
   render(msg);
   ExitMainLoop();
 }

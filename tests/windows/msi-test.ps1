@@ -123,10 +123,20 @@ Start-Sleep 3
 # Uninstall.  The test driver is not ours; other files the run wrote are removed by the MSI.
 Remove-Item "$inst\bin\launchjob.exe" -Force -ErrorAction SilentlyContinue
 cmd /c rmdir "$stage\ecce"
-$t0 = Get-Date
+# A picture helper left behind must not hold the uninstall up (#815).
+$count = @(Get-ChildItem $inst -Recurse -File -Force).Count
+$helper = Start-Process "$inst\bin\vizthumbnail.exe" -WindowStyle Hidden -PassThru
+Start-Sleep 5
+Say "picture helper running before the uninstall: $(-not $helper.HasExited)"
+$clock = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process msiexec -ArgumentList "/x `"$Msi`" /qn /l*v `"$Out\uninstall.log`"" -Wait -PassThru
-Say ("uninstall took {0:N0} s" -f ((Get-Date) - $t0).TotalSeconds)
+$secs = [math]::Round($clock.Elapsed.TotalSeconds, 1)
 Check ($p.ExitCode -eq 0) "msiexec /x exit $($p.ExitCode)"
+$removals = @(Select-String -Path "$Out\uninstall.log" -Pattern "Executing op: FileRemove").Count
+Say "uninstall: $secs s, $count files, $removals file removals"
+# Runners differ by a factor of two, so the count catches what the time may not.
+Check ($secs -le 60) "uninstall within 60 s"
+Check ($removals -gt 0 -and $removals -le 1.2 * $count) "each file is removed once"
 # Windows Installer spends 15-25 ms on each file it still finds at RemoveFiles
 # (it opens it first, "Verifying accessibility"); the folder must be empty by then (#815).
 $verified = (Select-String -Path "$Out\uninstall.log" -Encoding Unicode -Pattern "Verifying accessibility of file" -SimpleMatch).Count
