@@ -22,7 +22,14 @@ issues: [1519]
 - With `thermostat langevin` the centre of mass is not held: `removed_dof` is 0.
 - `spring` is a bond that does not exclude its pair, and `attraction` the cosine
   well; `model cooke-lipid` uses both and agrees with LAMMPS to 1e-11 (`md_beads`).
-- 320 of those lipids from `scatter` in a box of 14 sigma: one flat bilayer across
-  the box after 300 to 400 tau (order of the lipids along its normal 0.75, as in a
-  bilayer laid by hand). A sheet that has to span the box needs about 1.2 sigma^2
-  per lipid and side.
+- From `scatter` a flat bilayer is likely only in a small box: 164 lipids in
+  10 x 10 x 16 gave a bilayer for three seeds of three within 250 tau, 320 in
+  14 x 14 x 14 for one of three. The others stayed tilted across the box or
+  branched for 1500 tau; steps do not mend that. Measure: order of the lipids along
+  the normal 0.75 and height of the tails 1.1 sigma, as in a bilayer laid by hand;
+  one cluster alone says nothing, the branched ones are one too.
+- `temperature` in the output reads low by the square of the time step: velocities
+  at the end of a step are too small in the stiff bonds. Lipid 1.087 for 1.1 at 0.01
+  and 1.097 at 0.005; melt 0.996 for 1 at 0.005 and 0.999 at 0.0025. The kinetic
+  part of the pressure follows: melt 5.066(2) against 5.072(3) of LAMMPS at 0.005,
+  5.064(4) against 5.062(3) at 0.0025.

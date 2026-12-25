@@ -3694,10 +3694,13 @@ in epsilon, time in tau, `temperature` as kT. It sets time step 0.005, `skin` 0.
 | `attraction TYPE TYPE EPSILON WIDTH` | attraction beyond the contact distance; replaces that of the model (0 turns it off) |
 | `fene I J K R0`, `spring I J R0 K` | within `molecule`: a bond that cannot reach R0; a spring whose two beads still repel each other |
 
-A membrane from a random start (about a minute on two threads):
-`model cooke-lipid`, `box 14 14 14`, `scatter lipid 320`, `runtype md`, `ensemble nvt`, `temperature 1.1`,
-`steps 60000`, `trajectory lipids.gro`, one per line. The box edge has to suit the lipids: a flat sheet
-needs about 1.2 sigma^2 per lipid and side. Tests: `md_beads`, `md_beads_melt`, `md_beads_sheet`, `md_beads_lammps`.
+A membrane from a random start (about half a minute on two threads):
+`model cooke-lipid`, `box 10 10 16`, `scatter lipid 164`, `runtype md`, `ensemble nvt`, `temperature 1.1`,
+`steps 50000`, `trajectory lipids.gro`, one per line. All of three seeds gave a bilayer, two of them flat across
+the short edges. A sheet across the box needs about 1.2 sigma^2 per lipid and side: choose the edges by that, and
+the third edge longer. Bigger is less certain: 320 lipids in `box 14 14 14` gave a flat sheet for one seed of three;
+the others stayed tilted or branched for 150000 steps, so try another `seed` rather than more steps.
+Tests: `md_beads`, `md_beads_melt`, `md_beads_sheet`, `md_beads_lammps`.
 
 ## Commands
 
