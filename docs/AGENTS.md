@@ -350,6 +350,11 @@ the Organizer's small picture); only the camera turns, and not after `sethome`.
 Script: `sethome`, `resetview`, `camerastate` (prints `back=` and `right=`);
 test `tests/apps/viewer_lab_test.py line`.
 
+The mouse wheel over a number field, choice or slider in a scrolling panel
+scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed
+for the whole program by the Builder; test `wheel-fields`). Fields outside a
+scrolling panel (Rotation X/Y/Z) keep the wheel.
+
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
 bottom left of the 3-D view; with two atoms the distance `El N - El M  d Å`
 (#1236). Builder script `selectoverlay [N [M]]` (from 1; Builder and Viewer tabs and the scene script) selects those atoms and

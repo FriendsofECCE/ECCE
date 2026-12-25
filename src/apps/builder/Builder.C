@@ -271,6 +271,7 @@ using std::vector;
 #include "wx/stopwatch.h"
 #include "Builder.H"
 #include "BuilderMessages.H"
+#include "wxgui/WheelScrolls.H"
 #include "wxviz/LineView.H"
 
 static const char *PERSP_SVG = "svg/view-persp.svg";
@@ -597,6 +598,7 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
         const wxString& caption, const wxPoint& pos, const wxSize& size,
         long style )
 {
+  wheelScrollsPanels();
   if (!BuilderGUI::Create(parent, id, caption, pos, size, style)) {
     wxFAIL_MSG( wxT("Builder creation failed") );
     return false;
