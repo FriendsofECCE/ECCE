@@ -3268,7 +3268,7 @@ void CalcMgr::runTestCommand(const string& line)
       // use for Gibbs energies, after setting it when a name is given.
       std::istringstream args(calcName);
       string name;
-      args >> name;
+      if (line != command) args >> name;   // calcName is "calc" without one
       if (!name.empty() && thermoTreatmentIndex(name) < 0) {
         outcome = "error: no treatment " + name + "; one of";
         for (const ThermoTreatmentInfo& t : thermoTreatments()) outcome += string(" ") + t.cli;
