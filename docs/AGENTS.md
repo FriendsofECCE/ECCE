@@ -3431,7 +3431,8 @@ them. `scripts/parsers/md_stages.py` decides what
 the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writes
 `lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
 directory (its newest restart file is taken) or a restart file on the compute
-machine, `Steps` then counts the steps to add and no other stage runs. ECCE does
+machine, `Steps` then counts the steps to add and no other stage runs; cutoffs and
+`TailCorrection` are those of the new calculation. ECCE does
 not check that the restart file has the calculation's atoms. `PressureRamp` with `FinalPressure` (bar) changes
 the pressure during production (NPT). `HoldSteps` (0 = none) adds steps at the end values after a
 `TemperatureRamp` or `PressureRamp`; production, and with it the averages, is then the hold; refused with `ContinueFrom`.

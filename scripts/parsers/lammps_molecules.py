@@ -337,7 +337,7 @@ class LammpsForceField:
             self.notes.append('the switching function also shifts the 1-4 terms: a constant energy, no force')
         modify = 'pair_modify ' + ' '.join(modify)
         self.pairdata, after = self.paircoeffs()
-        # A restart file has no coefficients of a hybrid and not its tail correction: with the lines read again there.
+        # In a data file's run a hybrid's coefficients come after it, with the correction.
         if hybrid:
             after.insert(0, modify)
         else:

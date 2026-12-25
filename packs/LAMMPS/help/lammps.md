@@ -155,7 +155,8 @@ directory of the first one into **Continue from**, as a path on the machine that
 runs LAMMPS; the last restart file there is taken. Naming one file works too.
 **Steps** is then the number of steps to add. The stages before production are
 left out, the velocities are kept, and the step numbers and the time go on. The
-structure and the force field must be those of the first run.
+structure and the force field must be those of the first run. The cutoffs and the
+Lennard-Jones correction are those of Theory Details, also if you changed them.
 
 ### Elastic constants of a crystal
 

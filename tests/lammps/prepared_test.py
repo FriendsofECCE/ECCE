@@ -127,6 +127,40 @@ def cutoffs(top, lmp):
     check('lj/cut/coul/long 12' in text and any('old.mdp' in s for s in said), 'the newest of two .mdp files, the other is named', said)
 
 
+def continued(top, lmp):
+    """Cutoffs and correction changed in a continued run count: its first energy and
+    pressure are those of a new run on the last coordinates of the first."""
+    md = dict(Ensemble='NVE', TimeStep=2, Steps=10, ThermoEvery=10, Cutoff=9)
+    switch = 'coulombtype = PME\nrcoulomb = 0.9\nrvdw = 0.9\nvdw-modifier = Force-switch\nrvdw_switch = 0.7\n'
+    theirs = {'PreparedCutoffs': 'as in the GROMACS run (.mdp)'}
+    for name, first, others in (('water', {}, ({}, {'Cutoff': 7}, {'TailCorrection': 0})), ('peptide', {}, (theirs,)), ('peptide', theirs, ({},))):
+        where = top / ('from-%s-%d' % (name, len(first)))
+        where.mkdir()
+        system(where, name).rename(where / 'run')
+        where /= 'run'
+        (where / 'run.mdp').write_text(switch)
+        base = top / (where.parent.name + '-a')
+        text, err = make(base, MD, where, WriteRestart=1, **dict(md, **first))
+        (base / 'lammps.lmpin').write_text(text.replace('\nquit\n', '\nwrite_dump all custom end.dump id type x y z ix iy iz modify format float %.15g\nquit\n', 1))
+        code, log, out = run(lmp, base, text)
+        check(code == 0, 'the first run', out[-500:])
+        for i, other in enumerate(others):
+            rows = []
+            for kind in ('on', 'new'):
+                folder = top / ('%s-%s-%d' % (where.parent.name, kind, i))
+                text, err = make(folder, MD, where, **dict(md, **dict(other, **({'ContinueFrom': 'x'} if kind == 'on' else {}))))
+                shutil.copy(str(base / ('lammps.restart.end' if kind == 'on' else 'end.dump')), str(folder / ('lammps.continue' if kind == 'on' else 'end.dump')))
+                if kind == 'new':
+                    (folder / 'lammps.lmpin').write_text(text.replace('\nthermo 10\n', '\nread_dump end.dump 10 x y z ix iy iz box yes\nthermo 10\n', 1))
+                else:
+                    check('# here: ' in text, 'a continued run keeps the notes on its cutoffs')
+                code, log, out = run(lmp, folder, text)
+                rows += thermo(log)[:1] or [{'PotEng': 0, 'failed': out[-500:]}]
+            on, new = rows
+            print('%s, then %s: %s, new %s' % (where.parent.name, other, on['PotEng'], new['PotEng']))
+            check(new['PotEng'] and abs(on['PotEng'] - new['PotEng']) < 0.02, 'the energy with the settings of the continued run', rows)
+
+
 METHANE = '''[ defaults ]
 1 2 yes 0.5 0.8333
 [ atomtypes ]
@@ -187,6 +221,8 @@ def main():
     top = top.resolve()
     try:
         refusals(top)
+        if lmp:
+            continued(top, lmp)
         cutoffs(top, lmp)
         methane(top)
         foursite(top, lmp)

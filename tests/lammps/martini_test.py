@@ -334,6 +334,7 @@ def decks(folder, lmp):
     check(frames.count('key: BEADTRACE') >= 3 and 'GEOMTRACE' not in frames and 'sigma' not in frames, 'the frames are of beads, in Angstrom', frames[:200])
     text, err = deck(folder / 'on', MD, prepared, ContinueFrom='x', **dict(md, Steps=10, ThermoEvery=10))
     shutil.copy(str(where / 'lammps.restart.end'), str(folder / 'on/lammps.continue'))
+    check(all('\n# ' + x in (text or '') for x in ('molecules: ', 'bead 1 ', 'bonds drawn: ')), 'a continued run still names its beads', err)
     code, log, out = run(lmp, folder / 'on', text)
     check(code == 0 and abs(thermo(log)[0]['PotEng'] - rows[-1]['PotEng']) < 0.05, 'a restart goes on where it ended',
           (thermo(log)[:1] if code == 0 else '', rows[-1], out[-600:]))
