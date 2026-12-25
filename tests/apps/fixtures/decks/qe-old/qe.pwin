@@ -1,6 +1,6 @@
 &CONTROL
   calculation = 'scf'
-  prefix = 'qe'
+  prefix = 'qe_old'
   outdir = './qe.scratch'
   pseudo_dir = '/usr/share/espresso/pseudo/'
   tprnfor = .true.

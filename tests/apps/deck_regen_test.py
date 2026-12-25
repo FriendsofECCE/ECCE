@@ -19,6 +19,7 @@ Same installed tree, isolation and services as run_tests.py.  Exit 77 (skip)
 without an install or Xvfb.
 """
 
+import difflib
 import os
 import re
 import shutil
@@ -81,9 +82,17 @@ def asStoredBefore349(calc):
     4 4 4 and 30 Ry, the numbers that also stand under Automatic."""
     path = os.path.join(calc, "Parameters", "SetupParams")
     lines = open(path, errors="surrogateescape").read().splitlines(True)
-    scheme = "ES.Theory.PW.KPointScheme|"
-    kept = [scheme + "Monkhorst-Pack grid||1|1|menu_input\n" if l.startswith(scheme) else l
-            for l in lines if not l.startswith("ES.Theory.PW.RecommendedCutoff|")]
+    kept = []
+    for line in lines:
+        key, *rest = line.split("|")
+        if key == "ES.Theory.PW.RecommendedCutoff":
+            continue
+        if key == "ES.Theory.PW.KPointScheme":
+            rest[0] = "Monkhorst-Pack grid"
+        # The third field: these were enabled, so they are given to the generator.
+        if key.startswith("ES.Theory.PW.KPoints") or key == "ES.Theory.PW.EcutWfc":
+            rest[2] = "1"
+        kept.append("|".join([key] + rest))
     open(path, "w", errors="surrogateescape").write("".join(kept))
     return len(kept) == len(lines) - 1 and any("Monkhorst-Pack" in l for l in kept)
 
@@ -109,6 +118,11 @@ def decks(calc):
             if os.path.isfile(path):
                 out[name] = open(path, "rb").read()
     return out
+
+
+def lines(files):
+    return [l for name in sorted(files)
+            for l in files[name].decode("latin-1").splitlines(True)]
 
 
 def main():
@@ -168,7 +182,9 @@ def main():
                     for fname in os.listdir(edir):
                         want[fname] = open(os.path.join(edir, fname), "rb").read()
                 sym.check(got == want, "%s: the deck is the stored one (%s vs %s)"
-                          % (label, sorted(got), sorted(want)))
+                          % (label, sorted(got), sorted(want)),
+                          "".join(difflib.unified_diff(lines(want), lines(got),
+                                                       "stored", "written", n=0)))
         finally:
             restorePrefs()
             for var in ("ECCE_LOCAL_DATA", "ECCE_TEST_DIALOG_CLOSE",
