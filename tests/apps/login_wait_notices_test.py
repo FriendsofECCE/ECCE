@@ -4,6 +4,7 @@ answers (#780).
 
     tests/apps/login_wait_notices_test.py [fetch|remote|quit|queued|button|
                                        batch|tail|clean ...]
+    tests/apps/login_wait_notices_test.py --central [others|...]
 
 fetch   ecce-fetch from a slow machine (the stand-in ssh of fakessh/: after a
         failed login the calculation is not used again); another program
@@ -19,6 +20,13 @@ batch   Launch Selected runs while Check Job on Machine waits; its batch ends
         first, and that may not let the removal through to the check
 tail    the window goes while Tail waits for its login; the notices are held
 clean   back then, so a hook ends the window. The same for Clean Run Directory
+
+With --central the session is a client of a central server on this machine
+(ecce-remote-setup), and the notices go through that server's TCP broker, with
+the data server logins. Without names: fetch, queued and
+
+others  another user of the server sends the same notice in the wait, under
+        their own name and under the first user's: neither may reach the first
 
 The machine that never answers is a local port that accepts and stays silent.
 Freed memory is overwritten (MALLOC_PERTURB_), so that its use shows.
@@ -41,6 +49,7 @@ sys.path.insert(0, HERE)
 
 import apps       # noqa: E402
 import checks     # noqa: E402
+import fixture    # noqa: E402
 import isolate    # noqa: E402
 import organizer_stalls_test as stalls  # noqa: E402
 import xdisplay   # noqa: E402
@@ -53,6 +62,8 @@ HOLD = 6            # s the window is held while the notice and the request arri
 # Checks per scenario; each runs in a session of its own.
 SCENARIOS = {"fetch": 4, "remote": 4, "quit": 4, "queued": 4, "button": 4,
              "batch": 4, "tail": 2, "clean": 2}
+CENTRAL = {"fetch": 4, "queued": 4, "others": 4}
+SECOND = "seconduser"
 SLOW = ("fetch", "batch", "tail", "clean")      # on the stand-in ssh
 
 
@@ -105,6 +116,10 @@ def broker(env):
         key = os.path.basename(path)[len("broker_"):]
         if values.get("socket"):
             return ["--unix", values["socket"]], values["user"], key
+        login = os.path.join(state, "authcache_" + key)
+        if not values.get("password") and os.path.exists(login):
+            values["user"], values["password"] = open(
+                login).readline().rstrip("\n").split("|", 2)[1:]
         if values.get("port") and values.get("password"):
             return ["-h", values.get("host", "127.0.0.1"), "-p", values["port"],
                     "-u", values["user"], "-P", values["password"]], values["user"], key
@@ -199,11 +214,16 @@ class Session(object):
         except subprocess.TimeoutExpired:
             return None
 
-    def publish(self, topic, sender="test", **items):
-        """Another program's message, sent through the session's broker."""
+    def publish(self, topic, sender="test", login=None, **items):
+        """Another program's message, sent through the session's broker, or
+        that of another account (login) of a central broker."""
         args, user, key = broker(self.env)
         if not args:
             return False
+        if login:
+            args[args.index("-u") + 1] = login
+            args[args.index("-P") + 1] = fixture.passwordFor(login)
+            user = items.pop("under", login)
         if topic == "ecce_quit":            # a topic of one session
             topic = "session/%s/%s" % (key, topic)
         body = "".join("NAMESTART%sNAMEENDVALUESTART%sVALUEEND" % i for i in items.items())
@@ -307,7 +327,36 @@ def windowGoes(s, check):
           "%s: %s" % (status, s.said("organizer")[-900:]))
 
 
+def others(s, check):
+    """Another user's notices during the wait, then the user's own."""
+    taken = r"ECCE_TEST_MESSAGES: .* ecce_url_removed "
+    s.org.command("treechildren " + s.project)
+    s.org.command("select " + s.job)
+    before = lines(s.org.path("logins"))
+    request = s.start("ecce-fetch", s.job, "*.nwout")
+    began = s.waiting(before)
+    theirs = s.publish("ecce_url_removed", login=SECOND, url=s.job)
+    s.publish("ecce_url_removed", login=SECOND, under=fixture.realUser(),
+              url=s.job)
+    check(began and theirs and request.poll() is None,
+          "others: another user's notices are sent during the wait",
+          "%s %s\n%s" % (began, theirs, s.said("ecce-fetch")))
+    status = s.finish(request)
+    check(status == 0, "others: the command gets its answer",
+          "%s: %s" % (status, s.said("ecce-fetch")))
+    time.sleep(3)
+    check(s.org.command("counts", 60) != "no answer" and
+          not re.search(taken, s.said("organizer")),
+          "others: they do not reach the first user",
+          s.said("organizer")[-900:])
+    sent = s.removed()
+    check(sent and until(lambda: re.search(taken, s.said("organizer")), 20),
+          "others: the user's own notice does", s.said("organizer")[-900:])
+
+
 def scenario(s, check):
+    if s.name == "others":
+        return others(s, check)
     if s.name == "batch":
         return overlap(s, check)
     if s.name in ("tail", "clean"):
@@ -368,8 +417,87 @@ def scenario(s, check):
     s.survived(check)
 
 
+class Client(object):
+    """The display of a -remote client whose central server is this run's own
+    state directory; the client has a home and an ECCE_HOME of its own."""
+
+    def __init__(self, server, display):
+        self.server, self.display = server.env(), display
+        self.home = os.path.join(self.server["ECCE_REALUSERHOME"], "client")
+        self.own = {"ECCE_REALUSERHOME": self.home}
+
+    def env(self):
+        return dict(self.display.env(), **self.own)
+
+    def tool(self, name, *args, env=None):
+        p = subprocess.run([os.path.join(apps.INSTALL, "bin", name)] + list(args),
+                           env=env or self.env(), stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=180)
+        text = p.stdout.decode("utf-8", "replace")
+        if p.returncode:
+            print("%s %s: %d\n%s" % (name, " ".join(args), p.returncode, text[-900:]))
+        return p.returncode == 0
+
+    def start(self):
+        ready = (self.tool("ecce-remote-setup", "--server", env=self.server) and
+                 self.tool("ecce-dataserver-start", env=self.server))
+        user, port = fixture.realUser(), fixture.dataserverPort()
+        fixture.ensureRealUserAccount()
+        ready = ready and self.tool(
+            "ecce-dataserver-adduser", "-b", SECOND, fixture.passwordFor(SECOND),
+            "Second", "User", env=self.server)
+        ready = ready and self.tool("ecce-gateway-start", env=self.server)
+        shutil.rmtree(self.home, ignore_errors=True)
+        state = os.path.join(self.home, ".ECCE")
+        os.makedirs(state)
+        self.own["ECCE_HOME"] = isolate.homeOverlay(apps.INSTALL, self.home, port)
+        ready = ready and self.tool("ecce-remote-setup", "localhost", str(port))
+        self.own["ECCE_REMOTE_SERVER"] = "1"
+        # What the gateway keeps of the login it asks for.
+        login = os.path.join(state, "authcache_" + os.path.basename(
+            subprocess.run(["bash", "-c", '. "$0" && ecce_broker_file',
+                            os.path.join(apps.INSTALL, "bin", "ecce-session-lib.sh")],
+                           env=self.env(), stdout=subprocess.PIPE,
+                           timeout=30).stdout.decode().strip())[len("broker_"):])
+        with open(login, "w") as h:
+            h.write("http://localhost:%d/|%s|%s\n"
+                    % (port, user, fixture.passwordFor(user)))
+        os.chmod(login, 0o600)
+        return ready and self.tool("ecce-gateway-start")
+
+    def stop(self):
+        self.tool("ecce-gateway-stop")
+        self.tool("ecce-gateway-stop", env=self.server)
+        self.tool("ecce-dataserver-stop", env=self.server)
+
+
+def central(names):
+    check = checks.Checks(sum(CENTRAL[n] for n in names),
+                          "login wait notices, central broker")
+    for name in names:
+        work = tempfile.mkdtemp(prefix="loginwait-",
+                                dir=os.environ.get("ECCE_REALUSERHOME"))
+        data = os.path.join(work, "data")
+        os.makedirs(os.path.join(data, "users", "local"))
+        os.environ["ECCE_LOCAL_DATA"] = data
+        with xdisplay.Display() as server, xdisplay.Display() as display:
+            client, session = Client(server, display), None
+            try:
+                if client.start():
+                    session = Session(name, client, data, work)
+                    scenario(session, check)
+            finally:
+                if session:
+                    session.close()
+                client.stop()
+        shutil.rmtree(work, ignore_errors=True)
+    return check.report()
+
+
 def main():
-    names = sys.argv[1:] or list(SCENARIOS)
+    remote = "--central" in sys.argv
+    names = ([n for n in sys.argv[1:] if n != "--central"] or
+             list(CENTRAL if remote else SCENARIOS))
     if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
         print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
         return SKIP
@@ -385,6 +513,8 @@ def main():
     print(isolate.describe(settings))
     os.environ["ECCE_NO_REAP"] = "1"
     os.environ["GTK_THEME"] = "Adwaita"
+    if remote:
+        return central(names)
     check = checks.Checks(sum(SCENARIOS[n] for n in names), "login wait notices")
     for name in names:
         work = tempfile.mkdtemp(prefix="loginwait-",
