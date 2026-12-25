@@ -1462,6 +1462,24 @@ bool Launch::validateCalculation(void)
   return ret;
 }
 
+// Removes the files of a directory (quoted for sh) that match a glob; not
+// folders and not dot files.  Fails, with the name, when one is still there.
+// find goes first, as very many names are too long for one rm; the loop is what
+// decides, and it does the work where find is another program (Windows).
+static string removeFilesScript(const string& dir, const string& glob)
+{
+  return "unset CDPATH; cd -P -- " + dir + " && [ -r . ] || exit 1\n"
+         "find . ! -name . -prune -name '" + glob + "' ! -name '.*' ! -type d "
+         "-exec rm -f {} + 2>/dev/null\n"
+         "for f in ./" + glob + "; do\n"
+         "[ -d \"$f\" ] && [ ! -L \"$f\" ] && continue\n"
+         "[ -e \"$f\" ] || [ -L \"$f\" ] || continue\n"
+         "rm -f \"$f\"\n"
+         "[ -e \"$f\" ] || [ -L \"$f\" ] || continue\n"
+         "printf '%s\\n' \"$f\"; exit 1\n"
+         "done\nexit 0";
+}
+
 //////////////////////////////////////////////////////////////////////////////
 //  man
 //
@@ -1515,15 +1533,16 @@ bool Launch::validateRemoteDir(void)
         hasFirst = steps.add("test -e " + RCommand::quotePath(first));
       }
     }
-    if (propertyFileName != "")
-      (void)steps.add("rm -f " + RCommand::quotePath(dir + propertyFileName));
-    if (auxiliaryFileName != "")
-      (void)steps.add("rm -f " + RCommand::quotePath(dir + auxiliaryFileName));
-    // find, as a glob of very many names is too long for one rm
-    (void)steps.add("unset CDPATH; cd -P -- " +
-                    RCommand::quotePath(p_cache->remoteDir) +
-                    " && find . ! -name . -prune -name '*.desc' ! -name '.*' "
-                    "-exec rm -f {} +");
+    // Results of the earlier run: left there, they would be read as this one's.
+    vector<int> results;
+    for (const string& name : {propertyFileName, auxiliaryFileName})
+      if (name != "") {
+        const string f = RCommand::quotePath(dir + name);
+        results.push_back(steps.add("rm -f " + f + "\n[ ! -e " + f +
+                                    " ] && [ ! -L " + f + " ]"));
+      }
+    results.push_back(steps.add(
+        removeFilesScript(RCommand::quotePath(p_cache->remoteDir), "*.desc")));
     if (!p_connection->execSteps(steps, 120)) {
       p_lastMessage = "The files of an earlier run" + where +
                       " could not be cleared: " + p_connection->commError();
@@ -1535,6 +1554,13 @@ bool Launch::validateRemoteDir(void)
                       "ended. " + steps.text(status);
       return false;
     }
+    for (const int step : results)
+      if (!steps.ok(step)) {
+        p_lastMessage = "Result files of an earlier run" + where +
+                        " could not be removed; they would be taken as "
+                        "results of this one. " + steps.text(step);
+        return false;
+      }
 
     // Appending can take long, so each file has a session and a time limit of
     // its own.  The original goes only once it is safe in the .old file.
@@ -1617,12 +1643,9 @@ bool Launch::checkRemoteDir(const string& remoteDir, const bool& rerunCheck)
     int cleared = -1;
     if (rerun) {
       // if a reset for rerun operation was done delete all the existing
-      // run directory files and clear the rerun flag; find, as a glob of
-      // very many names is too long for one rm.  validateRemoteDir removes
-      // the status file on its own.
-      cleared = steps.add("unset CDPATH; cd -P -- " + dir + " && "
-                          "find . ! -name . -prune ! -name '.*' ! -type d "
-                          "-exec rm -f {} +");
+      // run directory files and clear the rerun flag.  validateRemoteDir
+      // removes the status file on its own.
+      cleared = steps.add(removeFilesScript(dir, "*"));
     }
     const int writable = steps.add("test -w " + dir);
     ret = p_connection->execSteps(steps, rerun ? 120 : 30);
@@ -1637,6 +1660,13 @@ bool Launch::checkRemoteDir(const string& remoteDir, const bool& rerunCheck)
         p_lastMessage = what + " cannot be created (no write permission?)";
       else if (!ret)
         p_lastMessage = what + " is not writable.";
+      else if (rerun && !steps.ok(cleared)) {
+        ret = false;
+        p_lastMessage = "The files of the earlier run in " + remoteDir +
+                        " on " + p_cache->machineName + " could not be "
+                        "removed; the job would mix them with its own. " +
+                        steps.text(cleared);
+      }
     }
   } else {
     p_lastMessage = "The remote directory " + remoteDir + 
