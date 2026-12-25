@@ -77,7 +77,9 @@ DIVERGENCES = (
     ('B', b'  echo SOL | "$gmx" genion -s ions.tpr', b'  echo SOL | "$gmx" genion $GENION_NDX -s ions.tpr'),
     ('B', b'GENION_CONC=""\n', b'GENION_CONC=""\nGENION_NDX=""\n'),
     ('B', b"  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx\n  # as SOL; keep them and the structure's cell, and add no more.\n",
-            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'),
+            b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'
+            b'  # The structure calls a water with four or five sites HO4 or HO5.\n'),
+    ('B', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/', b'substr($0, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/'),
     ('B', br'''  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
 ''', br'''  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
   # A structure solvated in the Builder (#1118) keeps its cell and gets no
@@ -88,7 +90,7 @@ DIVERGENCES = (
   KEPT=0
   if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
     set -- `awk -v w="$PRESOLV" '
-      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
+      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT|HO4|HO5) *$/) {
                  a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
                  m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
                last = $0 }
@@ -116,6 +118,12 @@ DIVERGENCES = (
       awk -v n="$n" -v kept="$KEPT" 'NR > n + 2 && substr($0, 11, 5) ~ /^ *O/ { a++ }
         END { print "Water molecules: " kept " kept from the file, " a + 0 " added." }' step3.gro >> @@OUT@@
     fi
+'''),
+    # The summary counts the residues of every chain, not of the last one.
+    ('B', br'''  resid=`sed -n 's/^Now there are \([0-9]*\) residues.*/\1/p' prep.pdb2gmx | tail -1`
+''', br'''  # each chain has its own line; the waters' chains are no residues of the solute
+  resid=`awk '/only water/ { wat[$1] = 1 } /^Processing chain [0-9]/ { cur = $3 }
+    /^Now there are [0-9]+ residues/ && !(cur in wat) { n += $4 } END { if (n) print n }' prep.pdb2gmx`
 '''),
     # Gaps, chains cut by the cell and what else pdb2gmx would get wrong unsaid.
     ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_protein.awk << 'ECCE_AWK_END'\n"
