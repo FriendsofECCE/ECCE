@@ -185,6 +185,8 @@ private:
   OpenSshTransport& operator=(const OpenSshTransport&);
 
   std::vector<std::string> sshArgs(const std::string& remoteCmd) const;
+  // sshArgs() on the master that the last ssh command line named.
+  std::vector<std::string> checkedArgs(const std::string& remoteCmd) const;
   std::string envPrefix(std::string& error) const;
   TransportResult runImpl(const std::string& script, int timeoutSec, bool useDir,
                           Send how = MayRepeat);
@@ -233,7 +235,10 @@ private:
   mutable bool p_probeAnswered = false;
   bool p_prompted;
   mutable bool p_sessionsFull = false;
-  mutable int p_usedIdx;   // overflow master the last ssh command line named
+  // Overflow masters: the one the last ssh command line named (a check or a
+  // login too), the one the last command ran on, and the one to name next
+  // whatever the index file says (-1: as the file says).
+  mutable int p_usedIdx = 0, p_runIdx = 0, p_pinIdx = -1;
 };
 
 #endif

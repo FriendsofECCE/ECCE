@@ -121,18 +121,24 @@ int main()
     "    if [ \"$host\" = ownfull ]; then case \"$cp\" in *-1) ;; *)\n"
     "      echo \"channel 2: open failed: administratively prohibited: open failed\" >&2; exit 255;; esac; fi;;\n"
     // ownroom: as ownm, but a master with a file <cp>.full refuses sessions,
-    // and ssh's own login after that is denied (BatchMode, password only).
+    // and ssh's own login after that is denied (BatchMode, password only);
+    // with "key" in that file it says nothing more.  <cp>.after-check,
+    // .after-full and .after-run become the index file right after that step:
+    // another process moved the index on just then.
     "  ownroom)\n"
+    "    moved() { [ ! -e \"$cp.after-$1\" ] || mv \"$cp.after-$1\" \"${cp%-[0-9]}.idx\"; }\n"
     "    deny() { echo \"u@$host: Permission denied (publickey,password).\" >&2; exit 255; }\n"
-    "    if [ -n \"$op\" ]; then [ -e \"$cp\" ] && exit 0\n"
+    "    if [ -n \"$op\" ]; then [ -e \"$cp\" ] && { moved check; exit 0; }\n"
     "      echo \"Control socket connect($cp): No such file or directory\" >&2; exit 255; fi\n"
     "    if [ -n \"$master\" ]; then\n"
     "      ans=$(\"$SSH_ASKPASS\" \"u@$host's password: \") || deny\n"
     "      [ \"$ans\" = secret ] || deny\n"
     "      : > \"$cp\"; exit 0; fi\n"
     "    if [ -e \"$cp.full\" ]; then\n"
-    "      echo \"channel 2: open failed: administratively prohibited: open failed\" >&2; deny; fi\n"
-    "    [ -e \"$cp\" ] || deny;;\n"
+    "      echo \"channel 2: open failed: administratively prohibited: open failed\" >&2\n"
+    "      moved full; [ -s \"$cp.full\" ] && exit 255; deny; fi\n"
+    "    [ -e \"$cp\" ] || deny\n"
+    "    moved run;;\n"
     "  noauth) echo \"u@noauth: Permission denied (publickey,password).\" >&2; exit 255;;\n"
     // MaxSessions: the first master is full, the overflow one (-1) is not.
     "  full)\n"
@@ -564,6 +570,38 @@ int main()
           std::to_string(count(v, 1)) + " ok, " + std::to_string(lines(asklog)) + " dialogs");
     check("#684 the index came round to the first master", slurp(base + ".idx") == "0\n",
           slurp(base + ".idx"));
+
+    // The same race one step at a time: another process moves the index
+    // between two steps of this one.  Nobody may be left on a master that
+    // is not open, nor move the index a second time.
+    auto alone = [&](const string& name, int dialogs, const string& idx,
+                     RemoteTransport::Send how) {
+      OpenSshTransport* x = mk("ownroom", ans);
+      TransportResult r = x->run("echo here", 60, how);
+      check(name, r.status == 0 && r.out == "here\n" && lines(asklog) == dialogs &&
+            slurp(base + ".idx") == idx, r.error + r.err + " " +
+            std::to_string(lines(asklog)) + " dialogs, index " + slurp(base + ".idx"));
+      delete x;
+    };
+    fullMasters(8);
+    spit(base + "-8.after-check", "0\n");
+    alone("#684 the index moves on while the full master is checked", 1, "0\n",
+          RemoteTransport::MayRepeat);
+    fullMasters(8);
+    spit(base, "");
+    spit(base + "-8.full", "key");
+    spit(base + "-8.after-full", "0\n");
+    alone("#684 the index moved on already: joined, not moved again", 0, "0\n",
+          RemoteTransport::MayRepeat);
+    sh("rm -rf " + cd + "/* " + asklog);
+    spit(base + ".after-check", "1\n");
+    alone("#684 the index moves on after the login: the opened master is used",
+          1, "1\n", RemoteTransport::MayRepeat);
+    sh("rm -rf " + cd + "/* " + asklog);
+    spit(base, "");
+    spit(base + ".after-run", "1\n");
+    alone("#684 the index moves on before the one sending: same master", 0,
+          "1\n", RemoteTransport::Once);
 
     // Every master full: no dialog, no "refused", and the caller is told so
     // (RCommand then neither falls back to libssh nor parks it as a login).
