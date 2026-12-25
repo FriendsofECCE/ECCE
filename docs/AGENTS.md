@@ -1911,7 +1911,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; no solvent, constraints, TS or orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; no solvent, constraints, TS or orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -1951,7 +1951,7 @@ no sign of it: the Stuttgart potentials rightly have none.
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
 ECCE-SE (#1520): `theory=SE:GFN2-xTB`, `ecce-se FILE.sein > FILE.seout`, or
-`ecce-se FILE.xyz [--chrg N] [--uhf N] [--opt [tight]] [--hess] [--xyz OUT.xyz]`
+`ecce-se FILE.xyz [--chrg N] [--uhf N] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--starts N] [--xyz OUT.xyz]`
 (`--uhf`: unpaired electrons). Threads: `OMP_NUM_THREADS`. Exit status 0 done,
 1 refused or failed, 2 ended without converging: the output then has
 `not_converged geometry`, or `not_converged charges` and no final energy.
@@ -1959,6 +1959,17 @@ Never compare its total energies with DFT ones (valence electrons only); don't
 use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
 (`Normal`, `Tight`), `ES.Runtype.ECCESE.MaxSteps`,
 `ES.Theory.SCF.ElectronicTemperature` (K).
+
+ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
+`ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and
+`ES.Runtype.ECCESE.ConformerStarts` (200); input words `conf_window`,
+`conf_starts`, `conf_seed`. Rotations about acyclic single bonds only: ring shapes
+and the places of several molecules stay as given (a `#` line says so). Results:
+`Props/GEOMTRACE` and `Props/CONFREL` (kcal/mol), lowest first, as for CREST; the
+charges and `TE` belong to the lowest. The output's `conformer_table` has kJ/mol,
+`mirror_images` (2: a pair counted as one) and populations. Read
+`conformer_sampling` before calling a list complete: `random` means that not all
+combinations were tried. `--xyz` writes all conformers.
 
 ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
 tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,

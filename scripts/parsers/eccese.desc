@@ -210,3 +210,18 @@ History=energy,maxgrad,rmsgrad
 Begin=^progress freq (.*)$
 Progress=freq $1
 [END]
+
+# Conformer search: one structure and one relative energy per conformer, from
+# the same block so that the two stay the same length, the lowest first.
+[GEOMTRACE][CONFREL]
+Script=ecceqm.parse
+Begin=^begin conformer\s
+Frequency=all
+Skip=0
+End=^end conformer
+[END]
+
+[PROGRESS]
+Begin=^progress conformers stage=\S+ start=(\d+)/(\d+)
+Progress=samples point=$1/$2
+[END]

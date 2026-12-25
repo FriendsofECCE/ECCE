@@ -6,7 +6,7 @@ import sys
 
 from xtb_parse import configure_streams, options
 
-RUNTYPES = {'optimize': 'Geometry', 'frequency': 'Vibration', 'optfreq': 'GeoVib'}
+RUNTYPES = {'optimize': 'Geometry', 'frequency': 'Vibration', 'optfreq': 'GeoVib', 'conformers': 'Conformer Search'}
 
 configure_streams()
 opts, args = options(':hv', sys.argv[1:])
@@ -36,11 +36,15 @@ settings = []
 # The output does not name these; the input beside it does.
 if os.path.isfile(root + '.sein'):
     with open(root + '.sein', encoding='utf-8', errors='replace') as deck:
-        said = dict(re.findall(r'^\s*(opt_conv|maxsteps|electronic_temperature)\s+(\S+)', deck.read(), re.M))
+        said = dict(re.findall(r'^\s*(opt_conv|maxsteps|electronic_temperature|conf_window|conf_starts)\s+(\S+)', deck.read(), re.M))
     if said.get('opt_conv', '').lower() == 'tight':
         settings.append(('ES.Runtype.ECCESE.Convergence', 'Tight'))
     if 'maxsteps' in said:
         settings.append(('ES.Runtype.ECCESE.MaxSteps', said['maxsteps']))
+    if 'conf_window' in said:
+        settings.append(('ES.Runtype.ECCESE.ConformerWindow', said['conf_window']))
+    if 'conf_starts' in said:
+        settings.append(('ES.Runtype.ECCESE.ConformerStarts', said['conf_starts']))
     if 'electronic_temperature' in said:
         settings.append(('ES.Theory.SCF.ElectronicTemperature', said['electronic_temperature']))
 charge = found.get('charge', '0')
