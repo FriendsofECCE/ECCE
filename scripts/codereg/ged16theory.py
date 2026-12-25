@@ -38,6 +38,17 @@ class Ged16TheoryPanel(EccePanel):
         generalSizer.AddWidget(self.initGuess)
         self.panelSizer.Add(generalSizer)
 
+        if (EcceGlobals.Theory in ("UHF", "UDFT") and
+                int(os.environ.get("ECCE_FRAGMENTS") or 0) >= 2):
+            guessSizer = EcceBoxSizer(self, label="Initial Guess", cols=1)
+            self.fragGuess = EcceCheckBox(self,
+                                          label=" Starting guess from fragments (their charges and spins)",
+                                          name="ES.Theory.SCF.FragmentGuess",
+                                          default=False,
+                                          export=1)
+            guessSizer.AddWidget(self.fragGuess)
+            self.panelSizer.Add(guessSizer)
+
         # GENERAL OPTIONS
         genopsSizer = EcceBoxSizer(self, "General Options", 2)
         self.checkPointBox = EcceCheckBox(self,

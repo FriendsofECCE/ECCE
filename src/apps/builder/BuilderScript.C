@@ -213,6 +213,7 @@
 #include "Builder.H"
 #include "util/Command.H"
 #include "ContextPanel.H"
+#include "FragmentsPanel.H"
 #include "GeomConstraintsPanel.H"
 #include "inv/SoWx/SoWxRenderArea.H"
 #include "inv/nodes/SoCamera.H"
@@ -473,13 +474,13 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           } else {
             setDirty(true);
             updateSave();
+            if (p_fragmentsPanel->IsShown()) p_fragmentsPanel->refresh();
             fprintf(stderr, "BUILDER: charge=%d mult=%d\n", frag->charge(), mult);
           }
         }
       } else if (w[0] == "fragments" || w[0] == "fragment" ||
                  w[0] == "counterpoise") {
         std::string error;
-        bool changed = false;
         bool validSyntax = false;
         if (!frag || frag->numAtoms() == 0) {
           error = "No structure atoms";
@@ -491,7 +492,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
               (w.size() == 1 || (w.size() == 2 && w[1] == "auto"))) {
             validSyntax = true;
             if (unassigned || w.size() == 2)
-              changed = Counterpoise::autoAssign(*frag, error);
+              editFragments("Fragments", Counterpoise::autoAssign, error);
           } else if (w[0] == "fragment") {
             int id = 0, charge = 0, mult = 0;
             std::vector<int> atoms;
@@ -503,13 +504,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             if (w.size() >= 3 && fragmentInteger(w[1], id) && id > 0 &&
                 (atomCommand || stateCommand)) {
               validSyntax = true;
-              if (unassigned) changed = Counterpoise::autoAssign(*frag, error);
-              if (error.empty()) {
-                bool ok = atomCommand
-                    ? Counterpoise::assignAtoms(*frag, id, atoms, error)
-                    : Counterpoise::setState(*frag, id, charge, mult, error);
-                changed = changed || ok;
-              }
+              editFragments("Edit Fragment", [=](Fragment& f, std::string& why) {
+                const bool made = unassigned && Counterpoise::autoAssign(f, why);
+                if (!why.empty()) return made;
+                const bool ok = atomCommand
+                    ? Counterpoise::assignAtoms(f, id, atoms, why)
+                    : Counterpoise::setState(f, id, charge, mult, why);
+                return made || ok;
+              }, error);
             }
           } else if (w[0] == "counterpoise" && w.size() >= 3 && w[1] == "orca") {
             int mult = (frag->numElectrons() % 2) ? 2 : 1;
@@ -525,18 +527,13 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                 for (size_t i = 4; i < w.size(); ++i)
                   route += (i == 4 ? "" : " ") + w[i];
               }
-              if (unassigned) changed = Counterpoise::autoAssign(*frag, error);
+              if (unassigned) editFragments("Fragments", Counterpoise::autoAssign, error);
               if (error.empty()) Counterpoise::writeOrcaInputs(*frag, w[2], route, mult, error);
               if (error.empty()) fprintf(stderr, "BUILDER: counterpoise orca: %s\n", w[2].c_str());
             }
           }
           if (!validSyntax && error.empty())
             error = "Usage: fragments [auto]; fragment N atoms LIST; fragment N charge Q mult M; counterpoise orca DIR [MULT [ROUTE...]]";
-        }
-        if (changed) {
-          if (p_calculation) p_fragmentsDefined[p_calculation->getURL().toString()] = true;
-          setDirty(true);
-          updateSave();
         }
         if (!error.empty()) {
           outcome = "FAIL: " + error;
@@ -2223,6 +2220,30 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             fprintf(stderr, "BUILDER: tablerow %d %s\n", r,
                     row.ToUTF8().data());
           }
+        }
+      } else if (w[0] == "fragmentpanel" && w.size() >= 2) {
+        //  Tools > Fragments (#252), its controls worked as clicks do: "show",
+        //  "hide", "state", "new", "charge N Q", "mult N M", "down N 0|1",
+        //  "atoms N" (selects them), "remove N".  The change is made after the
+        //  command: ask for "state" in the next one.
+        const string& what = w[1];
+        int id = 0, value = 0;
+        if (what == "show" || what == "hide") {
+          showTool(NAME_TOOL_FRAGMENTS, what == "show");
+          fprintf(stderr, "BUILDER: fragmentpanel shown=%d\n", p_fragmentsPanel->IsShown());
+        } else if (what == "state" && w.size() == 2) {
+          fprintf(stderr, "BUILDER: fragmentpanel %s\n", p_fragmentsPanel->state().c_str());
+        } else if (what == "new" && w.size() == 2) {
+          if (!p_fragmentsPanel->press(what, 0)) outcome = "FAIL: the button is greyed";
+        } else if ((((what == "charge" || what == "mult" || what == "down") &&
+                     w.size() == 4 && fragmentInteger(w[3], value)) ||
+                    ((what == "atoms" || what == "remove") && w.size() == 3)) &&
+                   fragmentInteger(w[2], id)) {
+          if (!p_fragmentsPanel->press(what + "-" + std::to_string(id), value))
+            outcome = "FAIL: no such control or value, or greyed";
+        } else {
+          outcome = "FAIL: Usage: fragmentpanel show|hide|state|new|charge N Q|"
+                    "mult N M|down N 0|1|atoms N|remove N";
         }
       } else if (w[0] == "constraints" && w.size() >= 2) {
         //  Geometry Constraints (#306): "show", "select I J ..", "press

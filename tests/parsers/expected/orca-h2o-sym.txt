@@ -122,7 +122,7 @@ args:    '.' 'Energy' 'SCF' 'RHF' '0'
       values: -5.234939467 0.000000000 0.000000000 -3.083517588 0.000000000 -4.245566600
       units: au
 
-[MULLIKEN]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
   Begin=MULLIKEN ATOMIC CHARGES
   End=Sum of atomic charges
   begins=1 delivered=1 buffered_away=0

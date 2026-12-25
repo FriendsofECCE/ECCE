@@ -44,7 +44,9 @@ def inputs():
             path = Path(tmp) / 'feed.log'
             path.write_text(source.read_bytes().decode('latin1'), encoding='utf-8')
             result = replay(desc, str(path))
-            for i, block in enumerate(result.blocks):
+            # <S**2> came after the port: its blocks have no number in the Perl's answers.
+            blocks = [b for b in result.blocks if b.entry.script != 'gaussian-16.s2']
+            for i, block in enumerate(blocks):
                 script = block.entry.script
                 if not block.delivered or script not in NAMES:
                     continue

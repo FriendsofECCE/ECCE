@@ -1,0 +1,18 @@
+! UKS B3LYP def2-SVP PrintBasis
+# pair
+%output
+  Print[P_MOs] 1
+  Print[P_OrbEn] 2
+end
+%elprop
+  Quadrupole true
+end
+
+* xyz 0 3
+ Cu     0     0     0
+ Cl     2.2     0     0
+ Cl     -2.2     0     0
+ Cu     0     0     3.4
+ Cl     2.2     0     3.4
+ Cl     -2.2     0     3.4
+*

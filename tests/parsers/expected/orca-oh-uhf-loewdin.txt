@@ -132,7 +132,7 @@ args:    '.' 'Energy' 'SCF' 'UHF' '1'
       values: -3.696669441 0.296906302 0.000000000 -3.717599094 0.000000000 -3.087273634
       units: au
 
-[MULLIKEN]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
   Begin=MULLIKEN ATOMIC CHARGES
   End=Sum of atomic charges
   begins=1 delivered=1 buffered_away=0
@@ -140,6 +140,10 @@ args:    '.' 'Energy' 'SCF' 'UHF' '1'
     key: MULLIKEN
       size: 2
       values: -0.164453 0.164453
+      units: e
+    key: SPINMOM
+      size: 2
+      values: 1.069760 -0.069760
       units: e
 
 [LOEWDIN]  Script=orca.loewdin  Freq=last  Skip=2  Lines=-

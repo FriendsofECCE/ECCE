@@ -107,31 +107,32 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
 `emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets`
-`focus` `fold` `fragment` `fragments` `framesize` `gmxa` `hbonds` `hover`
-`import` `info` `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick`
-`ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview`
-`isotope` `key` `labelclick` `labelcolors` `libatom` `library` `libsearch`
-`ligand` `ligands` `manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles`
-`mdfit` `mdloglog` `mdplot` `measurelabels` `menu` `menuenabled` `menustate`
-`minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult` `nmr`
-`openbusy` `overlay` `panel` `paneloverlaps` `paneltoggle` `paneoptions`
-`panesize` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
-`pointnotes` `polyhedra` `polymer` `popup` `poses` `progress` `propchange`
-`pullcsv` `quit` `receptor` `replacegroup` `replacegroupcalc`
-`replacegrouplib` `resatoms` `residues` `rotamers` `rotationfields` `rows`
-`rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz` `scan`
-`scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
-`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
-`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
-`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
-`selection` `selectnub` `sethome` `showh` `showwater` `silentedit` `smiles`
-`solvate` `specclick` `specfactor` `spectrumcsv` `stamp` `stepseries`
-`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
-`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
-`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
-`umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate` `umbrellawham`
-`undolabel` `unitcell` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
-`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+`focus` `fold` `fragment` `fragmentpanel` `fragments` `framesize` `gmxa`
+`hbonds` `hover` `import` `info` `inview` `ionsites` `ircadd` `ircaxes`
+`irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
+`ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
+`library` `libsearch` `ligand` `ligands` `manipulator` `markclean` `mdcompare`
+`mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels` `menu`
+`menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface` `mopick`
+`mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
+`paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
+`plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
+`progress` `propchange` `pullcsv` `quit` `receptor` `replacegroup`
+`replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
+`rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
+`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
+`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
+`selectbonds` `selectelem` `selection` `selectnub` `sethome` `showh`
+`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
+`spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
+`tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
+`umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
+`umbrellafind` `umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot`
+`umbrellastate` `umbrellawham` `undolabel` `unitcell` `uvvis` `vector`
+`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
+`watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -1242,7 +1243,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`) commands:
 | `fragments` | Print per-fragment atoms, charge and multiplicity; initialise connected-molecule defaults when unassigned |
 | `fragments auto` | Reset to connected molecules, numbered from 1 by first atom; neutral defaults, multiplicity from electron parity |
 | `fragment N atoms LIST` | Move listed 1-based atoms into fragment N; spaces, commas and ranges such as `1-3` accepted |
-| `fragment N charge Q mult M` | Set one fragment's state; the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
+| `fragment N charge Q mult M` | Set one fragment's state (negative M: unpaired electrons spin down, for the starting guess below); the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
 | `counterpoise orca FOLDER [MULT [ROUTE...]]` | Write `complex.inp` and `fragment-N.inp`, partner atoms as ORCA `Symbol:` ghosts; default route `HF def2-SVP` |
 
 MULT is the complex multiplicity (default calculation multiplicity, else
@@ -1261,6 +1262,42 @@ stores the definitions only, in `ecce:fragmentDefinitions` of the calculation:
 state, structure file and results are not touched, and any other save is still
 refused (#1108). These fragment/export hooks only write inputs. The Counterpoise Energy
 option and Relaxed Scan action below run calculations and collect energies. See [Scripting help](../help/src/scripting-and-ai.md#fragments-and-orca-counterpoise-inputs).
+
+## Starting guess from fragments (ORCA, Gaussian 16; #252)
+
+SetupParams key `ES.Theory.SCF.FragmentGuess: 1`, theory UHF or UDFT, structure
+with two or more fragments. Builder script, for a copper(II) dimer:
+`fragment 1 charge -1 mult 2`, `fragment 2 charge -1 mult -2`, `save`
+(-2: one unpaired electron, spin down). The calculation's own charge and
+multiplicity are the state asked for and should be the sums over the fragments
+(here -2 and 1); a mismatch only gives a note in Verify.
+ORCA gets the high-spin multiplicity on the `* xyz` line with `FlipSpin` (atoms
+of the spin-down fragments) and `FinalMs`; Gaussian 16 gets `Guess=(Fragment=N)`,
+`NoSymm`, `(Fragment=n)` tags and signed fragment states. Left out with a
+warning: counterpoise, orbitals read from another calculation, QST, ORCA NEB-TS
+and IRC, and in Gaussian 16 an atom in no fragment.
+
+By hand, fragments are made in the Builder's panel **Tools > Fragments**.
+`ECCE_BUILDER_SCRIPT` works its controls: `fragmentpanel show|hide`, `new` (a
+fragment of the selected atoms, after `select 1 3 4`), `charge N Q`, `mult N M`
+(M positive), `down N 0|1`, `atoms N` (selects them), `remove N`. The change
+comes after the command, so `wait 500` before `fragmentpanel state`, which
+prints one line: `BUILDER: fragmentpanel shown=1 new=0 editable=1 [1: 4 atoms
+charge -1 mult 2 down=1] cut=0 text=...` (`down=`: the tick can be used, `mult`
+negative: it is set; `cut=`: pixels missing in width; `text=`: what does not add
+up). A greyed control or a value not offered gives `FAIL`. Both this and
+`fragment N ...` are undone with `undo`, except in a finished calculation, where
+the panel is read-only and `fragment` changes the definitions only.
+
+The tick in Theory Details shows when the environment
+variable `ECCE_FRAGMENTS` is 2 or more; the Calculation Editor sets it.
+
+Check the result: `SPINMOM` (Mulliken spin per atom, up minus down; panel
+**Mulliken Spin Moments**) has opposite signs on the two ions, and `S2`
+(panel **S\*\*2**; Gaussian: before annihilation) is near 1 for one electron on each, not
+0 (closed shell). ORCA and Gaussian 16 store both for every unrestricted run
+that prints them; calculations finished before this have `SPINMOM` only after
+an import of their output.
 
 ## Properties list click diagnostics (#965)
 

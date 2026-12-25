@@ -207,7 +207,7 @@ CASES = [
         # HF/STO-3G Opt Freq, closed shell
         parse_args=('.', 'GeoVib', 'SCF', 'RHF', '0'),
         expect={
-            'MULLIKEN': dict(keys={
+            'MULLIKEN][SPINMOM': dict(keys={
                 'MULLIKEN': {'values': '-0.330647 0.165312 0.165335',
                              'units': 'e'},
             }),
@@ -248,7 +248,7 @@ CASES = [
         # HF/STO-3G Opt Freq, closed shell
         parse_args=('.', 'GeoVib', 'SCF', 'RHF', '0'),
         expect={
-            'MULLIKEN': dict(keys={
+            'MULLIKEN][SPINMOM': dict(keys={
                 'MULLIKEN': {'values': '-0.330647 0.165312 0.165335',
                              'units': 'e'},
             }),
@@ -385,17 +385,20 @@ CASES = [
             # The Begin must keep NOT matching the "... with hydrogens
             # summed into heavy atoms:" line that follows a few lines
             # later -- that is different data.
-            # Pin the values too: the charge column is field 4, and the
-            # spin-density 5th column must be ignored, not mistaken for
-            # a charge.  Full precision is asserted deliberately -- the
+            # Pin the values too: the charge column is field 4, the spin
+            # density the 5th; neither may be taken for the other.  Full precision is asserted deliberately -- the
             # parser used to chop() the last character, which removed
             # the trailing newline in closed-shell output (harmless) but
             # ate a real digit here, where the 5th column carries the
             # newline instead.
             # ---------------------------------------------------------
-            'MULLIKEN': dict(
+            'MULLIKEN][SPINMOM': dict(
                 keys={'MULLIKEN': {'values': '-0.164453 0.164453',
-                                   'units': 'e'}}),
+                                   'units': 'e'},
+                      'SPINMOM': {'values': '1.069761 -0.069761',
+                                  'units': 'e'}}),
+            # the value before annihilation, not the 0.7500 after it
+            'S2': dict(blocks=1, keys={'S2': {'values': '0.7533'}}),
             'ORBOCC1][ORBOCCBETA': dict(keys={'ORBOCCBETA': {}}),
         },
     ),
@@ -1175,7 +1178,7 @@ CASES = [
                 'values': '-4.554279009 -0.000000000 0.000000000 '
                           '-3.334921215 -0.000000000 -3.822777869',
                 'units': 'au'}}),
-            'MULLIKEN': dict(keys={'MULLIKEN': {
+            'MULLIKEN][SPINMOM': dict(keys={'MULLIKEN': {
                 'values': '-0.330530 0.165265 0.165265', 'units': 'e'}}),
             # ---------------------------------------------------------
             # REGRESSION GUARD, bug found by this suite on 2026-09-21
@@ -1385,10 +1388,12 @@ CASES = [
             # itself.  That mistake, in the mirror-image direction, is
             # the open-shell Gaussian bug this suite found the same day
             # (see g16-oh-uhf), so pin it here for ORCA too.
-            'MULLIKEN': dict(keys={'MULLIKEN': {
+            'MULLIKEN][SPINMOM': dict(keys={'MULLIKEN': {
                 'size': '2',
                 'values': '-0.164453 0.164453',
-                'units': 'e'}}),
+                'units': 'e'},
+                'SPINMOM': {'size': '2', 'values': '1.069760 -0.069760',
+                            'units': 'e'}}),
             'DIPOLE': dict(keys={'DIPOLE': {
                 'values': '0 0 1.2784905855448', 'units': 'Debye'}}),
             'QUADPOLE': dict(keys={'QUADPOLE': {

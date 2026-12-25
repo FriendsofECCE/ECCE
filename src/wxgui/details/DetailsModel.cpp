@@ -954,6 +954,9 @@ bool makeParams(const std::vector<std::string>& a, Params& p, long& port)
   p.restoreFlag = a[2];
   p.readOnly = a[3];
   p.debug = a[4] == "DebugOn";
+  // How many fragments the structure defines (set by the Calculation Editor).
+  const char *f = getenv("ECCE_FRAGMENTS");
+  p.vars["fragments"] = f && *f ? f : "0";
   const char *c = getenv("ECCE_QST_CANDIDATES");
   p.candidatesFile = c ? c : "";
   return true;
