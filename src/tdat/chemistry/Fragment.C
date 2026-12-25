@@ -1085,11 +1085,21 @@ void Fragment::addSite(const Site& site)
 {
   if (site.name.empty() || site.residues.empty()) return;
   for (Site& have : p_sites) {
-    if (have.name == site.name) {
-      have.residues.insert(have.residues.end(),
-                           site.residues.begin(), site.residues.end());
-      return;
+    if (have.name != site.name) continue;
+    //  Only residues that are not already in it: a fragment read twice, or
+    //  appended to one that already holds the same site, would otherwise list
+    //  every residue of it again (#1320, found in review).  Two DIFFERENT
+    //  structures that each name an AC1 still merge here -- after a merge
+    //  there is one structure, and nothing in the record says whose site it
+    //  was.
+    for (const SiteResidue& r : site.residues) {
+      bool seen = false;
+      for (const SiteResidue& h : have.residues)
+        if (h.number == r.number && h.chain == r.chain &&
+            h.insertCode == r.insertCode && h.name == r.name) { seen = true; break; }
+      if (!seen) have.residues.push_back(r);
     }
+    return;
   }
   p_sites.push_back(site);
 }
@@ -4400,6 +4410,11 @@ static bool readRecordLine(istream& is, vector<char>& buf, size_t minLen)
     buf.assign(minLen, '\0');  // an empty line, as a failed getline left it
     return false;
   }
+  //  A file written on Windows ends every line with CR LF, and getline strips
+  //  only the LF: the CR would then be read as the last fixed column of the
+  //  record -- a chain ID, an insertion code -- and stored as if the file said
+  //  it (#1320, found in review).
+  if (!s.empty() && s.back() == '\r') s.pop_back();
   size_t n = s.size() + 1;
   if (n < minLen) n = minLen;
   buf.assign(n, '\0');
@@ -5119,7 +5134,15 @@ bool Fragment::restorePDB(istream& infile, double mult, bool genBonds,
         site.name = siteLine.substr(11, 3);
         while (!site.name.empty() && site.name.back() == ' ') site.name.pop_back();
         while (!site.name.empty() && site.name.front() == ' ') site.name.erase(site.name.begin());
-        for (size_t at = 18; at + 9 <= siteLine.size(); at += 11) {
+//  Four residues to a record and no more: columns 73-80 of an old PDB carry the
+//  entry's own name, which would otherwise read as a fifth residue.  The count
+//  in columns 15-16 is the site's total over all its lines, so it caps the last
+//  line, not every line.
+        int want = atoi(siteLine.substr(15, 2).c_str());
+        if (want <= 0) want = 4;
+        for (size_t at = 18, slot = 0;
+             at + 9 <= siteLine.size() && slot < 4 && (int)site.residues.size() < want;
+             at += 11, slot++) {
           SiteResidue r;
           r.name = siteLine.substr(at, 3);
           while (!r.name.empty() && r.name.back() == ' ') r.name.pop_back();

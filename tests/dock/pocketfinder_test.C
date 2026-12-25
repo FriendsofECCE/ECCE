@@ -193,6 +193,42 @@ static int sites(const string& path)
     CHECK(same, "round trip changed the sites");
   }
 
+  //  Lines as a PDB written on Windows has them (CR LF), with the entry name in
+  //  columns 73-80 that an unbounded parser reads as a fifth residue, and the
+  //  same file read twice to see that a site is not listed twice over.
+  {
+    const char *pdb =
+      "SITE     1 BS1  2 ALA A  10  GLY A  11                        XYZ C  99\r\n"
+      "SITE     2 BS1  2 SER B  12                                                 \r\n"
+      "ATOM      1  N   ALA A  10      11.000  12.000  13.000  1.00  0.00           N\r\n"
+      "ATOM      2  CA  ALA A  10      12.000  12.000  13.000  1.00  0.00           C\r\n"
+      "END\r\n";
+    Fragment w;
+    std::istringstream in1(pdb);
+    CHECK(w.restorePDB(in1, 1.0, false, 1, " ", true, false, " ", false),
+          "CRLF fixture: restorePDB failed");
+    CHECK(w.sites().size() == 1, "CRLF fixture: %d sites, expected 1", (int)w.sites().size());
+    if (w.sites().size() == 1) {
+      const Fragment::Site& st = w.sites()[0];
+      CHECK(st.name == "BS1", "CRLF fixture: site named '%s'", st.name.c_str());
+      //  Two on the first line -- the count says two, and only four residues fit
+      //  a SITE record, so the XYZ past them is not one -- and one on the
+      //  continuation line.
+      CHECK(st.residues.size() == 3, "CRLF fixture: %d residues, expected 3",
+            (int)st.residues.size());
+      bool clean = true;
+      for (const Fragment::SiteResidue& r : st.residues)
+        if (r.insertCode == '\r' || r.chain == '\r' || r.name == "XYZ") clean = false;
+      CHECK(clean, "CRLF fixture: a CR or the entry name was read as a field");
+    }
+    //  The same file again into the same fragment: the site must not grow.
+    std::istringstream in2(pdb);
+    w.restorePDB(in2, 1.0, false, 1, " ", true, false, " ", false);
+    CHECK(w.sites().size() == 1 && w.sites()[0].residues.size() == 3,
+          "read twice: %d sites, %d residues", (int)w.sites().size(),
+          w.sites().empty() ? 0 : (int)w.sites()[0].residues.size());
+  }
+
   //  The detector ranks the real site first only about 40% of the time; a SITE
   //  record says which it is, so a pocket covering one must come first.
   Result res = findPockets(f);
