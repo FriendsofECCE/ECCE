@@ -201,6 +201,27 @@ bool AuthCache::brokerCredential(const string& sessionKey,
   return !user.empty() && !password.empty();
 }
 
+bool AuthCache::sessionCredential(const string& url, string& user,
+                                  string& password)
+{
+  const string server = EcceURL(url).getRef();
+  if (!sessionWorthy(server)) return false;
+  vector<AuthTuple> stored;
+  sessionReadFile(sessionFile(), stored);
+  const char *want = getenv("ECCE_SERVER_LOGIN");
+  bool found = false;
+  for (size_t i = 0; i < stored.size(); i++) {
+    if (stored[i].url.compare(0, server.size(), server) != 0 ||
+        stored[i].user.empty() || stored[i].pass.empty()) continue;
+    // The newest is the first in the file.
+    if (found && !(want && stored[i].user == want)) continue;
+    user = stored[i].user;
+    password = stored[i].pass;
+    found = true;
+  }
+  return found;
+}
+
 // Registered when this object is linked, which every program that can hold
 // a data server login does.
 static struct BrokerCredentialRegistration {

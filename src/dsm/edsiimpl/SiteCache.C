@@ -73,8 +73,8 @@ class SessionLogin : public AuthEventListener
   public:
     bool getAuthorization(AuthEvent& event) override {
       return event.m_retryCount == 1 &&
-             AuthCache::brokerCredential(Ecce::sessionKey(), event.m_user,
-                                         event.m_password);
+             AuthCache::sessionCredential(event.m_url, event.m_user,
+                                          event.m_password);
     }
     void authorizationAccepted(const AuthEvent&) override {}
 };

@@ -45,6 +45,10 @@ static bool gdebugbodytoo = false;
 //
 string EcceDAVClient::p_gAuthStr;
 
+// The server p_gAuthStr was given for: with several data servers in one
+// program a new client must not send it to another one.
+static string s_authServer;
+
 // Callback data structure for getBodyCallback()
 //
 // The data member is where data chunks are deposited while they are
@@ -552,7 +556,7 @@ EcceDAVClient::execute
     createRequest(method, request, header, requesturi, putdata);
     
     // If we have an existing authorization string start out by using it.
-    if (p_gAuthStr.length()) {
+    if (p_gAuthStr.length() && s_authServer == cururl.getRef()) {
       header.header(CDAVHeader::AUTHORIZATION, p_gAuthStr);
     }
 
@@ -851,6 +855,8 @@ EcceDAVClient::AuthStatus EcceDAVClient::checkAuth
   if (davresponse.status() == CHTTPResponse::UNAUTHORIZED ||
       davresponse.status() == CHTTPResponse::FORBIDDEN)
   {
+    // A refused login is not sent again with the next request.
+    if (davresponse.status() == CHTTPResponse::UNAUTHORIZED) p_gAuthStr = "";
     string realm;
     if (info.authType(realm) == CHTTPServerInfo::AUTH_BASIC ||
        ( (davresponse.status() == CHTTPResponse::FORBIDDEN) &&
@@ -862,6 +868,7 @@ EcceDAVClient::AuthStatus EcceDAVClient::checkAuth
           p_gAuthStr  = name + ":" + pw;
           p_gAuthStr  = http_uu_encode(p_gAuthStr);
           p_gAuthStr.insert(0, "Basic ");
+          s_authServer = EcceURL(UrlEncoder::encode(p_url)).getRef();
           ret = AUTHRETRY;
         } else {
           ret = AUTHCANCEL;

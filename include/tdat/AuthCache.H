@@ -64,6 +64,9 @@ class AuthCache
     /** The data server login a TCP message broker is opened with. */
     static bool brokerCredential(const string& sessionKey,
                                  string& user, string& password);
+    /** The session's login on the server of URL; never another server's. */
+    static bool sessionCredential(const string& url, string& user,
+                                  string& password);
     static void sessionClear();
     void sessionLoad();
     void sessionSave() const;

@@ -8867,6 +8867,19 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dsm/site_cache_test.py
                    --driver $<TARGET_FILE:site_cache_driver>)
   set_tests_properties(dsm_site_cache PROPERTIES TIMEOUT 120)
+  # The same against a web server of the test's own on 127.0.0.1.
+  if(NOT WIN32)
+    add_executable(site_cache_refresh tests/dsm/site_cache_refresh.C)
+    target_include_directories(site_cache_refresh PRIVATE ${XercesC_INCLUDE_DIRS})
+    target_link_libraries(site_cache_refresh PRIVATE eccercmd
+      eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+      ${XercesC_LIBRARIES})
+    add_test(NAME dsm_site_cache_http
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dsm/site_cache_http_test.py
+                     $<TARGET_FILE:site_cache_refresh>)
+    set_tests_properties(dsm_site_cache_http PROPERTIES TIMEOUT 120)
+  endif()
   # Which layer a machine comes from (user, server, install) and localhost.
   add_test(NAME queues_layers
            COMMAND ${PYTHON3_EXECUTABLE}

@@ -22,6 +22,7 @@ FILES = {"Machines": LINE, "alfa.Q": "one\n"}
 WANT = "Basic " + base64.b64encode(b"ann:secret").decode()
 mode = "normal"
 asked = []
+tried = []    # the Authorization headers that came
 
 
 class Server(http.server.BaseHTTPRequestHandler):
@@ -31,6 +32,15 @@ class Server(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         name = self.path.rsplit("/", 1)[1]
         asked.append(self.path)
+        if self.headers.get("Authorization"):
+            tried.append(self.headers["Authorization"])
+        if mode == "redirect":
+            self.send_response(302)
+            self.send_header("Location", "http://localhost:%d%s"
+                             % (self.server.server_address[1], self.path))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if mode == "login" and self.headers.get("Authorization") != WANT:
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="ECCE"')
@@ -82,14 +92,14 @@ def main():
     cache = top.name + "/.ECCE/server/127.0.0.1_%d/site" % port
     env = {"PATH": os.environ["PATH"], "HOME": top.name, "ECCE_HOME": ROOT,
            "ECCE_REALUSERHOME": top.name, "ECCE_REALUSER": "ann",
-           "ECCE_SESSION_ID": "sitecache", "ECCE_REMOTE_SERVER": "1",
+           "ECCE_SESSION_ID": "0123456789abcdef", "ECCE_REMOTE_SERVER": "1",
            "ECCE_REMOTE_DIR": remote}
     bad = 0
 
     def run(what, expect, limit=2.0, login=False, **more):
         nonlocal bad
         del asked[:]
-        args = ["ann", "secret", "http://127.0.0.1:%d/Ecce/" % port] if login else []
+        args = login or []
         t = time.time()
         r = subprocess.run([sys.argv[1]] + args, env=dict(env, **more), timeout=60,
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -109,9 +119,26 @@ def main():
 
     mode = "old"
     run("a server without INDEX", None)
+    mode = "redirect"
+    run("a redirect is not followed", None)
+    if len(asked) != 1:
+        bad += 1
+        print("FAIL  asked for %s" % asked)
     mode = "login"
     run("a login is needed and there is none", None)
-    run("the session's login is used", "one\n", login=True)
+    del tried[:]
+    run("a login for another server only", None,
+        login=["ann", "secret", "http://127.0.0.1:%d/Ecce/" % (port + 1)])
+    if tried:
+        bad += 1
+        print("FAIL  the password of another server was sent")
+    run("a wrong password", None,
+        login=["ann", "wrong", "http://127.0.0.1:%d/Ecce/" % port])
+    if len(tried) != 1:
+        bad += 1
+        print("FAIL  a wrong password was tried %d times" % len(tried))
+    run("the session's login is used", "one\n",
+        login=["ann", "secret", "http://127.0.0.1:%d/Ecce/" % port])
     FILES["alfa.Q"] = "two\n"
     for mode in ("stalled", "trickling", "endless"):
         run("a server that is %s" % mode, "one\n", limit=9.0)
