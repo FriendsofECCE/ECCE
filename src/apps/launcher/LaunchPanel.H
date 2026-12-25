@@ -280,6 +280,7 @@ class LaunchPanel : public WxLauncherGUI,
 
         void refreshLaunchControls();
         void refreshLaunchControls(bool cnctAllwd);
+        void sayWhatIsMissing(bool launchAllwd, bool cnctAllwd);
 
         void verifyMachineListLocation(bool cnctAllwd);
         void relocateMachineListItem(int actlPostn, int trgtPostn);
@@ -416,6 +417,7 @@ class LaunchPanel : public WxLauncherGUI,
         bool                 p_inCtrlUpdate;
         bool                 p_editAllwd;
         bool                 p_jobStaged;
+        string               p_missingSaid;   // the message shown, if any
         LaunchHost          *p_host;
         std::set<string>     p_acked;        // inline hosts: warnings the user accepted
         string               p_pendingWarning;
