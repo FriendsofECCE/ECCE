@@ -725,10 +725,11 @@ def run_method(display, data, work, shots):
         check("%s does not take the method" % name,
               "B3LYP" not in table[name].get("method", ""), "%s" % table[name])
     now, waiting = (part.split() for part in ready[0][6:].split(" waiting:"))
-    untouched = ["untouched=" in l for l in answer("workflowstate")]
+    states = re.findall(r"ECCE_TEST_ORGANIZER: workflowstate.*?: (.*)$", log, re.M)
+    untouched = ["untouched=" in l for l in states]
     check("new steps keep a run type nobody chose, also with the source's method; "
           "a copied run and a join do not",
-          untouched == [False, True, True, True, False], str(answer("workflowstate")))
+          untouched == [False, True, True, True, False], str(states))
     check("a join runs with a guess that has not run",
           "qst3" in now, "ready answered %r" % ready[0])
     check("a step made from the guess still waits for it, so the guess runs",
@@ -1562,7 +1563,7 @@ def run_autorun(display, data, work, shots):
     result = run_script(display, script)
     check("autorun setup Organizer survives", not result.crashed, result.log or "")
     said = [m.strip() for m in re.findall(
-        r"ECCE_TEST_ORGANIZER: (?:workflow(?:ready|state) .*?:|launch question)(.*)$",
+        r"ECCE_TEST_ORGANIZER: (?:workflow(?:ready|state) .*?: |launch question)(.*)$",
         result.log or "", re.M)]
     check("a step nobody has saved is ready all the same",
           len(said) > 0 and said[0].startswith("ok ready: a d waiting:"), str(said))
