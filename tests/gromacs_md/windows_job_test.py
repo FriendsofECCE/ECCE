@@ -155,7 +155,11 @@ def main():
         for x, y in pa.items():
             if max(FROM, xb[0]) <= x <= min(TO, xb[-1]):    # beyond the windows only the tails
                 j = min(range(len(xb)), key=lambda k: abs(xb[k] - x))
-                diff.append(y - yb[j])
+                diff.append(None if y is None or yb[j] is None else y - yb[j])
+        #  A bin these short runs never visited has no value; many of them would be a hole.
+        empty = diff.count(None)
+        check(empty <= 3, "%d of %d distances have no value in one of the two" % (empty, len(diff)))
+        diff = [v for v in diff if v is not None]
         mean = sum(diff) / len(diff)
         rms = (sum((v - mean) ** 2 for v in diff) / len(diff)) ** 0.5
         check(rms < 2.5, "the two PMFs differ by %.2f kJ/mol (rms, under kT)" % rms)

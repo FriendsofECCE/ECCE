@@ -37,6 +37,14 @@ licence, and your site installs it; see
 - **The next step.** Open the transition state in the same example. It has
   one imaginary frequency: the motion that turns reactants into products.
 
+## Forces without analytic gradients
+
+Some methods, such as CCSD(T), have no analytic forces. For the run type
+Gradient, **Runtype Details...** then has **Finite Difference**: the forces
+come from energies at slightly moved atoms. **FD Step Size:** is how far the
+atoms are moved; 0.01 Å is Gaussian's own default. A much smaller step makes
+the forces noisy, a much larger one makes them inexact.
+
 ## A common mistake
 
 Forgetting the charge. For Cl⁻ and CH₃Br together, **Charge:** must be −1. At

@@ -1912,12 +1912,12 @@ marked (experimental) are newer and less tested.
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
-| Gaussian 16 | Energy, Gradient, Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
+| Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
-| Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
+| Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax (`ES.Runtype.PW.OptimizeCell` = 1, `.PressureConv` in kbar, 0.5 if absent), Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
 | CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
@@ -4547,7 +4547,7 @@ must fail.
   (PEAK TABLE, mode number as a `$$` comment); width 0 gives the peak block
   only. Reading it back takes the first block, the curve.
 - Vibrations: VIBFREQ (cm-1; leading near-zeros are translations and
-  rotations), VIBIR (km/mol), VIBRAM, VIBSYM.
+  rotations), VIBIR (km/mol), VIBRAM, VIBRAMDEPOL (panel "Raman Depolarization Ratios"), VIBSYM.
 - Orbitals: MO, ORBENG, ORBOCC, MOAOORDER; LOCMO, LOCMOENG, LOCMOOCC,
   LOCMOLABEL (localised orbitals, ECCE-QM).
 - Charges: MULLIKEN, LOEWDIN, HIRSHFELD, CHELPG, MK, APT where computed.

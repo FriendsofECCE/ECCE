@@ -558,12 +558,17 @@ void PBC::refresh()
    onlyShowLattice(false);
    updateReadOnly();
    if (!p_noStashFlag) stashFragment();
-   // Undo of Primitive Cell: the field shows the group the crystal has again.
+   // Undo and Redo of Primitive Cell: the field follows the crystal, or an
+   // edit would bend the small cell to the angles of the large one's group.
+   // Only when the crystal's group changed: a group just picked stays.
    if (!p_undoneGroup.empty()) {
       SGFragment *shown = getFW().getSceneGraph().getFragment();
-      if (shown && shown->getLattice() && shown->pointGroup() == p_undoneGroup) {
-         updateSpaceGroup();
-         p_undoneGroup.clear();
+      if (shown && shown->getLattice()) {
+         const string group = shown->pointGroup();
+         if (group != p_followedGroup && (group == p_undoneGroup || group == "P1")) {
+            updateSpaceGroup();
+            p_followedGroup = group;
+         }
       }
    }
    //showReplication();
@@ -1353,6 +1358,7 @@ void PBC::OnButtonPbcPrimitiveClick( wxCommandEvent& event )
       getFW().execute(new PBCPrimitiveCmd("Primitive Cell", &sg));
       updateSpaceGroup();
       p_undoneGroup = group;
+      p_followedGroup = sg.getFragment()->pointGroup();
       message = "Primitive cell: " + std::to_string(before) + " -> "
               + std::to_string(PBCPrimitiveCmd::count(sg.getFragment()))
               + " atoms. The space group is now P1.";

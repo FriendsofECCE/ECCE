@@ -181,6 +181,15 @@ class QeRunTypePanel(EccePanel):
                                              default=False,
                                              export=1)
             cellSizer.AddWidget(self.optimizeCell)
+            self.pressureConv = EcceFloatInput(self,
+                                               unit="kbar",
+                                               name="ES.Runtype.PW.PressureConv",
+                                               default=0.5,
+                                               hardRange="(0..)",
+                                               softRange="[0.01..5]",
+                                               label="Pressure Convergence:",
+                                               export=1)
+            cellSizer.AddWidget(self.pressureConv)
             self.panelSizer.Add(cellSizer)
 
         elif EcceGlobals.RunType == "Dynamics":
@@ -256,6 +265,11 @@ class QeRunTypePanel(EccePanel):
             self.bandSteps.Enable(self.bands.GetValue())
             self.dosGrid.Enable(self.dos.GetValue())
             self.dosWidth.Enable(self.dos.GetValue())
+        if EcceGlobals.RunType == "Geometry":
+            cell = self.optimizeCell.GetValue()
+            self.pressureConv.Enable(cell)
+            self.panelSizer.Show(self.pressureConv, cell, recursive=True)
+            self.Layout()
         if EcceGlobals.RunType == "Dynamics":
             c = self.thermostat.GetValue()
             self.mdTemperature.Enable(not c.startswith("Constant energy (no"))

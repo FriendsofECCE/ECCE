@@ -116,6 +116,7 @@ class PBC : public PBCGUI,
        */
       bool p_noStashFlag;
       std::string p_undoneGroup;   // space group before Primitive Cell
+      std::string p_followedGroup; // the crystal's, when the field last took it
 
       SGFragment *p_baseFrag;
 

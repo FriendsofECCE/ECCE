@@ -1111,6 +1111,8 @@ void GromacsPreparePanel::refreshGUI()
   p_badRmin.clear();
   p_buildWarnings.clear();
   p_badDistance.clear();
+  p_badCenter.clear();
+  p_badSize.clear();
   p_badConcentration.clear();
   dropPackPage();
   p_refreshing = false;
@@ -1436,9 +1438,14 @@ void GromacsPreparePanel::showCellWarning()
 bool GromacsPreparePanel::validate(string& why) const
 {
   if (isBox() && !p_badBox.empty()) { why = p_badBox; return false; }
-  if (!p_badDistance.empty()) { why = p_badDistance; return false; }
-  if (!p_badCenter.empty()) { why = p_badCenter; return false; }
-  if (!p_badSize.empty()) { why = p_badSize; return false; }
+  // A field that is greyed is not used, whatever is left in it (enableBox).
+  const bool sized = p_model != 0 && !p_model->boxSize().empty();
+  if ((isMinff() || (!sized && !ownCell())) && !p_badDistance.empty()) {
+    why = p_badDistance;
+    return false;
+  }
+  if (!ownCell() && !p_badCenter.empty()) { why = p_badCenter; return false; }
+  if (!ownCell() && !p_badSize.empty()) { why = p_badSize; return false; }
   if (!p_badConcentration.empty()) { why = p_badConcentration; return false; }
   if (!p_badRmin.empty()) { why = p_badRmin; return false; }
   if (p_ff->GetSelection() == otherIndex()) {
@@ -1508,12 +1515,18 @@ void GromacsPreparePanel::OnCheck(wxCommandEvent&)
   changed();
 }
 
+bool GromacsPreparePanel::ownCell() const
+{
+  return p_model != 0 && !isMinff() && p_model->boxSize().empty() &&
+         p_model->boxType() == "cell";
+}
+
 //  A size replaces the distance and the shape; the structure's own cell replaces
 //  the distance, the centre and the size.
 void GromacsPreparePanel::enableBox()
 {
   const bool sized = p_model && !p_model->boxSize().empty();
-  const bool cell = !isMinff() && !sized && p_model && p_model->boxType() == "cell";
+  const bool cell = ownCell();
   p_box->Enable(p_editable && !sized);
   p_dist->Enable(p_editable && (isMinff() || (!sized && !cell)));
   p_center->Enable(p_editable && !cell);
@@ -1527,7 +1540,16 @@ void GromacsPreparePanel::OnBox(wxCommandEvent&)
   int b = p_box->GetSelection();
   if (b >= 0 && b < NBOX) p_model->boxType(BOXES[b][0]);
   enableBox();
+  showNumbers();
   changed();
+}
+
+void GromacsPreparePanel::showNumbers()
+{
+  if (p_owner == 0) return;
+  string why;
+  if (!validate(why)) p_owner->getFeedback().setMessage(why, WxFeedback::ERROR);
+  else showCellWarning();
 }
 
 void GromacsPreparePanel::OnIon(wxCommandEvent&)
@@ -2124,11 +2146,7 @@ void GromacsPreparePanel::OnNumber(wxCommandEvent&)
   } else {
     p_badRmin = "The minimum ion distance must be a number, 0 or more nm.";
   }
-  if (p_owner != 0) {
-    string why;
-    if (!validate(why)) p_owner->getFeedback().setMessage(why, WxFeedback::ERROR);
-    else showCellWarning();
-  }
+  showNumbers();
   changed();
 }
 
