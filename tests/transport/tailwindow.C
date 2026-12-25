@@ -108,7 +108,10 @@ int main(int argc, char** argv)
   check("the PNG was saved", w->snapshot(png));
   printf("lines %d\n", w->lineCount());
   w->Close();
+  // The window goes when the program is idle: a click can still come before.
+  press(w, "Pause");
   pump(500);
+  check("a click after the close does nothing", true);
   printf("%s\n", failures ? "FAILED" : "PASSED");
   fflush(stdout);
   // wx's own static teardown at exit is not what is under test.

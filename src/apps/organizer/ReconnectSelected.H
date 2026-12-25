@@ -5,10 +5,12 @@
 #include <string>
 #include <vector>
 
+#include "wx/window.h"
+#include "wx/weakref.h"
+
 #include "comm/JobCatchUp.H"
 
 class TaskJob;
-class wxWindow;
 class wxProgressDialog;
 
 /**
@@ -40,14 +42,15 @@ public:
 
   /** `one` reconnects a single row (the Organizer's own single-job path);
    *  its progress dialog (0 without one) is for openLogin.  A Cancel stops
-   *  the rows after the current one. */
+   *  the rows after the current one; so does the end of `parent`, after
+   *  which the rows' calculations may be gone too. */
   static void run(wxWindow *parent, std::vector<Row>& rows, bool progress,
                   const std::function<bool(Row&, wxProgressDialog*)>& one);
 
   /** Opens `login` on a worker thread, the GUI answering meanwhile: `pd`
    *  pulses, or a dialog of its own shows after a second.  Cancel abandons
    *  the connect (the worker drops its late result) and returns false, as
-   *  does a failed login; `why` says which.  Every connect from the
+   *  does a failed login or the end of `parent`; `why` says which.  Every connect from the
    *  Organizer's GUI thread goes through here: a host that accepts TCP and
    *  never answers otherwise freezes the window for a minute per try. */
   static bool openLogin(wxWindow *parent, wxProgressDialog *pd,
@@ -56,18 +59,41 @@ public:
 
   /** Runs `work` (remote commands after the login) on a worker thread as
    *  openLogin connects: `pd` pulses with `what`, or a dialog of its own
-   *  shows after a second.  False on Cancel: the worker is abandoned and
+   *  shows after a second.  False on Cancel or the end of `parent`: the worker is abandoned and
    *  finishes alone, so `work` must own what it uses.  Else `result` is
-   *  what `work` returned. */
+   *  what `work` returned; work that throws has failed, and `problem` says
+   *  why (empty otherwise). */
   static bool runRemote(wxWindow *parent, wxProgressDialog *pd,
                         const std::string& what,
-                        const std::function<bool()>& work, bool& result);
+                        const std::function<bool()>& work, bool& result,
+                        std::string *problem = 0);
 
-  /** Broker messages wait while this lives (as for Launch Selected). Can
-   *  be nested: only the outermost one lets them run again. */
+  /** Broker messages wait while this lives (as for Launch Selected). The
+   *  subscriber counts, so these may overlap with any other wait. */
   struct DeferMessages {
     DeferMessages();
     ~DeferMessages();
+  };
+
+  /** The waits of one action.  The events handled meanwhile can end the
+   *  window, and with it the calculations; login() and remote() then leave
+   *  the action at once by a throw that run() catches. */
+  class Wait {
+  public:
+    explicit Wait(wxWindow *window) : p_window(window) {}
+    /** False: the window is gone; touch nothing of it. */
+    bool run(const std::function<void()>& action);
+    /** Leaves the action when the window is gone; for events handled in it. */
+    void check() const;
+    /** `pd` must be a child of the window (or 0). */
+    JobCatchUp::LoginFn login(wxProgressDialog *pd = 0, bool *cancelled = 0);
+    JobCatchUp::RemoteFn remote(wxProgressDialog *pd = 0);
+    /** What the last remote work threw; empty otherwise. */
+    std::string problem;
+  private:
+    struct WindowGone {};
+    DeferMessages p_defer;
+    wxWeakRef<wxWindow> p_window;
   };
 
   static void showResults(wxWindow *parent, const std::vector<Row>& rows);

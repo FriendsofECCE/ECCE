@@ -40,6 +40,7 @@
 
 #include "util/StringTokenizer.H"
 #include "util/Ecce.H"
+#include "util/EcceURL.H"
 #include "util/LoginRecord.H"
 #include "util/Preferences.H"
 #include "util/PreferenceLabels.H"
@@ -55,6 +56,7 @@
 #include "comm/SshTransport.H"
 #include "comm/SshMaster.H"
 #include <chrono>
+#include <sstream>
 #include <thread>
 #endif
 
@@ -735,7 +737,7 @@ bool RCommand::startSshMaster(const string& ep, const string& machine,
     p_sharedLoginError = "could not start eccesshmaster: " + err;
     return false;
   }
-  AuthCache::pipeOutData(pipe, AuthCache::getCache().pipeData());
+  AuthCache::pipeOutData(pipe, masterPassData());
 
   const Clock::time_point start = Clock::now();
   bool started = false;
@@ -2103,6 +2105,36 @@ void deferChange(const PassChange& c)
   gPassPending.push_back(c);
 }
 }  // namespace
+
+RCommand::PassCacheDeferral::PassCacheDeferral()
+  : cache(AuthCache::getCache().pipeData()) {}
+
+// What eccesshmaster is given. With a deferral AuthCache is another thread's:
+// the copy made there, with what this login looked up or learned laid over.
+string RCommand::masterPassData()
+{
+  if (!tPassDefer) return AuthCache::getCache().pipeData();
+  std::map<string, string> over;        // "ref|user|" -> password, "" forgotten
+  for (const auto& k : tPassDefer->known) {
+    const size_t tab = k.first.find('\t');
+    over[EcceURL(k.first.substr(0, tab)).getRef() + "|" +
+         k.first.substr(tab + 1) + "|"] = k.second;
+  }
+  std::vector<string> rows;
+  std::istringstream in(tPassDefer->cache);
+  string row;
+  std::getline(in, row);                // the count
+  while (std::getline(in, row)) {
+    const size_t a = row.find('|');
+    const size_t b = a == string::npos ? a : row.find('|', a + 1);
+    if (b != string::npos && !over.count(row.substr(0, b + 1))) rows.push_back(row);
+  }
+  for (const auto& o : over)
+    if (!o.second.empty()) rows.push_back(o.first + o.second);
+  string data = std::to_string(rows.size()) + "\n";
+  for (const string& r : rows) data += r + "\n";
+  return data;
+}
 
 void RCommand::prefetchPassCache(PassCacheDeferral& d, const string& shell,
                                  const string& machine, const string& user)

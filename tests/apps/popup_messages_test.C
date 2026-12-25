@@ -99,6 +99,16 @@ public:
       t->deferMessages(false);
     }
     check(Tool::calls == 0, "the held messages wait for the event loop");
+    // Two pieces of work that overlap, in either order: the first to end
+    // must not let the messages of the other run.
+    Tool *busy = new Tool;
+    busy->deferMessages(true);
+    busy->deferMessages(true);
+    busy->deferMessages(false);
+    check(busy->deferring(), "messages wait until the last of two waits ends");
+    busy->deferMessages(false);
+    check(!busy->deferring(), "and run again after it");
+    delete busy;
     delete closed;
     wxTimer *end = new wxTimer;
     end->Bind(wxEVT_TIMER, [this, kept](wxTimerEvent&) {

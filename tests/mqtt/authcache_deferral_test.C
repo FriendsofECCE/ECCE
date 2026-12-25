@@ -1,0 +1,71 @@
+// A login on another thread hands eccesshmaster the passwords as they were
+// when it was started, with what it has learned since, and does not read the
+// AuthCache of the window's thread (#780).
+//
+//   authcache_deferral_test <source dir>
+
+#include <stdlib.h>
+#include <unistd.h>
+
+#include <iostream>
+#include <string>
+#include <thread>
+
+#include "comm/RCommand.H"
+#include "tdat/AuthCache.H"
+
+using namespace std;
+
+static int g_fail = 0;
+static void check(bool ok, const string& what)
+{
+  cout << (ok ? "PASS  " : "FAIL  ") << what << endl;
+  if (!ok) g_fail++;
+}
+
+int main(int argc, char** argv)
+{
+  char dir[] = "/tmp/authcache-deferral-XXXXXX";
+  if (!mkdtemp(dir)) return 1;
+  setenv("HOME", dir, 1);
+  setenv("ECCE_REALUSERHOME", dir, 1);
+  if (argc >= 2) setenv("ECCE_HOME", argv[1], 1);
+  setenv("ECCE_NO_MESSAGING", "1", 1);
+  setenv("ECCE_AUTHCACHE_NO_BROADCAST", "1", 1);
+  unsetenv("ECCE_SESSION_ID");
+
+  AuthCache& c = AuthCache::getCache();
+  c.flushCache();
+  c.addAuthentication("ssh://hosta.example.org", "alice", "old-a", "", false);
+  c.addAuthentication("ssh://hostb.example.org", "alice", "pw|b", "", false);
+  c.addAuthentication("ssh://hostc.example.org", "alice", "pw-c", "", false);
+  check(RCommand::masterPassData() == c.pipeData(),
+        "without a deferral: the cache as it is");
+
+  RCommand::PassCacheDeferral d;
+  RCommand::prefetchPassCache(d, "ssh", "hosta.example.org", "alice");
+  c.addAuthentication("ssh://later.example.org", "alice", "pw-later", "", false);
+  string data;
+  std::thread login([&]() {
+    RCommand::deferPassCache(&d);
+    d.known["ssh://hosta.example.org\talice"] = "new-a";   // as setPassCache does
+    d.known["ssh://hostd.example.org\talice"] = "pw-d";   // as setPassCache does
+    d.known["ssh://hostc.example.org\talice"] = "";       // as forgetPassCache does
+    data = RCommand::masterPassData();
+    RCommand::deferPassCache(0);
+  });
+  login.join();
+  auto has = [&data](const string& row) {
+    return data.find("\n" + row + "\n") != string::npos;
+  };
+  check(data.compare(0, 2, "3\n") == 0, "three entries are handed over");
+  check(has("ssh://hosta.example.org/|alice|new-a") &&
+        data.find("old-a") == string::npos, "a newer password replaces the old one");
+  check(has("ssh://hostd.example.org/|alice|pw-d"), "a learned password is there");
+  check(has("ssh://hostb.example.org/|alice|pw|b"), "one that was not used is kept");
+  check(data.find("hostc") == string::npos, "a forgotten one is left out");
+  check(data.find("later") == string::npos, "the live cache is not read");
+  c.flushCache();
+  rmdir(dir);
+  return g_fail ? 1 : 0;
+}

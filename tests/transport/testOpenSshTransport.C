@@ -8,10 +8,12 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <fcntl.h>
@@ -365,6 +367,24 @@ int main()
     check("the command runs, and nothing more is asked",
           r.status == 0 && r.out == "hi\n" && asked() == 1, r.out + r.error);
     delete a;
+
+    // The window's thread calls forgetMasterAttempts: a login that waits for
+    // its answer on another thread must not hold it up.
+    sh("rm -f " + master + " " + asklog);
+    {
+      OpenSshTransport* waiting = mk(slow);
+      waiting->setAskTimeout(5);
+      std::thread login([waiting]() { string why; waiting->connect(why); });
+      for (int i = 0; i < 40 && asked() == 0; i++) usleep(100000);
+      const auto t0 = std::chrono::steady_clock::now();
+      OpenSshTransport::forgetMasterAttempts();
+      const double s = std::chrono::duration<double>(
+                         std::chrono::steady_clock::now() - t0).count();
+      check("forgetting old attempts does not wait for a login that asks",
+            asked() == 1 && s < 1.0, std::to_string(s) + " s");
+      login.join();
+      delete waiting;
+    }
 
     sh("rm -f " + master + " " + asklog);
     OpenSshTransport::forgetMasterAttempts();
