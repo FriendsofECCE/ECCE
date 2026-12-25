@@ -1462,8 +1462,16 @@ static string crlfOutput(const string& raw)
 bool RCommand::execout(const string& command, string& output,
                        const string& errorMessage, const int& timeout)
 {
+  return runCommand(command, output, errorMessage, timeout, 0);
+}
+
+bool RCommand::runCommand(const string& command, string& output,
+                          const string& errorMessage, const int& timeout,
+                          bool* lost)
+{
   output = "";
   p_timedOut = false;
+  if (lost) *lost = false;
   if (!p_connected) return false;
 
   if (command == "\003") {
@@ -1481,7 +1489,9 @@ bool RCommand::execout(const string& command, string& output,
 
   TransportResult r = p_transport->run(p_scriptPrefix + "exec 2>&1\n" +
                                        command + "\n",
-                                       p_timeout > 0 ? p_timeout : -1);
+                                       p_timeout > 0 ? p_timeout : -1,
+                                       lost ? Transport::Once : Transport::MayRepeat);
+  if (lost) *lost = r.lost;
 
   if (timeout > 0)
     p_timeout = RC_EXEC_TIMEOUT;
@@ -1517,6 +1527,17 @@ bool RCommand::execout(const string& command, string& output,
 
   output = crlfOutput(r.out);
   return status;
+}
+
+bool RCommand::execOnce(const string& command, string& output, const int& timeout,
+                        bool& lost)
+{
+  const bool ok = runCommand(command, output, "", timeout, &lost);
+  // The OpenSSH client opens a connection for every command: the next one,
+  // which asks the queue, can still get through.
+  if (lost && p_ssh)
+    p_connected = static_cast<RemoteTransport*>(p_transport)->connected();
+  return ok;
 }
 
 bool RCommand::startStream(const string& command, bool onThisLogin)
@@ -1579,14 +1600,15 @@ bool RCommand::exec(const string& command,
 
 
 bool RCommand::execbg(const string& command, string& output,
-                      const string& errorMessage)
+                      const string& errorMessage, bool* lost)
 {
+  if (lost) *lost = false;
   if (!p_connected) return false;
 
   // nohup so the job outlives this connection; the PID comes back on stdout.
   string error;
   long pid = p_transport->spawnDetached(p_scriptPrefix + "nohup " + command,
-                                        error);
+                                        error, "", lost);
   if (getenv("ECCE_RCOM_LOGMODE"))
     cout << "Background command (" << command << ") in ("
          << p_transport->dir() << ") pid " << pid << endl;

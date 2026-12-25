@@ -70,13 +70,16 @@ A machine set to staged launches cannot be used here; launch from the
 Launcher. A failed submit leaves the calculation **Ready**, with the reason
 in the Progress box and the run log.
 
-A submit command that gets no answer from a slow queue (it times out, or its
-answer cannot be read) may still have queued the job. For Slurm and LSF, ECCE
+ECCE sends a submit command once. If it gets no answer (the queue is slow, the
+connection ends, or the answer cannot be read), the job may still be in the
+queue. For Slurm and LSF, ECCE
 then asks the queue for jobs named `submit__<calculation>` in the calculation's
 run directory. If it finds exactly one, it takes that job id and carries on as
-if the submit had answered. If the queue cannot be asked, or finds several, the
-calculation stays **Ready** with the message "submitted? check the queue", and
-the next Launch, from here, the Launcher or `ecce-launch`, warns that it may
+if the submit had answered. ECCE says that the job is not in the queue only when
+the queue has given two complete answers without it, some seconds apart, and the
+run directory has no output from it. Otherwise the
+calculation stays **Ready** with the message "submitted? check the queue" and
+what ECCE saw, for example that the job has already started. The next Launch, from here, the Launcher or `ecce-launch`, warns that it may
 already be in the queue. Launch anyway goes ahead.
 
 ## From the command line

@@ -14,9 +14,11 @@ void ecceSshTiming(const std::string& step);
 
 class DirectTransport : public Transport {
 public:
-  virtual TransportResult run(const std::string& script, int timeoutSec = -1);
+  virtual TransportResult run(const std::string& script, int timeoutSec = -1,
+                              Send how = MayRepeat);
   virtual long spawnDetached(const std::string& script, std::string& error,
-                             const std::string& logFile = "");
+                             const std::string& logFile = "",
+                             bool* lost = 0);
 
   // A long-running script with pipes instead of a pty: wfd is its stdin,
   // rfd its stdout and stderr merged.  The script leads its own process

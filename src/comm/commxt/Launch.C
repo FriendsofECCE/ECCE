@@ -9,6 +9,10 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+#include <chrono>
+#include <thread>
+#include <cctype>
+#include <set>
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
@@ -2969,15 +2973,93 @@ bool Launch::resumeRemote(TaskJob* task, string& message,
   return false;
 }
 
+// What the run directory and the queue say about a job, asked in one session.
+// `command` lists the jobs of its name as "number directory"; empty: the run
+// directory only.
+Launch::QueueLook Launch::lookForJob(const string& command)
+{
+  QueueLook look;
+  // The queue lists the full path; the run directory may be given as ~/... or
+  // lead through a link.  The shell there knows what it is called.
+  const string dirTag = "ECCE-DIR ", ranTag = "ECCE-RAN ";
+  const string begin = "ECCE-QUEUE", end = "ECCE-QUEUE-END ";
+  string script = "echo \"" + dirTag + "$(pwd)\"\necho \"" + dirTag + "$(pwd -P)\"\n";
+  if (!command.empty())
+    script += "echo " + begin + "\n" + command + "\necho \"" + end + "$?\"\n";
+  // Files of an earlier run were cleared before the submit.  After the queue,
+  // so that a job that ends in between is seen by one of the two.
+  string files[] = {".ecce.status", (*p_options)["##output##"], (*p_options)["##parse##"]};
+  for (string& f : files) {
+    substituteRealFileName(f);
+    if (f.empty()) continue;
+    const string q = RCommand::quotePath(f);
+    script += "[ ! -e " + q + " ] || echo " + ranTag + q + "\n";
+  }
+  script += "echo ECCE-DONE";
+
+  string output;
+  const bool answered = p_connection->execout(script, output, "", 30);
+  auto bare = [](string d) {
+    while (d.size() > 1 && d[d.size()-1] == '/') d.resize(d.size()-1);
+    return d;
+  };
+  set<string> dirs;
+  dirs.insert(bare(p_cache->remoteDir));
+
+  // The form of the job numbers is the queue system's own; the rest keeps a
+  // word of a message out where that form is "anything".
+  EcceRegexp form(p_cache->mgr->jobIdParseExpression());
+  const bool anyForm = p_cache->mgr->jobIdParseExpression().empty();
+  auto isId = [&](const string& id) {
+    int at = 0, length = 0;
+    return isdigit((unsigned char)id[0]) &&
+           id.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyz"
+                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ._[]") == string::npos &&
+           (anyForm || form.match(id, at, length) == id);
+  };
+
+  bool inQueue = false, ended = false, done = false;
+  string::size_type start = 0;
+  while (start < output.size()) {
+    string::size_type stop = output.find_first_of("\r\n", start);
+    if (stop == string::npos) stop = output.size();
+    string line = output.substr(start, stop - start);
+    start = stop + 1;
+    if (line.compare(0, end.size(), end) == 0) {
+      inQueue = false;
+      ended = line == end + "0";
+    } else if (inQueue) {
+      STLUtil::stripLeadingAndTrailingWhiteSpace(line);
+      if (line.empty()) continue;
+      const string::size_type sp = line.find_first_of(" \t");
+      const string id = line.substr(0, sp);
+      string where = sp == string::npos ? "" : line.substr(sp);
+      STLUtil::stripLeadingAndTrailingWhiteSpace(where);
+      if (!isId(id) || where.empty() || where[0] != '/') {
+        if (look.unread.empty()) look.unread = line.substr(0, 200);
+      } else if (dirs.count(bare(where))) look.ids.push_back(id);
+    } else if (line == begin) inQueue = true;
+    else if (line.compare(0, dirTag.size(), dirTag) == 0)
+      dirs.insert(bare(line.substr(dirTag.size())));
+    else if (line.compare(0, ranTag.size(), ranTag) == 0) {
+      if (look.ran.empty()) look.ran = line.substr(ranTag.size());
+    } else if (line == "ECCE-DONE") done = true;
+  }
+  look.complete = answered && ended && done;
+  return look;
+}
+
 // A submit that gave no answer may still have queued the job.  Look for it
 // by name (job names are not unique, so the run directory must match too).
-// True when exactly one job was found and its id is stored.
+// True when exactly one job was found and its id is stored.  That it is not
+// there is believed only of two complete answers some seconds apart: a queue
+// can take a moment to list a new job.
 bool Launch::findQueuedJob(void)
 {
-  string command = p_cache->mgr->queryJobNameCommand();
-  if (command.empty()) return false;
-
   const string name = submitPrefix + p_taskjob->getName();
+  string command = p_cache->mgr->queryJobNameCommand();
+  const bool canAsk = !command.empty();
+
   const string tag = "##name##";
   for (string::size_type pos = command.find(tag); pos != string::npos;
        pos = command.find(tag, pos))
@@ -2987,45 +3069,49 @@ bool Launch::findQueuedJob(void)
     pos += q.size();
   }
 
-  string output;
-  const bool answered = p_connection->execout(command, output, "", 30);
-  string dir = p_cache->remoteDir;
-  while (dir.size() > 1 && dir[dir.size()-1] == '/') dir.resize(dir.size()-1);
-
-  vector<string> ids;
-  if (answered || output.find("No unfinished job") != string::npos) {
-    string::size_type start = 0;
-    while (start < output.size()) {
-      string::size_type end = output.find_first_of("\r\n", start);
-      string line = output.substr(start, end == string::npos ? string::npos : end-start);
-      start = end == string::npos ? output.size() : end+1;
-      STLUtil::stripLeadingAndTrailingWhiteSpace(line);
-      string::size_type sp = line.find_first_of(" \t");
-      if (sp == string::npos) continue;
-      string where = line.substr(sp);
-      STLUtil::stripLeadingAndTrailingWhiteSpace(where);
-      while (where.size() > 1 && where[where.size()-1] == '/') where.resize(where.size()-1);
-      if (where == dir) ids.push_back(line.substr(0, sp));
+  string seen = canAsk ? "" : p_cache->mgr->name() + " can't be asked for a job by its name";
+  string ran;
+  int empty = 0;
+  for (int n = 0; n < (canAsk ? 2 : 1); n++) {
+    if (n) std::this_thread::sleep_for(std::chrono::seconds(5));
+    const QueueLook look = lookForJob(command);
+    if (look.complete && look.ids.size() == 1 && look.unread.empty()) {
+      p_lastMessage.clear();
+      p_infoMessage = "job id " + look.ids[0] +
+                      " found in the queue after the submit gave no answer";
+      Jobdata jobdata = p_taskjob->jobdata();
+      jobdata.jobid = look.ids[0];
+      p_taskjob->jobdata(jobdata);
+      p_cache->jobId = look.ids[0];
+      return true;
     }
-    if (ids.empty()) return false;   // the queue says it is not there
+    if (!look.ran.empty()) ran = look.ran;
+    if (!canAsk) break;
+    if (!look.complete) seen = "the queue gave no complete answer";
+    else if (!look.unread.empty()) seen = "the queue's answer is not clear: " + look.unread;
+    else if (!look.ids.empty())
+      seen = std::to_string(look.ids.size()) + " jobs of this name are in the queue "
+             "for this run directory";
+    else ++empty;
   }
-
-  if (ids.size() != 1) {
-    const string msg = "submitted? check the queue (job name " + name + ")";
-    p_lastMessage += (p_lastMessage.empty() ? "" : "\n") + msg;
-    try { p_taskjob->addProp(VDoc::getEcceNamespace() + ":submituncertain", msg); }
-    catch (...) {}
+  if (empty == 2 && ran.empty()) {
+    p_lastMessage += "\nECCE asked the queue twice: the job is not in it, and "
+                     "the run directory has no output from it.";
     return false;
   }
+  if (!ran.empty())
+    seen = "the job has started, as " + ran + " is in the run directory";
+  markUncertain("check the queue (job name " + name + "); " + seen);
+  return false;
+}
 
-  p_lastMessage.clear();
-  p_infoMessage = "job id " + ids[0] +
-                  " found in the queue after the submit gave no answer";
-  Jobdata jobdata = p_taskjob->jobdata();
-  jobdata.jobid = ids[0];
-  p_taskjob->jobdata(jobdata);
-  p_cache->jobId = ids[0];
-  return true;
+// Launching again could run the job twice, so the next launch warns.
+void Launch::markUncertain(const string& where)
+{
+  const string msg = "submitted? " + where;
+  p_lastMessage += (p_lastMessage.empty() ? "" : "\n") + msg;
+  try { p_taskjob->addProp(VDoc::getEcceNamespace() + ":submituncertain", msg); }
+  catch (...) {}
 }
 
 bool Launch::launchNormal(void)
@@ -3058,12 +3144,12 @@ bool Launch::launchNormal(void)
   string output;
 
   bool ret;
-  bool bgFlag = false;
+  bool bgFlag = false, lost = false;
   if (command[command.length()-1] != '&')
-    ret = p_connection->execout(command, output, "", timeOut);
+    ret = p_connection->execOnce(command, output, timeOut, lost);
   else {
     command.resize(command.length()-1);
-    ret = p_connection->execbg(command, output);
+    ret = p_connection->execbg(command, output, "", &lost);
     bgFlag = true;
   }
 
@@ -3081,6 +3167,16 @@ bool Launch::launchNormal(void)
     p_lastMessage += output != "" ? "\nLast output: " + output : "\nThere was no output.";
   } else if (!ret) {
     p_lastMessage = p_connection->commError();
+    if (lost) {
+      uncertain = true;
+      p_lastMessage += "\nECCE can't tell whether the job was submitted.";
+      if (bgFlag) {
+        const string ran = lookForJob("").ran;
+        markUncertain("look for a running job in " + p_cache->remoteDir + " on " +
+                      p_cache->machineName + (ran.empty() ? "" :
+                      "; the job has started, as " + ran + " is there"));
+      }
+    }
     if (output != "") {
       p_lastMessage += "\nJob submission output: ";
       p_lastMessage += output;
@@ -3130,7 +3226,8 @@ bool Launch::launchNormal(void)
     int length, foundIdx;
     string id = re.match(parseout, foundIdx, length);
  
-    if (id == "")  {
+    // Some queues' form is "anything"; a job number has a digit all the same.
+    if (id.find_first_of("0123456789") == string::npos)  {
       ret = false;
       uncertain = true;
       p_lastMessage = "Unable to parse job id.  Cannot monitor job.";

@@ -32,9 +32,9 @@ public:
   bool answers = true;
   string h = "host", u = "user", j;
 
-  TransportResult run(const string&, int) override
+  TransportResult run(const string&, int, Send) override
   { TransportResult r; r.error = "timed out"; r.timedOut = true; return r; }
-  long spawnDetached(const string&, string& e, const string&) override
+  long spawnDetached(const string&, string& e, const string&, bool*) override
   { e = "no"; return -1; }
   const string& host() const override { return h; }
   const string& user() const override { return u; }

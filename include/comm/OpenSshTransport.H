@@ -67,9 +67,11 @@ public:
   virtual void disconnect() { p_connected = false; }
   virtual bool connected() const { return p_connected; }
 
-  virtual TransportResult run(const std::string& script, int timeoutSec = -1);
+  virtual TransportResult run(const std::string& script, int timeoutSec = -1,
+                              Send how = MayRepeat);
   virtual long spawnDetached(const std::string& script, std::string& error,
-                             const std::string& logFile = "");
+                             const std::string& logFile = "",
+                             bool* lost = 0);
 
   virtual bool put(const std::string& localPath, const std::string& remotePath,
                    std::string& error);
@@ -184,7 +186,8 @@ private:
 
   std::vector<std::string> sshArgs(const std::string& remoteCmd) const;
   std::string envPrefix(std::string& error) const;
-  TransportResult runImpl(const std::string& script, int timeoutSec, bool useDir);
+  TransportResult runImpl(const std::string& script, int timeoutSec, bool useDir,
+                          Send how = MayRepeat);
   // The script as the first line of stdin, the rest of stdin left for it.
   TransportResult runWithData(const std::string& script, int inFd, int outFd,
                               int timeoutSec);

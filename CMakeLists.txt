@@ -5607,6 +5607,18 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(launchjob PRIVATE
     eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
     eccetdat ecceutil ${XercesC_LIBRARIES})
+  # A job is submitted once, also when the connection ends during the submit
+  # (stand-in ssh and Slurm; Launch.C is part of the test's own source).
+  if(NOT WIN32)
+  add_executable(testSubmitOnce tests/launch/testSubmitOnce.C)
+  target_include_directories(testSubmitOnce PRIVATE ${XercesC_INCLUDE_DIRS})
+  target_link_libraries(testSubmitOnce PRIVATE
+    eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
+    eccetdat ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME launch_submit_once COMMAND testSubmitOnce)
+  set_tests_properties(launch_submit_once PROPERTIES TIMEOUT 180
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+  endif()
   # #720: the copy-back wildcards a CP2K deck's sections ask for.
   add_executable(testCp2kPatterns tests/launch/testCp2kPatterns.C)
   target_include_directories(testCp2kPatterns PRIVATE ${XercesC_INCLUDE_DIRS})

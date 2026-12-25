@@ -86,8 +86,12 @@ public:
               const string& errorMessage="", const int& timeout=0);
     bool execout(const string& command, string& output,
                  const string& errorMessage="", const int& timeout=0);
+    // execout() for a command that must not run twice, as a job submission:
+    // it is sent one time at most.  lost: it may have run, and no answer tells.
+    bool execOnce(const string& command, string& output, const int& timeout,
+                  bool& lost);
     bool execbg(const string& command, string& output,
-                const string& errorMessage="");
+                const string& errorMessage="", bool* lost=0);
 
     bool shellput(const char** fromFiles, const string& toFile);
     bool shellget(const char** fromFiles, const string& toFile);
@@ -318,6 +322,9 @@ private:
     bool p_loginRefused = false;
     bool p_loginUnreachable = false;
     bool p_timedOut = false;
+    // execout() and, with lost given, execOnce().
+    bool runCommand(const string& command, string& output,
+                    const string& errorMessage, const int& timeout, bool* lost);
     bool p_shareLogin = false;
     string p_sharedLoginError;
     // Some short-lived control connections must not publish their SSH
