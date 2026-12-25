@@ -89,6 +89,10 @@ class EDSIServerCentral
            */
     EcceURL   getDefaultBasisSetLibrary();
           /**
+           * The library address in DataServers: the place to write to.
+           */
+    EcceURL   getConfiguredBasisSetLibrary();
+          /**
            * Structure Library path.
            */
     EcceURL    getDefaultStructureLibrary();

@@ -329,12 +329,14 @@ bool EDSIServerCentral::checkServerSetup()
       }
     }
 
-    // GBSL
+    // GBSL. Not asked of the server when this installation's own is read.
     url = getDefaultBasisSetLibrary();
-    connection->setURL(url);
-    if (ret && (!connection->exists() || 
-          !connection->m_msgStack.getMessage().empty()))
-      failure += "GaussianBasisSetLibrary ";
+    if (url.isLocal() == mount.getEcceUrl().isLocal()) {
+      connection->setURL(url);
+      if (ret && (!connection->exists() || 
+            !connection->m_msgStack.getMessage().empty()))
+        failure += "GaussianBasisSetLibrary ";
+    }
 
     if (ret)
     ret = !(connection->m_msgStack.findKey("CANCELED") ||
@@ -582,9 +584,32 @@ bool EDSIServerCentral::remoteSubmitEnabled(const EcceURL& url)
 
 
 //////////////////////////////////////////////////////////////////////////////
-// Currently reads GBSL Url from the DataServers file
+// The library every program reads. The server's standard copy is only as new
+// as the last start of the data server, while the input checker and ECCE-QM
+// always read the installed one, so the installed one is used here too. A
+// site's library at another address is used as configured. No request is made
+// here: a static initializer calls this before any login.
 //////////////////////////////////////////////////////////////////////////////
 EcceURL EDSIServerCentral::getDefaultBasisSetLibrary()
+{
+  EcceURL configured = getConfiguredBasisSetLibrary();
+  if (configured.isLocal()) return configured;
+
+  const string standard = "/Ecce/system/GaussianBasisSetLibrary";
+  string path = configured.getFile();
+  while (!path.empty() && path[path.length()-1] == '/')
+    path.erase(path.length()-1);
+  if (path != standard) return configured;
+
+  string installed = Ecce::ecceDataGBSPath();
+  if (!SFile(installed + "/pople").exists()) return configured;
+  return EcceURL("file://" + installed);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// The <BasisSet> address in the DataServers file, unchanged.
+//////////////////////////////////////////////////////////////////////////////
+EcceURL EDSIServerCentral::getConfiguredBasisSetLibrary()
 {
   XMLCh *tmpStr = XMLString::transcode(p_BasisSetKey.c_str());
   DOMNodeList *GbslList = p_doc->getElementsByTagName(tmpStr);

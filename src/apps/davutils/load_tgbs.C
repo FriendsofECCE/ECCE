@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
   string sourceUrl = Ecce::ecceDataGBSPath();
   sourceUrl += "/testNewData";
   EDSIServerCentral central;
-  string destUrl = central.getDefaultBasisSetLibrary().toString();
+  string destUrl = central.getConfiguredBasisSetLibrary().toString();
 
   bool doData = true;
   bool doMeta = true;
