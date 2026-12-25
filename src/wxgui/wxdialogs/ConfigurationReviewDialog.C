@@ -30,7 +30,7 @@ wxString place(const std::string& address, const std::string& frontend)
 
 ConfigurationReviewDialog::ConfigurationReviewDialog(wxWindow* parent,
     const std::vector<Item>& machines, const std::vector<Item>& servers,
-    const std::string& commands)
+    const std::string& commands, const wxString& leftOut)
   : wxDialog(parent, wxID_ANY, _("What the File Brings"), wxDefaultPosition,
              wxDefaultSize, wxDEFAULT_DIALOG_STYLE|wxRESIZE_BORDER),
     p_machines(machines), p_servers(servers)
@@ -44,6 +44,14 @@ ConfigurationReviewDialog::ConfigurationReviewDialog(wxWindow* parent,
       wxDefaultPosition, wxDefaultSize, wxVSCROLL);
   page->SetScrollRate(0, 10);
   wxBoxSizer* column = new wxBoxSizer(wxVERTICAL);
+  if (!leftOut.empty()) {
+    wxStaticBoxSizer* box = new wxStaticBoxSizer(wxVERTICAL, page, _("Left out"));
+    ewxStaticText* reasons =
+        new ewxStaticText(box->GetStaticBox(), wxID_ANY, leftOut);
+    reasons->Wrap(600);
+    box->Add(reasons, 0, wxALL, PAD);
+    column->Add(box, 0, wxGROW|wxALL, PAD);
+  }
   addList(page, column, _("Machines"), p_machines, p_machineTicks, false);
   addList(page, column, _("Data servers"), p_servers, p_serverTicks, true);
   if (!commands.empty()) {

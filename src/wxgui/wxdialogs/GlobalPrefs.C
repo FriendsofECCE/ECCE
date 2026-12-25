@@ -1490,6 +1490,16 @@ void GlobalPrefs::OnChangeServerPassword(wxCommandEvent& event)
 }
 
 
+// The machines of a configuration file that were left out, for a message.
+static wxString leftOutNote(const vector<string>& leftOut)
+{
+  if (leftOut.empty()) return wxEmptyString;
+  const string list = JsonConfigurationProfile::leftOutList(leftOut);
+  const wxString text = wxString::FromUTF8(list.c_str());
+  return text.empty() ? wxString::From8BitData(list.c_str()) : text;
+}
+
+
 void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
 {
   wxFileDialog dlg(this, _("Save ECCE configuration"), wxEmptyString,
@@ -1532,13 +1542,16 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
 
   string error;
   const string path = dlg.GetPath().ToStdString();
-  if (!JsonConfigurationProfile::save(path, profile, error)) {
+  vector<string> machinesLeftOut;
+  if (!JsonConfigurationProfile::save(path, profile, error, &machinesLeftOut)) {
     ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
                              _("Save Configuration"), wxOK|wxICON_ERROR);
     message.ShowModal();
     return;
   }
   wxString saved = _("Configuration saved. It holds no passwords, and no user names or project numbers of the machines.");
+  if (!machinesLeftOut.empty())
+    saved += "\n\n" + wxString(_("Left out:")) + "\n" + leftOutNote(machinesLeftOut);
   if (!leftOut.empty()) {
     saved += "\n\n" + wxString(_("Left out, because it names you or your project or looks like a password:"));
     const size_t shown = 8;
@@ -1562,8 +1575,9 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
 
   JsonConfigurationProfile::Profile profile;
   string error;
+  vector<string> machinesLeftOut;
   if (!JsonConfigurationProfile::load(dlg.GetPath().ToStdString(), profile,
-                                      error)) {
+                                      error, &machinesLeftOut)) {
     ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
                              _("Load Configuration"), wxOK|wxICON_ERROR);
     message.ShowModal();
@@ -1647,7 +1661,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     trusted.push_back(readPinnedCertificate(profile.dataServers[i].url));
   ConfigurationReviewDialog review(this, ConfigurationReview::machines(profile),
       ConfigurationReview::servers(profile, now, trusted),
-      ConfigurationReview::commands(profile));
+      ConfigurationReview::commands(profile), leftOutNote(machinesLeftOut));
   const int choice = review.ShowModal();
   if (choice != wxID_YES && choice != wxID_NO) return;
   const vector<ConfigurationReview::Item> answers = review.servers();

@@ -108,7 +108,8 @@ public:
       moved.name = "m" + std::to_string(i);
       many.push_back(moved);
     }
-    ConfigurationReviewDialog tall(NULL, many, servers, commands);
+    ConfigurationReviewDialog tall(NULL, many, servers, commands,
+                                   wxString('a', 200) + "\n- b c");
     check(tall.GetSize().y <= 740 && tall.GetSize().x <= 1366,
           "twenty machines fit a small screen");
     printf("%d failure(s)\n", failures);

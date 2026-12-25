@@ -20,7 +20,8 @@ public:
   ConfigurationReviewDialog(wxWindow* parent,
       const std::vector<ConfigurationReview::Item>& machines,
       const std::vector<ConfigurationReview::Item>& servers,
-      const std::string& commands);
+      const std::string& commands,
+      const wxString& leftOut = wxEmptyString);
 
   // As given, with the user's ticks in `accepted`.
   std::vector<ConfigurationReview::Item> machines() const;

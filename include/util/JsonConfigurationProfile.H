@@ -112,12 +112,22 @@ bool loopbackHost(const std::string& host);
 // The above, or this computer's own name.
 bool thisComputer(const std::string& host);
 
+// A machine that is this computer, or whose name or host can't be in a file, is
+// left out of what is saved or loaded; leftOut gets one line with the reason
+// for each. Without leftOut nobody would be told, so then the file is refused.
+// It is also refused when nothing is left.
+
 // Save atomically. Only data-server usernames are included; passwords and
 // compute-resource machine credentials are excluded.
-bool save(const std::string& path, const Profile& profile, std::string& error);
+bool save(const std::string& path, const Profile& profile, std::string& error,
+          std::vector<std::string>* leftOut = NULL);
 
 // Parse and validate without applying anything to ECCE preferences.
-bool load(const std::string& path, Profile& profile, std::string& error);
+bool load(const std::string& path, Profile& profile, std::string& error,
+          std::vector<std::string>* leftOut = NULL);
+
+// The lines as a list for a message, a long one cut short.
+std::string leftOutList(const std::vector<std::string>& leftOut);
 
 } // namespace JsonConfigurationProfile
 
