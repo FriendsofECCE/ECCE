@@ -118,6 +118,41 @@ if ! command -v module >/dev/null 2>&1; then
   echo "module command not available in sh; 'module load' will fail (no Lmod or Environment Modules init file found)" >> LOGFILE
 fi
 """
+# A module can be missing on some nodes only, and `module` may return 0 all the
+# same: go by LOADEDMODULES and by what it prints.  A failure is only noted here,
+# since a later line may put it right; the job stops when the program is not there.
+MODULE_CHECK = r"""ecce_module() {
+  _ecce_was=${LOADEDMODULES-}; _ecce_rc=0; _ecce_all=; _ecce_named=
+  "module" "$@" 2> .ecce-module.err || _ecce_rc=$?
+  cat .ecce-module.err >&2
+  shift
+  for _ecce_m in "$@"; do
+    case $_ecce_m in -*) continue ;; esac
+    case ":${LOADEDMODULES-}:" in *":$_ecce_m:"*|*":$_ecce_m/"*) continue ;; esac
+    _ecce_all="$_ecce_all $_ecce_m"
+    if grep -F -e "$_ecce_m" .ecce-module.err >/dev/null 2>&1; then _ecce_named="$_ecce_named $_ecce_m"; fi
+  done
+  rm -f .ecce-module.err
+  if [ -z "$_ecce_all" ] || ! command -v module >/dev/null 2>&1; then return $_ecce_rc; fi
+  # Loaded under another name (an alias): something was loaded, and no complaint.
+  if [ $_ecce_rc -eq 0 ] && [ -z "$_ecce_named" ] && [ "$_ecce_was" != "${LOADEDMODULES-}" ]; then return 0; fi
+  ecce_missing="${_ecce_named:-$_ecce_all}"
+  echo "ECCE: could not load on the node `uname -n`: module$ecce_missing" | tee -a LOGFILE >&2
+  return $_ecce_rc
+}
+ecce_module_check() {
+  [ -n "${ecce_missing-}" ] || return 0
+  case $1 in
+    */*) if [ -e "$1" ]; then return 0; fi ;;
+    *) if command -v "$1" >/dev/null 2>&1; then return 0; fi ;;
+  esac
+  echo "ECCE: $1 was not found without the module; the job stops here - setting status to failed" | tee -a LOGFILE >&2
+  { echo; echo "-----ECCE Log Information-----"; cat LOGFILE; } >> OUTFILE
+  rm -f LOGFILE
+  echo 251 > STATUSFILE   # a module could not be loaded
+  exit 0
+}
+"""
 NWCHEM_RC = r"""  nwsolv=
   for d in /usr/share/nwchem/solvents "$NWCHEM_TOP/src/data/solvents" \
       "$(dirname "$(dirname "$(command -v "$nwchem" 2>/dev/null)")")/share/nwchem/solvents"; do
@@ -2874,8 +2909,43 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         from grompp_warn import awk_program
         return awk_program()
 
+    def moduleLoads(self, text):
+        # The set-up lines that load a module by name go through ecce_module.
+        # Lines with quotes or substitutions are left alone: their text may be
+        # meant for another shell, which has no such function.
+        if '<<' in text:
+            return text
+        start = r'((?:^|;|&&|\|\||\b(?:then|do|else|if)\b)\s*)'
+        lines = records(text)
+        for i, line in enumerate(lines):
+            if not re.search(r'["\'`(\\]|^\s*#',line,re.ASCII):
+                line = re.sub(start+r'(?:module|ml)(\s+(?:load|add)\s)',r'\1ecce_module\2',line,flags=re.ASCII)
+                lines[i] = re.sub(start+r'ml(\s+[\w.+]+/)',r'\1ecce_module load\2',line,flags=re.ASCII)
+        return ''.join(lines)
+
+    def moduleFunctions(self):
+        text = MODULE_CHECK
+        for name, value in (('LOGFILE',self.v['logfile']), ('STATUSFILE',self.v['statusFile']),
+                            ('OUTFILE',self.v['qRunDir']+'/'+self.v['outFile'])):
+            text = text.replace(name,value)
+        return text
+
+    def moduleCheck(self, out):
+        # Only for a program the job is known to run: the registered one, and not
+        # when a custom command loads modules itself or runs something else.
+        program = self.gpuBuild() or self.config[self.v['lccode']]
+        for var, path, env in re.findall(r'^(\w+)=(.*)\nif \[ -n "\$\{(ECCE_\w+)\+set\}" \]; then$',out,re.M|re.ASCII):
+            if path not in (program, "'"+program.replace("'", "'\\''")+"'"):
+                continue
+            own = self.config[self.v['lccode']+'command'] or self.config[self.v['lccode'].replace('-','')+'command']
+            if re.search(r'\S',own) and (re.search(r'\b(?:module|ml|source)\b|^\s*\. ',own,re.M) or
+                                        not (re.search(r'\$\{?'+var+r'\b',own) or program in own)):
+                return ''
+            return 'ecce_module_check "${%s:-%s}"\n' % (env, path) if path == program else 'ecce_module_check %s\n' % path
+        return ''
+
     def addModulePrologue(self, text):
-        cmd = re.compile(r'(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)
+        cmd = re.compile(r'^ecce_module\(\) |(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)
         lines = records(text)
         for i, line in enumerate(lines):
             if not re.match(r'^\s*#',line,re.ASCII) and cmd.search(line):
@@ -2979,14 +3049,14 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         self.emit(self.t(
             '\n@CC@ Exit status and ECCE states...\n'
         )+self.defineStatusSymbols())
-        checkEnv = ''
+        checkEnv = loads = ''
         modules = self.config[self.v['lccode']+'modules']
         if self.gpuBuild('modules'):
             modules = self.gpuBuild('modules')
         if re.search(r'\S',modules,re.ASCII) and modules != '-':
             modules = re.sub(r'\s*\n\s*',' ',modules.strip(WS),flags=re.ASCII)
             checkEnv = self.t('module load @modules@\n',modules=modules)
-            self.emit(self.t('\n@CC@ Load the modules registered for this code\nmodule load @modules@\n',modules=modules))
+            loads = self.t('\n@CC@ Load the modules registered for this code\necce_module load @modules@\n',modules=modules)
         out = ''
         for suffix, generic, part in [('_setup','setup','before')]:
             key = self.v['lccode']+suffix
@@ -2994,7 +3064,11 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             if key in self.config:
                 out = self.shSnippet(key,self.config[key])
                 checkEnv += self.provideVariables(out)+'\n'
-                self.emit(self.mark(part,key)+self.provideVariables(out)+'\n'+self.mark('ecce'))
+                loads += self.mark(part,key)+self.moduleLoads(self.provideVariables(out))+'\n'+self.mark('ecce')
+        moduleCheck = 'ecce_module ' in loads
+        if moduleCheck:
+            self.emit(self.t('\n@CC@ Say which module is missing on this node\n')+self.moduleFunctions())
+        self.emit(loads)
         self.emit(self.t(
             '\n@CC@ Setting environment variables...\n'
         )+self.mark('environment',self.v['lccode']+'environment')+self.doEnvironment()+self.mark('ecce'))
@@ -3047,6 +3121,8 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             self.code_function = fct
             out = method()
             self.code_function = ''
+            if moduleCheck:
+                self.emit(self.moduleCheck(out))
         self.emit(self.provideVariables(out)+self.mark('ecce'))
         self.emit(self.t(
             '\n@CC@ - determine state...\n'
