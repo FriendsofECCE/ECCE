@@ -21,7 +21,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
   and no local broker.
 - **Shared system broker (mode 3, `siteconfig/SharedBroker`):**
   `ecce-broker.service`, a system service no user can stop.
-- [The per-user data server is deprecated (9.7.1), removed in 9.8 (#1455)](per-user-data-server-deprecated-1455.md) — warning + one-time Gateway notice; `mosquitto.server` accounts exempt; tests set `ECCE_NO_DATASERVER_NOTICE`
+- [The per-user data server is deprecated (9.7.1), removed in 9.9 (#1455)](per-user-data-server-deprecated-1455.md) — warning + one-time Gateway notice; `mosquitto.server` accounts exempt; tests set `ECCE_NO_DATASERVER_NOTICE`
 - [Client scripts use no numpy; their numerics are in ecce-numerics](client-scripts-use-no-numpy.md) — `src/util/numerics`, text in and out; `ECCE_NUMERICS`; seeds from raw `mt19937_64` (#1167)
 ### The Gateway window and session end
 ### Pitfalls

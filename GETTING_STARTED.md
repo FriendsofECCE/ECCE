@@ -533,7 +533,7 @@ whatever the account is called. On a shared generic lab account everyone
 would share that folder; use the central server (mode 2) there.
 
 **The per-user data server is deprecated** (9.7.1) and will be removed in
-9.8: a client then never starts a data server of its own. A central server
+9.9: a client then never starts a data server of its own. A central server
 (mode 2) is not affected. `ecce-dataserver-start` warns at every start of a
 per-user data server (not on an account marked with `ecce-remote-setup
 --server`) and the Gateway shows a notice once. Moving the projects to local

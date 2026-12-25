@@ -36,7 +36,7 @@ describe what you did and what happened.
 1. [Installation](installation.md): which packages to install, and what you
    see when you start ECCE for the first time.
    [Moving off the per-user data server](per-user-data-server.md): the data
-   server ECCE starts in your own account is deprecated (removed in 9.8).
+   server ECCE starts in your own account is deprecated (removed in 9.9).
 2. [Importing a structure](importing-a-structure.md): open a structure file
    or take one from the Structure Library, with no compute machine and no
    code installed.
