@@ -244,6 +244,7 @@ file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
 # build without ecce-qm, which downloads nothing, has no ecce-pw either.
 option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
 option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code" ${ECCE_BUILD_QM})
+option(ECCE_BUILD_ML "Build and test ecce-ml, which runs MACE models without PyTorch" ${ECCE_BUILD_QM})
 option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
 # Whether the last two are codes in the menus (#1189, #1181). A pack with "offer
 # SWITCH" in its pack.txt is neither built nor installed while that switch is off.
@@ -9023,6 +9024,10 @@ endif()
 # with its pseudopotentials and their licence with ECCE_OFFER_PW.
 if(ECCE_BUILD_PW)
   add_subdirectory(src/pw)
+endif()
+# ecce-ml: MACE models without PyTorch (#955). Not installed yet: nothing calls it.
+if(ECCE_BUILD_ML)
+  add_subdirectory(src/ml)
 endif()
 if(ECCE_OFFER_PW)
   install(TARGETS ecce-pw RUNTIME DESTINATION bin COMPONENT client)

@@ -1,4 +1,5 @@
-# OpenMP, Eigen and libxc for the built-in codes: included by src/qm and src/pw,
+# OpenMP, Eigen and libxc for the built-in codes: included by src/qm, src/pw
+# and (without libxc) src/ml,
 # each of which may be configured first, alone, or after the other.  find_package
 # targets are visible in one directory only, hence a lookup in each.
 # The fetched projects ask for CMake < 3.5, which CMake 4 (macOS and MSYS2
@@ -52,6 +53,10 @@ if(NOT TARGET Eigen3::Eigen)
   set(BUILD_TESTING OFF)
   set(EIGEN_BUILD_PKGCONFIG OFF)
   FetchContent_MakeAvailable(eigen)
+endif()
+
+if(ECCE_DEPS_WITHOUT_XC)
+  return()
 endif()
 
 # --- libxc (MPL-2.0): system package if present, else vendored -------------

@@ -84,3 +84,10 @@ PocketFFT for C++ (header only), the FFT of ecce-pw (`src/pw`): BSD 3-Clause,
 <https://gitlab.mpcdf.mpg.de/mtr/pocketfft>, branch `cpp`, commit
 2b80f5e8f323e5c5f5aa8f4f579265d9c364728d. Not installed yet: when ecce-pw is, the
 licence goes into the package.
+
+## mace and e3nn
+
+No file of theirs is here. ecce-ml (`src/ml`) evaluates their models with code of
+its own; some formulas and constants are derived from mace-torch 0.3.17 and e3nn
+0.4.4, both MIT: `src/ml/NOTICE.txt`. Not installed yet: when ecce-ml is, the
+notice goes into the package.
