@@ -46,7 +46,8 @@ def unit():
     out = os.path.join(HERE, "testFragorb")
     cmd = (["g++", "-O2", "-std=c++17", "-w", "-I", os.path.join(ROOT, "include"),
             "-o", out, os.path.join(HERE, "testFragorb.C")]
-           + [os.path.join(CH, s + ".C") for s in SOURCES])
+           + [os.path.join(CH, s + ".C") for s in SOURCES]
+           + [os.path.join(ROOT, "src/util/genutil/Spawn.C")])
     b = subprocess.run(cmd, capture_output=True, text=True)
     if b.returncode != 0:
         print("could not build testFragorb:\n" + b.stderr)
