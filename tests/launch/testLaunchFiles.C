@@ -125,7 +125,7 @@ struct Start {
 static string dir;
 static void fill()
 {
-  (void)!system(("rm -rf '" + dir + "' && mkdir -p '" + dir + "/kept.desc'").c_str());
+  (void)!system(("/bin/rm -rf '" + dir + "' && mkdir -p '" + dir + "/kept.desc'").c_str());
   for (const char* f : {"ecce.out", "ecce.prop", "ecce.aux", "a.desc", "it's b.desc", "old.chk", ".hidden"})
     spit(dir + "/" + f, "old\n");
   spit(dir + "/.ecce.status", "old\n");
@@ -238,7 +238,7 @@ int main()
   }
 
   setenv("PATH", path.c_str(), 1);
-  (void)!system(("rm -rf '" + tmp + "'").c_str());
+  (void)!system(("/bin/rm -rf '" + tmp + "'").c_str());
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;
 }
