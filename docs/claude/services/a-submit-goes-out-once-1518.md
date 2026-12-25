@@ -34,3 +34,7 @@ so on LSF such a job is always marked.
 
 The libssh client does not open an ended login again: the test before the
 submit fails and the launch stops with nothing sent.
+
+The reader of `siteconfig/QueueManagers` drops the space at the end of a
+`jobIdParseLeadingText`. A form behind such a text starts with `[ ]*`, or no
+number is found and every submit fails (`ecce_launch_move` tests Slurm's).
