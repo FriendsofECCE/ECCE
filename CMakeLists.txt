@@ -5204,6 +5204,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_counterpoise PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Tools > Fragments: made from a selection, edited, undone, saved (#252).
+  add_test(NAME apps_builder_fragments_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_fragments_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_fragments_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # The column's sashes move Build's edges and release the mouse.
   add_test(NAME apps_builder_sash
            COMMAND ${PYTHON3_EXECUTABLE}
