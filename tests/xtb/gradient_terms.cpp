@@ -2,6 +2,7 @@
 // differences of the same part of the energy, at a fixed density.
 #include "gradient.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 
@@ -19,6 +20,7 @@ int main(int argc, char** argv) {
   if (!iterate(m0, d).converged) return 2;
   const MatrixXd none = MatrixXd::Zero(d.p.rows(), d.p.cols());
 
+  const VectorXd q = m0.atomCharges(d.x);
   const auto addThroughDensity = [&](const VectorXd& v, Matrix3Xd& g) {
     MatrixXd ps = none;
     const MatrixXd moment = addPotential(m0, d.p, v, ps);
@@ -78,6 +80,22 @@ int main(int argc, char** argv) {
          addCoordination(m0, cn, g);
          addThroughDensity(v, g);
        }},
+      {"D4 three-body", [&](const Model& m) { return m.disp.threeBodyEnergy(); },
+       [&](Matrix3Xd& g) { m0.disp.addGradient(q, g, false); }},
+      {"D4 at fixed q",
+       [&](const Model& m) { return m.disp.pairEnergy(q, nullptr) + m.disp.threeBodyEnergy(); },
+       [&](Matrix3Xd& g) { m0.disp.addGradient(q, g); }},
+      {"D4",
+       [&](const Model& m) {
+         return m.disp.pairEnergy(m.atomCharges(m.populations(d.p)), nullptr) + m.disp.threeBodyEnergy();
+       },
+       [&](Matrix3Xd& g) {
+         VectorXd v = VectorXd::Zero(d.x.size()), vq = VectorXd::Zero(n);
+         m0.disp.pairEnergy(q, &vq);
+         for (int s = 0; s < int(m0.shells.size()); ++s) v[s] += vq[m0.shells[s].atom];
+         m0.disp.addGradient(q, g);
+         addThroughDensity(v, g);
+       }},
   };
 
   std::vector<Matrix3Xd> numeric(terms.size(), Matrix3Xd::Zero(3, n));
@@ -95,7 +113,8 @@ int main(int argc, char** argv) {
     Matrix3Xd g = Matrix3Xd::Zero(3, n);
     terms[t].gradient(g);
     const double diff = (g - numeric[t]).cwiseAbs().maxCoeff();
-    const bool ok = diff < 1e-7;
+    // Relative as well: the whole three-body term is only about 1e-6.
+    const bool ok = diff < std::min(1e-7, 1e-12 + 1e-5 * g.cwiseAbs().maxCoeff());
     good = good && ok;
     std::printf("%-4s %-14s largest %.1e, difference %.1e\n", ok ? "ok" : "FAIL", terms[t].name,
                 g.cwiseAbs().maxCoeff(), diff);
