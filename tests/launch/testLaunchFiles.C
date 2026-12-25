@@ -132,11 +132,19 @@ static void fill()
 }
 static bool there(const string& f) { return access((dir + "/" + f).c_str(), F_OK) == 0; }
 
-int main()
+int main(int argc, char** argv)
 {
-  char tmpl[] = "/tmp/testLaunchFilesXXXXXX";
-  if (!mkdtemp(tmpl)) return 1;
-  tmp = tmpl;
+  // The user's folder is read once, before main(): it must be in the
+  // environment the program starts with, or the machine is not registered.
+  if (argc < 2) {
+    char tmpl[] = "/tmp/testLaunchFilesXXXXXX";
+    if (!mkdtemp(tmpl)) return 1;
+    setenv("ECCE_REALUSERHOME", (string(tmpl) + "/home").c_str(), 1);
+    unsetenv("ECCE_MACHINE_PROFILE_DIR");
+    execl(argv[0], argv[0], tmpl, (char*)0);
+    return 1;
+  }
+  tmp = argv[1];
   dir = tmp + "/run dir";
   mkdir((tmp + "/bin").c_str(), 0755);
   mkdir((tmp + "/cd").c_str(), 0700);
@@ -161,7 +169,6 @@ int main()
     "echo \"rm: cannot remove $f\" >&2; s=1; else /bin/rm -f \"$f\" || s=1; fi; done\nexit $s\n", 0755);
   const string path = getenv("PATH");
   setenv("PATH", (tmp + "/bin:" + path).c_str(), 1);
-  setenv("ECCE_REALUSERHOME", (tmp + "/home").c_str(), 1);
   setenv("ECCE_SSH_CONTROL_DIR", (tmp + "/cd").c_str(), 1);
   mgr = new RefQueueManager("Slurm");
 
@@ -215,6 +222,9 @@ int main()
 
   // What a batch keeps about the machine, and what drops it.
   {
+    RefMachine* m = RefMachine::refLookup("cluster");
+    check("the machine is registered", m != 0);
+    delete m;
     map<string, string> kept;
     Start s(dir, false);
     s.l->shareHostChecks(&kept);
