@@ -757,6 +757,14 @@
     <property name="ANHARMIR"/>
   </PropertyPanel>
 
+  <PropertyPanel>
+    <name>Raman Depolarization Ratios</name>
+    <group>Vibrational spectra</group>
+    <class>DefaultVecPanel</class>
+    <consumer>true</consumer>
+    <property name="VIBRAMDEPOL"/>
+  </PropertyPanel>
+
 
   <PropertyPanel>
     <name>Partial Charges</name>
