@@ -44,6 +44,8 @@
 #include "util/ServerList.H"
 #include "util/Bookmark.H"
 #include "tdat/SharedConfiguration.H"
+#include "dsm/PersonalSettings.H"
+#include "wxgui/PersonalSettingsDialog.H"
 #include "util/WindowLayout.H"
 
 #include "dsm/ResourceDescriptor.H"
@@ -565,7 +567,7 @@ void GlobalPrefs::createGeneralPage(wxWindow* page)
                                                      _("Configuration Profiles"));
   wxWindow* profileBox = profiles->GetStaticBox();
   profiles->Add(new ewxStaticText(profileBox, wxID_ANY,
-      _("Save or load data server and compute resource settings as a JSON file.")),
+      _("Save or load the data servers and machines as one file, for example for a course.")),
       0, wxLEFT|wxRIGHT|wxTOP, PAD);
   wxBoxSizer* profileButtons = new wxBoxSizer(wxHORIZONTAL);
   p_saveConfiguration = new ewxButton(profileBox, wxID_ANY,
@@ -1629,17 +1631,20 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     }
   }
 
-  std::ostringstream summary;
-  summary << "This profile contains " << profile.dataServers.size()
-          << " data servers, " << profile.computeResources.size()
-          << " compute resources, and " << profile.jobCreationCodes.size()
-          << " job creation codes.\n\n"
-          << "Merge adds or updates the listed resources and keeps other user resources.\n"
-          << "Replace removes ECCE servers absent from the profile and clears empty code paths and omitted shared settings on listed resources.\n"
-          << "SSH folders, unlisted user resources, and site machine definitions are kept.\n"
-          << "Data-server usernames are included; passwords and compute-resource login credentials are not.";
-  ewxMessageDialog message(this, wxString::FromUTF8(summary.str().c_str()),
-                           _("Apply Configuration"),
+  const int nServers = (int)profile.dataServers.size();
+  const int nMachines = (int)profile.computeResources.size();
+  wxString summary = wxString::Format(_("The file has %s and %s."),
+      wxString::Format(wxPLURAL("%d data server", "%d data servers", nServers), nServers),
+      wxString::Format(wxPLURAL("%d machine", "%d machines", nMachines), nMachines));
+  for (int i = 0; i < nMachines && i < 8; ++i)
+    summary += "\n- " + wxString::FromUTF8(profile.computeResources[i].name.c_str());
+  if (nMachines > 8) summary += "\n" + wxString::Format(_("and %d more"), nMachines - 8);
+  summary += "\n\n" + wxString(_("Merge: adds what is in the file to your settings; the rest of your settings stay."));
+  summary += "\n" + wxString(_("Replace: as Merge, but also removes your other ECCE data servers, and your settings of these machines that the file does not have."));
+  summary += "\n\n" + wxString(_("SSH folders and your other machines stay in both cases. The file has no passwords."));
+  if (nMachines > 0)
+    summary += "\n" + wxString(_("Next, ECCE asks for your user name, project and run directory on each machine."));
+  ewxMessageDialog message(this, summary, _("Load Configuration"),
                            wxYES_NO|wxCANCEL|wxICON_QUESTION);
   message.SetButtonLabel(wxID_YES, _("Merge"));
   message.SetButtonLabel(wxID_NO, _("Replace"));
@@ -1705,9 +1710,32 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     return;
   }
   updateDataPage();
-  ewxMessageDialog done(this,
-                        _("Configuration settings were applied. Compute resource login credentials were not imported; each user must configure their own login."),
-                        _("Load Configuration"), wxOK|wxICON_INFORMATION);
+
+  // Stored after Later too: an unanswered user name must stay empty, not
+  // become the name on this computer.
+  std::vector<PersonalSettings::Row> rows = PersonalSettings::rows(profile);
+  if (!rows.empty()) {
+    PersonalSettingsDialog personal(this, rows);
+    if (personal.ShowModal() == wxID_OK) rows = personal.rows();
+    PersonalSettings::store(rows);
+    JMSMessage* changed = p_publisher->newMessage();
+    p_publisher->publish("ecce_machreg_changed", *changed);
+    delete changed;
+  }
+
+  wxString loaded = _("The configuration is loaded.");
+  if (!rows.empty())
+    loaded += " " + wxString(_("If a machine needs a password, ECCE asks for it when it first logs in."));
+  const vector<string> missing = PersonalSettings::missing(rows);
+  if (!missing.empty()) {
+    loaded += "\n\n" + wxString(_("Still missing. Fill it in in Register Machines before you launch a job:"));
+    for (size_t i = 0; i < missing.size() && i < 8; ++i)
+      loaded += "\n- " + wxString::FromUTF8(missing[i].c_str());
+    if (missing.size() > 8)
+      loaded += "\n" + wxString::Format(_("and %d more"), (int)missing.size() - 8);
+  }
+  ewxMessageDialog done(this, loaded, _("Load Configuration"),
+                        wxOK|wxICON_INFORMATION);
   done.ShowModal();
 }
 

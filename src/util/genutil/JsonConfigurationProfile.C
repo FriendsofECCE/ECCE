@@ -193,7 +193,7 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
     if (r.name.empty() || r.name.find_first_of("/\\\t\r\n") != string::npos ||
         r.host.find('@') != string::npos ||
         r.host.find_first_of("\t\r\n") != string::npos) {
-      error = "A compute resource needs a name and a host without a login prefix.";
+      error = "A machine needs a name and a host without a login prefix.";
       return false;
     }
     if (p.version >= 2 &&
@@ -202,12 +202,12 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
          r.model.find_first_of("\t\r\n") != string::npos ||
          r.processor.find_first_of("\t\r\n") != string::npos ||
          r.queueManager.find_first_of("\t\r\n") != string::npos)) {
-      error = "A compute resource is missing required registration details.";
+      error = "A machine is missing required registration details.";
       return false;
     }
     for (size_t prior = 0; prior < i; ++prior) {
       if (p.computeResources[prior].name == r.name) {
-        error = "A compute resource name appears more than once.";
+        error = "A machine name appears more than once.";
         return false;
       }
     }
@@ -223,7 +223,7 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
           !validCodeBlock(r.codes[j].command) ||
           !validCodeBlock(r.codes[j].environment) ||
           !validEnvironment(r.codes[j].environment)) {
-        error = "A compute resource contains a code with no name.";
+        error = "A machine contains a code with no name.";
         return false;
       }
       if (!validSettings(r.codes[j].settings,
@@ -232,7 +232,7 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
         return false;
       for (size_t prior = 0; prior < j; ++prior) {
         if (r.codes[prior].name == r.codes[j].name) {
-          error = "A code name appears more than once in a compute resource.";
+          error = "A code name appears more than once in a machine.";
           return false;
         }
       }
@@ -264,7 +264,7 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
       }
       for (size_t prior = 0; prior < j; ++prior) {
         if (r.queues[prior].name == q.name) {
-          error = "A queue name appears more than once in a compute resource.";
+          error = "A queue name appears more than once in a machine.";
           return false;
         }
       }
@@ -555,7 +555,7 @@ bool load(const string& path, Profile& profile, string& error)
 
   const MiniJson& resources = root.get("computeResources");
   if (resources.type() != MiniJson::Array) {
-    error = "The configuration has no valid compute resource list.";
+    error = "The configuration has no valid machine list.";
     return false;
   }
   for (size_t i = 0; i < resources.items().size(); ++i) {
@@ -563,7 +563,7 @@ bool load(const string& path, Profile& profile, string& error)
     ComputeResource r;
     if (!readString(item, "name", r.name) || !readString(item, "host", r.host) ||
         item.get("codes").type() != MiniJson::Array) {
-      error = "A compute resource entry is missing a required field.";
+      error = "A machine entry is missing a required field.";
       return false;
     }
     if (fullMachineDefinitions &&
@@ -575,7 +575,7 @@ bool load(const string& path, Profile& profile, string& error)
          !readString(item, "queueManager", r.queueManager) ||
          item.get("queues").type() != MiniJson::Array ||
          item.get("settings").type() != MiniJson::Array)) {
-      error = "A compute resource is missing machine registration details.";
+      error = "A machine is missing machine registration details.";
       return false;
     }
     // Older administrator profiles can contain machine definitions whose
@@ -592,7 +592,7 @@ bool load(const string& path, Profile& profile, string& error)
       unsigned int allocationAccounts = 0;
       if (!readUnsigned(item, "allocationAccounts", allocationAccounts) ||
           allocationAccounts > 1) {
-        error = "A compute resource has an invalid allocation account setting.";
+        error = "A machine has an invalid allocation account setting.";
         return false;
       }
       r.allocationAccounts = allocationAccounts != 0;
