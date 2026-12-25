@@ -15,7 +15,8 @@ as a recipe.
 - **TS search with IRC**: reactant and product, a TS search with frequencies, then the IRC.
 - **Fragment analysis**: a single point of a complex and one of each of its
   fragments, all at the complex's geometry with the same method and basis set,
-  for the [Fragment orbitals](#fragment-orbitals) box. ORCA only for now.
+  for the [Fragment orbitals](#fragment-orbitals) box. For ORCA,
+  ECCE-QM and Gaussian 16.
 
 ## Apply Recipe
 
@@ -179,6 +180,20 @@ holds its own atoms of that geometry. For a new workflow, build the complex
 in the **complex** box; the fragment boxes take their atoms when they are
 launched.
 
+**Code.** All steps run with one code:
+
+- **ORCA**: any split, also a single metal atom (see *In the complex* below).
+- **ECCE-QM**: runs on your own computer; best for small molecules split into
+  molecules or radicals, for example H₃N | BH₃ or CH₃ | CH₃.
+- **Gaussian 16**: the recipe turns symmetry off (`NoSymm`) in every step.
+  Leave **Use symmetry** off: with it Gaussian turns each molecule to its own
+  orientation, and the fragments no longer lie on the complex.
+
+A fragment with unpaired electrons runs restricted open shell (ROHF, RODFT)
+with every code, so its orbitals serve a closed-shell complex too. Only ORCA
+has the step that chooses the occupied d orbitals of a single metal atom; with
+the other two the panel says that the metal's share can be wrong.
+
 **Fragments.** One row per fragment, with:
 
 - **Atoms**: the complex's atom numbers as the Builder shows them, for
@@ -193,7 +208,8 @@ launched.
     in a low-spin complex is d⁶, a singlet. The fragment orbitals then
     describe the metal as it is bonded.
 
-    For a single atom in this state the recipe makes two boxes. First
+    With ORCA the recipe makes two boxes for a single metal atom in this
+    state. First
     **fragment-N-field** runs the atom in weak point charges (-0.1 e each)
     at the complex's donor atoms, the non-hydrogen atoms bonded to it. The
     charges only break the degeneracy of the d orbitals in the complex's own

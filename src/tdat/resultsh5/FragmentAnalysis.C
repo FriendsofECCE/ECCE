@@ -173,7 +173,8 @@ bool mapAtoms(const Model& cx, const Model& fr, double tolAng, vector<int>& map,
       if (d2 < bd) { bd = d2; best = int(c); }
     }
     if (best < 0 || std::sqrt(bd) > tolAng) {
-      err = fmt("fragment atom %zu (Z=%d) matches no complex atom within %g Angstrom (nearest same-element distance %.4f)",
+      err = fmt("fragment atom %zu (Z=%d) matches no complex atom within %g Angstrom (nearest same-element distance %.4f); "
+                "the fragment must be run at the complex's geometry, and both with symmetry off if the code turns the molecule",
                 a + 1, fr.atomicNumber[a], tolAng, best < 0 ? -1.0 : std::sqrt(bd));
       return false;
     }

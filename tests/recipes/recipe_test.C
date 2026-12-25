@@ -300,6 +300,31 @@ int main(int argc, char **argv)
           "1-3:0:1/4-6:0:1", "no metal: one fragment per molecule");
   }
 
+  // The shipped recipe's codes (#201).
+  for (const Recipe& r : all) {
+    if (r.id != "fragment-analysis") continue;
+    const std::vector<RecipeFragment> cut = {{"1", 0, 1}, {"2-13", 0, 1}};
+    std::vector<int> cr(13, 6);
+    cr[0] = 24;
+    std::string ids;
+    for (const RecipeVariant& v : r.variants) {
+      ids += v.id + " ";
+      const RecipeVariant ex = expandFragments(v, cut, cr);
+      const bool orca = v.id == "orca";
+      check(ex.steps.size() == (orca ? 4u : 3u), (v.id + ": the metal's field step is ORCA's alone").c_str());
+      const std::string note = metalFieldNote(r, v, cut, cr);
+      check(orca ? note.empty() : has(note, "Fragment 1 is a single metal atom") &&
+            has(note, "The ORCA variant has a step"), (v.id + ": the note about the metal").c_str());
+      check(metalFieldNote(r, v, cut, std::vector<int>(13, 6)).empty() &&
+            metalFieldNote(r, v, {{"1", 0, 7, true}, {"2-13", 0, 1}}, cr).empty(),
+            (v.id + ": no note without a metal, nor for a free atom").c_str());
+      for (const RecipeStep& s : ex.steps)
+        check((v.id != "g16") || (s.settings.size() == 1 && s.settings[0].first == "ES.Theory.UseSymmetry" &&
+              s.settings[0].second == "0"), (v.id + "/" + s.id + ": symmetry off").c_str());
+    }
+    check(ids == "orca qm g16 ", ("codes of the recipe: " + ids).c_str());
+  }
+
   // Fragment state (#201): in the complex (lowest multiplicity) or free (ground state).
   {
     std::vector<RecipeFragment> parts;

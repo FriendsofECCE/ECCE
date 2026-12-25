@@ -11,3 +11,11 @@ add_test(NAME fragorb_dos_oracle
           $<TARGET_FILE:ecce-fragorb> $<TARGET_FILE:ecce-results>)
 set_tests_properties(fragorb_dos_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragorb;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragorb-home;HOME=${CMAKE_BINARY_DIR}/fragorb-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/fragorb-home/.cache")
+# ECCE-QM's own results as the complex and its fragments.
+if(TARGET ecce-qm)
+  add_test(NAME fragorb_ecceqm
+    COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/fragorb_h5/ecceqm_test.py
+            $<TARGET_FILE:ecce-qm> $<TARGET_FILE:ecce-fragorb> ${CMAKE_BINARY_DIR})
+  set_tests_properties(fragorb_ecceqm PROPERTIES TIMEOUT 600
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+endif()

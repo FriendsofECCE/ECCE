@@ -1789,7 +1789,11 @@ server state.
   cell of a periodic structure) draws calculations that start from the geometry of an earlier
   one as a tree, with **Launch Ready Steps** (help page `workflows`). A
   **recipe** is a workflow template for a kind of study (`recipes`,
-  `writing-a-recipe`).
+  `writing-a-recipe`). Recipe `fragment-analysis` has the variants `orca`, `qm`
+  (ECCE-QM) and `g16`; keep `ES.Theory.UseSymmetry` 0 in the `g16` steps, or
+  `ecce-fragorb` refuses the turned fragments. Only `orca` chooses the d
+  occupation of a lone metal atom. Open-shell fragments must be ROHF/RODFT for
+  a closed-shell complex (Gaussian-16 has the theory RODFT, run type Energy).
   GROMACS runs made from files and LAMMPS calculations are workflow steps
   (#1193). A GROMACS step is made only from a GROMACS step (`workflowstep WF
   gromacs_md_run NAME SOURCE` in the Organizer test hook): the copy keeps the
