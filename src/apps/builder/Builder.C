@@ -1,5 +1,6 @@
 #include <climits>
 #include "util/LiveCount.H"
+#include "wxgui/ExportFileDialog.H"
 #include "wx/wrapsizer.h"
 #include <algorithm>
 #include <fstream>
@@ -6904,9 +6905,8 @@ string Builder::exportStructure(const string& path)
  */
 void Builder::OnExportStructureClick(wxCommandEvent&)
 {
-  wxFileDialog fd(this, _("Export Structure"), "", "structure.gro",
-                  "GROMACS (*.gro)|*.gro|PDB (*.pdb)|*.pdb|XYZ (*.xyz)|*.xyz",
-                  wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog fd(this, _("Export Structure"), p_calculation ? p_calculation->getURL().getFilePathTail() : string(), "structure",
+                      "GROMACS (*.gro)|*.gro|PDB (*.pdb)|*.pdb|XYZ (*.xyz)|*.xyz");
   if (fd.ShowModal() != wxID_OK) return;
   wxFileName fn(fd.GetPath());
   if (fn.GetExt().empty())
@@ -6943,8 +6943,8 @@ void Builder::OnSaveImageClick(wxCommandEvent& event)
     factor = res.GetSelection() == 0 ? 1 : (res.GetSelection() == 1 ? 2 : 4);
     white = wxMessageBox(_("Use a white background?"), _("Save Image"),
                          wxYES_NO | wxICON_QUESTION, this) == wxYES;
-    wxFileDialog fd(this, _("Save Image"), "", "image.png", "PNG files (*.png)|*.png",
-                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    ExportFileDialog fd(this, _("Save Image"), p_calculation ? p_calculation->getURL().getFilePathTail() : string(), "image",
+                        "PNG files (*.png)|*.png");
     if (fd.ShowModal() != wxID_OK) return;
     path = fd.GetPath().ToStdString();
   }

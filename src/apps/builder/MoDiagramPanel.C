@@ -1,4 +1,5 @@
 #include "PointNote.H"
+#include "wxgui/ExportFileDialog.H"
 #include "wx/wrapsizer.h"
 #include <atomic>
 #include <thread>
@@ -18,7 +19,6 @@
 #include <wx/app.h>
 #include <wx/button.h>
 #include <wx/dialog.h>
-#include <wx/filedlg.h>
 #include <wx/choicdlg.h>
 #include <wx/textctrl.h>
 #include <wx/dcbuffer.h>
@@ -858,13 +858,8 @@ bool MoDiagramPanel::exportModel(const string& path, int scale)
 
 void MoDiagramPanel::onExport(wxCommandEvent& WXUNUSED(event))
 {
-  Preferences prefs(PrefLabels::GLOBALPREFFILE);
-  string lastDir;
-  if (!prefs.getString("MODIAGRAM_EXPORT_DIR", lastDir) || lastDir.empty())
-    lastDir = Ecce::realUserHome();
-  wxFileDialog dlg(this, _("Export the model diagram"), wxString::FromUTF8(lastDir.c_str()), wxT("modiagram.svg"),
-                   _("SVG (*.svg)|*.svg|PNG (*.png)|*.png"),
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, _("Export the model diagram"), exportCalculation(), "modiagram",
+                       _("SVG (*.svg)|*.svg|PNG (*.png)|*.png"));
   if (dlg.ShowModal() != wxID_OK) return;
   wxString path = dlg.GetPath();
   const bool png = dlg.GetFilterIndex() == 1;
@@ -879,10 +874,6 @@ void MoDiagramPanel::onExport(wxCommandEvent& WXUNUSED(event))
     scale = pick + 1;
   }
   const bool ok = exportModel(string(path.utf8_str()), scale);
-  if (ok) {
-    prefs.setString("MODIAGRAM_EXPORT_DIR", string(dlg.GetDirectory().utf8_str()));
-    prefs.saveFile();
-  }
   p_status->SetLabel(ok ? wxString::Format(_("Saved %s"), path)
                         : _("The model diagram could not be saved."));
   p_status->Wrap(std::max(200, GetClientSize().GetWidth() - 8));

@@ -1564,6 +1564,32 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         wxCommandEvent ev(wxEVT_MENU, ID_SAVE_IMAGE);
         OnSaveImageClick(ev);
         unsetenv("ECCE_SAVE_IMAGE_ANSWERS");
+      } else if (w[0] == "exportclick" && w.size() >= 3) {
+        //  "exportclick <folder|cancel> <start of the button's label>"; a
+        //  button in view comes before one under a closed Options.
+        std::string label = w[2];
+        for (size_t i = 3; i < w.size(); i++) label += " " + w[i];
+        std::function<wxButton*(wxWindow*, bool)> find = [&](wxWindow *in, bool shown) -> wxButton* {
+          for (wxWindow *child : in->GetChildren()) {
+            wxButton *b = dynamic_cast<wxButton*>(child);
+            if (b && (!shown || b->IsShownOnScreen()) && b->IsEnabled() &&
+                b->GetLabelText().StartsWith(wxString::FromUTF8(label.c_str())))
+              return b;
+            if (wxButton *below = find(child, shown)) return below;
+          }
+          return nullptr;
+        };
+        wxButton *button = find(this, true);
+        if (!button) button = find(this, false);
+        if (!button) {
+          outcome = "FAIL: exportclick: no such button";
+        } else {
+          wxSetEnv("ECCE_EXPORT_DIALOG_ANSWER", wxString::FromUTF8(w[1].c_str()));
+          wxCommandEvent press(wxEVT_BUTTON, button->GetId());
+          press.SetEventObject(button);
+          button->GetEventHandler()->ProcessEvent(press);
+          wxUnsetEnv("ECCE_EXPORT_DIALOG_ANSWER");
+        }
       } else if (w[0] == "modal" && w.size() == 2 && w[1] == "ok") {
         //  Runs from inside the dialog's own modal loop (timers still fire).
         wxDialog *open = 0;

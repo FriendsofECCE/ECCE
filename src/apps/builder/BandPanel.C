@@ -7,7 +7,6 @@
 #include <wx/button.h>
 #include <wx/dcmemory.h>
 #include <wx/filename.h>
-#include <wx/filedlg.h>
 #include <wx/frame.h>
 #include <wx/image.h>
 #include <wx/sizer.h>
@@ -16,6 +15,7 @@
 #include <wx/wrapsizer.h>
 
 #include "tdat/PropTable.H"
+#include "wxgui/ExportFileDialog.H"
 #include "tdat/PropValue.H"
 #include "dsm/IPropCalculation.H"
 #include "wxgui/OptionsFold.H"
@@ -491,14 +491,14 @@ bool BandPanel::exportPng(const wxString& path, int width, int height)
 
 void BandPanel::OnExportCsv(wxCommandEvent&)
 {
-  wxFileDialog d(this, "Export band structure", "", "bands.csv", "CSV (*.csv)|*.csv",
-                 wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog d(this, "Export band structure", exportCalculation(), "bands",
+                     "CSV (*.csv)|*.csv");
   if (d.ShowModal() == wxID_OK) exportCsv(d.GetPath());
 }
 
 void BandPanel::OnExportPng(wxCommandEvent&)
 {
-  wxFileDialog d(this, "Export plot", "", "bands.png", "PNG (*.png)|*.png",
-                 wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog d(this, "Export plot", exportCalculation(), "bands",
+                     "PNG (*.png)|*.png");
   if (d.ShowModal() == wxID_OK) exportPng(d.GetPath());
 }

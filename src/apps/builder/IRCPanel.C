@@ -7,7 +7,6 @@
 
 #include <wx/button.h>
 #include <wx/choice.h>
-#include <wx/filedlg.h>
 #include <wx/grid.h>
 #include <wx/msgdlg.h>
 #include <wx/radiobox.h>
@@ -16,6 +15,7 @@
 #include <wx/stattext.h>
 
 #include "tdat/ResultsFromCalc.H"
+#include "wxgui/ExportFileDialog.H"
 #include "tdat/PropVector.H"
 #include "tdat/PropTSVecTable.H"
 #include "tdat/MoAoBasis.H"
@@ -811,11 +811,8 @@ bool IRCPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 
 void IRCPanel::OnExport(wxCommandEvent&)
 {
-  IPropCalculation *calc = getCalculation();
-  wxFileDialog dlg(this, "Export IRC path", wxEmptyString,
-                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "irc") +
-                   "-irc.csv", "CSV files (*.csv)|*.csv",
-                   wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export IRC path", exportCalculation(), "irc",
+                       "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!exportCsv(dlg.GetPath(), EnergyUnitPref::selected(p_unit)))
     wxMessageBox("The file could not be written.", "Export IRC path",
@@ -955,10 +952,8 @@ bool IRCPanel::savePng(const wxString& path, int width, int height)
 
 void IRCPanel::OnPicture(wxCommandEvent&)
 {
-  IPropCalculation *calc = getCalculation();
-  wxFileDialog dlg(this, "Export IRC picture", wxEmptyString,
-                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "irc") +
-                   "-irc.png", "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog dlg(this, "Export IRC picture", exportCalculation(), "irc",
+                       "PNG files (*.png)|*.png");
   if (dlg.ShowModal() != wxID_OK) return;
   if (!savePng(dlg.GetPath(), 1000, 600))
     wxMessageBox("The file could not be written.", "Export IRC picture", wxOK | wxICON_ERROR, this);

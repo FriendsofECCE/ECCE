@@ -106,7 +106,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
-`emptyclick` `energyunit` `expect` `fetchdlg` `findpockets` `focus` `fold`
+`emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
 `fragment` `fragments` `framesize` `gmxa` `hbonds` `hover` `import` `info`
 `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
 `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `isotope` `key`
@@ -608,6 +608,13 @@ The mouse wheel over a number field, choice or slider in a scrolling panel
 scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed
 for the whole program by the Builder; test `wheel-fields`). Fields outside a
 scrolling panel (Rotation X/Y/Z) keep the wheel.
+
+Every export dialog of the Viewer and Builder is an `ExportFileDialog`
+(`wxgui/ExportFileDialog.H`; use it for a new one): it opens in the folder of the
+last export (`EXPORT_DIR` in the global preferences), the first time in the
+user's documents or home, with the name `<calculation>-<panel>.<type>`. Script:
+`exportclick <folder|cancel> <start of the button's label>` presses the button
+and logs `EXPORT dialog folder=... name=...`; test `viewer_lab_test.py export`.
 
 With one atom selected the Builder/Viewer shows `El N  (x, y, z) Å  RES` at the
 bottom left of the 3-D view; with two atoms the distance `El N - El M  d Å`

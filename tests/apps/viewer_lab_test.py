@@ -3,7 +3,7 @@
 
     tests/apps/viewer_lab_test.py [--build DIR] [--shots DIR] [--keep] [PART...]
 Headless through ECCE_BUILDER_SCRIPT, one part per fault: line (a linear
-molecule opens seen from its side).
+molecule opens seen from its side), export (folder and name an export offers).
 
 Exit status 77 (skip) without Xvfb or the built Builder.
 """
@@ -86,7 +86,43 @@ def line(run, work):
           "a home view the user stored stays (%s)" % got)
 
 
-PARTS = {"line": line}
+def calculation(run, name):
+    """The arguments that open a stored calculation called name."""
+    project = os.path.join(run.localData, "users", "local", "lab")
+    os.makedirs(project, exist_ok=True)
+    shutil.copy(bo.PROJECT_META, os.path.join(project, ".ecce-meta"))
+    folder = os.path.join(project, name)
+    shutil.rmtree(folder, ignore_errors=True)
+    fixtures = os.path.join(HERE, "fixtures")
+    shutil.copytree(os.path.join(fixtures, "calc-water-vib"), folder,
+                    symlinks=True)
+    shutil.copy(os.path.join(fixtures, "calc-water-freq-g16", ".ecce-meta"),
+                folder)
+    return ["-context", "file://" + folder + "/"]
+
+
+def export(run, work):
+    documents, used, config = (os.path.join(work, d)
+                               for d in ("Documents", "used", "xdg"))
+    for d in (documents, used, config):
+        os.makedirs(d, exist_ok=True)
+    with open(os.path.join(config, "user-dirs.dirs"), "w") as f:
+        f.write('XDG_DOCUMENTS_DIR="%s"\n' % documents)
+    text = run("export", ["wait 2000", "panel Isotope Pattern", "wait 1000",
+                          "exportclick cancel Export .png",
+                          "exportclick %s Export .csv" % used,
+                          "exportclick cancel Export .png"],
+               calculation(run, "H2_cation"),
+               {"XDG_CONFIG_HOME": config, "ECCE_PANEL_MODE": "detail"})
+    got = re.findall(r"EXPORT dialog folder=(.*) name=(.*)", text)
+    want = [(documents, "H2_cation-isotope-pattern.png"),
+            (documents, "H2_cation-isotope-pattern.csv"),
+            (used, "H2_cation-isotope-pattern.png")]
+    check(got == want, "an export opens in the documents, then in the folder "
+          "used last, named after calculation and panel (%s)" % got)
+
+
+PARTS = {"line": line, "export": export}
 
 
 def main():
@@ -134,6 +170,7 @@ def main():
                 say("\n".join("      | " + l for l in text.splitlines()[-15:]))
             return text
 
+        run.localData = s.localData()
         for part in args.parts or PARTS:
             say("== " + part)
             PARTS[part](run, s.state)

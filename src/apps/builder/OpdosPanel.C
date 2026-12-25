@@ -14,7 +14,6 @@
 #include <wx/dcmemory.h>
 #include <wx/frame.h>
 #include <wx/panel.h>
-#include <wx/filedlg.h>
 #include <wx/html/htmlwin.h>
 #include <wx/image.h>
 #include <wx/link.h>
@@ -28,6 +27,7 @@
 #include <wx/wrapsizer.h>
 
 #include "dsm/IPropCalculation.H"
+#include "wxgui/ExportFileDialog.H"
 #include "tdat/Fragment.H"
 #include "tdat/ResultsFromCalc.H"
 #include "tdat/ResultsH5.H"
@@ -806,13 +806,15 @@ bool OpdosPanel::exportCsv(const wxString& path)
 
 void OpdosPanel::exportCsvDialog()
 {
-  wxFileDialog d(this, "Export curves", "", "opdos.csv", "CSV (*.csv)|*.csv", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog d(this, "Export curves", exportCalculation(), "opdos",
+                     "CSV (*.csv)|*.csv");
   if (d.ShowModal() == wxID_OK) exportCsv(d.GetPath());
 }
 
 void OpdosPanel::exportPngDialog(XYPlotCanvas *plot, XYPlotCanvas *intPlot)
 {
-  wxFileDialog d(this, "Export plot", "", "opdos.png", "PNG (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  ExportFileDialog d(this, "Export plot", exportCalculation(), "opdos",
+                     "PNG (*.png)|*.png");
   if (d.ShowModal() == wxID_OK) savePngOf(plot, intPlot, d.GetPath(), 1200, 800);
 }
 
