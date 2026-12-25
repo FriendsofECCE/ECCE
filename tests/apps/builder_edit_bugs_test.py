@@ -73,7 +73,8 @@ def runBuilder(s, env, wrappers, name, lines, shots=None, extra=None,
     log = os.path.join(work, "builder.log")
     runEnv = dict(env, ECCE_BUILDER_SCRIPT=script, **(extra or {}))
     proc = subprocess.Popen([os.path.join(wrappers, "ecce-builder")] +
-                            ([structure] if structure else []), env=runEnv,
+                            (structure if isinstance(structure, list) else
+                             [structure] if structure else []), env=runEnv,
                             cwd=os.path.join(s.home, "bin"),
                             stdout=open(log, "w"), stderr=subprocess.STDOUT,
                             start_new_session=True)
