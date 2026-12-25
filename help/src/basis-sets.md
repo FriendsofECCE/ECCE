@@ -31,6 +31,25 @@ the calculations used the same set on every atom. Compare energy
 differences (a reaction energy, a barrier) between calculations that share
 one basis setup, never total energies from different sets.
 
+## Where the basis sets come from
+
+The list of basis sets comes with ECCE and is read from the ECCE installed on
+your own computer, also when your calculations are on a central server. When
+ECCE is updated on your computer, the list is updated too.
+
+Each calculation stores the exponents and coefficients of its basis set. So a
+calculation made with a set that is new in a later ECCE still opens in an older
+one, with its basis set. Only the list to choose from lacks the new name.
+Basis sets you import are stored in the calculation too, and an update of ECCE
+does not change them.
+
+For the person who runs a central server: versions of ECCE from before this
+change read the server's copy of the list. After an update of the server, run
+`ecce-dataserver-start` once; it renews the copy, also while the server is
+running. A list of your own belongs in another folder on the server, with its
+address as `<BasisSet>` in each client's `DataServers` file. ECCE then uses
+that one.
+
 ## What ECCE keeps with a single-atom set
 
 The set is stored with the atom's number and element. When you change the

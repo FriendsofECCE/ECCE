@@ -27,9 +27,8 @@ DATAROOT="$STATEDIR/htdocs"
 # before. Seeding does not need the server stopped, so it belongs here.
 # Keep the Gaussian basis set library in step with the installed package.
 #
-# With a data server, clients do not read $ECCE_HOME/data/admin/basissets
-# directly (only local mode, #216, does): siteconfig/DataServers points
-# <BasisSet> at
+# Clients read their own $ECCE_HOME/data/admin/basissets (#119). This copy is
+# for older clients, whose DataServers points <BasisSet> at
 # http://localhost:8096/Ecce/system/GaussianBasisSetLibrary, so the library
 # has to live under the document root to be reachable at all.  Nothing used
 # to put it there -- installs only worked because their htdocs tree was

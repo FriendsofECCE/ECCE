@@ -1852,7 +1852,11 @@ decided by the site's configuration in this order: a shared system broker
    mosquitto instead (installed separately).
 2. **Central server**: a data server and broker on one machine; users connect
    as clients with `ecce -remote` (the teaching set-up, also the original
-   PNNL set-up).
+   PNNL set-up). Clients read the basis set library of their own installation
+   (`$ECCE_HOME/data/admin/basissets`), as in every mode, unless `<BasisSet>`
+   in `DataServers` names another address than the standard
+   `/Ecce/system/GaussianBasisSetLibrary`. The server's copy there is for
+   older clients; `ecce-dataserver-start` renews it, so run it after an update.
 3. **Shared broker**: one system service (`ecce-broker.service`) on an
    application server. `ecce` asks for the user's login once at each start,
    also with a local data folder; the commands then use that session's login.

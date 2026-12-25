@@ -175,6 +175,30 @@ def check_urls(state, env):
     print(out.rstrip())
     ok = ok and rc == 0
 
+    # Basis set library in a server session (#119): the installed one; the
+    # server's for a site's own address or a client without a library.
+    standard = "/Ecce/system/GaussianBasisSetLibrary"
+    for name, path, installed in (("own", standard, True),
+                                  ("site", "/Ecce/system/OurLibrary", False),
+                                  ("none", standard, False)):
+        home = os.path.join(state, "library-" + name)
+        os.makedirs(os.path.join(home, "siteconfig"))
+        os.makedirs(os.path.join(home, "data", "client"))
+        os.symlink(os.path.join(REPO, "data", "client", "config"),
+                   os.path.join(home, "data", "client", "config"))
+        if name != "none":
+            os.symlink(os.path.join(REPO, "data", "admin"),
+                       os.path.join(home, "data", "admin"))
+        url = "http://127.0.0.1:9" + path
+        with open(os.path.join(home, "siteconfig", "DataServers"), "w") as f:
+            f.write("<EcceData><EcceServer><Url>http://127.0.0.1:9/Ecce</Url>"
+                    "<Desc>test</Desc></EcceServer><BasisSet>%s</BasisSet>"
+                    "</EcceData>\n" % url)
+        want = "file://" + home + "/data/admin/basissets" if installed else url
+        rc, out = run_url(new, env, "library", want, ECCE_HOME=home, **on_server)
+        print(name + ": " + out.rstrip())
+        ok = ok and rc == 0
+
     # Help: from the install tree in every mode.
     hdata = os.path.join(state, "helpdata")
     web = os.path.join(hdata, "client", "WebHelp", "EcceHelp")

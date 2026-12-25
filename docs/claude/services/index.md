@@ -182,3 +182,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Where logins are recorded, and when machine and queue files are read again](login-record-and-machine-files-reread.md) — `~/.ECCE/logins`; old Queue pointers stay valid (#1491, #1492)
 - [Report a Problem: bash 3.2 on macOS, everything masked (#1100)](report-a-problem-1100.md) — a case label inside `$( )` needs its opening parenthesis; two copies of the masking rules
 - [A module missing on a node](module-missing-on-a-node-stops-the-job.md) — noted when it fails, the job stops only if the program is not found; `module` can fail with status 0; the line texts are shared by gensub and JobFailureReason.H
+- [Every session reads the installed basis set library](basis-library-is-the-clients-own-119.md) — the server's copy is for older clients and is renewed only by `ecce-dataserver-start` (#119)

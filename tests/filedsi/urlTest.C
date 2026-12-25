@@ -2,6 +2,7 @@
  * urlTest url              print what EcceURL answers for a fixed set of URLs
  * urlTest server <dir>     EDSIServerCentral in local mode (ECCE_LOCAL_DATA)
  * urlTest server-default   EDSIServerCentral reading siteconfig/DataServers
+ * urlTest library <url>    the basis set library a server session reads
  * urlTest help KEY...       the URL each help key opens
  *
  * "url" prints "<url> <function> <result>" lines; run_tests.py runs it
@@ -122,6 +123,19 @@ int main(int argc, char **argv)
     check(home.getPath().size() >= tail.size() &&
           home.getPath().compare(home.getPath().size() - tail.size(), tail.size(), tail) == 0,
           "default mode: user home under /users/<user>", home.getPath());
+  } else if (mode == "library" && argc > 2) {
+    EDSIServerCentral central;
+    string got = central.getDefaultBasisSetLibrary().toString();
+    check(got == argv[2], "server session: basis set library", got);
+    if (string(argv[2]).find("file://") == 0) {
+      check(central.checkDefaultGBSL(), "installed library readable in a server session");
+      EDSIGaussianBasisSetLibrary lib(central.getDefaultBasisSetLibrary());
+      vector<TGaussianBasisSet*> sets =
+          lib.lookup("6-31G*", TGaussianBasisSet::UnknownGBSType, "C H");
+      check(!sets.empty(), "load 6-31G* in a server session, no server running");
+      check(central.getConfiguredBasisSetLibrary().toString().find("http") == 0,
+            "the server's address is still known");
+    }
   } else {
     return 2;
   }
