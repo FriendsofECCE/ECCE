@@ -14,3 +14,5 @@ issues: [1482, 1483]
 - Compare a deck with stored GROMACS energies with `Constraints = none`: fix shake takes the held bonds out of PotEng.
 - GROMACS' own `h-bonds` goes by the first letter of the atom name and leaves 1HB flexible (checked with
   `gmx dump`); ECCE goes by element, so the LAMMPS run has more constraints for such names.
+- **Springs**: LAMMPS stores the places of `fix spring/self` in the restart file under the fix's name, so a
+  continued run keeps them. Atoms that were free are stored at the origin; hence the name made from the atoms for `never`.

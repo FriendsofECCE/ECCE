@@ -20,6 +20,7 @@
 import os
 import re
 import sys
+import zlib
 from pathlib import Path
 
 from ai_common import Generator, WS, main, numeric
@@ -353,9 +354,13 @@ class Lammps(Generator):
         k = self.positive('ES.Runtype.LAMMPS.RestrainForce', b'1000.0', b'the force constant of the restraints')
         k = num(k / 418.4 * self.factor['energy'] / self.springs)
         lines = [b'# %d atoms on springs to where they start.' % len(self.tied)] + self.group(b'ecce_tied', sorted(self.tied))
+        # A restart file keeps the places of the springs for a fix of the same name,
+        # and the origin as the place of every atom that was free: a name per set of atoms.
+        names = [b'ecce_spring%d' % n for n in range(1, self.springs + 1)] if self.release != b'never' else [
+            b'ecce_spring_%08x' % zlib.crc32(repr(sorted(self.tied)).encode())]
         # A minimisation needs the energy that belongs to the force.
-        for n in range(1, self.springs + 1):
-            lines += [b'fix ecce_spring%d ecce_tied spring/self ' % n + k, b'fix_modify ecce_spring%d energy yes' % n]
+        for name in names:
+            lines += [b'fix ' + name + b' ecce_tied spring/self ' + k, b'fix_modify ' + name + b' energy yes']
         # SHAKE has to see every other force, so it must be defined last.
         rigid = self.constrained()
         return [b'unfix constraints'] * len(rigid) + lines + rigid

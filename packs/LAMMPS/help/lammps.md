@@ -130,7 +130,9 @@ begins, so that water and the cell settle around them.
 
 The energy of the springs is part of the potential energy while they act. The places stay
 fixed when constant pressure changes the cell, so equilibrate the pressure with weak
-springs or after the release. Position restraints written in a GROMACS topology are not
+springs or after the release. With *never*, a continued run
+keeps the places of the first run if the same atoms are held; other atoms are tied to where the
+continued run starts. Position restraints written in a GROMACS topology are not
 read: use the folder of a run without them and set them here.
 
 ### GPUs
