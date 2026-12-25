@@ -8,6 +8,7 @@ public static class M {
   [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
 }
 "@
+if (-not ("M" -as [type])) { "not moved: the C# helper did not compile"; exit 2 }
 $h = (Get-Process -Id $ProcId).MainWindowHandle
 # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
 [void][M]::SetWindowPos($h, [IntPtr]::Zero, $X, $Y, 0, 0, 0x15)
