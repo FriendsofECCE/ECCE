@@ -47,7 +47,8 @@ def check(ok, what):
 
 
 def run(render, spec, png, *options):
-    command = ["xvfb-run", "-a", render, spec, png, "--dump"] + list(options)
+    command = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset",
+               render, spec, png, "--dump"] + list(options)
     proc = subprocess.run(command, capture_output=True, text=True)
     sticks = []
     ink = 0

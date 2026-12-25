@@ -66,6 +66,10 @@ jobs:
       - name: Parser / property pipeline suite
         run: tests/parsers/run_tests.py
 
+      # First: a test X server that restarts fails a random dialog below.
+      - name: Test displays do not restart
+        run: tests/dialogs/display_reset_test.py
+
       - name: Code-registration dialog suite
         run: tests/dialogs/run_tests.py
 
