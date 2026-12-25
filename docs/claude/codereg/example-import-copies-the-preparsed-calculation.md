@@ -62,3 +62,7 @@ always parses.
   anew. A finished set, or one whose project is gone, is left alone: what the
   user deleted stays away. Not covered: a parse still reading results after the
   import has ended, and two Organizers importing for one user at once.
+- A `.ecce-meta` that is there but cannot be read (`StoredFiles::exists` yes,
+  `read` no) fails the copy, which then falls back to the parse; only a missing
+  one means "no properties". Without that the copy would be stamped as current
+  and lack them for good.

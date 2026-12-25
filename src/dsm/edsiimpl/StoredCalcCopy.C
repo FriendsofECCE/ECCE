@@ -69,11 +69,17 @@ string unesc(const string& in)
 // the directory itself is ".".
 typedef map<string, vector<MetaDataResult> > Records;
 
-Records readSidecar(const string& dir)
+// A folder without a sidecar is fine (no records); one that is there but
+// cannot be read is damage, and why says so.
+bool readSidecar(const string& dir, Records& recs, string& why)
 {
-  Records recs;
+  recs.clear();
   string text, line;
-  StoredFiles::read(dir + "/.ecce-meta", text);
+  const string file = dir + "/.ecce-meta";
+  if (!StoredFiles::read(file, text) && StoredFiles::exists(file)) {
+    why = "damaged properties in " + dir;
+    return false;
+  }
   std::istringstream in(text);
   while (std::getline(in, line)) {
     size_t a = line.find('\t');
@@ -86,7 +92,7 @@ Records readSidecar(const string& dir)
     m.value = unesc(line.substr(c + 1));
     if (!skipped(m.name)) recs[unesc(line.substr(0, a))].push_back(m);
   }
-  return recs;
+  return true;
 }
 
 string prop(const vector<MetaDataResult>& v, const string& key)
@@ -105,7 +111,8 @@ bool endsGz(const string& n)
 // Copy what is below srcDir into the collection at url.
 bool copyTree(const EcceURL& url, const string& srcDir, string& why)
 {
-  Records recs = readSidecar(srcDir);
+  Records recs;
+  if (!readSidecar(srcDir, recs, why)) return false;
   for (const string& name : names(srcDir)) {
     const string src = srcDir + "/" + name;
     const bool gz = !isDir(src) && endsGz(name);
@@ -118,7 +125,8 @@ bool copyTree(const EcceURL& url, const string& srcDir, string& why)
         child = *made;
         delete made;
       }
-      Records self = readSidecar(src);
+      Records self;
+      if (!readSidecar(src, self, why)) return false;
       if (!self["."].empty() &&
           !EDSIFactory::getEDSI(child)->putMetaData(self["."])) {
         why = "cannot write the properties of " + name;
@@ -310,7 +318,8 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
     why = "cannot be read";
     return false;
   }
-  Records recs = readSidecar(srcDir);
+  Records recs;
+  if (!readSidecar(srcDir, recs, why)) return false;
   map<string, string> shipped;
   for (const MetaDataResult& m : recs["."]) shipped[m.name] = m.value;
   // A stored copy never brings these along: a launch wrote them.
@@ -396,7 +405,9 @@ bool isCurrent(const string& dir, const string& outputFile)
 
 string annotation(const string& calcDir)
 {
-  Records recs = readSidecar(calcDir);
+  Records recs;
+  string why;
+  readSidecar(calcDir, recs, why);
   return prop(recs["."], "annotation");
 }
 
@@ -411,7 +422,8 @@ string calcName(const string& dir)
 bool copy(Resource *project, const string& srcDir, const string& calcName,
           string& why, bool replace)
 {
-  Records top = readSidecar(srcDir);
+  Records top;
+  if (!readSidecar(srcDir, top, why)) return false;
   const vector<MetaDataResult>& self = top["."];
   if (self.empty()) { why = "no properties in " + srcDir; return false; }
 

@@ -52,6 +52,8 @@ public:
     return out;
   }
 
+  bool has(const string& name) const { return p_entries.count(name) > 0; }
+
   bool read(const string& name, string& out)
   {
     auto it = p_entries.find(name);
@@ -112,7 +114,7 @@ private:
   map<string, Entry> p_entries;
 };
 
-bool exists(const string& path)
+bool onDisk(const string& path)
 {
   struct stat st;
   return stat(path.c_str(), &st) == 0;
@@ -136,7 +138,7 @@ Archive *archiveOf(const string& path, string& inside)
     if (it == archives.end()) {
       const string zip = dir + "/stored.zip";
       it = archives.emplace(dir, std::unique_ptr<Archive>(
-               exists(zip) ? new Archive(zip) : 0)).first;
+               onDisk(zip) ? new Archive(zip) : 0)).first;
     }
     if (it->second &&
         it->second->holds(path.substr(cut + 1, at + 7 - cut - 1))) {
@@ -174,6 +176,13 @@ vector<string> names(const string& dir)
             }), out.end());
   std::sort(out.begin(), out.end());
   return out;
+}
+
+bool exists(const string& path)
+{
+  string inside;
+  if (Archive *a = archiveOf(path, inside)) return a->has(inside);
+  return onDisk(path);
 }
 
 bool read(const string& path, string& out)

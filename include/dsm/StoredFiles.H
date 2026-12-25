@@ -18,6 +18,9 @@ namespace StoredFiles {
   // The files and folders in dir, sorted, without the .ecce-meta sidecars.
   std::vector<std::string> names(const std::string& dir);
 
+  // True if there is such a file, also one that read() finds damaged.
+  bool exists(const std::string& path);
+
   // The bytes of a file; false if it cannot be read or is damaged.
   bool read(const std::string& path, std::string& out);
 }

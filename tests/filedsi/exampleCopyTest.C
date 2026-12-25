@@ -19,6 +19,7 @@
 #include "dsm/StoredCalcCopy.H"
 #include "util/EcceURL.H"
 #include "util/Filesystem.H"
+#include "../dsm/zipWriter.H"
 
 namespace fs = ecce::fs;
 using std::string;
@@ -195,6 +196,33 @@ int main(int argc, char **argv)
             entries(user + "/proj") == 2, "the remains are cleared");
   check(!StoredCalcCopy::copy(proj, stored, calc, why),
         "nothing is replaced without being asked to");
+
+  // An archive whose Props sidecar is damaged: no copy without properties.
+  for (const bool damaged : {false, true}) {
+    const string set = string(argv[2]) + (damaged ? "/bad" : "/good");
+    ZipWriter zip;
+    for (const auto& e : fs::recursive_directory_iterator(src))
+      if (!e.is_directory()) {
+        const string p = e.path().generic_string();
+        zip.add("water/stored" + p.substr(src.size()), slurp(p));
+      }
+    if (damaged) zip.damage("water/stored/" + calc + "/Props/.ecce-meta");
+    fs::create_directories(set);
+    put(set + "/stored.zip", zip.bytes());
+    const string from = set + "/water/stored/" + calc;
+    fs::remove_all(dir);
+    EDSIFactory::removePoolResource(url);
+    why.clear();
+    const bool made = StoredCalcCopy::copy(proj, from, calc, why);
+    if (!damaged) {
+      check(made && fs::exists(dir + "/Props/TE"), "copied from an archive", why);
+    } else {
+      check(!made && why.find("damaged properties in ") == 0,
+            "a damaged side file fails the copy", why);
+      check(!fs::exists(dir) && !fs::exists(dir + "-example-new"),
+            "and nothing is left of it");
+    }
+  }
   std::cout << (failures ? "FAILED" : "PASSED") << std::endl;
   return failures ? 1 : 0;
 }
