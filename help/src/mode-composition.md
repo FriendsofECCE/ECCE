@@ -136,6 +136,6 @@ optimisation stays in the flat region and returns to the same saddle point.
 If it still does, displace again with a larger amplitude or the other
 direction. The stored mode vectors are scaled to that amplitude; for
 all imaginary modes each is scaled first, then the sum is rescaled. The copy
-has the same code, theory and basis, the run type Geometry optimisation, and
+has the same code, theory and basis, the run type Geometry, and
 an annotation such as "displaced +0.10 Å along mode 1 (412i cm⁻¹) of
 source". Refresh the Organizer to see it.
