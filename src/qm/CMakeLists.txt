@@ -44,13 +44,14 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
   COMMENT "Converting the D3 reference data")
 
 # --- the library and the command line tool ---------------------------------
+include(${CMAKE_CURRENT_SOURCE_DIR}/geom.cmake)
 add_library(eccems STATIC
-  molecule.cpp basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
-  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp tspath.cpp irc.cpp vibration.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
+  basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
+  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp tscheck.cpp tspath.cpp irc.cpp vibration.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
-target_link_libraries(eccems PUBLIC Eigen3::Eigen cint qm_xc)
+target_link_libraries(eccems PUBLIC eccegeom Eigen3::Eigen cint qm_xc)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccems PUBLIC OpenMP::OpenMP_CXX)
 endif()

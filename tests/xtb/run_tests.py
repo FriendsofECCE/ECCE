@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ENERGY, GAP, CHARGE, FORCE = 1e-6, 1e-4, 1e-5, 1e-6  # hartree, eV, e, hartree/bohr
+ENERGY, GAP, CHARGE, FORCE = 1e-8, 1e-4, 1e-5, 1e-6  # hartree, eV, e, hartree/bohr
 
 with open(HERE + "/reference.json") as f:
     cases = json.load(f)["cases"]

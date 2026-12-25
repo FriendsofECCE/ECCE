@@ -8,10 +8,10 @@ issues: [1520]
 `src/xtb` follows doi 10.1021/acs.jctc.8b01176 (preprint 10.26434/chemrxiv.7246238,
 whose SI prints all element parameters). Not in the text, or easy to get wrong:
 
-- **Units of the parameter file**: GAM3, KCN* and LPAR* are ten times the paper's
+- **Units of xtb's own parameter file** (not of dxtb's, which `data.inc` uses): GAM3, KCN* and LPAR* are ten times the paper's
   values, DPOL, QPOL and POLY* a hundred times. Levels are in eV, with
   1 hartree = 27.21138505 eV; the radii use 1 bohr = 0.52917726 angstrom.
-- **N_val of Eq. 29** is not tabulated: 1 for H, F, Cl; 2 for O; 3 for C, N, P, S.
+- **N_val of Eq. 29** is not tabulated: `mpvcn` of dxtb's file.
   The coordination number there is that of Eq. 18, although the text says D3.
 - **Eq. 36** uses twice the tabulated hardness; the number of Gaussians in
   Eq. 35 is k(k+1)/2 for k references with the same rounded D3 coordination
@@ -23,6 +23,12 @@ whose SI prints all element parameters). Not in the text, or easy to get wrong:
   (Apache-2.0, `third_party/README.md`), as text; H to Rn.
   Take the reference charges and the hydrogens' charges from the GFN2 set;
   the program holds several sets.
+
+**Other elements.** Energies agree with xtb 6.7.1 for H to Rn. Two traps when
+comparing: xtb's gradient is wrong by up to 6e-2 hartree/bohr where the vector
+between two atoms has no x and y (rotate the molecule off the axes), and
+radicals of the lanthanides have several self-consistent solutions, 1e-3 to
+1e-2 hartree apart, of which the two programs may find different ones.
 
 **Gradient.** xtb 6.7.1's own gradient differs from the differences of its own
 energy by up to 2.5e-7 hartree/bohr (carbon in formaldehyde; about 4e-8 in

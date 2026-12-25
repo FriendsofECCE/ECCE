@@ -8,7 +8,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CASES = [(f[:-4], 0, 0) for f in sorted(os.listdir(HERE + "/molecules"))]
+IONS = {"sodium-water3": (1, 0), "magnesium-water6": (2, 0), "zinc-ammine4": (2, 0), "iron-water6": (2, 4)}
+CASES = [(f[:-4], *IONS.get(f[:-4], (0, 0))) for f in sorted(os.listdir(HERE + "/molecules"))]
 CASES += [("glycine", 1, 1), ("glycine", -1, 1)]
 # Two unpaired electrons; the last one has singly occupied levels of one energy.
 CASES += [("water", 0, 2), ("formaldehyde", 0, 2), ("glycine", 0, 2), ("benzene", 0, 2)]
@@ -27,7 +28,7 @@ for name, charge, uhf in CASES:
             g = [[float(x.replace("D", "E")) for x in l.split()] for l in f if len(l.split()) == 3]
     version = re.search(r"xtb version (\S+)", text).group(1)
     summary = text[text.index("SUMMARY"):]
-    label = name + (" %+d" % charge if charge else "") + (" triplet" if uhf == 2 else "")
+    label = name + (" %+d" % charge if charge and name not in IONS else "") + (" triplet" if uhf == 2 else "")
     out[label] = dict(
         {t: float(re.search(r":: (?:-> )?" + t + r"\s+(-?\d+\.\d+)", summary).group(1)) for t in TERMS},
         file=name + ".xyz", charge=charge, uhf=uhf, charges=q, gradient=g)
