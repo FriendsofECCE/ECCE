@@ -189,9 +189,12 @@ WxMachineRegister::WxMachineRegister(wxWindow* parent, const bool admin)
     p_lastText = NULL;
     p_scripted = getenv("ECCE_MACHREG_SCRIPT") != NULL;
     p_codeNames = CodeFactory::getMachineCodeNames();
-    //  A code shipped with ECCE (ECCE-QM) has no path to register.
+    //  A code shipped with ECCE (ECCE-QM) has no path to register, unless it
+    //  can also run a program of the user's.
+    string setting, program;
     for (size_t i = p_codeNames.size(); i-- > 0; )
-        if (RefMachine::bundledCode(p_codeNames[i], "localhost"))
+        if (RefMachine::bundledCode(p_codeNames[i], "localhost") &&
+            !RefMachine::ownProgramWhen(p_codeNames[i], setting, program))
             p_codeNames.erase(p_codeNames.begin() + i);
 
     this->createControls();

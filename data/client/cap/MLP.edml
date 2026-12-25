@@ -4,11 +4,12 @@
    Machine-learned potential registration: energy, geometry (atoms, and the
    cell of a periodic structure), vibrations and MD with MACE.  Modeled on
    xTB.edml.  The optimisers and dynamics are ECCE's ecce-mlp-driver; the
-   network is an ASE calculator in a Python worker, so another backend is
-   another Theory.
+   network is ECCE-ML inside it (ES.Theory.MLP.Program, #955) or an ASE
+   calculator in a Python worker.
 
-   No basis set, charge or spin.  The "program" registered in Register
-   Machines is the Python of an environment that has ASE and mace-torch;
+   No basis set, charge or spin.  ECCE-ML needs no registration; the "program"
+   registered in Register Machines is the Python of an environment that has ASE
+   and mace-torch;
    ECCE ships no PyTorch and no weights (downloaded on first use).
 
    The input file is one file in two parts: line 1 is "mlp" followed by
@@ -22,6 +23,11 @@
 
 <appdescriptor>
 
+<!-- ECCE-ML comes with ECCE and runs on localhost unregistered
+     (RefMachine::bundledCode); "when" is the setting that chooses it, as the
+     code can also run a registered program. -->
+<BuiltInProgram when="ES.Theory.MLP.Program=ECCE-ML (included)">ecce-mlp-driver</BuiltInProgram>
+
 <SupportsConstraints>false</SupportsConstraints>
 <ConstraintKinds>none</ConstraintKinds>
 
@@ -33,6 +39,9 @@
     <runtype>Molecular Dynamics</runtype>
   </Theory>
 
+  <TheorySummary>
+    <item key="ES.Theory.MLP.Program" label="Program"></item>
+  </TheorySummary>
   <TheorySummary>
     <item key="ES.Theory.MLP.Model" label="Model"></item>
   </TheorySummary>

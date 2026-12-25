@@ -701,6 +701,23 @@ bool RefMachine::hasCode(const string& code) const
   return result;
 }
 
+// The line of the code's .edml with <BuiltInProgram>, empty without one.
+static string builtInElement(const string& code)
+{
+  static std::mutex guard;
+  static std::map<string, string> known;
+  std::lock_guard<std::mutex> lock(guard);
+  auto it = known.find(code);
+  if (it == known.end()) {
+    std::ifstream file(Ecce::codeFile(Ecce::CodeCap, code + ".edml"));
+    string found;
+    for (string line; found.empty() && std::getline(file, line);)
+      if (line.find("<BuiltInProgram") != string::npos) found = line;
+    it = known.emplace(code, found).first;
+  }
+  return it->second;
+}
+
 // Codes shipped with ECCE itself run on the machine ECCE runs on without any
 // registration.  A code says so in its .edml with <BuiltInProgram>; the three
 // names are those from before that element, whose installed packs lack it.
@@ -708,18 +725,21 @@ bool RefMachine::bundledCode(const string& code, const string& refname)
 {
   if (refname != "localhost" || code.empty()) return false;
   if (code == "ECCE-QM" || code == "ECCE-MD" || code == "ECCE-PW") return true;
-  static std::mutex guard;
-  static std::map<string, bool> known;
-  std::lock_guard<std::mutex> lock(guard);
-  auto it = known.find(code);
-  if (it == known.end()) {
-    std::ifstream file(Ecce::codeFile(Ecce::CodeCap, code + ".edml"));
-    bool found = false;
-    for (string line; !found && std::getline(file, line);)
-      found = line.find("<BuiltInProgram>") != string::npos;
-    it = known.emplace(code, found).first;
-  }
-  return it->second;
+  return !builtInElement(code).empty();
+}
+
+bool RefMachine::ownProgramWhen(const string& code, string& setting, string& program)
+{
+  const string line = builtInElement(code);
+  const string mark = "<BuiltInProgram when=\"";
+  const string::size_type at = line.find(mark);
+  if (at == string::npos) return false;
+  const string::size_type from = at + mark.size(), quote = line.find('"', from);
+  const string::size_type end = line.find('<', from);
+  if (quote == string::npos || end == string::npos || end < quote + 2) return false;
+  setting = line.substr(from, quote - from);
+  program = line.substr(quote + 2, end - quote - 2);
+  return true;
 }
 
 bool RefMachine::offersCode(const string& code) const
@@ -727,7 +747,10 @@ bool RefMachine::offersCode(const string& code) const
   if (bundledCode(code, refname())) return true;
   // The Machines line is a snapshot of the paths when the machine was
   // saved; a code added to CONFIG.<refname> later is just as runnable.
-  return hasCode(code) || !RefMachine::exePath(code, refname()).empty();
+  if (hasCode(code) || !RefMachine::exePath(code, refname()).empty()) return true;
+  string setting, program;
+  return ownProgramWhen(code, setting, program) &&
+         config(refname()).count(program) > 0;
 }
 
 bool RefMachine::hasQueue(const string& queue) const

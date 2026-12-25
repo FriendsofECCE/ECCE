@@ -116,6 +116,10 @@ public:
     bool offersCode(const string& code) const;
     /// True for a code ECCE ships (ECCE-QM) on the machine named localhost.
     static bool bundledCode(const string& code, const string& refname);
+    /// A bundled code that can also run a registered program: the setting that
+    /// chooses ECCE's own ("KEY=VALUE") and its name in $ECCE_HOME/bin.  False
+    /// for the other codes.
+    static bool ownProgramWhen(const string& code, string& setting, string& program);
 
     static RefMachine* refLookup(const string& refname);
     static RefMachine* fullLookup(const string& fullname);
