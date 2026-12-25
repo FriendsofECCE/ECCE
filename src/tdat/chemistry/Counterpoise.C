@@ -47,7 +47,8 @@ int defaultMultiplicity(const Fragment& fragment, int id, int charge)
   return (electrons(fragment, id) - charge) % 2 == 0 ? 1 : 2;
 }
 
-bool assignments(const Fragment& fragment, std::set<int>& ids, std::string& error)
+bool assignments(const Fragment& fragment, std::set<int>& ids, std::string& error,
+                 bool complete = true)
 {
   if (fragment.numAtoms() == 0) {
     error = "No atoms to assign to fragments";
@@ -57,12 +58,13 @@ bool assignments(const Fragment& fragment, std::set<int>& ids, std::string& erro
     const TAtm& atom = *fragment.atomRef(i);
     if (!realCentre(atom)) continue;
     if (atom.fragmentId() <= 0) {
+      if (!complete) continue;
       error = "Atom " + std::to_string(i + 1) + " has no fragment; use fragments auto";
       return false;
     }
     ids.insert(atom.fragmentId());
   }
-  if (ids.empty()) {
+  if (ids.empty() && complete) {
     error = "No real atoms to assign to fragments";
     return false;
   }
@@ -126,7 +128,7 @@ bool autoAssign(Fragment& fragment, std::string& error)
 }
 
 bool assignAtoms(Fragment& fragment, int id, const std::vector<int>& atoms,
-                 std::string& error)
+                 std::string& error, bool keepCharge)
 {
   error.clear();
   if (id <= 0 || atoms.empty()) { error = "Fragment ID and atom list must be positive and nonempty"; return false; }
@@ -139,7 +141,7 @@ bool assignAtoms(Fragment& fragment, int id, const std::vector<int>& atoms,
     }
   }
   std::set<int> oldIds;
-  if (!assignments(fragment, oldIds, error)) return false;
+  if (!assignments(fragment, oldIds, error, false)) return false;
   States states = fragment.fragmentStates();
   long long oldCharge = 0;
   for (const auto& state : states) oldCharge += state.second.charge;
@@ -149,7 +151,7 @@ bool assignAtoms(Fragment& fragment, int id, const std::vector<int>& atoms,
   for (int atom : atoms) proposed[atom] = id;
   std::set<int> ids;
   for (size_t i = 0; i < proposed.size(); ++i)
-    if (realCentre(*fragment.atomRef(i))) ids.insert(proposed[i]);
+    if (realCentre(*fragment.atomRef(i)) && proposed[i] > 0) ids.insert(proposed[i]);
   for (auto it = states.begin(); it != states.end();) {
     if (!ids.count(it->first)) it = states.erase(it);
     else ++it;
@@ -166,7 +168,7 @@ bool assignAtoms(Fragment& fragment, int id, const std::vector<int>& atoms,
   }
   long long newCharge = 0;
   for (const auto& state : states) newCharge += state.second.charge;
-  if (oldCharge == fragment.charge() && newCharge != fragment.charge()) {
+  if (keepCharge && oldCharge == fragment.charge() && newCharge != fragment.charge()) {
     error = "Moving these atoms would change the sum of fragment charges";
     return false;
   }
@@ -176,12 +178,49 @@ bool assignAtoms(Fragment& fragment, int id, const std::vector<int>& atoms,
   return true;
 }
 
+bool makeFragment(Fragment& fragment, const std::vector<int>& atoms, std::string& error)
+{
+  error.clear();
+  std::vector<int> real;
+  std::set<int> seen;
+  for (int atom : atoms)
+    if (atom >= 0 && static_cast<size_t>(atom) < fragment.numAtoms() &&
+        realCentre(*fragment.atomRef(atom)) && seen.insert(atom).second)
+      real.push_back(atom);
+  if (real.empty()) { error = "No atoms are selected."; return false; }
+  std::sort(real.begin(), real.end());
+  int id = 1;
+  for (const auto& entry : members(fragment)) {
+    if (entry.first > 0 && entry.second == real) return false;
+    if (entry.first == id) ++id;
+  }
+  // An emptied fragment leaves its state behind only until assignAtoms.
+  States states = fragment.fragmentStates();
+  states.erase(id);
+  fragment.fragmentStates(states);
+  return assignAtoms(fragment, id, real, error, false);
+}
+
+bool removeFragment(Fragment& fragment, int id)
+{
+  if (id <= 0) return false;
+  States states = fragment.fragmentStates();
+  bool found = states.erase(id) > 0;
+  for (size_t i = 0; i < fragment.numAtoms(); ++i)
+    if (fragment.atomRef(i)->fragmentId() == id) {
+      fragment.atomRef(i)->fragmentId(0);
+      found = true;
+    }
+  fragment.fragmentStates(states);
+  return found;
+}
+
 bool setState(Fragment& fragment, int id, int charge, int multiplicity,
               std::string& error)
 {
   error.clear();
   std::set<int> ids;
-  if (!assignments(fragment, ids, error)) return false;
+  if (!assignments(fragment, ids, error, false)) return false;
   if (!ids.count(id)) { error = "Unknown fragment " + std::to_string(id); return false; }
   if (!spinValid(electrons(fragment, id) - charge, multiplicity)) {
     error = "Fragment charge/multiplicity is incompatible with its electron count";
@@ -220,6 +259,71 @@ bool validate(const Fragment& fragment, std::string& error)
     return false;
   }
   return true;
+}
+
+std::map<int, std::vector<int>> members(const Fragment& fragment)
+{
+  std::map<int, std::vector<int>> atoms;
+  for (size_t i = 0; i < fragment.numAtoms(); ++i)
+    if (realCentre(*fragment.atomRef(i)))
+      atoms[std::max(0, fragment.atomRef(i)->fragmentId())].push_back(i);
+  return atoms;
+}
+
+std::vector<int> multiplicities(const Fragment& fragment, int id, int charge, int limit)
+{
+  std::vector<int> allowed;
+  const long long count = electrons(fragment, id) - charge;
+  for (int m = 1; m <= limit; ++m)
+    if (spinValid(count, m)) allowed.push_back(m);
+  return allowed;
+}
+
+std::string remarks(const Fragment& fragment, int multiplicity)
+{
+  const std::map<int, std::vector<int>> atoms = members(fragment);
+  const States& states = fragment.fragmentStates();
+  std::ostringstream out;
+  long long charge = 0, up = 0;
+  bool any = false;
+  for (const auto& entry : atoms) {
+    if (entry.first == 0) continue;
+    any = true;
+    auto state = states.find(entry.first);
+    if (state == states.end() ||
+        !spinValid(electrons(fragment, entry.first) - state->second.charge,
+                   state->second.multiplicity)) {
+      out << "Fragment " << entry.first
+          << ": charge and multiplicity do not fit its number of electrons. ";
+      continue;
+    }
+    charge += state->second.charge;
+    const int m = state->second.multiplicity;
+    up += m > 0 ? m - 1 : m + 1;
+  }
+  for (const auto& state : states)
+    if (!atoms.count(state.first)) {
+      any = true;
+      out << "Fragment " << state.first << " has no atoms. ";
+    }
+  if (!any) return "";
+  auto none = atoms.find(0);
+  if (none != atoms.end()) {
+    const size_t n = none->second.size();
+    out << n << (n == 1 ? " atom is" : " atoms are") << " in no fragment. ";
+  } else if (out.str().empty()) {
+    // Sums mean something only once every atom is counted.
+    if (charge != fragment.charge())
+      out << "The charges add up to " << charge << ", the molecule has "
+          << fragment.charge() << ". ";
+    if (multiplicity > 0 && up != multiplicity - 1)
+      out << "The fragments have " << up << " unpaired electrons (up minus down), "
+          << "the molecule's multiplicity " << multiplicity << " needs "
+          << multiplicity - 1 << ". ";
+  }
+  std::string text = out.str();
+  if (!text.empty()) text.pop_back();
+  return text;
 }
 
 std::string query(const Fragment& fragment)

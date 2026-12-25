@@ -129,6 +129,36 @@ int main(int argc, char** argv)
    Fragment ionBefore(ion);
    check(!Counterpoise::assignAtoms(ion, 2, {0}, error) && sameDefinition(ion, ionBefore),
          "merging away a charged fragment is refused without changing assignments");
+   Fragment byHand(ion);
+   for (int i = 0; i < 4; ++i) byHand.atomRef(i)->fragmentId(0);
+   byHand.fragmentStates(Counterpoise::States());
+   check(Counterpoise::remarks(byHand, 1).empty(), "no remark while there is no fragment");
+   check(!Counterpoise::makeFragment(byHand, {}, error) && !error.empty(),
+         "no fragment without atoms");
+   check(Counterpoise::makeFragment(byHand, {0}, error) &&
+         byHand.fragmentStates().at(1).multiplicity == 2 &&
+         Counterpoise::remarks(byHand, 1) == "3 atoms are in no fragment.",
+         "a fragment of one atom, the others in none: " + Counterpoise::remarks(byHand, 1));
+   check(!Counterpoise::makeFragment(byHand, {0}, error) && error.empty() &&
+         byHand.fragmentStates().size() == 1, "the same atoms again change nothing");
+   check(Counterpoise::setState(byHand, 1, 1, 1, error) &&
+         Counterpoise::makeFragment(byHand, {3, 1, 2}, error) &&
+         Counterpoise::remarks(byHand, 1).empty() && Counterpoise::validate(byHand, error),
+         "sodium +1 and water add up: " + Counterpoise::remarks(byHand, 1) + error);
+   check(Counterpoise::setState(byHand, 2, 0, -3, error) &&
+         Counterpoise::remarks(byHand, 1).find("-2 unpaired") != std::string::npos,
+         "a spin sum that differs is named: " + Counterpoise::remarks(byHand, 1));
+   check(Counterpoise::multiplicities(byHand, 1, 0, 6) == std::vector<int>({2, 4, 6}) &&
+         Counterpoise::multiplicities(byHand, 1, 10, 6) == std::vector<int>({2}),
+         "the multiplicities follow the number of electrons");
+   check(Counterpoise::removeFragment(byHand, 1) && byHand.atomRef(0)->fragmentId() == 0 &&
+         Counterpoise::makeFragment(byHand, {0}, error) && byHand.atomRef(0)->fragmentId() == 1,
+         "a removed fragment's number is used again");
+   check(Counterpoise::setState(byHand, 1, 1, 1, error) &&
+         Counterpoise::makeFragment(byHand, {0, 1, 2, 3}, error) &&
+         byHand.fragmentStates().size() == 1 &&
+         Counterpoise::remarks(byHand, 0) == "The charges add up to 0, the molecule has 1.",
+         "one fragment may take in a charged one");
    Fragment pair;
    const double cl[] = {2.36, 0, 0};
    pair.addAtom("Na", na); pair.addAtom("Cl", cl);
