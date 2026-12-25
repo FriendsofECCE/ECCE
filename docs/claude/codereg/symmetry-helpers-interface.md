@@ -14,11 +14,17 @@ It lives in `reference/` because `tests/symmetry/run_tests.py` is the MO-diagram
 suite. All programs are separate processes resolved by `Ecce::ecceBinCommand`.
 
 ## Which implementation runs (#1458)
-Unset, `ECCE_CXX_SYMMETRY` gives the C++ (`*_cpp`) for all but getfrag; `0` is
-all Fortran, `1` all C++. The switch is `SymmetryOps::helperCommand`, also used
-by `Fragment.C` for genmol; getfrag there and symops in `MoFragments.C` always
-run the Fortran. **getfrag_cpp** is not the default because it can keep other
-atoms near the tolerance (seen in D8h).
+Unset or `1`, `ECCE_CXX_SYMMETRY` gives the C++ (`*_cpp`); `0` is all Fortran.
+The switch is `SymmetryOps::helperCommand`, also used by `Fragment.C`; only
+symops in `MoFragments.C` always runs the Fortran.
+
+**getfrag keeps one of several equivalent atoms by the last bit** of their
+distances, so `findIrreducible` compares square roots (squares break ties that
+the root leaves), gives a tie to the atom kept first and then the first in the
+list, and takes an image strictly nearer than the threshold; `<=` and squares
+gave other atoms in 1 % of random molecules. The corpus has six digits and
+cannot show it: `reference/getfrag_test.py` has stored cases with all digits.
+Only wanted difference: no atoms give 0, not atom 1.
 
 **autosym's frame** (rules at the top of `autosym.cpp`) follows the input: the
 first atom off the unique axis, the first pair of like atoms that gives cubic
@@ -69,7 +75,7 @@ says so and is drawn in C1.
 **NWChem stops at `autosym` for a group outside its 46** ("autosym: invalid
 group"), so `ai.nwchem` writes `noautosym` and a message; Ih runs there as Th.
 For Gaussian see [gaussian-pg-needs-two-digits](gaussian-pg-needs-two-digits.md).
-`SymmetryOps::findIrreducible` takes getfrag_cpp for these groups.
+With `ECCE_CXX_SYMMETRY=0` Clean, Generate and irreducible stop at these groups.
 
 `cleansym_cpp` exits 4, writing nothing, when an atom would move by more than
 10 thresholds or 0.1 A, whichever is larger; after a right Find it is below 2.

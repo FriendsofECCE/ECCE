@@ -55,59 +55,61 @@ bool samePeriodic(const Point& a, const Point& b, double tolerance,
 }
 } // namespace
 
-// Greedily select the atom nearest the origin, then repeatedly choose the
-// unaccounted atom nearest the current fragment. Each selected atom's orbit
-// marks equivalent atoms of the same tag as accounted for (the legacy
-// findfrag.f rule).
+// The rule of findfrag.f: keep the atom nearest the origin, strike out its
+// images of the same tag, then keep the atom nearest any kept one, and so on.
+// Equivalent atoms are equally near but for the last digit, so which one is
+// kept follows the rounding and the order of the comparisons: distances are
+// compared as square roots, a tie goes to the atom kept first and then to the
+// first in the list, and an image must be nearer than the tolerance, not at it.
 std::vector<Atom> findIrreducible(const std::vector<Atom>& atoms,
                                   const std::vector<Matrix>& operations,
                                   double tolerance,
                                   std::vector<int>* originalOrder) {
   std::vector<Atom> result;
   if (originalOrder) originalOrder->clear();
-  if (atoms.empty()) return result;
-  std::vector<bool> used(atoms.size(), false);
+  const std::size_t count = atoms.size();
+  if (count == 0) return result;
+  const double infinity = std::numeric_limits<double>::infinity();
+  std::vector<char> used(count, 0);
+  // Distance to the nearest kept atom, and which of them that is.
+  std::vector<double> nearest(count, infinity);
+  std::vector<std::size_t> neighbour(count, 0);
   std::size_t chosen = 0;
-  double best = std::numeric_limits<double>::infinity();
-  for (std::size_t i = 0; i < atoms.size(); ++i) {
+  double best = infinity;
+  for (std::size_t i = 0; i < count; ++i) {
     const Point& p = atoms[i].xyz;
-    const double r = p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
+    const double r = std::sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2]);
     if (r < best) { chosen = i; best = r; }
   }
-  for (;;) {
-    if (!used[chosen]) {
-      used[chosen] = true;
-      result.push_back(atoms[chosen]);
-      if (originalOrder) originalOrder->push_back(static_cast<int>(chosen + 1));
+  std::vector<Point> images(operations.size());
+  while (chosen < count) {
+    const Atom& kept = atoms[chosen];
+    used[chosen] = 1;
+    result.push_back(kept);
+    if (originalOrder) originalOrder->push_back(static_cast<int>(chosen + 1));
+    for (std::size_t k = 0; k < operations.size(); ++k)
+      images[k] = transformPoint(operations[k], kept.xyz);
+    std::size_t next = count;
+    for (std::size_t i = 0; i < count; ++i) {
+      if (used[i]) continue;
+      const Point& p = atoms[i].xyz;
+      if (atoms[i].tag == kept.tag)
+        for (const Point& image : images)
+          if (std::abs(p[0] - image[0]) < tolerance &&
+              std::abs(p[1] - image[1]) < tolerance &&
+              std::abs(p[2] - image[2]) < tolerance) { used[i] = 1; break; }
+      if (used[i]) continue;
+      const double dx = p[0] - kept.xyz[0], dy = p[1] - kept.xyz[1],
+                   dz = p[2] - kept.xyz[2];
+      const double r = std::sqrt(dx*dx + dy*dy + dz*dz);
+      if (r < nearest[i]) { nearest[i] = r; neighbour[i] = result.size(); }
+      if (next == count || nearest[i] < nearest[next] ||
+          (nearest[i] == nearest[next] && neighbour[i] < neighbour[next])) next = i;
     }
-    std::vector<Point> orbit;
-    for (const Matrix& op : operations) orbit.push_back(transformPoint(op, atoms[chosen].xyz));
-    for (std::size_t i = 0; i < atoms.size(); ++i) {
-      if (used[i] || atoms[i].tag != atoms[chosen].tag) continue;
-      for (const Point& p : orbit) {
-        if (closeCoordinate(atoms[i].xyz, p, tolerance)) { used[i] = true; break; }
-      }
-    }
-    std::size_t next = atoms.size();
-    best = std::numeric_limits<double>::infinity();
-    for (std::size_t j = 0; j < result.size(); ++j) {
-      for (std::size_t i = 0; i < atoms.size(); ++i) {
-        if (used[i]) continue;
-        double d2 = 0.0;
-        for (int axis = 0; axis < 3; ++axis) {
-          const double d = atoms[i].xyz[axis] - result[j].xyz[axis];
-          d2 += d*d;
-        }
-        if (d2 < best) { best = d2; next = i; }
-      }
-    }
-    if (next == atoms.size()) break;
     chosen = next;
   }
-  // Legacy behavior preserves the original order if no reduction occurred.
-  if (result.size() == atoms.size()) {
-    result = atoms;
-  }
+  // Nothing left out: the original order, though not in originalOrder.
+  if (result.size() == count) result = atoms;
   return result;
 }
 

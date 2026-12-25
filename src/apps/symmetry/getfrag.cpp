@@ -17,8 +17,18 @@ int main() {
   if (!(std::cin >> count >> tolerance >> group)) return 1;
   if (count < 0 || count > 2000) return 2;
   std::vector<ecce_symmetry::Atom> atoms(static_cast<std::size_t>(count));
-  for (ecce_symmetry::Atom& atom : atoms)
-    if (!(std::cin >> atom.tag >> atom.charge >> atom.xyz[0] >> atom.xyz[1] >> atom.xyz[2])) return 1;
+  // Tags are read as lines of their own, as in genmol.cpp: they may be blank
+  // or hold spaces. Trailing blanks do not count.
+  std::string rest;
+  std::getline(std::cin, rest);
+  for (ecce_symmetry::Atom& atom : atoms) {
+    if (!std::getline(std::cin, atom.tag)) return 1;
+    if (!atom.tag.empty() && atom.tag.back() == '\r') atom.tag.pop_back();
+    if (atom.tag.size() > 16) atom.tag.resize(16);
+    atom.tag.erase(atom.tag.find_last_not_of(' ') + 1);
+    if (!(std::cin >> atom.charge >> atom.xyz[0] >> atom.xyz[1] >> atom.xyz[2])) return 1;
+    std::getline(std::cin, rest);
+  }
   std::vector<ecce_symmetry::Matrix> operations;
   if (!ecce_symmetry::anyGroupOperations(group, operations)) return 3;
   std::vector<int> order;

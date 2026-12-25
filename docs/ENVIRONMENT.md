@@ -145,7 +145,7 @@ started `ecce`; use the variables that take a file where there is one.
 | `ECCE_AI_DEBUG` | Input generators (`ai.<code>` in `scripts/parsers`) print one line per template tag on stderr saying what it resolved. | `1`. |
 | `ECCE_DEBUG_GEOMTRACE` | Print every geometry-trace step and each Open Inventor render callback (issue #99). | Set to enable. |
 | `ECCE_DEBUG_ATOM_COLOR` | Print every colour handed to the scene. | Set to enable. |
-| `ECCE_CXX_SYMMETRY` | Which symmetry helper programs run. By default all are the C++ versions but the one that finds the irreducible fragment. | `0` (all Fortran), `1` (all C++). |
+| `ECCE_CXX_SYMMETRY` | Which symmetry helper programs run. By default the C++ versions. | `0` (all Fortran), `1` (all C++). |
 | `ECCE_DEBUG_MOSYM` | Print where the MO diagram's symmetry labelling gave up. | Set to enable. |
 | `ECCE_DEBUG_MOSYM_LOG` | Write the same, plus the `[MOLOC]` lines, to this file; setting it alone turns the output on. | File path. |
 | `ECCE_DEBUG_HALVES` | Trace the half-molecule analysis used for the MO diagram. | Set to enable. |
