@@ -3570,7 +3570,8 @@ target_link_libraries(gridview_select_test PRIVATE eccewxgui
 find_program(XVFB_RUN_FOR_GRIDVIEW NAMES xvfb-run)
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME gridview-select
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:gridview_select_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:gridview_select_test>)
   set_tests_properties(gridview-select PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -3590,7 +3591,7 @@ if(GTK3_FOUND)
 endif()
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME window-place
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1024x768x24"
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1024x768x24 -noreset"
                    $<TARGET_FILE:window_place_test>)
   # GDK_BACKEND: under a Wayland session GTK would open on the real desktop.
   set_tests_properties(window-place PROPERTIES TIMEOUT 120 ENVIRONMENT
@@ -3607,7 +3608,8 @@ target_link_libraries(xyplot_clamp_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
   eccetdat ecceutil)
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME xyplot-clamp
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:xyplot_clamp_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
 # tests/queues -- the window that asks for user name, project and run
@@ -3620,7 +3622,7 @@ target_link_libraries(personal_settings_dialog_test PRIVATE eccewxgui ${wxWidget
   ${XercesC_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME personal-settings-dialog
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24 -noreset"
                    $<TARGET_FILE:personal_settings_dialog_test>)
   set_tests_properties(personal-settings-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
     "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
@@ -3635,7 +3637,7 @@ target_link_libraries(configuration_review_dialog_test PRIVATE eccewxgui ${wxWid
   ${XercesC_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME configuration-review-dialog
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24 -noreset"
                    $<TARGET_FILE:configuration_review_dialog_test>)
   set_tests_properties(configuration-review-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
     "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
@@ -3651,7 +3653,8 @@ target_include_directories(tool_startup_unit PRIVATE ${wxWidgets_INCLUDE_DIRS}
 target_link_libraries(tool_startup_unit PRIVATE ${wxWidgets_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME tool-startup
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:tool_startup_unit>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:tool_startup_unit>)
   set_tests_properties(tool-startup PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
     ENVIRONMENT "GDK_BACKEND=x11")
 endif()
@@ -3670,7 +3673,8 @@ target_link_libraries(popup_messages_test PRIVATE eccewxgui
   ecceutil ${XercesC_LIBRARIES} ${GTK3_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME popup-messages
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:popup_messages_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:popup_messages_test>)
   set_tests_properties(popup-messages PROPERTIES TIMEOUT 180
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -3685,7 +3689,8 @@ if(GTK3_FOUND AND XVFB_RUN_FOR_GRIDVIEW)
     ${wxWidgets_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
   target_link_libraries(wheel_fields_test PRIVATE ${wxWidgets_LIBRARIES} ${GTK3_LIBRARIES})
   add_test(NAME wheel-fields
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wheel_fields_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:wheel_fields_test>)
   set_tests_properties(wheel-fields PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
 endif()
 
@@ -3698,7 +3703,8 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     ${wxWidgets_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
   target_link_libraries(grid_selection_test PRIVATE ${wxWidgets_LIBRARIES})
   add_test(NAME grid-selection
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:grid_selection_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:grid_selection_test>)
   set_tests_properties(grid-selection PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
 endif()
 
@@ -3714,7 +3720,8 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
     ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES})
   add_test(NAME wait-window
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wait_window_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:wait_window_test>)
   set_tests_properties(wait-window PROPERTIES TIMEOUT 60
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_NO_MESSAGING=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -3729,7 +3736,8 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
     ecceutil ${XercesC_LIBRARIES})
   add_test(NAME add_server_ssh
-           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:add_server_ssh_test>)
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:add_server_ssh_test>)
   set_tests_properties(add_server_ssh PROPERTIES TIMEOUT 120
     ENVIRONMENT "GDK_BACKEND=x11;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
@@ -4725,6 +4733,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs)
   set_tests_properties(dialogs PROPERTIES
                        ENVIRONMENT "ECCE_DOCKSPLIT=$<TARGET_FILE:ecce-docksplit>;ECCE_DIALOG=$<TARGET_FILE:ecce-dialog>")
+
+  # The tests' X servers must not restart when their last window closes (#474).
+  add_test(NAME test_display_reset
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs/display_reset_test.py)
+  set_tests_properties(test_display_reset PROPERTIES SKIP_RETURN_CODE 77
+                       TIMEOUT 120)
 
   add_test(NAME details_unit COMMAND details_unit_test
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/details)
