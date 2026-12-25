@@ -1852,10 +1852,18 @@ QuantumESPRESSO pack) marks each known keyword line GOOD and reports BAD for a k
 wrong value type, `nat`/`ntyp` against the cards, an atom without a species line, no `ecutwfc`, smearing without
 `degauss`, no or empty `K_POINTS`, `CELL_PARAMETERS` against `ibrav`, relax/md without `&IONS` (vc-* also `&CELL`);
 UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`, spin without
-`starting_magnetization`, `ecutwfc` below 0.65 x what the head of a .UPF file suggests, a grid number times
+`starting_magnetization`, `ecutwfc` below 0.65 x the recommended cutoff (SSSP 1.3 table in `qe_sssp.py`, else the head of the .UPF file), a grid number times
 cell length below 12.5 Å (only metals and smearing: 21 Å), 4.5 to 8 Å of empty space along an axis (these two need `CELL_PARAMETERS`
 in angstrom or bohr). The band-structure part after `! ecce-bands` is checked as its own input. Test cases
 `qe-*.qein` in `tests/verify`.
+
+Recommended k-points and cutoff (#349; Quantum ESPRESSO, k-points also ECCE-PW): new calculations have
+`ES.Theory.PW.KPointScheme` = `Automatic (from the cell)` (else `Monkhorst-Pack grid`, `Gamma point only`): grid number
+times distance between lattice planes at least 20 Å, 50 Å with smearing or tetrahedra, 1 across empty space, Gamma for a
+molecule in a box (`scripts/parsers/pw_grid.py`). `ES.Theory.PW.RecommendedCutoff` = 1 (Quantum ESPRESSO only) takes the
+highest cutoff recommended for the elements. Numbers set by a script win: with either switch on, `KPointsNk1..3` other
+than 4 4 4, an offset other than 0, or `EcutWfc` other than 30 are used as given. To get exactly 4 4 4 or 30 Ry, set
+the scheme to `Monkhorst-Pack grid` or `RecommendedCutoff` to 0. The dialog shows both recommendations.
 
 NWChem: `verifyinput -c NWChem` reports BAD `ecp` ("wrong effective core potential from an older ECCE") for a deck
 whose ECP is a library potential stored one l too high (LANL2TZ, LANL08, modified LANL2DZ, def2-*-ecp up to 9.7.0,
@@ -3540,7 +3548,7 @@ total moment multiplicity - 1 (a doublet of an odd metal cell does not). The den
 refused when the input is made; the Input Checker finds a start moment for an absent element and a total moment
 of the wrong parity.
 Settings: `ES.Theory.PW.*`
-as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
+as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra) and Geometry (`ES.Runtype.PW.OptimizeCell`,

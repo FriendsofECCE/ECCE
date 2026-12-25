@@ -36,7 +36,9 @@ The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
    8 atoms.
 3. Click **Editor**. In **Theory Details** the **Functional** is PBE, the
    **Wavefunction cutoff** is Normal (the value recommended for silicon) and the
-   **k-points** are a grid. Leave them.
+   **k-points** are `Automatic (from the cell)`, 4 x 4 x 4 for this cell. Leave
+   them. How ECCE chooses the grid is in
+   [Choosing settings](qe-choosing-settings.md).
 4. Click **Launch**. When the job has finished, the total energy, the forces
    and the pressure are in the Progress box and under **Properties**.
 
@@ -70,7 +72,8 @@ when the calculation has no path.
 1. In the Builder, place one `Al` atom at 0, 0, 0, and make a lattice of `2.864` for
    a, b and c and `60` for the three angles (4.05 Å divided by √2).
 2. In **Theory Details** choose **Smearing (metal)** under Occupations. Keep the
-   width of 0.02 Ry, and set the k-point grid to 16 x 16 x 16.
+   width of 0.02 Ry. Set **k-points** to `Monkhorst-Pack grid` and type
+   16 x 16 x 16; `Automatic` takes 22 x 22 x 22 here, which is slower.
 3. Tick the bands and the density of states as above, and launch.
 
 **Fixed (insulator)** fills the same number of bands at every k-point, which is wrong
@@ -96,7 +99,7 @@ holds only metal atoms.
 2. In **Theory Details** choose **Smearing (metal)** under Occupations, tick
    **Spin polarised** under Spin and set **Start moment** to 2.2 (Bohr magnetons
    per atom; 0 keeps the value for each element: Fe 3, Co 2, Ni 1, Mn 4, Cr 3,
-   O 1, others 0.5). Set the k-point grid to 8 x 8 x 8: the moment needs it, on
+   O 1, others 0.5). Set a `Monkhorst-Pack grid` of 8 x 8 x 8: the moment needs it, on
    4 x 4 x 4 it comes out as 2.47.
 3. Run it. The result is the moment of iron, about 2.2 Bohr magnetons per atom,
    stored as the properties `TOTALMAG` (total) and `ABSMAG` (absolute) in

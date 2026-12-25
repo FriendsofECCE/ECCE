@@ -109,6 +109,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [QE molecular dynamics: the step vectors trail the printed positions by one step, and an md run always ends on the step limit](qe-md-step-vectors-trail-the-positions-by-one-step.md)
 - [QE molecular dynamics: FRAMETIME is stashed at the time line and published by qe.geomtrace; a .desc entry cannot span the blocks that follow it](qe-md-frame-time-is-stashed-for-the-positions-block.md)
 - [QE before 7.1 ignores the HUBBARD card with a one-line warning and runs without U](qe-hubbard-card-is-ignored-by-pw-x-before-7-1.md)
+- [The cutoff in the head of a .UPF file is not the tested one (#349)](qe-upf-head-is-not-the-tested-cutoff-349.md)
 - [QE dispersion (vdw_corr): one output label per method, all read into EDISP](qe-dispersion-correction-prints-a-different-label-per-method.md)
 - [Per-atom charge schemes: one parser helper, one panel class](atomic-charge-schemes-share-one-panel-class.md)
 - [Bond orders: BONDORDER is a table on TablePanel; ORCA and Gaussian 16 read the whole output for the distances](bond-orders-576.md)
