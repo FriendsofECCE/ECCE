@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -370,6 +371,7 @@ TransportResult runProc(Spawn& sp, const std::string& input, int inFd, int outFd
 
   std::atomic<ULONGLONG> wrote(tick());
   HANDLE hin = inP;
+  std::atomic<int> readError(0);
   std::thread writer([&]() {
     size_t done = 0;
     bool ok2 = true;
@@ -383,6 +385,8 @@ TransportResult runProc(Spawn& sp, const std::string& input, int inFd, int outFd
     char buf[65536];
     while (ok2 && inFd >= 0) {
       int got = _read(inFd, buf, sizeof buf);
+      // The other side sees a plain end of the data; the result says it was not.
+      if (got < 0) readError = errno ? errno : EIO;
       if (got <= 0) break;
       for (int off = 0; off < got && ok2;) {
         DWORD w = 0;
@@ -434,6 +438,8 @@ TransportResult runProc(Spawn& sp, const std::string& input, int inFd, int outFd
   // A writer stuck on a child that never reads must not outlive us.
   CancelIoEx(hin, 0);
   writer.join();
+  if (readError && res.error.empty())
+    res.error = std::string("cannot read the data to send: ") + strerror(readError);
 
   DWORD code = 0;
   if (GetExitCodeProcess(pi.hProcess, &code) && code != STILL_ACTIVE)

@@ -132,3 +132,10 @@ def check(display, results, timeout=120):
     shapeCase(display, expect)
     if problems:
         results.fail("builder-nub-shape", "; ".join(problems))
+
+
+if __name__ == "__main__":
+    #  ctest starts this file itself: without a main it checked nothing.
+    import run_tests
+    sys.argv[1:1] = ["--check", "builder_nub_shape_test"]
+    sys.exit(run_tests.main())

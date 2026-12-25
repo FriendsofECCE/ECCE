@@ -2057,7 +2057,7 @@ prepStatus=$?
             #  which would echo every point a second time.
             retval += '  echo 0 > dens_n.txt\n'
             retval += '  ecceDensity() {\n'
-            retval += '    [ -s ener.edr ] && cp ener.edr dens_tmp.edr && echo Density | "$gmx" energy -f dens_tmp.edr -o dens_tmp.xvg > /dev/null 2>&1 || return 0\n'
+            retval += '    [ -s ener.edr ] && cp ener.edr dens_tmp.edr && rm -f dens_tmp.xvg && echo Density | "$gmx" energy -f dens_tmp.edr -o dens_tmp.xvg > /dev/null 2>&1 || return 0\n'
             retval += self.t('    grep -v \'^[#@]\' dens_tmp.xvg | awk -v n=`cat dens_n.txt` \'NR>n{print "ECCE-DENSITY", $1, $2}\' >> @logfile@\n')
             retval += self.t("    grep -vc '^[#@]' dens_tmp.xvg > dens_n.txt\n")
             retval += '  }\n'
@@ -3402,6 +3402,9 @@ Fix these entries (line numbers count within the entry) in the config file that 
 # Made by ECCE: checks the input on this machine before the job is submitted.
 cd @qRunDir@ || exit 1
 if [ "$1" != run ]; then
+  # Also when the connection ends (13: nobody reads what is said below).
+  trap 'rm -rf ecce-check.sh ecce-check.in ecce-check.out ecce-check.d' 0
+  trap 'exit 1' 1 2 13 15
   limit=${1:-30}
   if command -v timeout >/dev/null 2>&1; then
     timeout -k 2 "$limit" sh ./ecce-check.sh run > ecce-check.out 2>&1 < /dev/null
@@ -3422,7 +3425,6 @@ except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL); sys.exit(124
   cat ecce-check.out
   echo
   echo "ECCE-CHECK-END $status"
-  rm -rf ecce-check.sh ecce-check.out ecce-check.d
   exit 0
 fi
 """)+environment

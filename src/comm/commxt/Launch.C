@@ -94,6 +94,7 @@
 
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
+#include "comm/OutputCopyCheck.H"
 #include "comm/RemoteSteps.H"
 #include "comm/LaunchBatch.H"
 #include "util/MiniJson.H"
@@ -1319,7 +1320,7 @@ bool Launch::validateCalculation(void)
             is = p_taskjob->getAnyFile(basvec[ib]);
             if (is) {
               inputFilePath = p_cache->directory + "/" + basvec[ib].getFilePathTail();
-              ofs.open(inputFilePath.c_str());
+              ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
               if (ofs) {
                 if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
                   ret = false;
@@ -1352,7 +1353,7 @@ bool Launch::validateCalculation(void)
               if (is) {
                 inputFilePath = p_cache->directory + "/" +
                                 stagedRestartName(p_cache);
-                ofs.open(inputFilePath.c_str());
+                ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
                 if (ofs) {
                   if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
                     ret = false;
@@ -1383,7 +1384,7 @@ bool Launch::validateCalculation(void)
               if (is) {
                 inputFilePath = p_cache->directory + "/" +
                                 stagedTopologyName(p_cache);
-                ofs.open(inputFilePath.c_str());
+                ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
                 if (ofs) {
                   if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
                     ret = false;
@@ -1423,7 +1424,7 @@ bool Launch::validateCalculation(void)
             // Save fragment
             if (is) {
               inputFilePath = p_cache->directory + "/" + p_cache->mdSystemName + ".pdb";
-              ofs.open(inputFilePath.c_str());
+              ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
               if (ofs) {
                 if (!copyStoredFile(is, ofs, false)) {
                   ret = false;
@@ -1510,22 +1511,23 @@ bool Launch::validateRemoteDir(void)
     substituteRealFileName(propertyFileName);
     substituteRealFileName(auxiliaryFileName);
 
-    // Questions and removals in one session: over ssh each one costs a round
-    // trip and the start of a shell (#1504).
+    // Questions first.  Only a folder without output of an earlier run is
+    // cleared in the same session (over ssh each one costs a round trip,
+    // #1504); else that output is kept first, which can fail on a full disk,
+    // and until then nothing of that run may go.
     const string dir = p_cache->remoteDir + "/";
     const string where = " in " + p_cache->remoteDir + " on " +
                          p_cache->machineName;
-    RemoteSteps steps;
-    // The job monitor stops at once when it finds this file from an older run.
-    const string old = RCommand::quotePath(dir + ".ecce.status");
-    const int status = steps.add("rm -f " + old + "\n[ ! -e " + old +
-                                 " ] && [ ! -L " + old + " ]", true);
-    const int hasOutput = steps.add("test -e " +
-                                    RCommand::quotePath(dir + outputFileName));
+    RemoteSteps look;
+    string outputs = "[ ! -e " + RCommand::quotePath(dir + outputFileName) + " ]";
+    const int hasOutput = look.add("test -e " +
+                                   RCommand::quotePath(dir + outputFileName));
     int hasParse = -1, hasFirst = -1;
     string wildfile;
     if (parseFileName!="" && outputFileName!=parseFileName) {
-      hasParse = steps.add("test -e " + RCommand::quotePath(dir + parseFileName));
+      const string parse = RCommand::quotePath(dir + parseFileName);
+      hasParse = look.add("test -e " + parse);
+      outputs += " && [ ! -e " + parse + " ]";
       // special logic to remove batch sequenced parse files
       // otherwise the job monitoring will think the job is already
       // running when really the parse files are from a previous run
@@ -1535,48 +1537,77 @@ bool Launch::validateRemoteDir(void)
         wildfile = first;
         wildfile.insert(pos, "*");
         first.insert(pos, "001");
-        hasFirst = steps.add("test -e " + RCommand::quotePath(first));
+        hasFirst = look.add("test -e " + RCommand::quotePath(first));
+        outputs += " && [ ! -e " + RCommand::quotePath(first) + " ]";
       }
     }
-    // Results of the earlier run: left there, they would be read as this one's.
+    const int nothingKept = look.add(outputs, true);
+
+    int status = -1;
     vector<int> results;
-    for (const string& name : {propertyFileName, auxiliaryFileName})
-      if (name != "") {
-        const string f = RCommand::quotePath(dir + name);
-        results.push_back(steps.add("rm -f " + f + "\n[ ! -e " + f +
-                                    " ] && [ ! -L " + f + " ]"));
-      }
-    results.push_back(steps.add(
-        removeFilesScript(RCommand::quotePath(p_cache->remoteDir), "*.desc")));
-    if (!p_connection->execSteps(steps, 120)) {
+    auto clear = [&](RemoteSteps& steps) {
+      // The job monitor stops at once when it finds this file from an older run.
+      const string old = RCommand::quotePath(dir + ".ecce.status");
+      status = steps.add("rm -f " + old + "\n[ ! -e " + old +
+                         " ] && [ ! -L " + old + " ]", true);
+      // Results of the earlier run: left there, they would be read as this one's.
+      for (const string& name : {propertyFileName, auxiliaryFileName})
+        if (name != "") {
+          const string f = RCommand::quotePath(dir + name);
+          results.push_back(steps.add("rm -f " + f + "\n[ ! -e " + f +
+                                      " ] && [ ! -L " + f + " ]"));
+        }
+      results.push_back(steps.add(
+          removeFilesScript(RCommand::quotePath(p_cache->remoteDir), "*.desc")));
+      // Emptied here, the job store writes the new job's id into it.  A folder
+      // of an older ECCE has none, and none is made up for it later.
+      (void)steps.add(": > " + RCommand::quotePath(dir + ".ecce.job"));
+      // What is there now, so that it is not taken for output of this job.
+      (void)steps.add(OutputCopyCheck::listEarlierScript(
+          RCommand::quotePath(p_cache->remoteDir)));
+    };
+    auto notCleared = [&]() {
       p_lastMessage = "The files of an earlier run" + where +
                       " could not be cleared: " + p_connection->commError();
       return false;
+    };
+    clear(look);
+    if (!p_connection->execSteps(look, 120)) return notCleared();
+
+    RemoteSteps later;
+    RemoteSteps* done = &look;
+    if (!look.ok(nothingKept)) {
+      // Appending can take long, so each file has a session and a time limit of
+      // its own.  The original goes only once it is safe in the .old file.
+      if (look.ok(hasOutput) &&
+          !keepOldFile(RCommand::quotePath(dir + outputFileName),
+                       dir + outputFileName))
+        return false;
+      if (look.ok(hasParse)) {
+        if (!keepOldFile(RCommand::quotePath(dir + parseFileName),
+                         dir + parseFileName))
+          return false;
+      } else if (look.ok(hasFirst) &&
+                 !keepOldFile(RCommand::quoteGlob(wildfile), dir + parseFileName))
+        return false;
+      results.clear();
+      clear(later);
+      if (!p_connection->execSteps(later, 120)) return notCleared();
+      done = &later;
     }
-    if (!steps.ok(status)) {
+    if (!done->ok(status)) {
       p_lastMessage = "The old .ecce.status file" + where +
                       " could not be removed; the job would be taken as "
-                      "ended. " + steps.text(status);
+                      "ended. " + done->text(status);
       return false;
     }
     for (const int step : results)
-      if (!steps.ok(step)) {
+      if (!done->ok(step)) {
         p_lastMessage = "Result files of an earlier run" + where +
                         " could not be removed; they would be taken as "
-                        "results of this one. " + steps.text(step);
+                        "results of this one. " + done->text(step);
         return false;
       }
-
-    // Appending can take long, so each file has a session and a time limit of
-    // its own.  The original goes only once it is safe in the .old file.
-    ret = !steps.ok(hasOutput) ||
-          keepOldFile(RCommand::quotePath(dir + outputFileName),
-                      dir + outputFileName);
-    if (ret && steps.ok(hasParse))
-      ret = keepOldFile(RCommand::quotePath(dir + parseFileName),
-                        dir + parseFileName);
-    else if (ret && steps.ok(hasFirst))
-      ret = keepOldFile(RCommand::quoteGlob(wildfile), dir + parseFileName);
   }
 
   return ret;
@@ -2885,6 +2916,46 @@ void Launch::writeRunFolderCopy(void)
 }
 
 
+bool Launch::runFolderHolds(const vector<string>& names, bool active, bool& none)
+{
+  none = false;
+  const string where = p_cache->remoteDir + " on " + p_cache->machineName;
+  if (!p_connection->directory(p_cache->remoteDir)) {
+    p_lastMessage = "The run folder " + where + " is not there or cannot be "
+                    "read. The results stored in ECCE were kept.";
+    return false;
+  }
+  // The job store wrote the id there.
+  const string mark = RCommand::quotePath(p_cache->remoteDir + "/.ecce.job");
+  if (!p_cache->jobId.empty() &&
+      !p_connection->exec("grep -qxF -e " +
+                          RCommand::quotePath(p_cache->jobId) + " " + mark)) {
+    if (p_connection->exec("test -s " + mark)) {
+      p_lastMessage = "The run folder " + where + " now holds the files of "
+                      "another job than " + p_cache->jobId +
+                      ". The results stored in ECCE were kept.";
+      return false;
+    }
+    p_launchWarning = "The run folder has no note of the job it was used for "
+                      "last, so ECCE can't tell whether its files are this "
+                      "job's";
+  }
+  for (size_t i = 0; i < names.size(); i++) {
+    const string path = p_cache->remoteDir + "/" + names[i];
+    if (p_connection->exec(names[i].find('?') == string::npos
+                               ? "test -s " + RCommand::quotePath(path)
+                               : "\\ls -d -- " + RCommand::quoteGlob(path)))
+      return true;
+  }
+  if (names.empty()) return true;
+  none = true;
+  if (active) return true;
+  p_lastMessage = "The run folder " + where + " no longer has " + names[0] +
+                  ". The results stored in ECCE were kept.";
+  return false;
+}
+
+
 //////////////////////////////////////////////////////////////////////////////
 //
 //  Description
@@ -3317,10 +3388,27 @@ bool Launch::resumeRemote(TaskJob* task, string& message,
   return false;
 }
 
+// Written by the submit's own session just before the submit: the jobs of this
+// name that the queue had already.
+static const string queuedBefore = ".ecce.queued";
+
+// Lists the jobs of this calculation's name as "number directory"; empty when
+// the queue system can't be asked by name.
+string Launch::queueByNameCommand(void) const
+{
+  string command = p_cache->mgr->queryJobNameCommand();
+  const string tag = "##name##";
+  const string q = RCommand::quotePath(submitPrefix + p_taskjob->getName());
+  for (string::size_type pos = command.find(tag); pos != string::npos;
+       pos = command.find(tag, pos + q.size()))
+    command.replace(pos, tag.size(), q);
+  return command;
+}
+
 // What the run directory and the queue say about a job, asked in one session.
-// `command` lists the jobs of its name as "number directory"; empty: the run
-// directory only.
-Launch::QueueLook Launch::lookForJob(const string& command)
+// `command` is queueByNameCommand(); empty: the run directory only.  `word`
+// marks the list this submit made of the jobs that were there before it.
+Launch::QueueLook Launch::lookForJob(const string& command, const string& word)
 {
   QueueLook look;
   // The queue lists the full path; the run directory may be given as ~/... or
@@ -3328,8 +3416,16 @@ Launch::QueueLook Launch::lookForJob(const string& command)
   const string dirTag = "ECCE-DIR ", ranTag = "ECCE-RAN ";
   const string begin = "ECCE-QUEUE", end = "ECCE-QUEUE-END ";
   string script = "echo \"" + dirTag + "$(pwd)\"\necho \"" + dirTag + "$(pwd -P)\"\n";
-  if (!command.empty())
+  const string before = "ECCE-BEFORE", name = submitPrefix + p_taskjob->getName();
+  const string nameTag = "ECCE-NAME ";
+  if (!command.empty()) {
+    script += "echo " + before + "\ncat " + queuedBefore + " 2>/dev/null\n";
     script += "echo " + begin + "\n" + command + "\necho \"" + end + "$?\"\n";
+    // A site's or a user's own line can name the job otherwise.
+    script += "grep -E '^#[A-Z]+[[:space:]]+(.*[[:space:]])?(-J|--job-name)' " +
+              RCommand::quotePath(p_cache->scriptName) + " 2>/dev/null | grep -vF -e " +
+              RCommand::quotePath(name) + " | sed 's/^/" + nameTag + "/'\n";
+  }
   // Files of an earlier run were cleared before the submit.  After the queue,
   // so that a job that ends in between is seen by one of the two.
   string files[] = {".ecce.status", (*p_options)["##output##"], (*p_options)["##parse##"]};
@@ -3362,6 +3458,12 @@ Launch::QueueLook Launch::lookForJob(const string& command)
            (anyForm || form.match(id, at, length) == id);
   };
 
+  // An array job is listed as 12_[1-9] first and as 12_1 later.
+  auto number = [](const string& id) { return id.substr(0, id.find_first_not_of("0123456789")); };
+  set<string> had;
+  // The calculation's number is that of its last run until a submit answers.
+  if (!number(p_cache->jobId).empty()) had.insert(number(p_cache->jobId));
+  bool inBefore = false, mine = false, named = false;
   bool inQueue = false, ended = false, done = false;
   string::size_type start = 0;
   while (start < output.size()) {
@@ -3369,7 +3471,23 @@ Launch::QueueLook Launch::lookForJob(const string& command)
     if (stop == string::npos) stop = output.size();
     string line = output.substr(start, stop - start);
     start = stop + 1;
-    if (line.compare(0, end.size(), end) == 0) {
+    if (line == begin) {
+      inBefore = false;
+      inQueue = true;
+    } else if (line == before) inBefore = true;
+    else if (inBefore) {
+      if (!word.empty() && line == word) mine = look.askedBefore = true;
+      if (!mine) continue;   // the list of another submit
+      if (line.compare(0, end.size(), end) == 0)
+        // One queue system answers with an error when it has no such job; an
+        // answer that knows the name is an answer all the same.
+        look.knowsBefore = line == end + "0" || named;
+      else {
+        named = named || line.find(name) != string::npos;
+        STLUtil::stripLeadingAndTrailingWhiteSpace(line);
+        if (!number(line).empty()) had.insert(number(line));
+      }
+    } else if (line.compare(0, end.size(), end) == 0) {
       inQueue = false;
       ended = line == end + "0";
     } else if (inQueue) {
@@ -3379,10 +3497,17 @@ Launch::QueueLook Launch::lookForJob(const string& command)
       const string id = line.substr(0, sp);
       string where = sp == string::npos ? "" : line.substr(sp);
       STLUtil::stripLeadingAndTrailingWhiteSpace(where);
-      if (!isId(id) || where.empty() || where[0] != '/') {
+      const bool known = had.count(number(id));
+      if (!(known || isId(id)) || where.empty() || where[0] != '/') {
         if (look.unread.empty()) look.unread = line.substr(0, 200);
-      } else if (dirs.count(bare(where))) look.ids.push_back(id);
-    } else if (line == begin) inQueue = true;
+      } else if (!dirs.count(bare(where))) {
+        // Another calculation's, or this one's under another view of the path.
+        if (look.elsewhere.empty() || !known)
+          look.elsewhere = "job " + id + " of this name is in the queue, but for " + where;
+      } else if (known) look.older = id;
+      else look.ids.push_back(id);
+    } else if (line.compare(0, nameTag.size(), nameTag) == 0)
+      look.otherName = line.substr(nameTag.size(), 200);
     else if (line.compare(0, dirTag.size(), dirTag) == 0)
       dirs.insert(bare(line.substr(dirTag.size())));
     else if (line.compare(0, ranTag.size(), ranTag) == 0) {
@@ -3397,29 +3522,22 @@ Launch::QueueLook Launch::lookForJob(const string& command)
 // by name (job names are not unique, so the run directory must match too).
 // True when exactly one job was found and its id is stored.  That it is not
 // there is believed only of two complete answers some seconds apart: a queue
-// can take a moment to list a new job.
-bool Launch::findQueuedJob(void)
+// can take a moment to list a new job.  Any job of that name that is not surely
+// the new one leaves it unclear.
+bool Launch::findQueuedJob(const string& word)
 {
   const string name = submitPrefix + p_taskjob->getName();
-  string command = p_cache->mgr->queryJobNameCommand();
+  const string command = queueByNameCommand();
   const bool canAsk = !command.empty();
-
-  const string tag = "##name##";
-  for (string::size_type pos = command.find(tag); pos != string::npos;
-       pos = command.find(tag, pos))
-  {
-    const string q = RCommand::quotePath(name);
-    command.replace(pos, tag.size(), q);
-    pos += q.size();
-  }
 
   string seen = canAsk ? "" : p_cache->mgr->name() + " can't be asked for a job by its name";
   string ran;
   int empty = 0;
   for (int n = 0; n < (canAsk ? 2 : 1); n++) {
     if (n) std::this_thread::sleep_for(std::chrono::seconds(5));
-    const QueueLook look = lookForJob(command);
-    if (look.complete && look.ids.size() == 1 && look.unread.empty()) {
+    const QueueLook look = lookForJob(command, word);
+    if (look.complete && look.ids.size() == 1 && look.unread.empty() &&
+        look.knowsBefore) {
       p_lastMessage.clear();
       p_infoMessage = "job id " + look.ids[0] +
                       " found in the queue after the submit gave no answer";
@@ -3433,9 +3551,22 @@ bool Launch::findQueuedJob(void)
     if (!canAsk) break;
     if (!look.complete) seen = "the queue gave no complete answer";
     else if (!look.unread.empty()) seen = "the queue's answer is not clear: " + look.unread;
+    else if (look.ids.size() == 1)
+      seen = "job " + look.ids[0] + " is in the queue for " + p_cache->remoteDir +
+             ", but it may be there from an earlier submit";
     else if (!look.ids.empty())
       seen = std::to_string(look.ids.size()) + " jobs of this name are in the queue "
-             "for this run directory";
+             "for " + p_cache->remoteDir + ", " + look.ids[0] + " and " + look.ids[1] +
+             (look.ids.size() > 2 ? " among them" : "");
+    else if (!look.older.empty())
+      seen = "job " + look.older + " is in the queue for " + p_cache->remoteDir +
+             ", but it was there before this submit";
+    else if (!look.elsewhere.empty()) seen = look.elsewhere;
+    else if (!look.otherName.empty())
+      seen = "the submit script gives the job another name: " + look.otherName;
+    else if (look.askedBefore && !look.knowsBefore)
+      // Cut off while it still asked the queue, the submit can yet follow.
+      seen = "the queue had not answered yet when the submit was due";
     else ++empty;
   }
   if (empty == 2 && ran.empty()) {
@@ -3489,9 +3620,21 @@ bool Launch::launchNormal(void)
 
   bool ret;
   bool bgFlag = false, lost = false;
-  if (command[command.length()-1] != '&')
+  string word;
+  if (command[command.length()-1] != '&') {
+    // In the submit's own session, so it costs no other one.
+    const string ask = queueByNameCommand();
+    if (!ask.empty()) {
+      word = RemoteSteps::randomWord();
+      // A queue that hangs must not use up the submit's time.
+      command = "{ rm -f " + queuedBefore + "; { echo " + word +
+                "\nif command -v timeout >/dev/null 2>&1; then timeout 10 sh -c " +
+                RCommand::quotePath(ask) + "; else " + ask +
+                "\nfi 2>&1\necho \"ECCE-QUEUE-END $?\"; } > " + queuedBefore +
+                "; } 2>/dev/null </dev/null\n" + command;
+    }
     ret = p_connection->execOnce(command, output, timeOut, lost);
-  else {
+  } else {
     command.resize(command.length()-1);
     ret = p_connection->execbg(command, output, "", &lost);
     bgFlag = true;
@@ -3605,7 +3748,7 @@ bool Launch::launchNormal(void)
     }
   }
 
-  if (uncertain && !bgFlag) ret = findQueuedJob();
+  if (uncertain && !bgFlag) ret = findQueuedJob(word);
 
   return ret;
 }
@@ -4001,7 +4144,9 @@ bool Launch::postProcessInput(void)
 
     string output;
     string err = "Unable to execute launch post-processing command: " + cmd;
-    ret = p_localconn->execout(cmd, output, err);
+    //  The input check of a large system, or on a busy machine, takes longer
+    //  than an ordinary command may.
+    ret = p_localconn->execout(cmd, output, err, 300);
     if (!ret) {
       p_lastMessage = p_localconn->commError();
       if (output != "") {

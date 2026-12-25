@@ -4,7 +4,8 @@ Saving a stored calculation in the Calculation Editor regenerates its deck;
 the decks must not change when the generator code is refactored (DeckWriter,
 #621).  One calculation per code (ORCA, Gaussian-16, NWChem and ECCE-QM from
 stored fixtures; MOPAC, xTB, Quantum ESPRESSO and CP2K by switching the ORCA
-water calculation to that code) is opened headless and saved; every file the
+water calculation to that code; Quantum ESPRESSO also as an earlier version
+stored it, which must keep its k-points and cutoff) is opened headless and saved; every file the
 Save leaves in Inputs/ is compared with tests/apps/fixtures/decks/<label>/.
 
     DECK_REGEN_OUT=<dir> tests/apps/deck_regen_test.py   write the decks there
@@ -18,6 +19,7 @@ Same installed tree, isolation and services as run_tests.py.  Exit 77 (skip)
 without an install or Xvfb.
 """
 
+import difflib
 import os
 import re
 import shutil
@@ -45,6 +47,8 @@ CASES = [
     ("xtb", ORCA, "xTB"),
     ("qe", ORCA, "QuantumESPRESSO"),
     ("cp2k", ORCA, "CP2K"),
+    # After "qe": the same calculation as an earlier version stored it.
+    ("qe-old", "qe", ""),
 ]
 
 
@@ -73,6 +77,26 @@ PERIODIC = ("qe", "cp2k")
 SAVE_COMMANDS = 2
 
 
+def asStoredBefore349(calc):
+    """Before k-points from the cell and recommended cutoffs (#349): a grid of
+    4 4 4 and 30 Ry, the numbers that also stand under Automatic."""
+    path = os.path.join(calc, "Parameters", "SetupParams")
+    lines = open(path, errors="surrogateescape").read().splitlines(True)
+    kept = []
+    for line in lines:
+        key, *rest = line.split("|")
+        if key == "ES.Theory.PW.RecommendedCutoff":
+            continue
+        if key == "ES.Theory.PW.KPointScheme":
+            rest[0] = "Monkhorst-Pack grid"
+        # The third field: these were enabled, so they are given to the generator.
+        if key.startswith("ES.Theory.PW.KPoints") or key == "ES.Theory.PW.EcutWfc":
+            rest[2] = "1"
+        kept.append("|".join([key] + rest))
+    open(path, "w", errors="surrogateescape").write("".join(kept))
+    return len(kept) == len(lines) - 1 and any("Monkhorst-Pack" in l for l in kept)
+
+
 def saveCommands(log):
     """The RCommand commands logged while the Save button was handled."""
     lines = log.splitlines()
@@ -96,6 +120,11 @@ def decks(calc):
     return out
 
 
+def lines(files):
+    return [l for name in sorted(files)
+            for l in files[name].decode("latin-1").splitlines(True)]
+
+
 def main():
     def checkApp(display, name, results, verbose=False):
         folder = os.path.join(fixture.stateDir(), "deckregen-localdata")
@@ -112,7 +141,9 @@ def main():
         try:
             for label, source, code in CASES:
                 calc = os.path.join(project, label)
-                shutil.copytree(source, calc, symlinks=True)
+                old = source == "qe"
+                shutil.copytree(os.path.join(project, source) if old else source, calc,
+                                symlinks=True)
                 shutil.rmtree(os.path.join(calc, "Inputs"), ignore_errors=True)
                 os.makedirs(os.path.join(calc, "Inputs"))
                 # Not run, so that Save is allowed to change it.
@@ -120,6 +151,9 @@ def main():
                 text = open(meta, errors="surrogateescape").read()
                 text = re.sub(r"(ecce:state\t\t)[^\n]*", r"\g<1>Ready", text)
                 open(meta, "w", errors="surrogateescape").write(text)
+                if old:
+                    sym.check(asStoredBefore349(calc),
+                              "%s: the settings of an earlier version are in place" % label)
                 if label in PERIODIC:
                     open(os.path.join(calc, "Parameters", "chemsys.mvm"), "w").write(SI)
                 steps = ["wait 9000"]
@@ -148,7 +182,9 @@ def main():
                     for fname in os.listdir(edir):
                         want[fname] = open(os.path.join(edir, fname), "rb").read()
                 sym.check(got == want, "%s: the deck is the stored one (%s vs %s)"
-                          % (label, sorted(got), sorted(want)))
+                          % (label, sorted(got), sorted(want)),
+                          "".join(difflib.unified_diff(lines(want), lines(got),
+                                                       "stored", "written", n=0)))
         finally:
             restorePrefs()
             for var in ("ECCE_LOCAL_DATA", "ECCE_TEST_DIALOG_CLOSE",

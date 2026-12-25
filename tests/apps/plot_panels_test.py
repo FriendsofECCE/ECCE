@@ -50,6 +50,11 @@ STORED = (
     "spectroscopy/excited-states/ecceqm-formaldehyde_excited/stored/formaldehyde_excited",
 )
 
+#  The calculations the QST3 example refers to: Reaction Energies draws its
+#  profile only when both can be read.
+PICKS = (("QSTReactant", "workflows/sn2-cl-ch3br/g16-reactant/stored/sn2_reactant"),
+         ("QSTProduct", "workflows/sn2-cl-ch3br/g16-product/stored/sn2_product"))
+
 #  Panels that draw a plot, by what must have been measured.
 PANELS = (
     "Isotope Pattern", "Band Structure", "Diffraction", "Speed Distribution", "Displacement (MSD)",
@@ -124,6 +129,10 @@ def main():
     os.makedirs(png, exist_ok=True)
     for exe in bo.GUI:
         harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
+    #  Diffraction computes its pattern with the program's own tool.
+    xrd = os.path.join(s.home, "bin", "ecce-xrd")
+    shutil.copy(os.path.join(REPO, "scripts", "ecce_xrd.py"), xrd)
+    os.chmod(xrd, 0o755)
     wrappers = os.path.join(s.state, "wrappers")
     shutil.rmtree(wrappers, ignore_errors=True)
     shutil.copytree(os.path.join(build, "wrappers"), wrappers)
@@ -149,6 +158,11 @@ def main():
         for path in STORED:
             calcs.append(os.path.join(project, os.path.basename(path)))
             shutil.copytree(os.path.join(EXAMPLES, path), calcs[-1])
+        with open(os.path.join(project, "sn2_qst3", "Parameters", "SetupParams"), "a") as f:
+            for key, path in PICKS:
+                pick = os.path.join(project, os.path.basename(path))
+                shutil.copytree(os.path.join(EXAMPLES, path), pick)
+                f.write("ES.Runtype.GeomOpt.%s|file://%s||1|1|menu_input\n" % (key, pick))
         for calc in calcs:
             name = os.path.basename(calc)
             argv = ["-context", "file://" + calc + "/"]

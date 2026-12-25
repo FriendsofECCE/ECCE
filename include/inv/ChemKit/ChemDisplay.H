@@ -782,6 +782,8 @@ void bBoxResiduesNone(SoState *state, ChemDisplayParam *cdp,
     // Screen pixels per object-space unit at the nearest atom in view, and
     // the tessellation that keeps a circle of that size smooth (#210).
     float   maxPixelsPerUnit(const ChemBaseData *chemData) const;
+    float   maxSphereRadius(const ChemRadii *chemRadii, const ChemDisplayParam *cdp) const;
+    float   drawnReach(SoState *state) const;
     // The same times the depth (clip w), equal for all atoms.
     float   pixelsPerUnitAtUnitDepth() const;
     static int32_t polygonSidesFor(float radiusPixels, float tolerance = 0.25f);

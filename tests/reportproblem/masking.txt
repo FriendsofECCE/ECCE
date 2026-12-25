@@ -1,5 +1,5 @@
 # What the masking of problem reports must do (#1100), run through both
-# util/SecretMask (reportproblem_test) and mask() of packaging/ecce-diagnose
+# util/SecretMask (reportproblem_test) and packaging/ecce_report.py
 # (diagnose_test.py). "input ==> result"; a line without the arrow must stay
 # as it is. <TAB> and <LF> are a tab and a line feed. All secrets are made up.
 
@@ -86,6 +86,9 @@ authors = Joe and Ann
 authority: none
 key bindings: default
 monkey: 3
+[authz_core:error] [pid 12] AH01630: client denied
+[auth_basic:error] [pid 12] AH01617: user joe: mismatch
+auth_token:abc ==> auth_token:<masked>
 bypass: off
 compass = north
 tests passed: 12, failed: 0

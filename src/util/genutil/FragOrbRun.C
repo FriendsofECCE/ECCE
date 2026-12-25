@@ -1,5 +1,6 @@
 #include "util/FragOrbRun.H"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -21,20 +22,14 @@ double num(const J& v)
 // Runs ecce-fragorb; the parsed JSON, or false with its message.
 bool run(vector<string> argv, J& j, string& error)
 {
-#ifdef _WIN32
-  (void)argv; (void)j;
-  error = "Fragment orbitals are not available on this platform yet.";
-  return false;
-#else
-  const char *home = getenv("ECCE_HOME");
-  const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-fragorb";
-  argv.insert(argv.begin(), exe);
+  argv.insert(argv.begin(), Spawn::tool("ecce-fragorb"));
   argv.push_back("--json");
   Spawn::Options o;
   o.err = Spawn::WITH_OUTPUT;
   const Spawn::Result done = Spawn::run(argv, o);
   const int status = done.status;
-  const string& text = done.out;
+  string text = done.out;
+  text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());   // Windows line ends
   const size_t b = text.find('{');
   string err;
   if (status == 0 && b != string::npos && MiniJson::parse(text.substr(b), j, err) &&
@@ -44,7 +39,6 @@ bool run(vector<string> argv, J& j, string& error)
   error = e == string::npos ? "ecce-fragorb could not be run."
                             : text.substr(e + 14, text.find('\n', e) - e - 14);
   return false;
-#endif
 }
 
 vector<string> args(const char *what, const string& complex, const vector<string>& fragments)

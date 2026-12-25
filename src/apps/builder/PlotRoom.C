@@ -35,12 +35,21 @@ int PlotRoom::seen(wxWindow *plot, wxWindow *panel)
   return r.IsEmpty() ? 0 : r.height;
 }
 
-void PlotRoom::raiseFloors(const std::vector<wxWindow*>& plots)
+void PlotRoom::raiseFloors(const std::vector<wxWindow*>& plots, wxWindow *panel)
 {
   for (size_t i = 0; i < plots.size(); i++) {
     const wxSize least = plots[i]->GetMinSize();
     const int floor = i == 0 ? LEAST : LOW;
     if (least.y < floor) plots[i]->SetMinSize(wxSize(least.x, floor));
+    //  A height set on a window around the plot hides the plot's floor from
+    //  the panel's sizer; it takes the height of its content instead.
+    for (wxWindow *w = plots[i]->GetParent(); w && w != panel; w = w->GetParent()) {
+      if (dynamic_cast<wxScrolledWindow*>(w)) break;
+      if (!w->GetSizer()) continue;
+      const int set = w->GetMinHeight();
+      if (set >= 0 && set < w->GetSizer()->GetMinSize().y)
+        w->SetMinSize(wxSize(w->GetMinWidth(), -1));
+    }
   }
 }
 

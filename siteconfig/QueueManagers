@@ -217,5 +217,5 @@ Slurm|queryMachineCommand:     sinfo -p ##queue##
 Slurm|queryQueueCommand:       squeue -a
 Slurm|queryDiskUsageCommand:   df -k
 Slurm|queryAllocationCommand:  sshare -l -U -u $USER
-Slurm|jobIdParseExpression:    [0-9]+
+Slurm|jobIdParseExpression:    [ ]*[0-9]+
 Slurm|jobIdParseLeadingText:   job 

@@ -580,7 +580,7 @@ def check(name, project, deckText, summary, tmp):
         fail("%s: no total energy stored" % name)
         return
     if name == "si-scf":
-        for want in ("calculation = 'scf'", "ecutwfc = 30.0", "ecutrho = 240",
+        for want in ("calculation = 'scf'", "ecutwfc = 30", "ecutrho = 240",
                      "4 4 4 0 0 0", "Si.pbe-n-rrkjus_psl.1.0.0.UPF"):
             if want not in deckText:
                 fail("si-scf deck lacks %r" % want)

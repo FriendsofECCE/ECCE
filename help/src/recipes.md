@@ -15,7 +15,8 @@ as a recipe.
 - **TS search with IRC**: reactant and product, a TS search with frequencies, then the IRC.
 - **Fragment analysis**: a single point of a complex and one of each of its
   fragments, all at the complex's geometry with the same method and basis set,
-  for the [Fragment orbitals](#fragment-orbitals) box. ORCA only for now.
+  for the [Fragment orbitals](#fragment-orbitals) box. For ORCA,
+  ECCE-QM and Gaussian 16.
 
 ## Apply Recipe
 
@@ -155,14 +156,28 @@ Once they are, the box shows, at the temperature in its **T / K** field
 The line under the title gives the treatment of the low frequencies and the
 standard state; the box uses Grimme's quasi-RRHO with ω₀ = 100 cm⁻¹ and
 1 M. The numbers are those of `ecce-rate`. Press Enter in the T field to
-recompute. A TS that does not have exactly one imaginary frequency is not a
+recompute. The field also takes a range, LOW:HIGH:STEP as in `250:400:25`: the
+box then shows the temperature of the range nearest 298.15 K, and the window
+below opens with that range. A TS that does not have exactly one imaginary frequency is not a
 transition state, and the box shows the reason instead of numbers. The box
 needs calculations stored on this machine.
 
-**Details...** opens a window with the same quantities at a range of
-temperatures (250 to 400 K in steps of 25 by default; change the three
-fields and press **Update**), the Arrhenius and Eyring fits over the range,
-and **Export CSV...** for the table.
+**Temperature range...** opens a window beside the Organizer with the rate
+constant from 250 to 400 K in steps of 25 (change the three fields and press
+**Update**):
+
+- the Arrhenius plot, ln k against 1000 K / T. The markers are the calculated
+  points and the thin lines the fits: circles without tunnelling, squares with
+  the Wigner and crosses with the Eckart correction. Tunnelling matters most at
+  low temperature, so the three move apart to the right;
+- a table of k without tunnelling, with Wigner and with Eckart, in the unit of
+  the reaction, and ΔG‡; with a product step also K and the reverse k;
+- the activation energy Ea and the factor A from the Arrhenius fit, and the
+  activation enthalpy ΔH‡ and entropy ΔS‡ from the Eyring fit, with the range
+  they were fitted over. They change a little with the range.
+
+**Save as CSV...** writes the table and the fits, with the units in the column
+headers and with ΔH‡, ΔS‡ and κ at each temperature.
 
 ## Fragment analysis
 
@@ -179,6 +194,20 @@ holds its own atoms of that geometry. For a new workflow, build the complex
 in the **complex** box; the fragment boxes take their atoms when they are
 launched.
 
+**Code.** All steps run with one code:
+
+- **ORCA**: any split, also a single metal atom (see *In the complex* below).
+- **ECCE-QM**: runs on your own computer; best for small molecules split into
+  molecules or radicals, for example H₃N | BH₃ or CH₃ | CH₃.
+- **Gaussian 16**: the recipe turns symmetry off (`NoSymm`) in every step.
+  Leave **Use symmetry** off: with it Gaussian turns each molecule to its own
+  orientation, and the fragments no longer lie on the complex.
+
+A fragment with unpaired electrons runs restricted open shell (ROHF, RODFT)
+with every code, so its orbitals serve a closed-shell complex too. Only ORCA
+has the step that chooses the occupied d orbitals of a single metal atom; with
+the other two the panel says that the metal's share can be wrong.
+
 **Fragments.** One row per fragment, with:
 
 - **Atoms**: the complex's atom numbers as the Builder shows them, for
@@ -193,7 +222,8 @@ launched.
     in a low-spin complex is d⁶, a singlet. The fragment orbitals then
     describe the metal as it is bonded.
 
-    For a single atom in this state the recipe makes two boxes. First
+    With ORCA the recipe makes two boxes for a single metal atom in this
+    state. First
     **fragment-N-field** runs the atom in weak point charges (-0.1 e each)
     at the complex's donor atoms, the non-hydrogen atoms bonded to it. The
     charges only break the degeneracy of the d orbitals in the complex's own
@@ -319,10 +349,12 @@ level, averaged over the complex level.
 1. the complex's levels in the window: **Occupied levels** from the HOMO
    level down and **Empty levels** from the LUMO level up (4 and 4 by
    default);
-2. every complex level that shares an FO level (with a line) with a drawn
-   occupied level, repeated until no level is added, so the antibonding
-   partner of a drawn bonding level is never left out, even far above the
-   window;
+2. for every FO level with a line to an occupied level of the window, the
+   empty complex level with the largest share of it, so the antibonding
+   partner is never left out, even far above the window; for an FO level with
+   lines to empty levels only, the occupied complex level with the largest
+   share of it. A note says how many further levels share a drawn FO level;
+   raise **Occupied levels** or **Empty levels** to see them;
 3. every FO level with a line to a drawn complex level.
 
 FO levels without such a line are not drawn; a note under the diagram says
@@ -334,7 +366,10 @@ and LUMO is never shortened.
 **Labels.** A complex level with lines from two fragments is labelled
 bonding or antibonding by the sign of the overlap population between the
 fragments' atoms in that orbital (its OPDOS contribution, per electron):
-positive bonding, negative antibonding. A complex level with lines from one
+positive bonding, negative antibonding. The percentage after it is the
+share of the first fragment, the sum of its lines (MO 52–54 HOMO, bonding,
+71 % Cr); it is left out when it is above 100 %, which a Mulliken share can
+be. The complex's HOMO and LUMO are marked. A complex level with lines from one
 fragment only is labelled with that fragment; one without lines has only its
 number. An FO level is labelled with its FO numbers and its place in its
 fragment (FO 43–45 LUMO).
@@ -349,8 +384,8 @@ levels are named by their shell instead, Cr 3d or Cr 4p, when one angular
 momentum makes up 90 % or more of the level (the principal quantum number
 is counted from the orbitals of that kind below it). A level reads ? when
 no symbol could be established: its orbitals do not span one irreducible
-representation cleanly, no shell dominates, or the point group is not
-found. The note under the diagram names each point group, or why there is
+representation cleanly, or no shell dominates. Without a point group, or in
+C1, there are no symbols. The note under the diagram names each point group, or why there is
 none.
 
 **Validity.** For every drawn complex level the diagram knows the sum of the

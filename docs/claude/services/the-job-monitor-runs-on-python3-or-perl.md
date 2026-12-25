@@ -21,3 +21,10 @@ an old python3, so a compute host needs python3 >= 3.6 OR Perl 5.
   `parsers_eccejobmonitor_parity` keeps it in step with the Python monitor:
   release-critical, so it must run wherever perl exists; it prints SKIPPED where
   perl is missing. No package Depends on or Recommends perl.
+
+**The queue's "ended" is not the end of the output.** Slurm's COMPLETING, or a
+shared disk's delay, can come before the last lines and `.ecce.status` are
+visible. `JobEndWait` waits for the status once, and `JobOutputGet` then reads
+the output again before anything is sent as final; without it the calculation
+was Complete without its last properties. Test:
+`tests/parsers/monitor_late_end_test.py` (both monitors).

@@ -110,7 +110,7 @@ public:
                                   wxTE_PROCESS_ENTER);
     p_rateTField->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent &) { applyRateT(); });
     p_rateTField->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent &e) { applyRateT(); e.Skip(); });
-    p_rateDetails = new wxButton(this, wxID_ANY, "Details...");
+    p_rateDetails = new wxButton(this, wxID_ANY, "Temperature range...");
     p_rateDetails->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { showRateDetails(); });
     p_rateTField->Hide();
     p_rateDetails->Hide();
@@ -151,20 +151,12 @@ public:
     return p_rate.text();
   }
 
-  /// The details table for LOW:HIGH:STEP as CSV into file; "" when written.
-  string rateDetailsCsvTo(const string &file, const string &range)
+  /// Opens the Temperature range window (test hook); 0 when there is no rate.
+  RateDetailsDialog *rateWindow(const string &range)
   {
-    RateRequest req;
-    req.treatment = GibbsTreatmentPref::get();
-    string waiting;
-    if (!rateRequest(KeyStepsNow(), req, waiting) || !waiting.empty())
-      return waiting.empty() ? "no rate box" : waiting;
-    req.temperatures = range;
-    const RateResult r = runRate(req);
-    if (!r.ok) return r.error;
-    std::ofstream f(file.c_str());
-    f << rateDetailsCsv(r);
-    return f ? "" : "cannot write " + file;
+    if (!range.empty()) { p_rateTField->SetValue(range); applyRateT(); }
+    showRateDetails();
+    return p_rateWindow;
   }
 
   /// G of the finished steps with the shared treatment.  ecce-thermo runs only
@@ -419,9 +411,14 @@ public:
     req.treatment = GibbsTreatmentPref::get();
     string waiting;
     if (!rateRequest(KeyStepsNow(), req, waiting) || !waiting.empty()) return;
-    RateDetailsDialog dlg(this, req);
-    dlg.ShowModal();
+    req.temperatures = p_rateTField->GetValue().ToStdString();
+    // Beside the Organizer, one at a time; a new one has the newest results.
+    if (p_rateWindow) p_rateWindow->Destroy();
+    p_rateWindow = new RateDetailsDialog(this, req);
+    p_rateWindow->Show();
   }
+
+  wxWeakRef<RateDetailsDialog> p_rateWindow;
 
   const WfBox *boxAt(const wxPoint &unscrolled) const
   {
@@ -1247,9 +1244,9 @@ string WorkflowPanel::rateText(const string& T)
 }
 
 
-string WorkflowPanel::rateDetailsCsv(const string& file, const string& range)
+RateDetailsDialog *WorkflowPanel::rateWindow(const string& range)
 {
-  return p_canvas->rateDetailsCsvTo(file, range);
+  return p_canvas->rateWindow(range);
 }
 
 

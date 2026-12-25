@@ -22,8 +22,9 @@ namespace PlotRoom {
   /** Height of the part of <plot> that is seen without scrolling. */
   int seen(wxWindow *plot, wxWindow *panel);
 
-  /** Gives the plots at least LEAST (the first) and LOW. */
-  void raiseFloors(const std::vector<wxWindow*>& plots);
+  /** Gives the plots at least LEAST (the first) and LOW, also where a window
+   *  between them and <panel> has a smaller height set. */
+  void raiseFloors(const std::vector<wxWindow*>& plots, wxWindow *panel);
 
   /**
    * The order of a panel's content.  In a pane too low to show the first

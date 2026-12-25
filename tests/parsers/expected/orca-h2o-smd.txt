@@ -287,7 +287,7 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       values: -1.0167192e-08 1.5250788e-08 -2.4005309725588
       units: Debye
 
-[MULLIKEN]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
   Begin=MULLIKEN ATOMIC CHARGES
   End=Sum of atomic charges
   begins=2 delivered=1 buffered_away=1

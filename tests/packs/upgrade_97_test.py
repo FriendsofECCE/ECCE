@@ -44,10 +44,14 @@ INTENDED = [
      'more functionals and run types'),
     ('Gaussian-16', r'^[-+]#P rhf/GEN (6D 10F )?(Pseudo\(Read\))? *NoSymm',
      'GEN alone means 5D 7F in Gaussian: Cartesian functions are now asked for (#856)'),
+    *((code, r'^([-+]A 1 2 3 4 1\.0( F)?|\+A 1 2 3 4 F)$',
+       'a held angle: its value and F on lines of their own, as Gaussian ignores an F after a value')
+      for code in ('Gaussian-16', 'Gaussian-09', 'Gaussian-03')),
     ('ORCA', r"^message [-+]ai.orca error: (Transition State \(NEB-TS\)|The NEB run types) needs? a product",
      'NEB and NEB-CI (#471)'),
     ('ORCA', r"^message [-+]ai.orca error: unsupported runtype 'invalid'", 'NEB and NEB-CI (#471)'),
     ('QuantumESPRESSO', r'^message \+ai.qe fact: Valence electrons', 'a note in the editor (#395)'),
+    ('QuantumESPRESSO', r'^message \+ai.qe hint \[(kpoints|cutoff)(-why)?\]: ', 'recommended k-points and cutoff (#349)'),
 ]
 
 
@@ -124,6 +128,9 @@ def from_stored():
     """The parameter files the editor writes for the stored calculations."""
     for top, meta, files in old_97.stored():
         code, structure = meta['application'], files.get('Parameters/chemsys.mvm')
+        #  Its input names the pseudopotential files of this computer.
+        if code == 'QuantumESPRESSO' and not os.path.isdir('/usr/share/espresso/pseudo'):
+            continue
         if structure is None or code == 'Vina' or 'theory' not in meta or '/' not in meta['theory']:
             continue
         category, theory = meta['theory'].split('/', 1)

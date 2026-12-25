@@ -73,6 +73,8 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [What the job store does when the calculation cannot be written](job-store-write-failures-1479.md) — state retried a minute then recorded for catch-up; lost results make it unsuccessful
 - [Windows: the session broker, and the Organizer starts the tools](windows-session-and-tool-start.md)
 - [Windows ssh.exe prints CRLF: ssh -G picked OpenSSH for every host, the monitor then failed with ENOSYS (#1384)](windows-ssh-g-crlf-1384.md)
+- [A Python helper's output on Windows: \r\n, the ANSI code page, and .exe on its own programs (#1528)](windows-python-helper-output-1528.md)
+- [Every file sent to another machine is read through SendFile](one-reader-for-files-sent.md)
 - [Windows: the session key's host is %COMPUTERNAME% (#1287)](windows-session-host-is-computername-1287.md)
 - [Windows: ecce-* commands from a Command Prompt: no socket, no ecce.cmd environment (#1287)](windows-commands-outside-ecce-cmd-1287.md)
 - [Local sessions run ECCE's own broker: in the Organizer on Windows, as eccebroker on Linux/macOS (#990, #1007)](windows-builtin-broker-990.md)
@@ -82,6 +84,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [`ecce_url_progress`: progress relayed on the owner's topic, last snapshot stored as `ecce:progress` (#284)](progress-message-284.md)
 - [Organizer folder energy cells must not load point orbitals (#928)](organizer-folder-energy-reads-928.md)
 - [A folder on a data server: one listing for all its calculations, not requests per calculation (#675)](organizer-folder-requests-to-the-data-server-675.md)
+- [Each property request costs a disk sync on the data server: write all of a resource's properties at once](one-property-request-per-resource-the-server-syncs-569.md)
 - [The project table's Progress column: made by the Organizer, one cell per message (#284)](progress-table-column-284.md)
 - [Out of contact: silence from the job monitor is "running?", never a final state (#284, #208)](out-of-contact-284.md)
 - [The queued Progress box test must account for startup time (#1096)](progress-contact-test-uses-wall-clock-1096.md)

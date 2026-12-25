@@ -127,7 +127,8 @@ def main():
             check(len(xs) >= 5 and w == 400 - 62 - 120, "ethene: a tick at every Angstrom, the "
                   "map as wide as before", (xs, w))
             #  The panel's own size on a 1366 x 768 screen.
-            p = shot("low", COMPACT, (385, 240), "--mo", "homo", "--sum")
+            #  Off the plane: ethene's HOMO, a pi orbital, is zero in it.
+            p = shot("low", COMPACT, (385, 240), "--mo", "homo", "--sum", "--offset", "0.5")
             side = [b for _, b in p.boxes.get("side", [])]
             check(p.ok and len(side) >= 4 and all(b[1] + b[3] <= 240 for b in side),
                   "385 x 240: the level names end inside the panel", side)
@@ -135,6 +136,10 @@ def main():
                   "..." not in p.title and "not degenerate" in p.log,
                   "385 x 240: the title is whole, one orbital is not called a set",
                   (p.title, p.log[-600:]))
+            p = shot("low-zero", COMPACT, (385, 240), "--mo", "homo", "--sum")
+            side = [b for _, b in p.boxes.get("side", [])]
+            check(p.ok and len(side) == 1 and side[0][0] + side[0][2] <= 385,
+                  "385 x 240: \"zero in this plane\" ends inside the panel", side)
     except xdisplay.DisplayUnavailable as why:
         print("SKIP: %s" % why)
         return 77

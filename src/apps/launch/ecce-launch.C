@@ -65,7 +65,7 @@ volatile std::sig_atomic_t gInterrupts = 0;
 void onInterrupt(int)
 {
   gInterrupts = gInterrupts + 1;
-  std::signal(SIGINT, onInterrupt);   // Windows drops the handler after one
+  signal(SIGINT, onInterrupt);   // Windows drops the handler after one
 }
 
 void printLine(const string& line)
@@ -306,7 +306,7 @@ int main(int argc, char **argv)
   msg->addIntProperty("n", (int)urls.size());
   for (size_t i = 0; i < urls.size(); i++)
     msg->addProperty("url" + std::to_string(i), urls[i]);
-  std::signal(SIGINT, onInterrupt);
+  signal(SIGINT, onInterrupt);
   bool sent = pub.publish("ecce_launch_request", *msg);
   delete msg;
   if (!sent) return notRunning();

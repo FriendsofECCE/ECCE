@@ -83,6 +83,7 @@ class PBC : public PBCGUI,
       virtual    void OnButtonPbcCreateClick( wxCommandEvent& event );
       virtual    void OnButtonPbcDeleteClick( wxCommandEvent& event );
       virtual    void OnButtonPbcRestoreClick( wxCommandEvent& event );
+      virtual    void OnButtonPbcPrimitiveClick( wxCommandEvent& event );
       virtual    void OnPbcGenerateClick( wxCommandEvent& event );
       virtual    void OnListChange(wxListEvent& event);
       virtual    void OnCheckboxPbcUniformClick( wxCommandEvent& event );
@@ -114,6 +115,8 @@ class PBC : public PBCGUI,
          occurs when replicating. 
        */
       bool p_noStashFlag;
+      std::string p_undoneGroup;   // space group before Primitive Cell
+      std::string p_followedGroup; // the crystal's, when the field last took it
 
       SGFragment *p_baseFrag;
 

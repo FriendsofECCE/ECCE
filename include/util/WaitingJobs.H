@@ -39,6 +39,22 @@ void unwatch(const std::string& url, int fd);
 // Whether a monitor holds url's lock now.
 bool watched(const std::string& url);
 
+// Held while one window starts the monitor of url again, which takes longer
+// than watched() can cover: two windows must not both do it.  busy() when
+// another holds it; a folder that cannot be locked is not busy.
+class Claim {
+public:
+  explicit Claim(const std::string& url);
+  ~Claim();
+  bool busy() const { return p_busy; }
+private:
+  Claim(const Claim&);
+  Claim& operator=(const Claim&);
+  std::string p_file;
+  int p_fd;
+  bool p_busy;
+};
+
 // True the first time it is called for a session key, so that session
 // start catches up once however often the Organizer is opened.
 bool firstInSession(const std::string& key);

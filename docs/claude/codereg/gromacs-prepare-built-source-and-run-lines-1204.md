@@ -16,6 +16,10 @@ issues: [1204, 1205, 1206]
 - "Resume" is ticked when a Dynamics step is made, so it is left out of that test and kept. A
   step made after one that follows the topology starts from the defaults (`Session`): with the
   earlier step's settings it would look changed by its user.
+- The PME grid (`GridDimensions`) is left out of that test too: `Session` stores 8 when a step is
+  made and the editors guess one from the structure, so with an atomic structure in Prepare every
+  Equilibrate and Dynamics looked changed and silently kept ECCE's own cut-offs. Beads store no
+  PDB file, so a Martini test never shows it.
 - An `.mdp` that is not what the model gives was edited by hand, and nothing is taken over
   (`tinit` is not compared: it follows the step before).
 - The editor stores the model it took over: a launched task must show what it ran with. The

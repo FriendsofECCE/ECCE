@@ -16,4 +16,5 @@ public static class T {
       return true; }, IntPtr.Zero);
     return r; } }
 "@
+if (-not ("T" -as [type])) { "not measured: the C# helper did not compile"; exit 2 }
 [T]::All($ProcId) | % { "window: $_" }

@@ -33,6 +33,7 @@ int name=ES.Runtype.PW.NStep label="Maximum Steps:" default=50 hard="[1..)" soft
 
 box label="Unit Cell" when="runtype==Geometry"
 check name=ES.Runtype.PW.OptimizeCell label=" Optimize cell (variable cell)" default=0 export=1
+float name=ES.Runtype.PW.PressureConv label="Pressure Convergence:" unit=kbar default=0.5 hard="(0..)" soft="[0.01..5]" enable_if="ES.Runtype.PW.OptimizeCell" show_if="ES.Runtype.PW.OptimizeCell" export=1
 
 # fs here; ai.qe converts to the Rydberg atomic units of pw.x.
 box label="Molecular Dynamics" when="runtype==Dynamics"

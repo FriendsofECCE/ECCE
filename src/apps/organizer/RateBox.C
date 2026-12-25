@@ -1,8 +1,11 @@
 #include "RateBox.H"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <locale>
+#include <sstream>
 
 using std::string;
 using std::vector;
@@ -17,6 +20,20 @@ string f(const char *fmt, double v)
 }
 
 string unitOf(const string& u) { return u.empty() ? string() : " " + u; }
+
+// The box has room for one temperature: of a range, the one nearest 298.15 K.
+string boxTemperature(const string& spec)
+{
+  double low, high, step;
+  if (!rateRange(spec, low, high, step)) return spec;
+  const double last = std::floor((high - low) / step + 1e-9);
+  const double i = std::min(last, std::max(0.0, std::floor((298.15 - low) / step + 0.5)));
+  std::ostringstream o;
+  o.imbue(std::locale::classic());
+  o.precision(10);
+  o << low + i * step;
+  return o.str();
+}
 
 }  // namespace
 
@@ -74,7 +91,7 @@ RateBoxResult rateBox(const vector<KeyStep>& steps, const string& temperature,
 {
   RateBoxResult b;
   RateRequest req;
-  req.temperatures = temperature;
+  req.temperatures = boxTemperature(temperature);
   req.treatment = treatment;
   req.standardState = standardState;
   string waiting;
@@ -112,49 +129,62 @@ string RateBoxResult::text() const
   return t;
 }
 
-string rateDetailsText(const RateResult& r)
+bool rateRange(const string& spec, double& low, double& high, double& step)
 {
-  string t;
-  const string u = unitOf(r.unit);
-  t += "Forward, k in" + u + " (" + r.treatment + ", " + r.standardState + ")\n";
-  t += "     T/K  dG\xE2\x80\xA1/kJ/mol    k TST       k Wigner    k Eckart\n";
-  for (const RateRow& w : r.rows)
-    t += f("%8.2f", w.T) + f("  %10.2f", w.dG) + "  " + rateNum(w.k) + "  " + rateNum(w.kWigner) +
-         "  " + rateNum(w.kEckart) + "\n";
+  std::istringstream in(spec);
+  in.imbue(std::locale::classic());
+  double a, b, c;
+  char x, y;
+  if (!(in >> a >> x >> b >> y >> c) || x != ':' || y != ':' || !(in >> std::ws).eof()) return false;
+  if (a <= 0 || b < a || c <= 0) return false;
+  low = a; high = b; step = c;
+  return true;
+}
+
+string rateMethodName(const string& method)
+{
+  return method == "TST" ? "no tunnelling" : method;
+}
+
+vector<string> rateTableHeads(const RateResult& r)
+{
+  const string u = "\n" + r.unit;
+  vector<string> h = {"T\nK", "k, no tunnelling" + u, "k, Wigner" + u, "k, Eckart" + u,
+                      "\xCE\x94G\xE2\x80\xA1\nkJ/mol"};
   if (r.hasProduct) {
-    t += "\nReverse, k in" + unitOf(r.unitReverse) + "\n";
-    t += "     T/K  dG_rxn/kJ/mol  K_eq        k TST       k Wigner    k Eckart\n";
-    for (const RateRow& w : r.rows)
-      t += f("%8.2f", w.T) + f("  %12.2f", w.dGrxn) + "  " + rateNum(w.Keq) + "  " +
-           rateNum(w.kRev) + "  " + rateNum(w.kRevWigner) + "  " + rateNum(w.kRevEckart) + "\n";
+    h.push_back("K\n(equilibrium)");
+    h.push_back("k reverse, Eckart\n" + r.unitReverse);
   }
-  if (r.fits.empty()) t += "\nNo fit: it needs two or more temperatures with a rate constant at each.\n";
-  else t += "\nFits over the range (tunnelling included in k)\n";
-  for (const RateFit& x : r.fits)
-    t += "  " + x.method + ": Arrhenius A = " + rateNum(x.A) + u + ", Ea = " + f("%.2f", x.Ea) +
-         " kJ/mol; Eyring dH\xE2\x80\xA1 = " + f("%.2f", x.dH) + " kJ/mol, dS\xE2\x80\xA1 = " +
-         f("%.2f", x.dS) + " J/mol/K\n";
-  for (const string& n : r.notes) t += "note: " + n + "\n";
+  return h;
+}
+
+vector<vector<string> > rateTableRows(const RateResult& r)
+{
+  vector<vector<string> > t;
+  for (const RateRow& w : r.rows) {
+    vector<string> c = {f("%.2f", w.T), rateNum(w.k), rateNum(w.kWigner), rateNum(w.kEckart),
+                        f("%.2f", w.dG)};
+    if (r.hasProduct) {
+      c.push_back(rateNum(w.Keq));
+      c.push_back(rateNum(w.kRevEckart));
+    }
+    t.push_back(c);
+  }
   return t;
 }
 
-string rateDetailsCsv(const RateResult& r)
+string rateFitsText(const RateResult& r)
 {
-  auto c = [](double v) { return std::isnan(v) ? string() : f("%.6g", v); };
-  string t = "T_K,dG_act_kJ_mol,dH_act_kJ_mol,dS_act_J_mol_K,kappa_wigner,kappa_eckart,"
-             "k_tst,k_wigner,k_eckart,k_unit";
-  if (r.hasProduct) t += ",dG_rxn_kJ_mol,K_eq,k_rev_tst,k_rev_wigner,k_rev_eckart,k_rev_unit";
-  t += "\n";
-  for (const RateRow& w : r.rows) {
-    t += c(w.T) + "," + c(w.dG) + "," + c(w.dH) + "," + c(w.dS) + "," + c(w.kappaWigner) + "," +
-         c(w.kappaEckart) + "," + c(w.k) + "," + c(w.kWigner) + "," + c(w.kEckart) + "," + r.unit;
-    if (r.hasProduct)
-      t += "," + c(w.dGrxn) + "," + c(w.Keq) + "," + c(w.kRev) + "," + c(w.kRevWigner) + "," +
-           c(w.kRevEckart) + "," + r.unitReverse;
-    t += "\n";
-  }
+  string t;
+  if (r.fits.empty()) t = "No fit: it needs two or more temperatures with a rate constant at each.\n";
+  else t = "Fits to k from " + f("%g", r.rows.front().T) + " to " + f("%g", r.rows.back().T) +
+           " K: Arrhenius (Ea, A) and Eyring (\xCE\x94H\xE2\x80\xA1, \xCE\x94S\xE2\x80\xA1)\n";
   for (const RateFit& x : r.fits)
-    t += "\n# " + x.method + " fit: A=" + c(x.A) + " Ea_kJ_mol=" + c(x.Ea) + " dH_act_kJ_mol=" +
-         c(x.dH) + " dS_act_J_mol_K=" + c(x.dS) + "\n";
+    t += rateMethodName(x.method) + ": Ea = " + f("%.2f", x.Ea) + " kJ/mol, A = " + rateNum(x.A) +
+         unitOf(r.unit) + ", \xCE\x94H\xE2\x80\xA1 = " + f("%.2f", x.dH) +
+         " kJ/mol, \xCE\x94S\xE2\x80\xA1 = " + f("%.2f", x.dS) + " J/(mol K)\n";
+  t += thermoTreatmentLabel(r.treatment) + ", " + (r.standardState == "1M" ? "1 M" : "1 atm") +
+       " standard state\n";
+  for (const string& n : r.notes) t += n + "\n";
   return t;
 }

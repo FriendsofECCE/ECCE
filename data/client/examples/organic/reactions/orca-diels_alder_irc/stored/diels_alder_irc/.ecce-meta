@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798087895.283 idle=0 at=1798087898\nscf cycle=10 energy=-234.2087151512984349 dE=4.76e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-7.71e-02,-3.33e-02,-1.90e-02,-4.07e-02,-2.16e-04,-1.25e-05,-4.44e-07,-7.77e-07,4.76e-09\nresult disp=D3\nfreq kind=analytic point=48/48 last=Van done=yes zpe=0.13936714\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=3 sent=1798193909.285 idle=0 at=1798193909\nscf cycle=10 energy=-234.2087151512984349 dE=4.76e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-7.71e-02,-3.33e-02,-1.90e-02,-4.07e-02,-2.16e-04,-1.25e-05,-4.44e-07,-7.77e-07,4.76e-09\nresult disp=D3\nfreq kind=analytic point=48/48 last=Van done=yes zpe=0.13936714\nirc point=30/40 direction=backward energy=-234.326262 maxgrad=0.001215/0.002000 rmsgrad=0.000489/0.000500 eta=0 done=yes\nirc~ energy=-234.236427,-234.243195,-234.251951,-234.265004,-234.277952,-234.291239,-234.302974,-234.311624,-234.316891,-234.320294,-234.322726,-234.324301,-234.324527,-234.324634,-234.324886,-234.325113,-234.325179,-234.325279,-234.325377,-234.325469,-234.325554,-234.325639,-234.325718,-234.325797,-234.325869,-234.325945,-234.326015,-234.326074,-234.326142,-234.326207,-234.326262\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false

@@ -1565,6 +1565,9 @@ def run_factors(a):
         print("Note: " + n, file=sys.stderr)
     print("Wavelength %g A. f in electrons; LP single crystal = (1 + cos^2 2t)/sin 2t, "
           "powder = (1 + cos^2 2t)/(sin^2 t cos t)." % wl)
+    # Thousands of rows through a small pipe took the diffraction pane seconds.
+    if a.out:
+        return 0
     fmt = "%8s %9s" + " %9s" * (len(head) - 2)
     print(fmt % tuple(["2theta", "s"] + head[2:]))
     for r in rows:
@@ -2182,7 +2185,7 @@ def build_parser():
     fa.add_argument("--tt-min", type=float, default=5.0, help="degrees 2theta")
     fa.add_argument("--tt-max", type=float, default=150.0, help="degrees 2theta")
     fa.add_argument("--step", type=float, default=5.0, help="degrees 2theta")
-    fa.add_argument("--out", action="append", help="write a .csv (may be repeated)")
+    fa.add_argument("--out", action="append", help="write the table to a .csv instead of the screen (may be repeated)")
     fa.add_argument("--json", action="store_true")
     fa.set_defaults(func=run_factors)
     d = sub.add_parser("debye", help="molecule or cell contents: orientationally averaged Debye scattering")

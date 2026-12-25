@@ -3,7 +3,7 @@ type: pitfall
 title: "Minerals are typed by scripts/ecce_minerals.py, not atomipy: where the two differ on purpose, and what must not be 'cleaned up'"
 area: codereg
 paths: [scripts/ecce_minerals.py, scripts/minff_topology.py, tests/minff/minerals_test.py, tests/minff/topology_test.py, tests/minff/atomipy_backend.py, third_party/python/atomipy]
-issues: [1167]
+issues: [1167, 363]
 ---
 `ecce_minerals.py` is the part of atomipy 1.1 that `minff_topology.py` uses,
 without numpy. atomipy stays in `third_party/python` for the tests and is not
@@ -34,3 +34,9 @@ its own angles change by 0.01 degrees with the processor.
 In a cell only one unit wide an atom can be bonded to two images of one
 neighbour; bonds and angles are then listed more than once, which is right for
 the count but no topology to run: repeat the cell.
+
+**Equilibrium angles are per angle, from the structure, on purpose (#363).** The
+MINFF authors' README says so, and their own `min27.itp` agrees with ours within
+0.01 degrees for all 11232 angles. Do not average them per type: cis and trans
+O-M-O share a type. Reading the same cell from a .gro (0.001 nm) instead of the
+PDB (0.001 A) already moves single angles by up to 0.4 degrees.

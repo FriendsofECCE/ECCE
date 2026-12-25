@@ -845,8 +845,8 @@ data server to log in to.
 - **`--bug`** — run the session with diagnostic logging and, when it ends,
   collect the logs, the service logs and `ecce-diagnose` output into
   `~/ecce-bug-<time>.zip` (a `.tar.gz` without `zip`) to attach to a
-  report. It holds no passwords, but does hold host names, user names and
-  paths. Same as `ECCE_BUG=1`.
+  report. Passwords, names and addresses are masked; read it before
+  attaching it. Same as `ECCE_BUG=1`.
 - **`--version`** / **`-V`** — print the version and exit.
 - **`--help`** / **`-h`** — print this list and exit.
 

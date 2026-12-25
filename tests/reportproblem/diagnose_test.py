@@ -67,12 +67,9 @@ def caseLabels(source):
 
 def masked(script, text):
     """What mask() of the script makes of the bytes; None when it fails."""
-    with open(script) as handle:
-        rules = re.search(r"^mask\(\) [({]\n.*?^[)}]\n", handle.read(),
-                          re.M | re.S).group(0)
-    # A UTF-8 locale, in which the sed of macOS stops at other bytes
     env = dict(os.environ, LC_ALL="en_US.UTF-8")
-    result = subprocess.run(["/bin/bash", "-c", rules + "mask"], input=text,
+    result = subprocess.run([sys.executable, os.path.join(
+        os.path.dirname(script), "ecce_report.py"), "--secrets"], input=text,
                             env=env, capture_output=True, timeout=60)
     return None if result.returncode else result.stdout
 
@@ -104,10 +101,10 @@ def masking(script):
 
 
 def cannotMask(script, root):
-    """Without a working sed for the last pass nothing unmasked stays."""
-    tools, out = os.path.join(root, "nosed"), os.path.join(root, "out2")
+    """Without a working python3 nothing unmasked stays."""
+    tools, out = os.path.join(root, "nopython"), os.path.join(root, "out2")
     write(os.path.join(tools, "ssh"), "#!/bin/sh\nexit 1\n", 0o755)
-    write(os.path.join(tools, "sed"), "#!/bin/sh\nexit 1\n", 0o755)
+    write(os.path.join(tools, "python3"), "#!/bin/sh\nexit 1\n", 0o755)
     result = subprocess.run(
         ["/bin/bash", script, "-o", out], cwd=root, capture_output=True,
         env={"HOME": root, "ECCE_REALUSER": "nobody", "ECCE_TMPDIR": root,
@@ -118,6 +115,7 @@ def cannotMask(script, root):
 
 
 def main(script):
+    script = os.path.abspath(script)
     with open(script) as handle:
         bad = caseLabels(handle.read())
     check(not bad, "case labels that bash 3.2 can read (lines %s)" % bad)

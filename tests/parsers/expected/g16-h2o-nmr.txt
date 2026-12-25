@@ -150,7 +150,7 @@ args:    '.' 'Magnetic' 'SCF' 'RHF' '0'
       values: 363.1113 365.4481 368.4589 27.0037 30.2532 43.7894 27.0037 30.2532 43.7894
       units: ppm
 
-[MULLIKEN]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
   Begin= Mulliken (atomic )?charges( and spin densities)?\:
   End= Sum of Mulliken
   begins=1 delivered=1 buffered_away=0

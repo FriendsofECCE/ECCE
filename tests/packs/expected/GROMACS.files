@@ -7,8 +7,10 @@ parsers/gmx_box.py
 parsers/gmx_caps.py
 parsers/gmx_check.py
 parsers/gmx_ends.py
+parsers/gmx_force_fields.ini
 parsers/gmx_ions.py
 parsers/gmx_protein.py
+parsers/gmx_run_lines.py
 parsers/gromacs.desc
 parsers/gromacs.energy
 parsers/gromacs.fmax

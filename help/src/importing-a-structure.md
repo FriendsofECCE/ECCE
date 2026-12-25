@@ -109,7 +109,10 @@ What happens next depends on the format:
 - CIF: loaded without a question unless the file leaves something open
   (see [Disorder in a CIF](#disorder-in-a-cif)). ECCE builds the whole unit cell (1 x 1 x 1)
   from the atoms and symmetry operations in the file, or from the space-group
-  name when the file lists no operations. A site shared by several species
+  name when the file lists no operations. A position the file has rounded, such
+  as 0.3333 or 0.66667, becomes the exact fraction (1/3, 2/3, 1/6 or 5/6), with
+  a line in the message area; a value with an uncertainty, such as 0.3336(5),
+  stays as it is. A site shared by several species
   keeps the one with the highest occupancy. The Builder's message area warns
   about partially occupied sites, about a structure without hydrogen atoms,
   and when the file has more than one data block (only the first is read). A
@@ -151,6 +154,35 @@ With **Free (triclinic)** and a space group in **Sym. Group**, an edit of the
 cell follows the crystal system of the space group. **Generate** always does.
 The space groups that begin with R can be written in two ways, so they fix
 nothing: choose Rhombohedral or Hexagonal yourself.
+
+### The smallest cell of a crystal
+
+**Primitive Cell**, beside **Unit Cell** in the Periodic Builder, turns the cell
+shown into the smallest one that repeats to the same crystal. Band structures
+need it: in a larger cell the bands are folded on top of each other. It works for
+a crystal made with **Generate**, for one from a file, and for a replicated one.
+
+| Crystal | Cell with all right angles | Primitive cell |
+| --- | --- | --- |
+| Silicon | 8 atoms | 2 atoms, a = b = c, angles 60° |
+| Aluminium | 4 atoms | 1 atom, a = b = c, angles 60° |
+| Sodium chloride | 8 atoms | 2 atoms, a = b = c, angles 60° |
+| Iron (bcc) | 2 atoms | 1 atom, a = b = c, angles 109.47° |
+
+The text box in the panel says how many atoms are left, or that the cell is
+already the smallest; then nothing changes. **Edit > Undo** brings the large cell
+back.
+
+- Atoms may be up to 0.02 Å from their ideal places. If one atom is further away,
+  or is another element or missing, the crystal needs its large cell and keeps it.
+- The new cell may be turned in space: a lies along x and b in the xy plane.
+- **Sym. Group** becomes `P1`, because the space group's name belongs to the large
+  cell. The crystal has the same symmetry as before.
+- The energy of the calculation is that of fewer atoms. Compare energies per atom.
+- A total magnetic moment or a number of bands typed in the calculation's settings
+  belongs to the large cell: enter it again for the small one.
+- For an antiferromagnet keep the large cell. ECCE compares elements and places,
+  not the directions of the spins.
 
 ### Disorder in a CIF
 
@@ -266,7 +298,7 @@ libraries `Small_organic_molecules` (organised by compound class, for example
    To find a molecule in any library, type in **Search all libraries**
    above the list: part of the name or folder, or the start of the
    formula (`C6H6`). With several words, all must match (`acetic acid`,
-   `steroids C27H46O`). Common short names work too: `acac`, `bipy`, `en`,
+   `steroids C27H46O`). Common short names work too: `acac`, `bipy`, `en`, `Cp*`, `COD`, `dba`,
    `phen`, `py`, `Cp`, `ox`, `DMSO`, `MeOH`. The list changes as you type and gives each
    structure with its formula and folder. Empty the field to return to
    the folder.
@@ -541,6 +573,10 @@ instead of as a dotted pattern, edges are smoothed, and lines are thicker in
 a larger image so it does not look like a shrunken screenshot. At 2x or 4x
 the orbital or density on show is recomputed on a finer grid for the image
 (the view on screen is left as it was).
+
+Pictures saved with ECCE 9.6.0 to 9.7.2, mostly at 1x and 2x, can lack small
+atoms: those narrower than about 1 % of the picture, for example in a large
+protein, a crystal or a box of solvent. Save such a picture again.
 
 ## Next steps
 

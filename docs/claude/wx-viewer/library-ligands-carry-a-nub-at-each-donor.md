@@ -2,8 +2,8 @@
 type: map
 title: "Structure Library ligands: a Nub atom bonded to each donor atom, pointing at the metal site"
 area: wx-viewer
-paths: ["data/client/StructureLibrary/Inorganic/Ligands", "src/viz/sgcommands/SGFragment.C", "src/apps/builder/StructLib.C"]
-issues: []
+paths: ["data/client/StructureLibrary/Inorganic/Ligands", "src/viz/sgcommands/SGFragment.C", "src/apps/builder/StructLib.C", "src/tdat/chemistry/Fragment.C", "tests/structlib/pi_ligand_check.py"]
+issues: [327]
 ---
 A library fragment attaches through its `Nub` pseudo-atoms (symbol `Nub`, one
 bond to the parent atom, as in `Biomolecules/Amino_acids/Interior`). In Add Structure mode
@@ -21,3 +21,8 @@ with Bond on the two nubs. Cyclopentadienyl, a π ligand, has no nubs: it is bon
 order, and a nub left on an unbonded ring carbon (η3) made Clean bend its H. Geometries are MOPAC PM7 (anions with the
 charge; `charge:` is not read by the .mvm reader, so the charge is only in the
 comment line); 2,2'-bipyridine is the rigidly rotated cis conformer.
+
+The later π ligands (Cp*, indenyl, C6Me6, p-cymene, C7H7+, COT2-, COD, NBD, dba,
+alkynes) are GFN1-xTB: GFN2 gives C=C 1.325 A in COD and NBD, and as a free
+dianion a COT2- with alternating bonds. COD is stored as the tub, which is not
+its free minimum: only there do the two C=C share the plane a metal needs.

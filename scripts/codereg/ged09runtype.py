@@ -275,8 +275,10 @@ class Ged09RunTypePanel(EccePanel):
         if EcceGlobals.RunType == "Polarizability":
             self.efstepInput.Enable(self.polarMethod.GetValue() !=
                                     "Analytic Polariz. + Hyperpol.")
-        if (EcceGlobals.RunType == "Vibration" or
-            EcceGlobals.RunType == "GeoVib"):
+        #  vibMethod.Enable() runs this before fdStep exists (ROMP2 and
+        #  other numerical-only theories); the dialog died there.
+        if (EcceGlobals.RunType in ("Vibration", "GeoVib") and
+            hasattr(self, "fdStep")):
             self.fdStep.Enable(self.vibMethod.GetValue() != "Analytic")
 
 

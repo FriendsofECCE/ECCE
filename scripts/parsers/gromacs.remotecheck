@@ -11,11 +11,24 @@ case "$input" in
 esac || { echo "the inputs are not there yet"; exit 125; }
 rm -rf ecce-check.d
 mkdir ecce-check.d || exit 125
-[ -f ecce-check.in ] && { mv ecce-check.in ecce-check.d/ || exit 125; }
+# A computer with Windows may have ended the lines with CR LF.
+if [ -f ecce-check.in ]; then
+  tr -d '\015' < ecce-check.in > ecce-check.d/ecce-check.in && rm -f ecce-check.in || exit 125
+fi
+what=
+case "$input" in *.gmxprep) read -r mark what options < ecce-check.d/ecce-check.in ;; esac
 for f in *; do
   [ -f "$f" ] || continue
   d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
   case "/$d/" in */../*|//*) continue ;; esac
+  # Writing to a link would change the file of an earlier run behind it: no
+  # link has a name the check writes.  pdb2gmx names its files after the chains,
+  # so for it only what it reads is linked: force fields and *.dat.
+  case "$what:$d" in
+    *:ecce-check*|*:ecce_window.mdp|grompp:topol.top|grompp:conf.gro) continue ;;
+    pdb2gmx:*/*|pdb2gmx:*.dat) ;;
+    pdb2gmx:*) continue ;;
+  esac
   case "$d" in */*) mkdir -p "ecce-check.d/`dirname "$d"`" ;; esac
   # A copy where links are not possible (a run directory on a Windows disk).
   ln -s "$PWD/$f" "ecce-check.d/$d" 2>/dev/null || cp "$f" "ecce-check.d/$d"
@@ -23,7 +36,6 @@ done
 cd ecce-check.d || exit 125
 case "$input" in *.gmxprep)
   prepIn=/dev/null
-  { read -r mark what options; } < ecce-check.in
   case "$what" in
     pdb2gmx)
       cp ecce-check.in ecce-check.pdb
@@ -40,7 +52,6 @@ case "$input" in *.gmxprep)
       set -- pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts -o ecce-check.gro -p ecce-check.top -i ecce-check.itp ;;
     grompp)
       [ -s topol.gmxmin ] && [ -s conf.gmxmin ] || { echo "the inputs are not there yet"; exit 125; }
-      rm -f topol.top conf.gro
       cp topol.gmxmin topol.top && cp conf.gmxmin conf.gro && cp ecce-check.in ecce-check-in.mdp || exit 125
       set -- grompp -f ecce-check-in.mdp -c conf.gro -p topol.top -o ecce-check.tpr -po ecce-check.mdp ;;
     *) exit 125 ;;

@@ -1,6 +1,7 @@
 #include "comm/OpenSshTransport.H"
 #include "comm/RemoteSteps.H"
 #include "comm/SecretStore.H"
+#include "comm/SendFile.H"
 #ifndef _WIN32
 #include <pwd.h>
 #endif
@@ -30,6 +31,11 @@
 
 #include "comm/DirectTransport.H"
 #include "util/PipeCloexec.H"
+
+// On Windows a file is text unless asked otherwise: each LF written becomes CR LF.
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 
 namespace {
 
@@ -1149,32 +1155,10 @@ long OpenSshTransport::spawnDetached(const std::string& script, std::string& err
 bool OpenSshTransport::put(const std::string& localPath, const std::string& remotePath,
                            std::string& error)
 {
-  int in = open(localPath.c_str(), O_RDONLY | O_CLOEXEC);
-  if (in < 0) { error = "cannot read " + localPath + ": " + strerror(errno); return false; }
-  struct stat sb;
-  fstat(in, &sb);
-  char mode[16];
-  snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
-  std::string p = shPath(remotePath);
-  // The server's umask trimmed nothing here: chmod restores what was asked.
-  // cat takes a read error here and a lost connection for the end of the file:
-  // what is too short is removed, or it would pass for the whole one.  More
-  // than expected is a file that grew.  The ":" ends the shell, with the old
-  // file untouched, when it may not be written.
-#ifdef _WIN32
-  const long long size = 0;   // read as text: fewer bytes than the file has
-#else
-  const long long size = sb.st_size;
-#endif
-  TransportResult r = runWithData(
-      "( : > " + p + " ) || exit 1\n"
-      "if cat > " + p + " && { ! [ -f " + p + " ] || "
-      "[ \"$(($(wc -c < " + p + ")))\" -ge " +
-      std::to_string(size) + " ]; }; then\n"
-      "chmod " + mode + " " + p + "\nelse\n"
-      "echo 'the file did not arrive whole' >&2\n"
-      "[ -f " + p + " ] && rm -f " + p + "\nexit 1\nfi\n", in, -1, 120);
-  close(in);
+  const SendFile in(localPath);
+  if (in.fd < 0) { error = in.error; return false; }
+  TransportResult r = runWithData(in.storeScript(shPath(remotePath), "cat"), in.fd,
+                                  -1, 120);
   if (r.status != 0 || !r.error.empty()) {
     std::string why = r.error.empty() ? r.err : r.error;
     error = "cannot write " + remotePath + ": " + why;
@@ -1195,7 +1179,7 @@ bool OpenSshTransport::get(const std::string& remotePath, const std::string& loc
     return false;
   }
   mode_t mode = (mode_t)strtol(m.out.c_str(), 0, 8);
-  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY | O_CLOEXEC, 0600);
   if (out < 0) { error = "cannot write " + localPath + ": " + strerror(errno); return false; }
   TransportResult r = runWithData("cat < " + p + "\n", -1, out, 600);
   bool ok = r.status == 0 && r.error.empty();
@@ -1329,12 +1313,12 @@ RemoteTransport::PutAll OpenSshTransport::putAll(
   for (size_t i = 0; i < files.size(); i++) {
     const std::string n = std::to_string(i + 1);
     const std::string name = baseName(files[i]);
-    const int in = open(files[i].c_str(), O_RDONLY | O_CLOEXEC);
-    struct stat sb;
-    ssize_t got = in >= 0 && fstat(in, &sb) == 0 ? 1 : -1;
+    const SendFile in(files[i]);
+    if (in.fd < 0) { error = in.error; close(fd); return PUT_FAILED; }
+    ssize_t got = 1;
     Cksum sum;
     while (got > 0) {
-      got = read(in, &buf[0], buf.size());
+      got = read(in.fd, &buf[0], buf.size());
       if (got < 0 && errno == EINTR) { got = 1; continue; }
       if (got <= 0) break;
       sum.add(&buf[0], got);
@@ -1342,18 +1326,16 @@ RemoteTransport::PutAll OpenSshTransport::putAll(
         const ssize_t w = write(fd, &buf[done], got - done);
         if (w > 0) done += w;
         else if (w < 0 && errno == EINTR) continue;
-        else { close(in); close(fd); return PUT_NOT_HERE; }   // no room here
+        else { close(fd); return PUT_NOT_HERE; }   // no room here
       }
     }
     if (got < 0) {
       error = "cannot read " + files[i] + ": " + strerror(errno);
-      if (in >= 0) close(in);
       close(fd);
       return PUT_FAILED;
     }
-    close(in);
     char mode[16];
-    snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
+    snprintf(mode, sizeof mode, "%04o", (unsigned)in.mode);
     const std::string crc = sum.text();
     take += "take " + n + " " + std::to_string(at + 1) + " " +
             std::to_string(sum.size) + " " + crc.substr(0, crc.find(' ')) +

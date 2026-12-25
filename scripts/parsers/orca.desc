@@ -277,7 +277,7 @@ Release=^SCF HESSIAN\s*$
 End=diagonalized tensor:
 [END]
 
-[MULLIKEN]
+[MULLIKEN][SPINMOM]
 Script=orca.mulliken
 Begin=MULLIKEN ATOMIC CHARGES
 Skip=2

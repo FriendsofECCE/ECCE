@@ -155,6 +155,9 @@
     <runtype>Magnetic</runtype>
     <runtype>Polarizability</runtype>
   </Theory>
+  <Theory category="DFT" name="RODFT">
+    <runtype>Energy</runtype>
+  </Theory>
   <Theory category="DFT" name="UDFT">
     <runtype>Energy</runtype>
     <runtype>Gradient</runtype>

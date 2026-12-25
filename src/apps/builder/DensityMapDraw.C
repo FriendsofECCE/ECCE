@@ -581,15 +581,19 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
     dc.DrawText(wxString::Format("log scale, from %s", levelText(lo)), lx, ly);
     ly += 17;
   }
-  //  A low panel names every second (third ...) level, evenly spread, rather
-  //  than losing the end of the list; the node line is always named.
+  //  A low panel names some levels, spread over the list with its first and
+  //  last, rather than losing the end; the node line is always named.
   const int under = zero ? 0 : m.quantity == ORBITAL ? 42 : 25;
   const int rows = std::max(2, (size.y - ly - under) / 17);
   const int levels = (int)legend.size() - (nodes && !legend.empty() ? 1 : 0);
-  const int rowsForLevels = std::max(1, rows - ((int)legend.size() - levels));
-  const int every = std::max(1, (levels + rowsForLevels - 1) / rowsForLevels);
+  const int named = std::min(levels, std::max(2, rows - ((int)legend.size() - levels)));
+  int next = 0;   // names drawn so far
   for (int k = 0; k < (int)legend.size(); k++) {
-    if (k < levels && k % every != 0) continue;
+    if (k < levels) {
+      const int want = named > 1 ? (next*(levels - 1) + (named - 1)/2) / (named - 1) : 0;
+      if (next >= named || k != want) continue;
+      next++;
+    }
     dc.SetPen(wxPen(legend[k].colour, 2, legend[k].style));
     dc.DrawLine(lx, ly + 8, lx + 26, ly + 8);
     dc.SetTextForeground(*wxBLACK);
@@ -601,8 +605,12 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
     ly += 17;
   }
   if (legend.empty() && !m.difference) {
-    dc.DrawText(fabs(m.zmax) + fabs(m.zmin) > 0 ? "no level reached" : "zero in this plane", lx, ly);
-    ly += 17;
+    wxString t = zero ? "zero in this plane" : "no level reached";
+    //  The column is narrower than this text in a narrow panel.
+    if (lx + dc.GetTextExtent(t).x > size.x) t.Replace(zero ? " plane" : " reached", zero ? "\nplane" : "\nreached");
+    dc.DrawText(t, lx, ly);
+    where.side.push_back(wxRect(wxPoint(lx, ly), dc.GetMultiLineTextExtent(t)));
+    ly += t.Contains("\n") ? 34 : 17;
   }
   dc.SetTextForeground(wxColour(80, 80, 80));
   if (!zero) {

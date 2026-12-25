@@ -44,3 +44,11 @@ No GUI yet; the diagram and recipe come next.
   recipes-are-text-files-applied-by-workflowsteps-710, picks the occupied d set).
   Thresholds are arguments (dMin, occMin), warn only; not applicable and no
   warning when no occupied MO has 30 % d.
+- **Codes of the recipe:** ORCA (with the field step), ECCE-QM, Gaussian 16.
+  G16 needs `ES.Theory.UseSymmetry` 0 (a `set:` line in the recipe): with
+  symmetry its coordinates are the standard orientation of each molecule.
+  `ecce-qm --results` writes a restricted open shell as one set, as the job
+  store does; two equal sets are refused as "unrestricted".
+  **NWChem is not offered:** `WorkflowSteps::methodValue` has no functional
+  list for it, `ai.nwchem` writes no `nocenter` (NWChem moves each molecule to
+  its own centre) and there is no RODFT; its orbitals need `nwchem.movecs`.

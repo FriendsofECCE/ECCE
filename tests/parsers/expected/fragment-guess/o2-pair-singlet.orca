@@ -1,0 +1,20 @@
+! UKS B3LYP def2-SVP PrintBasis
+# pair
+%output
+  Print[P_MOs] 1
+  Print[P_OrbEn] 2
+end
+%elprop
+  Quadrupole true
+end
+%scf
+  FlipSpin 2,3
+  FinalMs 0.0
+end
+
+* xyz 0 5
+ O     0     0     0
+ O     1.21     0     0
+ O     0     0     3.2
+ O     1.21     0     3.2
+*

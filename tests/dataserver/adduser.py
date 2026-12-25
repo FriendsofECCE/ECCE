@@ -46,8 +46,8 @@ def fail(msg):
 class Harness:
     """One throwaway $ECCE_REALUSERHOME + PATH-wrapped htpasswd."""
 
-    def __init__(self):
-        self.home = tempfile.mkdtemp(prefix="ecce-adduser-test-")
+    def __init__(self, name="ecce-adduser-test-"):
+        self.home = tempfile.mkdtemp(prefix=name)
         self.statedir = os.path.join(self.home, ".ECCE", "dataserver")
         os.makedirs(self.statedir)
         self.bindir = os.path.join(self.home, "bin")
@@ -267,6 +267,22 @@ def test_from_stdin():
         h.cleanup()
 
 
+def test_odd_home():
+    """What the login window runs, for a user whose folder has a space, an
+    apostrophe and a letter outside ASCII."""
+    h = Harness("\u00c5sa O'Neil ")
+    try:
+        for option, password in (("--stdin", "f\u00f6rst 'a' $x"), ("--passwd", "n\u00e4st \"b\" `y`")):
+            r = h.run([option, "asa"], input=password + "\n")
+            if r.returncode == 0 and verify(h, "asa", password):
+                ok("%s in an oddly named home folder" % option)
+            else:
+                fail("%s in an oddly named home folder: %s" % (option, r.stderr))
+            assert_no_password_in_log(h, password)
+    finally:
+        h.cleanup()
+
+
 if __name__ == "__main__":
     if REAL_HTPASSWD is None:
         print("ecce-dataserver-adduser tests need htpasswd (apache2-utils) on PATH")
@@ -276,6 +292,7 @@ if __name__ == "__main__":
     test_broker_account()
     test_from_csv()
     test_from_stdin()
+    test_odd_home()
 
     print()
     if failures:

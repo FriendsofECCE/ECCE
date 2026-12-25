@@ -11,6 +11,7 @@
 #include <string>
   using std::string;
 
+#include <utility>
 #include <algorithm>
 #include <vector>
 
@@ -1987,19 +1988,7 @@ void VDoc::setVdoc(bool createVdoc)
     loadPropertyCollection();
   }
   else {
-    createMoleculeName();
-    createOriginalMoleculeName();
-    createEspConstraintsName();
-    createGeometryConstraintsName();
-    createMetaPotentialsName();
-    createQMMMTermsName();
-    createBasisSetName();
-    createRunLogName();
-    createSetupParametersName();
-    createConfigurationCollection();
-    createInputCollection();
-    createOutputCollection();
-    createPropertyCollection();
+    createProperties();
   }
 }
 
@@ -2915,349 +2904,40 @@ void VDoc::loadPropertyCollection()
 
 
 /**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the molecule resource name.
- * 
- * @throw DavException DAV server access error.
+ * For a new VDoc, creates its collections and the DAV properties that name
+ * its documents and collections.  All in one request: a data server syncs its
+ * property file to disk at each one, half a second on a busy hard disk.
  *
- */
-void VDoc::createMoleculeName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_moleculeProp;
-  results[0].value = p_molecule;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the original molecule resource name.
- * 
  * @throw DavException DAV server access error.
- *
  */
-void VDoc::createOriginalMoleculeName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_originalMoleculeProp;
-  results[0].value = p_originalMolecule;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the ESP Constraints resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createEspConstraintsName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_espConstraintsProp;
-  results[0].value = p_espConstraints;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Geometry Constraints resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createGeometryConstraintsName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_geometryConstraintsProp;
-  results[0].value = p_geometryConstraints;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the meta-potentials resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createMetaPotentialsName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_metaPotentialsProp;
-  results[0].value = p_metaPotentials;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the QMMM terms resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createQMMMTermsName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_QMMMTermsProp;
-  results[0].value = p_QMMMTerms;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Basis Set resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createBasisSetName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_basisSetProp;
-  results[0].value = p_basisSet;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Run Log resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createRunLogName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_runLogProp;
-  results[0].value = p_runLog;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Setup Parameters resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createSetupParametersName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_setupParametersProp;
-  results[0].value = p_setupParameters;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the MD Prepare resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createMdPrepareName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_mdPrepareProp;
-  results[0].value = p_mdPrepare;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the MD Optimize resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createMdOptimizeName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_mdOptimizeProp;
-  results[0].value = p_mdOptimize;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the MD Energy resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createMdEnergyName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_mdEnergyProp;
-  results[0].value = p_mdEnergy;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the MD Dynamics resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createMdDynamicsName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_mdDynamicsProp;
-  results[0].value = p_mdDynamics;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the thumbnail resource name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createThumbnailName()
-{
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_thumbnailProp;
-  results[0].value = p_thumbnail;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Configuration collection name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createConfigurationCollection()
+void VDoc::createProperties()
 {
   createVdocCollection(p_configurationCollection);
-
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_configurationCollectionProp;
-  results[0].value = p_configurationCollection;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Input collection name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createInputCollection()
-{
   createVdocCollection(p_inputCollection);
-
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_inputCollectionProp;
-  results[0].value = p_inputCollection;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Output collection name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createOutputCollection()
-{
   createVdocCollection(p_outputCollection);
-
-  p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_outputCollectionProp;
-  results[0].value = p_outputCollection;
-  if (!p_edsi->putMetaData(results)) {
-    throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-  }
-}
-
-
-/**
- * For a new VDoc, creates and initializes DAV property 
- * used to store the Property collection name.
- * 
- * @throw DavException DAV server access error.
- *
- */
-void VDoc::createPropertyCollection()
-{
   createVdocCollection(p_propertyCollection);
 
+  const std::pair<string, string> values[] = {
+    {p_moleculeProp, p_molecule},
+    {p_originalMoleculeProp, p_originalMolecule},
+    {p_espConstraintsProp, p_espConstraints},
+    {p_geometryConstraintsProp, p_geometryConstraints},
+    {p_metaPotentialsProp, p_metaPotentials},
+    {p_QMMMTermsProp, p_QMMMTerms},
+    {p_basisSetProp, p_basisSet},
+    {p_runLogProp, p_runLog},
+    {p_setupParametersProp, p_setupParameters},
+    {p_configurationCollectionProp, p_configurationCollection},
+    {p_inputCollectionProp, p_inputCollection},
+    {p_outputCollectionProp, p_outputCollection},
+    {p_propertyCollectionProp, p_propertyCollection}};
+  vector<MetaDataResult> results;
+  for (const auto& value : values) {
+    results.push_back(MetaDataResult());
+    results.back().name = value.first;
+    results.back().value = value.second;
+  }
   p_edsi->setURL(p_base);
-  vector<MetaDataResult> results(1);
-  results[0].name = p_propertyCollectionProp;
-  results[0].value = p_propertyCollection;
   if (!p_edsi->putMetaData(results)) {
     throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
   }

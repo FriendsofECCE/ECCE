@@ -107,31 +107,32 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
 `emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets`
-`focus` `fold` `fragment` `fragments` `framesize` `gmxa` `hbonds` `hover`
-`import` `info` `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick`
-`ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview`
-`isotope` `key` `labelclick` `labelcolors` `libatom` `library` `libsearch`
-`ligand` `ligands` `manipulator` `markclean` `mdcompare` `mdcsv` `mdfiles`
-`mdfit` `mdloglog` `mdplot` `measurelabels` `menu` `menuenabled` `menustate`
-`minsizes` `modal` `mode` `molsurface` `mopick` `mostate` `mult` `nmr`
-`openbusy` `overlay` `panel` `paneloverlaps` `paneltoggle` `paneoptions`
-`panesize` `pertab` `pickatom` `plane` `plist` `plotheights` `pockets`
-`pointnotes` `polyhedra` `polymer` `popup` `poses` `progress` `propchange`
-`pullcsv` `quit` `receptor` `replacegroup` `replacegroupcalc`
-`replacegrouplib` `resatoms` `residues` `rotamers` `rotationfields` `rows`
-`rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz` `scan`
-`scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
-`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
-`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
-`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
-`selection` `selectnub` `sethome` `showh` `showwater` `silentedit` `smiles`
-`solvate` `specclick` `specfactor` `spectrumcsv` `stamp` `stepseries`
-`stressinfo` `stubs` `surface` `symmetry` `tablecopy` `takefrom` `thermo`
-`thermolayout` `toolbar` `umbrellaanalysis` `umbrellaclip` `umbrellacreate`
-`umbrelladetails` `umbrellaexport` `umbrellafind` `umbrellapage`
-`umbrellarunall` `umbrellaruns` `umbrellashot` `umbrellastate` `umbrellawham`
-`undolabel` `unitcell` `uvvis` `vector` `vibnote` `viewer` `viewpos` `vinabox`
-`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+`focus` `fold` `fragment` `fragmentpanel` `fragments` `framesize` `gmxa`
+`hbonds` `hover` `import` `info` `inview` `ionsites` `ircadd` `ircaxes`
+`irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
+`ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
+`library` `libsearch` `ligand` `ligands` `manipulator` `markclean` `mdcompare`
+`mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels` `menu`
+`menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface` `mopick`
+`mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
+`paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
+`plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
+`progress` `propchange` `pullcsv` `quit` `receptor` `replacegroup`
+`replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
+`rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
+`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
+`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
+`selectbonds` `selectelem` `selection` `selectnub` `sethome` `showh`
+`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
+`spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
+`tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
+`umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
+`umbrellafind` `umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot`
+`umbrellastate` `umbrellawham` `undolabel` `unitcell` `uvvis` `vector`
+`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
+`watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
@@ -328,6 +329,16 @@ geometry of a CP2K/QE cell optimisation (workflow step, Continue from Last
 Geometry) carries the cell of the last step (LATTICEVEC). Example:
 `pbc sites replace sites=Nb1 new=Ti n=25% near=Na min=3`. Geometry without a
 window: `tdat/SiteOps.H`. Tests: `site_ops`, `site_labels`, `step_cell`, `apps_pbc_sites`.
+
+`pbc primitive` (Builder script; button **Primitive Cell** of the Periodic
+Builder, #1523) turns the cell shown, replicates included, into the smallest one
+of the crystal, one Undo step: silicon 8 atoms -> 2 with 60 degree angles, bcc
+iron 2 -> 1 with 109.47. Use it before a band structure; an empty path of ECCE-PW
+and Quantum ESPRESSO knows these cells. Tolerance 0.02 Å; the space group becomes
+P1; spins are not compared, so keep the large cell of an antiferromagnet.
+`pbc info` prints the panel's text (`PBC: text=`), which says what happened.
+Without a window: `primitivecell::find` in `tdat/PrimitiveCell.H`. Tests:
+`primitive_cell`, `primitive_cell_bandpath`, `apps_primitive_cell`.
 
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
@@ -1232,7 +1243,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`) commands:
 | `fragments` | Print per-fragment atoms, charge and multiplicity; initialise connected-molecule defaults when unassigned |
 | `fragments auto` | Reset to connected molecules, numbered from 1 by first atom; neutral defaults, multiplicity from electron parity |
 | `fragment N atoms LIST` | Move listed 1-based atoms into fragment N; spaces, commas and ranges such as `1-3` accepted |
-| `fragment N charge Q mult M` | Set one fragment's state; the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
+| `fragment N charge Q mult M` | Set one fragment's state (negative M: unpaired electrons spin down, for the starting guess below); the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
 | `counterpoise orca FOLDER [MULT [ROUTE...]]` | Write `complex.inp` and `fragment-N.inp`, partner atoms as ORCA `Symbol:` ghosts; default route `HF def2-SVP` |
 
 MULT is the complex multiplicity (default calculation multiplicity, else
@@ -1251,6 +1262,42 @@ stores the definitions only, in `ecce:fragmentDefinitions` of the calculation:
 state, structure file and results are not touched, and any other save is still
 refused (#1108). These fragment/export hooks only write inputs. The Counterpoise Energy
 option and Relaxed Scan action below run calculations and collect energies. See [Scripting help](../help/src/scripting-and-ai.md#fragments-and-orca-counterpoise-inputs).
+
+## Starting guess from fragments (ORCA, Gaussian 16; #252)
+
+SetupParams key `ES.Theory.SCF.FragmentGuess: 1`, theory UHF or UDFT, structure
+with two or more fragments. Builder script, for a copper(II) dimer:
+`fragment 1 charge -1 mult 2`, `fragment 2 charge -1 mult -2`, `save`
+(-2: one unpaired electron, spin down). The calculation's own charge and
+multiplicity are the state asked for and should be the sums over the fragments
+(here -2 and 1); a mismatch only gives a note in Verify.
+ORCA gets the high-spin multiplicity on the `* xyz` line with `FlipSpin` (atoms
+of the spin-down fragments) and `FinalMs`; Gaussian 16 gets `Guess=(Fragment=N)`,
+`NoSymm`, `(Fragment=n)` tags and signed fragment states. Left out with a
+warning: counterpoise, orbitals read from another calculation, QST, ORCA NEB-TS
+and IRC, and in Gaussian 16 an atom in no fragment.
+
+By hand, fragments are made in the Builder's panel **Tools > Fragments**.
+`ECCE_BUILDER_SCRIPT` works its controls: `fragmentpanel show|hide`, `new` (a
+fragment of the selected atoms, after `select 1 3 4`), `charge N Q`, `mult N M`
+(M positive), `down N 0|1`, `atoms N` (selects them), `remove N`. The change
+comes after the command, so `wait 500` before `fragmentpanel state`, which
+prints one line: `BUILDER: fragmentpanel shown=1 new=0 editable=1 [1: 4 atoms
+charge -1 mult 2 down=1] cut=0 text=...` (`down=`: the tick can be used, `mult`
+negative: it is set; `cut=`: pixels missing in width; `text=`: what does not add
+up). A greyed control or a value not offered gives `FAIL`. Both this and
+`fragment N ...` are undone with `undo`, except in a finished calculation, where
+the panel is read-only and `fragment` changes the definitions only.
+
+The tick in Theory Details shows when the environment
+variable `ECCE_FRAGMENTS` is 2 or more; the Calculation Editor sets it.
+
+Check the result: `SPINMOM` (Mulliken spin per atom, up minus down; panel
+**Mulliken Spin Moments**) has opposite signs on the two ions, and `S2`
+(panel **S\*\*2**; Gaussian: before annihilation) is near 1 for one electron on each, not
+0 (closed shell). ORCA and Gaussian 16 store both for every unrestricted run
+that prints them; calculations finished before this have `SPINMOM` only after
+an import of their output.
 
 ## Properties list click diagnostics (#965)
 
@@ -1779,7 +1826,11 @@ server state.
   cell of a periodic structure) draws calculations that start from the geometry of an earlier
   one as a tree, with **Launch Ready Steps** (help page `workflows`). A
   **recipe** is a workflow template for a kind of study (`recipes`,
-  `writing-a-recipe`).
+  `writing-a-recipe`). Recipe `fragment-analysis` has the variants `orca`, `qm`
+  (ECCE-QM) and `g16`; keep `ES.Theory.UseSymmetry` 0 in the `g16` steps, or
+  `ecce-fragorb` refuses the turned fragments. Only `orca` chooses the d
+  occupation of a lone metal atom. Open-shell fragments must be ROHF/RODFT for
+  a closed-shell complex (Gaussian-16 has the theory RODFT, run type Energy).
   GROMACS runs made from files and LAMMPS calculations are workflow steps
   (#1193). A GROMACS step is made only from a GROMACS step (`workflowstep WF
   gromacs_md_run NAME SOURCE` in the Organizer test hook): the copy keeps the
@@ -1861,12 +1912,12 @@ marked (experimental) are newer and less tested.
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
-| Gaussian 16 | Energy, Gradient, Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
+| Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
-| Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax, Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
+| Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax (`ES.Runtype.PW.OptimizeCell` = 1, `.PressureConv` in kbar, 0.5 if absent), Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
 | CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
 | MLP, MACE (experimental) | Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells | `mlp` |
@@ -2173,6 +2224,14 @@ For each task: what the user does in the GUI, and what you run.
 **Bond a pi ligand.** User: Metal-π bond kind, click the metal, then one atom of the
 ligand; the flat ring, the open chain (allyl, s-cis butadiene) or else the C=C of that
 atom is bonded (`Fragment::bondPiLigand`, #327). Several picked atoms: exactly those.
+Flat rings have three to eight atoms; a chain twisted by more than 25 degrees, or an
+enone, binds its C=C only. For COD and NBD pick the four C=C carbons (eta4).
+The pi ligands are in `data/client/StructureLibrary/Inorganic/Ligands`, pi carbons
+first, no nubs, the charge only in the comment line: Cyclopentadienyl,
+Pentamethylcyclopentadienyl, Indenyl, Benzene, Hexamethylbenzene, p_Cymene, Tropylium,
+Cyclooctatetraenide, Allyl, Butadiene, Cyclooctadiene, Norbornadiene,
+Dibenzylideneacetone, Ethene, Acetylene, Diphenylacetylene. A new one goes into
+`tests/structlib/pi_ligand_check.py` too.
 
 **Find a structure in the library.** User: **Search all libraries** above the
 list of the Structure Library panel (name, folder, or start of the formula, or a
@@ -2255,6 +2314,9 @@ Selected.... You: `ecce-terminate <calc>`. A user cancel gives Killed.
 
 **Reconnect** (state Waiting for Login, Running?, or after a restart): Run
 Mgmt > Reconnect Selected..., or `ecce-reconnect <calc>`.
+It refuses, and keeps the stored results, when the run folder is gone or now
+holds another job's files; "can't tell" in its answer means a run folder of an
+older ECCE, so check there that the files are this job's.
 
 **Re-parse outputs.** After a parser fix, or when fewer properties show
 than the output contains: **Run Mgmt > Re-Parse Outputs** (`reparse-outputs`),
@@ -2384,6 +2446,10 @@ an error, and the messages (`CifIO::takeWarnings()`) name what was kept.
 disorder=A:2` answers it, and `ECCE_CIF_OPTIONS="disorder=A:2"` answers for
 `ecce FILE`. D and T in a CIF become H, with a message (`TAtm`'s mass is
 neither saved nor written to an input, so there is no isotope to keep).
+A fractional coordinate with three or more decimals that is 1/3, 2/3, 1/6 or 5/6
+rounded or cut off (0.3333, 0.66666) is read as the exact fraction, with a
+message (#1525); one with an uncertainty in brackets is not. Coordinates read
+back can therefore differ from the file's in its last digit.
 Partly occupied sites (several elements on one position, or total occupancy
 below 0.99): `arrangement=K` (1 = lowest) builds an ordered cell of up to 8 unit
 cells, ranked by a point-charge Ewald energy (`CifOrder`, no wx;
@@ -3626,7 +3692,7 @@ The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`, `
 `EFERMI`, `BANDFILL`, `BANDGAP`, no code name) plots them; Builder script commands
 `bandcsv <path>`, `bandpng <path>`, `bandwindow <from> <to>` (eV, relative to the plot's
 zero; `to` <= `from` shows all) export and set the window without a dialog, `bandopen` is **Open in window...**
-(energy window and export are under **Options**). With two spins (`BANDSBETA`) spin down is dashed, and `bandcsv` writes it to `<name>-down.csv`. With a `DOS` the plot is drawn beside the bands on one energy axis, `bandcsv` writes it to `<name>-dos.csv` too, and a calculation with only `DOS` opens the panel too (the zero is `EFERMI`, else as stored).
+(energy window and export are under **Options**). Blue is filled, orange empty: whole bands when there is a gap, else every curve (the `DOS` too) is cut at `EFERMI`; the exported tables are not cut. With two spins (`BANDSBETA`) spin down is dashed, and `bandcsv` writes it to `<name>-down.csv`. With a `DOS` the plot is drawn beside the bands on one energy axis, `bandcsv` writes it to `<name>-dos.csv` too, and a calculation with only `DOS` opens the panel too (the zero is `EFERMI`, else as stored).
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
@@ -3995,7 +4061,7 @@ Exit code 0 on success; anything else is an error message on stderr.
 
 ### ecce-rate
 
-    ecce-rate REACTANT[,REACTANT2] TS [PRODUCT[,PRODUCT2]] [--T 298.15 | --T LOW:HIGH:STEP] [--standard-state 1M|1atm] [--treatment SPEC] [--sigma N] [--tunnelling none|wigner|eckart|all] [--json]
+    ecce-rate REACTANT[,REACTANT2] TS [PRODUCT[,PRODUCT2]] [--T 298.15 | --T LOW:HIGH:STEP] [--standard-state 1M|1atm] [--treatment SPEC] [--sigma N] [--tunnelling none|wigner|eckart|all] [--json] [--csv FILE]
 
 Conventional TST rate constant k = kappa sigma (kB T/h) c0^(1-m) exp(-dG‡/RT)
 from stored calculations; dG‡, dH‡, dS‡ and the ZPE-corrected barriers come from
@@ -4005,12 +4071,15 @@ products with imaginary modes give a warning. kappa is none, Wigner or Eckart
 (unsymmetric, from the imaginary frequency and the ZPE-corrected forward and
 reverse barriers; symmetric with a note when no product is given). With a
 product: reverse k and K_eq consistent with dG_rxn. Over a `--T` range:
-Arrhenius (A, Ea) and Eyring (dH‡, dS‡) fits. Units are in the output
+Arrhenius (A, Ea) and Eyring (dH‡, dS‡) fits, and in `--json` `arrhenius_plot`:
+per method `x_1000_per_T`, `ln_k` and the ends of the fitted line (`fit_x`,
+`fit_ln_k`). `--csv FILE` also writes the temperatures, an empty line and the fits,
+with the units in the headers (`k Eckart (s^-1)`). At most 500 temperatures. Units are in the output
 (`unit` in `--json`): s^-1, M^-1 s^-1 or cm^3 molecule^-1 s^-1. Half-life is
 ln2/k, pseudo-first order at the standard concentration for two reactants.
-Formulas in `ecce-rate --help`. Exit 0 done, 1 refused or failed. In the GUI, Compare Energies > Reaction overview shows the same per reaction; **Copy Details** copies its Details text as plain text.
+Formulas in `ecce-rate --help`. Exit 0 done, 1 refused or failed. In the GUI, Compare Energies > Reaction overview shows the same per reaction; **Copy Details** copies its Details text as plain text. In the workflow view the Rate box's **T / K** field takes a temperature or LOW:HIGH:STEP, and **Temperature range...** opens the Arrhenius plot, the table and the fits of a range, with **Save as CSV...** (the file of `--csv`).
 
-    ecce-rate proj/complex proj/ts proj/product --T 250:400:25 --json
+    ecce-rate proj/complex proj/ts proj/product --T 250:400:25 --json --csv rates.csv
 
 ### ecce-ensemble
 
@@ -4220,6 +4289,7 @@ into it. In a script:
   Re-Parse Outputs refuses it, as any GROMACS run.
 - `arrived short` in the status names a window's file that was not stored:
   Reconnect or launch again, which copies it without computing.
+  `arrived damaged` names any job's file whose copy is larger than the host's.
 - Builder script, Pull Force panel open: `umbrellarunall <eq> <prod> [open]`
   (range from the page's fields; `open`: with the Launcher) and `umbrellaruns`,
   the table as `number;distance;state;progress;reason;calculation`, rows
@@ -4297,7 +4367,7 @@ Table: Li+, Na+, K+, Mg2+, Ca2+, O2-, F-, Cl-, Br- (IT92 via gemmi); any other
 charge falls back to the neutral atom. With K+/Cl- the KCl 111 line is below 0.5 %
 of 200.
 
-`ecce-xrd factors` prints f(2θ) and sin θ/λ for atoms or ions (`Na+`, `Cl-`, `O2-`,
+`ecce-xrd factors` prints (with `--out`, only writes) f(2θ) and sin θ/λ for atoms or ions (`Na+`, `Cl-`, `O2-`,
 `Mg2+`, `Fe`; an ion missing from the table falls back to the neutral atom with a
 note on stderr) and the Lorentz-polarisation factors: single crystal
 (1 + cos² 2θ)/sin 2θ, powder (1 + cos² 2θ)/(sin² θ cos θ), the latter exactly the
@@ -4392,7 +4462,7 @@ calculation.
 
 | Command | Purpose |
 |---|---|
-| `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<host>-<time>.txt`; on macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`); without an archive it says why and where the files are, and leaves no empty folder. Changes nothing; what looks like a password, key or token is replaced by `<masked>` (also in the Windows logs of Report a Problem), but the file holds host names, user names and paths: read it before attaching it to an issue. `ecce --bug` runs it too |
+| `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<time>.txt`; it needs no running ECCE. Windows: `ecce-diagnose.cmd [-o directory]` in the installation folder (desktop by default). On macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`); without an archive it says why and where the files are, and leaves no empty folder. Changes nothing; sends nothing. `bin/ecce_report.py` replaces passwords, keys and tokens by `<masked>`, and user, computer, calculation and project names, addresses and folders by `<user>`, `<computer>`, `<name>`, `<address>`, `<path>`, in this file, in Report a Problem and in `ecce --bug`; if it cannot, no file or archive is made. The environment and shell startup files are not copied. It cannot find every name: a person must read the file before attaching it to an issue. `ecce --bug` runs it too |
 | `ecce-remote-setup <server-host> [data-port]` | Points this client installation at a central server; run once per client installation, as the owner of the installation. Users then start `ecce -remote` |
 | `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it). A per-user data server is deprecated (removed in 9.8): the start prints a warning to stderr each time and leaves `~/.ECCE/dataserver-notice` for the Gateway to show once (marker `~/.ECCE/dataserver-notice-shown`; `ECCE_NO_DATASERVER_NOTICE=1` leaves no notice, as the isolated tests do). A central server (`~/.ECCE/mosquitto.server`, an 8.x `activemq/server`, a non-loopback listen setting or TLS) and a shared-broker install get neither, and the Gateway shows it only in a session on the per-user data server (#1465) |
 | `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts); `--passwd USER` changes an existing account's password from stdin or interactively |
@@ -4477,7 +4547,7 @@ must fail.
   (PEAK TABLE, mode number as a `$$` comment); width 0 gives the peak block
   only. Reading it back takes the first block, the curve.
 - Vibrations: VIBFREQ (cm-1; leading near-zeros are translations and
-  rotations), VIBIR (km/mol), VIBRAM, VIBSYM.
+  rotations), VIBIR (km/mol), VIBRAM, VIBRAMDEPOL (panel "Raman Depolarization Ratios"), VIBSYM.
 - Orbitals: MO, ORBENG, ORBOCC, MOAOORDER; LOCMO, LOCMOENG, LOCMOOCC,
   LOCMOLABEL (localised orbitals, ECCE-QM).
 - Charges: MULLIKEN, LOEWDIN, HIRSHFELD, CHELPG, MK, APT where computed.

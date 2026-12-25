@@ -82,7 +82,8 @@ Silicon has the diamond structure, space group Fd-3m (number 227), with one
 atom at the origin and a cubic cell of 5.43 Å. The Periodic Builder
 makes the atoms of the whole cell from that one atom and the space group. The
 cell it makes is the cubic cell with 8 atoms. (A smaller cell with 2 atoms
-describes the same crystal, but the Periodic Builder gives the cubic one.)
+describes the same crystal. The button **Primitive Cell** makes it; use it for
+[band structures](qe-choosing-settings.md). Here we keep the cube.)
 
 ### 1. Create a project and a calculation
 

@@ -1,3 +1,4 @@
+#include <memory>
 #include <climits>
 #include "util/LiveCount.H"
 #include "wxgui/ExportFileDialog.H"
@@ -81,6 +82,7 @@ using std::vector;
 #include "dsm/ICalculation.H"
 #include "EnsemblePropertyPanel.H"
 #include "dsm/JCode.H"
+#include "FragmentsPanel.H"
 #include "GeomConstraintsPanel.H"
 #include "tdat/ShapeData.H"
 #include "tdat/TPerTab.H"
@@ -147,6 +149,7 @@ using std::vector;
 #include "inv/SoWx/SoWx.H"
 
 #include "tdat/SingleGrid.H"
+#include "viz/EditFragmentsCmd.H"
 #include "viz/AtomMeasureAngle.H"
 #include "viz/AtomMeasureDist.H"
 #include "viz/AtomMeasureTorsion.H"
@@ -416,6 +419,7 @@ const string Builder::NAME_TOOL_LAYER(_("Layer Builder"));
 const string Builder::NAME_TOOL_POLYMER(_("Polymer Crystal"));
 const string Builder::NAME_TOOL_SLICER(_("Slicer"));
 const string Builder::NAME_TOOL_CONSTRAINTS(_("Geometry Constraints"));
+const string Builder::NAME_TOOL_FRAGMENTS(_("Fragments"));
 
 const string Builder::NAME_TOOLBAR_FILE(_("File Toolbar"));
 const string Builder::NAME_TOOLBAR_MODE(_("Mode Toolbar"));
@@ -1401,6 +1405,10 @@ void Builder::createToolPanels()
   p_constraintsPanel = new GeomConstraintsPanel(this);
   addToolPanel(p_constraintsPanel, NAME_TOOL_CONSTRAINTS, false, false);
 
+  p_fragmentsPanel = new FragmentsPanel(this);
+  addToolPanel(p_fragmentsPanel, NAME_TOOL_FRAGMENTS, false, false);
+  p_fragmentsPanel->onResize([this]() { updatePanes(); });
+
   p_toolMenu->AppendSeparator();
 
   ewxTextCtrl * log = new ewxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
@@ -2054,6 +2062,8 @@ void Builder::setContext(const string& url, const bool& force)
   if (p_constraintsPanel) p_constraintsPanel->clearMessage();
   if (p_constraintsPanel && p_constraintsPanel->IsShown())
     p_constraintsPanel->refresh();
+  if (p_fragmentsPanel && p_fragmentsPanel->IsShown())
+    p_fragmentsPanel->refresh();
 
   p_contextPanel->SetContext(url);
   updateContextPane();
@@ -2793,7 +2803,12 @@ void Builder::restoreSettings()
      SetSize(area);
      Move(area.GetPosition());
    } else if (firstRun) {
-     size = wxSize(area.width * 8 / 10, area.height * 8 / 10);
+     //  Nearly the whole height of a low screen: the side column's tables
+     //  need it.  The title bar comes on top of this, and the window is
+     //  centred without it, so twice its height stays free.
+     size = wxSize(area.width * 8 / 10,
+                   wxMax(area.height * 8 / 10,
+                         wxMin(area.height - 72, 720)));
      SetSize(size);
      CentreOnScreen();
    } else if (size.x > area.width || size.y > area.height) {
@@ -3736,6 +3751,8 @@ void Builder::eventMCB(const Event& event)
      constraintsFollowStructure();
      if (p_constraintsPanel && p_constraintsPanel->IsShown())
        p_constraintsPanel->refresh();
+     if (p_fragmentsPanel && p_fragmentsPanel->IsShown())
+       p_fragmentsPanel->refresh();
    }
    else if (name == "LatticeChange") {
      // Creating or editing a cell publishes only this event; without it
@@ -3758,6 +3775,8 @@ void Builder::eventMCB(const Event& event)
       refreshSelectionPolyhedra();
       if (p_constraintsPanel && p_constraintsPanel->IsShown())
         p_constraintsPanel->refresh();
+      if (p_fragmentsPanel && p_fragmentsPanel->IsShown())
+        p_fragmentsPanel->refresh();
    }
    else if (name == "ElementChanged") {
      // @todo Update the elt button, shape button and
@@ -5810,6 +5829,41 @@ bool Builder::doSaveAs(const bool& imagesOnly)
 }
 
 
+bool Builder::editFragments(const string& name,
+                            const std::function<bool(Fragment&, string&)>& edit,
+                            string& error)
+{
+  error.clear();
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!frag || frag->numAtoms() == 0) {
+    error = "No structure atoms";
+    return false;
+  }
+  bool changed = false;
+  if (p_calculation && isReadOnly()) {
+    //  Definitions change nothing the run computed (#1108); undo would put
+    //  a whole older structure back.
+    changed = edit(*frag, error);
+  } else {
+    //  The command outlives this call, and Redo writes the text again.
+    std::shared_ptr<string> why = std::make_shared<string>();
+    changed = execute(new EditFragmentsCmd(name, getSG(), [edit, why](Fragment& f) {
+      why->clear();
+      return edit(f, *why);
+    }));
+    error = *why;
+  }
+  if (changed) {
+    if (p_calculation) p_fragmentsDefined[p_calculation->getURL().toString()] = true;
+    setDirty(true);
+    updateSave();
+    if (p_fragmentsPanel && p_fragmentsPanel->IsShown())
+      p_fragmentsPanel->refresh();
+  }
+  return changed;
+}
+
+
 void Builder::OnGeomConstraints(wxCommandEvent& event)
 {
   showConstraints();
@@ -5818,12 +5872,18 @@ void Builder::OnGeomConstraints(wxCommandEvent& event)
 
 void Builder::showConstraints()
 {
-  const int tool = p_toolMenu->FindItem(NAME_TOOL_CONSTRAINTS);
+  showTool(NAME_TOOL_CONSTRAINTS);
+}
+
+
+void Builder::showTool(const string& name, bool show)
+{
+  const int tool = p_toolMenu->FindItem(name);
   if (tool == wxNOT_FOUND) return;
-  p_toolMenu->Check(tool, true);
-  wxCommandEvent show(wxEVT_MENU, tool);
-  show.SetInt(1);
-  GetEventHandler()->ProcessEvent(show);
+  p_toolMenu->Check(tool, show);
+  wxCommandEvent click(wxEVT_MENU, tool);
+  click.SetInt(show);
+  GetEventHandler()->ProcessEvent(click);
 }
 
 

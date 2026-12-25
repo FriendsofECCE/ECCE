@@ -99,6 +99,11 @@ agree with the reaction G, and over a range of temperatures the Arrhenius
 (A, Ea) and Eyring (activation enthalpy and entropy) fits. The half-life is
 ln 2 / k; for two reactants it is for the second one held at 1 M (or 1 atm).
 
+`--csv FILE` also writes the table and the fits to a file for a spreadsheet, with
+the units in the column headers. In a workflow with a reactant and a TS step,
+**Temperature range...** in the Rate box shows the same range as a table and an
+Arrhenius plot.
+
 Conventional theory has no recrossing or variational correction, and the
 tunnelling factor is for a one-dimensional barrier. For a barrier near zero or
 a very flat potential the numbers are an estimate only.

@@ -82,6 +82,13 @@ class OrcaTheoryPanel(EccePanel):
                                         default=False,
                                         export=1)
             guessSizer.AddWidget(self.bsGuess)
+            if int(os.environ.get("ECCE_FRAGMENTS") or 0) >= 2:
+                self.fragGuess = EcceCheckBox(self,
+                                              label=" Starting guess from fragments (their charges and spins)",
+                                              name="ES.Theory.SCF.FragmentGuess",
+                                              default=False,
+                                              export=1)
+                guessSizer.AddWidget(self.fragGuess)
             self.panelSizer.Add(guessSizer)
 
         # Both RI modes share the Coulomb-fitting auxiliary basis.

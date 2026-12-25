@@ -86,7 +86,8 @@ struct Result {
 // One launch. cut: what goes wrong with the submit, and only with it; see the
 // stand-in ssh.
 static Result launch(RefQueueManager& mgr, const string& runDir, const string& cut,
-                     const string& askpass, bool openFirst = true)
+                     const string& askpass, bool openFirst = true,
+                     const string& lastId = "")
 {
   Result res;
   unlink(jobs.c_str());
@@ -114,6 +115,7 @@ static Result launch(RefQueueManager& mgr, const string& runDir, const string& c
   info.scriptName = "submit__water";
   info.machineName = "cluster";
   info.remoteDir = runDir;
+  info.jobId = lastId;
   EcceMap options;
 
   // The constructor wants a stored calculation and a registered machine.
@@ -193,8 +195,11 @@ int main()
     "echo Submitted batch job 4242\n", 0755);
   spit(tmp + "/bin/squeue",
     "#!/bin/sh\n[ \"$1\" = submit__water ] || exit 1\n"
-    "if [ -e '" + tmp + "/queue' ]; then . '" + tmp + "/queue'; fi\n"
-    "cat '" + jobs + "' 2>/dev/null; echo '77 /somewhere/else'\n", 0755);
+    // older: also asked before the submit; queue: only once a job is accepted.
+    "if [ -e '" + tmp + "/older' ]; then . '" + tmp + "/older'; fi\n"
+    "if [ -e '" + tmp + "/queue' ] && [ -e '" + jobs + "' ]; then . '" + tmp + "/queue'; fi\n"
+    "cat '" + jobs + "' 2>/dev/null\n"
+    "[ -e '" + tmp + "/alone' ] || echo '77 /somewhere/else'\n", 0755);
   spit(dir + "/submit__water", "#!/bin/sh\necho \"1 $(pwd -P)\" >> '" + jobs + "'\n", 0755);
 
   setenv("PATH", (tmp + "/bin:" + getenv("PATH")).c_str(), 1);
@@ -223,10 +228,20 @@ int main()
         !r.ok && r.id.empty() && !r.uncertain.empty(), r.message);
   check("  and the message says so", r.message.find("check the queue") != string::npos, r.message);
 
+  const string alone = tmp + "/alone";
+  spit(alone, "");
   r = launch(slurm, dir, "before", yes);
+  unlink(alone.c_str());
   check("connection lost before the job was accepted: not in the queue, not marked",
         !r.ok && r.submits == 0 && r.uncertain.empty() && !r.message.empty(),
         std::to_string(r.submits) + " jobs, " + r.uncertain);
+  r = launch(slurm, dir, "before", yes);
+  check("the same with a job of that name for another directory: marked",
+        !r.ok && r.submits == 0 && r.id.empty() && !r.uncertain.empty(), r.id + " " + r.message);
+  check("  with its number and directory, and not called absent",
+        r.uncertain.find("77") != string::npos &&
+        r.uncertain.find("/somewhere/else") != string::npos &&
+        r.message.find("not in it") == string::npos, r.message);
 
   r = launch(slurm, dir, "", yes, false);
   check("the login ended before the submit: a new one, submitted once",
@@ -311,6 +326,68 @@ int main()
             "echo \"4242 $(pwd -P)\"; echo '4243 (null)'; exit 0\n");
   uncertain("two matches", "after",
             "echo \"4242 $(pwd -P)\"; echo \"4243 $(pwd -P)\"; exit 0\n");
+
+  r = uncertain("a job whose directory reads differently", "after",
+                "echo '4242 /other/view/of/run'; exit 0\n");
+  check("  and the message has its number and directory",
+        r.message.find("4242") != string::npos &&
+        r.message.find("/other/view/of/run") != string::npos, r.message);
+
+  // A job of the same name that was in the queue before the submit.
+  const string older = tmp + "/older";
+  spit(older, "echo \"4100 $(pwd -P)\"\n");
+  r = launch(slurm, dir, "after", yes);
+  check("an older job for the same directory: the new one is found",
+        r.ok && r.submits == 1 && r.id == "4242", r.id + " " + r.message);
+  r = launch(slurm, dir, "before", yes);
+  check("an older job, and the submit was lost before it: not adopted, marked",
+        !r.ok && r.submits == 0 && r.id.empty() && !r.uncertain.empty(), r.id + " " + r.message);
+  check("  and the message has its number and directory",
+        r.uncertain.find("4100") != string::npos && r.uncertain.find(dir) != string::npos &&
+        r.message.find("not in it") == string::npos, r.message);
+  spit(q, "echo \"4100 $(pwd -P)\"; exit 0\n");
+  r = launch(slurm, dir, "after", yes);
+  check("only an older job after the submit: not adopted, marked",
+        !r.ok && r.id.empty() && r.uncertain.find("4100") != string::npos, r.id + " " + r.message);
+  unlink(older.c_str());
+  r = launch(slurm, dir, "after", yes, true, "4100");
+  check("the calculation's own last job: not adopted, marked",
+        !r.ok && r.id.empty() && r.uncertain.find("4100") != string::npos, r.id + " " + r.message);
+  unlink(q.c_str());
+  spit(older, "[ -e '" + jobs + "' ] && echo \"4100_1 $(pwd -P)\" || echo \"4100_[1-9] $(pwd -P)\"\n");
+  r = launch(slurm, dir, "after", yes);
+  check("an older array job listed by its first task later: the new one is found",
+        r.ok && r.id == "4242", r.id + " " + r.message);
+  spit(older, "[ -e '" + jobs + "' ] || exit 1\n");
+  r = launch(slurm, dir, "after", yes);
+  check("the queue did not answer before the submit: marked",
+        !r.ok && r.id.empty() && !r.uncertain.empty() &&
+        r.message.find("4242") != string::npos, r.id + " " + r.message);
+  spit(older, "[ -e '" + jobs + "' ] || [ -e '" + tmp + "/late' ] || { : > '" + tmp + "/late'; sleep 4; }\n");
+  spit(alone, "");
+  r = launch(slurm, dir, "", yes);
+  unlink(alone.c_str());
+  check("the queue is slow and the submit has not gone yet: marked or found",
+        !r.message.empty() ? !r.uncertain.empty() : r.id == "4242", r.id + " " + r.message);
+  // The list of an earlier submit proves nothing for this one.
+  chmod((dir + "/.ecce.queued").c_str(), 0444);
+  chmod(dir.c_str(), 0555);
+  r = launch(slurm, dir, "after", yes);
+  chmod(dir.c_str(), 0755);
+  check("no list could be written: marked", geteuid() == 0 || !r.ok && r.id.empty() && !r.uncertain.empty(),
+        r.id + " " + r.message);
+  unlink(older.c_str());
+
+  const string script = slurp(dir + "/submit__water");
+  spit(dir + "/submit__water", "#!/bin/sh\n#SBATCH --job-name=mine\n", 0755);
+  r = uncertain("a script that names the job otherwise", "after", "exit 0\n");
+  check("  and the message shows its line", r.message.find("--job-name=mine") != string::npos, r.message);
+  spit(dir + "/submit__water", "#!/bin/sh\n#SBATCH -J submit__water\n", 0755);
+  spit(alone, "");
+  r = launch(slurm, dir, "before", yes);
+  unlink(alone.c_str());
+  check("a script with ECCE's own name: not marked", !r.ok && r.uncertain.empty(), r.message);
+  spit(dir + "/submit__water", script, 0755);
 
   RefQueueManager pbs("PBS");
   pbs.submitCommand("sbatch ##script##");

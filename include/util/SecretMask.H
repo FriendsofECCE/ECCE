@@ -2,8 +2,8 @@
  * @file
  *
  * Takes passwords, keys and tokens out of text that leaves the computer in a
- * problem report (#1100). packaging/ecce-diagnose has the same rules as a
- * shell function for people who run it by itself. No wx here.
+ * problem report (#1100). packaging/ecce_report.py has the same rules for
+ * ecce-diagnose, and takes out names as well. No wx here.
  */
 #ifndef SECRETMASK_HH
 #define SECRETMASK_HH

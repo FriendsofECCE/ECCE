@@ -147,6 +147,27 @@ bool number(string s, double& v)
   return end && *end == '\0';
 }
 
+// 0.3333, 0.66667, 0.6666 -> the third or sixth the file rounded (or cut off)
+// to its digits: the difference is enough to hide symmetry from a plane-wave
+// program.  A value with an uncertainty is refined and stays, and so do fewer
+// than three digits, which say too little.
+bool exactFraction(const string& s, double& v)
+{
+  const size_t dot = s.find('.');
+  if (dot == string::npos ||
+      s.find_first_not_of("0123456789", dot + 1) != string::npos) return false;
+  const int digits = (int)(s.size() - dot - 1);
+  if (digits < 3) return false;
+  const long n = lround(v * 6);
+  if (n % 3 == 0) return false;      // halves and whole numbers have no rounding
+  const double unit = pow(10.0, -digits), off = n / 6.0 - v;
+  const bool rounded = fabs(off) <= 0.5 * unit * (1 + 1e-6) + 1e-15;
+  const bool cut = off * v > 0 && fabs(off) < unit;
+  if (!rounded && !cut) return false;
+  v = n / 6.0;
+  return true;
+}
+
 struct SymOp { double r[3][3]; double t[3]; };
 
 // "-x+1/2, y+1/2, -z", "x-y, x, z+1/3", "2/3+x"
@@ -246,6 +267,7 @@ struct Site {
   string assembly, group;   // "" when the file gives none
   double charge = 0;        // formal, when hasCharge
   bool hasCharge = false;
+  bool madeExact = false;   // a rounded third or sixth, see exactFraction
 };
 
 bool given(const string& s) { return !s.empty() && s != "." && s != "?"; }
@@ -410,6 +432,9 @@ bool readSites(const Block& blk, vector<Site>& sites)
       s_error = "Atom '" + s.label + "' has no fractional coordinates in the CIF file.";
       return false;
     }
+    const int at[3] = {cx, cyy, cz};
+    for (int k = 0; k < 3; k++)
+      if (exactFraction(row[at[k]], s.f[k])) s.madeExact = true;
     s.occ = 1.0;
     if (co >= 0) number(row[co], s.occ);
     if (cg >= 0 && given(row[cg])) {
@@ -743,6 +768,14 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
   vector<Site> sites;
   if (!readSites(blk, sites)) return false;
   if (!keepOneGroup(sites, opts["disorder"])) return false;
+
+  string exact;
+  for (size_t i = 0; i < sites.size(); i++)
+    if (sites[i].madeExact) exact += (exact.empty() ? "" : ", ") + sites[i].label;
+  if (!exact.empty())
+    s_warnings.push_back("Rounded positions such as 0.3333 were set to the exact "
+        "fraction (1/3, 2/3, 1/6 or 5/6), so that the symmetry is kept: " +
+        wrapName(exact, 100) + ".");
 
   // The atoms have no isotope that a calculation would see, so D is H.
   string heavy;

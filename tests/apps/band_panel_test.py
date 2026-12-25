@@ -74,6 +74,30 @@ def curves(path, columns):
                - min(data[3 * (y * width + x):3 * (y * width + x) + 3]) > 80)
 
 
+def colourRows(path, columns):
+    """Rows of the pixels drawn for filled (blue) and empty (orange) states in
+    the given share of the width, without the key above the plot."""
+    out = subprocess.run(["convert", path, "-depth", "8", "ppm:-"], capture_output=True).stdout
+    if not out:
+        return [], []
+    width, height = map(int, out.split(b"\n", 2)[1].split())
+    data = out[-3 * width * height:]
+    first, last = (int(width * c) for c in columns)
+    rows = {(30, 90, 190): [], (210, 90, 30): []}
+    for y in range(40, height):
+        for x in range(first, last):
+            at = 3 * (y * width + x)
+            rows.get(tuple(data[at:at + 3]), []).append(y)
+    return rows[(30, 90, 190)], rows[(210, 90, 30)]
+
+
+def twoColours(path, name):
+    for part, columns in (("bands", (0, 0.75)), ("density of states", (0.75, 1))):
+        filled, empty = colourRows(path, columns)
+        check(len(filled) > 100 and len(empty) > 100 and max(empty) <= min(filled) + 2,
+              "%s, %s: blue below and orange above (%d and %d pixels)" % (name, part, len(filled), len(empty)))
+
+
 def bothParts(path, what):
     left, right = curves(path, (0, 0.75)), curves(path, (0.75, 1))
     check(left > 2000 and right > 300, "%s: the picture holds bands and density of states (%d and %d pixels)"
@@ -234,6 +258,7 @@ def main():
             check(found and int(found[1]) >= 240, "%s: the plot is %s pixels high at 1366 x 768"
                   % (name, found[1] if found else "?"))
             bothParts(picture, name)
+            twoColours(picture, name)
             say("screenshots: %s" % sorted(shots.values()))
     finally:
         if display:

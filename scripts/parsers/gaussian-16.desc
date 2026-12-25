@@ -302,7 +302,17 @@ Frequency=first
 End= Leave Link 1002
 [END]
 
-[MULLIKEN]
+# <S**2> of an unrestricted wave function, before Gaussian projects out the
+# first spin contaminant: this is the value of the orbitals the run used.
+[S2]
+Script=gaussian-16.s2
+Begin=^ S\*\*2 before annihilation
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[MULLIKEN][SPINMOM]
 Script=gaussian-16.mulliken
 Begin= Mulliken (atomic )?charges( and spin densities)?\:
 Skip=2

@@ -350,6 +350,10 @@ def main(argv=None):
     ap.add_argument("--masses", help="atomic masses in u (default: most abundant isotopes)")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    # The report holds signs such as a subscript e; a Windows pipe is not UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         atoms = [int(v) - 1 for v in a.atoms.split(",")] if a.atoms else None
         masses = [float(v) for v in a.masses.split(",")] if a.masses else None

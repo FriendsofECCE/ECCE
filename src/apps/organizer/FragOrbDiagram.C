@@ -155,12 +155,25 @@ void drawRich(wxDC& dc, const string& s, int x, int y, const wxFont& f)
   dc.SetFont(f);
 }
 
-string levelLabel(const FragDiagramResult& d, const FragDiagramLevel& l)
+string levelLabel(const FragDiagramResult& d, const FragDiagramChannel& ch, const FragDiagramLevel& l)
 {
-  const string sym = !l.shell.empty() ? l.shell + " " : d.groups.empty() ? "" : irrepMarkup(l.irrep) + " ";
+  // Without a point group every level would read "?" (the notes say why there
+  // is none), and in C1 "62a" only repeats the number.
+  const size_t g = size_t(l.fragment + 1);
+  const bool symbols = g < d.groups.size() && !d.groups[g].empty() && d.groups[g] != "C1";
+  const string sym = !l.shell.empty() ? l.shell + " " : !symbols ? "" : irrepMarkup(l.irrep) + " ";
   if (l.fragment >= 0) return sym + "FO " + range(l.numbers) + " " + l.position;
   string s = sym + "MO " + range(l.numbers);
-  if (l.kind == "bonding" || l.kind == "antibonding") s += " " + l.kind;
+  if (l.position == "HOMO" || l.position == "LUMO") s += " " + l.position;
+  if (l.kind == "bonding" || l.kind == "antibonding") {
+    double first = 0;
+    for (const FragDiagramLine& ln : ch.lines)
+      if (ln.mo == l.id && ln.fragment == 0) first += ln.share;
+    if (l.position == "HOMO" || l.position == "LUMO") s += ",";
+    s += " " + l.kind;
+    // A Mulliken share can exceed 100 %: no composition to read off.
+    if (first > 0 && first <= 1) s += ", " + fmt("%.0f %% ", 100 * first) + fragName(d, 0);
+  }
   else if (l.kind == "fragment" && !l.fragments.empty()) s += " " + fragName(d, l.fragments[0]);
   return s;
 }
@@ -353,7 +366,7 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
   int moLabelW = 0;
   int pitch = sh;                // of a label line, with its lowered subscript
   for (const FragDiagramLevel& l : ch.levels) {
-    label[l.id] = levelLabel(d, l);
+    label[l.id] = levelLabel(d, ch, l);
     const wxSize e = ext(label[l.id], true);
     const int w = e.x;
     pitch = std::max(pitch, e.y);
@@ -443,7 +456,7 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
     const int moW = MO_W + LANE + moLabelW + 6;    // bars, then their labels
     int gapW = 60;
     const int need = axisX + 12 + lw0 + LANE + FO_W + 2 * gapW + moW + rightW;
-    if (need < size.x) gapW += std::min(100, (size.x - need) / 2);
+    if (need < size.x) gapW += std::min(240, (size.x - need) / 2);
     const int x0 = axisX + 12 + lw0 + LANE;       // left FO bars
     const int xc = x0 + FO_W + gapW;               // complex bars
     const int xcEnd = xc + moW;
@@ -602,8 +615,12 @@ void paintFragDiagram(wxDC& dc, const FragDiagramLayout& L, const PlotPalette& p
     dc.DrawRectangle(b.r);
     if (b.fill > 0.01) {
       dc.SetPen(*wxTRANSPARENT_PEN);
-      dc.SetBrush(wxBrush(b.colour, b.dashed ? wxBRUSHSTYLE_BDIAGONAL_HATCH : wxBRUSHSTYLE_SOLID));
-      dc.DrawRectangle(b.r.x, b.r.y, std::max(1, (int)std::lround(b.r.width * b.fill)), b.r.height);
+      dc.SetBrush(wxBrush(b.colour));
+      const int filled = std::max(1, (int)std::lround(b.r.width * b.fill));
+      dc.DrawRectangle(b.r.x, b.r.y, filled, b.r.height);
+      // Solid dashes: hatching this low reads as an empty bar.
+      dc.SetBrush(wxBrush(pal.background));
+      for (int x = 7; b.dashed && x < filled - 2; x += 9) dc.DrawRectangle(b.r.x + x, b.r.y, 2, b.r.height);
     }
   }
   for (const FragDiagramLayout::Text& t : L.texts) {

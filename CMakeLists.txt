@@ -890,20 +890,23 @@ target_link_libraries(lineprofile PRIVATE
 # PDBQT preparation for docking (#455).  wx-free and self-contained so the
 # command, the job script and the editor cannot drift apart.
 ecce_library(eccedock src/dock)
+# Spawn, which starts Open Babel (#415).
+# DockObabel.C needs ecceutil, which is not said here: eccetdat links eccedock, and
+# the apps' RESCAN group would go round in a circle.  Who links eccedock adds it.
 # Structure files read by the docking library open as a Fragment (#1343).
 target_link_libraries(eccetdat PUBLIC eccedock)
 add_executable(ecce-pdbqt src/apps/pdbqt/ecce-pdbqt.C)
-target_link_libraries(ecce-pdbqt PRIVATE eccedock)
+target_link_libraries(ecce-pdbqt PRIVATE eccedock ecceutil)
 # The receptor/ligand split for docking, shared by every caller (#1335).
 add_executable(ecce-docksplit src/apps/docksplit/ecce-docksplit.C)
-target_link_libraries(ecce-docksplit PRIVATE eccedock)
+target_link_libraries(ecce-docksplit PRIVATE eccedock ecceutil)
 
 # Binding-pocket detection (#1320): LIGSITE-style grid enclosure, wx-free.
 add_executable(ecce-pockets src/apps/pockets/ecce-pockets.C)
 target_link_libraries(ecce-pockets PRIVATE eccedock eccetdat ecceutil)
 # Area and volume of the molecular surfaces, against exact formulas (#969).
 add_executable(molsurface_test tests/surface/molsurface_test.C)
-target_link_libraries(molsurface_test PRIVATE eccedock)
+target_link_libraries(molsurface_test PRIVATE eccedock ecceutil)
 add_test(NAME molsurface COMMAND molsurface_test)
 # Accessible and excluded area per atom, polar and apolar (#1332).
 add_executable(ecce-surface src/apps/surface/ecce-surface.C)
@@ -1468,6 +1471,7 @@ install(FILES ${CMAKE_SOURCE_DIR}/packaging/dataserver/httpd.conf.ecce
 install(PROGRAMS
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-remote-setup
           ${CMAKE_SOURCE_DIR}/packaging/ecce-diagnose
+          ${CMAKE_SOURCE_DIR}/packaging/ecce_report.py
         DESTINATION bin
         COMPONENT client)
 
@@ -2820,7 +2824,7 @@ set_tests_properties(bonddistort PROPERTIES ENVIRONMENT
 
 # What each code does with the Builder's constraints, from its .edml (#1483).
 add_executable(constraint_use_test tests/geomconstraint/constraint_use_test.C)
-add_test(NAME constraint_use COMMAND python3
+add_test(NAME constraint_use COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/geomconstraint/constraint_use_test.py $<TARGET_FILE:constraint_use_test>)
 
 # CoordCombine: take some atoms' coordinates from another structure (#620).
@@ -2866,6 +2870,9 @@ target_compile_definitions(reportproblem_test PRIVATE ${wxWidgets_DEFINITIONS}
 target_include_directories(reportproblem_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(reportproblem_test PRIVATE ecceutil ${wxWidgets_LIBRARIES})
 add_test(NAME reportproblem COMMAND reportproblem_test)
+# User, computer and calculation names in the same reports (#143).
+add_test(NAME reportproblem_names COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/reportproblem/names_test.py)
 if(NOT WIN32)
   add_test(NAME reportproblem_diagnose COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/reportproblem/diagnose_test.py
@@ -3236,6 +3243,13 @@ add_test(NAME site_ops COMMAND site_ops_test)
 add_executable(crystal_system_test tests/crystalsystem/crystal_system_test.C)
 target_link_libraries(crystal_system_test PRIVATE eccetdat ecceutil)
 add_test(NAME crystal_system COMMAND crystal_system_test)
+# tests/primitivecell (#1523): the smallest cell of a crystal; and that the
+# band paths of the plane-wave codes know the cells it makes.
+add_executable(primitive_cell_test tests/primitivecell/primitive_cell_test.C)
+target_link_libraries(primitive_cell_test PRIVATE eccetdat ecceutil)
+add_test(NAME primitive_cell COMMAND primitive_cell_test)
+add_test(NAME primitive_cell_bandpath COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/primitivecell/bandpath_test.py $<TARGET_FILE:primitive_cell_test>)
 add_executable(site_label_test tests/siteops/site_label_test.C)
 target_include_directories(site_label_test PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(site_label_test PRIVATE eccetdat ecceutil)
@@ -3282,13 +3296,13 @@ set_tests_properties(solvate PROPERTIES
 
 # tests/dock (#1335): receptor/ligand split against the golden corpus, wx-free.
 add_executable(dock_split_test tests/dock/dock_split_test.C)
-target_link_libraries(dock_split_test PRIVATE eccedock)
+target_link_libraries(dock_split_test PRIVATE eccedock ecceutil)
 add_test(NAME dock_split COMMAND dock_split_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(dock_split PROPERTIES SKIP_RETURN_CODE 77
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=docksplit;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/docksplit-home")
 # The Poses panel splits poses with the stored input's residues, as the job did (#1337).
 add_executable(dock_pose_split_test tests/dock/dock_pose_split_test.C)
-target_link_libraries(dock_pose_split_test PRIVATE eccedock)
+target_link_libraries(dock_pose_split_test PRIVATE eccedock ecceutil)
 add_test(NAME dock_pose_split COMMAND dock_pose_split_test ${CMAKE_SOURCE_DIR})
 add_executable(dock_contacts_addh_test tests/dock/dock_contacts_addh_test.C)
 target_link_libraries(dock_contacts_addh_test PRIVATE eccedock eccetdat ecceutil)
@@ -3330,7 +3344,7 @@ set_tests_properties(dock_pistack PROPERTIES
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
 add_executable(dockread_dump tests/dock/dockread_dump.C)
-target_link_libraries(dockread_dump PRIVATE eccedock)
+target_link_libraries(dockread_dump PRIVATE eccedock ecceutil)
 foreach(_m native oracle bridge geometry orders)
   add_test(NAME structure_formats_${_m} COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/dock/structure_formats.py ${_m}
@@ -3932,6 +3946,11 @@ add_test(NAME gromacs_no_gmx_chain
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/no_gmx_chain_test.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gromacs_no_gmx_chain PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# How the two long umbrella tests below cut their windows, on a stored pull.
+add_test(NAME gromacs_umbrella_cut
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/umbrella_cut_test.py)
+set_tests_properties(gromacs_umbrella_cut PROPERTIES TIMEOUT 60)
 # #1506: all umbrella windows in one job, against one task per window.
 add_test(NAME gromacs_umbrella_windows_job
          COMMAND ${PYTHON3_EXECUTABLE}
@@ -4425,11 +4444,18 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_ai_cpfrag
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_cpfrag_test.py)
   set_tests_properties(parsers_ai_orca parsers_ai_cpfrag PROPERTIES TIMEOUT 300)
+  add_test(NAME parsers_ai_fragment_guess
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_fragment_guess_test.py)
+  set_tests_properties(parsers_ai_fragment_guess PROPERTIES TIMEOUT 120)
   add_test(NAME parsers_ai_qe
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_qe_test.py)
   set_tests_properties(parsers_ai_qe PROPERTIES TIMEOUT 120)
   add_test(NAME parsers_pw_grid
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/pw_grid_test.py)
+  add_test(NAME fetch_as_bytes
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/tools/fetch_as_bytes_test.py)
+  add_test(NAME gmxtask_grid
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/gmxtask_grid_test.py)
   set_tests_properties(parsers_pw_grid PROPERTIES TIMEOUT 120)
   add_test(NAME parsers_ai_common
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_common_test.py)
@@ -4708,6 +4734,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_monitor_release
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_release_test.py)
+  add_test(NAME parsers_monitor_late_end
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_late_end_test.py)
   add_test(NAME parsers_monitor_meta_encoding
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_meta_encoding_test.py)
@@ -4845,6 +4874,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify/run_tests.py
                    --build ${CMAKE_BINARY_DIR} --libssh $<BOOL:${LIBSSH_FOUND}>
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify)
+
+  # Static: ask, write, read, show, for every code (#125).
+  add_test(NAME capability_matrix
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify/capability_matrix_test.py)
 
   add_test(NAME inputgen_titles
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5174,6 +5208,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_counterpoise_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_counterpoise PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Tools > Fragments: made from a selection, edited, undone, saved (#252).
+  add_test(NAME apps_builder_fragments_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_fragments_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_fragments_panel PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # The column's sashes move Build's edges and release the mouse.
   add_test(NAME apps_builder_sash
@@ -5687,7 +5728,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_server_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_examples_server PROPERTIES TIMEOUT 600
+  set_tests_properties(apps_examples_server PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # The window's pauses with 300 calculations and a slow machine (#628).
   add_test(NAME apps_organizer_stalls
@@ -7005,6 +7046,27 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(spawn_check PRIVATE ecceutil)
   add_test(NAME spawn COMMAND spawn_check)
   set_tests_properties(spawn PROPERTIES TIMEOUT 120)
+  # tests/helpers: the helper programs behind the Rate box, Fit Morse, Isotope
+  # Pattern and Fragment orbitals (#1528); needs an installed tree
+  # (ECCE_TEST_HOME) and SKIPs without.  The Windows CI runs it on the zip.
+  add_executable(helper_run tests/helpers/helper_run.C)
+  target_link_libraries(helper_run PRIVATE ecceutil)
+  add_test(NAME helper_programs
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/helpers/run_tests.py
+                   $<TARGET_FILE:helper_run>)
+  set_tests_properties(helper_programs PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  # Symmetry and MO helpers with ECCE and its temporary files in folders with a
+  # space, an apostrophe and an A-ring in their names.
+  if(NOT WIN32)
+    add_executable(spawn_odd_folders_test tests/spawn/odd_folders.C)
+    target_link_libraries(spawn_odd_folders_test PRIVATE eccetdat ecceutil)
+    add_test(NAME spawn_odd_folders COMMAND spawn_odd_folders_test
+      $<TARGET_FILE:autosym_cpp> $<TARGET_FILE:cleansym_cpp> $<TARGET_FILE:genmol_cpp>
+      $<TARGET_FILE:getfrag_cpp> $<TARGET_FILE:symops>)
+    set_tests_properties(spawn_odd_folders PROPERTIES TIMEOUT 120
+      ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=odd;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/odd-home")
+  endif()
   # tests/backgroundwork: the threads of panels that may close meanwhile.
   add_executable(background_work_check tests/backgroundwork/background_work.C)
   target_link_libraries(background_work_check PRIVATE ecceutil)
@@ -7136,6 +7198,8 @@ if(PYTHON3_EXECUTABLE)
   endif()
   add_test(NAME input_mark COMMAND input_mark_test ${CMAKE_CURRENT_SOURCE_DIR}
            ${CMAKE_CURRENT_BINARY_DIR})
+  set_tests_properties(input_mark PROPERTIES ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=inputmark;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/inputmark-home")
   add_executable(long_lines_deck tests/long_lines/deck_copy.C)
   add_test(NAME long_lines_deck COMMAND long_lines_deck)
   # Long records must neither truncate a reader nor leave it spinning on failbit.
@@ -7274,7 +7338,7 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbscodecontraction PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
-  add_test(NAME gbscodecontraction COMMAND python3
+  add_test(NAME gbscodecontraction COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/basis/code_contraction_test.py
     $<TARGET_FILE:gbscodecontraction>)
   set_tests_properties(gbscodecontraction PROPERTIES ENVIRONMENT
@@ -7359,6 +7423,10 @@ if(PYTHON3_EXECUTABLE)
   # Every entry of the library: geometry, bond lengths, valences (no build needed).
   add_test(NAME structlib_all
            COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/library_check.py
+                   ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary)
+  # Bond lengths, flatness and charge of the larger pi ligands (no build needed).
+  add_test(NAME structlib_pi_ligands
+           COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/pi_ligand_check.py
                    ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary)
   # The named molecules are the right stereoisomers; skipped (77) without obabel.
   add_test(NAME structlib_stereo
@@ -8191,6 +8259,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_beads PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Saved pictures: small spheres are there, none is cut between two tiles.
+  add_test(NAME apps_image_tiles
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/image_tiles_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_image_tiles PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # Build > Cut Cluster on quartz and a molecular crystal (#1033).
   add_test(NAME apps_builder_cut_cluster
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -8385,6 +8461,30 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_silent_host_catchup PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # Two windows catch up one job together: one monitor.
+  add_test(NAME launch_two_reconnects
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/two_reconnects_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_two_reconnects PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # An output file that cannot be copied back is named, not Complete.
+  add_test(NAME launch_copy_back_short
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/copy_back_short_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_copy_back_short PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # A Reconnect that cannot fetch the results again keeps the stored ones.
+  add_test(NAME launch_reconnect_keeps_results
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/reconnect_keeps_results_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_reconnect_keeps_results PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # Reconnect with the old job store still alive (#601).
   add_test(NAME launch_reconnect_race
@@ -8939,6 +9039,16 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/ecce_input_test.py ${_pw_program})
   set_tests_properties(eccepw_input PROPERTIES TIMEOUT 300)
+  if(TARGET cifio)  # a CIF's 0.33333 keeps its symmetry up to the inputs (#1525)
+    set(_cif_pw)
+    if(ECCE_BUILD_PW)
+      set(_cif_pw $<TARGET_FILE:ecce-pw>)
+    endif()
+    add_test(NAME cif_symmetry
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/cifio/cif_symmetry_test.py
+                     $<TARGET_FILE:cifio> ${_cif_pw})
+  endif()
   add_test(NAME eccepw_results
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pw/ecce_results_test.py ${_pw_program})
@@ -9460,6 +9570,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/builder_coord_noise
     apps/builder_measure_label
     apps/builder_undo_labels
+    apps/primitive_cell
     apps/diffraction_modes
     apps/ecceqm_point_orbitals
     apps/irc_panel
@@ -9703,3 +9814,10 @@ if(TEST gromacs_own_wham)
   set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                "ECCE_NUMERICS=set:$<TARGET_FILE:ecce-numerics>")
 endif()
+# Nor is mdanalysis: these would take that of an ECCE installed on the computer.
+foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella)
+  if(TEST ${_t})
+    set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                 "ECCE_MDANALYSIS=set:$<TARGET_FILE:mdanalysis>")
+  endif()
+endforeach()

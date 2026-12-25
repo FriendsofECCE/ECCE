@@ -88,6 +88,9 @@ jobs:
       - name: Input checker suite
         run: tests/verify/run_tests.py
 
+      - name: Every property can be asked for, read and shown
+        run: tests/verify/capability_matrix_test.py
+
       # The orbital and ESP maths.  Deliberately compiles with plain g++
       # against include/ alone -- SlaterExpansion, CoulombIntegrals and
       # EspField have no wx, DAV or XML dependency by design -- so it

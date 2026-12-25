@@ -177,8 +177,8 @@ def main():
             fixture.ensureRealUserAccount()
             restore = fixture.settleUpgradeNotices()
             try:
-                out, kept = run(display)
-                problems = problemsIn(out, kept)
+                out, kept, wire = run(display)
+                problems = problemsIn(out, kept, wire)
             finally:
                 restore()
         finally:

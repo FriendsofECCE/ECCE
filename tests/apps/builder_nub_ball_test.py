@@ -103,3 +103,10 @@ def check(display, results, timeout=120):
         judge(expect, "the same, new shape", got[1], 5, own)
     if problems:
         results.fail("builder-nub-ball", "; ".join(problems))
+
+
+if __name__ == "__main__":
+    #  ctest starts this file itself: without a main it checked nothing.
+    import run_tests
+    sys.argv[1:1] = ["--check", "builder_nub_ball_test"]
+    sys.exit(run_tests.main())

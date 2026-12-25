@@ -38,8 +38,15 @@ RateBoxResult rateBox(const std::vector<KeyStep>& steps, const std::string& temp
 /// A number as 1.234e-05.
 std::string rateNum(double v);
 
-/// The T-range table and the fits as text and as CSV.
-std::string rateDetailsText(const RateResult& r);
-std::string rateDetailsCsv(const RateResult& r);
+/// Reads LOW:HIGH:STEP; false, and nothing changed, for anything else.
+bool rateRange(const std::string& spec, double& low, double& high, double& step);
+
+/// "no tunnelling", "Wigner", "Eckart".
+std::string rateMethodName(const std::string& method);
+
+/// The Temperature range window's table and its text: the fits, their range, notes.
+std::vector<std::string> rateTableHeads(const RateResult& r);
+std::vector<std::vector<std::string> > rateTableRows(const RateResult& r);
+std::string rateFitsText(const RateResult& r);
 
 #endif

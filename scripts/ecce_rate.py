@@ -7,11 +7,13 @@ come from ecce-thermo (so every treatment option applies); the formulas are in
 ecce_rates.py.  Run `ecce-rate --help`.
 """
 import argparse
+import csv
 import importlib.machinery
 import importlib.util
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +44,7 @@ R = _load("ecce_rates", "ecce_rates.py")
 KJ_PER_HARTREE = 4.3597447222071e-18 * 6.02214076e23 / 1000.0
 BARRIER_MAX = 1000.0   # kJ/mol; above this the energies cannot belong together
 T_ZERO = 0.01     # ecce-thermo at this T gives H = E_el + ZPE (thermal terms ~1e-5 kJ/mol)
+T_MAX = 500       # temperatures in one run; each is a run of ecce-thermo
 METHODS = ("none", "wigner", "eckart")
 LABEL = {"none": "TST", "wigner": "Wigner", "eckart": "Eckart"}
 
@@ -52,9 +55,10 @@ def _fail(msg, code=1):
 
 
 def _thermo_exe():
+    exe = "ecce-thermo" + (".exe" if os.name == "nt" else "")
     for cand in (os.environ.get("ECCE_THERMO"),
-                 os.path.join(os.environ.get("ECCE_HOME", ""), "bin", "ecce-thermo"),
-                 os.path.join(_here, "ecce-thermo"), shutil.which("ecce-thermo")):
+                 os.path.join(os.environ.get("ECCE_HOME", ""), "bin", exe),
+                 os.path.join(_here, exe), shutil.which(exe)):
         if cand and os.path.isfile(cand):
             return cand
     return "ecce-thermo"
@@ -63,9 +67,10 @@ def _thermo_exe():
 def thermo(paths, T, ss, treatment):
     """{path: (H, S, G)} (Hartree, J/mol/K, Hartree) from one ecce-thermo run."""
     uniq = sorted(set(paths))
-    cmd = [_thermo_exe()] + ["file://" + p for p in uniq] + [
+    cmd = [_thermo_exe()] + ["file://" + p.replace(os.sep, "/") for p in uniq] + [
         "--T", repr(T), "--standard-state", ss, "--treatment", treatment, "--json"]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
     i = r.stdout.find("[\n")
     if r.returncode or i < 0:
         _fail("ecce-thermo failed: " + (r.stdout.strip() or r.stderr.strip() or "no output"))
@@ -99,11 +104,17 @@ def parse_T(spec):
             lo, hi, st = (float(x) for x in spec.split(":"))
             if st <= 0 or hi < lo:
                 raise ValueError
-            n = int(round((hi - lo) / st + 1e-9))
-            return [lo + i * st for i in range(n + 1)]
-        return [float(x) for x in spec.split(",")]
-    except ValueError:
-        _fail("--T is a temperature (298.15), a list (250,300) or LOW:HIGH:STEP (250:400:25)")
+            n = math.floor((hi - lo) / st + 1e-9)
+            Ts = [lo + i * st for i in range(min(n, T_MAX) + 1)]
+        else:
+            Ts = [float(x) for x in spec.split(",")]
+        if not all(0 < t < math.inf for t in Ts):
+            raise ValueError
+        if len(Ts) > T_MAX:
+            _fail("--T gives more than %d temperatures; take a larger step" % T_MAX)
+        return Ts
+    except (ValueError, OverflowError):
+        _fail("--T is a temperature in K (298.15), a list (250,300) or LOW:HIGH:STEP (250:400:25)")
 
 
 def analyse(a):
@@ -189,6 +200,18 @@ def analyse(a):
             dH, dS = R.eyring_fit(Ts, ks, m, a.standard_state, a.sigma)
             fits[x] = {"A": A, "Ea_kJ_per_mol": Ea, "dH_act_kJ_per_mol": dH,
                        "dS_act_J_per_mol_K": dS}
+    # The Arrhenius plot: the points, and the two ends of each fitted line.
+    plot = {}
+    for x in meths:
+        ks = [r["k"][x] for r in rows]
+        if any(k is None or k <= 0 for k in ks):
+            continue
+        plot[x] = {"x_1000_per_T": [1000.0 / r["T"] for r in rows], "ln_k": [math.log(k) for k in ks]}
+        if x in fits:
+            ends = [min(r["T"] for r in rows), max(r["T"] for r in rows)]
+            plot[x]["fit_x"] = [1000.0 / t for t in ends]
+            plot[x]["fit_ln_k"] = [math.log(fits[x]["A"]) - fits[x]["Ea_kJ_per_mol"] / (R.R_KJ * t)
+                                   for t in ends]
     u = (nu * R.KJ_PER_CM) / (R.R_KJ * min(r["T"] for r in rows))
     if u > 4:
         notes.append("h*nu/kT = %.1f at the lowest T: Wigner is unreliable above about 4" % u)
@@ -200,8 +223,43 @@ def analyse(a):
         "zpe_barrier_forward_kJ_per_mol": V1, "zpe_barrier_reverse_kJ_per_mol": V2,
         "unit": R.rate_unit(m, a.standard_state),
         "unit_reverse": R.rate_unit(mp, a.standard_state) if ps else None,
-        "temperatures": rows, "fits": fits, "notes": notes,
+        "temperatures": rows, "fits": fits, "arrhenius_plot": plot, "notes": notes,
     }, meths
+
+
+def write_csv(res, meths, path):
+    """The temperature rows, an empty line, then the fits; the units are in the
+    headers, in plain characters because spreadsheets guess the encoding."""
+    plain = str.maketrans("\u207b\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079", "-0123456789")
+    unit = lambda u: re.sub("[\u207b\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+",
+                            lambda m: "^" + m.group().translate(plain), u)
+    u = unit(res["unit"])
+    num = lambda v: "" if v is None else "%.6g" % v
+    cols = [("T (K)", lambda r: r["T"]), ("dG_act (kJ/mol)", lambda r: r["dG_act"]),
+            ("dH_act (kJ/mol)", lambda r: r["dH_act"]), ("dS_act (J/mol/K)", lambda r: r["dS_act"])]
+    cols += [("kappa %s" % LABEL[x], lambda r, x=x: r["kappa"][x]) for x in meths if x != "none"]
+    cols += [("k %s (%s)" % (LABEL[x], u), lambda r, x=x: r["k"][x]) for x in meths]
+    if res["products"]:
+        cols += [("dG_rxn (kJ/mol)", lambda r: r["dG_rxn"]), ("K_eq", lambda r: r["K_eq"])]
+        cols += [("k reverse %s (%s)" % (LABEL[x], unit(res["unit_reverse"])),
+                  lambda r, x=x: r["k_reverse"][x]) for x in meths]
+    rows = res["temperatures"]
+    try:
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow([c[0] for c in cols])
+            w.writerows([num(c[1](r)) for c in cols] for r in rows)
+            if res["fits"]:
+                f.write("\n")
+                w.writerow(["fit of k", "from T (K)", "to T (K)", "A (%s)" % u, "Ea (kJ/mol)",
+                            "dH_act (kJ/mol)", "dS_act (J/mol/K)"])
+                Ts = [r["T"] for r in rows]
+                w.writerows([LABEL[x], num(min(Ts)), num(max(Ts))] +
+                            [num(q[c]) for c in ("A", "Ea_kJ_per_mol", "dH_act_kJ_per_mol",
+                                                 "dS_act_J_per_mol_K")]
+                            for x, q in res["fits"].items())
+    except OSError as e:
+        _fail("cannot write %s: %s" % (path, e.strerror))
 
 
 def fmt(v, f="%.3e"):
@@ -290,7 +348,7 @@ def main(argv=None):
         prog="ecce-rate", formatter_class=argparse.RawDescriptionHelpFormatter,
         usage="ecce-rate REACTANT[,REACTANT2] TS [PRODUCT[,PRODUCT2]] [--T 298.15 | --T LOW:HIGH:STEP]\n"
               "                [--standard-state 1M|1atm] [--treatment SPEC] [--sigma N]\n"
-              "                [--tunnelling none|wigner|eckart|all] [--json]",
+              "                [--tunnelling none|wigner|eckart|all] [--json] [--csv FILE]",
         description="Conventional TST rate constants with Wigner and Eckart tunnelling.",
         epilog=HELP)
     ap.add_argument("reactants")
@@ -303,12 +361,19 @@ def main(argv=None):
     ap.add_argument("--sigma", type=int, default=1, help="reaction-path degeneracy (default 1)")
     ap.add_argument("--tunnelling", choices=("none", "wigner", "eckart", "all"), default="all")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--csv", metavar="FILE",
+                    help="also write the temperatures and the fits to FILE, units in the headers")
     a = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):   # a Windows pipe is not UTF-8; names in messages are
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if "," in a.treatment or a.treatment == "all":
         _fail("--treatment takes one treatment")
     if a.sigma < 1:
         _fail("--sigma is a positive whole number")
     res, meths = analyse(a)
+    if a.csv:
+        write_csv(res, meths, a.csv)
     if a.json:
         print(json.dumps(res, indent=2))
     else:

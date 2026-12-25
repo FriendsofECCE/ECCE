@@ -34,7 +34,8 @@ def main():
 
     page = (REPO / 'docs/adding-a-code.md').read_text()
     # A row that starts "optional:" describes a file the example does not ship.
-    listed = set(re.findall(r'^\| `([^`]+)` \| (?!optional:)', page, re.M))
+    # A name with (...) is a function of an analysis module.
+    listed = set(re.findall(r'^\| `([^`(]+)` \| (?!optional:)', page, re.M))
     have = {str(p.relative_to(FOO)) for p in FOO.rglob('*') if p.is_file() and '__pycache__' not in p.parts}
     check(listed == have - {'foo'}, 'the page lists the files of the example', listed ^ (have - {'foo'}))
 
