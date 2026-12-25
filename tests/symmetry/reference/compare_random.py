@@ -247,6 +247,45 @@ def chain(a, atoms, group, xyz, suffix, directory):
     return clean, S.parse_output("genmol", out)["atoms"]
 
 
+def irreducible_deck(rng, ops, case):
+    """Input of getfrag: (atoms, threshold). Tags are element symbols, as ECCE
+    writes them, so equivalent atoms can only be told apart by their places."""
+    threshold = rng.choice((0.01, 0.01, 0.001, 0.05, 0.1))
+    if case % 4 == 3:
+        atoms = fragment(rng, ops, threshold)
+    else:
+        atoms = molecule(rng, ops)
+        if case % 4 == 1:    # distorted, up to beyond the threshold
+            size = rng.choice((1e-12, 0.1, 0.5, 1.0, 2.0)) * threshold
+            atoms = [[t, z, [v + rng.uniform(-size, size) for v in p]] for t, z, p in atoms]
+        elif case % 4 == 2:  # as read from a file: many equal distances
+            digits = rng.choice((2, 3, 4, 6))
+            atoms = [[t, z, [round(v, digits) for v in p]] for t, z, p in atoms]
+    return [[t.rstrip("0123456789"), z, p] for t, z, p in atoms], threshold
+
+
+def compare_getfrag(a, rng):
+    """The kept atoms, in order, in every group the Fortran has."""
+    bad, total, reduced = {}, 0, 0
+    for group in GROUPS:
+        ops = operations(a.fortran, "symops", group)
+        for case in range(a.cases):
+            atoms, threshold = irreducible_deck(rng, ops, case)
+            text = deck(atoms, threshold, group)
+            want = run(program(a.fortran, "getfrag"), text)
+            got = run(program(a.cpp, "getfrag_cpp"), text)
+            total += 1
+            reduced += want[0] == 0 and int(want[1].split()[0]) < len(atoms)
+            if want[0] != got[0] or want[1].split() != got[1].split():
+                bad[group] = bad.get(group, 0) + 1
+                if sum(bad.values()) <= a.show:
+                    print("getfrag %s: %s and %s\n%s" % (
+                        group, want[1].split(), got[1].split(), text))
+    print("getfrag: %d cases, %d of them reduced, %d differ %s" % (
+        total, reduced, sum(bad.values()), bad or ""))
+    return sum(bad.values())
+
+
 def compare_autosym(a, rng):
     total, bad, bad_chain, chains, moved, found = 0, {}, {}, 0, 0, set()
     larger, repaired, table = {}, {}, {g: operations(a.fortran, "symops", g) for g in GROUPS}
@@ -361,9 +400,14 @@ def main():
     ap.add_argument("--cpp", required=True, help="directory of the *_cpp programs")
     ap.add_argument("--cases", type=int, default=120, help="per group")
     ap.add_argument("--seed", type=int, default=1458)
+    ap.add_argument("--only-getfrag", action="store_true")
     ap.add_argument("--show", type=int, default=3, help="failing inputs to print")
     a = ap.parse_args()
 
+    # A generator of its own, so that the cases of the others stay the same.
+    kept = compare_getfrag(a, random.Random(a.seed + 1))
+    if a.only_getfrag:
+        return 1 if kept else 0
     rng = random.Random(a.seed)
     failures, bad_ops, reasons, shown = {}, [], {}, 0
     for group in GROUPS:
@@ -392,7 +436,7 @@ def main():
         a.cases * len(GROUPS), len(GROUPS), sum(failures.values()), len(failures),
         failures or "", reasons or ""))
     wrong = compare_autosym(a, rng)
-    return 1 if failures or bad_ops or wrong else 0
+    return 1 if failures or bad_ops or wrong or kept else 0
 
 
 if __name__ == "__main__":
