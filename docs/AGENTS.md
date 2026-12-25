@@ -4510,7 +4510,7 @@ must fail.
   (PEAK TABLE, mode number as a `$$` comment); width 0 gives the peak block
   only. Reading it back takes the first block, the curve.
 - Vibrations: VIBFREQ (cm-1; leading near-zeros are translations and
-  rotations), VIBIR (km/mol), VIBRAM, VIBSYM.
+  rotations), VIBIR (km/mol), VIBRAM, VIBRAMDEPOL (panel "Raman Depolarization Ratios"), VIBSYM.
 - Orbitals: MO, ORBENG, ORBOCC, MOAOORDER; LOCMO, LOCMOENG, LOCMOOCC,
   LOCMOLABEL (localised orbitals, ECCE-QM).
 - Charges: MULLIKEN, LOEWDIN, HIRSHFELD, CHELPG, MK, APT where computed.
