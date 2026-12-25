@@ -20,6 +20,8 @@
     click advanced        the Advanced fold button
     username NAME         type into the Username field
     launch                click Launch
+    stage                 choose Stage Launch (opens a shell, too)
+    finish                choose Finish Staged Launch
  *    answer yes|cancel|ok|no   answer the open wx modal dialog
  *    mpicheck CODE         Launch's missing-MPI check for CODE on the chosen
  *                          machine; logs "go" or "cancel"

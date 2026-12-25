@@ -1016,7 +1016,7 @@ class Live(object):
                 with open(script, "w") as h:
                     h.write("wait 3000\nmachine %s\nrundir %s\nwait 1500\n"
                             "print launchable\nlaunch\nprint pumps\nprint launcherror\n"
-                            "quit\n" % (machine, os.path.join(rundir, "gui")))
+                            "stage\nfinish\nprint pumps\nprint launcherror\nquit\n" % (machine, os.path.join(rundir, "gui")))
                 exe = os.path.join(build, "launcher")
                 rc, out = s.run([exe, "-pipe", s.authFile(), "-context", url],
                                 extra={"DISPLAY": disp.name, "ECCE_SUBMIT_TIMEOUT": "3",
@@ -1032,6 +1032,13 @@ class Live(object):
                           "submit (%d passes)" % pumps)
                 rep.check(re.search(r"\[LAUNCHER\] launcherror = " + re.escape(want), out)
                           is not None, "the Launcher shows the unanswered queue")
+                #  The same submit from Finish Staged Launch (#628).
+                more = [int(n) for n in re.findall(r"\[LAUNCHER\] pumps = (\d+)", out)]
+                rep.check(len(more) == 2 and more[1] >= 50, "the window handled events "
+                          "during a staged submit (%s passes)" % more)
+                rep.check(len(re.findall(r"\[LAUNCHER\] launcherror = " + re.escape(want),
+                                         out)) == 2,
+                          "a staged submit shows the unanswered queue")
                 if rep.cur["fails"]:
                     say("\n".join("      | " + l for l in out.strip().splitlines()[-15:]))
             finally:
