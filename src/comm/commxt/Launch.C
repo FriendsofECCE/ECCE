@@ -3626,8 +3626,11 @@ bool Launch::launchNormal(void)
     const string ask = queueByNameCommand();
     if (!ask.empty()) {
       word = RemoteSteps::randomWord();
-      command = "{ rm -f " + queuedBefore + "; { echo " + word + "\n" + ask +
-                " 2>&1\necho \"ECCE-QUEUE-END $?\"; } > " + queuedBefore +
+      // A queue that hangs must not use up the submit's time.
+      command = "{ rm -f " + queuedBefore + "; { echo " + word +
+                "\nif command -v timeout >/dev/null 2>&1; then timeout 10 sh -c " +
+                RCommand::quotePath(ask) + "; else " + ask +
+                "\nfi 2>&1\necho \"ECCE-QUEUE-END $?\"; } > " + queuedBefore +
                 "; } 2>/dev/null </dev/null\n" + command;
     }
     ret = p_connection->execOnce(command, output, timeOut, lost);
