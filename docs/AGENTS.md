@@ -365,8 +365,10 @@ Builder script: `solvate [solvent NAME] [margin A] [scale S]` (defaults
 water216, 10 A, 1.0; scale times the sum of vdW radii is the solute-solvent
 cut-off). It prints `BUILDER: solvate molecules=N added=M atoms=T cell=A B C
 density=D`; undo removes the solvent. Waters are HOH residues (OW, HW1, HW2),
-and GROMACS Prepare skips `gmx solvate` for a structure that has them
-(`Solvent already present ...` in its output). The geometry is wx-free in
+and GROMACS Prepare skips `gmx solvate` for a structure whose box they fill
+(`Solvent already present ...` in its output). A few crystal waters are kept
+and the box is filled round them; a solvated file without a usable CRYST1 gets
+a box drawn round its atoms and a WARNING. The geometry is wx-free in
 `tdat/Solvate.H`; `solvate_cli SOLVENT.xyz SOLUTE.xyz|- MARGIN|"a b c"
 [SCALE]` (build tree) writes the solvated XYZ to stdout. Tests: ctest
 `solvate`, `tests/apps/builder_solvate_test.py`. The old Solvate window

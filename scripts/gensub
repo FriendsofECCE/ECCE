@@ -1245,6 +1245,23 @@ GENION_RMIN=""
       prepRun "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
           -o step1.gro -p topol.top -i posre.itp || exit 1
       cp prep.step prep.pdb2gmx
+      # With -merge all pdb2gmx counts the ions that follow the waters as SOL.
+      if [ "$MERGE" = 1 ]; then
+        awk 'NR == FNR { if (FNR > 2) { if (last != "" && substr(last, 1, 10) != key) {
+                           key = substr(last, 1, 10); r = substr(key, 6); gsub(/ /, "", r)
+                           name[++n] = r ~ /^(SOL|HOH|WAT|HO4|HO5)$/ ? "SOL" : r }
+                         last = $0 }
+                       next }
+          /^\[/ { f = $0 ~ /molecules/ }
+          f && $1 == "SOL" && $2 <= n { at = FNR; count = $2 }
+          { line[FNR] = $0; end = FNR }
+          END { for (i = 1; i <= end; i++) {
+                  if (i != at) { print line[i]; continue }
+                  for (j = n - count + 1; j <= n; j++) {
+                    c++
+                    if (j == n || name[j + 1] != name[j]) { printf "%-15s %8d\n", name[j], c; c = 0 } } } }' \
+          step1.gro topol.top > topol.ions && mv topol.ions topol.top
+      fi
       # Unmerged chains all restrain under the one name POSRES; give each its
       # own POSRES_<chain id> too, so a run can restrain some chains only.
       for f in topol_*_chain_*.itp; do
@@ -1259,31 +1276,121 @@ GENION_RMIN=""
   esac
 
   # Waters of the file came through pdb2gmx as SOL and are always kept.
-  PRESOLV=`awk 'NR > 2 && substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/ && substr($0, 11, 5) ~ /^ *O/ { n++ } END { print n + 0 }' step1.gro`
+  # The structure calls a water with four or five sites HO4 or HO5.
+  PRESOLV=`awk 'NR > 2 && substr($0, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/ && substr($0, 11, 5) ~ /^ *O/ { n++ } END { print n + 0 }' step1.gro`
   PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
   # A structure solvated in the Builder (#1118) keeps its cell and gets no
   # more water; one with only its crystal waters still needs the box filled.
-  # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
-  # limit is low because lipids take more), and the whole be dense: pdb2gmx
-  # writes the extent of the atoms as the box when the file has no cell.
+  # Solvated: dense, and the water fills what the rest leaves free (0.74 cm3/g
+  # for a chain, 1.0 for lipids).  In the file's own cell, either water in
+  # plenty (0.6 per heavy atom of the chains; a crystal shows 0.1 to 0.3) or
+  # chains that keep clear of their own image.  With no cell, or one the atoms
+  # cannot be in (1 1 1), the box is what the atoms fill, all eight corners too,
+  # and both hold.
   KEPT=0
+  EXTENT=
   if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
-    set -- `awk -v w="$PRESOLV" '
-      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
-                 a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
-                 m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
-               last = $0 }
-      END { split(last, b, " "); v = b[1] * b[2] * b[3] / 0.00166054; w *= 18.015
-            free = v - 0.74 * m
-            d = v > 0 ? (m + w) / v : 0
-            print (d >= 0.8 && free > 0 && w / free >= 0.6), sprintf("%.2f", d) }' step1.gro`
-    if [ "$1" = 1 ]; then
-      echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL in its cell." >> @@OUT@@
-    else
-      KEPT=$PRESOLV
-      PRESOLV=0
-      echo "The structure has water of its own ($KEPT), too little to fill its box: it is kept, and the box is filled round it." >> @@OUT@@
-    fi
+    cell=`awk '/^CRYST1/ { print 1; exit }' "$pdb"`
+    set -- `awk -v w="$PRESOLV" -v cell="${cell:-0}" -v dist="${DIST:-1}" '
+      function close_res() {
+        if (hn && ha && hc || h3 && (hp || h5)) { poly[r] = 1; pm += rm; ph += rh } else om += rm
+        oh += rh; hn = ha = hc = h3 = h5 = hp = rm = rh = 0; r++ }
+      function atom(l,   a, e, k, c) {
+        for (k = 1; k <= 3; k++) { c = substr(l, 13 + 8 * k, 8) + 0
+          if (!all || c < lo[k]) lo[k] = c
+          if (!all || c > hi[k]) hi[k] = c
+          bin[k, int(c * 100 + 100000)]++; p[k] = c }
+        all++; ax[all] = p[1]; ay[all] = p[2]; az[all] = p[3]
+        if (substr(l, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/) return
+        if (substr(l, 1, 10) != key) { if (key != "") close_res(); key = substr(l, 1, 10) }
+        a = substr(l, 11, 5); gsub(/ /, "", a)
+        e = a; gsub(/[0-9]/, "", e); e = substr(e, 1, 1)
+        rm += e == "H" ? 1 : e == "N" ? 14 : e == "O" ? 16 : e == "S" ? 32 : e == "P" ? 31 : 12
+        if (e == "H") return
+        rh++
+        if (a == "N") hn = 1; else if (a == "CA") ha = 1; else if (a == "C") hc = 1
+        else if (a == "P") hp = 1; else if (a ~ /^C3[^0-9A-Z]$/) h3 = 1; else if (a ~ /^O5[^0-9A-Z]$/) h5 = 1
+        n++; x[n] = p[1]; y[n] = p[2]; z[n] = p[3]; of[n] = r }
+      # Shortest distance of the chains to their image, 9 when over 0.5 nm.
+      function image(   i, j, k, m, q, g, s, t, u, d, best, f, c1, c2, c3) {
+        for (i = 1; i <= n; i++) if (of[i] in poly) {
+          g = int(x[i] / 0.5 + 1000) " " int(y[i] / 0.5 + 1000) " " int(z[i] / 0.5 + 1000)
+          next_in[i] = head[g]; head[g] = i
+          if (!f || x[i] < l1) l1 = x[i]; if (!f || x[i] > h1) h1 = x[i]
+          if (!f || y[i] < l2) l2 = y[i]; if (!f || y[i] > h2) h2 = y[i]
+          if (!f || z[i] < l3) l3 = z[i]; if (!f || z[i] > h3x) h3x = z[i]
+          f = 1 }
+        best = 81
+        for (i = -1; i <= 1; i++) for (j = -1; j <= 1; j++) for (k = 0; k <= 1; k++) {
+          if (k == 0 && (j < 0 || j == 0 && i <= 0)) continue
+          for (m = 1; m <= n; m++) if (of[m] in poly) {
+            s = x[m] + i * b[1] + j * b[6] + k * b[8]; if (s < l1 - 0.5 || s > h1 + 0.5) continue
+            t = y[m] + i * b[4] + j * b[2] + k * b[9]; if (t < l2 - 0.5 || t > h2 + 0.5) continue
+            u = z[m] + i * b[5] + j * b[7] + k * b[3]; if (u < l3 - 0.5 || u > h3x + 0.5) continue
+            for (c1 = -1; c1 <= 1; c1++) for (c2 = -1; c2 <= 1; c2++) for (c3 = -1; c3 <= 1; c3++) {
+              g = int(s / 0.5 + 1000 + c1) " " int(t / 0.5 + 1000 + c2) " " int(u / 0.5 + 1000 + c3)
+              if (!(g in head)) continue
+              for (q = head[g]; q; q = next_in[q]) {
+                d = (x[q] - s) ^ 2 + (y[q] - t) ^ 2 + (z[q] - u) ^ 2
+                if (d < best) best = d } } } }
+        return best <= 0.25 ? sqrt(best) : 9 }
+      # Whole molecules stick out of the box they came from: its length is that
+      # between the outer 2 % of the atoms, over 0.96.
+      function drawn(k,   i, c, e1, e2) {
+        for (i = int(lo[k] * 100 + 100000); c < 0.02 * all; i++) c += bin[k, i]
+        e1 = i / 100 - 1000; c = 0
+        for (i = int(hi[k] * 100 + 100000); c < 0.02 * all; i--) c += bin[k, i]
+        e2 = (i + 1) / 100 - 1000
+        b[k] = (e2 - e1) / 0.96 + 0.05; from[k] = (e1 + e2 - b[k]) / 2 }
+      function side(c, k) { c = (c - from[k]) / b[k]; return c < 0.2 ? 1 : c > 0.8 ? 2 : 0 }
+      function corners(   i, j, k, m, c, least) {
+        for (m = 1; m <= all; m++)
+          if ((i = side(ax[m], 1)) && (j = side(ay[m], 2)) && (k = side(az[m], 3))) c[i, j, k]++
+        least = all
+        for (i = 1; i <= 2; i++) for (j = 1; j <= 2; j++) for (k = 1; k <= 2; k++)
+          if (c[i, j, k] + 0 < least) least = c[i, j, k] + 0
+        return least >= 0.004 * all }
+      NR > 2 { if (last != "") atom(last); last = $0 }
+      END {
+        if (key != "") close_res()
+        split(last, b, " "); for (k = 1; k <= 9; k++) b[k] += 0
+        m = pm + om + 18.015 * w; v = b[1] * b[2] * b[3] / 0.00166054
+        if (v <= 0 || m / v > 1.6) cell = 0
+        if (!cell) { for (k = 1; k <= 9; k++) if (k <= 3) drawn(k); else b[k] = 0
+                     v = b[1] * b[2] * b[3] / 0.00166054 }
+        free = v - 0.74 * pm - om; d = m / v
+        full = d >= 0.8 && free > 0 && 18.015 * w / free >= 0.6 && (cell || corners())
+        ratio = ph ? w / ph : oh ? w / oh : 9
+        rich = ratio >= (ph ? 0.6 : 0.25); near = ph ? image() : 9
+        # far more water than a crystal or a thin shell has, whatever is near
+        lots = ph && ratio >= 3
+        edge = ph ? l1 - lo[1] : 0
+        if (ph) { if (hi[1] - h1 < edge) edge = hi[1] - h1
+          if (l2 - lo[2] < edge) edge = l2 - lo[2]; if (hi[2] - h2 < edge) edge = hi[2] - h2
+          if (l3 - lo[3] < edge) edge = l3 - lo[3]; if (hi[3] - h3x < edge) edge = hi[3] - h3x }
+        if (cell) answer = full && (rich || near == 9) ? "cell" : "fill"
+        else if (full && (lots || rich && near == 9)) answer = "extent"
+        else answer = lots && edge + 0.1 >= dist ? "round" : "fill"
+        printf "%s %.2f %.2f %.2f %.3f %.3f %.3f\n", answer, d, ratio, near, b[1], b[2], b[3] }' step1.gro`
+    # a chain in two pieces lies a bond length from its image: no contact
+    case "$1:$4" in
+      cell:0.[2345]*) echo "WARNING: the molecule comes within $4 nm of its own copy in the next cell. A larger box is safer." >> @@OUT@@;;
+    esac
+    case "$1:$3" in
+      fill:[3-9].*|fill:[1-9][0-9]*) echo "WARNING: the file has much water, but it does not fill its cell, so more is put round all of it. If the system was solvated already, give a file with its own cell (CRYST1)." >> @@OUT@@;;
+    esac
+    case "$1" in
+      cell) echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL in its cell." >> @@OUT@@;;
+      extent)
+        EXTENT="-box $5 $6 $7"
+        echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL." >> @@OUT@@
+        echo "WARNING: the file has no usable cell, so the box is drawn round its atoms. Equilibrate at constant pressure." >> @@OUT@@;;
+      *)
+        KEPT=$PRESOLV
+        PRESOLV=0
+        [ "$1" = round ] && EXTENT="-d 0.05" && echo "WARNING: the file has no usable cell. The box is drawn round its atoms, and its empty corners get water." >> @@OUT@@
+        echo "The structure has water of its own ($KEPT), too little to fill its box: it is kept, and the box is filled round it." >> @@OUT@@;;
+    esac
   fi
   # A mineral typed with its water and ions (from the Builder, #1140): the
   # structure is the system; no water layer, and ions only to neutralise.
@@ -1296,7 +1403,7 @@ GENION_RMIN=""
          END { print "Molecules in the structure: " s }' topol.top >> @@OUT@@
   fi
   prepStep 2 editconf
-  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ] && [ "$PREBOX" = 1 ]; then
+  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ] && [ "$PREBOX" = 1 ] && [ -z "$EXTENT" ]; then
     cp step1.gro step2.gro
     # the box in editconf's wording, which the summary below reads
     tail -n 1 step2.gro | awk '
@@ -1311,6 +1418,9 @@ GENION_RMIN=""
           acosd(($1 * $8 + $4 * $9 + $5 * $3) / (la * lc)),
           acosd(($1 * $6 + $4 * $2 + $5 * $7) / (la * lb)) }' > prep.step
     cat prep.step >> @@OUT@@
+    BOX=cell
+  elif [ -n "$EXTENT" ]; then
+    prepRun "$gmx" editconf -f step1.gro -o step2.gro -c -bt triclinic $EXTENT || exit 1
     BOX=cell
   elif [ "$SOURCE" = minff ]; then
     # z is the stacking direction: lengthen its component of the cell vector

@@ -41,6 +41,17 @@ def gensub_constant(name):
     raise RuntimeError(name+' not found in gensub')
 
 
+
+def solvated_rule():
+    """The rule for a structure that is solvated already, as gensub has it: its
+    answers are tested in tests/gromacs_md/crystal_water_test.py."""
+    text = (REPO / 'scripts/gensub').read_bytes()
+    start = text.index(b'  # A structure solvated in the Builder (#1118)')
+    ends = [text.find(mark, start) for mark in
+            (b'  # A box of molecules is complete', b'  # A mineral typed with its water')]
+    return text[start:min(e for e in ends if e > 0)]
+
+
 DIVERGENCES = (
     # #868: the IRC end-point step runs on python3 3.6+ when the compute host
     # has it, else on the Perl original (both are written into the job script;
@@ -78,31 +89,38 @@ DIVERGENCES = (
             b'  # Waters of the file came through pdb2gmx as SOL and are always kept.\n'),
     ('B', br'''  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
 ''', br'''  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
-  # A structure solvated in the Builder (#1118) keeps its cell and gets no
-  # more water; one with only its crystal waters still needs the box filled.
-  # Water must fill what the rest leaves free (0.74 cm3/g, as a protein; the
-  # limit is low because lipids take more), and the whole be dense: pdb2gmx
-  # writes the extent of the atoms as the box when the file has no cell.
-  KEPT=0
-  if [ "$SOURCE" = protein ] && [ "$PRESOLV" -gt 0 ]; then
-    set -- `awk -v w="$PRESOLV" '
-      NR > 2 { if (last != "" && substr(last, 6, 5) !~ /^(SOL|HOH|WAT) *$/) {
-                 a = substr(last, 11, 5); gsub(/[ 0-9]/, "", a); a = substr(a, 1, 1)
-                 m += a == "H" ? 1 : a == "N" ? 14 : a == "O" ? 16 : a == "S" ? 32 : a == "P" ? 31 : 12 }
-               last = $0 }
-      END { split(last, b, " "); v = b[1] * b[2] * b[3] / 0.00166054; w *= 18.015
-            free = v - 0.74 * m
-            d = v > 0 ? (m + w) / v : 0
-            print (d >= 0.8 && free > 0 && w / free >= 0.6), sprintf("%.2f", d) }' step1.gro`
-    if [ "$1" = 1 ]; then
-      echo "The structure is solvated already: $PRESOLV water molecules, density $2 g/mL in its cell." >> @@OUT@@
-    else
-      KEPT=$PRESOLV
-      PRESOLV=0
-      echo "The structure has water of its own ($KEPT), too little to fill its box: it is kept, and the box is filled round it." >> @@OUT@@
-    fi
-  fi
-'''),
+''' + solvated_rule()),
+    # Ions after the waters of a merged system keep their own names.
+    ('B', b'      cp prep.step prep.pdb2gmx\n      # Unmerged', b'      cp prep.step prep.pdb2gmx\n'
+            br'''      # With -merge all pdb2gmx counts the ions that follow the waters as SOL.
+      if [ "$MERGE" = 1 ]; then
+        awk 'NR == FNR { if (FNR > 2) { if (last != "" && substr(last, 1, 10) != key) {
+                           key = substr(last, 1, 10); r = substr(key, 6); gsub(/ /, "", r)
+                           name[++n] = r ~ /^(SOL|HOH|WAT|HO4|HO5)$/ ? "SOL" : r }
+                         last = $0 }
+                       next }
+          /^\[/ { f = $0 ~ /molecules/ }
+          f && $1 == "SOL" && $2 <= n { at = FNR; count = $2 }
+          { line[FNR] = $0; end = FNR }
+          END { for (i = 1; i <= end; i++) {
+                  if (i != at) { print line[i]; continue }
+                  for (j = n - count + 1; j <= n; j++) {
+                    c++
+                    if (j == n || name[j + 1] != name[j]) { printf "%-15s %8d\n", name[j], c; c = 0 } } } }' \
+          step1.gro topol.top > topol.ions && mv topol.ions topol.top
+      fi
+      # Unmerged'''),
+    # A box without a cell of its own is drawn round its atoms.
+    ('B', b'''  elif [ "$SOURCE" = minff ]; then
+    # z is the stacking''', b'''  elif [ -n "$EXTENT" ]; then
+    prepRun "$gmx" editconf -f step1.gro -o step2.gro -c -bt triclinic $EXTENT || exit 1
+    BOX=cell
+  elif [ "$SOURCE" = minff ]; then
+    # z is the stacking'''),
+    ('B', b'[ "$PREBOX" = 1 ]; then', b'[ "$PREBOX" = 1 ] && [ -z "$EXTENT" ]; then'),
+    ('B', b"  PRESOLV=`awk 'NR > 2 && substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/",
+          b"  # The structure calls a water with four or five sites HO4 or HO5.\n"
+          b"  PRESOLV=`awk 'NR > 2 && substr($0, 6, 5) ~ /^(SOL|HOH|WAT|HO4|HO5) *$/"),
     ('B', b'    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1\n',
             br'''    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1
     if [ "$KEPT" -gt 0 ]; then
