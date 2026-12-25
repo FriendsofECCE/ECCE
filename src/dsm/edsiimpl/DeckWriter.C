@@ -551,6 +551,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
           } else {
             // Form: ai.<code> warning [<anchor>]: <text>
             //       ai.<code> fact: <text>
+            //       ai.<code> hint [<key>]: <text>
             size_t pos = 0;
             while (pos < out.size()) {
               size_t eol = out.find('\n', pos);
@@ -563,6 +564,16 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                 const size_t last = line.find_last_not_of(" \t\r");
                 r.facts += (r.facts.empty() ? "" : "\n") +
                            line.substr(fact + 7, last + 1 - (fact + 7));
+                continue;
+              }
+              const size_t hint = line.find(" hint [");
+              const size_t hintEnd = line.find("]: ");
+              if (line.compare(0, 3, "ai.") == 0 && hint != string::npos &&
+                  line.find(' ') == hint && hintEnd != string::npos) {
+                const size_t last = line.find_last_not_of(" \t\r");
+                r.hints += line.substr(hint + 7, hintEnd - (hint + 7)) + "\t" +
+                           line.substr(hintEnd + 3, last + 1 - (hintEnd + 3)) +
+                           "\n";
                 continue;
               }
               // "note [...]" is advice (Verify shows it as "?", never as

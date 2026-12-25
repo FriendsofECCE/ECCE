@@ -1158,6 +1158,7 @@ void CalcEd::freeContext()
   p_inputGenError = "";
   p_inputGenWarnings.clear();
   p_inputFacts.clear();
+  p_inputHints.clear();
 
   if (p_frag) {
     delete p_frag;
@@ -1588,6 +1589,7 @@ void CalcEd::processEditCompletion(const EditEvent& ee)
     p_inputGenFailed = false;
     p_inputGenWarnings.clear();
     p_inputFacts.clear();
+    p_inputHints.clear();
     storeInputGenWarnings();
   }
   ifs.close();
@@ -5780,9 +5782,27 @@ void CalcEd::writeVinaAutoNote() const
 }
 
 
+//  The generator knows the structure, the details dialogs do not: what it
+//  recommends reaches them through a side file, as the Vina note does.
+void CalcEd::writeHints() const
+{
+  const string head = p_codeName + "\n";
+  for (const string& path : {p_theoryHintsPath, p_runtypeHintsPath}) {
+    if (path.empty()) continue;
+    if (p_inputHints.compare(0, head.size(), head) != 0) {
+      remove(path.c_str());
+      continue;
+    }
+    ofstream out(path.c_str());
+    out << p_inputHints.substr(head.size());
+  }
+}
+
+
 void CalcEd::storeInputGenWarnings()
 {
   writeVinaAutoNote();
+  writeHints();
   if (!p_iCalc) return;
   if (p_feedback->getRunState() > ResourceDescriptor::STATE_READY) return;
 
@@ -5795,6 +5815,8 @@ void CalcEd::storeInputGenWarnings()
     p_iCalc->addProp(TaskJob::inputWarningsProp(), value);
   if (p_iCalc->getProp(TaskJob::inputFactsProp()) != p_inputFacts)
     p_iCalc->addProp(TaskJob::inputFactsProp(), p_inputFacts);
+  if (p_iCalc->getProp(TaskJob::inputHintsProp()) != p_inputHints)
+    p_iCalc->addProp(TaskJob::inputHintsProp(), p_inputHints);
 }
 
 
@@ -5802,13 +5824,15 @@ void CalcEd::loadInputGenWarnings()
 {
   p_inputGenWarnings.clear();
   p_inputFacts.clear();
+  p_inputHints.clear();
   if (!p_iCalc) return;
 
   p_inputFacts = p_iCalc->getProp(TaskJob::inputFactsProp());
+  p_inputHints = p_iCalc->getProp(TaskJob::inputHintsProp());
   string value = p_iCalc->getProp(TaskJob::inputWarningsProp());
   struct NoteAfter {
     const CalcEd *c;
-    ~NoteAfter() { c->writeVinaAutoNote(); }
+    ~NoteAfter() { c->writeVinaAutoNote(); c->writeHints(); }
   } noteAfter = {this};
   size_t pos = 0;
   while (pos < value.size()) {
@@ -6448,6 +6472,7 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
     closeTheoryApp(true);
 
     p_theoryOutFile = TempStorage::getTempFile();
+    p_theoryHintsPath = p_theoryOutFile->path() + ".hints";
     ofstream outStream(p_theoryOutFile->path().c_str());
 
     // Create a file just to guarantee a unique name
@@ -6502,6 +6527,7 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
     }
 
     outStream.close();
+    writeHints();
 
     cmd += buildTheoryRuntypeArgs(true);
 
@@ -6548,6 +6574,7 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
 
     p_runtypeOutFile = TempStorage::getTempFile();
     p_runtypeNotePath = p_runtypeOutFile->path() + ".note";
+    p_runtypeHintsPath = p_runtypeOutFile->path() + ".hints";
     ofstream outStream(p_runtypeOutFile->path().c_str());
 
     // Create a file just to guarantee a unique name
@@ -6603,6 +6630,7 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
 
     outStream.close();
     writeVinaAutoNote();
+    writeHints();
 
     cmd += buildTheoryRuntypeArgs(false);
 
@@ -6842,6 +6870,10 @@ void CalcEd::closeTheoryApp(const bool& sendTerm)
     (void)kill((p_theoryPid), SIGTERM);
   }
   if (sendTerm && p_setupArea) p_setupArea->closeDetails(SetupArea::THEORY);
+  if (!p_theoryHintsPath.empty()) {
+    remove(p_theoryHintsPath.c_str());
+    p_theoryHintsPath.clear();
+  }
   if (p_setupArea) p_setupArea->externalClosed(SetupArea::THEORY);
 
   if (p_theoryInPort != 0) {
@@ -6863,6 +6895,10 @@ void CalcEd::closeRuntypeApp(const bool& sendTerm)
   if (sendTerm && p_setupArea) p_setupArea->closeDetails(SetupArea::RUNTYPE);
   if (p_setupArea) p_setupArea->externalClosed(SetupArea::RUNTYPE);
 
+  if (!p_runtypeHintsPath.empty()) {
+    remove(p_runtypeHintsPath.c_str());
+    p_runtypeHintsPath.clear();
+  }
   if (!p_runtypeNotePath.empty()) {
     remove(p_runtypeNotePath.c_str());
     string molPath = p_runtypeNotePath;

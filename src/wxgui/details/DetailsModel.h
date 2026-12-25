@@ -47,6 +47,7 @@ struct Item {
   // ligandpick: the setting it fills; ligandpick/filenote: the side file's
   // suffix (restore file + "." + file), written by the Calculation Editor
   std::string target, file;
+  std::string key;                           // filenote: of the lines "key TAB text", this one
   std::string text;                          // note: its text before $names
   bool defaulted = false;                    // ligandpick: default given once
   // run time

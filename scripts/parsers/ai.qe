@@ -88,12 +88,15 @@
 #
 ################################################################################
 
+import math
 import os
 import re
 import sys
 
 from ai_common import Generator, GeneratorError, WS, main, numeric, scalar
+from pw_grid import hints, recommend
 from pw_lattice import route
+from qe_check import suggestedCutoff
 from qe_functional import canonical, of_file
 
 
@@ -110,6 +113,8 @@ class Qe(Generator):
         self.verifyPeriodic()
         self.resolvePseudos()
         self.warnOnOddElectronCount()
+        self.resolveCutoff()
+        self.resolveGrid()
         self.resolveBands()
         self.resolveDos()
         self.reportValence()
@@ -446,7 +451,7 @@ class Qe(Generator):
     # built for is physically inconsistent.  QE itself only warns about
     # this, it does not refuse.
     def QESystem(self, *args):
-        wfc = self.numOr('ES.Theory.PW.EcutWfc', b'30.0')
+        wfc = self.wfcCutoff
         lines = [b'&SYSTEM', b'  ibrav = 0', b'  nat = ' + self.count_text,
                  b'  ntyp = ' + scalar(len(self.species)), b'  ecutwfc = ' + wfc]
         if self.value('ES.Theory.PW.UseEcutRho') == b'1':
@@ -454,7 +459,7 @@ class Qe(Generator):
             if rho:
                 lines += [b'  ecutrho = ' + rho]
         elif any(self.pseudoType(self.pseudoFile[s]) in (b'US', b'PAW') for s in self.species):
-            lines += [b'  ecutrho = ' + scalar(8 * numeric(wfc))]
+            lines += [b'  ecutrho = ' + scalar(max(8 * numeric(wfc), self.rhoCutoff or -math.inf))]
         if self.value('ES.Theory.UseSymmetry') == b'0' or self.QECalculationType() == b'md':
             lines += [b'  nosym = .true.']
         charge = numeric(self.value('Charge'))
@@ -569,8 +574,7 @@ class Qe(Generator):
         grid = self.value('ES.Runtype.PW.DosGrid').replace(b',', b' ').split()
         if grid and (len(grid) != 3 or not all(re.match(rb'[1-9]\d*$', g) for g in grid)):
             self.error(b"the k-point grid of the density of states is three whole numbers, not '" + b' '.join(grid) + b"'\n", 255)
-        gamma = re.search(rb'gamma', self.value('ES.Theory.PW.KPointScheme'), re.I)
-        self.dosGrid = [int(g) for g in grid] or [2 * (1 if gamma else self.intOr('ES.Theory.PW.KPointsNk%d' % i, 1)) for i in range(1, 4)]
+        self.dosGrid = [int(g) for g in grid] or [2 * n for n in self.grid]
         try:
             self.dosWidth = float(self.numOr('ES.Runtype.PW.DosWidth', b'0'))
         except ValueError:
@@ -703,11 +707,68 @@ class Qe(Generator):
     # been gamma-only forever -- so there is nothing to reuse and nothing
     # reuses this.
     def QEKPoints(self, *args):
-        if re.search(rb'gamma', self.value('ES.Theory.PW.KPointScheme'), re.I):
+        if self.gammaOnly:
             return self.emit([b'K_POINTS gamma'])
+        return self.emit([b'K_POINTS automatic', b'  ' + b' '.join(scalar(v) for v in self.grid + self.offset)])
+
+    # One line of recommendation for the dialog, which is not told the structure.
+    def hint(self, key, text):
+        sys.stderr.buffer.write(('ai.qe hint [%s]: %s\n' % (key, text)).encode('utf-8'))
+
+    # The dialog puts the grid back to 4 4 4 without offsets when Automatic is
+    # chosen, so any other number was given by hand (a script) and is kept.
+    def resolveGrid(self):
+        scheme = self.value('ES.Theory.PW.KPointScheme')
+        self.gammaOnly = bool(re.search(rb'gamma', scheme, re.I))
         nk = [self.intOr('ES.Theory.PW.KPointsNk%d' % i, 1) for i in range(1, 4)]
-        sk = [int(bool(self.intOr('ES.Theory.PW.KPointsSk%d' % i, 0))) for i in range(1, 4)]
-        return self.emit([b'K_POINTS automatic', b'  ' + b' '.join(scalar(v) for v in nk + sk)])
+        self.offset = [int(bool(self.intOr('ES.Theory.PW.KPointsSk%d' % i, 0))) for i in range(1, 4)]
+        self.grid = [1, 1, 1] if self.gammaOnly else nk
+        typed = any(self.offset) or any(self.intOr('ES.Theory.PW.KPointsNk%d' % i, 4) != 4 for i in range(1, 4))
+        automatic = re.match(rb'\s*automatic', scheme, re.I) and not typed
+        metal = re.search(rb'smearing|tetrahedra', self.value('ES.Theory.PW.Occupations'), re.I)
+        try:
+            grid, why = recommend([[numeric(v) for v in row] for row in self.cell],
+                                  [[numeric(v) for v in xyz] for _, xyz in self.atoms], metal)
+        except (ValueError, IndexError, TypeError):
+            if automatic:
+                self.error(b'the lattice vectors of the structure do not span a cell: no k-point grid follows from them\n', 255)
+            return
+        if automatic:
+            self.grid, self.offset = grid, [0, 0, 0]
+            self.gammaOnly = grid == [1, 1, 1]
+        for key, text in hints(grid, why):
+            self.hint(key, text)
+
+    # The same for the cutoff: ticked with another number than the dialog's 30
+    # means that the number was given by hand.
+    def resolveCutoff(self):
+        self.wfcCutoff = self.numOr('ES.Theory.PW.EcutWfc', b'30.0')
+        self.rhoCutoff = 0
+        automatic = self.value('ES.Theory.PW.RecommendedCutoff') == b'1' and numeric(self.wfcCutoff) == 30
+        asks, rho, silent = [], 0, []
+        for sym in self.species:
+            path = os.path.join(os.fsdecode(self.pseudoDir()), os.fsdecode(self.pseudoFile[sym]))
+            cutoff = suggestedCutoff(path) or 0
+            if cutoff > 0:
+                asks.append((cutoff, sym.decode('latin-1')))
+                rho = max(rho, suggestedCutoff(path, 'rho') or 0)
+            else:
+                silent.append(sym.decode('latin-1'))
+        asks.sort(reverse=True)
+        best = math.ceil(asks[0][0]) if asks else 0
+        if asks:
+            self.hint('cutoff', 'Recommended: %d Ry' % best)
+            self.hint('cutoff-why', 'the pseudopotential files suggest ' + ', '.join('%s %.4g' % (s, c) for c, s in asks[:4]) +
+                      (', ...' if len(asks) > 4 else '') + ('; nothing for ' + ', '.join(silent[:4]) if silent else ''))
+        else:
+            self.hint('cutoff-why', 'the pseudopotential files suggest no cutoff')
+        if not automatic:
+            return
+        if silent:
+            best = max(best, 30)
+            sys.stderr.write('ai.qe note [ecutwfc]: the pseudopotential file of %s suggests no cutoff, so %d Ry is a '
+                             'guess. Look up the value of the library, or compare with a higher cutoff.\n' % (', '.join(silent), best))
+        self.wfcCutoff, self.rhoCutoff = scalar(best), rho
 
     def intOr(self, key, default):
         v = self.value(key)

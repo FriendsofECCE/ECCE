@@ -108,16 +108,18 @@ def valence(path):
     return number(m.group(1)) if m else None
 
 
-def suggestedCutoff(path):
-    """The wavefunction cutoff (Ry) the head of a .UPF file suggests, or None."""
+def suggestedCutoff(path, kind='wfc'):
+    """The cutoff (Ry) the head of a .UPF file suggests for the wavefunctions ('wfc')
+    or the charge density ('rho'), or None."""
     try:
         with open(path, 'rb') as handle:
             text = handle.read(20000).decode('latin-1')
     except OSError:
         return None
-    m = re.search(r'wfc_cutoff\s*=\s*"\s*([^"\s]+)', text) or \
-        re.search(r'Suggested minimum cutoff for wavefunctions:\s*(\S+?)\.?\s*Ry', text) or \
-        re.search(r'^\s*(\S+)\s+\S+\s+Suggested cutoff for wfc', text, re.M)
+    word, column = ('wavefunctions', r'(\S+)\s+\S+') if kind == 'wfc' else ('charge density', r'\S+\s+(\S+)')
+    m = re.search(kind + r'_cutoff\s*=\s*"\s*([^"\s]+)', text) or \
+        re.search(r'Suggested minimum cutoff for ' + word + r':\s*(\S+?)\.?\s*Ry', text) or \
+        re.search(r'^\s*' + column + r'\s+Suggested cutoff for wfc', text, re.M)
     return number(m.group(1)) if m else None
 
 

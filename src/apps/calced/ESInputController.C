@@ -63,6 +63,7 @@ bool CalcEd::input_controller(const bool& saveParamFlag,
   p_qstTable = r.qstTable;
   p_inputGenWarnings = r.warnings;
   p_inputFacts = r.facts.empty() ? "" : p_codeName + "\n" + r.facts;
+  p_inputHints = r.hints.empty() ? "" : p_codeName + "\n" + r.hints;
   if (!r.fullMoleculeWarning.empty())
     p_feedback->setMessage(r.fullMoleculeWarning, WxFeedback::WARNING);
   message = r.message;
