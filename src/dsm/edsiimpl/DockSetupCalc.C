@@ -13,6 +13,9 @@
 #include "tdat/SpinMult.H"
 #include "dock/DockSplit.H"
 
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <set>
@@ -193,6 +196,129 @@ Complex splitComplex(const std::string& pdbPath)
   return c;
 }
 
+namespace {
+
+std::vector<DockSplitAtom> splitAtomsOf(const Fragment& f)
+{
+  const int n = (int)f.numAtoms();
+  std::vector<DockSplitAtom> atoms(n);
+  for (int i = 0; i < n; i++) {
+    TAtm *at = const_cast<Fragment&>(f).atomRef(i);
+    DockSplitAtom& a = atoms[i];
+    a.element = at->atomicSymbol();
+    a.x = at->coordinates()[0]; a.y = at->coordinates()[1]; a.z = at->coordinates()[2];
+    if (Residue *r = at->getResidue()) {
+      a.resName = r->name();
+      a.resNum = std::to_string(at->residueNumber());
+      a.chain = std::string(1, r->chain());
+    }
+  }
+  return atoms;
+}
+
+std::string guiValue(GUIValues *g, const std::string& key)
+{
+  GUIValue *v = g ? g->get(key) : 0;
+  return v ? v->getValueAsString() : std::string();
+}
+
+// The key's own type is kept where it has one: the editor draws the control from it,
+// and a spin control written out as a text_input comes back as the wrong widget.
+void storeValue(GUIValues *g, const std::string& key, const std::string& value,
+                const std::string& type, const std::string& units = "")
+{
+  GUIValue v;
+  if (GUIValue *old = g->get(key)) v = *old;
+  v.m_key = key;
+  if (v.m_type.empty()) v.m_type = type;
+  if (v.m_units.empty()) v.m_units = units;
+  v.m_sensitive = true;
+  v.m_write = true;
+  v.setValue(value);
+  g->set(key, new GUIValue(v));
+}
+
+// The search box the whole series shares.  Affinities from different boxes do not
+// compare, so every member docks in the template's own box: where the template has a
+// placed box that box is copied, and where it is automatic (centred on the
+// calculation's own ligand) the box is worked out once, from the template's ligand by
+// ai.vina's own rule, and written on each member as a placed one.
+double round1(double v)
+{
+  // ai.vina rounds with Perl's sprintf("%.1f"), so round here the same way rather
+  // than with arithmetic: half-way values must land on the same side in both.
+  char buf[32];
+  snprintf(buf, sizeof buf, "%.1f", v);
+  return atof(buf);
+}
+
+double boxNumber(GUIValues *g, const std::string& key, double fallback)
+{
+  // ai.vina's num_option: anything that is not a plain number is the default.
+  const std::string v = guiValue(g, key);
+  const char *b = v.c_str();
+  char *endp = 0;
+  const double d = strtod(b, &endp);
+  if (endp == b) return fallback;
+  while (*endp == ' ' || *endp == '\t') endp++;
+  return *endp ? fallback : d;
+}
+
+bool templateBox(GUIValues *g, const Fragment& frag, const std::vector<int>& ligand,
+                 double centre[3], double size[3], bool& frozen, std::string& why)
+{
+  static const char *AXES[3] = {"X", "Y", "Z"};
+  const std::string autoBox = guiValue(g, "ES.Runtype.Vina.BoxAuto");
+  const bool automatic = autoBox.empty() || autoBox != "0";
+  frozen = false;
+  if (!automatic) {
+    for (int k = 0; k < 3; k++) {
+      centre[k] = boxNumber(g, std::string("ES.Runtype.Vina.BoxCenter") + AXES[k], 0.0);
+      size[k] = boxNumber(g, std::string("ES.Runtype.Vina.BoxSize") + AXES[k], 20.0);
+      if (size[k] <= 0) {
+        why = "the template's search box has no size on " + std::string(AXES[k]);
+        return false;
+      }
+    }
+    return true;
+  }
+  //  Docking set-up parks the ligand clear of the receptor (#1298), and an automatic
+  //  box follows it there, off the protein.  Freezing that box would dock the whole
+  //  series away from the site and say nothing, so the template needs a real one.
+  if (guiValue(g, "ES.Runtype.Vina.BoxUnplaced") == "1") {
+    why = "the template's search box is automatic and has not been placed: it follows "
+          "the parked ligand, not a binding site.  Select the site in the Builder and "
+          "use Tools > Docking Box Around Selection on the template first";
+    return false;
+  }
+  if (ligand.empty()) {
+    why = "the template's search box is automatic and it has no ligand to take it "
+          "from: place a box on the template first";
+    return false;
+  }
+  double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+  for (int i : ligand) {
+    if (i < 0 || i >= (int)frag.numAtoms()) continue;
+    const double *p = const_cast<Fragment&>(frag).atomRef(i)->coordinates();
+    for (int k = 0; k < 3; k++) {
+      if (p[k] < lo[k]) lo[k] = p[k];
+      if (p[k] > hi[k]) hi[k] = p[k];
+    }
+  }
+  if (lo[0] > hi[0]) { why = "the template's ligand has no coordinates"; return false; }
+  double margin = boxNumber(g, "ES.Runtype.Vina.BoxMargin", 5.0);
+  if (margin < 0) margin = 5.0;
+  for (int k = 0; k < 3; k++) {
+    centre[k] = round1((lo[k] + hi[k]) / 2.0);
+    size[k] = round1(hi[k] - lo[k] + 2 * margin);
+    if (size[k] < 16.0) size[k] = 16.0;
+  }
+  frozen = true;
+  return true;
+}
+
+}  // namespace
+
 Made create(const EcceURL& folder, const std::string& name,
             const std::string& receptorUrl, const std::string& ligandUrl)
 {
@@ -248,6 +374,126 @@ Made create(const EcceURL& folder, const std::string& name,
   delete g;
   m.ok = true;
   m.url = r->getURL().toString();
+  return m;
+}
+
+Made createFromTemplate(const EcceURL& folder, const std::string& name,
+                        const std::string& templateUrl, Fragment& ligand)
+{
+  Made m;
+  Resource *tres = EDSIFactory::getResource(EcceURL(templateUrl));
+  ICalculation *tcalc = dynamic_cast<ICalculation*>(tres);
+  if (!tcalc) { m.why = "the template is not a calculation"; return m; }
+  ResourceType *trt = tres->getDescriptor();
+  if (!trt || trt->getName() != "vina_es") {
+    m.why = "the template is not a Vina docking calculation";
+    return m;
+  }
+  std::unique_ptr<Fragment> tfrag(tcalc->fragment());
+  if (!tfrag || tfrag->numAtoms() == 0) {
+    m.why = "the template has no structure";
+    return m;
+  }
+  std::unique_ptr<GUIValues> g(tcalc->guiparams());
+  // The template's own ligand goes; its receptor is what every member shares.  The
+  // split is DockSplit's, so the receptor here is the one the job script would dock.
+  const DockSplitResult sp = DockSplit::split(splitAtomsOf(*tfrag),
+                                              guiValue(g.get(), "ES.Runtype.Docking.LigandAtoms"));
+  if (!sp.ok) { m.why = "the template: " + sp.error; return m; }
+  if (sp.receptor.empty()) { m.why = "the template is all ligand"; return m; }
+  std::unique_ptr<Fragment> rec(new Fragment(*tfrag));
+  for (std::vector<int>::const_reverse_iterator i = sp.ligand.rbegin();
+       i != sp.ligand.rend(); ++i)
+    rec->deleteAtom(*i, true);
+
+  double centre[3] = {0, 0, 0}, size[3] = {0, 0, 0};
+  bool frozen = false;
+  if (!templateBox(g.get(), *tfrag, sp.ligand, centre, size, frozen, m.why)) return m;
+
+  int first = 0, count = 0;
+  std::unique_ptr<Fragment> both(DockSetup::combine(*rec, ligand, first, count));
+  if (!both || count == 0) { m.why = "the ligand could not be added"; return m; }
+  // Vina searches the box wherever the ligand starts, but a member drawn outside the
+  // site reads as a mistake, so it starts at the centre of the box it is docked in.
+  double mid[3] = {0, 0, 0};
+  for (int i = 0; i < count; i++) {
+    const double *p = both->atomRef(first + i)->coordinates();
+    for (int k = 0; k < 3; k++) mid[k] += p[k];
+  }
+  for (int i = 0; i < count; i++) {
+    TAtm *at = both->atomRef(first + i);
+    const double *p = at->coordinates();
+    double q[3];
+    for (int k = 0; k < 3; k++) q[k] = p[k] - mid[k] / count + centre[k];
+    at->coordinates(q);
+  }
+  both->charge(0);
+  const int mult = ((both->nuclearCharge()) % 2 == 0) ? 1 : 2;
+  m.ligandAtoms = DockSetup::ligandAtomSpec(first, count);
+  m.summary = DockSetup::summaryLine(tres->getName(), rec.get(), name, &ligand);
+
+  //  No deck yet: the copy still carries the template's ligand atoms and box, and a
+  //  deck written from those names atoms this structure does not have.  The settings
+  //  below are the copy's own, and makeReady writes the deck from them.
+  const Series::Outcome o = Series::fromTemplate(EcceURL(templateUrl),
+                                                 folder.getChild(name), both.get(),
+                                                 mult, false);
+  if (!o.ok) { m.why = o.note.empty() ? "the calculation could not be created" : o.note; return m; }
+  m.url = o.url;
+  Resource *r = EDSIFactory::getResource(EcceURL(m.url));
+  ICalculation *calc = dynamic_cast<ICalculation*>(r);
+  //  Leave nothing behind that still carries the template's deck: the copy is
+  //  Created, so it cannot be launched, but a stale deck on disk reads as this
+  //  member's own.
+  if (!calc) {
+    m.why = "the copy is not a calculation";
+    if (r) r->remove();
+    m.url.clear();
+    return m;
+  }
+  GUIValues *ng = calc->guiparams();
+  if (!ng) ng = new GUIValues;
+  // The ligand is not the template's, so its atoms are not either; the deck the copy
+  // already carries names the template's, which is why it is written again below.
+  storeValue(ng, "ES.Runtype.Docking.LigandAtoms", m.ligandAtoms, "text_input");
+  // The box is written out as a placed one even where the template left it automatic:
+  // automatic means "centred on this calculation's own ligand", and a series whose
+  // members each had their own box would be comparing affinities from different boxes.
+  static const char *kAxis[3] = {"X", "Y", "Z"};
+  for (int k = 0; k < 3; k++) {
+    char buf[32];
+    snprintf(buf, sizeof buf, "%.1f", centre[k]);
+    storeValue(ng, std::string("ES.Runtype.Vina.BoxCenter") + kAxis[k], buf,
+               "float_input", "A");
+    snprintf(buf, sizeof buf, "%.1f", size[k]);
+    storeValue(ng, std::string("ES.Runtype.Vina.BoxSize") + kAxis[k], buf,
+               "float_input", "A");
+  }
+  storeValue(ng, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input");
+  storeValue(ng, "ES.Runtype.Vina.BoxUnplaced", "0", "toggle_input");
+  if (frozen)
+    m.summary += "; the template's box was automatic, so the series uses the one its "
+                 "own ligand gives";
+  // The charge is this ligand's, not the template's; where the bonding does not
+  // decide it the template's value stays and the summary says so, since a guessed
+  // charge changes the protonation Vina scores.
+  int net = 0;
+  std::string chargeWhy;
+  if (DockSetup::ligandNetCharge(ligand, net, chargeWhy))
+    storeValue(ng, "ES.Runtype.Docking.LigandCharge", std::to_string(net), "text_input");
+  else
+    m.summary += "; the ligand charge could not be decided (" + chargeWhy +
+                 "), so the template's is kept";
+  calc->guiparams(ng);
+  delete ng;
+  std::string why;
+  if (!Series::makeReady(EcceURL(m.url), why)) {
+    m.why = why.empty() ? "the deck could not be written for the new ligand" : why;
+    if (r) r->remove();
+    m.url.clear();
+    return m;
+  }
+  m.ok = true;
   return m;
 }
 
