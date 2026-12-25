@@ -17,8 +17,8 @@ the ligands you want, or delete the nubs you do not want (see
 
 The ligands in the **Ligands** folder of the Structure Library have a nub on
 each donor atom. A monodentate ligand such as PPh3, CO or NH3 has one. A
-chelate such as bipyridine has one on each donor. Cyclopentadienyl has
-none: it is a π ligand, bonded as described below.
+chelate such as bipyridine has one on each donor. The π ligands in the same
+folder have none: they are listed under **π ligands in the Structure Library** below.
 
 1. Add the metal with the Atom tool and a geometry (for example Fe,
    tetrahedral).
@@ -40,13 +40,13 @@ ECCE bonds the whole π system that contains the ligand atom you clicked:
 | Ligand | Bonded atoms |
 |---|---|
 | Cyclopentadienyl | five ring carbons (η5) |
-| Benzene and other flat rings of three to seven atoms | the ring (η6 for benzene) |
+| Benzene and other flat rings of three to eight atoms | the ring (η6 for benzene) |
 | An open chain bent round one side: allyl, s-cis butadiene | the whole chain (η3, η4) |
 | An alkene or alkyne | the two carbons (η2) |
 
 The ligand is moved over the metal's free nub that lies nearest to it, with
 the ring plane (or the C=C axis) at right angles to that direction and at a
-typical distance: about 1.7 Å from the metal to a ring's centre and 2.0 Å
+typical distance, and with the rest of the ligand on the far side: about 1.7 Å from the metal to a ring's centre and 2.0 Å
 to the middle of a C=C bond. That nub, and the ligand's own nubs on the
 bonded atoms, are removed, so **Add H** does not put hydrogens there. If the
 metal has no free nub, the atoms are bonded where they are and the ligand
@@ -54,12 +54,45 @@ does not move.
 
 One picked atom is enough for an open chain too: allyl is bonded with all three
 carbons (η3) and s-cis butadiene with all four (η4). A chain that is not bent
-round one side (s-trans), a branched one and an enone are bonded through the
-C=C of the picked atom only.
+round one side (s-trans), a twisted one (more than about 25°), a branched one,
+and an enone or unsaturated amide are bonded through the C=C of the picked atom
+only.
 
 For any other choice, or a partial hapticity, select the two or more ligand
 atoms first. Only the selected atoms are bonded. For an η1 contact use the
 Single order instead.
+
+## π ligands in the Structure Library
+
+They are in the library **Inorganic**, folder **Ligands**. The search field
+above the list also finds them by the short name.
+
+| Name in the list | Short name | Charge | Bonded atoms for one picked carbon |
+|---|---|---|---|
+| Cyclopentadienyl | Cp | −1 | η5 |
+| Pentamethylcyclopentadienyl | Cp* | −1 | η5 |
+| Indenyl | | −1 | η5; η6 from a carbon of the six-ring only |
+| Benzene | | 0 | η6 |
+| Hexamethylbenzene | C6Me6 | 0 | η6 |
+| p_Cymene | p-cymene | 0 | η6 |
+| Tropylium | C7H7+ | +1 | η7 |
+| Cyclooctatetraenide | COT | −2 | η8 |
+| Allyl | | −1 | η3 |
+| Butadiene | | 0 | η4 |
+| Cyclooctadiene | COD | 0 | η2, or η4 with both C=C selected |
+| Norbornadiene | NBD | 0 | η2, or η4 with both C=C selected |
+| Dibenzylideneacetone | dba | 0 | η2, one C=C |
+| Ethene | | 0 | η2 |
+| Acetylene | | 0 | η2 |
+| Diphenylacetylene | tolane | 0 | η2 |
+
+A structure does not carry its charge into the calculation: add up the
+charges of the metal and the ligands and enter the sum yourself.
+
+**COD and NBD** bind one metal with both double bonds. Select the four C=C
+carbons, in any order, and then make the Metal-π bond. The ligand then takes
+one nub of the metal although it fills two sites; delete the other nub, or
+**Add H** puts a hydrogen there.
 
 ## Examples
 

@@ -7409,6 +7409,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME structlib_all
            COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/library_check.py
                    ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary)
+  # Bond lengths, flatness and charge of the larger pi ligands (no build needed).
+  add_test(NAME structlib_pi_ligands
+           COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/pi_ligand_check.py
+                   ${CMAKE_CURRENT_SOURCE_DIR}/data/client/StructureLibrary)
   # The named molecules are the right stereoisomers; skipped (77) without obabel.
   add_test(NAME structlib_stereo
            COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/structlib/stereo_check.py
