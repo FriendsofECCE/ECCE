@@ -67,6 +67,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Windows stream pipes are always blocking: peek before read on the GUI thread](windows-stream-pipes-block.md)
 - [Windows: the session broker, and the Organizer starts the tools](windows-session-and-tool-start.md)
 - [Windows ssh.exe prints CRLF: ssh -G picked OpenSSH for every host, the monitor then failed with ENOSYS (#1384)](windows-ssh-g-crlf-1384.md)
+- [Every file sent to another machine is read through SendFile](one-reader-for-files-sent.md)
 - [Windows: the session key's host is %COMPUTERNAME% (#1287)](windows-session-host-is-computername-1287.md)
 - [Windows: ecce-* commands from a Command Prompt: no socket, no ecce.cmd environment (#1287)](windows-commands-outside-ecce-cmd-1287.md)
 - [Local sessions run ECCE's own broker: in the Organizer on Windows, as eccebroker on Linux/macOS (#990, #1007)](windows-builtin-broker-990.md)

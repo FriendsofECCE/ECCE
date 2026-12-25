@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include "comm/OpenSshTransport.H"
+#include "comm/SendFile.H"
 
 using std::string;
 
@@ -152,6 +153,9 @@ int main()
     "  down) echo \"ssh: connect to host down port 22: Connection refused\" >&2; exit 255;;\n"
     "  mux) echo \"mux_client_request_session: read from master failed: Broken pipe\" >&2; exit 255;;\n"
     "esac\n"
+    // STUB_DATA filters what follows the script line on the way over.
+    "[ -z \"$STUB_DATA\" ] || { { IFS= read -r l; printf '%s\\n' \"$l\"; eval \"$STUB_DATA\"; } |\n"
+    "  sh -c \"$1\"; exit; }\n"
     "exec sh -c \"$1\"\n", 0755);
   setenv("STUB_LOG", log.c_str(), 1);
   unsetenv("ECCE_SSH_KEEPALIVE");
@@ -639,6 +643,39 @@ int main()
           !t->put(src, tmp + "/nodir/f", e) && !e.empty(), e);
     string weird = tmp + "/it's a \"file\" $x";
     check("a name that needs quoting", t->put(src, weird, e) && slurp(weird) == data, e);
+    setenv("STUB_DATA", "head -c 100000", 1);
+    check("put: what arrives short is no file", !t->put(src, tmp + "/short", e) &&
+          access((tmp + "/short").c_str(), F_OK) != 0 && !e.empty(), e);
+    unsetenv("STUB_DATA");
+    // As on Windows: text gets the line ends of the other side, a file with a
+    // NUL or a Ctrl-Z arrives byte for byte, and sizes are of what was sent.
+    SendFile::unixLines = true;
+    const string edge(65535, 'x');   // the CR LF lies across two reads
+    struct { const char* name; string is, want; } kinds[] = {
+      {"text", "a\r\nb\r\r\nc\rd\n\r", "a\nb\r\nc\rd\n\r"},
+      {"edge", edge + "\r\n", edge + "\n"}, {"unix", "a\nb\n", "a\nb\n"},
+      {"empty", "", ""}, {"binary", data, data},
+      {"nul", string("a\r\n\0b\r\n", 8), string("a\r\n\0b\r\n", 8)},
+      {"ctrlz", edge + "\r\n\x1a\r\n", edge + "\r\n\x1a\r\n"}};
+    for (const auto& k : kinds) {
+      const string from = tmp + "/win-" + k.name, to = from + ".sent";
+      spit(from, k.is);
+      check("put as from Windows: " + string(k.name),
+            t->put(from, to, e) && slurp(to) == k.want, e);
+    }
+    setenv("STUB_DATA", "head -c 9", 1);
+    check("put as from Windows: a short text is no file",
+          !t->put(tmp + "/win-text", tmp + "/win-short", e) &&
+          access((tmp + "/win-short").c_str(), F_OK) != 0, e);
+    unsetenv("STUB_DATA");
+    mkdir((tmp + "/folder").c_str(), 0755);
+    for (const bool as : {true, false}) {
+      SendFile::unixLines = as;   // a folder opens, but gives a read error
+      e.clear();
+      check("put: a failed read is no end of the file",
+            !t->put(tmp + "/folder", tmp + "/fromfolder", e) &&
+            access((tmp + "/fromfolder").c_str(), F_OK) != 0 && !e.empty(), e);
+    }
     spit(tmp + "/home_marker", "m");
     setenv("HOME", tmp.c_str(), 1);
     check("~ expands on the remote side", t->put(src, "~/tilde.bin", e) &&

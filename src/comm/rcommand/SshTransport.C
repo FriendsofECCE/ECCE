@@ -1,4 +1,5 @@
 #include "comm/SshTransport.H"
+#include "comm/SendFile.H"
 
 #include <algorithm>
 #include <cerrno>
@@ -1070,22 +1071,19 @@ bool SshTransport::put(const std::string& localPath, const std::string& remotePa
                        std::string& error)
 {
   if (p_nested || p_masterCtl) return nestedPut(localPath, remotePath, error);
-  int in = open(localPath.c_str(), O_RDONLY);
-  if (in < 0) { error = "cannot read " + localPath + ": " + strerror(errno); return false; }
-  struct stat sb;
-  fstat(in, &sb);
-  if (!sftp(error)) { close(in); return false; }
+  const SendFile in(localPath);
+  if (in.fd < 0) { error = in.error; return false; }
+  if (!sftp(error)) return false;
   sftp_file f = sftp_open(p_sftp, remotePath.c_str(), O_WRONLY | O_CREAT | O_TRUNC,
-                          sb.st_mode & 07777);
+                          in.mode);
   if (!f) {
     error = "cannot create " + remotePath + ": " + ssh_get_error(p_session);
-    close(in);
     return false;
   }
   bool ok = true;
   char buf[32768];
   for (;;) {
-    ssize_t n = read(in, buf, sizeof buf);
+    ssize_t n = read(in.fd, buf, sizeof buf);
     if (n < 0) { error = "read error on " + localPath; ok = false; break; }
     if (n == 0) break;
     for (ssize_t off = 0; off < n;) {
@@ -1100,9 +1098,10 @@ bool SshTransport::put(const std::string& localPath, const std::string& remotePa
     if (!ok) break;
   }
   sftp_close(f);
-  close(in);
+  // A cut-off file would pass for the whole one.
+  if (!ok) sftp_unlink(p_sftp, remotePath.c_str());
   // The server's umask trimmed the creation mode; restore what was asked.
-  if (ok && sftp_chmod(p_sftp, remotePath.c_str(), sb.st_mode & 07777) != SSH_OK) {
+  if (ok && sftp_chmod(p_sftp, remotePath.c_str(), in.mode) != SSH_OK) {
     error = "cannot set mode of " + remotePath + ": " + ssh_get_error(p_session);
     ok = false;
   }
@@ -1157,16 +1156,15 @@ bool SshTransport::get(const std::string& remotePath, const std::string& localPa
 bool SshTransport::nestedPut(const std::string& local, const std::string& remote,
                              std::string& error)
 {
-  int in = open(local.c_str(), O_RDONLY);
-  if (in < 0) { error = "cannot read " + local + ": " + strerror(errno); return false; }
-  struct stat sb;
-  fstat(in, &sb);
+  const SendFile in(local);
+  if (in.fd < 0) { error = in.error; return false; }
   std::string data;
   char buf[32768];
-  for (ssize_t n; (n = read(in, buf, sizeof buf)) > 0;) data.append(buf, n);
-  close(in);
+  ssize_t n;
+  while ((n = read(in.fd, buf, sizeof buf)) > 0) data.append(buf, n);
+  if (n < 0) { error = "cannot read " + local + ": " + strerror(errno); return false; }
   char mode[16];
-  snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
+  snprintf(mode, sizeof mode, "%04o", (unsigned)in.mode);
   std::string p = shPath(remote);
   TransportResult r = runImpl("base64 -d > " + p + " <<'ECCE_B64_END'\n" +
     b64Encode(data) + "ECCE_B64_END\nrc=$?\n[ $rc = 0 ] && chmod " + mode + " " + p +
