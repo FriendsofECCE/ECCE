@@ -6951,6 +6951,15 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME launch_old_files COMMAND testLaunchFiles)
   set_tests_properties(launch_old_files PROPERTIES TIMEOUT 180
     ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+  # The ssh sessions each job of a batch opens (#1504).
+  add_executable(testLaunchSessions tests/launch/testLaunchSessions.C)
+  target_include_directories(testLaunchSessions PRIVATE ${XercesC_INCLUDE_DIRS})
+  target_link_libraries(testLaunchSessions PRIVATE
+    eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
+    eccetdat ecceutil ${XercesC_LIBRARIES})
+  add_test(NAME launch_sessions_per_job COMMAND testLaunchSessions)
+  set_tests_properties(launch_sessions_per_job PROPERTIES TIMEOUT 180
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
   endif()
   # #720: the copy-back wildcards a CP2K deck's sections ask for.
   add_executable(testCp2kPatterns tests/launch/testCp2kPatterns.C)

@@ -63,6 +63,7 @@ public:
     /** No more calculations after the one being submitted. */
     void stop();
     bool tick();                       // true once finished
+    void onRow(const std::function<void(size_t, const Row&)>& f) { p_onRow = f; }
     bool finished() const { return p_finished; }
     size_t number() const { return p_n; }
     size_t total() const { return p_total; }
@@ -70,12 +71,14 @@ public:
   private:
     bool nextRow();
     void endRow(bool ok);
+    void rowEnded();
     void startStep();
     void stepJoined();
     void showProgress();
     void finish();
     std::vector<Row> p_rows;
     std::function<void(const std::vector<Row>&)> p_onDone;
+    std::function<void(size_t, const Row&)> p_onRow;
     wxWindow *p_parent;
     wxFrame *p_frame;
     wxStaticText *p_label;
@@ -92,9 +95,15 @@ public:
     std::vector<std::vector<std::string> > p_passKeys;  // shell, host, user
   };
 
-  /** Submit every ready row, waiting here (test hook; no window). */
-  static void run(std::vector<Row>& rows);
+  /** Submit every ready row, waiting here (ecce-launch, test hook; no window).
+   *  `rowDone` runs after each attempted row; once `cancelled` answers true
+   *  the row in hand is finished and no more are started. */
+  static void run(std::vector<Row>& rows,
+                  const std::function<void(size_t, const Row&)>& rowDone = nullptr,
+                  const std::function<bool()>& cancelled = nullptr);
 
+  /** "3 submitted, 1 failed, 2 not run." and, if any, "1 skipped". */
+  static std::string headline(const std::vector<Row>& rows);
   static void showResults(wxWindow *parent, const std::vector<Row>& rows);
 
   /** One line per row: "<name>: submitted|failed|skipped[: why]". */

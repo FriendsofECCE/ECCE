@@ -3,7 +3,7 @@ type: map
 title: Organizer Launch Selected submits through LaunchBatch, not the Launcher window
 area: services
 paths: [include/comm/LaunchBatch.H, src/comm/commxt/LaunchBatch.C, src/apps/organizer/LaunchSelected.C, tests/launch/launch_selected_test.py]
-issues: [492, 516]
+issues: [492, 516, 1504]
 ---
 `LaunchBatch` is the wx-free copy of what `WxLauncher::saveJob/buildArgs`
 do from a calculation's stored `launch_*` values; keep it in step with them.
@@ -54,3 +54,10 @@ warn only; `ecce-launch` prints them as `name: note: ...` (`warn` lines from
 `CalcMgr::launchForCommand`) and the dialog appends them to Changed.
 `CalcMgr::findNodeFresh` re-reads from the nearest ancestor the tree has, so a
 whole study copied in after the load is found (#721).
+
+`ecce-launch` (#1504): a request with `progress=1` gets a `progress` reply per
+calculation, and `done` repeats every line, so each line's text is made once.
+`Batch::tick` publishes `kind=working` without a `reply_id` after every step of
+any batch; that restarts the quiet limit of every waiting `ecce-launch`.
+`ecce_launch_cancel` is read in `CalcMgrApp::messageArrived`, on the messaging
+thread: a handler would be deferred until the batch has ended.

@@ -347,6 +347,7 @@ bool CalcMgrApp::OnInit()
   subscribe("ecce_identify", (wxJmsCBFunc)&CalcMgrApp::identifyMCB);
   // ecce-launch (#687)
   subscribe("ecce_launch_request", (wxJmsCBFunc)&CalcMgrApp::launchRequestMCB);
+  subscribe("ecce_launch_cancel", (wxJmsCBFunc)&CalcMgrApp::launchCancelMCB);
   subscribe("ecce_rerun_request", (wxJmsCBFunc)&CalcMgrApp::rerunRequestMCB);
   // ecce-terminate (#695)
   subscribe("ecce_terminate_request", (wxJmsCBFunc)&CalcMgrApp::terminateRequestMCB);
@@ -505,8 +506,30 @@ static void slowDownForTest()
 }
 
 
-// ecce-launch: an "ack" at once tells the command an Organizer is there; the
-// answer follows when the batch has submitted.
+// Ctrl-C in ecce-launch. Noted on the messaging thread, because a batch
+// defers every handler until it has ended.
+void CalcMgrApp::messageArrived(const string& topic, JMSMessage& msg)
+{
+  if (topic == "ecce_launch_cancel") {
+    std::lock_guard<std::mutex> lock(p_cancelLock);
+    p_cancelled.insert(msg.getProperty("reply_id"));
+    return;
+  }
+  WxJMSMessageDispatch::messageArrived(topic, msg);
+}
+
+
+// Delivered after the request it belongs to: that one has been answered.
+void CalcMgrApp::launchCancelMCB(JMSMessage& msg)
+{
+  std::lock_guard<std::mutex> lock(p_cancelLock);
+  p_cancelled.erase(msg.getProperty("reply_id"));
+}
+
+
+// ecce-launch: an "ack" at once tells the command an Organizer is there; a
+// "progress" follows for each calculation as it is submitted, "done" with
+// every line when the batch has ended.
 void CalcMgrApp::launchRequestMCB(JMSMessage& msg)
 {
   if (!p_calcMgr || p_calcMgr->IsBeingDeleted()) return;
@@ -538,8 +561,16 @@ void CalcMgrApp::launchRequestMCB(JMSMessage& msg)
 
   vector<string> lines;
   const bool moved = msg.getProperty("move") == "yes";
-  if (!(moved ? p_calcMgr->moveLaunchForCommand(urls, target, lines)
-              : p_calcMgr->launchForCommand(urls, target, lines)))
+  CalcMgr::CommandWatch watch;
+  //  An older ecce-launch takes any answer for the last one.
+  if (msg.getProperty("progress") == "1")
+    watch.said = [&reply](const vector<string>& some) { reply("progress", some); };
+  watch.cancelled = [this, &id]() {
+    std::lock_guard<std::mutex> lock(p_cancelLock);
+    return p_cancelled.count(id) > 0;
+  };
+  if (!(moved ? p_calcMgr->moveLaunchForCommand(urls, target, lines, &watch)
+              : p_calcMgr->launchForCommand(urls, target, lines, &watch)))
     reply("busy", lines);
   else
     reply("done", lines);

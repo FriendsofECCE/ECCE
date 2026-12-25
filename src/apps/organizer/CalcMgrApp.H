@@ -13,6 +13,8 @@
 #endif
 
 #include <map>
+#include <mutex>
+#include <set>
 #include <wx/weakref.h>
 #include "wx/wx.h"
 #include "wxgui/ewxApp.H"
@@ -40,6 +42,8 @@ DECLARE_CLASS(CalcMgrApp)
   void quitMCB(JMSMessage& msg);
   void identifyMCB(JMSMessage& msg);
   void launchRequestMCB(JMSMessage& msg);
+  void launchCancelMCB(JMSMessage& msg);
+  void messageArrived(const string& topic, JMSMessage& msg);
   void rerunRequestMCB(JMSMessage& msg);
   void terminateRequestMCB(JMSMessage& msg);
   void annotateRequestMCB(JMSMessage& msg);
@@ -76,6 +80,10 @@ protected:
   vector<PendingReparse> p_pendingReparse;
   void answerReparse(const string& id, const vector<string>& lines);
   void reparseNotice(const string& url, const string& value);
+
+  // Requests of ecce-launch the user has stopped, by reply_id; two threads.
+  std::mutex p_cancelLock;
+  std::set<string> p_cancelled;
 
   // Weak: null once the Organizer window is deleted, so a message that
   // arrives during shutdown (e.g. inside a nested event loop) is dropped.

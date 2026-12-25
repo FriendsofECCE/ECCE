@@ -3731,7 +3731,14 @@ blocks) when GPUs are asked for another code or the GROMACS program/modules do
 not look like a GPU build (no `cuda`, `gpu`, `sycl`, `hip`, `rocm`, `opencl`).
 The Launcher's **GPUs:** field does the same (script hook: `gpus N [TYPE]`). Output per calculation: `name: job id N` or
 `name: not launched: reason`; `name: note: ...` lines say which setting was
-filled in or dropped (for example no stored queue).
+filled in or dropped (for example no stored queue). Each line comes as soon as
+that calculation is submitted (#1504), so read the output as a stream. The
+command waits while the batch goes on, also behind another batch, and ends with
+exit 4 only when nothing has happened for 10 minutes. SIGINT (Ctrl-C) finishes
+the calculation in hand, submits no more and prints `Submitted: ...` and
+`Not submitted: ...` on stderr; a second SIGINT leaves at once (exit 4) and
+also names those with no answer yet: check them before launching again. A
+killed command (SIGTERM) does not stop the batch in the Organizer.
 
     ecce-launch ~/.ECCE-local/users/local/Examples/water-opt
     ecce-launch on=cluster queue=short wall=2:00 proj/calc-1 proj/calc-2
