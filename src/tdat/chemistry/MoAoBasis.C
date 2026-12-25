@@ -512,15 +512,6 @@ bool MoAoBasis::build(IPropCalculation *calc, const vector<string>& symbols,
 }
 
 
-bool MoAoBasis::sharesExceedWhole(const vector<Share>& parts)
-{
-  double positive = 0.0;
-  for (size_t k = 0; k < parts.size(); k++)
-    if (parts[k].share > 0.0) positive += parts[k].share;
-  return positive > 1.05;
-}
-
-
 const char* MoAoBasis::methodName(Method m)
 {
   return m == MULLIKEN ? "Mulliken" : "c^2";
