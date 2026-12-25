@@ -1,26 +1,22 @@
 # ECCE-SE: quick calculations with GFN2-xTB
 
-**Purpose:** simple calculations on your own computer, for students and for
-anyone who is curious, without installing another program. It gives a reasonable
-structure in seconds, before you spend hours on a better method.
+ECCE-SE calculates energies, optimised structures and harmonic vibrational
+frequencies of molecules with the GFN2-xTB method. It covers the elements
+hydrogen to radon and is included in ECCE, so that no additional software is
+required. The structure of a molecule with 50 atoms is optimised within seconds
+on a laptop, and one with 100 atoms in less than a minute.
 
-ECCE-SE is the semi-empirical program inside ECCE. It needs no installation and
-no basis set. Its method is GFN2-xTB: quantum mechanics for the valence
-electrons only, with the hardest parts replaced by fitted parameters. It covers
-the elements hydrogen to radon.
+## Applications
 
-## What it is for, and what not
+- Starting structures for density functional calculations
+- Structures and relative energies of conformers
+- Structures of molecules with up to several hundred atoms, for which density
+  functional calculations are time-consuming
+- Harmonic frequencies, zero-point energies and thermochemical corrections
 
-| Good for | Not for |
-|---|---|
-| A first structure for a DFT calculation | Final energies |
-| Comparing the shapes (conformers) of one molecule | Reaction barriers: only a rough idea |
-| Molecules of 50 to 200 atoms | Which spin state is lowest: only a rough idea |
-| Trying things out in class | Pictures of orbitals: the output has none |
-
-**Never compare its energies with DFT energies.** The two count different
-electrons, so the numbers differ by many Hartree. Compare only energies from the
-same method, for the same atoms.
+GFN2-xTB treats the valence electrons explicitly. Its total energies are
+therefore compared only with other GFN2-xTB energies, and not with those of
+ECCE-QM or other programs that treat all electrons.
 
 ## Your first calculation: water
 
@@ -47,26 +43,25 @@ same method, for the same atoms.
 | **Dipole Moment** | 2.22 D |
 | O–H bonds and the angle | 0.959 Å and 107.2° |
 
-No frequency is imaginary, so the shape is a true minimum. The run takes less
-than a second.
+All frequencies are real, and the structure is therefore a minimum. The
+calculation takes less than a second.
 
-To go on with DFT, make an ECCE-QM calculation with this structure and choose
-`GeoVib` again. It starts close to its own minimum and needs fewer steps.
+The structure can be used as the starting point of an ECCE-QM calculation with
+the same run type, which then requires fewer steps.
 
 ## Settings
 
 | Where | Setting | Meaning |
 |---|---|---|
-| **Theory Details...** | **Electronic temperature:** | 300 K. A higher value can help when the charges don't converge, often with metals |
-| **Runtype Details...** | **Convergence:** | `Normal`, or `Tight` before frequencies of floppy molecules |
+| **Theory Details...** | **Electronic temperature:** | 300 K. A higher value can improve the convergence of the charges, in particular for metal complexes |
+| **Runtype Details...** | **Convergence:** | `Normal`, or `Tight` before a frequency calculation of a flexible molecule |
 | **Runtype Details...** | **Maximum steps:** | 200 |
 
 The run types are `Energy`, `Geometry`, `Vibration` and `GeoVib`.
 
 ## How long it takes
 
-Measured with two processor cores on an office computer that was doing other
-work as well:
+Measured with two processor cores of a desktop computer:
 
 | Atoms | Energy | Geometry | Vibration |
 |---|---|---|---|
@@ -74,23 +69,28 @@ work as well:
 | 52 (a peptide) | 0.1 s | 4 s (62 steps) | 11 s |
 | 102 (a peptide) | 0.7 s | 24 s (51 steps) | not measured |
 
-Floppy molecules need more steps than rigid ones of the same size.
+Flexible molecules require more steps than rigid ones of the same size.
 
 ## Limits
 
-- No solvent, no constraints, no transition-state search and no molecular
-  dynamics.
-- Frequencies only for molecules of the elements hydrogen to krypton.
-- Molecules with unpaired electrons use one set of orbitals for both spins.
-  The energy doesn't see that parallel spins are favoured, so don't use it to
-  decide between spin states.
-- A geometry optimisation ends in the nearest minimum, which need not be the
-  lowest one. Try several starting shapes.
+- Implicit solvation, constraints, transition-state searches and molecular
+  dynamics are not available.
+- Frequencies are available for the elements hydrogen to krypton.
+- The output contains no orbitals.
+- Molecules with unpaired electrons are described with one set of orbitals for
+  both spins. The energy does not include the preference for parallel spins, and
+  relative energies of spin states are not reliable.
+- Reaction barriers are approximate and should be confirmed with a density
+  functional calculation.
+- A geometry optimisation leads to the nearest minimum, which is not necessarily
+  the lowest. Flexible molecules should be optimised from several starting
+  structures.
 
-If the charges don't converge, the run ends as not converged and gives no
-energy. Check the charge and the multiplicity first; then try an
-**Electronic temperature:** of 1000 K. If the geometry runs out of steps, start
-again from the last structure.
+If the charges do not converge, the calculation is marked as not converged and
+no energy is given. In this case the charge and the multiplicity should be
+checked first, and then an **Electronic temperature:** of 1000 K can be tried.
+If the maximum number of steps is reached, the optimisation can be continued
+from the last structure.
 
 ## ECCE-SE or xTB?
 
@@ -130,24 +130,22 @@ end
 terminal, `ecce-se FILE.sein > FILE.seout` runs it, and
 **File > Import Calculation from Output File...** reads the output.
 
-## Whose work this is
+## Method and implementation
 
-**The method is not ours.** GFN2-xTB was developed by Christoph Bannwarth,
-Sebastian Ehlert and Stefan Grimme. ECCE-SE follows their published method and
-uses their parameters unchanged, so its energies agree with those of their
-program xTB.
+ECCE-SE is an independent implementation of the GFN2-xTB method of Bannwarth,
+Ehlert and Grimme, including the D4 dispersion model. The method and its
+parameters are used without modification, and the energies agree with those of
+the xTB program. The implementation is based on the published descriptions and
+contains no source code from xTB. The parameter tables were taken from
+distributions released by the authors under the Apache License 2.0.
 
-**The program is ours.** It was written for ECCE from the published papers. No
-code of xTB was used. The parameter tables come from versions that the
-authors released under the Apache 2.0 licence.
+ECCE-SE provides a small part of the functionality of xTB. For implicit
+solvation, large systems and extensive conformer searches, the programs xTB and
+CREST are recommended; both are supported by ECCE (see [CREST](crest.md)).
 
-**It does not replace xTB and CREST.** For research, large systems, solvents or
-difficult conformer searches, use the authors' own programs. ECCE works with
-both: see [CREST](crest.md) and choose **xTB** under **File > New**.
+## References
 
-## Citing the method
-
-In a report, name the authors of the method:
+Publications that report results obtained with ECCE-SE should cite:
 
 - C. Bannwarth, S. Ehlert, S. Grimme, *J. Chem. Theory Comput.* **2019**, *15*,
   1652–1671, [doi:10.1021/acs.jctc.8b01176](https://doi.org/10.1021/acs.jctc.8b01176)

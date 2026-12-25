@@ -91,8 +91,8 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     mol.unpaired = std::abs(electrons) % 2;
   }
   os << "# ecce-se output, in ecce-qm's format version 1\n"
-        "# The method is GFN2-xTB by C. Bannwarth, S. Ehlert and S. Grimme. Please cite them:\n"
-        "# J. Chem. Theory Comput. 2019, 15, 1652, doi:10.1021/acs.jctc.8b01176\n"
+        "# Method: GFN2-xTB. Reference: C. Bannwarth, S. Ehlert, S. Grimme,\n"
+        "# J. Chem. Theory Comput. 2019, 15, 1652-1671, doi:10.1021/acs.jctc.8b01176\n"
         "format_version 1\nprogram ecce-se 0.1\n";
   os << "runtype " << (run.optimize ? run.frequencies ? "optfreq" : "optimize"
                                     : run.frequencies ? "frequency" : "energy") << "\n";
