@@ -998,8 +998,8 @@ class Builder: public BuilderGUI,
   
       bool p_homeStored = false;       // by the user, with Set home view
       bool p_lineTurned = false;       // startView() laid a line across
-      SbRotation p_viewBeforeLine;
-      SbRotation p_lineView;
+      SbRotation p_viewBeforeLine = SbRotation::identity();
+      SbRotation p_lineView = SbRotation::identity();
       SbRotation p_rotShown = SbRotation::identity();   // the view the Rotation fields show
 
       /** buffer for cut/copy/paste. */
