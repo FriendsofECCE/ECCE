@@ -17,6 +17,7 @@
 #include <set>
 #include <memory>
 #include <mutex>
+#include <sstream>
   using std::map;
 
 #include <stdlib.h> // getenv
@@ -2237,6 +2238,26 @@ void RCommand::applyDeferredPassCache()
     if (c.forget) forgetPassCache(c.shell, c.machine, c.user);
     else setPassCache(c.shell, c.machine, c.user, c.pass);
   }
+}
+
+std::function<void()> RCommand::offThread(const vector<string>& shells,
+                                          const vector<string>& hosts,
+                                          const string& userName,
+                                          std::function<void()> work)
+{
+  applyDeferredPassCache();
+  auto known = std::make_shared<PassCacheDeferral>();
+  const string who = userName.empty() ? string(Ecce::realUser()) : userName;
+  for (const string& shell : shells)
+    for (const string& host : hosts)
+      if (!shell.empty() && !host.empty()) prefetchPassCache(*known, shell, host, who);
+  return [known, work]() {
+    struct Deferred {
+      Deferred(PassCacheDeferral* d) { deferPassCache(d); }
+      ~Deferred() { deferPassCache(0); }
+    } deferred(known.get());
+    work();
+  };
 }
 
 const bool RCommand::getPassCache(const string& shell, const string& machine,

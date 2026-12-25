@@ -56,6 +56,7 @@
 #include "tdat/Fragment.H"
 #include "tdat/FragmentSummary.H"
 #include "tdat/PrepareModel.H"
+#include "tdat/AuthCache.H"
 #include "tdat/RefMachine.H"
 #include "tdat/Residue.H"
 #include "tdat/TAtm.H"
@@ -3777,7 +3778,8 @@ void MDPrep::OnButtonMdprepLocalClick(wxCommandEvent &event)
 
          p_feedback->setMessage(launch->description(), WxFeedback::INFO);
 
-         if (!(valid = runLaunchStep(launch))) {
+         if (!(valid = runLaunchStep(launch, {refMachine->refname(),
+                  refMachine->fullname(), refMachine->frontendMachine()}, user))) {
             p_feedback->setMessage(launch->message(), WxFeedback::ERROR);
          } else if (launch->message() != "") {
             p_feedback->setMessage(launch->message(), WxFeedback::WARNING);
@@ -3814,12 +3816,36 @@ void MDPrep::OnButtonMdprepLocalClick(wxCommandEvent &event)
 }
 
 
-bool MDPrep::runLaunchStep(Launch *launch)
+bool MDPrep::runLaunchStep(Launch *launch, const vector<string>& hosts,
+                           const string& user)
 {
-   std::atomic<bool> finished(false);
    bool ok = false;
-   std::thread worker([launch, &ok, &finished]() {
-      try { ok = launch->nextOperation(); }
+   // AuthCache is this thread's, as in the Launcher.
+   auto here = [](const std::function<string()>& read) {
+      if (wxThread::IsMain()) {
+         RCommand::applyDeferredPassCache();
+         return read();
+      }
+      std::promise<string> data;
+      wxTheApp->CallAfter([&read, &data]() {
+         RCommand::applyDeferredPassCache();
+         data.set_value(read());
+      });
+      return data.get_future().get();
+   };
+   Launch::authPipeData = [here]() {
+      return here([]() { return AuthCache::getCache().pipeData(); });
+   };
+   Launch::authDataForUrl = [here](const string& url) {
+      return here([&url]() {
+         return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+      });
+   };
+   const std::function<void()> step = RCommand::offThread({"ssh"}, hosts, user,
+      [launch, &ok]() { ok = launch->nextOperation(); });
+   std::atomic<bool> finished(false);
+   std::thread worker([&step, &ok, &finished]() {
+      try { step(); }
       catch (...) { ok = false; }
       finished = true;
    });
@@ -3828,6 +3854,7 @@ bool MDPrep::runLaunchStep(Launch *launch)
       wxMilliSleep(20);
    }
    worker.join();
+   RCommand::applyDeferredPassCache();
    return ok;
 }
 

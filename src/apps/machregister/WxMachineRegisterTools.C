@@ -71,14 +71,16 @@ static string lowered(string s)
     return s;
 }
 
-//  Runs `work` on a thread while the window waits, showing a progress dialog
-//  once it has taken half a second.
-static void runBusy(wxWindow* parent, const wxString& title,
-                    const wxString& message, const std::function<void()>& work)
+//  Runs `work`, which logs in with `conn`, on a thread while the window waits,
+//  showing a progress dialog once it has taken half a second.
+static void runBusy(wxWindow* parent, const SchedulerQuery::Connection& conn,
+                    const wxString& title, const wxString& message,
+                    const std::function<void()>& work)
 {
+    const std::function<void()> job = SchedulerQuery::offThread(conn, work);
     std::atomic<bool> done(false);
-    std::thread worker([&work, &done]() {
-        try { work(); } catch (...) {}
+    std::thread worker([&job, &done]() {
+        try { job(); } catch (...) {}
         done = true;
     });
     //  A quit handled in here would delete the window and the dialog, which
@@ -100,6 +102,7 @@ static void runBusy(wxWindow* parent, const wxString& title,
         wxTheApp->Yield(true);
     }
     worker.join();
+    RCommand::applyDeferredPassCache();
     delete dlg;
     if (app) app->deferMessages(false);
 }
@@ -424,7 +427,7 @@ void WxMachineRegister::findProgram()
     string extra;
     const bool win = windowsPrograms();
     extra = SchedulerQuery::usualPlacesScript(h, code, machine, win);
-    runBusy(this, "Find program", "Looking for " + code + " on " + machine +
+    runBusy(this, conn, "Find program", "Looking for " + code + " on " + machine +
             "...", [&]() {
         SchedulerQuery::Remote r(conn);
         string e;
@@ -479,7 +482,7 @@ void WxMachineRegister::findProgram()
     {
         string out2;
         bool ran2 = false;
-        runBusy(this, "Find program", "Checking what was found...", [&]() {
+        runBusy(this, conn, "Find program", "Checking what was found...", [&]() {
             SchedulerQuery::Remote r(conn);
             string e;
             if (!r.open(e)) return;
@@ -613,7 +616,7 @@ string WxMachineRegister::checkProgram()
     string output, err;
     bool ran = false;
     vector<string> paths(1, path);
-    runBusy(this, "Check program", "Looking in " + path + " on " + machine +
+    runBusy(this, conn, "Check program", "Looking in " + path + " on " + machine +
             "...", [&]() {
         SchedulerQuery::Remote r(conn);
         string e;
@@ -711,7 +714,7 @@ void WxMachineRegister::discoverQueues()
     vector<SchedulerQuery::Queue> found;
     string commands, err;
     bool ok = false;
-    runBusy(this, "Discover queues", "Asking " + machine + " for its queues...",
+    runBusy(this, conn, "Discover queues", "Asking " + machine + " for its queues...",
         [&]() {
             SchedulerQuery::Remote r(conn);
             string e;
@@ -1147,7 +1150,7 @@ void WxMachineRegister::testSubmission()
         bool ok = false;
         result->SetValue("Asking " + machine + "...");
         verdict->SetLabel("");
-        runBusy(this, "Test submission", "Asking " + machine + "...", [&]() {
+        runBusy(this, conn, "Test submission", "Asking " + machine + "...", [&]() {
             SchedulerQuery::Remote r(conn);
             string e;
             if (!r.open(e))
@@ -1307,10 +1310,11 @@ void WxMachineRegister::setupMlp()
         "nohup $s sh \"$d/ecce-mlp-setup\" \"$d\" medium-mpa-0 " + torch +
         " > \"$d/setup.log\" 2>&1 < /dev/null &\n"
         "echo ECCE-MLP-SETUP-STARTED\n";
-    SchedulerQuery::Remote r(this->connection());
+    const SchedulerQuery::Connection conn = this->connection();
+    SchedulerQuery::Remote r(conn);
     string output, err;
     bool ok = false;
-    runBusy(this, "Set up MLP (MACE)", "Starting on " + machine + "...", [&]() {
+    runBusy(this, conn, "Set up MLP (MACE)", "Starting on " + machine + "...", [&]() {
         string e;
         if (!r.open(e)) { err = e; return; }
         vector<string> argv = { "sh", "-c", start };

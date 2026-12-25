@@ -107,7 +107,8 @@ class MDPrep: public MDPrepGUI,
 
    protected:
       void initProgressDialog();
-      bool runLaunchStep(Launch *launch);
+      bool runLaunchStep(Launch *launch, const std::vector<string>& hosts,
+                         const string& user);
       bool getAuthorization(AuthEvent& event);
       void reloadFragSummary(MdTask *task);
       void generateInputFile(MdTask *task);

@@ -14,6 +14,7 @@
 #define SCHEDULERQUERY_HH
 
 #include <string>
+#include <functional>
 #include <vector>
 
 class RCommand;
@@ -39,6 +40,11 @@ namespace SchedulerQuery
         string detail;          // the limits as the scheduler wrote them
         Queue() : maxProcs(0), maxWallMin(0), maxMemMB(0) {}
     };
+
+    /// `work`, which logs in to c's machine, for another thread: the window's
+    /// stored passwords are looked up here, on the window's thread, and
+    /// RCommand::applyDeferredPassCache() is called there when it has ended.
+    std::function<void()> offThread(const Connection& c, std::function<void()> work);
 
     string quote(const string& word);
     string commandLine(const vector<string>& argv);

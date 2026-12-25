@@ -24,6 +24,7 @@
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxTextCtrl.H"
 
+#include "comm/RCommand.H"
 #include "SchedulerQuery.H"
 #include "WxMachineRegister.H"
 
@@ -191,6 +192,7 @@ AddCodeDialog::~AddCodeDialog()
     if (p_thread.joinable())
     {
         p_thread.join();
+        RCommand::applyDeferredPassCache();
         p_owner->p_addBusy = false;
         WxJMSSubscriber* app = dynamic_cast<WxJMSSubscriber*>(wxTheApp);
         if (app) app->deferMessages(false);
@@ -250,8 +252,10 @@ void AddCodeDialog::start(bool look)
     WxJMSSubscriber* app = dynamic_cast<WxJMSSubscriber*>(wxTheApp);
     if (app) app->deferMessages(true);
     p_owner->p_addBusy = true;
-    p_thread = std::thread([this]() {
-        try { work(p_ask); }
+    const std::function<void()> job =
+        SchedulerQuery::offThread(p_ask.conn, [this]() { work(p_ask); });
+    p_thread = std::thread([this, job]() {
+        try { job(); }
         catch (...) { p_ask.error = "the search failed"; }
         p_done = true;
     });
@@ -357,6 +361,7 @@ void AddCodeDialog::onTimer(wxTimerEvent&)
         return;
     p_timer.Stop();
     p_thread.join();
+    RCommand::applyDeferredPassCache();
     p_owner->p_addBusy = false;
     const bool closing = p_closeWanted;
     if (!closing)

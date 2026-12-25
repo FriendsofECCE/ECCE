@@ -23,6 +23,7 @@
 #include <set>
 #include <string>
   using std::string;
+#include <functional>
 #include <vector>
   using std::vector;
 
@@ -308,6 +309,13 @@ public:
                                   const string& machine, const string& userName);
     static void deferPassCache(PassCacheDeferral* d);   // this thread; 0 ends
     static void applyDeferredPassCache();
+    // The whole of it for work that logs in to one of `hosts`: called on the
+    // GUI thread, it returns what the other thread runs.  The caller calls
+    // applyDeferredPassCache() once that has ended.
+    static std::function<void()> offThread(const vector<string>& shells,
+                                           const vector<string>& hosts,
+                                           const string& userName,
+                                           std::function<void()> work);
     // The passwords eccesshmaster is given (AuthCache::pipeData's format).
     static string masterPassData();
 

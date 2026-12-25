@@ -580,6 +580,12 @@ string parseVersion(const string& output)
 
 //  ---- connection ---------------------------------------------------------
 
+std::function<void()> offThread(const Connection& c, std::function<void()> work)
+{
+    return RCommand::offThread({"ssh", c.remShell}, {c.machine, c.frontendMachine},
+                               c.userName, work);
+}
+
 Remote::Remote(const Connection& c) : p_c(c), p_rc(NULL)
 {
 }

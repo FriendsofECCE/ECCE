@@ -4,9 +4,11 @@
 //
 //   authcache_deferral_test <source dir>
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -32,6 +34,7 @@ int main(int argc, char** argv)
   if (argc >= 2) setenv("ECCE_HOME", argv[1], 1);
   setenv("ECCE_NO_MESSAGING", "1", 1);
   setenv("ECCE_AUTHCACHE_NO_BROADCAST", "1", 1);
+  setenv("ECCE_TEST_AUTHCACHE_THREAD", "1", 1);
   unsetenv("ECCE_SESSION_ID");
 
   AuthCache& c = AuthCache::getCache();
@@ -65,6 +68,29 @@ int main(int argc, char** argv)
   check(has("ssh://hostb.example.org/|alice|pw|b"), "one that was not used is kept");
   check(data.find("hostc") == string::npos, "a forgotten one is left out");
   check(data.find("later") == string::npos, "the live cache is not read");
+
+  //  Work given to another thread through offThread: a stored password is
+  //  used, and the cache itself is not (its watch would say so on stderr).
+  const string said = string(dir) + "/stderr";
+  const int keep = dup(2);
+  if (!freopen(said.c_str(), "w", stderr)) return 1;
+  bool threw = false;
+  std::thread worker([&threw, job = RCommand::offThread({"ssh"},
+      {"hostb.example.org", ""}, "alice", [&data]() {
+        data = RCommand::masterPassData();
+        throw 1;
+      })]() {
+    try { job(); } catch (int) { threw = true; }
+  });
+  worker.join();
+  fflush(stderr);
+  dup2(keep, 2);
+  check(threw && has("ssh://hostb.example.org/|alice|pw|b"),
+        "offThread: the work has the stored passwords, and its throw arrives");
+  string word;
+  std::ifstream in(said);
+  check(!(in >> word), "offThread: the live cache is not used");
+  unlink(said.c_str());
   c.flushCache();
   rmdir(dir);
   return g_fail ? 1 : 0;
