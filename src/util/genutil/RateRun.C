@@ -1,5 +1,6 @@
 #include "util/RateRun.H"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -97,6 +98,19 @@ struct Parser
   }
 };
 
+// One of our Python commands in <home>/bin.  Windows ends its lines in \r\n.
+Spawn::Result runScript(const string& name, const vector<string>& args, Spawn::Stream err)
+{
+  const char *home = getenv("ECCE_HOME");
+  vector<string> argv = Spawn::script((home && *home ? string(home) + "/bin/" : string()) + name);
+  argv.insert(argv.end(), args.begin(), args.end());
+  Spawn::Options o;
+  o.err = err;
+  Spawn::Result r = Spawn::run(argv, o);
+  r.out.erase(std::remove(r.out.begin(), r.out.end(), '\r'), r.out.end());
+  return r;
+}
+
 string joined(const vector<string>& v)
 {
   string o;
@@ -108,7 +122,12 @@ string joined(const vector<string>& v)
 
 string rateLocalPath(const string& url)
 {
-  if (url.compare(0, 7, "file://") == 0) return url.substr(7);
+  if (url.compare(0, 7, "file://") == 0) {
+#ifdef _WIN32
+    if (url.size() > 9 && url[7] == '/' && url[9] == ':') return url.substr(8);  // file:///C:/dir
+#endif
+    return url.substr(7);
+  }
   if (!url.empty() && url[0] == '/') return url;
   return string();
 }
@@ -116,20 +135,12 @@ string rateLocalPath(const string& url)
 RateResult runRate(const RateRequest& q)
 {
   RateResult r;
-#ifdef _WIN32
-  r.error = "Rate constants are not available on this platform yet.";
-  return r;
-#else
-  const char *home = getenv("ECCE_HOME");
-  const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-rate";
-  vector<string> argv = {exe, joined(q.reactants), q.ts};
+  vector<string> argv = {joined(q.reactants), q.ts};
   if (!q.products.empty()) argv.push_back(joined(q.products));
   argv.insert(argv.end(), {"--T", q.temperatures, "--standard-state", q.standardState,
                            "--treatment", q.treatment, "--json"});
   if (!q.csvFile.empty()) argv.insert(argv.end(), {"--csv", q.csvFile});
-  Spawn::Options o;
-  o.err = Spawn::WITH_OUTPUT;
-  const Spawn::Result run = Spawn::run(argv, o);
+  const Spawn::Result run = runScript("ecce-rate", argv, Spawn::WITH_OUTPUT);
   const int status = run.status;
   const string& text = run.out;
   const size_t b = text.find("{\n");
@@ -195,27 +206,18 @@ RateResult runRate(const RateRequest& q)
   r.ok = !r.rows.empty();
   if (!r.ok) r.error = "ecce-rate gave no values.";
   return r;
-#endif
 }
 
 MorseResult runMorse(const string& calcFolder, double windowKj)
 {
   MorseResult r;
-#ifdef _WIN32
-  r.error = "The Morse fit is not available on this platform yet.";
-  return r;
-#else
-  const char *home = getenv("ECCE_HOME");
-  const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-morse";
-  vector<string> argv = {exe, calcFolder, "--json"};
+  vector<string> argv = {calcFolder, "--json"};
   if (windowKj > 0) {
     char buf[64];
     snprintf(buf, sizeof buf, "%.6g", windowKj);
     argv.insert(argv.end(), {"--window", buf});
   }
-  Spawn::Options o;
-  o.err = Spawn::DISCARD;
-  const Spawn::Result run = Spawn::run(argv, o);
+  const Spawn::Result run = runScript("ecce-morse", argv, Spawn::DISCARD);
   const int status = run.status;
   const string& text = run.out;
   const size_t b = text.find('{');
@@ -246,28 +248,19 @@ MorseResult runMorse(const string& calcFolder, double windowKj)
   r.ok = !r.curveR.empty() && r.curveR.size() == r.curveE.size();
   if (!r.ok) r.error = "ecce-morse gave no curve.";
   return r;
-#endif
 }
 
 IsotopeResult runIsotopes(const string& formula, int charge, const string& adduct,
                           double resolution, double fwhm)
 {
   IsotopeResult r;
-#ifdef _WIN32
-  r.error = "The isotope pattern is not available on this platform yet.";
-  return r;
-#else
-  const char *home = getenv("ECCE_HOME");
-  const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-isotopes";
   char res[64], width[64];
   snprintf(res, sizeof res, "%.10g", resolution);
   snprintf(width, sizeof width, "%.10g", fwhm);
-  vector<string> argv = {exe, formula, "--charge", std::to_string(charge),
+  vector<string> argv = {formula, "--charge", std::to_string(charge),
                          "--resolution", res, "--fwhm", width, "--json"};
   if (!adduct.empty()) argv.insert(argv.end(), {"--adduct", adduct});
-  Spawn::Options o;
-  o.err = Spawn::DISCARD;
-  const Spawn::Result run = Spawn::run(argv, o);
+  const Spawn::Result run = runScript("ecce-isotopes", argv, Spawn::DISCARD);
   const int status = run.status;
   const string& text = run.out;
   const size_t b = text.find('{');
@@ -298,5 +291,4 @@ IsotopeResult runIsotopes(const string& formula, int charge, const string& adduc
   r.ok = !r.mz.empty();
   if (!r.ok) r.error = "ecce-isotopes gave no peaks.";
   return r;
-#endif
 }

@@ -1,5 +1,7 @@
 #include "FragOrbBox.H"
 
+#include "util/RateRun.H"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -105,10 +107,9 @@ bool fragOrbRequest(const vector<FragStep>& steps, string& complex, vector<strin
       (s->state.empty() ? missing : failed).push_back(s->name);
       return string();
     }
-    if (s->url.compare(0, 7, "file://") == 0) return s->url.substr(7);
-    if (!s->url.empty() && s->url[0] == '/') return s->url;
-    failed.push_back(s->name + " (a server calculation)");
-    return string();
+    const string p = rateLocalPath(s->url);
+    if (p.empty()) failed.push_back(s->name + " (a server calculation)");
+    return p;
   };
   complex = path(cx);
   fragments.clear();

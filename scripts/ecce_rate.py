@@ -55,9 +55,10 @@ def _fail(msg, code=1):
 
 
 def _thermo_exe():
+    exe = "ecce-thermo" + (".exe" if os.name == "nt" else "")
     for cand in (os.environ.get("ECCE_THERMO"),
-                 os.path.join(os.environ.get("ECCE_HOME", ""), "bin", "ecce-thermo"),
-                 os.path.join(_here, "ecce-thermo"), shutil.which("ecce-thermo")):
+                 os.path.join(os.environ.get("ECCE_HOME", ""), "bin", exe),
+                 os.path.join(_here, exe), shutil.which(exe)):
         if cand and os.path.isfile(cand):
             return cand
     return "ecce-thermo"
@@ -66,9 +67,10 @@ def _thermo_exe():
 def thermo(paths, T, ss, treatment):
     """{path: (H, S, G)} (Hartree, J/mol/K, Hartree) from one ecce-thermo run."""
     uniq = sorted(set(paths))
-    cmd = [_thermo_exe()] + ["file://" + p for p in uniq] + [
+    cmd = [_thermo_exe()] + ["file://" + p.replace(os.sep, "/") for p in uniq] + [
         "--T", repr(T), "--standard-state", ss, "--treatment", treatment, "--json"]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
     i = r.stdout.find("[\n")
     if r.returncode or i < 0:
         _fail("ecce-thermo failed: " + (r.stdout.strip() or r.stderr.strip() or "no output"))
@@ -362,6 +364,9 @@ def main(argv=None):
     ap.add_argument("--csv", metavar="FILE",
                     help="also write the temperatures and the fits to FILE, units in the headers")
     a = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):   # a Windows pipe is not UTF-8; names in messages are
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if "," in a.treatment or a.treatment == "all":
         _fail("--treatment takes one treatment")
     if a.sigma < 1:
