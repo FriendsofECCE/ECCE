@@ -607,10 +607,11 @@ CP2K ingestion and directional surfaces are not
 implemented. See [Viewer panels](../help/src/viewer-panels.md).
 
 A linear molecule (two atoms or more, no cell) opens seen from its side, its
-axis across the screen (`layLineAcross`, `wxviz/LineView.H`; also Reset View and
+axis across the screen, and a flat one (up to 200 atoms) from its face
+(`faceFlatStructure`, `wxviz/LineView.H`; also Reset View and
 the Organizer's small picture); only the camera turns, and not after `sethome`.
 Script: `sethome`, `resetview`, `camerastate` (prints `back=` and `right=`);
-test `tests/apps/viewer_lab_test.py line`.
+test `tests/apps/viewer_lab_test.py line flat`.
 
 The mouse wheel over a number field, choice or slider in a scrolling panel
 scrolls the panel and never changes the value (`wxgui/WheelScrolls.H`, installed

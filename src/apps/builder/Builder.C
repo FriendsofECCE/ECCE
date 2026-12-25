@@ -3154,7 +3154,8 @@ void Builder::center()
    delete cmd;
 }
 
-//  The view a structure opens with: a linear molecule from its side.  The
+//  The view a structure opens with: a linear molecule from its side, a
+//  flat one from its face (LineView.H).  The
 //  next structure gets the view back that the turn replaced, unless the user
 //  has turned it since; a home view the user stored is never replaced.
 void Builder::startView()
@@ -3171,7 +3172,7 @@ void Builder::startView()
       p_viewer->viewAll();
    }
    const SbRotation before = cam->orientation.getValue();
-   p_lineTurned = layLineAcross(*p_viewer, *frag);
+   p_lineTurned = faceFlatStructure(*p_viewer, *frag);
    if (p_lineTurned) {
       p_viewBeforeLine = before;
       p_lineView = cam->orientation.getValue();
@@ -6333,7 +6334,7 @@ string Builder::addFromSmiles(const string& smiles, bool extended)
   const bool wasEmpty = getSG()->getFragment()->numAtoms() == 0;
   // execute() reports a failure itself; the text is only for the script.
   if (!execute(cmd)) return "Nothing was added.";
-  if (wasEmpty) faceFlatStructure(*p_viewer, *getSG()->getFragment());
+  if (wasEmpty) startView();
   return "";
 }
 
@@ -6588,11 +6589,11 @@ void Builder::doSaveThumb()
     //  clean edges on the atoms and sticks of the small picture.
     const double sc = std::max(ewxBitmap::dpiScale(), GetContentScaleFactor());
     const int tpx = sc > 1.05 ? 2 * (int)(64 * sc + 0.5) : 64;
-    //  A linear molecule seen from its end would be a picture of one atom.
+    //  A flat or linear molecule seen from its edge or end hides atoms.
     SoCamera *cam = p_viewer->getCamera();
     SoCamera *kept = cam ? (SoCamera*)cam->copy() : 0;
     if (kept) kept->ref();
-    if (!p_homeStored) layLineAcross(*p_viewer, *getSG()->getFragment());
+    if (!p_homeStored) faceFlatStructure(*p_viewer, *getSG()->getFragment());
     if (!VizRender::thumbnail(p_viewer->getTopNode(), task, bg[0], bg[1], bg[2],
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
