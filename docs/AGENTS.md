@@ -1583,7 +1583,7 @@ certificate files.
 
 ### Portable configuration profiles and server administration
 
-Preferences > Data has **Save Configuration...** and **Load Configuration...**.
+Preferences > General has **Save Configuration...** and **Load Configuration...**.
 The JSON `ecce-configuration` format writes version 3 and reads versions 1, 2,
 and 3. Version 1 supplies code overrides for existing machines; versions 2 and
 3 include machine registrations, queues and allowed settings. Version 3
@@ -1591,8 +1591,20 @@ requires a data-server `username` string (empty is allowed). Version 2 may
 also supply that hint. Blank vendor/model/processor descriptors load as
 `Unspecified`. Code entries support `program`, `modules`, `setup`, `command`
 and `environment` (`NAME value` per line). Passwords, private keys and compute
-account credentials must stay out of profiles. Imports preview changes and
-ask whether to replace existing definitions; servers start disconnected.
+account credentials must stay out of profiles. Load asks for Merge (add what
+the file has) or Replace (also remove other ECCE data servers and settings of
+the file's machines that the file lacks); servers start disconnected.
+
+Revision 4 (9.8, `version` still 3) carries everything Register Machines sets:
+`moreSettings` for a machine and for a code (name/value), GPU fields and default
+values of a queue, and `runDirectory`, a pattern such as `/proj/PROJECT/USER/ecce`.
+After Merge or Replace a window asks per machine for user name, project
+(account) and run directory, with the pattern filled in; the answers go to
+`~/.ECCE/MachPrefs` (fields 1, 6 and 4). An unanswered user name is stored
+empty, never as the local one. The Launcher then names the empty fields, and
+launching without the window (`ecce-rerun`, Launch Selected) refuses with "no user name
+for MACHINE" or "no run directory stored". There is no command that loads a
+file; `sharedconfig -answers` (built, not installed) does it for tests.
 
 `ecce-server-tui` (part of the `ecce-server` package since 9.7.0; upgrading removes the old separate package) runs as the account
 owning the data server. It opens the Textual interface, or a numbered menu

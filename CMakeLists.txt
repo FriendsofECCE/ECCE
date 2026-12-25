@@ -3606,6 +3606,22 @@ if(XVFB_RUN_FOR_GRIDVIEW)
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
+# tests/queues -- the window that asks for user name, project and run
+# directory after Load Configuration... (#1286).
+add_executable(personal_settings_dialog_test tests/queues/personal_settings_dialog_test.C)
+target_compile_definitions(personal_settings_dialog_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(personal_settings_dialog_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(personal_settings_dialog_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME personal-settings-dialog
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+                   $<TARGET_FILE:personal_settings_dialog_test>)
+  set_tests_properties(personal-settings-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
+    "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/apps -- the Organizer's start feedback when the tool's up notice comes
 # while the status line is drawn, and for repeated requests (#528).
 add_executable(tool_startup_unit tests/apps/tool_startup_unit.C
@@ -6781,6 +6797,11 @@ if(PYTHON3_EXECUTABLE)
   # tests/queues/configdump: RefMachine::config() for config_test.py.
   add_executable(configdump tests/queues/configdump.C)
   target_link_libraries(configdump PRIVATE eccetdat ecceutil)
+  # tests/queues/sharedconfig: Preferences > Save/Load Configuration... .
+  add_executable(sharedconfig tests/queues/sharedconfig.C)
+  target_link_libraries(sharedconfig PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+    ${XercesC_LIBRARIES})
   # tests/queues/configedit: ConfigFile, MachineConfigDraft and MiniJson.
   add_executable(configedit tests/queues/configedit.C)
   target_link_libraries(configedit PRIVATE eccetdat ecceutil)
@@ -8554,6 +8575,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues)
   set_tests_properties(queues_config PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+  # The configuration file carries what Register Machines can set.
+  add_test(NAME queues_machine_profile
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues/machine_profile_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues)
+  set_tests_properties(queues_machine_profile PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   # Which layer a machine comes from (user, server, install) and localhost.
   add_test(NAME queues_layers
            COMMAND ${PYTHON3_EXECUTABLE}

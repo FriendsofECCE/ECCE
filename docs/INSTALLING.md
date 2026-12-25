@@ -113,12 +113,13 @@ administrator creates your account; see [Deployment modes](#deployment-modes).
 The server administrator can run `ecce-server-tui` as the account that owns
 the data server. Its Textual interface has separate screens for service
 controls, users and groups, and profile setup. Within a profile, navigate among
-data servers, compute resources, and job-creation codes; profiles can be
+data servers, machines, and job-creation codes; profiles can be
 assigned to user groups and emailed to new or existing accounts. Profiles
-include data-server URLs and public TLS pins, compute resource registrations,
+include data-server URLs and public TLS pins, machine registrations,
 queues, code paths and modules. They contain no passwords, SSH credentials or
-private keys. Users enter their own data-server and compute-resource
-credentials after loading the file in Preferences → Load Configuration. The
+private keys. Users load the file with Preferences → General → Load
+Configuration, which asks for their own user name, project and run directory
+on each machine; passwords are asked for at the first login. The
 `ecce-server` package depends on Textual. When running from a source
 checkout, install Textual for the Python interpreter used to launch the TUI.
 
@@ -127,7 +128,7 @@ public certificate pin, generate a certificate/key pair, or load a pair and
 enable TLS for the local server and broker. Only the public certificate is
 included in client profiles.
 
-Data servers and compute resources are defined in the shared resource catalog
+Data servers and machines are defined in the shared resource catalog
 and referenced by profiles. Editing a catalog definition updates every profile
 that uses it; importing a client profile keeps its included resources local to
 that profile until you add catalog resources.

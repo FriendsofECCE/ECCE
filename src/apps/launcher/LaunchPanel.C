@@ -882,6 +882,45 @@ void LaunchPanel::refreshLaunchControls(bool cnctAllwd)
     this->refreshRanksInfo();
     p_launchButton->Enable(launchAllwd);
     p_host->launchAllowed(launchAllwd, launchAllwd && p_jobStaged);
+    this->sayWhatIsMissing(launchAllwd, cnctAllwd);
+}
+
+
+/**
+ *  Launch is grey while a personal setting of the machine is empty, as after
+ *  loading a configuration file: name the empty boxes.
+ */
+void LaunchPanel::sayWhatIsMissing(bool launchAllwd, bool cnctAllwd)
+{
+    string what;
+    RefMachine *mach = p_slctPrefs != NULL ? p_slctPrefs->getRegisteredMachine()
+                                           : NULL;
+    if (!launchAllwd && mach != NULL && p_taskJob != NULL &&
+        p_taskJob->getState() == ResourceDescriptor::STATE_READY &&
+        mach->offersCode(p_taskJob->application()->getCodeName()))
+    {
+        auto lacks = [&what](const char* name) {
+            what += string(what.empty() ? "" : ", ") + name;
+        };
+        if (!cnctAllwd && !mach->noRemoteAccess() &&
+            p_slctPrefs->isOptionSupported("UN"))
+            lacks("user name");
+        if (p_slctPrefs->isOptionSupported("AA") && STLUtil::trim(
+                (string)p_allocAcctTextCtrl->GetValue()).empty())
+            lacks("project (account)");
+        if (p_slctPrefs->isOptionSupported("RD") && STLUtil::trim(
+                (string)p_calcDrctyTextCtrl->GetValue()).empty())
+            lacks("run directory");
+    }
+    string text = what.empty() ? string() : "Before you can launch on " +
+                  mach->refname() + ", fill in: " + what + ".";
+    if (text == p_missingSaid)
+        return;
+    if (text.empty())
+        sayClear();
+    else
+        say(text, WxFeedback::WARNING);
+    p_missingSaid = text;
 }
 
 
@@ -1599,6 +1638,7 @@ void LaunchPanel::say(const string& text, const WxFeedback::Severity& severity,
 
 void LaunchPanel::sayClear()
 {
+    p_missingSaid.clear();
     if (p_host->inlineWarnings())
         p_host->message("", (int)WxFeedback::INFO);
     else

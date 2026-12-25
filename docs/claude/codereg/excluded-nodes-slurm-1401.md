@@ -20,4 +20,4 @@ issues: [1401]
 - One name Slurm does not know refuses the whole job ("Invalid node name
   specified", 24.11), and the message names neither the node nor the option;
   `ExcludeNodes::refusal` adds the list to the failed launch.
-- Not in configuration profiles: a list of bad nodes is short-lived.
+- In the configuration file since revision 4 (`SharedConfiguration.H`).
