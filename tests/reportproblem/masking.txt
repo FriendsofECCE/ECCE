@@ -86,6 +86,9 @@ authors = Joe and Ann
 authority: none
 key bindings: default
 monkey: 3
+[authz_core:error] [pid 12] AH01630: client denied
+[auth_basic:error] [pid 12] AH01617: user joe: mismatch
+auth_token:abc ==> auth_token:<masked>
 bypass: off
 compass = north
 tests passed: 12, failed: 0

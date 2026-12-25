@@ -11,7 +11,11 @@ issues: [1100, 1099, 143]
   `tests/reportproblem/diagnose_test.py` looks for this on every system.
 - The masking rules exist twice: `packaging/ecce_report.py`, for `ecce-diagnose`
   and `ecce --bug`, and `SecretMask`, over every file before it is zipped. Change both; `tests/reportproblem/masking.txt` runs
-  through both and also lists lines that must stay readable.
+  through both and also lists lines that must stay readable. The rules in
+  `_MORE` are only in Python: everything in the archive has been through it.
+- A rule such as `[\w.+-]+@` without a lookbehind for the same characters takes
+  minutes on one long word (base64 in a log). `names_test.py` times such lines.
+- `/a/b.C` in a stack trace must not teach the name `b`: it is the class name.
 - Names (#143) are taken out by `ecce_report.py` only. It reads all files
   first: a calculation's name is known from a path in one log and is a bare
   word in the next. A word such as `error` or `state` can be the name of a

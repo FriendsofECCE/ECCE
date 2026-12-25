@@ -12,6 +12,7 @@ little. Standard library only; it sends nothing.
 util/SecretMask has the same rules for secrets; tests/reportproblem/masking.txt
 runs through both.
 """
+import base64
 import getpass
 import os
 import platform
@@ -21,13 +22,16 @@ import socket
 import subprocess
 import sys
 import time
+import unicodedata
+import urllib.parse
 
 # ---------------------------------------------------------------- secrets
 _B = rb"[ \t]"
 _W = rb"[A-Za-z0-9_\x01-]"
 _N = rb"[^A-Za-z0-9_\x01-]"
+# A name ends after 80 characters: without an end, one long word takes minutes
 _SECRET = (rb"(?:(?:pass|secret|token|credential|cookie|auth)" + _W +
-           rb"*|pwd|pw|key)")
+           rb"{0,80}|pwd|pw|key)")
 _PW = rb"(?:password|passwd|passphrase)"
 _DQ = rb'"(?:[^"\\]|\\.)*(?:\\?$|")'
 _SQ = rb"'[^']*(?:'|$)"
@@ -56,17 +60,51 @@ _RULES = [(re.compile(p, f), r) for p, f, r in (
      b"\\1\\2\x01\\3\x01\\4"),
     (rb"(^|[^A-Za-z0-9_-])(-*(?:old)?pw)(d)(?=[^A-Za-z0-9_-]|$)", _I,
      b"\\1\\2\x01\\3"),
+    # Apache's modules, [authz_core:error], in front of its messages
+    (rb"(^|[^A-Za-z0-9_-])(au)(th[nz]?_(?:basic|core|digest|file|groupfile|"
+     rb"host|user))(?=:)", 0, b"\\1\\2\x01\\3"),
     (rb"(^|" + _N + rb")(" + _PW + rb")(" + _B + rb"+(?:" + _WORDS +
      rb"))(?=" + _N + rb"|$)", _I, b"\\1\\2\x02\\3"),
     (rb"([A-Za-z0-9_])(::~?[A-Za-z0-9_]+[(])", 0, b"\\1\x02\\2"),
     (rb"(" + _SECRET + rb"\\*[\"']?" + _B + rb"*[=:]" + _B +
      rb"*)[^ \t].*", _I, rb"\1<masked>"),
-    (rb"((?:^|" + _N + rb")(?:-" + _W + rb"*" + _SECRET + rb"|bearer|" + _PW +
+    (rb"((?:^|" + _N + rb")(?:-" + _W + rb"{0,80}" + _SECRET + rb"|bearer|" + _PW +
      rb")" + _B + rb"+)" + _ARG, _I, rb"\1<masked>"),
 )]
 _MAYBE = re.compile(rb"://|sk-|hf_|gh[a-z]_|github_pat_|glpat-|xox|akia|eyj|"
                     rb"pass|secret|token|credential|cookie|auth|bearer|pw|key",
                     _I)
+# Forms that only this file knows; what Report a Problem packs has been here.
+_PART = rb"(?:pass|secret|token|credential|apikey|api_key|private_?key)"
+_MORE = [(re.compile(p, f), r) for p, f, r in (
+    (rb"(^|[^A-Za-z0-9])(?:ASIA[A-Z0-9]{12,}|AIza[A-Za-z0-9_-]{20,}|"
+     rb"(?:xapp-|[sr]k_(?:live|test)_|npm_|pypi-)[A-Za-z0-9_-]{8,}|"
+     rb"AAAA[A-Z][A-Za-z0-9+/]{16,}=*|SHA256:[A-Za-z0-9+/]{43}|"
+     rb"\$(?:apr1|[0-9][a-z]?|y)\$[A-Za-z0-9./$=,]{8,})", 0, rb"\1<masked>"),
+    (rb"(hooks\.slack\.com/)[^ \t\"'<>]+", _I, rb"\1<masked>"),
+    (rb"((?:^|[ \t])(?:-u|--user|--proxy-user)(?:[ \t]*|=)[\"']?[^ \t:\"'/]+:)"
+     rb"[^ \t]+", 0, rb"\1<masked>"),
+    (rb"(\bsshpass[ \t]+-p[ \t]*)" + _ARG, _I, rb"\1<masked>"),
+    (rb"(\b(?:mysql|mariadb)\w*[ \t](?:[^\n]*[ \t])?-p)[^ \t]+", _I,
+     rb"\1<masked>"),
+    (rb"(<[\w:.-]{0,80}" + _PART + rb"[\w:.-]{0,80}(?:[ \t][^<>]*)?>)"
+     rb"[^<]+(?=</|$)", _I, rb"\1<masked>"),
+    # "name": "password", "value": "x"; key="password" value="x"
+    (rb"([\"'][\w.-]{0,80}" + _PART + rb"[\w.-]{0,80}[\"'][ \t]*,?[ \t]*"
+     rb"(?:[\"']?value[\"']?[ \t]*[=:][ \t]*)?)(?![\"']value\b)(?:\"[^\"]+\"?|'[^']+'?)", _I,
+     rb"\1<masked>"),
+    (rb"(\b" + _PW + rb"[ \t]+(?:is|was)[ \t]+)(?!(?:" + _WORDS +
+     rb")\b)[^ \t]+", _I, rb"\1<masked>"),
+    (rb"((?:\b(?:creds?|otp|pin|kennwort)|l\xc3\xb6senord)[\"']?[ \t]*[=:]"
+     rb"[ \t]*)[^ \t].*", _I, rb"\1<masked>"),
+)]
+_BASIC = re.compile(rb"(\bbasic[ \t]+)([A-Za-z0-9+/]{4,}={0,2})", _I)
+# The value is on the next line
+_OPEN = re.compile(rb"(?:" + _SECRET + rb"[\"']?[ \t]*[=:][ \t]*"
+                   rb"(?:bearer|basic|[|>][+-]?|[\\\"'])?|<[\w:.-]{0,80}" +
+                   _PART + rb"[\w:.-]{0,80}>)[ \t\r]*$", _I)
+_ALONE = re.compile(rb"^[ \t]*[^ \t<][^ \t]*[ \t\r]*$")
+_COLOUR = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
 _BEGIN = re.compile(rb"----[- ]BEGIN .*PRIVATE KEY")
 _WHOLE = re.compile(rb"----[- ]BEGIN .*----[- ]END .*PRIVATE KEY")
 _END = re.compile(rb"----[- ]END .*PRIVATE KEY")
@@ -76,12 +114,18 @@ GONE = b"<masked>"
 
 def maskSecrets(data):
     """The bytes without passwords, keys and tokens."""
-    out, held, inkey = [], [], False
+    out, held, inkey, after = [], [], False, False
+    data = _COLOUR.sub(b"", data)
     for line in data.splitlines(True) if b"\r" not in data else \
             re.findall(rb"[^\n]*\n|[^\n]+$", data):
         body = line[:-1] if line.endswith(b"\n") else line
         end = line[len(body):]
-        if len(body) > 65536:
+        value = after and not inkey and _ALONE.match(body)
+        after = len(body) < 4096 and _OPEN.search(body)
+        if value and not _BEGIN.search(body):
+            out += held + [GONE + end]
+            held = []
+        elif len(body) > 65536:
             out += [GONE + b"\n"] * len(held) if b"PRIVATE KEY" in body \
                 else held
             held = []
@@ -106,11 +150,22 @@ def maskSecrets(data):
 
 
 def _maskLine(body):
-    if not _MAYBE.search(body):
-        return body
-    for pattern, to in _RULES:
+    if _MAYBE.search(body):
+        for pattern, to in _RULES:
+            body = pattern.sub(to, body)
+        body = body.replace(b"\x01", b"").replace(b"\x02", b"")
+    for pattern, to in _MORE:
         body = pattern.sub(to, body)
-    return body.replace(b"\x01", b"").replace(b"\x02", b"")
+    return _BASIC.sub(_basic, body)
+
+
+def _basic(m):
+    """Basic am9lOmFiYw== is joe:abc; "basic functions" is no password."""
+    try:
+        login = base64.b64decode(m.group(2) + b"=" * (-len(m.group(2)) % 4))
+    except ValueError:
+        return m.group(0)
+    return m.group(1) + GONE if b":" in login else m.group(0)
 
 
 # ------------------------------------------------------------------ names
@@ -129,6 +184,10 @@ input output submit version generic ssh group public guest default host name
 dummy workstation session state failed complete running killed created
 mosquitto httpd apache www-data www src build windows program files programs
 appdata roaming calculation calculations nwchem orca gaussian lammps gromacs
+apache2 sed awk bash software waiting leases lock cache install before
+credentials auth authz authn bug bugs info support completed finished stopped
+connection denied refused permission timeout broker server segmentation fault
+signal memory g16 g09 bsd gmx gmx_mpi pseudo application google microsoft
 xtb crest vina mopac cp2k mlp quantumespresso espresso""".split())
 KEEP_ROOTS = ["/usr", "/opt/ecce", "/etc", "/lib", "/lib64", "/bin", "/sbin",
               "/proc", "/sys", "/dev", "/run/systemd", "/var/log", "/var/lib",
@@ -184,12 +243,17 @@ class Names:
         self._calculations()
 
     def add(self, word, to):
-        word = (word or "").strip().lower()
+        word = unicodedata.normalize("NFC", (word or "").strip().lower())
         if len(word) < (3 if to == "<name>" else 2) or word in COMMON or word.isdigit() or \
                 word.startswith("<") or word.startswith("ecce"):
             return
         if re.fullmatch(r"[\w.+-]+", word):
             self.known.setdefault(word, to)
+            if not word.isalnum() or word.encode("utf-8", "replace") == \
+                    word.encode("ascii", "replace"):
+                return
+            self.phrases.setdefault(urllib.parse.quote(
+                word, errors="replace").lower(), to)
         elif len(word) > 3:
             self.phrases.setdefault(word, to)
 
@@ -273,8 +337,15 @@ class Names:
     # A path is anything from / or X:\ on; inside quotes blanks belong to it.
     PATH = re.compile(
         r"(?P<url>\bfile:)?(?P<q>[\"'])(?P<quoted>(?:/|~/|[A-Za-z]:[\\/])"
-        r"[^\"'\n]*)(?P=q)|(?<![\w.<>/~:-])(?P<bare>(?:~?/|[A-Za-z]:[\\/]|\\\\)"
-        r"(?:\\ |[^\s\"'`<>|;,()\[\]{}:=\\]|\\(?=\S)|:(?=[\\/]))+)|"
+        r"[^\"'\n]*)(?P=q)|"
+        # not inside a word, URL or <path>, but after host: -L and <dir>
+        r"(?:(?<![\w.<>/~:-])|(?<=[^:/]:)(?=~?/(?!/))|(?<=-[LI])(?=/)|"
+        r"(?<=>)(?<!<path>)(?<!<name>)(?<!<user>)(?<!<masked>)(?<!<computer>)"
+        r"(?<!<address>))"
+        r"(?P<bare>(?:(?:~[\w.-]*)?/|[A-Za-z]:[\\/]|\\\\)"
+        # a blank belongs to it when a separator follows within three words
+        r"(?:\\ | (?=[^\s\\/:\"'`<>|=,;()\[\]{}-][^\s\\/:\"'`<>|=]{0,60}"
+        r"(?: [^\s\\/:\"'`<>|=-][^\s\\/:\"'`<>|=]{0,60}){0,2}[\\/](?=\S))|[^\s\"'`<>|;,()\[\]{}:=\\]|\\(?=\S))+)|"
         r"(?<=file:)(?P<file>//[^\s\"'<>]+)")
 
     def _keeps(self, path):
@@ -285,6 +356,9 @@ class Names:
             if path.lower() == top.lower() or \
                     path.lower().startswith((top + "/").lower()) or \
                     path.lower().startswith((top + "\\").lower()):
+                if re.search(r"(?i)[/\\](home|users)[/\\]", path[len(top):]) \
+                        and top in KEEP_ROOTS:
+                    return ""
                 return top
         return ""
 
@@ -302,11 +376,15 @@ class Names:
                 if path.startswith(h):
                     return "~" + path[len(h):]
             return path
-        if learn:
+        # The sources in a stack trace: their names are the classes in it
+        if learn and not re.search(r"(?i)\.(c|cc|cpp|cxx|h|hpp|m|mm|so[.\d]*|"
+                                   r"dylib|dll|exe)$", path):
             for part in re.split(r"[/\\]+", path):
                 part = re.sub(r"__\w{6}$", "", part).replace("%20", " ")
                 if len(part) > 2 and not KEEP_FILE.match(part):
                     self.add(part, "<name>")
+                    if " " in part:     # where the name ends is a guess
+                        self.add(part.split(" ")[0], "<name>")
                     if re.search(r"\.\w{1,8}$", part):
                         self.add(part.rsplit(".", 1)[0], "<name>")
             if top == "" and os.path.isdir(path):
@@ -358,6 +436,25 @@ class Names:
     def _form(self, text):
         """What can be known for a name or an address by its form alone."""
         sub = re.sub
+        # Projects of a computing centre: hpc2n2026-001, naiss2026-4-1057
+        text = sub(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]{1,30}20\d\d(?:-\d+)+"
+                   r"(?![A-Za-z0-9])", "<name>", text)
+        text = sub(r"(?i)\b((?:account|project)[ \t]+)(?=[\w-]*[a-z])"
+                   r"(?=[\w-]*\d)[\w.-]+", r"\1<name>", text)
+        text = sub(r"\b(?:sbatch|srun|salloc|sacct|squeue|qsub)[ \t][^\n]*",
+                   lambda m: sub(r"([ \t]-[AJNMPUWqpuw][ \t]*)[^\s<-]\S*",
+                                 r"\1<name>", m.group(0)), text)
+        text = sub(r"(?im)^([ \t]*title[ \t]+)\S.*", r"\1<name>", text)
+        text = sub(r"(?m)^[\w.-]+(:[^:\s]*:\d+:\d+:)[^:\n]*(?=:)",
+                   r"<user>\1<user>", text)
+        text = sub(r"(?m)^((?:[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-"
+                   r"\d\dT[\d:.,+-]+Z?) )[\w.-]+(?= [\w.()/@-]+(?:\[\d+\])?:)",
+                   r"\1<computer>", text)
+        text = sub(r"(?i)\b((?:to host|resolve hostname)[ \t]+)[\w.-]+",
+                   r"\1<computer>", text)
+        text = sub(r"\b(DISPLAY=)(?!localhost)[\w.-]+(?=:\d)",
+                   r"\1<computer>", text)
+        text = sub(r"\bip(?:-\d{1,3}){4}\b", "<address>", text)
         text = sub(r"(?m)^([-dlcsbp][-rwxsStT]{9}[.+@]?\s+\d+\s+)(\S+)(\s+)"
                    r"(\S+)", lambda m: m.group(1) + " ".join(
                        w if w == "root" else "<user>"
@@ -366,12 +463,12 @@ class Names:
                    lambda m: m.group(1) + sub(r"\([^)]*\)", "(<name>)",
                                               m.group(0)[len(m.group(1)):]),
                    text)
-        text = sub(r"(?i)\b([a-z][a-z0-9+.-]*://)(?!localhost\b|127\.0\.0\.1\b|"
+        text = sub(r"(?i)\b([a-z][a-z0-9+.-]{0,30}://)(?!localhost\b|127\.0\.0\.1\b|"
                    r"<)[^\s/\"'<>]+(?:/[^\s\"'<>]*)?", r"\1<computer>", text)
         text = sub(r"(?i)(/Ecce/users/)[^\s\"'<>]+", r"\1<name>", text)
-        text = sub(r"(?<![\w.])[\w.+%-]+@(?:<\w+>|[\w-]+(?:\.[\w-]+)*)",
+        text = sub(r"(?<![\w.+%-])[\w.+%-]+@(?:<\w+>|[\w-]+(?:\.[\w-]+)*)",
                    "<user>@<computer>", text)
-        text = sub(r"\b[\w.+-]+__[A-Za-z0-9]{6}\b",
+        text = sub(r"(?<![\w.+-])[\w.+-]+__[A-Za-z0-9]{6}\b",
                    lambda m: m.group(0) if m.group(0).startswith("submit__")
                    else "<name>", text)
         text = sub(r"(?im)(--?(?:account|partition|job-name|mail-user|user|"
@@ -383,7 +480,9 @@ class Names:
                    r"project|calculation|calc|job[ _-]?name|title|molecule|"
                    r"host(?:[ _-]?name)?|machine|server|realm)"
                    r"[\"']?[ \t]*(?:=|:(?!:))[ \t]*)"
-                   r"(?:\"[^\"\n]*\"|'[^'\n]*'|(?!<|localhost\b|127\.)[^\s,;]+)",
+                   r"(?:\"[^\"\n]*\"|'[^'\n]*'|(?!<|localhost\b|127\.|"
+                   r"(?:not|is|no|none|running|stopped|failed|unknown|error|"
+                   r"cannot|could)\b)[^\s,;]+)",
                    r"\1<name>", text)
         text = sub(r"(?i)\b((?:user|calculation|project|login)[ \t]+)"
                    r"(?:\"[^\"\n]*\"|'[^'\n]*')", r"\1<name>", text)
@@ -400,9 +499,12 @@ class Names:
                    r"(?![\w-]|\.\w)", self._domain, text)
 
     def _words(self, text):
+        low = text.lower()
         for phrase in sorted(self.phrases, key=len, reverse=True):
             for form in (phrase, phrase.replace(" ", "%20"),
                          phrase.replace(" ", "_")):
+                if form not in low:     # thousands of names, few in here
+                    continue
                 text = re.sub(r"(?i)(?<!\w)" + re.escape(form) + r"(?!\w)",
                               lambda m: self.phrases[phrase], text)
 
@@ -431,7 +533,7 @@ class Names:
     def learn(self, text):
         self._paths(text, True)
         # zoe.smith@... gives away what "Zoe Smith" is elsewhere
-        for user in re.findall(r"([\w.+-]+)@[\w-]+\.\w", text):
+        for user in re.findall(r"(?<![\w.+-])([\w.+-]+)@[\w-]+\.\w", text):
             for part in [user] + re.split(r"[._+-]", user):
                 if len(part) > 2:
                     self.add(part, "<user>")
@@ -452,18 +554,36 @@ def clean(paths):
         else:
             files.append(path)
     for f in files:
-        with open(f, "rb") as handle:
-            data = maskSecrets(handle.read())
+        if os.path.islink(f) or not os.path.isfile(f):
+            os.remove(f)        # a link leads out of the report, a pipe waits
+            continue
+        data = maskSecrets(_read(f))
         text = data.decode("utf-8", "replace").replace("\r\n", "\n")
+        text = unicodedata.normalize("NFC", text)
         names.learn(text)
         _replace(f, text)
-    for f in files:
+    for f in filter(os.path.exists, files):
         with open(f, encoding="utf-8", newline="") as handle:
             text = names.mask(handle.read())
         _replace(f, text)
     for path in paths:
         if os.path.isdir(path):
             _rename(path, names)
+
+
+def _read(path, most=16 << 20):
+    """The end of a file as UTF-8. Text of Windows has a zero after each
+    letter, which would hide every word from the rules."""
+    with open(path, "rb") as handle:
+        size = handle.seek(0, 2)
+        handle.seek(max(0, size - most))
+        data = handle.read()
+    if size > most:
+        data = b"(only the end of %d bytes)\n" % size + \
+            data.partition(b"\n")[2]
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", "replace").encode("utf-8", "replace")
+    return data.replace(b"\0", b"")
 
 
 def _replace(path, text):
@@ -573,6 +693,8 @@ def windowsReport():
 
 
 def main(arguments):
+    if hasattr(sys.stdout, "reconfigure"):      # a folder's name may not fit
+        sys.stdout.reconfigure(errors="replace")
     if arguments[:1] == ["--secrets"]:
         sys.stdout.buffer.write(maskSecrets(sys.stdin.buffer.read()))
         return 0

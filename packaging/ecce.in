@@ -308,6 +308,7 @@ stamp=$(date +%Y%m%d-%H%M%S)
 bugname="ecce-bug-$stamp"
 export ECCE_BUG_DIR="$ECCE_REALUSERHOME/$bugname"
 mkdir -p "$ECCE_BUG_DIR" || { echo "ecce: cannot create $ECCE_BUG_DIR" >&2; exit 1; }
+chmod 700 "$ECCE_BUG_DIR"   # unmasked until the session has ended
 session_log="$ECCE_BUG_DIR/session.log"
 : > "$session_log"
 
@@ -346,7 +347,8 @@ marker="$ECCE_BUG_DIR/.session-start"
 } > "$ECCE_BUG_DIR/bug-mode.txt"
 
 bug_finish() {
-  trap - EXIT INT TERM HUP
+  trap - EXIT
+  trap 'echo "ecce --bug: stopped before names and passwords in $ECCE_BUG_DIR were masked. Do not send that folder." >&2; exit 1' INT TERM HUP
   echo "" >&2
   echo "ecce --bug: collecting logs (this takes about half a minute)..." >&2
   local f name off
@@ -395,10 +397,11 @@ bug_finish() {
     echo "ecce-diagnose not found" > "$ECCE_BUG_DIR/diagnose-stdout.txt"
   fi
   rm -f "$marker"
-  if ! python3 "$ECCE_HOME/bin/ecce_report.py" --clean "$ECCE_BUG_DIR"; then
+  if ! "${ECCE_PYTHON:-python3}" "$ECCE_HOME/bin/ecce_report.py" --clean "$ECCE_BUG_DIR"; then
     echo "ecce --bug: names and passwords in $ECCE_BUG_DIR cannot be masked, so no archive was made. Do not send that folder." >&2
     return 1
   fi
+  trap - INT TERM HUP
   local archive
   if command -v zip >/dev/null 2>&1; then
     archive="$ECCE_REALUSERHOME/$bugname.zip"

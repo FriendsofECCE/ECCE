@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGING = os.path.join(os.path.dirname(os.path.dirname(HERE)), "packaging")
@@ -92,6 +93,84 @@ def judge(what, text):
         check(words in text, "%s: still has %r" % (what, words))
 
 
+# "text ==> what must be left"; <LF> is a line feed
+CASES = r"""
+sent Basic am9lOlMzQ1JFVA== now ==> sent Basic <masked> now
+Basic functions of the basis
+curl -u joe:abc http://localhost/ ==> curl -u joe:<masked> http://localhost/
+sshpass -p abc ssh localhost ==> sshpass -p <masked> ssh localhost
+mysql -h localhost -pabc ==> mysql -h localhost -p<masked>
+ASIA0123456789ABCDEF ==> <masked>
+xapp-1-0123456789 sk_live_0123456789 npm_0123456789 ==> <masked> <masked> <masked>
+https://hooks.slack.com/services/T0/B0/abc ==> https://<computer><masked>
+<apiToken>abc</apiToken> ==> <apiToken><masked></apiToken>
+{"name":"password","value":"abc"} ==> {"name":"password","value":<masked>}
+the password is abc ==> the password is <masked>
+password=\<LF>abc ==> password=<masked><LF><masked>
+{"password":<LF>  "abc"} ==> {"password":<LF><masked>
+<password><LF>abc<LF></password> ==> <password><LF><masked><LF></password>
+Password:<LF>Permission denied, please try again.
+vector<AuthCache> cache; map<string, Token> x
+account hpc9n2026-001 has expired ==> account <name> has expired
+Invalid account on abcd2026-4-1057 ==> Invalid account on <name>
+sbatch -A abc12 -p gpu x.sh ==> sbatch -A <name> -p <name> x.sh
+PATH=/usr/bin:/srv/abc/bin:/etc/x ==> PATH=/usr/bin:<path>:/etc/x
+gcc -L/srv/abc/lib -I/srv/abc ==> gcc -L<path> -I<path>
+<dir>/srv/abc/run</dir> ==> <dir><path></dir>
+open C:\Users\Jane Doe\ECCE\x.log failed ==> open <path>/x.log failed
+open /Users/jane/my doe study/out.log ==> open <path>/out.log
+/usr/local/home/jane/x ==> <path>
+~jane/doe/x ==> <path>
+jane:x:1000:1000:Jane Doe,,,:/bin/sh ==> <user>:x:1000:1000:<user>:/bin/sh
+Dec 25 10:00:00 janehost sshd[12]: closed ==> Dec 25 10:00:00 <computer> sshd[12]: closed
+ssh: connect to host janehost port 22: timed out ==> ssh: connect to host <computer> port 22: timed out
+title "jane doe" ==> title <name>
+#0 0x01 in SoNode::ref() at /srv/coin/SoNode.cpp:120 ==> #0 0x01 in SoNode::ref() at <path>:120
+Data server:  not running
+[authz_core:error] [pid 12] AH01630: client denied
+/usr/lib/libx.so: undefined symbol: _ZN3foo
+"""
+
+
+def cases(report):
+    for line in CASES.strip().splitlines():
+        line = line.replace("<LF>", "\n")
+        given, _, expected = line.partition(" ==> ")
+        names = report.Names()
+        text = report.maskSecrets(given.encode()).decode()
+        names.learn(text)
+        text = names.mask(text)
+        check(text == (expected or given), "%r becomes %r" % (given, text))
+        again = names.mask(report.maskSecrets(text.encode()).decode())
+        check(again == text, "a second time changes nothing: %r" % again)
+    names, start = report.Names(), time.time()
+    for part in ("a", "a-", "a.", "a+", "a_", "1.", "%a", "pass", "-token"):
+        text = report.maskSecrets((part * (20000 // len(part))).encode())
+        names.learn(text.decode())
+        names.mask(text.decode())
+    check(time.time() - start < 20, "long words take %.1f s" %
+          (time.time() - start))
+
+
+def odd(cleaner, root, env):
+    """Text of Windows, a colour code, a link out of the folder, a pipe."""
+    bug = os.path.join(root, "odd")
+    write(os.path.join(bug, "b.log"), "pass\x1b[1mword: pw-aaa111\nend\n")
+    with open(os.path.join(bug, "a.log"), "wb") as handle:
+        handle.write("password: pw-aaa111\nstill here\n".encode("utf-16"))
+    if os.name != "nt":
+        write(os.path.join(root, "outside"), "private\n")
+        os.symlink(os.path.join(root, "outside"), os.path.join(bug, "l.log"))
+        os.mkfifo(os.path.join(bug, "p.log"))
+    result = subprocess.run([sys.executable, cleaner, "--clean", bug],
+                            env=env, timeout=60)
+    text = contents(bug)
+    check(result.returncode == 0 and "pw-aaa111" not in text and
+          "still here" in text and "private" not in text and
+          sorted(os.listdir(bug)) == ["a.log", "b.log"],
+          "odd files: %r" % text)
+
+
 def main():
     with tempfile.TemporaryDirectory() as root:
         home = os.path.join(root, "home", "zoeq")
@@ -135,6 +214,8 @@ def main():
         check(result.returncode == 0, "the folder of ecce --bug is cleaned")
         judge("ecce --bug", contents(bug))
 
+        odd(cleaner, root, env)
+
         if os.name != "nt":
             out = os.path.join(root, "out")
             result = subprocess.run(
@@ -155,6 +236,7 @@ def main():
         os.environ.clear()
         os.environ.update(env)
         import ecce_report
+        cases(ecce_report)
         ecce_report._registry = lambda path, name: \
             "Some Adapter" if path.endswith("0000") else ""
         ecce_report._run = lambda *command: \
