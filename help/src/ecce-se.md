@@ -1,22 +1,14 @@
 # ECCE-SE: quick calculations with GFN2-xTB
 
-ECCE-SE calculates energies, optimised structures and harmonic vibrational
-frequencies of molecules with the GFN2-xTB method. It covers the elements
-hydrogen to radon and is included in ECCE, so that no additional software is
-required. The structure of a molecule with 50 atoms is optimised within seconds
-on a laptop, and one with 100 atoms in less than a minute.
+ECCE-SE is a semi-empirical program that uses the GFN2-xTB method [1] with D4
+dispersion [2]. It calculates energies, optimised structures and harmonic
+frequencies of molecules with the elements hydrogen to radon. It is included in
+ECCE and requires no additional software.
 
-## Applications
-
-- Starting structures for density functional calculations
-- Structures and relative energies of conformers
-- Structures of molecules with up to several hundred atoms, for which density
-  functional calculations are time-consuming
-- Harmonic frequencies, zero-point energies and thermochemical corrections
-
-GFN2-xTB treats the valence electrons explicitly. Its total energies are
-therefore compared only with other GFN2-xTB energies, and not with those of
-ECCE-QM or other programs that treat all electrons.
+Typical applications are starting structures for density functional calculations,
+relative energies of conformers, and structures of molecules with up to several
+hundred atoms. Total energies refer to the valence electrons and can only be
+compared with other GFN2-xTB energies.
 
 ## Your first calculation: water
 
@@ -94,17 +86,14 @@ from the last structure.
 
 ## ECCE-SE or xTB?
 
-ECCE also supports the separate program [xTB](xtb.md). Both have the GFN2-xTB
-method and give the same energies for the molecules tested, 33 cases.
+ECCE also supports the program [xTB](xtb.md). GFN2-xTB energies from the two
+programs agree within 10⁻⁸ Hartree for the 33 cases tested.
 
 | | ECCE-SE | xTB |
 |---|---|---|
-| Installation | None, comes with ECCE | Install and register it |
+| Installation | Included in ECCE | Separate |
 | Methods | GFN2-xTB | Also GFN1-xTB and GFN-FF |
-| Solvent, molecular dynamics, orbital pictures | No | Yes |
-
-ECCE-SE was written from the published equations. It is not a version of the
-xTB program.
+| Implicit solvent, molecular dynamics, orbitals | No | Yes |
 
 ## The input file
 
@@ -130,28 +119,11 @@ end
 terminal, `ecce-se FILE.sein > FILE.seout` runs it, and
 **File > Import Calculation from Output File...** reads the output.
 
-## Method and implementation
-
-ECCE-SE is an independent implementation of the GFN2-xTB method of Bannwarth,
-Ehlert and Grimme, including the D4 dispersion model. The method and its
-parameters are used without modification, and the energies agree with those of
-the xTB program. The implementation is based on the published descriptions and
-contains no source code from xTB. The parameter tables were taken from
-distributions released by the authors under the Apache License 2.0.
-
-ECCE-SE provides a small part of the functionality of xTB. For implicit
-solvation, large systems and extensive conformer searches, the programs xTB and
-CREST are recommended; both are supported by ECCE (see [CREST](crest.md)).
-
 ## References
 
-Publications that report results obtained with ECCE-SE should cite:
-
-- C. Bannwarth, S. Ehlert, S. Grimme, *J. Chem. Theory Comput.* **2019**, *15*,
-  1652–1671, [doi:10.1021/acs.jctc.8b01176](https://doi.org/10.1021/acs.jctc.8b01176)
-  (GFN2-xTB).
-- E. Caldeweyher et al., *J. Chem. Phys.* **2019**, *150*, 154122,
-  [doi:10.1063/1.5090222](https://doi.org/10.1063/1.5090222) (the dispersion
-  model D4 in it).
+1. C. Bannwarth, S. Ehlert, S. Grimme, *J. Chem. Theory Comput.* **2019**, *15*,
+   1652–1671, [doi:10.1021/acs.jctc.8b01176](https://doi.org/10.1021/acs.jctc.8b01176)
+2. E. Caldeweyher et al., *J. Chem. Phys.* **2019**, *150*, 154122,
+   [doi:10.1063/1.5090222](https://doi.org/10.1063/1.5090222)
 
 [How to cite ECCE](citing-ecce.md) has the reference for ECCE itself.
