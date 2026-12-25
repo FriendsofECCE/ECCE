@@ -252,6 +252,41 @@ bool validMachine(const JsonConfigurationProfile::ComputeResource& r,
   return true;
 }
 
+// Why a server can't be in a file for others, "" when it can: ServerList takes
+// no plain http from another computer, and one such address would make the
+// whole file unusable for everybody.
+string serverReason(const JsonConfigurationProfile::DataServer& s)
+{
+  if (s.url.empty() || !credentialFreeUrl(s.url)) return "";  // valid() says
+  const size_t scheme = s.url.find("://");
+  string host = scheme == string::npos ? "" : s.url.substr(scheme + 3);
+  host = host.substr(0, host.find_first_of(":/?#"));
+  if (JsonConfigurationProfile::loopbackHost(host))
+    return "The data server '" + s.name + "' (" + s.url +
+           ") is on this computer only";
+  if (lower(s.url.substr(0, 8)) != "https://")
+    return "The data server '" + s.name + "' (" + s.url +
+           "): its address does not start with https://";
+  return "";
+}
+
+bool keepServers(JsonConfigurationProfile::Profile& p,
+                 vector<string>* leftOut, string& error)
+{
+  vector<JsonConfigurationProfile::DataServer> kept;
+  vector<string> reasons;
+  for (size_t i = 0; i < p.dataServers.size(); ++i) {
+    const string reason = serverReason(p.dataServers[i]);
+    if (reason.empty()) { kept.push_back(p.dataServers[i]); continue; }
+    if (leftOut == NULL) { error = reason; return false; }
+    reasons.push_back(reason);
+  }
+  if (reasons.empty()) return true;
+  p.dataServers.swap(kept);
+  leftOut->insert(leftOut->end(), reasons.begin(), reasons.end());
+  return true;
+}
+
 bool keepMachines(JsonConfigurationProfile::Profile& p,
                   vector<string>* leftOut, string& error, bool saving)
 {
@@ -560,7 +595,8 @@ bool save(const string& path, const Profile& given, string& error,
 {
   Profile profile = given;
   if (path.empty()) { error = "Choose a file name."; return false; }
-  if (!keepMachines(profile, leftOut, error, true) ||
+  if (!keepServers(profile, leftOut, error) ||
+      !keepMachines(profile, leftOut, error, true) ||
       !valid(profile, error, true)) return false;
 
   // Legacy overrides lack the registration details required by newer versions.
@@ -845,7 +881,8 @@ bool load(const string& path, Profile& profile, string& error,
     error = "The configuration has no valid job creation code list.";
     return false;
   }
-  if (!keepMachines(parsed, leftOut, error, false) ||
+  if (!keepServers(parsed, leftOut, error) ||
+      !keepMachines(parsed, leftOut, error, false) ||
       !valid(parsed, error, false)) return false;
   profile = parsed;
   return true;
