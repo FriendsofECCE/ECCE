@@ -78,13 +78,24 @@ def line(run, work):
             check(all(same(b, (0, 0, 1)) for b, r in got),
                   "%s: the usual view is kept (%s)" % (name, got))
     h2, water = (os.path.join(work, n + ".car") for n in ("h2", "water"))
-    got = views(run("line-next", ["camerastate", "import " + water,
-                                  "camerastate"], h2))
-    check(len(got) == 2 and same(got[1][0], (0, 0, 1)) and
-          same(got[1][1], (1, 0, 0)),
-          "the structure opened after H2 has the usual view (%s)" % got)
-    got = views(run("line-stored", ["sethome", "import " + h2, "camerastate"],
-                    water))
+    #  "context" opens the next structure as File > Open does; "import" would
+    #  only add its atoms to the one on the screen.
+    got = views(run("line-next", ["camerastate", "context " + water,
+                                  "wait 1500", "camerastate", "context " + h2,
+                                  "wait 1500", "camerastate"], h2))
+    if check(len(got) == 3, "three structures one after the other (%s)" % got):
+        check(same(got[1][0], (0, 0, 1)) and same(got[1][1], (1, 0, 0)),
+              "the structure opened after H2 has the usual view (%s)" % got)
+        check(abs(got[2][1][2]) > 0.98,
+              "H2 opened again is seen from the side (%s)" % got)
+    got = views(run("line-turned", ["rotate 40", "camerastate",
+                                    "context " + water, "wait 1500",
+                                    "camerastate"], h2))
+    check(len(got) == 2 and same(got[0][0], got[1][0]) and
+          same(got[0][1], got[1][1]),
+          "a view the user turned stays (%s)" % got)
+    got = views(run("line-stored", ["sethome", "context " + h2, "wait 1500",
+                                    "camerastate"], water))
     check(len(got) == 1 and same(got[0][0], (0, 0, 1)),
           "a home view the user stored stays (%s)" % got)
 
@@ -112,16 +123,11 @@ def fields(text):
     return [got[i:i + 3] for i in range(0, len(got), 3)]
 
 
-def fields(text):
-    """(number, x, y, width, width needed) of X, Y, Z at each "rotationfields"."""
-    got = [tuple(map(int, m)) for m in re.findall(
-        r"BUILDER: rotationfield [XYZ] value=(-?\d+) at (\d+) (\d+) "
-        r"width=(\d+) needs=(\d+)", text)]
-    return [got[i:i + 3] for i in range(0, len(got), 3)]
-
-
 def rotation(run, work):
     """Typed through X into the fields below the view."""
+    if not shutil.which("xdotool"):
+        say("SKIPPED rotation: xdotool is not installed")
+        return
     def typed(field, number, key):
         def act(env, text):
             x, y = fields(text)[-1][field][1:3]
