@@ -2,6 +2,7 @@
 #define _BUILDER_H_
 
 namespace PocketFinder { struct Result; }
+#include <functional>
 #include <deque>
 #include <map>
 #include <memory>
@@ -449,6 +450,13 @@ class Builder: public BuilderGUI,
       string libraryFragmentText(int hydrogen, string& text,
                                  vector<int>& choices, vector<string>& names);
       GeomConstraintsPanel *constraintsPanel() { return p_constraintsPanel; }
+      /// The one way to change the fragments (tdat/Counterpoise.H), for the
+      /// script and the Fragments panel.  Undoable; in a finished calculation
+      /// only the definitions change, without undo.  <edit> returns whether it
+      /// changed anything and is run again by Redo: capture by value.
+      bool editFragments(const string& name,
+                         const std::function<bool(Fragment&, string&)>& edit,
+                         string& error);
       virtual void center();
       void startView();
       virtual bool isAutoCenter() const;

@@ -1,3 +1,4 @@
+#include <memory>
 #include <climits>
 #include "util/LiveCount.H"
 #include "wxgui/ExportFileDialog.H"
@@ -147,6 +148,7 @@ using std::vector;
 #include "inv/SoWx/SoWx.H"
 
 #include "tdat/SingleGrid.H"
+#include "viz/EditFragmentsCmd.H"
 #include "viz/AtomMeasureAngle.H"
 #include "viz/AtomMeasureDist.H"
 #include "viz/AtomMeasureTorsion.H"
@@ -5812,6 +5814,39 @@ bool Builder::doSaveAs(const bool& imagesOnly)
     }
   }
   return stored;
+}
+
+
+bool Builder::editFragments(const string& name,
+                            const std::function<bool(Fragment&, string&)>& edit,
+                            string& error)
+{
+  error.clear();
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!frag || frag->numAtoms() == 0) {
+    error = "No structure atoms";
+    return false;
+  }
+  bool changed = false;
+  if (p_calculation && isReadOnly()) {
+    //  Definitions change nothing the run computed (#1108); undo would put
+    //  a whole older structure back.
+    changed = edit(*frag, error);
+  } else {
+    //  The command outlives this call, and Redo writes the text again.
+    std::shared_ptr<string> why = std::make_shared<string>();
+    changed = execute(new EditFragmentsCmd(name, getSG(), [edit, why](Fragment& f) {
+      why->clear();
+      return edit(f, *why);
+    }));
+    error = *why;
+  }
+  if (changed) {
+    if (p_calculation) p_fragmentsDefined[p_calculation->getURL().toString()] = true;
+    setDirty(true);
+    updateSave();
+  }
+  return changed;
 }
 
 

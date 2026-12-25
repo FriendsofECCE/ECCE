@@ -479,7 +479,6 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
       } else if (w[0] == "fragments" || w[0] == "fragment" ||
                  w[0] == "counterpoise") {
         std::string error;
-        bool changed = false;
         bool validSyntax = false;
         if (!frag || frag->numAtoms() == 0) {
           error = "No structure atoms";
@@ -491,7 +490,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
               (w.size() == 1 || (w.size() == 2 && w[1] == "auto"))) {
             validSyntax = true;
             if (unassigned || w.size() == 2)
-              changed = Counterpoise::autoAssign(*frag, error);
+              editFragments("Fragments", Counterpoise::autoAssign, error);
           } else if (w[0] == "fragment") {
             int id = 0, charge = 0, mult = 0;
             std::vector<int> atoms;
@@ -503,13 +502,14 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             if (w.size() >= 3 && fragmentInteger(w[1], id) && id > 0 &&
                 (atomCommand || stateCommand)) {
               validSyntax = true;
-              if (unassigned) changed = Counterpoise::autoAssign(*frag, error);
-              if (error.empty()) {
-                bool ok = atomCommand
-                    ? Counterpoise::assignAtoms(*frag, id, atoms, error)
-                    : Counterpoise::setState(*frag, id, charge, mult, error);
-                changed = changed || ok;
-              }
+              editFragments("Edit Fragment", [=](Fragment& f, std::string& why) {
+                const bool made = unassigned && Counterpoise::autoAssign(f, why);
+                if (!why.empty()) return made;
+                const bool ok = atomCommand
+                    ? Counterpoise::assignAtoms(f, id, atoms, why)
+                    : Counterpoise::setState(f, id, charge, mult, why);
+                return made || ok;
+              }, error);
             }
           } else if (w[0] == "counterpoise" && w.size() >= 3 && w[1] == "orca") {
             int mult = (frag->numElectrons() % 2) ? 2 : 1;
@@ -525,18 +525,13 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                 for (size_t i = 4; i < w.size(); ++i)
                   route += (i == 4 ? "" : " ") + w[i];
               }
-              if (unassigned) changed = Counterpoise::autoAssign(*frag, error);
+              if (unassigned) editFragments("Fragments", Counterpoise::autoAssign, error);
               if (error.empty()) Counterpoise::writeOrcaInputs(*frag, w[2], route, mult, error);
               if (error.empty()) fprintf(stderr, "BUILDER: counterpoise orca: %s\n", w[2].c_str());
             }
           }
           if (!validSyntax && error.empty())
             error = "Usage: fragments [auto]; fragment N atoms LIST; fragment N charge Q mult M; counterpoise orca DIR [MULT [ROUTE...]]";
-        }
-        if (changed) {
-          if (p_calculation) p_fragmentsDefined[p_calculation->getURL().toString()] = true;
-          setDirty(true);
-          updateSave();
         }
         if (!error.empty()) {
           outcome = "FAIL: " + error;
