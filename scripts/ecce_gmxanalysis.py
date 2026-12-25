@@ -2156,7 +2156,10 @@ def without_trajectory(calc, run):
                                                  find_file(calc, "topol.tpr"))):
         return None                         # the analysis itself says what is missing
     why = why_missing(calc, missing)
-    if "larger than" not in why and "was set to" not in why:
+    energies = find_file(calc, "ener.edr") if not run else "eccemd.mdout" in run.files
+    if energies:
+        why = "Only the energies can be analysed: " + why
+    elif "larger than" not in why and "was set to" not in why:
         why = ("There is nothing to analyse: the trajectory, %s, is not stored with this calculation, "
                "and neither are two or more frames with their periodic box. Bring the file "
                "from the run directory with ecce-fetch, or run the calculation again as "
@@ -2386,6 +2389,11 @@ def main(argv=None):
         if not gmx.files:
             gmx = described(calc)
         if a.analysis in ("groups",) + StoredFrames.analyses:
+            if a.analysis == "groups" and not gmx:
+                # Also beside an error: the panel greys what needs gmx by it.
+                missing = needs_gmx(calc, a.gmx)
+                if missing:
+                    res["needs_gmx"] = missing
             gmx = without_trajectory(calc, gmx) or gmx
         if gmx:
             run = getattr(gmx, "do_" + a.analysis, None)
