@@ -129,7 +129,7 @@ summary.report(summary.fromLastTest(LOG), {"c": 100.0, "d": 1.0}, out)
 text = out.getvalue()
 check("4 tests, 1 passed" in text and "Failed: 2" in text and "stopped at its time limit" in text,
       "summary: failed and timed out")
-check("Skipped, whole or in part: 1" in text and "Slurm has no usable node (inval)" in text, "summary: skip with its reason")
+check("Skipped: 1" in text and "Slurm has no usable node (inval)" in text, "summary: skip with its reason")
 check("70 s of 100" in text, "summary: slow against its limit")
 print("%d failed" % bad)
 sys.exit(1 if bad else 0)

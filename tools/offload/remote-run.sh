@@ -333,6 +333,8 @@ echo "temperatures at end: $(temps)"
 
 say "---- last lines of the log ----"
 tail -n 25 "$log" >&3
+#  `ctest ...; echo rc=$?` ends with 0 whatever ctest found.
+if [ $rc -eq 0 ] && grep -q '^Errors while running CTest' "$log"; then rc=8; fi
 if [ $rc -eq 0 ]; then verdict=PASS; elif [ $rc -eq 77 ]; then verdict=SKIP; else verdict=FAIL; fi
 summary="$verdict: $cmd $* on $ref (${sha:0:10}) exit $rc, ${secs}s  (log: $(hostname):$log)"
 if grep -qs "windows do not open" "$bdir/smoke.txt"; then
