@@ -6,6 +6,7 @@ Own HOME and XDG_CACHE_HOME in a temp dir.  ecce-thermo comes from a DESTDIR
 install: set ECCE_TEST_HOME (<destdir>/usr/local) and ECCE_TEST_WRAPPERS
 (<destdir>/usr/bin); without them the test SKIPs (exit 77).
 """
+import csv
 import json
 import math
 import os
@@ -125,6 +126,40 @@ try:
     check("text output has the formulas' units", "k in s⁻¹" in r.stdout and "Eckart" in r.stdout)
     r = rate(REACT, TS, "--T", "abc")
     check("bad --T refused", r.returncode == 1)
+    for bad in ("0", "-5:300:25", "400:250:25", "nan", "250:400:0", "1:5000:1"):
+        r = rate(REACT, TS, "--T=" + bad)
+        check("--T %s refused with a reason" % bad,
+              r.returncode == 1 and r.stderr.startswith("error: --T"), r.stderr[-300:])
+
+    # A range: the plot data in --json and the .csv file are the same numbers.
+    out = os.path.join(TMP, "range.csv")
+    r = rate(REACT, TS, PROD, "--T", "250:400:40", "--json", "--csv", out)
+    j = json.loads(r.stdout)
+    Ts = [t["T"] for t in j["temperatures"]]
+    check("a range never passes HIGH", Ts == [250, 290, 330, 370], Ts)
+    for x, p in j["arrhenius_plot"].items():
+        check("plot points %s" % x, all(
+            abs(a - 1000 / t["T"]) < 1e-9 and abs(b - math.log(t["k"][x])) < 1e-9
+            for a, b, t in zip(p["x_1000_per_T"], p["ln_k"], j["temperatures"])), p)
+        slope = (p["fit_ln_k"][1] - p["fit_ln_k"][0]) / (p["fit_x"][1] - p["fit_x"][0])
+        check("plot line %s has the slope -Ea/R" % x,
+              abs(-slope * 8.314462618 - j["fits"][x]["Ea_kJ_per_mol"]) < 1e-4, slope)
+        mean = lambda v: sum(v) / len(v)
+        check("plot line %s passes the mean point" % x,
+              abs(p["fit_ln_k"][0] + slope * (mean(p["x_1000_per_T"]) - p["fit_x"][0])
+                  - mean(p["ln_k"])) < 1e-6)
+    check("three methods in the plot", list(j["arrhenius_plot"]) == ["none", "wigner", "eckart"])
+    table, fits = (list(csv.DictReader(b.splitlines())) for b in open(out).read().split("\n\n"))
+    check("csv rows equal --json", len(table) == 4 and all(
+        abs(float(c["k %s (s^-1)" % n]) / t["k"][x] - 1) < 1e-5
+        for c, t in zip(table, j["temperatures"])
+        for n, x in (("TST", "none"), ("Wigner", "wigner"), ("Eckart", "eckart"))), table[:1])
+    check("csv fits say their range and equal --json", all(
+        (c["from T (K)"], c["to T (K)"]) == ("250", "370") and
+        abs(float(c["Ea (kJ/mol)"]) - f["Ea_kJ_per_mol"]) < 1e-3
+        for c, f in zip(fits, j["fits"].values())) and len(fits) == 3, fits)
+    r = rate(REACT, TS, "--csv", os.path.join(TMP, "no", "x.csv"))
+    check("an unwritable csv is refused", r.returncode == 1 and "cannot write" in r.stderr, r.stderr)
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
