@@ -1320,7 +1320,7 @@ bool Launch::validateCalculation(void)
             is = p_taskjob->getAnyFile(basvec[ib]);
             if (is) {
               inputFilePath = p_cache->directory + "/" + basvec[ib].getFilePathTail();
-              ofs.open(inputFilePath.c_str());
+              ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
               if (ofs) {
                 if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
                   ret = false;
@@ -1353,7 +1353,7 @@ bool Launch::validateCalculation(void)
               if (is) {
                 inputFilePath = p_cache->directory + "/" +
                                 stagedRestartName(p_cache);
-                ofs.open(inputFilePath.c_str());
+                ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
                 if (ofs) {
                   if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
                     ret = false;
@@ -1384,7 +1384,7 @@ bool Launch::validateCalculation(void)
               if (is) {
                 inputFilePath = p_cache->directory + "/" +
                                 stagedTopologyName(p_cache);
-                ofs.open(inputFilePath.c_str());
+                ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
                 if (ofs) {
                   if (!copyStoredFile(is, ofs, p_cache->isGromacs)) {
                     ret = false;
@@ -1424,7 +1424,7 @@ bool Launch::validateCalculation(void)
             // Save fragment
             if (is) {
               inputFilePath = p_cache->directory + "/" + p_cache->mdSystemName + ".pdb";
-              ofs.open(inputFilePath.c_str());
+              ofs.open(inputFilePath.c_str(), ios::out | ios::binary);
               if (ofs) {
                 if (!copyStoredFile(is, ofs, false)) {
                   ret = false;
