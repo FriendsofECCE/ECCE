@@ -20,6 +20,12 @@ across the picture. Other molecules open in the usual view. **Reset View**
 (the Home key) goes back to it. If you have stored a view with **Set the home
 view**, that view is used instead and nothing is turned for you.
 
+## Scrolling a panel
+
+The mouse wheel scrolls the panel, also when the pointer is over a number, a
+list or a slider. The value there does not change. To change it, click it and
+type, drag the slider or use the arrows.
+
 ## Symmetry
 
 **Find** names the point group of the molecule and turns the molecule to the

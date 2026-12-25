@@ -3657,6 +3657,19 @@ if(XVFB_RUN_FOR_GRIDVIEW)
 endif()
 endif()
 
+# The wheel over a field of a scrolling panel scrolls the panel.
+if(GTK3_FOUND AND XVFB_RUN_FOR_GRIDVIEW)
+  add_executable(wheel_fields_test tests/apps/wheel_fields_test.C
+    src/wxgui/ewxClasses/WheelScrolls.C)
+  target_compile_definitions(wheel_fields_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(wheel_fields_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${GTK3_INCLUDE_DIRS} ${CMAKE_SOURCE_DIR}/include)
+  target_link_libraries(wheel_fields_test PRIVATE ${wxWidgets_LIBRARIES} ${GTK3_LIBRARIES})
+  add_test(NAME wheel-fields
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a $<TARGET_FILE:wheel_fields_test>)
+  set_tests_properties(wheel-fields PROPERTIES TIMEOUT 60 ENVIRONMENT "GDK_BACKEND=x11")
+endif()
+
 # The Organizer's waits: work that throws, a window that goes (#780).
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_executable(wait_window_test tests/apps/wait_window_test.C
