@@ -1,0 +1,22 @@
+# ammonia_mp2
+memory 1 GB
+
+molecule {
+0 1
+N 0.000000 0.000000 0.115000
+H 0.000000 0.939700 -0.268300
+H 0.813800 -0.469900 -0.268300
+H -0.813800 -0.469900 -0.268300
+units angstrom
+no_com
+no_reorient
+}
+
+set {
+basis cc-pvdz
+reference rhf
+scf_type df
+}
+
+E, wfn = properties('mp2', properties=['dipole','mulliken_charges'], return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')

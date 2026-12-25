@@ -1,0 +1,20 @@
+# hydroxyl_uhf
+memory 1 GB
+
+molecule {
+0 2
+O 0.0 0.0 0.0
+H 0.0 0.0 0.97
+units angstrom
+no_com
+no_reorient
+}
+
+set {
+basis cc-pvdz
+reference uhf
+scf_type df
+}
+
+E, wfn = energy('scf', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='ECCE')

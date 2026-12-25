@@ -1,0 +1,22 @@
+# argon_dimer_sapt0
+memory 1 GB
+
+molecule {
+0 1
+Ar 0.000000 0.000000 0.000000
+--
+0 1
+Ar 0.000000 0.000000 3.760000
+units angstrom
+no_com
+no_reorient
+}
+
+set {
+basis jun-cc-pvdz
+reference rhf
+scf_type df
+freeze_core true
+}
+
+energy('sapt0')
