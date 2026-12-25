@@ -324,7 +324,7 @@ notices as usual but does not follow later state or machine-list messages.
 
 A launch whose machine asks for an ssh password runs the separate
 `passdialog` program on the worker thread; until it is answered the GUI
-thread waits in `runLaunchStep` and Quit does not return. The old test
+thread waits in `runStep` and Quit does not return. The old test
 fixture (an NWChem calculation on `localhost` over ssh) hit that, which was
 the -15 at Quit.
 

@@ -29,9 +29,12 @@ DELAY = 3           # s before each answer of the slow machine
 SILENT = 8          # s until a login to the silent one is given up
 MANY = 3            # jobs of Reconnect Selected
 LIMIT = 2.0         # s; less than one answer (DELAY)
+LAUNCH_LIMIT = 0.5  # s; a launch asks many times
 RUNS = ("check", "files", "tail", "tail-close", "status", "reconnect",
-        "reconnect-many", "clean", "launch", "quit")
-CURED = ("check", "files", "tail", "tail-close", "status", "clean")
+        "reconnect-many", "clean", "launch", "launcher", "quit")
+CURED = ("check", "files", "tail", "tail-close", "status", "clean", "launch",
+         "launcher")
+LAUNCHES = {"launch": "new", "launcher": "panel"}    # action: its calculation
 
 
 class Remote(object):
@@ -42,20 +45,33 @@ class Remote(object):
         shutil.copy(stalls.PROJECT_META, os.path.join(project, ".ecce-meta"))
         self.url = "file://" + project
         self.runs = os.path.join(work, "runs")
-        for name in ["job", "old", "new"] + ["many%d" % i for i in range(MANY)]:
+        for name in ["job", "old", "new", "panel"] + ["many%d" % i for i in range(MANY)]:
             rundir = os.path.join(self.runs, name)
             os.makedirs(rundir)
             shutil.copy(os.path.join(stalls.CALC, "Outputs", "nwch.nwout"), rundir)
             stalls.runningCalc(os.path.join(project, name), rundir, 999999)
         # Clean needs a job that has ended, Launch one that has not run.
         self.state(os.path.join(project, "old"), "Complete")
-        self.state(os.path.join(project, "new"), "Ready")
+        for name in LAUNCHES.values():
+            self.state(os.path.join(project, name), "Ready")
+        self.project = project
         stalls.register(os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE"))
-        # Without queue and time limit: Launch asks for neither.
+        # Without queue, time limit and account: Launch asks for none.  With a
+        # user name, which the Launch panel wants before it logs in.
         machines = os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE", "MyMachines")
         text = open(machines).read()
         with open(machines, "w") as h:
-            h.write(text.replace(":Q:TL", ""))
+            h.write(text.replace(":Q:TL", "").replace(":AA", "").replace("\tMN:", "\tUN:MN:"))
+        # The program notes each start: a job submitted twice shows here.
+        program = os.path.join(work, "nwchem")
+        with open(program, "w") as h:
+            h.write("#!/bin/sh\nrank=${OMPI_COMM_WORLD_RANK:-${PMI_RANK:-0}}\n"
+                    "[ $# -gt 0 ] && [ $rank = 0 ] && pwd >> %s/started\nexit 0\n" % work)
+        os.chmod(program, 0o755)
+        config = os.path.join(os.path.dirname(machines), "CONFIG." + stalls.MACHINE)
+        text = open(config).read()
+        with open(config, "w") as h:
+            h.write(text.replace("/usr/bin/true", program))
         self.control = tempfile.mkdtemp(prefix="cm-")   # a socket path must be short
         for name, text in (("delay", str(DELAY)), ("commands", ""), ("ssh.log", ""),
                            ("logins", "")):
@@ -84,6 +100,15 @@ class Remote(object):
             h.write(re.sub(r"(?m)^(\.\thttp://www\.emsl\.pnl\.gov/ecce:state\t[^\t\n]*\t).*$",
                            lambda m: m.group(1) + value, text))
 
+    def stored(self, name, key):
+        text = open(os.path.join(self.project, name, ".ecce-meta")).read()
+        m = re.search(r"(?m)^\.\thttp://www\.emsl\.pnl\.gov/ecce:%s\t[^\t\n]*\t(.*)$" % key, text)
+        return m.group(1) if m else ""
+
+    def started(self):
+        path = os.path.join(self.work, "started")
+        return open(path).read().split() if os.path.exists(path) else []
+
     def asked(self):
         return len(open(os.path.join(self.work,
                         "ssh.log" if self.kind == "slow" else "logins")).readlines())
@@ -99,6 +124,13 @@ class Remote(object):
             time.sleep(1)
             org.collect(name)
             return
+        if name == "launcher":      # the panel first; its own pauses are not the launch
+            org.command("start CalculationEditor %s/panel" % url)
+            end = time.monotonic() + 60
+            while time.monotonic() < end and \
+                    "launch=enabled" not in org.command("setup launch"):
+                time.sleep(1)
+            org.collect("open launcher")
         at = org.logged
         org.act(name, {
             "check": "checkonmachine %s/job" % url,
@@ -110,6 +142,7 @@ class Remote(object):
                               " ".join("%s/many%d" % (url, i) for i in range(MANY)),
             "clean": "cleanrundir %s/old" % url,
             "launch": "launchselected %s/new" % url,
+            "launcher": "setup launch go",
             "quit": "close"}[name], 15 if name == "quit" else 2)
         if name == "quit":      # a pause that the program's end cut off
             still = re.findall(r"([\d.]+) s\tstill", open(org.path("stalls")).read()[at:])
@@ -123,15 +156,20 @@ class Remote(object):
 def run(kind, names, display, data, work, check):
     far = Remote(kind, display, data, work)
     org = far.org
-    asked = {}
+    asked, launched = {}, {}
 
     def inspect(_display):
         org.command("treechildren " + far.url)
         org.collect("start")
         for name in names:
-            before = far.asked()
+            before, jobs = far.asked(), len(far.started())
             far.act(name)
             asked[name] = far.asked() - before
+            if name in LAUNCHES:
+                time.sleep(DELAY)
+                launched[name] = (len(far.started()) - jobs,
+                                  far.stored(LAUNCHES[name], "job_jobid"),
+                                  far.stored(LAUNCHES[name], "state"))
         org.table.append(["end", 0, []])
 
     try:
@@ -155,9 +193,24 @@ def run(kind, names, display, data, work, check):
     for name in names:
         if name in CURED:
             # Without a question to the machine the figure would say nothing.
-            check((asked.get(name) or name == "tail-close") and org.worst(name) <= LIMIT,
-                  "%s, %s: the window answers within %.0f s" % (kind, name, LIMIT),
+            limit = LAUNCH_LIMIT if name in LAUNCHES else LIMIT
+            check((asked.get(name) or name == "tail-close") and org.worst(name) <= limit,
+                  "%s, %s: the window answers within %.1f s" % (kind, name, limit),
                   "%.2f s, asked %d" % (org.worst(name), asked.get(name, 0)))
+
+
+        if name in LAUNCHES:
+            jobs, jobid, state = launched.get(name, (-1, "", ""))
+            if kind == "slow":
+                check(jobs == 1 and jobid not in ("", "999999"),
+                      "slow, %s: one job started, and ECCE knows its number" % name,
+                      "started %d, number '%s', state %s" % (jobs, jobid, state))
+            else:
+                said = org.answers.get(name, "") if name == "launch" else \
+                    "\n".join(re.findall(r"ECCE_TEST_LAUNCH: (.*)", result.log or ""))
+                check(jobs == 0 and state == "Ready" and "did not answer" in said,
+                      "silent, %s: no job, still Ready, and a message says why" % name,
+                      "started %d, state %s: %s" % (jobs, state, said[-300:]))
 
 
 def main():
@@ -178,7 +231,7 @@ def main():
     print(isolate.describe(settings))
     os.environ["ECCE_NO_REAP"] = "1"
     os.environ["GTK_THEME"] = "Adwaita"
-    check = checks.Checks(1 + sum(n in CURED for n in names), "remote stalls " + kind)
+    check = checks.Checks(1 + sum(n in CURED for n in names) + sum(n in LAUNCHES for n in names), "remote stalls " + kind)
     work = tempfile.mkdtemp(prefix="farstall-", dir=os.environ.get("ECCE_REALUSERHOME"))
     data = os.path.join(work, "data")
     os.makedirs(os.path.join(data, "users", "local"))

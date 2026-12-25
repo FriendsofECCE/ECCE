@@ -220,6 +220,16 @@ int LauncherScript::runCommand(const vector<string>& w)
         if (!p_frame->clickLaunch())
             fail("the Launch button is missing or disabled");
     }
+    else if (cmd == "stage" && n == 1)
+    {
+        wxCommandEvent ev;
+        p_frame->stageLaunchMenuItemClickCB(ev);
+    }
+    else if (cmd == "finish" && n == 1)
+    {
+        wxCommandEvent ev;
+        p_frame->finishLaunchMenuItemClickCB(ev);
+    }
     else if (cmd == "procs" && n == 2)
         p_frame->setProcessors(atoi(w[1].c_str()));
     else if (cmd == "walltime" && n == 2)

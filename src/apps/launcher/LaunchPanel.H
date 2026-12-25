@@ -9,8 +9,10 @@
 
 #include <wx/timer.h>
 
+#include <functional>
 #include <set>
 #include <string>
+#include <vector>
     using std::string;
 
 #include "util/EcceMap.H"
@@ -422,7 +424,9 @@ class LaunchPanel : public WxLauncherGUI,
         std::set<string>     p_acked;        // inline hosts: warnings the user accepted
         string               p_pendingWarning;
         Launch              *p_launchData;
-        bool runLaunchStep();
+        bool runStep(const std::function<bool()>& step,
+                     const std::vector<std::vector<string> >& logins);
+        std::vector<std::vector<string> > p_launchLogins;  // of p_launchData
         int                  p_stepPumps = 0;   // event passes in the last step
         wxTimer              p_filesTimer;
         string               p_filesStamp;       // of the machine and queue files shown
