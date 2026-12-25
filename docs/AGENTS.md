@@ -2397,6 +2397,10 @@ an error, and the messages (`CifIO::takeWarnings()`) name what was kept.
 disorder=A:2` answers it, and `ECCE_CIF_OPTIONS="disorder=A:2"` answers for
 `ecce FILE`. D and T in a CIF become H, with a message (`TAtm`'s mass is
 neither saved nor written to an input, so there is no isotope to keep).
+A fractional coordinate with three or more decimals that is 1/3, 2/3, 1/6 or 5/6
+rounded or cut off (0.3333, 0.66666) is read as the exact fraction, with a
+message (#1525); one with an uncertainty in brackets is not. Coordinates read
+back can therefore differ from the file's in its last digit.
 Partly occupied sites (several elements on one position, or total occupancy
 below 0.99): `arrangement=K` (1 = lowest) builds an ordered cell of up to 8 unit
 cells, ranked by a point-charge Ewald energy (`CifOrder`, no wx;
