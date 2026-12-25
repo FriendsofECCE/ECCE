@@ -156,6 +156,12 @@ is "$(asked passcode)" 3 "no question while it is away"
 podman unpause ecce-shl-code >/dev/null
 sleep 1
 is "$(C run 127.0.0.1 $cport nobodyreal)" ok "it is back"
+is "$(asked password),$(asked passcode),$(ping_all b)" 1,3,10 "a short loss: no question, and the jobs run"
+podman pause ecce-shl-code >/dev/null     # asked after 30 s, given up 60 s later
+sleep 100
+podman unpause ecce-shl-code >/dev/null
+sleep 1
+is "$(C run 127.0.0.1 $cport nobodyreal)" ok "back after a long loss"
 is "$(asked password),$(asked passcode)" 2,4 "one more login"
 
 is "$(secrets)" 0 "secrets found"
