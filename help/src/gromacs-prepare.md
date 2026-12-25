@@ -48,6 +48,12 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
   end; the output names each capped end. All other ends are charged. The atom
   names of the cap may differ from those of the force field. Not every force
   field has every cap: GROMOS has ACE and NH2 but no methylamide.
+- **Names at free ends:** some files call the two oxygens at the end of a chain
+  O1 and O2, or OT1 and OT2. ECCE renames them to O and OXT, which every
+  force field accepts, and the output lists what was renamed. Atoms of ligands
+  keep their names. If you keep the hydrogens of the file, HT1 to HT3 or HN1 to
+  HN3 at the start of a chain become H1 to H3. An acid hydrogen at the end (HXT
+  or HO) is not accepted then: remove it, or let pdb2gmx ignore the hydrogens.
 
 **Box and water**
 
