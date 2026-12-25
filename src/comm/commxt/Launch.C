@@ -4144,7 +4144,9 @@ bool Launch::postProcessInput(void)
 
     string output;
     string err = "Unable to execute launch post-processing command: " + cmd;
-    ret = p_localconn->execout(cmd, output, err);
+    //  The input check of a large system, or on a busy machine, takes longer
+    //  than an ordinary command may.
+    ret = p_localconn->execout(cmd, output, err, 300);
     if (!ret) {
       p_lastMessage = p_localconn->commError();
       if (output != "") {
