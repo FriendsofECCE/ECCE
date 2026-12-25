@@ -117,6 +117,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Import tests wait for the job store's end: a short settle SIGTERMs the store with the Organizer, read as "stored nothing" (#1364)](import-tests-wait-for-the-job-store-1364.md)
 - [The Launcher runs each Launch step on a worker thread; nothing a step calls may touch wx; submit timeout 120 s idle (#424)](launch-steps-run-off-the-gui-thread.md)
 - [Windows MSI: Repair waits ~85 s before its progress page (REINSTALLMODE ecmus); progress-page placeholders; uninstall time (#431)](windows-msi-repair-and-uninstall-time.md)
+- [Windows uninstall: a windowless ECCE program left running stops it at a question; RemoveFolderEx removes every file twice (#815)](windows-uninstall-waits-for-a-windowless-helper.md)
 - [A failed job's output ends inside a .desc block; the monitor drops it instead of dying, so output, status and progress are stored (#470, #467)](failed-job-ends-inside-a-parse-block.md)
 - [A calculation's start date is set by the first "running" only; a restarted monitor used to move it to the restart, and dates now show seconds (#463)](job-start-date-is-the-first-running.md)
 - [passdialog exit status and ecce-askpass](passdialog-exit-status.md) — a wx OnInit returning false exits 255; askpass took OK as cancel (#487)

@@ -20,6 +20,7 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\ecce-local", "$env:USERPRO
 
 $p = Start-Process msiexec -ArgumentList "/i `"$Msi`" /qn /l*v `"$Out\install.log`"" -Wait -PassThru
 Check ($p.ExitCode -eq 0) "msiexec /i exit $($p.ExitCode)"
+Say "install: $([math]::Round(($p.ExitTime - $p.StartTime).TotalSeconds, 1)) s"
 Check (Test-Path "$inst\bin\organizer.exe") "organizer.exe under $inst"
 Check (Test-Path $lnk) "Start-menu shortcut"
 foreach ($h in "HKCU", "HKLM") { foreach ($k in "Software\Microsoft\Windows\CurrentVersion\Uninstall", "Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall") {
@@ -110,8 +111,20 @@ Start-Sleep 3
 # Uninstall.  The test driver is not ours; other files the run wrote are removed by the MSI.
 Remove-Item "$inst\bin\launchjob.exe" -Force -ErrorAction SilentlyContinue
 cmd /c rmdir "$stage\ecce"
+# A picture helper left behind must not hold the uninstall up (#815).
+$count = @(Get-ChildItem $inst -Recurse -File -Force).Count
+$helper = Start-Process "$inst\bin\vizthumbnail.exe" -WindowStyle Hidden -PassThru
+Start-Sleep 5
+Say "picture helper running before the uninstall: $(-not $helper.HasExited)"
+$clock = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process msiexec -ArgumentList "/x `"$Msi`" /qn /l*v `"$Out\uninstall.log`"" -Wait -PassThru
+$secs = [math]::Round($clock.Elapsed.TotalSeconds, 1)
 Check ($p.ExitCode -eq 0) "msiexec /x exit $($p.ExitCode)"
+$removals = @(Select-String -Path "$Out\uninstall.log" -Pattern "Executing op: FileRemove").Count
+Say "uninstall: $secs s, $count files, $removals file removals"
+# Runners differ by a factor of two, so the count catches what the time may not.
+Check ($secs -le 60) "uninstall within 60 s"
+Check ($removals -gt 0 -and $removals -le 1.2 * $count) "each file is removed once"
 Check (-not (Test-Path $inst)) "install folder gone"
 if (Test-Path $inst) { Get-ChildItem $inst -Recurse | Select-Object -First 20 | ForEach-Object { Say "  left: $($_.FullName)" } }
 Check (-not (Test-Path $lnk)) "shortcut gone"
