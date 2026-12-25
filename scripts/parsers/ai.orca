@@ -674,7 +674,7 @@ class Orca(Generator):
         else:
             result = {b'Energy': b'', b'Gradient': b'EnGrad', b'Vibration': b'Freq', b'Magnetic': b'NMR', b'IRC': b'IRC', b'Transition State (NEB)': b'NEB', b'Transition State (NEB-CI)': b'NEB-CI', b'Transition State (NEB-TS)': b'NEB-TS', b'Transition State (NEB-TS) + Frequencies': b'NEB-TS Freq'}.get(runtype)
             if result is None:
-                self.error(b"unsupported runtype '" + runtype + b"' (reduced scope covers Energy/Gradient/Geometry/Vibration/GeoVib/Magnetic/IRC/NEB/NEB-CI/NEB-TS/GOAT only)")
+                self.error(b"unsupported runtype '" + runtype + b"' (reduced scope covers Energy/Gradient/Geometry/Vibration/GeoVib/Magnetic/IRC/NEB/NEB-CI/NEB-TS only)")
         if self.value('Theory') == b'CCSD' and numeric(self.Multiplicity()) > 1 and runtype in (b'Gradient', b'Geometry'):
             result += b' NumGrad'
         if self.HasFrequencies(runtype) and self.value('ES.Runtype.Vibration.Method') == b'Numerical':

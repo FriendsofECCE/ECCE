@@ -191,14 +191,14 @@ class OrcaRunTypePanel(EccePanel):
         # ORCA's own global optimiser; ai.orca turns kJ/mol into kcal/mol.
         if EcceGlobals.RunType == GOAT:
             goatSizer = EcceBoxSizer(self, label="Conformer Search", cols=1)
-            self.goatWindow = EcceFloatSpin(self,
-                                            hardRange="(0..)",
-                                            softRange="[4..125]",
-                                            unit="kJ/mol",
-                                            name="ES.Runtype.Conformers.EnergyWindowKJ",
-                                            default=25.0,
-                                            label="Energy window:",
-                                            export=1)
+            self.goatWindow = EcceFloatInput(self,
+                                             hardRange="(0..)",
+                                             softRange="[4..125]",
+                                             unit="kJ/mol",
+                                             name="ES.Runtype.Conformers.EnergyWindowKJ",
+                                             default=25.0,
+                                             label="Energy window:",
+                                             export=1)
             goatSizer.AddWidget(self.goatWindow)
             self.goatEntropy = EcceCheckBox(self,
                                             label=" Converge the conformational entropy too (slower)",
