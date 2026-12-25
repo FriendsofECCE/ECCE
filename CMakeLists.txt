@@ -1176,6 +1176,11 @@ ecce_fortran_app(getfrag
   SOURCES ${_sym_dir}/getfrag.f ${_sym_dir}/findfrag.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
           ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 add_executable(getfrag_cpp ${_sym_dir}/getfrag.cpp ${_sym_cpp_common})
+# Which of several equivalent atoms they keep hangs on the last bit too.
+target_compile_options(getfrag PRIVATE -ffp-contract=off)
+if(NOT MSVC)
+  target_compile_options(getfrag_cpp PRIVATE -ffp-contract=off)
+endif()
 ecce_fortran_app(genmol
   SOURCES ${_sym_dir}/genmol.f ${_sym_dir}/dosymops.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
           ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
@@ -3072,8 +3077,12 @@ add_test(NAME symmetry_reference_cxx
           --impl ${CMAKE_BINARY_DIR} --quiet)
 set_tests_properties(symmetry_reference_cxx PROPERTIES
   ENVIRONMENT "ECCE_CXX_SYMMETRY=1")
-# Both versions on random fragments and molecules in every group: genmol,
-# symops, autosym, and Find, Clean and Generate one after the other.
+# The atoms the Fortran getfrag kept, stored: needs no Fortran (#1458).
+add_test(NAME symmetry_getfrag_cxx
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/getfrag_test.py
+          --impl ${CMAKE_BINARY_DIR})
+# Both versions on random fragments and molecules in every group: getfrag,
+# genmol, symops, autosym, and Find, Clean and Generate one after the other.
 add_test(NAME symmetry_random_cxx
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/compare_random.py
           --fortran ${CMAKE_BINARY_DIR} --cpp ${CMAKE_BINARY_DIR} --cases 20)
@@ -8501,6 +8510,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_analysis_test.py
                    --program $<TARGET_FILE:mdanalysis>)
   set_tests_properties(eccemd_analysis PROPERTIES SKIP_RETURN_CODE 77)
+  # Runs stored without their trajectory file, as the class examples are (#1183).
+  add_test(NAME eccemd_stored_frames
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/stored_frames_test.py
+                   --program $<TARGET_FILE:mdanalysis>)
+  set_tests_properties(eccemd_stored_frames PROPERTIES TIMEOUT 300)
   set_tests_properties(eccemd_input eccemd_examples eccemd_code eccemd_results eccemd_made_structure eccemd_analysis PROPERTIES TIMEOUT 300)
 
   # Martini 3 bilayers for GROMACS (#1201): the builder alone, and one short run.

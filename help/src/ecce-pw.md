@@ -72,8 +72,8 @@ when the calculation has no path.
 1. In the Builder, place one `Al` atom at 0, 0, 0, and make a lattice of `2.864` for
    a, b and c and `60` for the three angles (4.05 Å divided by √2).
 2. In **Theory Details** choose **Smearing (metal)** under Occupations. Keep the
-   width of 0.02 Ry. Set **k-points** to `Monkhorst-Pack grid` and type
-   16 x 16 x 16; `Automatic` takes 22 x 22 x 22 here, which is slower.
+   width of 0.02 Ry. Leave **k-points** at `Automatic`: it takes 16 x 16 x 16
+   here.
 3. Tick the bands and the density of states as above, and launch.
 
 **Fixed (insulator)** fills the same number of bands at every k-point, which is wrong

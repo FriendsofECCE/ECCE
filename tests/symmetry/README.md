@@ -169,8 +169,7 @@ the full `spgen` molecular coverage without linking the Fortran module/runtime
 into the C++ executable.
 
 At runtime, `SymmetryOps` reads `ECCE_CXX_SYMMETRY` when the application
-starts. Unset, all run the C++ but `getfrag`; `0` selects the Fortran for all
-and `1` the C++ for all. The reference-test runner takes all the ports under
+starts. Unset or `1`, all run the C++; `0` selects the Fortran for all. The reference-test runner takes all the ports under
 `1`, as in the ctest `symmetry_reference_cxx`.
 
 The C++ fragment tools share ports of `findfrag.f` and `dosymops.f`, including
@@ -181,6 +180,10 @@ resolves their packed recipes into Seitz generators, applies origin shifts and
 centering vectors, then expands the operators in the same order as `gensym.f`.
 `genmollat_cpp` uses those operators directly and has no runtime Fortran
 fallback. Its periodic input/output behavior is covered by the reference cases.
+
+`reference/getfrag_test.py --impl DIR` checks `getfrag_cpp` against stored
+answers of the Fortran, with all digits of the coordinates: which of several
+equivalent atoms is kept depends on the last one.
 
 ## Scope
 
