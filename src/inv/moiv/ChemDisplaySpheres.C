@@ -339,14 +339,7 @@ ChemDisplay::setupSpheres(SoGLRenderAction *action, SoState *&state,
 	atomPixelRadius = 1e6f;   // not measured for the other styles
 	if (atomSphereDisplayStyle == ChemDisplayParam::ATOMSPHERE_HEMISPHERES ||
 		atomSphereDisplayStyle == ChemDisplayParam::ATOMSPHERE_FULLSPHERES) {
-		float rmax = 0.0f;
-		const float *radii = chemRadii->atomRadii.getValues(0);
-		for (int i = 0; i < chemRadii->atomRadii.getNum(); i++)
-			if (radii[i] > rmax) rmax = radii[i];
-		rmax *= cdp->atomRadiiScaleFactor.getValue();
-		if (cdp->displayStyle.getValue() != ChemDisplayParam::DISPLAY_CPK)
-			rmax *= cdp->ballStickSphereScaleFactor.getValue();
-		atomPixelRadius = rmax * maxPixelsPerUnit(chemData);
+		atomPixelRadius = maxSphereRadius(chemRadii, cdp) * maxPixelsPerUnit(chemData);
 		const int32_t need = (polygonSidesFor(atomPixelRadius) + 3) / 4;
 		//  A hemisphere strip has about 4*d*d + 6*d vertices.
 		const double atoms = chemData->getNumberOfAtoms() > 0 ?
@@ -368,6 +361,49 @@ ChemDisplay::setupSpheres(SoGLRenderAction *action, SoState *&state,
 	lastSphereDoTextures = doTextures;
 	lastSphereDisplayStyle = atomSphereDisplayStyle;
 	lastCacheContext = action->getCacheContext();
+}
+
+//  Radius of the largest atom sphere, in object units.
+float
+ChemDisplay::maxSphereRadius(const ChemRadii *chemRadii, const ChemDisplayParam *cdp) const
+{
+	float rmax = 0.0f;
+	const float *radii = chemRadii->atomRadii.getValues(0);
+	for (int i = 0; i < chemRadii->atomRadii.getNum(); i++)
+		if (radii[i] > rmax) rmax = radii[i];
+	rmax *= cdp->atomRadiiScaleFactor.getValue();
+	if (cdp->displayStyle.getValue() != ChemDisplayParam::DISPLAY_CPK)
+		rmax *= cdp->ballStickSphereScaleFactor.getValue();
+	return rmax;
+}
+
+//  How far a drawn item may reach beyond the point the culling tree files it
+//  under.  An item whose point lies just outside the view is still seen: at
+//  the edges of the window, and on both sides of a border between two tiles
+//  of a large image.
+float
+ChemDisplay::drawnReach(SoState *state) const
+{
+	const ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
+	const float atoms = maxSphereRadius(ChemRadiiElement::get(state), cdp);
+	//  A bond may cut the corner of a view that holds neither of its atoms.
+	//  Capped: a bond across a periodic cell would switch the culling off.
+	const ChemBaseData *chemData = ChemBaseDataElement::get(state);
+	const int32_t numBonds = bondIndex.getNum() > 0 ? chemData->getNumberOfBonds() : 0;
+	float longest = 0.0f;
+	for (int32_t i = 0; i < numBonds; i++) {
+		const float d = (chemData->getAtomCoordinates(chemData->getBondFrom(i)) -
+			chemData->getAtomCoordinates(chemData->getBondTo(i))).sqrLength();
+		if (d > longest) longest = d;
+	}
+	longest = 0.5f * sqrtf(longest);
+	if (longest > 4.0f) longest = 4.0f;
+	const float bonds = longest + cdp->bondCylinderRadius.getValue() +
+		cdp->multipleBondSeparation.getValue();
+	float reach = atoms > bonds ? atoms : bonds;
+	//  A residue is filed under its C-alpha; ribbons run on to the next one.
+	if (residueIndex.getNum() > 0 && reach < 4.0f) reach = 4.0f;
+	return reach;
 }
 
 //  Largest scale, in framebuffer pixels per object unit, over the atoms whose

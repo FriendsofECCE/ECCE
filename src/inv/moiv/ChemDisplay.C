@@ -819,8 +819,10 @@ ChemDisplay::GLRender(SoGLRenderAction *action)
 
 	currentView[0]=(int)currentVPR.getViewportOrigin()[0];
 	currentView[1]=(int)currentVPR.getViewportOrigin()[1];
-	currentView[2]=currentVPR.getWindowSize()[0];
-	currentView[3]=currentVPR.getWindowSize()[1];
+	//  The viewport, not the window: an offscreen render sets only the viewport
+	//  and leaves the window at 100 x 100, so small spheres counted as unseen.
+	currentView[2]=currentVPR.getViewportSizePixels()[0];
+	currentView[3]=currentVPR.getViewportSizePixels()[1];
 
 // <-- compute billboard vertices
 
@@ -864,7 +866,7 @@ ChemDisplay::GLRender(SoGLRenderAction *action)
 //--> octree culling
   if (globalNumberOfAtoms>0 || globalNumberOfBonds>0 || globalNumberOfResidues>0)
   {
-	octreenode->getIndexes((const ChemData*)chemData,
+	octreenode->getIndexes((const ChemData*)chemData, drawnReach(state),
 		vnormalAtomIndex,vnormalNonBondedAtomIndex,vnormalBondIndex,vnormalResidueIndex,
 		vhighlightAtomIndex,vhighlightNonBondedAtomIndex,vhighlightBondIndex,vhighlightResidueIndex,
 		vnormalAtomLabelIndex,vnormalBondLabelIndex,vnormalResidueLabelIndex,

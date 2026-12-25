@@ -349,7 +349,7 @@ if (n < 1.0f || n == viewsize ) { \
 	SbVec3f		sphereCoords; \
 	int32_t		localAtomIndex; \
 	theRotation = currentRotation; \
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];\
+	float viewsize = (float)currentView[2]*currentView[3];\
 	SbRotation zeroRotation; \
 	zeroRotation.setValue(0.0,0.0,0.0,1.0); \
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms()); \
@@ -378,7 +378,7 @@ if (n < 1.0f || n == viewsize ) { \
 	SbVec3f		sphereCoords; \
 	theRotation = currentRotation; \
 	SbRotation zeroRotation; \
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];\
+	float viewsize = (float)currentView[2]*currentView[3];\
 	zeroRotation.setValue(0.0,0.0,0.0,1.0); \
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms()); \
 	SbRotation *whichRotation = &theRotation; \
@@ -405,7 +405,7 @@ if (n < 1.0f || n == viewsize ) { \
 	SbVec3f		sphereCoords; \
 	theRotation = currentRotation; \
 	SbRotation zeroRotation; \
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];\
+	float viewsize = (float)currentView[2]*currentView[3];\
 	zeroRotation.setValue(0.0,0.0,0.0,1.0); \
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms()); \
 	SbRotation *whichRotation = &theRotation; \
@@ -482,7 +482,7 @@ void ChemDisplay::computeLODgSphereRI(const SbBool doHydrogens,
 	// prepare lod indices
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms());
 
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];
+	float viewsize = (float)currentView[2]*currentView[3];
 	
 	ATOMLOOP_START(theAtomIndex)
 	
@@ -518,7 +518,7 @@ void ChemDisplay::computeLODfSphereRI(const SbBool doHydrogens,
 	// prepare lod indices
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms());
 
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];
+	float viewsize = (float)currentView[2]*currentView[3];
 	
 	ATOMLOOP_START(theAtomIndex)
 
@@ -555,7 +555,7 @@ void ChemDisplay::computeLODgSphereRO(const SbBool doHydrogens,
 	// prepare lod indices
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms());
 	
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];\
+	float viewsize = (float)currentView[2]*currentView[3];\
 
 	rad = atomRadii[0];
 	rad *= radScale;
@@ -592,7 +592,7 @@ void ChemDisplay::computeLODfSphereRO(const SbBool doHydrogens,
 	// prepare lod indices
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms());
 
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];
+	float viewsize = (float)currentView[2]*currentView[3];
 
 	rad = atomRadii[0];
 	rad *= radScale;
@@ -628,7 +628,7 @@ void ChemDisplay::computeLODgSphereRA(const SbBool doHydrogens,
 	// prepare lod indices
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms());
 
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];
+	float viewsize = (float)currentView[2]*currentView[3];
 	
 	ATOMLOOP_START(theAtomIndex)
 	
@@ -662,7 +662,7 @@ void ChemDisplay::computeLODfSphereRA(const SbBool doHydrogens,
 	// prepare lod indices
 	lodSelector->resetAtoms(chemData->getNumberOfAtoms());
 
-	float viewsize = currentVPR.getWindowSize()[0]*currentVPR.getWindowSize()[1];
+	float viewsize = (float)currentView[2]*currentView[3];
 	
 	ATOMLOOP_START(theAtomIndex)
 	

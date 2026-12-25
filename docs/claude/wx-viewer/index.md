@@ -69,6 +69,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [The wx3.2 AUI port lost the ewxAUI caption buttons; `EVT_CHILD_FOCUS` on Builder now triggers `receiveFocus()`](wx3-2-aui-port-dropped-the-custom.md)
 - [`SoWxRenderArea::renderCB` during a paint defers the redraw through `p_redrawPending`](sowxrenderarea-rendercb-silently-drops-a-redraw.md)
 - [A static `EVT_RADIOBOX` entry never reaches an `ewxRadioBox`'s panel; Bind on the widget (#81)](resolved-81-fixed-9a3004e-confirmed-live-2026.md)
+- [Saved images: an offscreen render's window is 100 x 100, and Coin draws large ones in tiles; culling must allow for both](offscreen-viewport-and-tiles-cull-spheres.md)
 - [ChemDisplay's culling octree must be sized from residues too: Cartoon had an empty box and no residue labels (#1362)](octree-box-must-hold-residues-1362.md)
 - [wxGrid keeps white text on the grey of a selection without the focus: readableSelection()](grid-selection-unreadable-without-focus.md)
 - [Label colours live in every ChemColor node; a style with its own colour scheme has its own (#1357)](label-colour-is-per-chemcolor-node.md)

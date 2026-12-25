@@ -288,6 +288,10 @@ a larger image so it does not look like a shrunken screenshot. At 2x or 4x
 the orbital or density on show is recomputed on a finer grid for the image
 (the view on screen is left as it was).
 
+Pictures saved with ECCE 9.6.0 to 9.7.2, mostly at 1x and 2x, can lack small
+atoms: those narrower than about 1 % of the picture, for example in a large
+protein, a crystal or a box of solvent. Save such a picture again.
+
 ## Next steps
 
 To run a calculation yourself, continue with [Machines](machines.md) and
