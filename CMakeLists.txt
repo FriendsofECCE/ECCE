@@ -4196,8 +4196,9 @@ add_test(NAME mlp_mace
                  ${CMAKE_SOURCE_DIR}/tests/mlp/mace_test.py)
 set_tests_properties(mlp_mace PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 # ecce-mlp-driver against ASE (#728), built-in Lennard-Jones; the real-MACE
-# part needs --mace <python> and is run by hand.
-if(TARGET ecce-mlp-driver)
+# part needs --mace <python> and is run by hand.  Windows has no Python worker
+# and may have no sh; ml_driver (src/ml) runs the driver there.
+if(TARGET ecce-mlp-driver AND NOT WIN32)
   add_test(NAME mlp_driver
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_SOURCE_DIR}/tests/mlp/driver_test.py

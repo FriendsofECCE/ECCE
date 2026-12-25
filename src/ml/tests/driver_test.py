@@ -41,7 +41,8 @@ def run(extra, options, structure, env=None):
         with open(os.path.join(d, "a.mlpin"), "w") as f:
             f.write("mlp " + options + "\n" + structure)
         return subprocess.run([driver, "a.mlpin"] + extra, cwd=d, env=dict(os.environ, **(env or {})),
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=280).stdout.decode()
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=280).stdout.decode().replace("\r\n", "\n")
 
 
 def numbers(text, start, end):
