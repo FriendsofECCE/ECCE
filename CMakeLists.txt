@@ -3622,6 +3622,21 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 
+# The window before Load Configuration... writes anything (#1286).
+add_executable(configuration_review_dialog_test tests/queues/configuration_review_dialog_test.C)
+target_compile_definitions(configuration_review_dialog_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(configuration_review_dialog_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(configuration_review_dialog_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME configuration-review-dialog
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1366x768x24"
+                   $<TARGET_FILE:configuration_review_dialog_test>)
+  set_tests_properties(configuration-review-dialog PROPERTIES TIMEOUT 120 ENVIRONMENT
+    "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/apps -- the Organizer's start feedback when the tool's up notice comes
 # while the status line is drawn, and for repeated requests (#528).
 add_executable(tool_startup_unit tests/apps/tool_startup_unit.C

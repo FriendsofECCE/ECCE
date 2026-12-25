@@ -1584,6 +1584,12 @@ certificate files.
 ### Portable configuration profiles and server administration
 
 Preferences > General has **Save Configuration...** and **Load Configuration...**.
+Before Load writes anything, a window lists each machine with its host and
+front end, each data server with its address and whether a certificate comes
+with it, and (folded) all commands and set-up lines. A machine or server you
+already have whose address or certificate would change needs its own tick;
+without it that entry stays as it is. A file cannot describe the computer ECCE
+runs on, and machine names and hosts must be plain names or addresses.
 The JSON `ecce-configuration` format writes version 3 and reads versions 1, 2,
 and 3. Version 1 supplies code overrides for existing machines; versions 2 and
 3 include machine registrations, queues and allowed settings. Version 3

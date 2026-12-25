@@ -26,3 +26,8 @@ issues: [1286]
   so skipping `store` would log in to the cluster with that name.
 - `PersonalSettings::rows` comes after `apply`: only then is the machine
   registered, and `isOptionSupported` answers false for one that is not.
+- A file is somebody else's text. `validMachine` (JsonConfigurationProfile.C)
+  takes only plain names and hosts and refuses this computer; a new field that
+  brings a command, path or address must also be shown by
+  `ConfigurationReview::commands` or `machines`, which the window before
+  `apply` displays. An empty certificate never removes a pinned one.

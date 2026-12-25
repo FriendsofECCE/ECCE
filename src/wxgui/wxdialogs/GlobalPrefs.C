@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <algorithm>
 #include <cctype>
@@ -45,6 +46,7 @@
 #include "util/Bookmark.H"
 #include "tdat/SharedConfiguration.H"
 #include "dsm/PersonalSettings.H"
+#include "wxgui/ConfigurationReviewDialog.H"
 #include "wxgui/PersonalSettingsDialog.H"
 #include "util/WindowLayout.H"
 
@@ -1631,32 +1633,39 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     }
   }
 
-  const int nServers = (int)profile.dataServers.size();
-  const int nMachines = (int)profile.computeResources.size();
-  wxString summary = wxString::Format(_("The file has %s and %s."),
-      wxString::Format(wxPLURAL("%d data server", "%d data servers", nServers), nServers),
-      wxString::Format(wxPLURAL("%d machine", "%d machines", nMachines), nMachines));
-  for (int i = 0; i < nMachines && i < 8; ++i)
-    summary += "\n- " + wxString::FromUTF8(profile.computeResources[i].name.c_str());
-  if (nMachines > 8) summary += "\n" + wxString::Format(_("and %d more"), nMachines - 8);
-  summary += "\n\n" + wxString(_("Merge: adds what is in the file to your settings; the rest of your settings stay."));
-  summary += "\n" + wxString(_("Replace: as Merge, but also removes your other ECCE data servers, and your settings of these machines that the file does not have."));
-  summary += "\n\n" + wxString(_("SSH folders and your other machines stay in both cases. The file has no passwords."));
-  if (nMachines > 0)
-    summary += "\n" + wxString(_("Next, ECCE asks for your user name, project and run directory on each machine."));
-  ewxMessageDialog message(this, summary, _("Load Configuration"),
-                           wxYES_NO|wxCANCEL|wxICON_QUESTION);
-  message.SetButtonLabel(wxID_YES, _("Merge"));
-  message.SetButtonLabel(wxID_NO, _("Replace"));
-  const int choice = message.ShowModal();
+  // Before anything is written: where the file leads, and what it would run.
+  vector<JsonConfigurationProfile::DataServer> now;
+  for (size_t i = 0; i < servers.size(); ++i)
+    if (servers[i].type == "ecce") {
+      JsonConfigurationProfile::DataServer s;
+      s.name = servers[i].name;
+      s.url = servers[i].address;
+      now.push_back(s);
+    }
+  vector<string> trusted;
+  for (size_t i = 0; i < profile.dataServers.size(); ++i)
+    trusted.push_back(readPinnedCertificate(profile.dataServers[i].url));
+  ConfigurationReviewDialog review(this, ConfigurationReview::machines(profile),
+      ConfigurationReview::servers(profile, now, trusted),
+      ConfigurationReview::commands(profile));
+  const int choice = review.ShowModal();
   if (choice != wxID_YES && choice != wxID_NO) return;
+  const vector<ConfigurationReview::Item> answers = review.servers();
+  ConfigurationReview::drop(profile, review.machines(), answers);
+  // A server that was not accepted stays as it is, also with Replace.
+  std::set<string> keep;
+  for (size_t i = answers.size(); i-- > 0; )
+    if (!answers[i].accepted) {
+      keep.insert(answers[i].name);
+      importedServers.erase(importedServers.begin() + i);
+    }
   const bool replace = choice == wxID_NO;
 
   // Build and validate the new server list before writing it. Merge by name;
   // replace only the ECCE entries, preserving SSH folder configuration.
   vector<ServerEntry> updatedServers;
   for (size_t i = 0; i < servers.size(); ++i) {
-    if (servers[i].type == "ssh" || !replace)
+    if (servers[i].type == "ssh" || !replace || keep.count(servers[i].name))
       updatedServers.push_back(servers[i]);
   }
   for (size_t i = 0; i < importedServers.size(); ++i) {
@@ -1690,6 +1699,8 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
   // Save each pin against its URL origin; host-only/global certificate state
   // is never changed by importing a profile.
   for (size_t i = 0; i < profile.dataServers.size(); ++i) {
+    // Without a certificate in the file, one that is trusted already stays.
+    if (profile.dataServers[i].tlsCertificatePem.empty()) continue;
     EcceURL url(profile.dataServers[i].url);
     int port = url.getPort();
     if (port < 0) port = 443;
