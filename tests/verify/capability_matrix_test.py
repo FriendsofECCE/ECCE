@@ -27,6 +27,8 @@ KNOWN = {
     ('panel', 'ECCE-QM', 'SCANBSSE'):
         'the scan panel draws the raw and the corrected curve; the BSSE is their difference',
     ('panel', 'ORCA', 'SCANBSSE'): 'as for ECCE-QM',
+    ('runtype', 'MLP', 'Vibration: EGIBBS'):
+        'the program gives the frequencies only; most of its structures are crystals',
     ('panel', 'NWChem', 'NALPHAE'): ELECTRONS,
     ('panel', 'NWChem', 'NBETAE'): ELECTRONS,
     ('panel', 'NWChem', 'TGRADCPVEC'):
