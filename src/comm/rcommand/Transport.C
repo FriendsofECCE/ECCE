@@ -7,6 +7,8 @@ Transport::~Transport() {}
 TransportResult Transport::notSent(TransportResult r, const std::string& host)
 {
   if (r.error.empty() || r.timedOut) r.error = "no connection to " + host;
+  if (r.error[r.error.size()-1] != '.') r.error += ".";
+  r.error += " The command was not sent.";
   r.status = -1;
   r.timedOut = r.lost = false;
   r.out.clear();

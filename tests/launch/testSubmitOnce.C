@@ -83,7 +83,8 @@ struct Result {
   string id, message, uncertain;
 };
 
-// One launch. cut: "" none, "after" the command has run, "before" it runs.
+// One launch. cut: what goes wrong with the submit, and only with it; see the
+// stand-in ssh.
 static Result launch(RefQueueManager& mgr, const string& runDir, const string& cut,
                      const string& askpass, bool openFirst = true)
 {
@@ -165,9 +166,21 @@ int main()
     "  [ \"$(\"$SSH_ASKPASS\" \"u@cluster's password: \")\" = secret ] || deny\n"
     "  : > \"$cp\"; exit 0; fi\n"
     "[ -e \"$cp\" ] || deny\n"
-    "[ -e '" + tmp + "/cut' ] || exec sh -c \"$1\"\n"
+    // A full master refuses the session; ssh's own login is then denied.
+    "if [ \"$(cat '" + tmp + "/full' 2>/dev/null)\" = \"$cp\" ]; then\n"
+    "  echo 'mux_client_request_session: session request failed: Session open refused by peer' >&2; deny; fi\n"
+    "in='" + tmp + "/stdin.'$$; cat > \"$in\"\n"
+    "if [ ! -e '" + tmp + "/cut' ] || ! grep -q -e '^sbatch' -e 'nohup.*submit__' -e 'echo again' \"$in\"; then\n"
+    "  sh -c \"$1\" < \"$in\"; rc=$?; rm -f \"$in\"; exit $rc; fi\n"
     "when=$(cat '" + tmp + "/cut'); rm -f '" + tmp + "/cut'\n"
-    "[ \"$when\" = before ] || sh -c \"$1\" >/dev/null 2>&1\n"
+    "run() { sh -c \"$1\" < \"$in\"; }\n"
+    "case $when in\n"
+    "  denied) run \"$1\" >/dev/null 2>&1; echo 'banner: Permission denied (see the rules)' >&2; exit 255;;\n"
+    "  silent) run \"$1\" >/dev/null 2>&1; exit 255;;\n"
+    "  number) printf '31337\\n12 users'; run \"$1\"; exit 0;;\n"
+    "  nopid) run \"$1\" >/dev/null 2>&1; echo 31337; exit 0;;\n"
+    "  slow) run \"$1\" >/dev/null 2>&1; sleep 1;;\n"
+    "  before) ;; *) run \"$1\" >/dev/null 2>&1;; esac\n"
     "rm -f \"$cp\"\n"
     "echo 'client_loop: send disconnect: Broken pipe' >&2; exit 255\n", 0755);
 
@@ -180,6 +193,7 @@ int main()
     "echo Submitted batch job 4242\n", 0755);
   spit(tmp + "/bin/squeue",
     "#!/bin/sh\n[ \"$1\" = submit__water ] || exit 1\n"
+    "if [ -e '" + tmp + "/queue' ]; then . '" + tmp + "/queue'; fi\n"
     "cat '" + jobs + "' 2>/dev/null; echo '77 /somewhere/else'\n", 0755);
   spit(dir + "/submit__water", "#!/bin/sh\necho \"1 $(pwd -P)\" >> '" + jobs + "'\n", 0755);
 
@@ -234,6 +248,70 @@ int main()
         r.message + " " + r.uncertain);
   unlink((tmp + "/refuse").c_str());
 
+  // ssh's words in a login shell's text, with the connection still up.
+  r = launch(slurm, dir, "denied", yes);
+  check("\"Permission denied (\" on stderr after the job was accepted: submitted once",
+        r.submits == 1 && r.ok && r.id == "4242", std::to_string(r.submits) + " jobs " + r.message);
+  r = launch(slurm, dir, "silent", yes);
+  check("255 without a word, connection still up: the job is found",
+        r.submits == 1 && r.ok && r.id == "4242", r.message);
+
+  {
+    OpenSshTransport t("cluster", 0, "u");
+    t.setSshProgram(tmp + "/ssh");
+    t.setConfigFile(tmp + "/empty.cfg");
+    t.setAskpass(yes);
+    t.run("true");
+    spit(tmp + "/full", t.controlSocketPath());
+    TransportResult o = t.run("echo x >> '" + tmp + "/once'\n", 10, Transport::Once);
+    check("a full connection: the next one, sent once",
+          o.status == 0 && !o.lost && lines(tmp + "/once") == 1, o.error);
+    unlink((tmp + "/full").c_str());
+
+    // The answer of one call says nothing about another on the same transport.
+    spit(tmp + "/cut", "slow");
+    unlink((tmp + "/once").c_str());
+    TransportResult a, b;
+    std::thread first([&]() {
+      a = t.run("echo x >> '" + tmp + "/once' # echo again", 10, Transport::Once); });
+    usleep(500000);
+    b = t.run("true", 10, Transport::Once);
+    first.join();
+    check("two at a time: only the one that was cut is lost, and it ran once",
+          a.lost && !b.lost && b.status == 0 && lines(tmp + "/once") == 1,
+          a.error + " " + std::to_string(lines(tmp + "/once")));
+  }
+
+  // What the queue's answer proves after a submit without an answer.
+  const string q = tmp + "/queue";
+  auto uncertain = [&](const string& what, const string& cut, const string& answer) {
+    spit(q, answer);
+    Result u = launch(slurm, dir, cut, yes);
+    check(what + ": marked", !u.ok && u.id.empty() && !u.uncertain.empty(),
+          u.id + " " + u.message);
+    unlink(q.c_str());
+    return u;
+  };
+  spit(q, "[ -e '" + tmp + "/asked' ] || { : > '" + tmp + "/asked'; exit 0; }\n");
+  r = launch(slurm, dir, "after", yes);
+  check("a job the queue lists only the second time is found",
+        r.ok && r.id == "4242", r.message);
+  unlink(q.c_str());
+
+  spit(dir + "/.ecce.status", "0\n");
+  r = uncertain("a job that has ended already", "after", "exit 0\n");
+  check("  and the message names the file", r.message.find(".ecce.status") != string::npos, r.message);
+  unlink((dir + "/.ecce.status").c_str());
+
+  uncertain("the queue command fails", "after", "echo 'No unfinished job found'; exit 1\n");
+  uncertain("the queue's answer is cut off", "after", "echo 'No unfinished job found'; kill -9 $PPID; exit 0\n");
+  uncertain("a job without a directory", "after", "echo 4242; exit 0\n");
+  uncertain("a warning that ends in the directory", "after", "echo \"Warning $(pwd -P)\"; exit 0\n");
+  uncertain("one match and a line that can't be read", "after",
+            "echo \"4242 $(pwd -P)\"; echo '4243 (null)'; exit 0\n");
+  uncertain("two matches", "after",
+            "echo \"4242 $(pwd -P)\"; echo \"4243 $(pwd -P)\"; exit 0\n");
+
   RefQueueManager pbs("PBS");
   pbs.submitCommand("sbatch ##script##");
   pbs.jobIdParseExpression("[0-9]+");
@@ -247,6 +325,16 @@ int main()
   sleep(1);
   check("a run without a queue: started once, and marked",
         !r.ok && lines(jobs) == 1 && !r.uncertain.empty(), std::to_string(lines(jobs)) + " runs");
+
+  auto pidLives = [](const string& id) { return !id.empty() && id != "31337" && id != "12"; };
+  r = launch(shell, dir, "number", yes);
+  sleep(1);
+  check("numbers of the login shell before the process id: the right one",
+        r.ok && pidLives(r.id) && lines(jobs) == 1, r.id + " " + r.message);
+  r = launch(shell, dir, "nopid", yes);
+  sleep(1);
+  check("no process id in the answer: started once, and marked",
+        !r.ok && lines(jobs) == 1 && r.id.empty() && !r.uncertain.empty(), r.id + " " + r.message);
 
   // Everything that is not a submit keeps its second attempt.
   {
