@@ -5,7 +5,8 @@ A stand-in for CP2K ends normally and leaves a cube file that may not be
 read, so the copy ends there, as it does when a connection drops. The
 calculation must not become Complete without a word: the reason names the
 cube file, and the main output, which did arrive, is stored.
-A job whose files all arrive is Complete.
+A job whose files all arrive is Complete, also when an output's name
+occurs in the run folder's path and a cube file's name holds a space.
 
     tests/launch/copy_back_short_test.py [--build build-cmake] [--keep]
 
@@ -29,9 +30,17 @@ echo ' ENERGY| Total FORCE_EVAL ( QS ) energy [a.u.]:   -17.123456789012345'
 echo '  **** **** ******  **  PROGRAM ENDED AT   2026-01-01 00:00:01.000'
 case "$PWD" in
   *unreadable*) echo density > a.cube; echo density > z.cube; chmod 000 a.cube ;;
+  *again*) echo density > 'my density.cube' ;;
   *) echo density > a.cube ;;
 esac
 exit 0
+"""
+
+
+ORCA = """#!/bin/sh
+echo '                                 * O   R   C   A *'
+echo orbitals > orca.orcain.gbw
+echo '                             ****ORCA TERMINATED NORMALLY****'
 """
 
 
@@ -44,13 +53,21 @@ def main():
     if os.geteuid() == 0:
         harness.skip("root reads every file")
     harness.prerequisites(build, ())
-    s = harness.Session(build, "copy-back-short", {"CP2K": "/bin/true"},
+    s = harness.Session(build, "copy-back-short",
+                        {"CP2K": "/bin/true", "ORCA": "/bin/true"},
                         local=True, keep=args.keep)
     code = os.path.join(s.state, "cp2k-standin")
     with open(code, "w") as h:
         h.write(CODE)
     os.chmod(code, 0o755)
-    s.registerMachine("localhost", "Shell", {"CP2K": code})
+    orca = os.path.join(s.state, "orca-standin")
+    with open(orca, "w") as h:
+        h.write(ORCA)
+    os.chmod(orca, 0o755)
+    s.registerMachine("localhost", "Shell", {"CP2K": code, "ORCA": orca})
+    orcaDeck = os.path.join(s.state, "a.orcain")
+    with open(orcaDeck, "w") as h:
+        h.write("! HF STO-3G\n* xyz 0 1\nHe 0 0 0\n*\n")
     deck = os.path.join(s.state, "a.cp2kin")
     with open(deck, "w") as h:
         h.write("&GLOBAL\n  RUN_TYPE ENERGY\n&END GLOBAL\n")
@@ -58,10 +75,10 @@ def main():
         if not s.check(s.services(True), "services came up"):
             return 1
 
-        def job(name):
+        def job(name, template="cp2k_es", deck=deck, main="cp2k.cp2kin"):
             runs = os.path.join(s.state, "run")
             os.makedirs(runs, exist_ok=True)
-            url, out = s.create(name, "cp2k_es", deck, "cp2k.cp2kin", runs,
+            url, out = s.create(name, template, deck, main, runs,
                                 extra=("procs=1", "queue=normal", "nodes=1",
                                        "wall=0 1:0"))
             if not s.check(url is not None, "%s created" % name):
@@ -78,6 +95,25 @@ def main():
         state, why, files = job("whole")
         s.check(state == "completed" and "a.cube" in files,
                 "a whole copy is Complete (%s %s %s)" % (state, why, files))
+        state, why, files = job("spaces again")
+        s.check(state == "completed" and "my density.cube" in files,
+                "a name with a space is stored (%s %s %s)" % (state, why, files))
+        state, why, files = job("orca.orcaout orca.orcain.gbw", "orca_es", orcaDeck,
+                                "orca.orcain")
+        s.check(state == "completed" and "orca.orcaout" in files and
+                "orca.orcain.gbw" in files,
+                "output named like its folder is stored (%s %s %s)" %
+                (state, why, files))
+        # The live copy also stores the main output, so ask the copy's report.
+        log = ""
+        for top, _, names in os.walk(os.path.join(s.state, "localdata")):
+            if "orca.orcaout" in top and "eccejobstorelog.ecce_run_log" in names:
+                with open(os.path.join(top, "eccejobstorelog.ecce_run_log"),
+                          errors="replace") as h:
+                    log = h.read()
+        s.check("orca.orcaout: orca.orcaout" in log and
+                "orca.orcain.gbw: orca.orcain.gbw" in log,
+                "both were copied when the job ended")
         state, why, files = job("unreadable")
         s.check(state == "unsuccessful", "not Complete (%s)" % state)
         s.check("a.cube" in why, "the reason names the file (%s)" % why)

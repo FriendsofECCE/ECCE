@@ -2273,15 +2273,16 @@ void interactGetFiles(void)
   // than once so add special logic.
   string fullFile;
   for (fi = filesToGet.list; fi; fi = fi->next) {
+    fullFile = cpRemoteDir + "/" + fi->fileName;
     bool addit=true;
+    // The whole path: a name may occur in the folder's path or in another name.
     for (int idx=0; idx<it; idx++) 
-      if (strstr(fileStrs[idx], fi->fileName.c_str()) != 0) {
+      if (fullFile == fileStrs[idx]) {
         addit=false;
         break;
       }
 
     if (addit) {
-      fullFile = cpRemoteDir + "/" + fi->fileName;
       fileStrs[it++] = strdup((char*)fullFile.c_str());
     }
   }
@@ -2430,7 +2431,7 @@ void interactGetFiles(void)
       string base = fileStrs[it];
       base = base.substr(base.rfind('/') + 1);
       string listing;
-      bool matched = localconn->execout(string("\\ls -d -- ") + base,
+      bool matched = localconn->execout(string("\\ls -d -- ") + RCommand::quoteGlob(base),
                                         listing);
       string line;
       if (matched && !listing.empty()) {
@@ -2563,8 +2564,8 @@ void interactGetFiles(void)
     bool uploadTrj = false;
     bool uploadRst = false;
     bool uploadPmf = false;
-    if (localconn->execout("\\ls *.trj", lsout)) {
-      StringTokenizer trjFiles(lsout, " \t\n\r");
+    if (localconn->execout("\\ls -d -- *.trj", lsout)) {
+      StringTokenizer trjFiles(lsout, "\n\r");
       while (!(fileName=trjFiles.next()).empty()) {
         if (cpMdStoreTrj == "server")
           calcPutOutFileName(fileName, "");
@@ -2573,8 +2574,8 @@ void interactGetFiles(void)
       }
     }
 
-    if (localconn->execout("\\ls *.rst", lsout)) {
-      StringTokenizer rstFiles(lsout, " \t\n\r");
+    if (localconn->execout("\\ls -d -- *.rst", lsout)) {
+      StringTokenizer rstFiles(lsout, "\n\r");
       while (!(fileName=rstFiles.next()).empty()) {
         if (cpMdStoreTrj == "server")
           calcPutOutFileName(fileName, "");
@@ -2583,8 +2584,8 @@ void interactGetFiles(void)
       }
     }
 
-    if (localconn->execout("\\ls *.pmf", lsout)) {
-      StringTokenizer pmfFiles(lsout, " \t\n\r");
+    if (localconn->execout("\\ls -d -- *.pmf", lsout)) {
+      StringTokenizer pmfFiles(lsout, "\n\r");
       while (!(fileName=pmfFiles.next()).empty()) {
         if (cpMdStoreTrj == "server")
           calcPutOutFileName(fileName, "");
