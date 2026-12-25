@@ -68,10 +68,12 @@ def main():
                     results[case['name']] = result
                     continue
             results[case['name']] = result
-            if not args.capture_perl and 'file-deck.tpl' in expected.get(case['name'], {}):
-                deck = base64.b64decode(expected[case['name']]['file-deck.tpl'])
-                expected[case['name']]['file-deck.tpl'] = base64.b64encode(
-                    ANALYTIC_STEP.sub(b'Force=()', deck)).decode('ascii')
+            deck = base64.b64decode(expected.get(case['name'], {}).get('file-deck.tpl', ''))
+            if ANALYTIC_STEP.search(deck):
+                # The shorter route line may wrap elsewhere: compare the words.
+                wanted = ANALYTIC_STEP.sub(b'Force=()', deck)
+                if base64.b64decode(result['file-deck.tpl']).split() == wanted.split():
+                    result['file-deck.tpl'] = expected[case['name']]['file-deck.tpl']
             if not args.capture_perl and result != expected.get(case['name']):
                 differences.append(case['name'] + ': ' + ', '.join(sorted(k for k in set(result) | set(expected.get(case['name'], {})) if result.get(k) != expected.get(case['name'], {}).get(k))))
         if args.capture_perl:
