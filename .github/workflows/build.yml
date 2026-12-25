@@ -698,7 +698,7 @@ jobs:
             mingw-w64-ucrt-x86_64-glib2 mingw-w64-ucrt-x86_64-libjpeg-turbo
             mingw-w64-ucrt-x86_64-libssh mingw-w64-ucrt-x86_64-mosquitto
             mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-wxwidgets3.2-msw
+            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-wxwidgets3.2-msw
             mingw-w64-ucrt-x86_64-xerces-c mingw-w64-ucrt-x86_64-eigen3 mingw-w64-ucrt-x86_64-hdf5
 
       # The build is ~20 minutes cold; ccache makes a rerun after a small
@@ -767,7 +767,7 @@ jobs:
           packaging/windows/bundle-runtime.sh "$PWD/stage/ecce"
           cp packaging/windows/ecce.cmd packaging/windows/ecce.vbs packaging/windows/make-shortcuts.ps1 stage/ecce/
 
-      - name: Download cache (Python, numpy)
+      - name: Download cache (Python)
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ecce-dl

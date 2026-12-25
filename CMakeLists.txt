@@ -1932,17 +1932,15 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-confsearch
 # Build button runs it as $ECCE_HOME/scripts/minff_topology.py on the client.
 if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/minff_topology.py)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/minff_topology.py
+                   ${CMAKE_SOURCE_DIR}/scripts/ecce_minerals.py
           DESTINATION scripts
           COMPONENT client)
 endif()
 
-# Bundled atomipy and min.ff (third_party/, see its README): minff_topology.py
-# looks for them at $ECCE_HOME/lib/python/atomipy and data/minff/min.ff.
-if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/python/atomipy)
-  install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/python/atomipy
-          DESTINATION lib/python
-          COMPONENT client
-          PATTERN "__pycache__" EXCLUDE)
+# min.ff (third_party/, see its README): minff_topology.py looks for it at
+# $ECCE_HOME/data/minff/min.ff.  third_party/python/atomipy is for tests only
+# and needs numpy: not installed (#1167).
+if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/minff)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/minff/
           DESTINATION data/minff
           COMPONENT client)
@@ -2432,7 +2430,7 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
 # xterm: editing an input file with the default editor (vi) opens it in
 # an xterm (UserEditor.C).
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-numpy, python3-tqdm, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
 # NWChem is a real Debian package (confirmed working: /usr/bin/nwchem,
 # symlinked to nwchem.openmpi by the package itself) and the auto-register-
 # this-machine flow (RunMgmt::registerLocalMachine()) defaults new machine
@@ -2487,7 +2485,7 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_LICENSE "ECL-2.0")
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
   set(CPACK_RPM_PACKAGE_URL "https://github.com/FriendsofECCE/ECCE")
-  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-numpy, python3-tqdm, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
+  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
   set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox, python3-wxpython4")
   set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
   #  /opt/ecce is ours, but /opt itself is owned by filesystem(5).  Without
@@ -2619,7 +2617,7 @@ if(ECCE_SPLIT_PACKAGES)
   # program; ecce-server, which a central server's account needs, depends
   # on it.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_DEPENDS
-      "python3-numpy, python3-tqdm, python3-gemmi, xterm, libmosquitto1, curl, openssl")
+      "python3-gemmi, xterm, libmosquitto1, curl, openssl")
   # A client on the SAME machine as a server benefits from it (the
   # default "everything on one box" case this project still ships), but
   # a client of an already-central server (#167/#138 -- the teaching
@@ -2667,7 +2665,7 @@ if(ECCE_SPLIT_PACKAGES)
     # the client needs only the library (a local session runs ECCE's own
     # broker, #1007), but there is no package with the library alone.
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
-        "python3-numpy, python3-tqdm, xterm, mosquitto, curl, openssl${_coin_rpm}")
+        "xterm, mosquitto, curl, openssl${_coin_rpm}")
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
         "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox, python3-wxpython4")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
@@ -4077,6 +4075,19 @@ add_test(NAME minff
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/minff/run_tests.py)
 set_tests_properties(minff PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+# #1167: ecce_minerals.py against atomipy, and with numpy hidden against its
+# stored output.
+add_test(NAME minff_minerals
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/minerals_test.py)
+add_test(NAME minff_minerals_no_numpy
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/minerals_test.py --stored)
+add_test(NAME minff_minerals_topology
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/minff/topology_test.py)
+set_tests_properties(minff_minerals minff_minerals_no_numpy minff_minerals_topology PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
 # tests/clayff -- ClayFF force field (third_party/clayff) and
 # minff_topology.py --forcefield clayff; the NPT comparison with the papers

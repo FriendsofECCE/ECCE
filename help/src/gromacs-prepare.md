@@ -95,7 +95,8 @@ is stored in the task; Launch then only adds water and ions.
 - **Unit cell:** a `.pdb`, `.gro` or `.cif` file of the mineral's unit cell,
   with its cell. **Repeat (a b c)** repeats it along the cell axes, for
   example `4 3 3`. A layer or a stack drawn in the Builder, saved as a PDB
-  file with its cell, works too.
+  file with its cell, works too. The order of the atoms in the file and the
+  choice of the cell's axes make no difference to the bonds and angles.
 - **Substitutions:** atoms replaced at random, as `FROM,TO,COUNT` separated by
   semicolons. `Al,Mgo,4` puts four Mgo in place of Al, which gives the layer a
   charge of -4. **Random seed** makes the draw repeatable.
@@ -110,7 +111,9 @@ is stored in the task; Launch then only adds water and ions.
 - **Build topology** runs the build, and says how many atoms the mineral has,
   its charge, and whether some atoms found no MINFF type. Press it again after
   changing any of the settings above; the stored files are the ones of the
-  last build.
+  last build. ECCE 9.7.1 and older gave wrong angles when the first atom of the
+  file was an ion between the layers (potassium in muscovite, for example):
+  build such a mineral again.
 
 The mineral keeps its cell. **Water layer above the mineral** (0 by default)
 makes the cell longer along its third axis (c) by that many nm and fills the

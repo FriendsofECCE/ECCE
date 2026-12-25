@@ -14,9 +14,8 @@ issues: [1470, 930]
   MIN's `nrexcl 1` does not give.
 - **A reader of min.itp must not add the water angle again**; take it from
   `[ angles ]` or from spc.itp, not both.
-- atomipy's `write_itp` decides whether its angle list is 0-based by looking for
-  a 0 in the first column. A water oxygen as the first atom is never an end
-  atom, so every angle comes out one atom off. The M-O-H angles are therefore
+- atomipy's `write_itp` wrote every angle one atom off when the first atom was
+  a water oxygen (`ecce_minerals.py` does not, #1167). The M-O-H angles are
   made from the neighbour lists, duplicates kept (a cell one unit wide bonds an
   oxygen to two images of one metal).
 - **MINFF** has no terms for water inside MIN (`Ow` is not in min.ff): grompp

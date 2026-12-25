@@ -72,9 +72,7 @@ def main():
             done = subprocess.run([sys.executable, str(REPO / 'scripts/minff_topology.py'), 'system', str(top / 'clay.gro'),
                                    '-o', str(made), '--water', water], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   universal_newlines=True)
-            if 'atomipy' in done.stdout and done.returncode:
-                print('note  no atomipy: ' + done.stdout.strip()[-200:])
-                return check.finish() or 77
+            check(not done.returncode, water + ': the topology is made', done.stdout.strip()[-200:])
             ff = read_gromacs(made / 'topol.top')
             field = LammpsForceField(ff, read_mdp(top / 'x.mdp'), accuracy=1e-8)
             wet = ff.molecules['SOL']

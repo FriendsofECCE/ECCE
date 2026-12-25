@@ -6,11 +6,12 @@
 Every pack of packs/preinstalled.txt must be complete in data/client/packs, no
 other pack there, no pack's file in the built-in folders as well, and every
 pack needs its stand-in for old calculations. A new pack needs no change here.
-wxPython must not be there: its files are unsigned (#1157).
+wxPython and numpy must not be there: their files are unsigned (#1157, #1167).
 The programs of ECCE-MD and ECCE-PW and the pseudopotentials must be there too.
 """
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -27,11 +28,26 @@ def wxpython(home):
     return sorted(set(found))
 
 
+def numpy_use(home):
+    """numpy, atomipy (which needs it), and scripts that import them."""
+    found = []
+    for top in (home, home.parent / 'python'):
+        for name in ('numpy', 'atomipy'):
+            found += [p for p in top.rglob(name) if p.is_dir()]
+    needs = re.compile(rb'^\s*(import|from)\s+(numpy|scipy|atomipy)\b', re.M)
+    for top in (home / 'scripts', home / 'siteconfig', home / 'data/client/packs'):
+        # ecce-mlp runs on the compute machine, in the potential's own Python
+        found += [p for p in top.rglob('*') if p.is_file() and p.name != 'ecce-mlp'
+                  and (p.suffix == '.py' or not p.suffix) and needs.search(p.read_bytes())]
+    return sorted(set(found))
+
+
 def problems(home):
     home = Path(home)
     layer = home / 'data/client/packs'
     names = build_pack.preinstalled()
     found = ['wxPython is in the package: %s' % p for p in wxpython(home)[:3]]
+    found += ['numpy is needed or in the package: %s' % p for p in numpy_use(home)[:3]]
     for name in names:
         try:
             manifest = json.loads((layer / name / 'manifest.json').read_text(encoding='utf-8'))

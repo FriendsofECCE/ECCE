@@ -1,7 +1,8 @@
 # third_party
 
-Files from other projects that ECCE ships or builds with. atomipy and min.ff,
-which the GROMACS Prepare (MINFF source) runs, are updated before every
+Files from other projects that ECCE ships, builds with or tests against.
+min.ff, which the GROMACS Prepare (MINFF source) uses, and atomipy, against
+which ECCE's own typing of minerals is tested, are updated before every
 release; the rule and the checks are in
 `docs/claude/codereg/every-release-updates-bundled-atomipy-and-minff.md`.
 
@@ -12,7 +13,11 @@ https://pypi.org/project/atomipy/1.1/ (sdist `atomipy-1.1.tar.gz`).
 The package is unmodified except that the unused structure libraries
 `structures/crystals`, `structures/minerals`, `structures/molecules` and
 `structures/organics` (70 MB of CIF/cjson data that ECCE never loads) are
-left out; `structures/water` is kept. Needs numpy, tqdm and gemmi.
+left out; `structures/water` is kept.
+
+For tests only (they need numpy and tqdm): it is not installed. ECCE types
+minerals with `scripts/ecce_minerals.py`, which is derived from atomipy 1.1 and
+carries its copyright notice and licence.
 
 ## minff/min.ff
 
@@ -24,7 +29,7 @@ mineral and the angle force constant are separate defines
 (`-DMontmorillonite -DMINFF_k500`, `-DMINFF_k500` for the general set) and
 the tailored parameters are one file, `ffnonbonded_tminff.itp`.
 
-Installed to `lib/python/atomipy` and `data/minff/min.ff` of the client package.
+Installed to `data/minff/min.ff` of the client package.
 
 `minff/unit_cells/` holds the 34 mineral unit-cell `.pdb` files of the same
 commit's `Systems/UC_conf` (the `.log` files are left out). They are what the

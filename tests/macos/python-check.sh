@@ -25,6 +25,7 @@ py=$(inapp /bin/sh -c 'command -v python3')
 say "python3 in the app's environment: $py"
 [ "$py" = "$RES/python/bin/python3" ] || fail "python3 is not the bundled one"
 inapp python3 -c 'import wx' 2>/dev/null && fail "wxPython is in the app (#1157)"
+inapp python3 -c 'import numpy' 2>/dev/null && fail "numpy is in the app (#1167)"
 
 # The first-start window (--change: a plain start no longer asks, #767):
 # shot saved, answered, left.  A private ECCE_HOME
