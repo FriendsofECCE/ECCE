@@ -96,6 +96,44 @@ void BandPlot::findGap()
   if (p_gap <= 0) { p_gap = 0; p_overlap = true; }
 }
 
+double BandPlot::fillLevel() const
+{
+  if (hasGap()) return (raw(p_topAt, p_filled - 1) + raw(p_bottomAt, p_filled)) / 2;
+  return p_filled > 0 && !p_overlap ? NAN : p_in.fermi;
+}
+
+double BandPlot::fillLevel(int band) const
+{
+  if (hasGap()) return band < p_filled ? HUGE_VAL : -HUGE_VAL;
+  const double level = fillLevel();
+  return std::isnan(level) ? HUGE_VAL : level;
+}
+
+std::vector<BandPlot::Piece> BandPlot::split(const std::vector<double>& x, const std::vector<double>& y, double level)
+{
+  std::vector<Piece> out;
+  if (x.empty() || x.size() != y.size()) return out;
+  out.push_back({y[0] <= level, {x[0]}, {y[0]}});
+  for (size_t i = 1; i < x.size(); i++) {
+    const bool filled = std::max(y[i - 1], y[i]) <= level;
+    const bool cut = std::min(y[i - 1], y[i]) < level && !filled;
+    if (cut) {
+      const double at = x[i - 1] + (x[i] - x[i - 1]) * (level - y[i - 1]) / (y[i] - y[i - 1]);
+      if (out.back().filled != (y[i - 1] < level)) out.push_back({y[i - 1] < level, {x[i - 1]}, {y[i - 1]}});
+      out.back().x.push_back(at);
+      out.back().y.push_back(level);
+      out.push_back({y[i] < level, {at}, {level}});
+    } else if (out.back().filled != filled) {
+      out.push_back({filled, {x[i - 1]}, {y[i - 1]}});
+    }
+    out.back().x.push_back(x[i]);
+    out.back().y.push_back(y[i]);
+  }
+  //  A curve that starts on the level and rises leaves a piece of one point.
+  if (out.size() > 1 && out[0].x.size() == 1) out.erase(out.begin());
+  return out;
+}
+
 std::string BandPlot::display(const std::string& label)
 {
   std::string s = label;

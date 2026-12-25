@@ -169,9 +169,9 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
 
     void setXAxisLabel(const wxString& s) { p_xLabel = s; Refresh(); }
     void setYAxisLabel(const wxString& s) { p_yLabel = s; Refresh(); }
-    /** Two plots side by side on one y axis: this one ends as low as the other,
-     *  whose lower margin grows with its rows of line labels. */
-    void alignBottomWith(XYPlotCanvas *other) { p_leader = other; if (other) other->p_follower = this; }
+    /** Two plots side by side on one y axis: this one starts and ends where the
+     *  other does, whose margins grow with its key and its rows of line labels. */
+    void alignWith(XYPlotCanvas *other) { p_leader = other; if (other) other->p_follower = this; }
     // Aligned axes for a column of plots with different y scales.
     void setLockX(bool lock) { p_lockX = lock; fitAll(); }
     void setLeftMargin(int pixels) { p_leftMargin = pixels; Refresh(); }
@@ -249,6 +249,8 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
     /** From the last paint, for tests: key rows drawn, plot height in pixels. */
     int keyRowsDrawn() const { return p_keyDrawn; }
     int plotHeight() const { return p_plot.height; }
+    /** Curves end at the frame, for lines that run on outside the window. */
+    void setClipToFrame(bool on) { p_clipToFrame = on; Refresh(); }
     void setShowXAxis(bool show) { p_showXAxis = show; Refresh(); }
     /** Room, in x units, kept clear on either side of the data. */
     void setXPadding(double pad) { p_xPad = pad; Refresh(); }
@@ -495,8 +497,10 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
       int bottom = p_showXAxis
           ? (haveV ? labelTop + 4 : ch + 12) + vRow + (xTitle ? th + 12 : 0) : 8;
       if (p_leader) bottom = std::max(bottom, p_leader->p_bottom);
-      if (bottom != p_bottom) {
+      if (p_leader) top = std::max(top, p_leader->p_top);
+      if (bottom != p_bottom || top != p_top) {
         p_bottom = bottom;
+        p_top = top;
         if (p_follower) p_follower->Refresh();
       }
       const int plotW = std::max(40, size.x - left - right);
@@ -533,8 +537,9 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
                          std::abs(c - d) + 1);
       }
 
-      dc.SetClippingRegion(p_plot.x - 4, p_plot.y - 4, p_plot.width + 8,
-                           p_plot.height + 8);
+      const int over = p_clipToFrame ? 0 : 4;   // room for markers on the edge
+      dc.SetClippingRegion(p_plot.x - over, p_plot.y - over, p_plot.width + 2 * over,
+                           p_plot.height + 2 * over);
       if (p_shadeOn) {
         const int a = std::max(p_plot.x, std::min(xOf(p_shadeLo), xOf(p_shadeHi)));
         const int b = std::min(p_plot.GetRight(), std::max(xOf(p_shadeLo), xOf(p_shadeHi)));
@@ -1303,9 +1308,9 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
     std::vector<Curve> p_curves;
     wxString p_title, p_xLabel, p_yLabel;
     XYPlotCanvas *p_leader = 0, *p_follower = 0;   // siblings of one panel
-    int p_bottom = 0;
+    int p_bottom = 0, p_top = 0;
     wxString p_roPoint, p_roX, p_roXUnit, p_roY, p_roYUnit;
-    bool p_showKey, p_showXAxis;
+    bool p_showKey, p_showXAxis, p_clipToFrame = false;
     int p_keyMaxRows = 0, p_keyDrawn = 0;
     int p_leftMargin = 0;
     bool p_lockX = false;
