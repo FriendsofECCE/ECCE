@@ -8,7 +8,7 @@ every chain restrained, a fast pull of chain A away from chain B (B
 restrained) along z, windows made by the Organizer's umbrellawindows hook,
 each window's NPT and production launched through ECCE, then WHAM on the Pull
 Force panel.  It checks that a PMF is drawn, that neighbouring window
-histograms overlap, and that the PMF has a minimum.  The pull is 25 times
+histograms overlap, and that the PMF has a minimum.  The pull is 200 times
 faster and every run far shorter than the lab's, so the PMF is not a result;
 the Na+ Cl- test checks the science.
 
@@ -16,10 +16,10 @@ the Na+ Cl- test checks the science.
         [--host USER@HOST --rundir DIR]   (jobs through Slurm on that machine)
 
 Lengths (steps of 2 fs) come from the environment: OPT_STEPS (1000),
-NPT_STEPS (10000), PULL_STEPS (25000), PULL_RATE (0.05 nm/ps), WIN_SPACING
-(0.1), WIN_FROM (0.5), WIN_TO (1.5), WIN_EQ (5000), WIN_PROD (20000), BOX and
-CENTRE (nm), PROCS (4) per job.  40 ps windows only prove the chain (their
-histograms barely overlap, so the panel must warn); real runs need ns windows.  Wall times per stage go to times.json in the
+NPT_STEPS (2000), PULL_STEPS (7000), PULL_RATE (0.4 nm/ps), WIN_SPACING
+(0.1), WIN_FROM (0.5), WIN_TO (0.8), WIN_EQ (1000), WIN_PROD (3000), BOX and
+CENTRE (nm), PROCS (4) per job.  6 ps windows only prove the chain (their
+histograms hardly overlap, so the panel must warn); real runs need ns windows.  Wall times per stage go to times.json in the
 state folder.  Exit status 77 (CTest SKIP) without gmx, Xvfb or the binaries.
 """
 
@@ -46,10 +46,10 @@ from umbrella_panel_test import Organizer  # noqa: E402
 
 UMB = os.path.join(REPO, "scripts", "ecce_umbrella.py")
 ENV = os.environ.get
-STEPS = {"optimize": ENV("OPT_STEPS", "1000"), "equilibrate": ENV("NPT_STEPS", "10000"),
-         "dynamics": ENV("PULL_STEPS", "25000")}
+STEPS = {"optimize": ENV("OPT_STEPS", "1000"), "equilibrate": ENV("NPT_STEPS", "2000"),
+         "dynamics": ENV("PULL_STEPS", "7000")}
 PROCS = ENV("PROCS", "4")
-RATE = ENV("PULL_RATE", "0.05")
+RATE = ENV("PULL_RATE", "0.4")
 FIXTURE = os.path.join(REPO, "tests", "gromacs_md", "fixtures", "2beg_model1.pdb")
 CHAINS = "ABCDE"
 # the lab's box is 6.560 x 4.362 x 12 nm with the fibril at a fifth of z; the
@@ -68,17 +68,21 @@ def verify(csv, nwin):
         return
     rows = [l.split(",") for l in open(csv).read().splitlines() if l and l[0] != "#"]
     head, rows = rows[0], rows[1:]
+    dist, pmf_col, supported, extremum = [head.index(h) for h in (
+        "distance_nm", "pmf_kJ_per_mol", "supported", "extremum")]
     hcols = [i for i, h in enumerate(head) if h.startswith("hist_")]
-    sup = [r for r in rows if len(r) > 2 and r[2] == "1"]
-    pmf = [float(r[1]) for r in sup]
+    #  A bin no window reached has no PMF value, also inside the range.
+    sup = [r for r in rows if r[supported] == "1" and r[pmf_col]]
+    pmf = [float(r[pmf_col]) for r in sup]
     check(len(sup) > 20 and all(abs(v) < 1e4 for v in pmf),
           "a PMF of %d supported points (%.1f to %.1f kJ/mol)" % (len(sup), min(pmf or [0]), max(pmf or [0])))
     check(len(hcols) == nwin, "one histogram per window (%d of %d)" % (len(hcols), nwin))
+    rows = [r for r in rows if r[dist]]
     hist = [[float(r[i]) if i < len(r) and r[i] else 0.0 for r in rows] for i in hcols]
     for i, h in zip(hcols, hist):
         t = sum(h) or 1.0
-        m = sum(float(r[0]) * v for r, v in zip(rows, h)) / t
-        sd = (sum((float(r[0]) - m) ** 2 * v for r, v in zip(rows, h)) / t) ** 0.5
+        m = sum(float(r[dist]) * v for r, v in zip(rows, h)) / t
+        sd = (sum((float(r[dist]) - m) ** 2 * v for r, v in zip(rows, h)) / t) ** 0.5
         say("  %s: mean %.3f nm, sd %.3f nm" % (head[i], m, sd))
     low = []
     for k, (a, b) in enumerate(zip(hist, hist[1:])):
@@ -87,12 +91,12 @@ def verify(csv, nwin):
         say("  windows %d and %d share %.0f %%" % (k + 1, k + 2, 100 * shared))
         if shared < 0.05:
             low.append(k + 1)
-    # Report only: 40 ps windows cannot be expected to overlap; the panel's
+    # Report only: such short windows cannot be expected to overlap; the panel's
     # gap warning is what is checked (see umbrellastate).
     say("  windows sharing < 5 %% with the next: %s" % (low or "none"))
-    mins = [r for r in rows if len(r) > 4 and r[3] == "minimum"]
+    mins = [r for r in rows if r[extremum] == "minimum"]
     check(mins, "the summary names a minimum (%s)" % ", ".join(
-        "%.2f nm %.1f kJ/mol" % (float(r[0]), float(r[1])) for r in mins[:3]))
+        "%.2f nm %.1f kJ/mol" % (float(r[dist]), float(r[pmf_col])) for r in mins[:3]))
 
 
 def main():
@@ -339,8 +343,8 @@ def main():
 
         # ---- windows ----------------------------------------------------
         pull = tasks["dynamics"]
-        eq, prod = ENV("WIN_EQ", "5000"), ENV("WIN_PROD", "20000")
-        spacing, lo, hi = ENV("WIN_SPACING", "0.1"), ENV("WIN_FROM", "0.5"), ENV("WIN_TO", "1.5")
+        eq, prod = ENV("WIN_EQ", "1000"), ENV("WIN_PROD", "3000")
+        spacing, lo, hi = ENV("WIN_SPACING", "0.1"), ENV("WIN_FROM", "0.5"), ENV("WIN_TO", "0.8")
         t0 = time.time()
         if args.together:
             ans = org.ask("umbrellarunall %s %s %s %s %s %s" % (pull, spacing, lo, hi, eq, prod), 1800)

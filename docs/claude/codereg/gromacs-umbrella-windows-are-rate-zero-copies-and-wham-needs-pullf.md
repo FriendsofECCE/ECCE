@@ -96,11 +96,11 @@ issues: [762, 410, 1146]
   300 K whatever the reference temperature was.
 - Whole-lab replay: `tests/launch/umbrella_2beg_test.py` (ctest
   `launch_umbrella_2beg`, label `long`) runs 2BEG (fixture `2beg_model1.pdb`,
-  model 1) through Prepare, Optimize, NPT, a 0.05 nm/ps pull along z, the
+  model 1) through Prepare, Optimize, NPT, a 0.4 nm/ps pull along z, the
   windows and WHAM, all launched with the real Launch; lengths come from the
   environment (see the file's docstring). `--host USER@HOST --rundir DIR`
   sends the jobs through Slurm on another machine. The short windows only
-  prove the chain: overlap at 40 ps per window is marginal, and the PMF is not
+  prove the chain: windows of 6 ps hardly overlap, and the PMF is not
   a result (Na+ Cl- is the science check). The lab itself ran on a cluster
   with SAMSON's batch scripts; ECCE's Launch replaces them, so the lab's
   hand edits of `.top` paths and copying `.cpt` do not exist here.
