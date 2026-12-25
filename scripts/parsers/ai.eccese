@@ -14,6 +14,9 @@ class EcceSe(Generator):
     def __init__(self):
         super().__init__('eccese')
 
+    def Heading(self, *args):  # a # in the template itself would be dropped
+        return b'# ' + self.TitleLine().strip()
+
     def RunType(self, *args):
         run = self.value('RunType')
         if run not in RUNTYPES:
