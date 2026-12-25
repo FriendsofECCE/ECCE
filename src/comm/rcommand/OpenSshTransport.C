@@ -136,7 +136,7 @@ OpenSshTransport::OpenSshTransport(const std::string& host, int port,
                                    const std::string& user)
   : p_host(host), p_user(user), p_program("ssh"), p_port(port), p_jumpPort(0),
     p_connectTimeout(15), p_askTimeout(120), p_connected(false),
-    p_cancelled(false), p_refused(false), p_unreachable(false), p_prompted(false), p_usedIdx(0)
+    p_cancelled(false), p_refused(false), p_unreachable(false), p_prompted(false)
 {
   const char* t = getenv("ECCE_SSH_ASK_TIMEOUT");
   if (t && atoi(t) > 0) p_askTimeout = atoi(t);
@@ -481,10 +481,21 @@ std::vector<std::string> OpenSshTransport::sshArgs(const std::string& remoteCmd)
     a.push_back("-o"); a.push_back("ServerAliveCountMax=3");
   }
   std::vector<std::string> t = targetArgs();
+  p_runIdx = p_usedIdx;
   a.insert(a.end(), t.begin(), t.end());
   a.push_back("--");
   a.push_back(p_host);
   a.push_back(remoteCmd);
+  return a;
+}
+
+// For the command that follows a check: another process may move the index in
+// between, to a master whose login is still being asked for.
+std::vector<std::string> OpenSshTransport::checkedArgs(const std::string& remoteCmd) const
+{
+  p_pinIdx = p_usedIdx;
+  std::vector<std::string> a = sshArgs(remoteCmd);
+  p_pinIdx = -1;
   return a;
 }
 
@@ -514,7 +525,7 @@ std::vector<std::string> OpenSshTransport::controlArgs() const
     for (size_t i = 0; i < persist.size(); i++)
       if (!isalnum((unsigned char)persist[i])) persist = "8h";
     a.push_back("-o"); a.push_back("ControlMaster=auto");
-    p_usedIdx = overflowIndex();
+    p_usedIdx = p_pinIdx >= 0 ? p_pinIdx : overflowIndex();
     a.push_back("-o"); a.push_back("ControlPath=" + socketFor(p_usedIdx));
     a.push_back("-o"); a.push_back("ControlPersist=" + persist);
   } else if (legacyOwnsControl()) {
@@ -677,7 +688,7 @@ bool OpenSshTransport::nextOverflowMaster(const TransportResult& r)
     // again with the shared login, never by the libssh fallback.
     HostLock lk(base + ".lock");
     int cur = overflowIndex();
-    if (cur == p_usedIdx)
+    if (cur == p_runIdx)
       writeSmall(base + ".idx", std::to_string((cur + 1) % (kMaxOverflow + 1)) + "\n");
   }
   // A master another process opened is joined; otherwise open one.
@@ -1062,18 +1073,18 @@ TransportResult OpenSshTransport::runImpl(const std::string& script, int timeout
     // messages can't be told from the login shell's, so they decide nothing.
     res = runImpl("exit 0\n", p_connectTimeout + 15, false, MayRepeat);
     if (res.status != 0) return notSent(res, p_host);
-    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
+    res = DirectTransport::runProcess(checkedArgs(kScriptExec), full, -1, -1, timeoutSec);
     res.lost = unanswered(res);
     explain(res);
     return res;
   }
   res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
   if (wantsMaster(res) && openMaster())
-    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
+    res = DirectTransport::runProcess(checkedArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
   noteForwardingRefused(res);
   for (int n = 0; n < kMaxOverflow && nextOverflowMaster(res); n++)
-    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
+    res = DirectTransport::runProcess(checkedArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
   explain(res);
   return res;
@@ -1095,14 +1106,14 @@ TransportResult OpenSshTransport::runWithData(const std::string& script, int inF
       (inFd < 0 || lseek(inFd, 0, SEEK_SET) == 0) &&
       (outFd < 0 || (lseek(outFd, 0, SEEK_SET) == 0 && ftruncate(outFd, 0) == 0)) &&
       openMaster())
-    res = DirectTransport::runProcess(sshArgs(kDataExec), oneLine(script), inFd,
+    res = DirectTransport::runProcess(checkedArgs(kDataExec), oneLine(script), inFd,
                                       outFd, timeoutSec);
   noteForwardingRefused(res);
   for (int n = 0; n < kMaxOverflow && nextOverflowMaster(res) &&
        (inFd < 0 || lseek(inFd, 0, SEEK_SET) == 0) &&
        (outFd < 0 || (lseek(outFd, 0, SEEK_SET) == 0 && ftruncate(outFd, 0) == 0));
        n++)
-    res = DirectTransport::runProcess(sshArgs(kDataExec), oneLine(script), inFd,
+    res = DirectTransport::runProcess(checkedArgs(kDataExec), oneLine(script), inFd,
                                       outFd, timeoutSec);
   explain(res);
   return res;
@@ -1596,8 +1607,9 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
     close(sp[0]); close(sp[1]);
     return 0;
   }
-  long pid = DirectTransport::spawnProcess(sshArgs(kDataExec), sp[1], sp[1],
-                                           devnull, error);
+  long pid = DirectTransport::spawnProcess(
+    attempt ? checkedArgs(kDataExec) : sshArgs(kDataExec), sp[1], sp[1],
+    devnull, error);
   close(sp[1]);
   if (pid < 0) { close(devnull); close(sp[0]); return 0; }
 
