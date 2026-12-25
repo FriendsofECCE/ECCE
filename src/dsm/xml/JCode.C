@@ -667,8 +667,15 @@ vector<TRunType> *JCode::runTypes(const TTheory* theory) const
 // A Details dialog runs as the C++ ecce-dialog when it has a .dlg description
 // next to its .py; ECCE_PYTHON_DIALOGS=1 (or the older ECCE_NATIVE_DIALOGS=0)
 // brings the Python dialog back, which also stays for every dialog without a .dlg.
-static string nativeDialogCommand(const string& pyfile, const string& pythonCmd)
+static vector<string> dialogCommand(const string& pyfile)
 {
+  string python = "python3";
+#ifdef _WIN32
+  // The package's own, and the one without a console window.
+  python = string(Ecce::ecceHome()) + "/python/pythonw.exe";
+  if (!SFile(python).exists()) python = "pythonw.exe";
+#endif
+  const vector<string> pythonCmd = {python, pyfile};
   // A dialog named x.dlg in the .edml has no Python form to fall back to.
   const bool only = pyfile.size() > 4 && pyfile.compare(pyfile.size() - 4, 4, ".dlg") == 0;
   const char *py = getenv("ECCE_PYTHON_DIALOGS");
@@ -682,13 +689,14 @@ static string nativeDialogCommand(const string& pyfile, const string& pythonCmd)
   exe += ".exe";
 #endif
   if (!SFile(dlg).exists() || !SFile(exe).exists()) return pythonCmd;
-  return "\"" + exe + "\" \"" + dlg + "\"";
+  return {exe, dlg};
 }
 
-bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
+bool JCode::getTheoryRunTypeEditorNames(vector<string>& theory,
+                                        vector<string>& runtype) const
 {
-  theory = "";
-  runtype = "";
+  theory.clear();
+  runtype.clear();
 
   XMLCh *tmpStr = XMLString::transcode("Editor");
   DOMNodeList *editorNodes = p_doc->getElementsByTagName(tmpStr);
@@ -707,9 +715,7 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
 
   if (attribute != 0) {
     cptr = XMLString::transcode(attribute->getNodeValue());
-    theory = cptr;
-    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, theory);
-    SFile sfile(pyfile);
+    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, cptr);
 
     // The old vendored-3rdparty multi-platform layout needed an explicit
     // LD_LIBRARY_PATH to find its own bundled wxWidgets shared libs; this
@@ -719,10 +725,7 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
     // "../3rdparty/..." paths never resolved to anything real in this
     // build's flat single-platform layout anyway. Also python -> python3:
     // Debian 13 has no bare "python" on PATH by default.
-    // Quoted for sh and for CreateProcess alike: the install folder can
-    // hold a space (a Windows user name).
-    theory = "python3 \"" + pyfile + "\"";
-    theory = nativeDialogCommand(pyfile, theory);
+    theory = dialogCommand(pyfile);
 
     // Note that this will return just the theorydialog value if the
     // script does not exist in codereg which is the proper fallback if the
@@ -736,12 +739,8 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
 
   if (attribute != 0) {
     cptr = XMLString::transcode(attribute->getNodeValue());
-    runtype = cptr;
-    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, runtype);
-    SFile sfile(pyfile);
-
-    runtype = "python3 \"" + pyfile + "\"";
-    runtype = nativeDialogCommand(pyfile, runtype);
+    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, cptr);
+    runtype = dialogCommand(pyfile);
 
     // Note that this will return just the runtypedialog value if the
     // script does not exist in codereg which is the proper fallback if the
@@ -749,7 +748,7 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
     delete [] cptr;
   }
 
-  return (theory!="" || runtype!="");
+  return !theory.empty() || !runtype.empty();
 }
 
 bool JCode::getIrreducibleFragmentSupported(void) const

@@ -117,7 +117,10 @@ class JCode
 
   vector<TTheory>  *theories() const;
   vector<TRunType> *runTypes(const TTheory* theory=0) const;
-  bool getTheoryRunTypeEditorNames(string& theory, string& runtype) const;
+  // The programs of the Details dialogs, each a list for Spawn: program and
+  // script, to which the editor adds the dialog's arguments.
+  bool getTheoryRunTypeEditorNames(vector<string>& theory,
+                                   vector<string>& runtype) const;
   bool getIrreducibleFragmentSupported(void) const;
   bool getBasisSetQuickListSupported(void) const;
 

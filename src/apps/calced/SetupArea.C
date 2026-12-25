@@ -32,27 +32,6 @@ using std::istream;
 
 namespace {
 
-// A dialog command line as JCode/CalcEd build it: words, "quoted" words.
-vector<string> splitCommand(const string& cmd)
-{
-  vector<string> out;
-  string cur;
-  bool quoted = false, any = false;
-  for (char c : cmd) {
-    if (c == '"') { quoted = !quoted; any = true; continue; }
-    if (!quoted && (c == ' ' || c == '\t')) {
-      if (any) out.push_back(cur);
-      cur.clear();
-      any = false;
-      continue;
-    }
-    cur += c;
-    any = true;
-  }
-  if (any) out.push_back(cur);
-  return out;
-}
-
 bool endsWith(const string& s, const string& e)
 {
   return s.size() >= e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0;
@@ -260,10 +239,9 @@ void SetupArea::mark()
 }
 
 
-bool SetupArea::showDetails(Kind kind, const string& cmd)
+bool SetupArea::showDetails(Kind kind, const vector<string>& words)
 {
   fold(false);   // a view asked for is shown
-  vector<string> words = splitCommand(cmd);
   if (words.size() < 19) return false;
   string dlg = words[1];
   if (endsWith(dlg, ".py")) dlg = dlg.substr(0, dlg.size() - 3) + ".dlg";

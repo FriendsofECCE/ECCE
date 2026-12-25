@@ -2,7 +2,7 @@
 type: rule
 title: "Start programs with Spawn, a list of arguments and no shell"
 area: services
-paths: ["include/util/Spawn.H", "include/wxgui/ewxExecute.H", "src/util/genutil/Spawn.C", "tests/spawn/spawn.C", "tests/spawn/shell_calls_test.py"]
+paths: ["include/util/Spawn.H", "include/wxgui/ewxExecute.H", "src/util/genutil/Spawn.C", "tests/spawn/spawn.C", "tests/spawn/shell_calls_test.py", "tests/spawn/dialog_command.C", "src/dsm/xml/JCode.C"]
 issues: [415]
 ---
 `Spawn::run(argv, options)` waits; `Spawn::start(argv, options)` does not.
@@ -25,5 +25,12 @@ Statuses are a shell's: 127 not started, 128 + signal, and -1 on a time-out.
 - Output is as the program wrote it: on Windows lines end in `\r\n`.
 - An option whose value may begin with `-` (a column name): `--y=NAME`.
 - A line that must go to a shell: put text into it with `Spawn::shellWord`.
+- **Keep a command as a list from where it is made to where it starts.** The
+  Details dialogs' command was a line that one reader split at `"` only; when a
+  word came in `'...'`, the Set-up tab showed the quotes and shifted arguments.
+- `system("x &")` is 0 also when `x` is missing, and on Windows waits for `x`.
+  `fork()` on Windows always fails, and `waitpid` then leaves the status at 0.
+- `SFile` expands `$NAME` in a path: a folder with `$` in its name is not found.
 - `spawn_shell_calls` fails on a `system()`, `popen()`, `readCommand`,
-  `runCommand` or `wxExecute` that is not in its list.
+  `runCommand`, `wxExecute`, `fork()`, `exec` or `CreateProcess` that is not in
+  its list. `spawn_dialog_command` tests the Details dialogs' command.

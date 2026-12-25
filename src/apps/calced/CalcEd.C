@@ -13,7 +13,6 @@
   using std::flush;
   using std::ofstream;
 #include <signal.h>
-#include <errno.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -5697,7 +5696,7 @@ void CalcEd::showBasisSetFields()
 void CalcEd::showDetailsFields()
 {
   if (p_code) {
-    string theoryCommand, runCommand;
+    vector<string> theoryCommand, runCommand;
     if (!p_code->getTheoryRunTypeEditorNames(theoryCommand, runCommand)) {
       INVALIDEXCEPTION(0,"Theory and Runtype dialog executables not defined.");
     }
@@ -6325,34 +6324,32 @@ void CalcEd::startApp(const string& app, int force, const string& url) const
 }
 
 
-string CalcEd::buildTheoryRuntypeArgs(const bool& isTheory) const
+vector<string> CalcEd::buildTheoryRuntypeArgs(const bool& isTheory) const
 {
-  string args;
+  vector<string> args;
 
   if (p_iCalc->getState() > ResourceDescriptor::STATE_READY) {
-    args = " ReadOnly";
+    args.push_back("ReadOnly");
   } else {
-    args = " Writable";
+    args.push_back("Writable");
   }
 
 #ifdef DEBUG
-  args += " DebugOn \"";
+  args.push_back("DebugOn");
 #else
-  args += " DebugOff \"";
+  args.push_back("DebugOff");
 #endif
 
-  // quote the theory and runtype args because they may contain special
-  // characterse such as parentheses that the shell will complain about
-  args += getTheoryCategory() + "\"";
-  args += " \"" + getTheoryName() + "\"";
-  args += " \"" + getRuntypeName() + "\"";
-  args += " " + Spawn::shellWord(p_iCalc->getName());
+  args.push_back(string(getTheoryCategory().ToUTF8()));
+  args.push_back(string(getTheoryName().ToUTF8()));
+  args.push_back(string(getRuntypeName().ToUTF8()));
+  args.push_back(p_iCalc->getName());
 
   Resource *parent = EDSIFactory::getResource(p_iCalc->getURL().getParent());
   if (parent->getApplicationType() == ResourceDescriptor::AT_REACTION_STUDY) {
-    args += " 1";
+    args.push_back("1");
   } else {
-    args += " 0";
+    args.push_back("0");
   }
 
   string symmetry = "C1";
@@ -6360,15 +6357,14 @@ string CalcEd::buildTheoryRuntypeArgs(const bool& isTheory) const
     string symmetryTmp = p_fullFrag->pointGroup();
     StringConverter::capitalize(symmetryTmp, symmetry);
   }
-  args += " \"" + symmetry + "\"";
+  args.push_back(symmetry);
 
   int electrons, spin, frozenOrbs, occupiedOrbs, virtualOrbs, normalModes;
   getOrbitalParams(electrons, spin, frozenOrbs, occupiedOrbs,
                    virtualOrbs, normalModes);
-  char buf[80];
-  sprintf(buf, " %d %d %d %d %d %d", electrons, spin, frozenOrbs, occupiedOrbs,
-          virtualOrbs, normalModes);
-  args += buf;
+  for (int n : {electrons, spin, frozenOrbs, occupiedOrbs, virtualOrbs,
+                normalModes})
+    args.push_back(std::to_string(n));
 
   return args;
 }
@@ -6430,102 +6426,9 @@ unsigned long CalcEd::getCoreElectrons(const unsigned long atomicNumber) const
 }
 
 
-/**
- * Launches cmd (a full "python3 <script> <args>..." command line, no
- * trailing "&") as a fully detached process via a double-fork, so that
- * calced is never left with a child of the dialog process to reap.
- *
- * The wxPython Theory/Runtype "details" dialogs launched from here
- * report their results back to calced over a localhost UDP socket
- * (see startTheoryApp()/startRuntypeApp() and OnTheoryIPC()/
- * OnRuntypeIPC()) rather than through the subprocess's exit status or
- * stdout, so calced has no need to keep the dialog process itself as a
- * child at all -- this only needs to guarantee no zombie is left
- * behind (issue #79).
- *
- * A double fork: the intermediate child forks the real command and
- * exits at once, so the dialog process is reparented to init and calced
- * never has a long-lived child to reap.
- */
-bool CalcEd::launchDetachedApp(const string& cmd)
-{
-#ifdef _WIN32
-  // No fork or sh here: run the dialog with the package's pythonw (no
-  // console window).  The arguments are already double-quoted where needed.
-  string line = cmd;
-  if (line.compare(0, 8, "python3 ") == 0) {
-    string py = string(Ecce::ecceHome()) + "/python/pythonw.exe";
-    if (access(py.c_str(), 0) != 0) py = "pythonw.exe";
-    line = "\"" + py + "\" " + line.substr(8);
-  }
-  STARTUPINFOA si;
-  memset(&si, 0, sizeof(si));
-  si.cb = sizeof(si);
-  PROCESS_INFORMATION pi;
-  if (!CreateProcessA(NULL, &line[0], NULL, NULL, FALSE, 0, NULL, NULL,
-                      &si, &pi))
-    return false;
-  CloseHandle(pi.hThread);
-  CloseHandle(pi.hProcess);
-  return true;
-#endif
-  pid_t pid = fork();
-
-  if (pid < 0) {
-    return false;
-  }
-
-  if (pid == 0) {
-    // Intermediate child: fork the real command and exit immediately,
-    // so the grandchild running it is orphaned straight to init rather
-    // than staying a child of calced.
-    pid_t pid2 = fork();
-    if (pid2 == 0) {
-      execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)NULL);
-      _exit(127);  // exec failed
-    }
-    _exit((pid2 < 0) ? 1 : 0);
-  }
-
-  // Parent (calced): reap the short-lived intermediate child.  It only
-  // forks the grandchild and exits, so this normally returns at once.
-  //
-  // This MUST NOT block indefinitely.  It runs on the GUI thread, so any
-  // failure of the intermediate child to exit would freeze the whole
-  // application with no way out -- and calced is a multithreaded JMS
-  // client, where fork() clones only the calling thread: if another
-  // thread happened to hold the malloc (or any other) lock at that
-  // instant, the child can deadlock before reaching _exit(), and a
-  // blocking wait here would then hang forever.  An earlier version of
-  // this function did use a blocking waitpid() and is a suspect for
-  // exactly that symptom.
-  //
-  // So poll with WNOHANG for a short bounded period instead.  If the
-  // child still hasn't been reaped by then, give up and return: the
-  // worst case is one short-lived zombie, which is the very thing this
-  // function exists to avoid -- but a leaked zombie is vastly
-  // preferable to a frozen GUI.
-  const int maxWaitMs = 250;
-  const int pollMs = 5;
-  for (int waitedMs = 0; waitedMs < maxWaitMs; waitedMs += pollMs) {
-    int status = 0;
-    pid_t waited = waitpid(pid, &status, WNOHANG);
-    if (waited == pid) {
-      break;              // reaped
-    }
-    if ((waited == -1) && (errno != EINTR)) {
-      break;              // ECHILD: nothing left to reap
-    }
-    usleep(pollMs * 1000);
-  }
-
-  return true;
-}
-
-
 void CalcEd::startTheoryApp(const bool& localInitFlag)
 {
-  string cmd, otherCmd;
+  vector<string> cmd, otherCmd;
   if (!p_code->getTheoryRunTypeEditorNames(cmd, otherCmd)) {
     EE_RT_ASSERT(0, EE_FATAL,
                 "Theory and Runtype dialog executables not defined.");
@@ -6573,19 +6476,15 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
     p_theoryInFlag = false;
     p_theoryInitFlag = false;
 
-    cmd += " ";
-    cmd += "\"" + p_theoryOutFile->path() + "\" ";
-
-    char buf[32];
-    sprintf(buf, "%d", p_theoryInPort);
-    cmd += buf;
+    cmd.push_back(p_theoryOutFile->path());
+    cmd.push_back(std::to_string(p_theoryInPort));
 
     if (localInitFlag) {
       p_theoryHoldFlag = true;
-      cmd += " NO_GUIValues";
+      cmd.push_back("NO_GUIValues");
     } else {
       p_theoryHoldFlag = false;
-      cmd += " GUIValues";
+      cmd.push_back("GUIValues");
       p_GUIValues->dump(outStream);
       outStream << "END_GUIValues" << endl << flush;
     }
@@ -6593,13 +6492,9 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
     outStream.close();
     writeHints();
 
-    cmd += buildTheoryRuntypeArgs(true);
+    const vector<string> args = buildTheoryRuntypeArgs(true);
+    cmd.insert(cmd.end(), args.begin(), args.end());
 
-#ifdef DEBUG
-    cout << "Starting wxPython dialog with (" << cmd << ")" << endl;
-#endif
-
-    string err;
     // The dialog places itself over the editor before it is first shown,
     // instead of appearing where the window manager puts it and moving.
     wxRect r = ToolTabs::screenWindow(this)->GetScreenRect();
@@ -6610,7 +6505,7 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::THEORY, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::THEORY);
-    if (!embedded && !launchDetachedApp(cmd)) {
+    if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke theory details dialog",
                              WxFeedback::ERROR);
     } else {
@@ -6626,7 +6521,7 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
 
 void CalcEd::startRuntypeApp(const bool& localInitFlag)
 {
-  string cmd, otherCmd;
+  vector<string> cmd, otherCmd;
   if (!p_code->getTheoryRunTypeEditorNames(otherCmd, cmd)) {
     EE_RT_ASSERT(0, EE_FATAL,
                 "Theory and Runtype dialog executables not defined.");
@@ -6675,19 +6570,15 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
     p_runtypeInFlag = false;
     p_runtypeInitFlag = false;
 
-    cmd += " ";
-    cmd += "\"" + p_runtypeOutFile->path() + "\" ";
-
-    char buf[32];
-    sprintf(buf, "%d", p_runtypeInPort);
-    cmd += buf;
+    cmd.push_back(p_runtypeOutFile->path());
+    cmd.push_back(std::to_string(p_runtypeInPort));
 
     if (localInitFlag) {
       p_runtypeHoldFlag = true;
-      cmd += " NO_GUIValues";
+      cmd.push_back("NO_GUIValues");
     } else {
       p_runtypeHoldFlag = false;
-      cmd += " GUIValues";
+      cmd.push_back("GUIValues");
       p_GUIValues->dump(outStream);
       outStream << "END_GUIValues" << endl << flush;
     }
@@ -6696,13 +6587,9 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
     writeVinaAutoNote();
     writeHints();
 
-    cmd += buildTheoryRuntypeArgs(false);
+    const vector<string> args = buildTheoryRuntypeArgs(false);
+    cmd.insert(cmd.end(), args.begin(), args.end());
 
-#ifdef DEBUG
-    cout << "Starting wxPython dialog with (" << cmd << ")" << endl;
-#endif
-
-    string err;
     // The dialog places itself over the editor before it is first shown,
     // instead of appearing where the window manager puts it and moving.
     wxRect r = ToolTabs::screenWindow(this)->GetScreenRect();
@@ -6713,7 +6600,7 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::RUNTYPE, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::RUNTYPE);
-    if (!embedded && !launchDetachedApp(cmd)) {
+    if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke runtype details dialog",
                              WxFeedback::ERROR);
     } else {

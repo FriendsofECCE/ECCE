@@ -7189,6 +7189,20 @@ if(PYTHON3_EXECUTABLE)
       $<TARGET_FILE:long_lines_${_reader}>)
     set_tests_properties(long_lines_${_reader} PROPERTIES TIMEOUT 40)
   endforeach()
+  # tests/spawn/dialog_command (#415): the Details dialog's command as a list,
+  # from an ECCE folder with a space, quotes and an umlaut in its name.
+  add_executable(dialog_command tests/spawn/dialog_command.C)
+  target_include_directories(dialog_command PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(dialog_command PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(dialog_command PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME spawn_dialog_command
+           COMMAND dialog_command ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(spawn_dialog_command PROPERTIES TIMEOUT 120
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
   # tests/basis/testCodeContraction (#942): ORCA's segmented copy of a
   # general contraction, compared with ORCA's own print of its basis.
   add_executable(gbscodecontraction tests/basis/testCodeContraction.C)
