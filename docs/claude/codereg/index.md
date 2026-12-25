@@ -83,6 +83,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [What the Progress box shows per code and run type (#970)](progress-by-code-and-run-type-970.md)
 - [xtb (xTB) is registered like MOPAC/CP2K: a one-file deck split by gensub, geometries appended to the output, orbitals, charges, vibrations and import of outside runs (#362)](xtb-code-registration-stage-1-362.md)
 - [CREST is registered like xtb: a two-part deck split by gensub, the ensemble appended to the output, relative energies as CONFREL (#682)](crest-code-registration-stage-1-682.md)
+- [ORCA GOAT: gensub finds xtb and appends the ensemble, the lowest conformer last; stored like CREST's (#1533)](orca-goat-conformer-search-1533.md)
 - [CREST host and guest (#1469): the split is ecce-docksplit's, the parts are relaxed in gensub, and CREST 3.0.2 cannot hold the host](crest-host-guest-1469.md)
 - [xtb and a lone ion beside a rigid cluster (#643): $fix never moves it, --chrg gives it charge 0](xtb-lone-ion-beside-rigid-cluster-643.md)
 - [Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)](code-pack-manifest-format-475.md)
