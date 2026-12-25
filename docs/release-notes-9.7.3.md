@@ -36,5 +36,6 @@
 
 ## Known, and not corrected here
 - **Windows: the 11 GROMACS runs in the General Chemistry examples are read slowly**, for 20 minutes or more in the background after you first open the set. ECCE can be used meanwhile, and the other examples are ready at once. In 9.8.0 the whole set takes about a minute (#1094).
+- **CREST and AutoDock Vina: the wrong structure is taken as the result** (CREST since 9.5.0, docking since it was added). The last structure in the list is used, which is the highest conformer or the weakest pose. This concerns **Duplicate with Last Geometry**, continuing from such a calculation, the structure the Viewer shows first, and the export for Supporting Information. Take the structure from the first row of **Properties > Conformers** (0.0 kJ/mol) or from the best pose of the **Poses** panel instead, and check calculations that were started in one of these ways. **From the best conformers** in a workflow is correct. The repair comes with 9.8.0 (#1534).
 
 Nothing else has changed since 9.7.2.
