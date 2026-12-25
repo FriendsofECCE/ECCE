@@ -7,7 +7,9 @@ issues: [1482, 1483]
 ---
 - A GROMACS default run has 0.9 or 1.0 nm, `Potential-shift` and no `DispCorr`; the Range box has
   10 A with the correction. `PreparedCutoffs` takes the `.mdp`; a missing key means the old behaviour, as a
-  calculation stored before must not change by itself. What cannot be taken over is a comment
+  calculation stored before must not change by itself. Opening Theory Details sends the default of every key
+  the calculation lacks, and the next save keeps it: a new key whose default is a new behaviour needs
+  `restored` with `default_if` in the `.dlg` (and the same in the `.py`), as here. What cannot be taken over is a comment
   `# not as in GROMACS, ...`, which `lammps_check.py` shows. Warn, never refuse.
 - `read_mdp(path, left)` is the lenient reader. GROMACS' `coulombtype = cut-off` is a reaction field with
   epsilon-rf 1 under Verlet, not `coul/cut`: atoms get PME and a warning.

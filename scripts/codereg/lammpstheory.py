@@ -4,6 +4,18 @@ from templates import *
 # its label names; ai.lammps converts to the unit style chosen here.
 
 
+def StoredBeforeCutoffs():
+    """A calculation stored before the choice of cutoffs was there keeps its own."""
+    if EcceGlobals.RestoreFlag != "GUIValues":
+        return False
+    try:
+        with open(EcceGlobals.FdIn) as stored:
+            have = {f[0] for f in (line.split("|") for line in stored) if len(f) > 1 and f[1].strip()}
+    except IOError:
+        return False
+    return "ES.Theory.LAMMPS.PreparedSystem" in have and "ES.Theory.LAMMPS.PreparedCutoffs" not in have
+
+
 # Written by tools/packs/lammps_potentials.py from LAMMPS' folder of potentials.
 METALS = {
     "EAM": [
@@ -194,7 +206,7 @@ class LammpsTheoryPanel(EccePanel):
             self.preparedCutoffs = EcceComboBox(self,
                                                 choices=["as in the GROMACS run (.mdp)", "those given below"],
                                                 name="ES.Theory.LAMMPS.PreparedCutoffs",
-                                                default=0,
+                                                default=1 if StoredBeforeCutoffs() else 0,
                                                 label="Cutoffs:",
                                                 export=1)
             molSizer.AddWidget(self.preparedCutoffs)

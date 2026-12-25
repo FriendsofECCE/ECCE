@@ -6,6 +6,10 @@ list OWN = my own file
 
 dialog title="ECCE LAMMPS Editor: Theory Details"
 
+# A calculation stored before the choice of cutoffs was there keeps its own.
+restored name=storedSystem key=ES.Theory.LAMMPS.PreparedSystem default=none
+restored name=storedCutoffs key=ES.Theory.LAMMPS.PreparedCutoffs default=none
+
 box label="Lennard-Jones and Charges" when="theory==LJ"
 text name=ES.Theory.LAMMPS.LJParameters label="Parameters:" default="" export=1
 note label="Element, epsilon (kcal/mol), sigma (Å), as in O 0.1554 3.1655; H 0 0"
@@ -26,7 +30,7 @@ text name=ES.Theory.LAMMPS.PreparedSystem label="Prepared system (folder):" defa
 note label="The folder of a GROMACS Prepare, Optimize or Dynamics on this machine."
 note label="Atoms, water, ions and force field come from there; the structure shown is not used."
 combo name=ES.Theory.LAMMPS.Constraints label="Constrained bonds (water is always rigid):" choices="h-bonds|none" default=h-bonds export=1
-combo name=ES.Theory.LAMMPS.PreparedCutoffs label="Cutoffs:" choices="as in the GROMACS run (.mdp)|those given below" default="as in the GROMACS run (.mdp)" export=1
+combo name=ES.Theory.LAMMPS.PreparedCutoffs label="Cutoffs:" choices="as in the GROMACS run (.mdp)|those given below" default="as in the GROMACS run (.mdp)" default_if="storedSystem!=none && storedCutoffs==none => those given below" export=1
 note label="From the .mdp in the folder: cutoff, switch or shift, and correction. Without one, those below."
 
 box label="Bead-Spring Melt (Kremer-Grest)" when="theory==KremerGrest"
