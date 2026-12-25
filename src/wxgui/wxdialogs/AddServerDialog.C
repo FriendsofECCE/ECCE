@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 #include <atomic>
+#include "comm/RCommand.H"
 #include "util/BackgroundWork.H"
 #include "util/Ecce.H"
 #include "util/EcceURL.H"
@@ -246,8 +247,17 @@ void AddServerDialog::startSshTest(std::shared_ptr<SshTest> test, bool create)
   test->done = false;
   p_sshTest = test;
   p_sshTimer.Start(100);
-  BackgroundWork::start([test, create]() {
-    test->probe = SftpEDSI::probe(test->user, test->host, test->folder, create, test->message);
+  //  The stored passwords are the window's thread's (#780).
+  const std::function<void()> login = RCommand::offThread({"ssh"}, {test->host}, test->user,
+      [t = test.get(), create]() {
+        t->probe = SftpEDSI::probe(t->user, t->host, t->folder, create, t->message);
+      });
+  BackgroundWork::start([test, login]() {
+    try { login(); }
+    catch (...) {
+      test->probe = SftpEDSI::PROBE_NO_LOGIN;
+      test->message = "The folder could not be tested.";
+    }
     test->done = true;
   });
 }
@@ -259,6 +269,7 @@ void AddServerDialog::sshTested()
   const std::shared_ptr<SshTest> t = p_sshTest;
   p_sshTest.reset();
   p_sshTimer.Stop();
+  RCommand::applyDeferredPassCache();
   p_test->Enable();
   ServerEntry now;
   collect(now);
