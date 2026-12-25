@@ -553,6 +553,137 @@ inline bool matchEcceQmError(const std::vector<std::string>& lines,
 }
 
 // ------------------------------------------------------------------------
+// A module that is missing on the node the job ran on.  The job script says
+// which and where (scripts/gensub, ecce_module); in outputs from before that,
+// Lmod's or the Tcl modules' own words are there, without the node.
+// ------------------------------------------------------------------------
+inline std::string moduleReason(const std::string& names, const std::string& node)
+{
+  std::string shown;
+  size_t count = 0;
+  std::istringstream in(names);
+  for (std::string one; in >> one; count++)
+    shown += (count ? ", " : "") + one;
+  const std::string head = count > 1 ? "The modules " : "The module ";
+  const std::string tail = " could not be loaded on " +
+      (node.empty() ? std::string("the compute node") : "the node " + node) +
+      "; choose other nodes or another module in Register Machines";
+  // Shorten the names, not the advice.
+  const size_t used = head.size() + tail.size();
+  const size_t room = used + 20 < kMaxReasonLen ? kMaxReasonLen - used : 20;
+  return head + truncate(shown, room) + tail;
+}
+
+// The script's own lines, in the last log block of an output or in a stderr
+// file.  `stopped`: the script ended the job there, so this is the cause.
+inline bool findModuleNote(const std::vector<std::string>& lines,
+                           std::string& names, std::string& node, bool& stopped)
+{
+  static const std::string kNote = "ECCE: could not load on the node ";
+  static const std::string kStop = "was not found without the module; the job stops here";
+  names.clear(); node.clear(); stopped = false;
+  for (const std::string& line : lines) {
+    // An output that is appended to still has the log of the run before.
+    if (line.find("-----ECCE Log Information-----") != std::string::npos) {
+      names.clear(); node.clear(); stopped = false;
+    } else if (line.compare(0, kNote.size(), kNote) == 0) {
+      const size_t at = line.find(": module ", kNote.size());
+      if (at == std::string::npos) continue;
+      node = line.substr(kNote.size(), at - kNote.size());
+      node = node.substr(0, node.find('.'));
+      const std::string more = trimmed(line.substr(at + 9));
+      if ((" " + names + " ").find(" " + more + " ") == std::string::npos)
+        names += (names.empty() ? "" : " ") + more;
+    } else if (line.compare(0, 6, "ECCE: ") == 0 &&
+               line.find(kStop) != std::string::npos) {
+      stopped = true;
+    }
+  }
+  return !names.empty();
+}
+
+inline std::string unknownModules(const std::vector<std::string>& lines)
+{
+  static const std::regex quoted("\"([^\"\\s]+)\"");
+  static const std::regex tcl("Unable to locate a modulefile for '([^']+)'");
+  std::string names;
+  auto add = [&](const std::string& one) {
+    if ((" " + names + " ").find(" " + one + " ") == std::string::npos)
+      names += (names.empty() ? "" : " ") + one;
+  };
+  for (size_t i = 0; i < lines.size(); i++) {
+    std::smatch m;
+    if (std::regex_search(lines[i], m, tcl)) { add(m[1]); continue; }
+    if (lines[i].find("module(s) are unknown:") == std::string::npos &&
+        lines[i].find("exist but cannot be loaded as requested:") == std::string::npos)
+      continue;
+    // The names follow, on this line or the next ones up to an empty line.
+    std::string text = lines[i].substr(lines[i].rfind("ed:") != std::string::npos
+                                       ? lines[i].rfind("ed:") : lines[i].find("unknown:"));
+    for (size_t j = i + 1; j < lines.size() && j < i + 5 && !trimmed(lines[j]).empty(); j++)
+      if (lines[j].find("module spider") == std::string::npos)
+        text += " " + lines[j];
+    for (std::sregex_iterator it(text.begin(), text.end(), quoted), end; it != end; ++it)
+      add((*it)[1]);
+  }
+  return names;
+}
+
+// The shell, mpirun or the loader did not find a program or its library.
+inline bool programNotFound(const std::vector<std::string>& lines)
+{
+  static const std::regex shell(
+      ": (line )?[0-9]+: (\\S+): (not found|command not found|"
+      "No such file or directory)\\s*$");
+  for (const std::string& line : lines) {
+    if (line.size() > 1000) continue;
+    std::smatch m;
+    if (line.find("ound") == std::string::npos && line.find("No such file") == std::string::npos &&
+        line.find("shared libraries") == std::string::npos &&
+        line.find("unable to find the specified executable") == std::string::npos)
+      continue;
+    if (std::regex_search(line, m, shell)) {
+      if (m[2] != "module" && m[2] != "ml") return true;
+      continue;
+    }
+    if (line.find("error while loading shared libraries") != std::string::npos ||
+        line.find("unable to find the specified executable") != std::string::npos)
+      return true;
+  }
+  return false;
+}
+
+inline std::string moduleStopReason(const std::vector<std::string>& filePaths)
+{
+  for (const std::string& path : filePaths) {
+    std::string names, node;
+    bool stopped = false;
+    if (findModuleNote(readLines(path), names, node, stopped) && stopped)
+      return moduleReason(names, node);
+  }
+  return "";
+}
+
+inline std::string moduleMissingReason(const std::vector<std::string>& filePaths)
+{
+  std::string names, node, old;
+  bool absent = false;
+  for (const std::string& path : filePaths) {
+    const std::vector<std::string> lines = readLines(path);
+    absent = absent || programNotFound(lines);
+    bool stopped = false;
+    std::string n, where;
+    if (names.empty() && findModuleNote(lines, n, where, stopped)) {
+      names = n;
+      node = where;
+    }
+    if (old.empty()) old = unknownModules(lines);
+  }
+  if (!absent || (names.empty() && old.empty())) return "";
+  return names.empty() ? moduleReason(old, "") : moduleReason(names, node);
+}
+
+// ------------------------------------------------------------------------
 // Try every known pattern, in priority order (most specific/actionable
 // first), across the primary output file and then any auxiliary files
 // (stderr, etc) already available locally.  Returns "" if nothing
@@ -576,7 +707,18 @@ inline std::string extractReason(const std::vector<std::string>& filePaths)
     matchOrcaError,
   };
 
+  const std::string stop = moduleStopReason(filePaths);
+  if (!stop.empty())
+    return stop;
+
   for (size_t f = 0; f < filePaths.size(); f++) {
+    // Before stderr is read for a loose "ERROR", which the Tcl modules print,
+    // but after the code's own words: a code that ran was found.
+    if (f == 1) {
+      const std::string missing = moduleMissingReason(filePaths);
+      if (!missing.empty())
+        return missing;
+    }
     std::vector<std::string> lines = readLines(filePaths[f]);
     if (lines.empty())
       continue;
@@ -586,7 +728,7 @@ inline std::string extractReason(const std::vector<std::string>& filePaths)
         return truncate(reason);
     }
   }
-  return "";
+  return filePaths.size() == 1 ? moduleMissingReason(filePaths) : "";
 }
 
 // ------------------------------------------------------------------------
