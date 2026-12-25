@@ -112,18 +112,64 @@ vector<string> WaitingJobs::list()
 }
 
 
+namespace {
+
+// The locked descriptor, or -1; busy when another process holds the lock.
+int lockFile(const string& file, bool& busy)
+{
+  busy = false;
+  for (int tries = 0; tries < 10; tries++) {
+    int fd = open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (fd < 0)
+      return -1;
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+      busy = errno == EWOULDBLOCK;
+      close(fd);
+      return -1;
+    }
+#ifdef _WIN32
+    return fd;    // an open file cannot be removed there
+#else
+    // The holder before removes the file: a lock on a file that is no longer
+    // there keeps nobody out.
+    struct stat mine, there;
+    if (fstat(fd, &mine) != 0 ||
+        (stat(file.c_str(), &there) == 0 && mine.st_ino == there.st_ino &&
+         mine.st_dev == there.st_dev))
+      return fd;
+    close(fd);
+#endif
+  }
+  return -1;
+}
+
+}
+
+
 int WaitingJobs::watch(const string& url)
 {
+  bool busy;
   if (url.empty() || !ensureDir())
     return -1;
-  int fd = open(path(url, ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-  if (fd < 0)
-    return -1;
-  if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-    close(fd);
-    return -1;
-  }
-  return fd;
+  return lockFile(path(url, ".lock"), busy);
+}
+
+
+WaitingJobs::Claim::Claim(const string& url) : p_fd(-1), p_busy(false)
+{
+  if (url.empty() || !ensureDir())
+    return;
+  p_file = path(url, ".claim");
+  p_fd = lockFile(p_file, p_busy);
+}
+
+
+WaitingJobs::Claim::~Claim()
+{
+  if (p_fd < 0)
+    return;
+  (void)unlink(p_file.c_str());
+  close(p_fd);
 }
 
 

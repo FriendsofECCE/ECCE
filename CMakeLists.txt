@@ -8386,6 +8386,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_silent_host_catchup PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Two windows catch up one job together: one monitor.
+  add_test(NAME launch_two_reconnects
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/two_reconnects_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_two_reconnects PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # An output file that cannot be copied back is named, not Complete.
   add_test(NAME launch_copy_back_short
            COMMAND ${PYTHON3_EXECUTABLE}

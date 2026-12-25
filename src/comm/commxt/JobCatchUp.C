@@ -151,6 +151,13 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
     message = "No job id available to reconnect";
     return false;
   }
+  //  The session start and a Reconnect, or two windows: the second would
+  //  remove what the first one's monitor has just stored.
+  WaitingJobs::Claim claim(calc->getURL().toString());
+  if (claim.busy()) {
+    message = "another ECCE window is reconnecting this job";
+    return false;
+  }
   //  A live eccejobmaster (also one between restarts of its store, with the
   //  job shown Waiting) still monitors the job: a second one must not start.
   if (WaitingJobs::watched(calc->getURL().toString())) {
@@ -276,6 +283,9 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
   }
   ok = ok && launch->startJobStore("");
   if (ok) {
+    //  Until the new monitor holds its own lock, the claim stands in for it.
+    for (int i = 0; i < 20 && !WaitingJobs::watched(calc->getURL().toString()); i++)
+      usleep(100000);
     message = "Monitoring reconnected to job " + job.jobid + " on " +
               calc->launchdata().machine;
   } else {

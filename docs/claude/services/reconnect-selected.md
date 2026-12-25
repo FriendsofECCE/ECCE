@@ -78,3 +78,10 @@ that ECCE holds) and copies the monitor files before it deletes properties
 and outputs, right before `startJobStore`. A folder cleaned up by the cluster
 therefore costs nothing; an ended job then keeps its state, an active one
 waits. Test: `tests/launch/reconnect_keeps_results_test.py`.
+
+**One reconnect at a time.** `WaitingJobs::watched()` is true only once the new
+`eccejobmaster` runs; the login and the copy before it take seconds, and two
+windows (or the session start and a Reconnect) both passed the check and
+started a monitor each. `JobCatchUp::reconnect` holds `WaitingJobs::Claim` from
+its first check until the master has its lock. `eccejobmaster` itself still goes
+on without the lock: a folder that cannot be locked must not stop a launch.
