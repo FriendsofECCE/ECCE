@@ -106,8 +106,9 @@ The calculation appears under the project, in the run state **Created**.
    Quantum ESPRESSO calculation opens with it. The panel is in the right-hand
    column. Click **Create Lattice**.
 5. Set the cell **before** you generate atoms. **Cell Type:** is `Lattice`.
-   Enter `5.43` in **a:**, **b:** and **c:**, pressing Enter after each, and
-   check that **alpha:**, **beta:** and **gamma:** are `90`.
+   Choose `Cubic` in **Keep cell:**, type `5.43` in **a:** and press Enter.
+   **b:** and **c:** follow, and the angles stay at `90`
+   (see [Keep the shape of a cell](importing-a-structure.md#keep-the-shape-of-a-cell)).
 6. Type `Fd-3m` in the box next to **Sym. Group** and click **Generate**.
 
 The view shows the cubic cell with 8 atoms and the status line says `8 atoms,

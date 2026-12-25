@@ -128,7 +128,7 @@ public:
     /// wxEVT_COMMAND_TEXT_ENTER event handler for ID_TEXTCTRL_PBC_GAMMA
     virtual    void OnTextctrlPbcGammaEnter( wxCommandEvent& event );
 
-    virtual    void OnCheckboxPbcEqualClick( wxCommandEvent& event );
+    virtual    void OnChoicePbcSystemSelected( wxCommandEvent& event );
 
     /// wxEVT_COMMAND_CHECKBOX_CLICKED event handler for ID_CHECKBOX_PBC_CENTER
     virtual    void OnCheckboxPbcCenterClick( wxCommandEvent& event );
@@ -203,7 +203,7 @@ public:
     static const wxWindowID ID_CHOICE_PBC_TYPE;
     static const wxWindowID ID_TEXTCTRL_PBC_A1X;
     static const wxWindowID ID_CHECKBOX_PBC_SHOWLATTICE;
-    static const wxWindowID ID_CHECKBOX_PBC_EQUAL;
+    static const wxWindowID ID_CHOICE_PBC_SYSTEM;
     static const wxWindowID ID_TEXTCTRL_PBC_A2Z;
     static const wxWindowID ID_CHECKBOX_PBC_LOCK;
     static const wxWindowID ID_BUTTON_PBC_EQUIVRECT;

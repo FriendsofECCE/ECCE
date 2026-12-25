@@ -123,6 +123,35 @@ The unit cell of a periodic CAR file is not drawn when you open the file.
 Choose **Tools > Periodic Builder**; **Show Lattice** is ticked there by
 default and draws the cell.
 
+### Keep the shape of a cell
+
+In a tetragonal crystal a and b are equal and all angles are 90°. Choose the
+crystal system in **Keep cell:** of the Periodic Builder, and the values that
+belong together change together. Those that follow another value are grey.
+
+| Keep cell | You type | The rest follows |
+| --- | --- | --- |
+| Free (triclinic) | all six | nothing |
+| Monoclinic | a, b, c, beta | alpha = gamma = 90° |
+| Orthorhombic | a, b, c | all angles 90° |
+| Tetragonal | a, c | b = a, all angles 90° |
+| Hexagonal | a, c | b = a, alpha = beta = 90°, gamma = 120° |
+| Rhombohedral | a, alpha | b = c = a, beta = gamma = alpha |
+| Cubic | a | b = c = a, all angles 90° |
+
+The text box below the cell says which system the numbers of a loaded cell
+fit, within 0.005 Å and 0.05°. Opening a structure never changes its cell. If
+the cell does not fit the system you choose, the Builder shows what would
+change and asks first. **Edit > Undo** brings the old cell back.
+
+**Keep atom positions** decides what the atoms do: ticked, they stay where they
+are; unticked, they move with the cell.
+
+With **Free (triclinic)** and a space group in **Sym. Group**, an edit of the
+cell follows the crystal system of the space group. **Generate** always does.
+The space groups that begin with R can be written in two ways, so they fix
+nothing: choose Rhombohedral or Hexagonal yourself.
+
 ### Disorder in a CIF
 
 A crystal structure can hold alternatives for the same place: a side chain in

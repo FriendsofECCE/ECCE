@@ -38,6 +38,7 @@ MARKERS = ("ended by SIG", "Segmentation fault", "double free or corruption",
            "Unhandled unknown exception")
 
 CARBON = ["cmd clear", "cmd add", "pbcopen", "pbcpress create"]
+METHANE = ["cmd clear", "cmd add", "cmd addh", "pbcopen", "pbcpress create"]
 
 #  (name, script, {element: count} expected at the end, heavy element)
 CASES = (
@@ -67,7 +68,33 @@ CASES = (
     ("molecule", ["cmd removeh", "pbcopen", "pbcpress create",
                   "pbcpress generate", "fragdump generated", "cmd addh"],
      {"O": 1, "H": 2}, "O"),
+    #  Keep cell (#345): the answer no leaves the cell, yes ties b to a, an
+    #  undo gives the cell and its free fields back.
+    ("system-tetragonal", METHANE + [
+        "pbc cell 10 12 14 90 90 90", "fragdump free",
+        "pbc system tetragonal no", "fragdump refused",
+        "pbc system tetragonal yes", "fragdump tied",
+        "pbcset a 11", "fragdump typed", "pbcset b 9", "fragdump follows",
+        "undo", "undo", "undo", "fragdump undone",
+        "pbcset b 13", "fragdump freed"], {"C": 1, "H": 4}, "C"),
+    ("system-angles", METHANE + [
+        "pbc cell 9 9 9 70 70 70", "pbc system rhombohedral", "pbcset alpha 80",
+        "fragdump rhombohedral", "pbc system hexagonal yes", "pbcset c 12",
+        "pbcset gamma 100", "fragdump hexagonal"], {"C": 1, "H": 4}, "C"),
 )
+
+#  Cell a, b, c, alpha, beta, gamma expected in a dump of a case.
+CELLS = {
+    "system-tetragonal": {
+        "free": (10, 12, 14, 90, 90, 90), "refused": (10, 12, 14, 90, 90, 90),
+        "tied": (10, 10, 14, 90, 90, 90), "typed": (11, 11, 14, 90, 90, 90),
+        "follows": (11, 11, 14, 90, 90, 90),
+        "undone": (10, 12, 14, 90, 90, 90),
+        "freed": (10, 13, 14, 90, 90, 90)},
+    "system-angles": {
+        "rhombohedral": (9, 9, 9, 80, 80, 80),
+        "hexagonal": (9, 9, 12, 90, 90, 120)},
+}
 
 
 def readDump(path):
@@ -102,6 +129,17 @@ def imageDistance(p, q, vectors):
     return best
 
 
+def cellOf(vectors):
+    """(a, b, c, alpha, beta, gamma) of three cell vectors."""
+    lengths = [math.dist([0, 0, 0], v) for v in vectors]
+    angles = []
+    for i, j in ((1, 2), (0, 2), (0, 1)):
+        cosine = sum(p * q for p, q in zip(vectors[i], vectors[j]))
+        angles.append(math.degrees(math.acos(
+            cosine / lengths[i] / lengths[j])))
+    return lengths + angles
+
+
 def problems(work, case):
     """What is wrong with the dumps of one finished case."""
     name, script, expected, heavy = case
@@ -126,6 +164,14 @@ def problems(work, case):
     if have.get("Nub", 0) != expected.get("Nub", 0):
         found.append("final: %d nub(s) left after Add Hydrogens"
                      % have.get("Nub", 0))
+    for dumped, cell in sorted(CELLS.get(name, {}).items()):
+        vectors = readDump(os.path.join(work, dumped + ".txt"))["vectors"]
+        if len(vectors) != 3:
+            found.append("%s: no cell" % dumped)
+        elif any(abs(p - q) > 0.01 for p, q in zip(cellOf(vectors), cell)):
+            found.append("%s: cell %s, expected %s"
+                         % (dumped, ["%.3f" % v for v in cellOf(vectors)],
+                            cell))
     if name.endswith("-methane"):
         lengths = sorted(round(math.dist([0, 0, 0], v), 2)
                          for v in final["vectors"])
