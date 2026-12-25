@@ -81,6 +81,19 @@ from templates import *
 DEFAULT_PSEUDO_DIR = "/usr/share/espresso/pseudo"
 
 PSEUDO_AUTO = "Automatic (whatever pseudo_dir provides)"
+KPOINTS_AUTO = "Automatic (from the cell)"
+
+
+def StoredCutoff():
+    if EcceGlobals.RestoreFlag != "GUIValues":
+        return False
+    try:
+        with open(EcceGlobals.FdIn) as stored:
+            return any(f[0] == "ES.Theory.PW.EcutWfc" and f[1].strip()
+                       for f in (line.split("|") for line in stored)
+                       if len(f) > 1)
+    except IOError:
+        return False
 
 # Keep these label strings in sync with ai.qe's pseudoTypePreference(),
 # which matches on the words "ultrasoft", "paw" and "norm".
@@ -176,7 +189,13 @@ class QeTheoryPanel(EccePanel):
                                       label="Wavefunction Cutoff:",
                                       export=1)
         basisSizer.AddWidget(self.ecutwfc)
-        basisSizer.AddSpace()
+        # A calculation from before this box keeps the cutoff typed in it.
+        self.recommended = EcceCheckBox(self,
+                                        label=" Recommended for these elements",
+                                        name="ES.Theory.PW.RecommendedCutoff",
+                                        default=0 if StoredCutoff() else 1,
+                                        export=1)
+        basisSizer.AddWidget(self.recommended)
 
         self.useEcutRho = EcceCheckBox(self,
                                        label=" Charge Density Cutoff:",
@@ -211,7 +230,8 @@ class QeTheoryPanel(EccePanel):
         # molecule in a box.
         # -------------------------------------------------------------
         kSizer = EcceBoxSizer(self, label="Brillouin Zone Sampling", cols=2)
-        kSchemeChoice = ["Monkhorst-Pack grid",
+        kSchemeChoice = [KPOINTS_AUTO,
+                         "Monkhorst-Pack grid",
                          "Gamma point only"]
         self.kScheme = EcceComboBox(self,
                                     choices=kSchemeChoice,
@@ -528,10 +548,30 @@ class QeTheoryPanel(EccePanel):
                 "no file name is typed by hand."
                 % (fileCount, elementCount))
 
+    # Automatic resets the numbers it replaces: ai.qe takes any other number
+    # as given by hand.
+    def OnChanges(self, event):
+        source = event.GetEventObject() if event is not None else None
+        reset = []
+        if source is self.recommended and self.recommended.GetValue():
+            reset = [(self.ecutwfc, "30.0")]
+        elif source is self.kScheme and self.kScheme.GetValue() == KPOINTS_AUTO:
+            reset = [(w, 4) for w in (self.nk1, self.nk2, self.nk3)] + \
+                    [(w, 0) for w in (self.sk1, self.sk2, self.sk3)]
+        reset = [(w, v) for w, v in reset if str(w.GetValue()) != str(v)]
+        for widget, value in reset:
+            widget.SetValue(value)
+        EccePanel.OnChanges(self, event)
+        for widget, value in reset:
+            e = wx.CommandEvent()
+            e.SetEventObject(widget)
+            EccePanel.OnChanges(self, e)
+
     def CheckDependency(self):
+        self.ecutwfc.Enable(not self.recommended.GetValue())
         self.ecutrho.Enable(self.useEcutRho.GetValue())
 
-        grid = (self.kScheme.GetValue() != "Gamma point only")
+        grid = (self.kScheme.GetValue() == "Monkhorst-Pack grid")
         for widget in (self.nk1, self.nk2, self.nk3,
                        self.sk1, self.sk2, self.sk3):
             widget.Enable(grid)

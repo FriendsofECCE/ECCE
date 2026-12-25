@@ -368,7 +368,13 @@ bool Model::readSideFiles()
     string line;
     if (it.kind == "filenote") {
       string text;
-      if (f && std::getline(f, line)) text = trim(line);
+      if (it.key.empty()) {
+        if (f && std::getline(f, line)) text = trim(line);
+      } else {
+        while (text.empty() && f && std::getline(f, line))
+          if (line.compare(0, it.key.size() + 1, it.key + "\t") == 0)
+            text = trim(line.substr(it.key.size() + 1));
+      }
       if (text == it.label) continue;
       it.label = text;
     } else {
@@ -795,6 +801,7 @@ bool Model::build(string& error)
       it.def = L.get("default");
       it.target = L.get("target");
       it.file = L.get("file");
+      it.key = L.get("key");
       if (c == "ligandpick") {
         it.first = L.get("other", "Other");
         it.choices.assign(1, it.first);

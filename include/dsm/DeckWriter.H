@@ -53,6 +53,9 @@ namespace DeckWriter {
     /// What the generator tells of the run ("ai.<code> fact: text"), one a
     /// line; not a problem, so not part of Verify.
     std::string facts;
+    /// Recommendations for the details dialogs ("ai.<code> hint [key]: text"),
+    /// "key TAB text" a line.  Not a problem and not part of Verify.
+    std::string hints;
     /// Set when the symmetry-unique atoms could not be expanded.
     std::string fullMoleculeWarning;
     std::string qstStatus, qstDetail, qstTable;

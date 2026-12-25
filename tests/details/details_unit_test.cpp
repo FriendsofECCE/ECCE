@@ -368,7 +368,9 @@ static void sideFiles()
       "box label=L\n"
       "ligandpick name=Pick label=\"Ligand:\" target=T.Lig file=molecules other=\"Other\"\n"
       "text name=T.Lig default=\"\" export=1\n"
-      "filenote name=Note file=note show_if=\"!T.Lig\"\n";
+      "filenote name=Note file=note show_if=\"!T.Lig\"\n"
+      "filenote name=Grid file=hints key=kpoints\n"
+      "filenote name=None file=hints key=k\n";
   Description d;
   std::istringstream in(dlg);
   CHECK(d.parse(in));
@@ -376,6 +378,8 @@ static void sideFiles()
   { std::ofstream f(rf); f << "END_GUIValues\n"; }
   { std::ofstream f(rf + ".molecules");
     f << "LIG 101 (6 atoms)\t10-15\nbad line\nNA 301 (1 atom)\t27\n"; }
+  { std::ofstream f(rf + ".hints");
+    f << "cutoff\t44 Ry\nkpoints\t5 x 5 x 1\n"; }
   { std::ofstream f(rf + ".note"); f << "Automatic: residue LIG 101\n"; }
   Params p = params();
   p.restoreFile = rf;
@@ -406,6 +410,8 @@ static void sideFiles()
   CHECK_EQ(m.items()[pick].value, "LIG 101 (6 atoms)");
   CHECK_EQ(m.items()[note].label, "Automatic: residue LIG 101");
   CHECK(!m.items()[note].shown);                           // field not empty
+  CHECK_EQ(m.items()[3].label, "5 x 5 x 1");
+  CHECK_EQ(m.items()[4].label, "");                        // the whole key
 
   // the list follows a typed value; choosing a candidate edits the target
   m.userEdit(lig, "27");
@@ -432,6 +438,7 @@ static void sideFiles()
 
   // no side file at the start: list hidden, nothing defaulted
   remove((rf + ".note").c_str());
+  remove((rf + ".hints").c_str());
   Recorder r2;
   Model m2(d, p);
   m2.build(err);
@@ -476,6 +483,61 @@ static void environmentDefault()
              string(v) == "true" ? "B3LYP" : "PBE0");
     CHECK_EQ(m.items()[m.find("E.B")].value, "B3LYP");
   }
+}
+
+// The real Quantum ESPRESSO and ECCE-PW dialogs (#349): a new calculation is on
+// Automatic, choosing Automatic resets the numbers, and what was stored stays.
+static void planeWave()
+{
+  const string K = "ES.Theory.PW.KPointScheme", N = "ES.Theory.PW.KPointsNk1",
+               S = "ES.Theory.PW.KPointsSk2", C = "ES.Theory.PW.EcutWfc",
+               R = "ES.Theory.PW.RecommendedCutoff";
+  const string rf = "pw_restore.tmp", MP = "Monkhorst-Pack grid",
+               AUTO = "Automatic (from the cell)";
+  for (const string& name : {string("qetheory"), string("eccepwtheory")}) {
+    const bool qe = name == "qetheory";
+    Description d;
+    std::ifstream in("../../scripts/codereg/" + name + ".dlg");
+    CHECK(d.parse(in));
+    string err;
+    Params p = params("SE");
+    p.restoreFile = rf;
+    p.restoreFlag = "NO_GUIValues";
+    { std::ofstream f(rf); f << "END_GUIValues\n"; }
+    Recorder r;
+    Model m(d, p);
+    CHECK(m.build(err));
+    CHECK(m.warnings().empty());
+    m.attach(&r, &r);
+    m.initialize();
+    auto value = [](Model& x, const string& n) { return x.items()[x.find(n)].value; };
+    CHECK_EQ(value(m, K), AUTO);
+    CHECK(!m.items()[m.find(N)].enabled);
+    if (qe) CHECK_EQ(value(m, R), "1");
+
+    { std::ofstream f(rf);
+      f << K << "|" << MP << "||1|1|menu_input\n" << N << "|7||1|1|integer_input\n"
+        << S << "|1||1|1|integer_input\n" << C << "|60.0|Ry|1|1|float_input\nEND_GUIValues\n"; }
+    p.restoreFlag = "GUIValues";
+    Recorder r2;
+    Model old(d, p);
+    CHECK(old.build(err));
+    old.attach(&r2, &r2);
+    old.initialize();
+    CHECK_EQ(value(old, K), MP);
+    CHECK_EQ(value(old, N), "7");
+    CHECK_EQ(value(old, C), "60.0");
+    if (qe) {
+      CHECK_EQ(value(old, R), "0");
+      old.userEdit(old.find(R), "1");
+      CHECK_EQ(value(old, C), "30.0");
+      CHECK(!old.items()[old.find(C)].enabled);
+    }
+    old.userEdit(old.find(K), AUTO);
+    CHECK_EQ(value(old, N), "4");
+    CHECK_EQ(value(old, S), "0");
+  }
+  remove(rf.c_str());
 }
 
 // restored, filecount with a live note, and onedit (#411, #1340).
@@ -631,6 +693,7 @@ int main()
   restore();
   inventory();
   sideFiles();
+  planeWave();
   crossKeysCountsAndClicks();
   environmentDefault();
   namesInADirectory();

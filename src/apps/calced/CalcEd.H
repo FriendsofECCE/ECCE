@@ -590,6 +590,8 @@ class CalcEd: public CalcEdGUI,
     /** The generator's facts about the last input file: the code's name on
         the first line, so that another code chosen since hides them. */
     string p_inputFacts;
+    /** Its recommendations, in the same form; shown in the details dialogs. */
+    string p_inputHints;
 
     /** What the QST structure mapping did, from the last generation; empty
      *  for any other run type. */
@@ -620,6 +622,7 @@ class CalcEd: public CalcEdGUI,
      *  not just this session.  Store never writes to a calculation
      *  that is read-only. */
     void writeVinaAutoNote() const;
+    void writeHints() const;
     void storeInputGenWarnings();
     void loadInputGenWarnings();
 
@@ -661,6 +664,8 @@ class CalcEd: public CalcEdGUI,
     // The Vina note's file, beside the restore file: kept after that file is
     // deleted at #INITIALIZED, since the dialog polls it while it is open.
     string            p_runtypeNotePath;
+    string            p_theoryHintsPath;
+    string            p_runtypeHintsPath;
     wxDatagramSocket *p_runtypeInSocket;
     unsigned short    p_runtypeInPort;
     bool              p_runtypeInFlag;

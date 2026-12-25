@@ -54,6 +54,13 @@ which the macOS packages carry inside `ecce-qm`: `packaging/macos/build-deps.sh`
 builds it, nothing of it is copied here. Installed to
 `doc/licenses/libomp-LICENSE.TXT` of the macOS client.
 
+## SSSP cutoffs
+
+`scripts/parsers/qe_sssp.py` holds the recommended cutoffs of the Standard Solid State
+Pseudopotentials library 1.3.0 (PBE, efficiency), CC BY 4.0: G. Prandini et al.,
+npj Comput. Mater. 2018, 4, 72; Materials Cloud, doi:10.24435/materialscloud:f3-ym.
+Only the numbers are used; the pseudopotential files are not part of ECCE.
+
 ## pseudodojo
 
 29 pseudopotential files (28 elements for PBE, and Si for LDA) of the PseudoDojo

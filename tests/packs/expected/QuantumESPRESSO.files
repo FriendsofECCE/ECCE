@@ -28,4 +28,5 @@ parsers/qe.version
 parsers/qe_check.py
 parsers/qe_functional.py
 parsers/qe_parse.py
+parsers/qe_sssp.py
 pixmaps/calcqe.xpm

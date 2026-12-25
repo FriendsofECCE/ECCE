@@ -2,6 +2,7 @@
 # from the structure, the pseudopotentials from the elements in it.
 
 list MP = Monkhorst-Pack grid
+list AUTO = Automatic (from the cell)
 list SMEAR = Smearing (metal)
 list OWN = Own value
 
@@ -15,16 +16,27 @@ box label="Plane-Wave Basis"
 combo name=ES.Theory.ECCEPW.CutoffLevel label="Wavefunction cutoff:" choices="Low|Normal|High|Own value" default="Normal" export=1
 float name=ES.Theory.PW.EcutWfc label="Own value:" unit=Ry default=40.0 hard="(0..)" soft="[20..150]" enable_if="ES.Theory.ECCEPW.CutoffLevel in @OWN" export=1
 note label="Low, Normal, High: the values recommended for the elements in the structure."
+filenote name=CutoffHint file=hints key=cutoff
+filenote name=CutoffWhy file=hints key=cutoff-why
 
 box label="Brillouin Zone Sampling" cols=2
-combo name=ES.Theory.PW.KPointScheme label="k-points:" choices="Monkhorst-Pack grid|Gamma point only" default="Monkhorst-Pack grid" export=1
+combo name=ES.Theory.PW.KPointScheme label="k-points:" choices="Automatic (from the cell)|Monkhorst-Pack grid|Gamma point only" default="Automatic (from the cell)" export=1
 note label=" "
+filenote name=KPointsHint file=hints key=kpoints
+filenote name=KPointsWhy file=hints key=kpoints-why
 int name=ES.Theory.PW.KPointsNk1 label="Grid n1:" default=4 hard="[1..)" soft="[1..16]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsSk1 label="Offset s1:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsNk2 label="Grid n2:" default=4 hard="[1..)" soft="[1..16]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsSk2 label="Offset s2:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsNk3 label="Grid n3:" default=4 hard="[1..)" soft="[1..16]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsSk3 label="Offset s3:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
+# Automatic resets the numbers: ai.eccepw takes any other number as given by hand.
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsNk1 value=4 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsNk2 value=4 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsNk3 value=4 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsSk1 value=0 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsSk2 value=0 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsSk3 value=0 when="ES.Theory.PW.KPointScheme in @AUTO"
 
 # A metal needs smearing, and so does an odd number of electrons.
 box label="Occupations"

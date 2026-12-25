@@ -3,26 +3,42 @@
 # ai.qe picks the pseudopotential of each element from the directory.
 
 list MP = Monkhorst-Pack grid
+list AUTO = Automatic (from the cell)
 list SMEAR = Smearing (metal)
 
 dialog title="ECCE Quantum ESPRESSO Editor: Theory Details"
 
+# A calculation from before the tick box keeps the cutoff typed in it.  Automatic
+# resets the numbers: ai.qe takes any other number as given by hand.
+restored name=oldCutoff key=ES.Theory.PW.EcutWfc default=none
+
 # ecutrho off: pw.x uses 4 x ecutwfc, too small for ultrasoft and PAW.
 box label="Plane-Wave Basis" cols=2
-float name=ES.Theory.PW.EcutWfc label="Wavefunction Cutoff:" unit=Ry default=30.0 hard="(0..)" soft="[10..200]" export=1
-note label=" "
+float name=ES.Theory.PW.EcutWfc label="Wavefunction Cutoff:" unit=Ry default=30.0 hard="(0..)" soft="[10..200]" enable_if="!ES.Theory.PW.RecommendedCutoff" export=1
+check name=ES.Theory.PW.RecommendedCutoff label=" Recommended for these elements" default=1 default_if="oldCutoff!=none => 0" export=1
+filenote name=CutoffHint file=hints key=cutoff
+filenote name=CutoffWhy file=hints key=cutoff-why
+onedit name=ES.Theory.PW.RecommendedCutoff set=ES.Theory.PW.EcutWfc value=30.0 when="ES.Theory.PW.RecommendedCutoff"
 check name=ES.Theory.PW.UseEcutRho label=" Charge Density Cutoff:" default=0 export=1
 float name=ES.Theory.PW.EcutRho unit=Ry default=240.0 hard="(0..)" soft="[40..1600]" enable_if="ES.Theory.PW.UseEcutRho" export=1
 
 box label="Brillouin Zone Sampling" cols=2
-combo name=ES.Theory.PW.KPointScheme label="k-points:" choices="Monkhorst-Pack grid|Gamma point only" default="Monkhorst-Pack grid" export=1
+combo name=ES.Theory.PW.KPointScheme label="k-points:" choices="Automatic (from the cell)|Monkhorst-Pack grid|Gamma point only" default="Automatic (from the cell)" export=1
 note label=" "
+filenote name=KPointsHint file=hints key=kpoints
+filenote name=KPointsWhy file=hints key=kpoints-why
 int name=ES.Theory.PW.KPointsNk1 label="Grid n1:" default=4 hard="[1..)" soft="[1..32]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsSk1 label="Offset s1:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsNk2 label="Grid n2:" default=4 hard="[1..)" soft="[1..32]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1 dep_before=ES.Theory.PW.KPointsSk1
 int name=ES.Theory.PW.KPointsSk2 label="Offset s2:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
 int name=ES.Theory.PW.KPointsNk3 label="Grid n3:" default=4 hard="[1..)" soft="[1..32]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1 dep_before=ES.Theory.PW.KPointsSk1
 int name=ES.Theory.PW.KPointsSk3 label="Offset s3:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsNk1 value=4 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsNk2 value=4 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsNk3 value=4 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsSk1 value=0 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsSk2 value=0 when="ES.Theory.PW.KPointScheme in @AUTO"
+onedit name=ES.Theory.PW.KPointScheme set=ES.Theory.PW.KPointsSk3 value=0 when="ES.Theory.PW.KPointScheme in @AUTO"
 
 # A metal, or an odd number of electrons, needs smearing: pw.x stops without.
 box label="Occupations" cols=2

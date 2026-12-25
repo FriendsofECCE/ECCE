@@ -60,6 +60,8 @@ def replay(case, script, directory, original=None):
     else:
         command = (['perl'] if original else []) + [str(script)] + case.get('args', ['-p', '-f', '-n', 'x', '-t', 'deck.tpl'])
     result = subprocess.run(command, cwd=str(directory), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    # The recommendations are newer than the Perl original; pw_grid_test.py checks them.
+    result.stderr = b''.join(x for x in result.stderr.splitlines(True) if not x.startswith(b'ai.qe hint ['))
     observed = {'stdout': result.stdout, 'stderr': result.stderr, 'rc': str(result.returncode).encode() + b'\n'}
     observed.update({'file-' + str(p.relative_to(directory)): p.read_bytes() for p in directory.rglob('*') if p.is_file()})
     for name, data in observed.items():
