@@ -29,6 +29,7 @@ CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
          'NWChem', 'NWChemMD', 'ORCA', 'ECCE-QM')
 sys.path.insert(0, str(REPO/'scripts/parsers'))
 import gmx_caps
+import gmx_ends
 
 # Where the Python generator is deliberately better than the Perl it was ported
 # from. The oracle stays frozen and the goldens stay pure Perl output, so each
@@ -146,7 +147,16 @@ DIVERGENCES = (
             b'    echo "The structure\'s ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@\n    cp step3.gro ion.gro\n  elif [ "$SOURCE" = box ] && [ -z "$GENION_CONC" ] &&\n     { [ "$NEUT" = 0 ] || [ "$PRESOLV" = 0 ] || [ "`echo "$QSYS" | awk \'{ print ($1 < 0.01 && $1 > -0.01) }\'`" = 1 ]; }; then\n    echo "No further ions are added (total charge $QSYS)." >> @@OUT@@\n'),
     # #1508: capped chain ends are left without a charge; NAMES come from gmx_caps.
     ('B', b'ECCE_AWK_END\nprepStep() {', b"ECCE_AWK_END\ncat > ecce_caps.awk << 'ECCE_AWK_END'\n"
-          +gmx_caps.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+          +gmx_caps.awk_program().encode()+b"ECCE_AWK_END\ncat > ecce_ends.awk << 'ECCE_AWK_END'\n"
+          +gmx_ends.awk_program().encode()+b'ECCE_AWK_END\nprepIn=/dev/null\nprepStep() {'),
+    # #1509: pdb2gmx knows O1/O2 at a chain's end only before a TER line.
+    ('B', b'      pdb=prep_in.pdb\n      opts=""\n', br'''      # the oxygens and hydrogens of free chain ends get names pdb2gmx takes
+      [ "$IGNH" = 1 ] && keep=0 || keep=1
+      awk -v keep=$keep -f ecce_ends.awk prep_in.pdb > prep_end.pdb 2> prep.ends
+      cat prep.ends >> @@OUT@@
+      pdb=prep_end.pdb
+      opts=""
+'''),
     ('B', b'  "$@" > prep.step 2>&1 < /dev/null\n', b'  "$@" > prep.step 2>&1 < "$prepIn"\n'),
     ('B', b'genionRun() {\n', br'''# The force field's residues, looked for where pdb2gmx looks.
 ffRtp() {

@@ -950,6 +950,11 @@ end of a chain are found by residue name and left uncharged (`pdb2gmx -ter`, ans
 are changed to the force field's. `gromacs.gmxlog` has a line `ECCE-PREPARE capped end ACE 1 chain A` for each cap.
 Free ends keep the charged default; GROMOS has no methylamide.
 
+GROMACS Prepare, atom names at free chain ends (#1509): nothing to set. O1/O2, OT1/OT2, OT, OC1/OC2 and O'/O'' of a
+chain's last residue become O/OXT; with `IGNH=0` also HT1-3 and HN1-3 of the first residue become H1-3. Only standard
+protein residues, never a ligand. `gromacs.gmxlog` has `ECCE-PREPARE chain end LYS 8 chain A: O1 -> O, O2 -> OXT`.
+With `IGNH=0` a terminal HXT or HO still stops pdb2gmx: remove it. Test: `gromacs_free_ends`.
+
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").
 
 Mineral topologies need no numpy and no atomipy: `scripts/ecce_minerals.py` assigns types, charges, bonds and angles with Python's standard library (only a `.cif` needs gemmi; `ECCE_ATOMIPY_PYTHON` is gone, `ECCE_MINFF_DIR` stays). `min.itp` from `minff_topology.py build` of ECCE 9.7.1 or older is wrong if its atom 1 is bonded to nothing (an interlayer K, Na, Cs or Ca listed first): every angle, and the O-H bonds, are one atom off. Sign with MINFF: the comment of an angle names the ion as the middle atom (`Ob-K-Op`); with ClayFF: a line of `[ bonds ]` joins two atoms that are not an O and an H, or there are fewer lines than H atoms. Build it again; types and charges were right.

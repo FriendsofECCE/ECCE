@@ -17,5 +17,5 @@ issues: [1508]
   molecule N-methylacetamide; an O atom tells them apart.
 - `gmx_caps.py` holds the Python and the awk of it: change both. The test
   compares them. gensub's parity test carries the shell part as a divergence.
-- GROMOS-style files name the oxygens of a free C-terminus O1 and O2; CHARMM27
-  and AMBER refuse those names. That is not about caps and not handled.
+- Oxygens called O1 and O2 at a free C-terminus are not about caps: see
+  [free ends](gromacs-prepare-free-end-names-need-a-ter-line.md).
