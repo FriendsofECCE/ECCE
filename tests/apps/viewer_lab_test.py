@@ -3,7 +3,8 @@
 
     tests/apps/viewer_lab_test.py [--build DIR] [--shots DIR] [--keep] [PART...]
 Headless through ECCE_BUILDER_SCRIPT, one part per fault: line (a linear
-molecule opens seen from its side).
+molecule opens seen from its side), rotation (numbers typed into Rotation
+X/Y/Z), units (value and unit of an energy whole in a narrow column).
 
 Exit status 77 (skip) without Xvfb or the built Builder.
 """
@@ -11,7 +12,9 @@ import argparse
 import os
 import re
 import shutil
+import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -86,7 +89,79 @@ def line(run, work):
           "a home view the user stored stays (%s)" % got)
 
 
-PARTS = {"line": line}
+def calculation(run, name):
+    """The arguments that open a stored calculation called name."""
+    project = os.path.join(run.localData, "users", "local", "lab")
+    os.makedirs(project, exist_ok=True)
+    shutil.copy(bo.PROJECT_META, os.path.join(project, ".ecce-meta"))
+    folder = os.path.join(project, name)
+    shutil.rmtree(folder, ignore_errors=True)
+    fixtures = os.path.join(HERE, "fixtures")
+    shutil.copytree(os.path.join(fixtures, "calc-water-vib"), folder,
+                    symlinks=True)
+    shutil.copy(os.path.join(fixtures, "calc-water-freq-g16", ".ecce-meta"),
+                folder)
+    return ["-context", "file://" + folder + "/"]
+
+
+def fields(text):
+    """(number, x, y, width, width needed) of X, Y, Z at each "rotationfields"."""
+    got = [tuple(map(int, m)) for m in re.findall(
+        r"BUILDER: rotationfield [XYZ] value=(-?\d+) at (\d+) (\d+) "
+        r"width=(\d+) needs=(\d+)", text)]
+    return [got[i:i + 3] for i in range(0, len(got), 3)]
+
+
+def rotation(run, work):
+    """Typed through X into the fields below the view."""
+    def typed(field, number, key):
+        def act(env, text):
+            x, y = fields(text)[-1][field][1:3]
+            for words in (["mousemove", str(x), str(y)],
+                          ["click", "--repeat", "3", "1"], ["type", number],
+                          ["key", key]):
+                subprocess.run(["xdotool"] + words, env=env)
+                time.sleep(0.4)
+        return act
+    for n, (key, want) in enumerate((("Return", (0, -1, 0)), ("Tab", (-1, 0, 0)),
+                                     ("Return", (0, 0, 1)))):
+        got = views(run("rotation-%d" % n, ["rotationfields", "shot act", "wait 500",
+                                            "camerastate"],
+                        acts={"act": typed(n, "90", key)}))
+        check(len(got) == 1 and same(got[0][0], want, 0.02) and
+              (n != 2 or abs(got[0][1][1]) > 0.99),
+              "90 and %s in Rotation %s turns about %s (%s)"
+              % (key, "XYZ"[n], "xyz"[n], got))
+    text = run("rotation-line", ["rotationfields", "camerastate", "rotate 40",
+                                 "resetview", "rotationfields", "camerastate"],
+               car(os.path.join(work, "h2.car"), H2_Z))
+    got = fields(text)
+    if check(len(got) == 2, "the fields at opening and after Reset View (%s)" % got):
+        check(all(f[3] >= f[4] for f in got[0]),
+              "number and both buttons of a field fit (%s)" % got[0])
+        check(all(abs(g[1][0]) == 90 for g in got),
+              "the fields show the turned view of H2 at once (%s)" % got)
+
+
+def units(run, work):
+    text = run("units", ["framesize 1366 768", "wait 1000", "columnwidth 380",
+                         "wait 1500", "shot units", "rows Energies",
+                         "columnwidth 330", "wait 1500", "rows Energies"],
+               calculation(run, "water"), {"ECCE_PANEL_MODE": "detail",
+                                           "ECCE_OPEN_PANEL": "Energies"})
+    fits = re.findall(r"BUILDER: fit (.*) \| \d+ \| (\d+) \| (\d+)", text)
+    check(len(fits) >= 4 and all(int(u) <= int(w) for _, u, w in fits),
+          "the unit of every energy is inside the panel (%s)" % fits)
+    widths = {int(w) for _, _, w in fits}
+    check(len(widths) == 2 and max(widths) < 400,
+          "both narrow widths were tried (%s)" % widths)
+    labels = re.findall(r"BUILDER: selectable (.*) \| (.*) \| [01]", text)
+    check(any("Hartree" in l for _, l in labels) and
+          all(k[:8] in l for k, l in labels),
+          "names are shortened, not lost (%s)" % labels[:3])
+
+
+PARTS = {"line": line, "rotation": rotation, "units": units}
 
 
 def main():
@@ -124,16 +199,18 @@ def main():
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
 
-        def run(name, lines, structure=eb.STRUCTURE, extra=None):
+        def run(name, lines, structure=eb.STRUCTURE, extra=None,
+                acts=None):
             text = eb.runBuilder(s, env, wrappers, name,
                                  ["wait 3000"] + lines + ["quit"], shots,
-                                 extra=extra, structure=structure)
+                                 extra=extra, structure=structure, acts=acts)
             if not check("ECCE_BUILDER_SCRIPT: quit" in text and
                          "FAIL" not in text,
                          "%s: the Builder runs to the end" % name):
                 say("\n".join("      | " + l for l in text.splitlines()[-15:]))
             return text
 
+        run.localData = s.localData()
         for part in args.parts or PARTS:
             say("== " + part)
             PARTS[part](run, s.state)
