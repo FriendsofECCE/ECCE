@@ -2794,10 +2794,11 @@ void Builder::restoreSettings()
      Move(area.GetPosition());
    } else if (firstRun) {
      //  Nearly the whole height of a low screen: the side column's tables
-     //  need it.  94 % leaves room for the title bar.
+     //  need it.  The title bar comes on top of this, and the window is
+     //  centred without it, so twice its height stays free.
      size = wxSize(area.width * 8 / 10,
                    wxMax(area.height * 8 / 10,
-                         wxMin(area.height * 94 / 100, 720)));
+                         wxMin(area.height - 72, 720)));
      SetSize(size);
      CentreOnScreen();
    } else if (size.x > area.width || size.y > area.height) {
