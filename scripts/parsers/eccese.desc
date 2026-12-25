@@ -1,0 +1,207 @@
+# Parse descriptor for ecce-se output (the built-in semi-empirical engine, code
+# ECCE-SE).  Its text is ecce-qm's (docs/qm/output-format.md), so the entries
+# are those of ecceqm.desc and ecceqm.parse, which stays in the install, reads them.
+
+[TE]
+Script=ecceqm.parse
+Begin=^energy_total\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[TEVEC]
+Script=ecceqm.parse
+Begin=^energy_step\s
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+[SCFITERVEC]
+Script=ecceqm.parse
+Begin=^scf_iterations\s
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+[SCFCONVVEC]
+Script=ecceqm.parse
+Begin=^scf_converged\s
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+[GEOMTRACE]
+Script=ecceqm.parse
+Begin=^begin geometry\b
+Frequency=all
+Skip=0
+End=^end geometry
+[END]
+
+[EGRAD][EGRADVEC]
+Script=ecceqm.parse
+Begin=^begin gradient\b
+Frequency=all
+Skip=0
+End=^end gradient
+[END]
+
+[EDISP]
+Script=ecceqm.parse
+Begin=^energy_dispersion\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[ETIME]
+Script=ecceqm.parse
+Begin=^wall_seconds\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[DIPOLE]
+Script=ecceqm.parse
+Begin=^dipole_debye\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[MULLIKEN]
+Script=ecceqm.parse
+Begin=^begin atoms\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end atoms
+[END]
+
+[ORBENG][ORBOCC]
+Script=ecceqm.parse
+Begin=^begin orbitals (restricted|alpha)
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end orbitals
+[END]
+
+[VIBFREQ][VIBIR]
+Script=ecceqm.parse
+Begin=^begin vibrations\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end vibrations
+[END]
+
+[HESSIAN]
+Script=ecceqm.parse
+Begin=^begin hessian\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end hessian
+[END]
+
+[VIB]
+Script=ecceqm.parse
+Begin=^begin normal_modes\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end normal_modes
+[END]
+
+[EZEROPT]
+Script=ecceqm.parse
+Begin=^zero_point_energy\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[THERMOTEMP]
+Script=ecceqm.parse
+Begin=^thermo_temperature\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[THERMOPRES]
+Script=ecceqm.parse
+Begin=^thermo_pressure_atm\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[THERMOSIGMA]
+Script=ecceqm.parse
+Begin=^symmetry_number\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[ETHERM]
+Script=ecceqm.parse
+Begin=^thermal_energy\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[ENTHALPY]
+Script=ecceqm.parse
+Begin=^enthalpy\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[ENTROPY]
+Script=ecceqm.parse
+Begin=^entropy_ts\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[EGIBBS]
+Script=ecceqm.parse
+Begin=^gibbs_energy\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[PROGRESS]
+Begin=^progress opt (.*)$
+Progress=opt $1
+History=energy,maxgrad,rmsgrad
+[END]
+
+[PROGRESS]
+Begin=^progress freq (.*)$
+Progress=freq $1
+[END]

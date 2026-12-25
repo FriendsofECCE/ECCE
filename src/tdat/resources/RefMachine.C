@@ -15,6 +15,8 @@
 
 #include <unistd.h>    // access
 #include <sys/stat.h>
+#include <fstream>
+#include <map>
 #include <mutex>
 #include "util/PosixCompat.H"
 #ifndef _WIN32
@@ -700,10 +702,24 @@ bool RefMachine::hasCode(const string& code) const
 }
 
 // Codes shipped with ECCE itself run on the machine ECCE runs on without any
-// registration.  The names of those codes live here.
+// registration.  A code says so in its .edml with <BuiltInProgram>; the three
+// names are those from before that element, whose installed packs lack it.
 bool RefMachine::bundledCode(const string& code, const string& refname)
 {
-  return (code == "ECCE-QM" || code == "ECCE-MD" || code == "ECCE-PW") && refname == "localhost";
+  if (refname != "localhost" || code.empty()) return false;
+  if (code == "ECCE-QM" || code == "ECCE-MD" || code == "ECCE-PW") return true;
+  static std::mutex guard;
+  static std::map<string, bool> known;
+  std::lock_guard<std::mutex> lock(guard);
+  auto it = known.find(code);
+  if (it == known.end()) {
+    std::ifstream file(Ecce::codeFile(Ecce::CodeCap, code + ".edml"));
+    bool found = false;
+    for (string line; !found && std::getline(file, line);)
+      found = line.find("<BuiltInProgram>") != string::npos;
+    it = known.emplace(code, found).first;
+  }
+  return it->second;
 }
 
 bool RefMachine::offersCode(const string& code) const

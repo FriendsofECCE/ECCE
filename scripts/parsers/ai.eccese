@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Writes an ecce-se input from an ECCE dictionary (.param) and fragment (.frag).
+
+ai.eccese -p -f -n <basename> -t <template> [-h] [-v]
+"""
+import re
+
+from ai_common import Generator, main, numeric
+
+RUNTYPES = {b'Energy': b'energy', b'Geometry': b'optimize', b'Vibration': b'frequency', b'GeoVib': b'optfreq'}
+
+
+class EcceSe(Generator):
+    def __init__(self):
+        super().__init__('eccese')
+
+    def RunType(self, *args):
+        run = self.value('RunType')
+        if run not in RUNTYPES:
+            self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration and GeoVib only)")
+        return RUNTYPES[run]
+
+    def Multiplicity(self, *args):
+        return b'%d' % (int(self.Unpaired()) + 1)
+
+    def Settings(self, *args):
+        lines = []
+        if self.value('RunType') in (b'Geometry', b'GeoVib'):
+            if self.value('ES.Runtype.ECCESE.Convergence') == b'Tight':
+                lines.append(b'opt_conv tight')
+            steps = self.value('ES.Runtype.ECCESE.MaxSteps')
+            if re.match(rb'^\s*[1-9]\d*\s*$', steps):
+                lines.append(b'maxsteps ' + steps.strip())
+        temperature = self.value('ES.Theory.SCF.ElectronicTemperature')
+        if re.match(rb'^\s*\d*\.?\d+\s*$', temperature) and numeric(temperature) not in (0, 300):
+            lines.append(b'electronic_temperature ' + temperature.strip())
+        return b'\n'.join(lines)
+
+    def chemsys(self, *args):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        rows = []
+        for symbol, coords in self.atoms:
+            if symbol == b'X':
+                self.error(b'ecce-se has no dummy atom')
+            rows.append(b'  %-2s  %14.9f  %14.9f  %14.9f' % ((symbol,) + tuple(numeric(c) for c in coords)))
+        return b'\n'.join(rows)
+
+
+if __name__ == '__main__':
+    main(EcceSe())

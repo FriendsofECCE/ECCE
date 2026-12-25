@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""ECCE-SE.expt <outfile>: the .param and .frag files of an imported ecce-se output."""
+import os
+import re
+import sys
+
+from xtb_parse import configure_streams, options
+
+RUNTYPES = {'optimize': 'Geometry', 'frequency': 'Vibration', 'optfreq': 'GeoVib'}
+
+configure_streams()
+opts, args = options(':hv', sys.argv[1:])
+if 'h' in opts or (len(args) != 1 and 'v' not in opts):
+    print('Usage: ECCE-SE.expt <outfile>')
+    sys.exit(0)
+if 'v' in opts:
+    sys.exit(0)
+try:
+    with open(args[0], encoding='utf-8', errors='replace') as source:
+        text = source.read().replace('\r\n', '\n')
+except OSError as error:
+    sys.stderr.write("Can't read %s\n" % args[0])
+    sys.exit(error.errno or 255)
+atoms = [row.split()[:6] for row in re.findall(r'^begin atoms.*\n([\s\S]*?)^end atoms', text, re.M)[0].splitlines()] \
+    if re.search(r'^end atoms', text, re.M) else []
+if not atoms:
+    print('No molecular geometry found in ' + args[0])
+    sys.exit(1)
+found = dict(re.findall(r'^(runtype|charge|multiplicity) +(\S+)', text, re.M))
+root = re.sub(r'\.[^.]*$', '', args[0])
+settings = []
+# The output does not name these; the input beside it does.
+if os.path.isfile(root + '.sein'):
+    with open(root + '.sein', encoding='utf-8', errors='replace') as deck:
+        said = dict(re.findall(r'^\s*(opt_conv|maxsteps|electronic_temperature)\s+(\S+)', deck.read(), re.M))
+    if said.get('opt_conv', '').lower() == 'tight':
+        settings.append(('ES.Runtype.ECCESE.Convergence', 'Tight'))
+    if 'maxsteps' in said:
+        settings.append(('ES.Runtype.ECCESE.MaxSteps', said['maxsteps']))
+    if 'electronic_temperature' in said:
+        settings.append(('ES.Theory.SCF.ElectronicTemperature', said['electronic_temperature']))
+charge = found.get('charge', '0')
+with open(root + '.param', 'w', encoding='utf-8', newline='\n') as out:
+    for key, value in [('title', root), ('Category', 'SE'), ('Theory', 'GFN2-xTB'),
+                       ('RunType', RUNTYPES.get(found.get('runtype'), 'Energy')), ('Charge', charge),
+                       ('ES.ChemSys.Multiplicity', found.get('multiplicity', '1'))] + settings:
+        out.write('%s:\t%s\n' % (key, value))
+with open(root + '.frag', 'w', encoding='utf-8', newline='\n') as out:
+    out.write('title:\t%s\ntype:\tmolecule\ncharge:\t%s\nnum_atoms:\t%d\natom_info:\tsymbol cart\natom_list:\n'
+              % (root, charge, len(atoms)))
+    for atom in atoms:
+        out.write(' ' + ' '.join([atom[1]] + atom[3:6]) + '\n')
