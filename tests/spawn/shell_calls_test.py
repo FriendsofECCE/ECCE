@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Every system(), popen(), Ecce::readCommand/runCommand and wxExecute in src
-is listed here with its reason.  A new one fails: start programs with Spawn
+"""Every system(), popen(), Ecce::readCommand/runCommand, wxExecute, fork(),
+exec and CreateProcess in src is listed here with its reason.  A new one fails: start programs with Spawn
 (util/Spawn.H), or ewxExecute (wxgui/ewxExecute.H) where a wxProcess is needed;
 both take a list of arguments, which needs no quoting."""
 import collections
@@ -12,7 +12,6 @@ SHELL = {
     # A command line on purpose: it holds options, "nohup ... &" or a script.
     "src/util/genutil/BrowserHelp.C": (1, "the browser command is the user's, with options"),
     "src/apps/launcher/WxLauncherScript.C": (1, "'exec' of a test script"),
-    "src/apps/metadyn/MetaEd.C": (2, "dialog command from the code's description, in the background"),
     "src/apps/jobstore/eccejobmaster.C": (1, "nohup and a log file; words quoted by RCommand::quotePath"),
     "src/comm/commxt/Launch.C": (1, "nohup ... &; starts the job master"),
     "src/comm/commtools/CodePrograms.C": (1, "macOS: asks the login shell for its PATH"),
@@ -49,11 +48,37 @@ WXEXECUTE = {
     "src/apps/builder/BuilderPbcTest.C": (1, "test hook"),
 }
 
+# A process started without the helper.  No shell, so no quoting, but on Windows
+# fork() always fails, and a caller that does not look takes that for success.
+PROCESS = {
+    "src/util/genutil/Spawn.C": (2, "the helper"),
+    "include/util/PosixCompat.H": (1, "Windows: the fork() that always fails"),
+    "src/util/genutil/BrowserHelp.C": (1, "Windows: opens an address, starts no program of ours"),
+    "src/apps/flock/ecce-flock.c": (2, "C without our libraries; runs its own arguments"),
+    "src/mlp/mlpdriver.cpp": (2, "without our libraries; a list, and talks to the program"),
+    # fork() alone: a copy of this program goes on, nothing is started.
+    "src/apps/jobstore/eccejobcontrol.C": (1, "the supervisor"),
+    "src/apps/jobstore/eccejobmaster.C": (1, "writes the sign-in pipe"),
+    "src/comm/commxt/JobStore.C": (1, "the monitor in the background"),
+    "src/comm/commxt/Launch.C": (1, "the monitor on a server"),
+    # Sign-in, ssh and what gets a channel from this program.
+    "src/apps/gateway/GatewayApp.C": (2, "closes ssh masters; a list"),
+    "src/comm/commtools/EcceShell.C": (3, "a list; reports what did not start"),
+    "src/comm/rcommand/DirectTransport.C": (6, "runs jobs on this machine"),
+    "src/comm/rcommand/DirectTransportWin.C": (2, "the same on Windows"),
+    "src/comm/rcommand/RCommand.C": (3, "remote shell"),
+    "src/wxgui/jms/WxJMSMessageDispatch.C": (3, "gives a tool the sign-in socket"),
+    "src/apps/organizer/CalcMgrApp.C": (1, "Windows: starts ECCE again, output to a log"),
+}
+
 KINDS = [
     ("system()/popen()", SHELL,
      re.compile(r"(?<![\w:.>\"])(?:::)?(?:system|_?popen)\s*\(")),
     ("Ecce::readCommand/runCommand", COMMAND,
      re.compile(r"\bEcce::(?:read|run)Command\s*\(")),
+    ("fork/exec/CreateProcess", PROCESS,
+     re.compile(r"(?<![\w.>\"])(?:v?fork|exec(?:l|lp|le|v|vp|ve|vpe)|posix_spawnp?|"
+                r"CreateProcess[AW]?|ShellExecute(?:Ex)?[AW]?|_?w?spawn[lv]p?e?)\s*\(")),
     ("wxExecute", WXEXECUTE, re.compile(r"\bwxExecute\s*\(")),
 ]
 
