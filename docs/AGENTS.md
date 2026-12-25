@@ -1875,7 +1875,7 @@ marked (experimental) are newer and less tested.
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
-| Gaussian 16 | Energy, Gradient, Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
+| Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
 | MOPAC | Energy, Geometry, GeoVib, Vibration | Semi-empirical | `running-codes-on-linux` |
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |

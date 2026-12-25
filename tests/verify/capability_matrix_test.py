@@ -19,8 +19,6 @@ KNOWN = {
         'the vibration-rotation constants are in the output file only; no property holds them',
     ('panel', 'Gaussian-16', 'ESPDIM'): 'the potential on a grid has no viewer; surfaces are made by ECCE',
     ('panel', 'Gaussian-16', 'ESPVEC'): 'see ESPDIM',
-    ('offer', 'Gaussian-16', 'ES.Runtype.Gradient.FiniteStepSize'):
-        'the dialog has the method but not the step; the default step is used',
     ('offer', 'Gaussian-16', 'ES.Theory.AIM.AIM'):
         'the dialog\'s "Do AIM CP" is written another way (ES.Theory.UseAIM)',
     ('offer', 'Gaussian-16', 'ES.Theory.AIM.UseAIM'): 'see ES.Theory.AIM.AIM',

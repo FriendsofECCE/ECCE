@@ -445,11 +445,12 @@ class Gaussian16(Generator):
             sys.stderr.buffer.write(b'ai.gauss16 warning [Freq=]: Gaussian cannot run an anharmonic analysis on projected frequencies (Freq=(Anharmonic,Projected) fails on a normal-mode count mismatch). Clear "Anharmonic Frequencies" or "Project Out Translation/Rotation".\n')
 
     # Analytic gradients need no method option. Finite Difference accepts
-    # a step size in units of 1.e-4 au, rounded to the nearest integer.
+    # a step size in units of 0.0001 Angstrom, rounded to the nearest integer;
+    # StepSize is valid only with EnOnly.
     def GradientOptions(self, *args):
         result = b'=(' + (b'EnOnly ' if self.value('ES.Runtype.Gradient.Method') == b'Finite Difference' else b'')
         step = numeric(self.value('ES.Runtype.Gradient.FiniteStepSize'))
-        if step != 0:
+        if step != 0 and self.value('ES.Runtype.Gradient.Method') != b'Analytic':
             result += b'StepSize = %d' % int(10000 * step + 0.5)
         return result + b') '
 
