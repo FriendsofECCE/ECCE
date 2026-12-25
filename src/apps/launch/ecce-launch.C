@@ -9,19 +9,24 @@
  * Prints "name: job id N" or "name: not launched: reason" per calculation,
  * with "name: note: ..." before it for a setting that was filled in or
  * dropped (no stored queue, a machine that passes no time limit).
- * Every calculation given gets one line, also when ECCE gives no answer.
+ * Every calculation given gets one line, also when ECCE gives no answer; the
+ * line comes as soon as that calculation is submitted. Ctrl-C lets the one in
+ * hand finish, submits no more and names both groups; a second Ctrl-C leaves
+ * at once.
  * --move on=M: a Submitted calculation whose Slurm job is still pending is
  * cancelled and submitted on M (#830); lines read "not moved: ..." if refused.
- * Exit 4: no answer in time (it may have been carried out); 5: the Organizer ended before answering. Exit 0: all launched; 1: some were not; 2: no running
+ * Exit 4: nothing has happened for 10 minutes (it may have been carried out); 5: the Organizer ended before answering. Exit 0: all launched; 1: some were not; 2: no running
  * ECCE session; 3: the Organizer is busy with a Launch Selected batch;
  * 64: usage.
  */
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <climits>
 #include <thread>
+#include <csignal>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -43,24 +48,65 @@ using std::vector;
 namespace {
 
 const char *const kNoAnswer =
-    "no answer from the Organizer; it may have been carried out — check before repeating";
+    "nothing has happened for 10 minutes; it may have been carried out — check before repeating";
 const char *const kOrganizerEnded =
     "the Organizer ended before answering; the request may have been carried out — check before repeating";
 const int kAckSeconds = 8;          // an Organizer answers at once
-const int kBatchSeconds = 10 * 60;  // a batch submits one by one
+const int kQuietSeconds = 10 * 60;  // since the Organizer last said something
 
 string gReplyId;
 bool gAck = false, gDone = false, gBusy = false, gQueued = false;
-vector<string> gLines;
+bool gMove = false, gAllOk = true;
+bool gHeard = false;               // a sign of life since the last look
+vector<string> gPrinted;           // lines printed already, as they came
+vector<string> gAnswered, gSubmitted, gNot;   // names, in the order they came
+volatile std::sig_atomic_t gInterrupts = 0;
+
+void onInterrupt(int)
+{
+  gInterrupts = gInterrupts + 1;
+  std::signal(SIGINT, onInterrupt);   // Windows drops the handler after one
+}
+
+void printLine(const string& line)
+{
+  size_t a = line.find('\t');
+  size_t b = a == string::npos ? a : line.find('\t', a + 1);
+  if (b == string::npos) { std::cout << line << std::endl; gAllOk = false; return; }
+  const string name = line.substr(0, a), ok = line.substr(a + 1, b - a - 1),
+               text = line.substr(b + 1);
+  if (ok == "warn") { std::cout << name << ": note: " << text << std::endl; return; }
+  gAnswered.push_back(name);
+  if (ok == "ok") {
+    gSubmitted.push_back(name);
+    std::cout << name << ": job id " << text << std::endl;
+  } else {
+    gNot.push_back(name);
+    gAllOk = false;
+    std::cout << name << (gMove ? ": not moved: " : ": not launched: ") << text << std::endl;
+  }
+}
 
 void replyCB(JMSMessage& msg)
 {
-  if (msg.getProperty("reply_id") != gReplyId) return;
   string kind = msg.getProperty("kind");
+  //  A batch is going on, ours or the one we wait behind.
+  if (kind == "working") { gHeard = true; return; }
+  if (msg.getProperty("reply_id") != gReplyId) return;
+  gHeard = true;
   if (kind == "ack") { gAck = true; if (msg.getProperty("queued") == "1") gQueued = true; return; }
   int n = msg.getIntProperty("n");
-  for (int i = 0; i < n; i++) gLines.push_back(msg.getProperty("line" + std::to_string(i)));
+  vector<string> before;
+  if (kind != "progress") before.swap(gPrinted);   // the answer repeats them
+  for (int i = 0; i < n; i++) {
+    const string line = msg.getProperty("line" + std::to_string(i));
+    auto seen = std::find(before.begin(), before.end(), line);
+    if (seen != before.end()) { before.erase(seen); continue; }
+    printLine(line);
+    if (kind == "progress") gPrinted.push_back(line);
+  }
   gAck = true;
+  if (kind == "progress") return;
   if (kind == "busy") gBusy = true;
   gDone = true;
 }
@@ -115,6 +161,39 @@ void unanswered(const vector<string>& given, const vector<string>& urls,
     std::cout << given[i] << ": submitted? " << why
               << ": check the Organizer and the queue (job name submit__"
               << leafOf(urls[i]) << ") before launching it again" << std::endl;
+}
+
+//  The calculations given that have no line yet. Names are compared only when
+//  some are missing, as a stored name need not equal its folder name.
+void withoutLine(const vector<string>& given, const vector<string>& urls,
+                 vector<string>& missingGiven, vector<string>& missingUrls)
+{
+  if (gAnswered.size() >= urls.size()) return;
+  vector<string> left = gAnswered;    // two folders may hold the same name
+  for (size_t i = 0; i < urls.size(); i++) {
+    auto it = std::find_if(left.begin(), left.end(), [&](const string& n) {
+      return n == leafOf(urls[i]) || n == urls[i]; });
+    if (it != left.end()) { left.erase(it); continue; }
+    missingGiven.push_back(given[i]);
+    missingUrls.push_back(urls[i]);
+  }
+}
+
+string joined(const vector<string>& names)
+{
+  string s;
+  for (const string& n : names) s += (s.empty() ? "" : ", ") + n;
+  return s.empty() ? "none" : s;
+}
+
+//  After Ctrl-C: both groups by name; `unknown` has no answer from ECCE.
+void sayStopped(const vector<string>& unknown)
+{
+  std::cerr << "ecce-launch: stopped.\n  " << (gMove ? "Moved: " : "Submitted: ")
+            << joined(gSubmitted) << "\n  " << (gMove ? "Not moved: " : "Not submitted: ")
+            << joined(gNot) << std::endl;
+  if (!unknown.empty())
+    std::cerr << "  No answer yet, may have been submitted: " << joined(unknown) << std::endl;
 }
 
 }  // namespace
@@ -181,14 +260,15 @@ int main(int argc, char **argv)
   const string sessKey = sessionKey();
   if (sessKey.empty()) return notRunning();
 
-  bool allOk = true;
+  gMove = move;
   vector<string> urls, given;
   for (size_t i = 0; i < args.size(); i++) {
     string url, why;
     if (toUrl(args[i], url, why)) { urls.push_back(url); given.push_back(args[i]); }
     else {
       std::cout << args[i] << ": not launched: " << why << std::endl;
-      allOk = false;
+      gNot.push_back(args[i]);
+      gAllOk = false;
     }
   }
   if (urls.empty()) return 1;
@@ -222,40 +302,61 @@ int main(int argc, char **argv)
   msg->addProperty("gpus", gpus);
   msg->addProperty("gputype", gpuType);
   msg->addProperty("move", move ? "yes" : "no");
+  msg->addProperty("progress", "1");
   msg->addIntProperty("n", (int)urls.size());
   for (size_t i = 0; i < urls.size(); i++)
     msg->addProperty("url" + std::to_string(i), urls[i]);
+  std::signal(SIGINT, onInterrupt);
   bool sent = pub.publish("ecce_launch_request", *msg);
   delete msg;
   if (!sent) return notRunning();
 
   end = clock::now() + std::chrono::seconds(kAckSeconds);
   bool organizerEnded = false;
-  bool timedOut = false, batchLimitSet = false;
+  bool timedOut = false, acknowledged = false, leaving = false;
+  int interruptsSeen = 0;
   while (!gDone) {
-    if (clock::now() >= end) { timedOut = true; break; }
     sub.processMessage();
+    if (gAck && gHeard) end = clock::now() + std::chrono::seconds(kQuietSeconds);
+    gHeard = false;
+    if (!gDone && clock::now() >= end) { timedOut = true; break; }
+    if (!gDone && gInterrupts > interruptsSeen) {
+      if (interruptsSeen > 0) { leaving = true; break; }
+      interruptsSeen = 1;
+      JMSMessage *stop = pub.newMessage();
+      stop->addProperty("reply_id", gReplyId);
+      pub.publish("ecce_launch_cancel", *stop);
+      delete stop;
+      std::cerr << "ecce-launch: stopping after the calculation being submitted; "
+                   "press Ctrl-C again to leave at once" << std::endl;
+    }
     if (gDone) break;
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     if (gAck && !gDone && organizer.gone()) { organizerEnded = true; break; }
-    if (gAck && !gDone && !batchLimitSet) {
-      // set once: resetting it every pass would make the limit never fire
-      end = clock::now() + std::chrono::seconds(kBatchSeconds);
-      batchLimitSet = true;
+    if (gAck && !gDone && !acknowledged) {
+      acknowledged = true;
       if (gQueued)
         std::cerr << "ecce-launch: queued behind a launch that is running; waiting"
                   << std::endl;
     }
   }
+  vector<string> missingGiven, missingUrls;
+  withoutLine(given, urls, missingGiven, missingUrls);
+  if (leaving) {
+    sayStopped(missingGiven);
+    return 4;
+  }
   if (organizerEnded) {
     std::cerr << "ecce-launch: " << kOrganizerEnded << std::endl;
+    if (!gAnswered.empty() && !missingGiven.empty())
+      std::cerr << "  No answer for: " << joined(missingGiven) << std::endl;
     return 5;
   }
   if (timedOut) {
     if (!gAck) return notRunning();
-    for (size_t i = 0; i < urls.size(); i++)
-      std::cout << given[i] << ": " << kNoAnswer << " (job name submit__"
-                << leafOf(urls[i]) << ")" << std::endl;
+    for (size_t i = 0; i < missingUrls.size(); i++)
+      std::cout << missingGiven[i] << ": " << kNoAnswer << " (job name submit__"
+                << leafOf(missingUrls[i]) << ")" << std::endl;
     return 4;  // no answer: may have been carried out
   }
   if (gBusy) {
@@ -264,30 +365,10 @@ int main(int argc, char **argv)
     return 3;
   }
 
-  vector<string> answered;
-  for (size_t i = 0; i < gLines.size(); i++) {
-    size_t a = gLines[i].find('\t');
-    size_t b = a == string::npos ? a : gLines[i].find('\t', a + 1);
-    if (b == string::npos) { std::cout << gLines[i] << std::endl; allOk = false; continue; }
-    string name = gLines[i].substr(0, a), ok = gLines[i].substr(a + 1, b - a - 1),
-           text = gLines[i].substr(b + 1);
-    if (ok != "warn") answered.push_back(name);
-    if (ok == "warn") std::cout << name << ": note: " << text << std::endl;
-    else if (ok == "ok") std::cout << name << ": job id " << text << std::endl;
-    else { std::cout << name << (move ? ": not moved: " : ": not launched: ") << text << std::endl; allOk = false; }
-  }
-  //  The Organizer answers one line per calculation; match names only when
-  //  some are missing, as a stored name need not equal its folder name.
-  vector<string> missingGiven, missingUrls;
-  for (size_t i = 0; answered.size() < urls.size() && i < urls.size(); i++) {
-    bool found = false;
-    for (const string& n : answered)
-      if (n == leafOf(urls[i]) || n == urls[i]) { found = true; break; }
-    if (!found) { missingGiven.push_back(given[i]); missingUrls.push_back(urls[i]); }
-  }
   if (!missingUrls.empty()) {
     unanswered(missingGiven, missingUrls, "ECCE's answer has no line for it");
-    allOk = false;
+    gAllOk = false;
   }
-  return allOk ? 0 : 1;
+  if (gInterrupts > 0) sayStopped(missingGiven);
+  return gAllOk ? 0 : 1;
 }

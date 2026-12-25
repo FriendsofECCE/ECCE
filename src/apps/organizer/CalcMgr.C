@@ -7110,7 +7110,8 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
 
 bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
                                const LaunchBatch::Target& target,
-                               vector<string>& lines)
+                               vector<string>& lines,
+                               const CommandWatch *watch)
 {
   lines.clear();
   if (p_batch) return false;
@@ -7129,22 +7130,43 @@ bool CalcMgr::launchForCommand(const vector<EcceURL>& urls,
     else if (task) tasks.push_back(task);
     else lines.push_back(urls[i].toString() + "\tno\tnot a calculation in this session");
   }
-  if (tasks.empty()) return true;
-  vector<LaunchSelected::Row> rows = LaunchSelected::plan(tasks, target);
-  LaunchSelected::run(rows);
-  for (size_t i = 0; i < rows.size(); i++) {
-    const LaunchSelected::Row& r = rows[i];
+  vector<LaunchSelected::Row> rows;
+  if (!tasks.empty()) rows = LaunchSelected::plan(tasks, target);
+  auto linesOf = [](const LaunchSelected::Row& r) {
+    vector<string> said;
     //  What was filled in or dropped is said before the result, never blocks.
     if (!r.plan.notes.empty())
-      lines.push_back(r.plan.name + "\twarn\t" + r.plan.notes);
+      said.push_back(r.plan.name + "\twarn\t" + r.plan.notes);
     string line = r.plan.name + "\t";
     if (!r.plan.ready) line += "no\t" + r.plan.problem;
-    else if (!r.attempted) line += "no\tnot attempted";
+    else if (!r.attempted) line += "no\tthe launch was stopped before this calculation";
     else if (r.submitted) {
       string id = r.task->jobdata().jobid;
       line += "ok\t" + (id.empty() ? string("not reported") : id);
     } else line += "no\t" + r.outcome;
-    lines.push_back(line);
+    said.push_back(line);
+    return said;
+  };
+  //  Each row's lines are made once: ecce-launch leaves out of the final
+  //  answer what it has printed already, by comparing the text.
+  vector<vector<string> > said(rows.size());
+  vector<string> early = lines;
+  for (size_t i = 0; i < rows.size(); i++) {
+    if (rows[i].plan.ready) continue;
+    said[i] = linesOf(rows[i]);
+    early.insert(early.end(), said[i].begin(), said[i].end());
+  }
+  if (watch && watch->said && !early.empty()) watch->said(early);
+  if (rows.empty()) return true;
+  LaunchSelected::run(rows,
+      [&](size_t i, const LaunchSelected::Row& r) {
+        said[i] = linesOf(r);
+        if (watch && watch->said) watch->said(said[i]);
+      },
+      watch ? watch->cancelled : std::function<bool()>());
+  for (size_t i = 0; i < rows.size(); i++) {
+    if (said[i].empty()) said[i] = linesOf(rows[i]);
+    lines.insert(lines.end(), said[i].begin(), said[i].end());
   }
   return true;
 }
@@ -7167,13 +7189,21 @@ static bool slurmLinePending(const string& line)
 //  path, returned to Ready (run log kept) and submitted by launchForCommand.
 bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
                                    const LaunchBatch::Target& target,
-                                   vector<string>& lines)
+                                   vector<string>& lines,
+                                   const CommandWatch *watch)
 {
   lines.clear();
   if (p_batch) return false;
   wxWeakRef<CalcMgr> here(this);
   const string ns = VDoc::getEcceNamespace();
+  size_t told = 0;
+  auto tell = [&]() {
+    if (watch && watch->said && told < lines.size())
+      watch->said(vector<string>(lines.begin() + told, lines.end()));
+    told = lines.size();
+  };
   for (const EcceURL& url : urls) {
+    tell();
     WxResourceTreeItemData *item = findNodeFresh(url, false);
     TaskJob *task = item ? dynamic_cast<TaskJob*>(item->getResource()) : 0;
     if (!task) {
@@ -7182,6 +7212,11 @@ bool CalcMgr::moveLaunchForCommand(const vector<EcceURL>& urls,
     }
     const string name = item->getName();
     auto no = [&](const string& why) { lines.push_back(name + "\tno\t" + why); };
+    //  Only here: once its job is cancelled a calculation must be submitted again.
+    if (watch && watch->cancelled && watch->cancelled()) {
+      no("the command was stopped before this calculation. Nothing changed");
+      continue;
+    }
     const ResourceDescriptor::RUNSTATE st = task->getState();
     if (st != ResourceDescriptor::STATE_SUBMITTED) {
       no("state is " + ResourceUtils::stateToString(st) +

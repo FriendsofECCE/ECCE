@@ -17,12 +17,14 @@
 #include "comm/RCommand.H"
 #include "tdat/AuthCache.H"
 #include "util/Ecce.H"
+#include "util/JMSMessage.H"
 #include "dsm/MachinePreferences.H"
 #include "dsm/TaskJob.H"
 #include "tdat/RefMachine.H"
 #include "dsm/AllocationProfiles.H"
 #include "dsm/ResourceDescriptor.H"
 #include "wxgui/WindowShot.H"
+#include "wxgui/WxJMSMessageDispatch.H"
 #include "wxgui/WxJMSSubscriber.H"
 #include "wxgui/ewxDialog.H"
 
@@ -369,7 +371,7 @@ bool LaunchSelected::Batch::nextRow()
     if (!LaunchBatch::storeTarget(r.task, r.plan)) {
       r.outcome = "Unable to save launch settings for " + r.plan.name;
       LaunchBatch::recordFailure(r.task, r.outcome);
-      p_cur = 0;
+      rowEnded();
       continue;
     }
     p_job.reset(new LaunchBatch::Job(r.task, &p_hostChecks));
@@ -387,12 +389,23 @@ bool LaunchSelected::Batch::nextRow()
       r.outcome = error;
       LaunchBatch::recordFailure(r.task, error);
       p_job.reset();
-      p_cur = 0;
+      rowEnded();
       continue;
     }
     return true;
   }
   return false;
+}
+
+//  An ecce-launch waiting for this batch, or behind it, gives up only when
+//  nothing happens; no reply_id, so that every one of them hears it.
+static void sayWorking()
+{
+  WxJMSMessageDispatch *app = dynamic_cast<WxJMSMessageDispatch*>(wxTheApp);
+  if (!app) return;
+  std::unique_ptr<JMSMessage> msg(app->newMessage());
+  msg->addProperty("kind", "working");
+  app->publish("ecce_launch_reply", *msg);
 }
 
 void LaunchSelected::Batch::endRow(bool ok)
@@ -413,7 +426,14 @@ void LaunchSelected::Batch::endRow(bool ok)
     LaunchBatch::recordFailure(r.task, r.outcome);
   }
   p_job.reset();
+  rowEnded();
+}
+
+void LaunchSelected::Batch::rowEnded()
+{
+  const Row& r = *p_cur;
   p_cur = 0;
+  if (p_onRow) p_onRow(&r - &p_rows[0], r);
 }
 
 void LaunchSelected::Batch::finish()
@@ -435,6 +455,7 @@ bool LaunchSelected::Batch::tick()
   if (p_worker.joinable()) {
     if (!p_stepDone) return false;
     stepJoined();
+    sayWorking();
     Row& r = *p_cur;
     if (!p_stepOk) {
       r.outcome = p_job->message();
@@ -477,11 +498,16 @@ void LaunchSelected::Batch::stepJoined()
   RCommand::applyDeferredPassCache();
 }
 
-void LaunchSelected::run(vector<Row>& rows)
+void LaunchSelected::run(vector<Row>& rows,
+                         const std::function<void(size_t, const Row&)>& rowDone,
+                         const std::function<bool()>& cancelled)
 {
   Batch batch(0, rows, std::function<void(const vector<Row>&)>());
+  batch.onRow(rowDone);
   batch.start();
-  while (!batch.tick()) {
+  while (true) {
+    if (cancelled && cancelled()) batch.stop();
+    if (batch.tick()) break;
     wxTheApp->Yield(true);
     wxMilliSleep(20);
   }
@@ -503,18 +529,27 @@ string LaunchSelected::report(const vector<Row>& rows)
   return s;
 }
 
+string LaunchSelected::headline(const vector<Row>& rows)
+{
+  size_t ok = 0, bad = 0, notRun = 0, skipped = 0;
+  for (const Row& r : rows) {
+    if (!r.plan.ready) skipped++;
+    else if (r.submitted) ok++;
+    else if (r.attempted) bad++;
+    else notRun++;
+  }
+  string s = std::to_string(ok) + " submitted, " + std::to_string(bad) + " failed";
+  if (notRun) s += ", " + std::to_string(notRun) + " not run";
+  if (skipped) s += ", " + std::to_string(skipped) + " skipped";
+  return s + ".";
+}
+
 void LaunchSelected::showResults(wxWindow *parent, const vector<Row>& rows)
 {
-  size_t ok = 0, bad = 0;
-  for (const Row& r : rows) {
-    if (r.submitted) ok++;
-    else if (r.attempted) bad++;
-  }
   ewxDialog dlg(parent, wxID_ANY, "Launch Selected", wxDefaultPosition,
                 wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
-  wxString head = wxString::Format("%zu submitted, %zu failed.", ok, bad);
-  top->Add(new wxStaticText(&dlg, wxID_ANY, head), 0, wxALL, 12);
+  top->Add(new wxStaticText(&dlg, wxID_ANY, U(headline(rows))), 0, wxALL, 12);
   wxListCtrl *list = new wxListCtrl(&dlg, wxID_ANY, wxDefaultPosition,
                                     wxSize(640, 280), wxLC_REPORT);
   list->AppendColumn("Calculation", wxLIST_FORMAT_LEFT, 220);

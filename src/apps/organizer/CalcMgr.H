@@ -282,9 +282,15 @@ public:
   // ecce-launch (#687): Launch Selected without dialogs for a request from
   // another process. One line per calculation, "name\tok\tjob id" or
   // "name\tno\treason"; false, with lines empty, while a batch submits.
+  // `watch` hears the lines as they come and can stop the rest.
+  struct CommandWatch {
+    std::function<void(const vector<string>&)> said;
+    std::function<bool()> cancelled;
+  };
   bool launchForCommand(const vector<EcceURL>& urls,
                         const LaunchBatch::Target& target,
-                        vector<string>& lines);
+                        vector<string>& lines,
+                        const CommandWatch *watch = 0);
   // lastGeom: end a running job first and start the copy from its last
   // stored geometry. cores > 0 and a non-empty wall ("D H:M" or H:M) are
   // stored as the copy's launch settings. A non-empty basis
@@ -297,7 +303,8 @@ public:
   // the calculation on target.machine; same line format as launchForCommand.
   bool moveLaunchForCommand(const vector<EcceURL>& urls,
                             const LaunchBatch::Target& target,
-                            vector<string>& lines);
+                            vector<string>& lines,
+                            const CommandWatch *watch = 0);
   // ecce-terminate (#695): Terminate Selected without the dialog; same line
   // format as launchForCommand. False, with lines empty, while a batch submits.
   bool terminateForCommand(const vector<EcceURL>& urls, const string& reason,
