@@ -6431,6 +6431,17 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:sessionReloadTest>)
   set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
 
+  # A shipped example replaces only an untouched copy, once complete (#569).
+  add_executable(exampleCopyTest tests/filedsi/exampleCopyTest.C)
+  target_link_libraries(exampleCopyTest PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME example_copy
+           COMMAND exampleCopyTest ${CMAKE_CURRENT_SOURCE_DIR}/data/client/examples
+                   ${CMAKE_BINARY_DIR}/example-copy-test)
+  set_tests_properties(example_copy PROPERTIES TIMEOUT 120
+    ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
   # Tools > Allocations: every window that waits for a query is told.
   add_executable(allocation_waiters_test tests/allocations/waiters_test.C)
   target_link_libraries(allocation_waiters_test PRIVATE
