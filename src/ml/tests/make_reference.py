@@ -7,6 +7,7 @@
 import os
 import sys
 import warnings
+import zipfile
 
 warnings.filterwarnings("ignore")
 import ase
@@ -23,6 +24,9 @@ torch.set_default_dtype(torch.float64)
 def structures(elements):
     rng = np.random.default_rng(955)
     out = [("water", ase.build.molecule("H2O")), ("methane", ase.build.molecule("CH4"))]
+    # Off the symmetric places, so that no force component is zero.
+    for _, a in out:
+        a.positions += rng.normal(0, 0.06, a.positions.shape)
     si = ase.build.bulk("Si", "diamond", 5.43)
     si.positions[1] += [0.11, -0.07, 0.05]
     si.set_cell(si.cell @ (np.eye(3) + [[0.01, 0.02, 0], [0, -0.015, 0.01], [0, 0, 0.005]]), scale_atoms=True)
@@ -57,11 +61,11 @@ def small_model(kind):
     return m
 
 
-def write(f, name, x):
+def write(f, name, x, digits=15):
     x = np.asarray(x.detach().cpu() if torch.is_tensor(x) else x, dtype=float).ravel()
     f.write(f"array {name} {x.size}\n")
     for k in range(0, x.size, 6):
-        f.write(" ".join("%.15g" % v for v in x[k:k + 6]) + "\n")
+        f.write(" ".join("%.*g" % (digits, v) for v in x[k:k + 6]) + "\n")
 
 
 def by_channel(x, channels):
@@ -114,7 +118,16 @@ def main():
     if sys.argv[1] == "small":
         for kind in ("density", "scalar", "tensor"):
             m = small_model(kind)
-            torch.save(m, os.path.join(sys.argv[2], kind + ".model"))
+            path = os.path.join(sys.argv[2], kind + ".model")
+            # Half of every weight zero: packs better. Not the coupling
+            # coefficients, which ECCE-ML does not read but computes.
+            for n, v in list(m.named_parameters()) + [b for b in m.named_buffers() if "U_matrix" in b[0]]:
+                v.data = v.data.float().double()
+            torch.save(m, path + ".tmp")
+            with zipfile.ZipFile(path + ".tmp") as a, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as b:
+                for n in a.namelist():
+                    b.writestr(zipfile.ZipInfo(n), a.read(n), zipfile.ZIP_DEFLATED, 9)
+            os.remove(path + ".tmp")
             numbers(m, os.path.join(sys.argv[2], kind + ".txt"), True)
     else:
         numbers(torch.load(sys.argv[2], map_location="cpu", weights_only=False), sys.argv[3], False)

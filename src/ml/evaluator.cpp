@@ -59,9 +59,15 @@ class Engine : public Evaluator {
     M hidden, dHidden;                 // last hidden layer of the radial network, per edge
     M features;                        // linear_up of the layer's input, C x lm x atom
     M message;                         // C x lm x atom, input of the contraction
-    M mixed;                           // before the skip on the message
     std::vector<Real> norm;            // 1 / (1 + density)
     std::vector<Real> dDensity;        // per edge
+  };
+  // One thread's share of the gradient, and its scratch space.
+  struct Work {
+    std::vector<std::array<double, 3>> dx;  // dE/dx
+    double virial[9] = {};
+    M dSent;                           // dE/d(features of the senders)
+    M dMsg, dA, dR, dH;
   };
 
  public:
@@ -117,6 +123,28 @@ class Engine : public Evaluator {
           pairE[size_t(i)] += v;
         }
 
+#ifdef _OPENMP
+    std::vector<Work> work(gradient ? size_t(omp_get_max_threads()) : 1);
+#else
+    std::vector<Work> work(1);
+#endif
+    if (gradient) for (Work& w : work) w.dx.assign(size_t(n), {{0, 0, 0}});
+    // dE/dr of every edge, without the factor "scale".
+    const auto along = [&](Work& w, int e, const double g[3]) {
+      const Edge& q = edges[size_t(e)];
+      for (size_t a = 0; a < 3; ++a) {
+        w.dx[size_t(q.to)][a] += g[a];
+        w.dx[size_t(q.from)][a] -= g[a];
+        for (size_t b = 0; b < 3; ++b) w.virial[3 * a + b] += q.r[a] * g[b];
+      }
+    };
+    if (gradient && m.zbl)
+      for (int e = 0; e < ne; ++e) {
+        const double d = pairD[size_t(e)] / r[size_t(e)], *q = edges[size_t(e)].r;
+        const double g[3] = {d * q[0], d * q[1], d * q[2]};
+        along(work[0], e, g);
+      }
+
     Result res;
     res.atomEnergy.assign(size_t(n), 0.0);
     std::vector<Tape> tape(layer_.size());
@@ -127,6 +155,76 @@ class Engine : public Evaluator {
       feats.push_back(std::move(x));
     }
     if (trace) tell(trace, "pair", pairE);
+
+    // The way back through layer t for one atom: from dE/d(its output) to the
+    // edges that end on it, to its own input, and to its senders' features.
+    const auto back = [&](size_t t, int i, const M& dOut, const M& R, M& dIn, Work& w) {
+      const Interaction& I = m.interactions[t];
+      const Product& P = m.products[t];
+      const Layer& L = layer_[t];
+      const Tape& T = tape[t];
+      const size_t sp = size_t(el[size_t(i)]);
+      const int nIn = (I.lIn + 1) * (I.lIn + 1), e0 = first[size_t(i)], deg = first[size_t(i) + 1] - e0;
+      const Real* message = T.message.data() + Eigen::Index(i) * nlm * C;
+      M dB(C, dOut.cols());
+      for (int l = 0; l <= P.lOut; ++l) {
+        dB.middleCols(l * l, 2 * l + 1).noalias() = L.out[size_t(l)].transpose() * dOut.middleCols(l * l, 2 * l + 1);
+        if (t > 0 && I.residual && l <= I.lSkip)
+          dIn.middleCols(Eigen::Index(i) * nIn + l * l, 2 * l + 1).noalias() += L.skip[size_t(l)][sp].transpose() * dOut.middleCols(l * l, 2 * l + 1);
+      }
+      if (deg == 0) return;
+      w.dMsg.setZero(C, nlm);
+      contractBack(P.contraction, L.coef[sp], message, dB, w.dMsg);
+      // message is linear in the factor 1 / (1 + density).
+      const Real dDens = I.density ? -T.norm[size_t(i)] * Eigen::Map<const M>(message, C, nlm).cwiseProduct(w.dMsg).sum() : Real(0);
+      w.dA.resize(C, L.columns);
+      for (int l = 0; l <= m.lMax; ++l) {
+        M d = w.dMsg.middleCols(l * l, 2 * l + 1) * T.norm[size_t(i)];
+        if (!I.residual) d = (L.skip[size_t(l)][sp].transpose() * d).eval();
+        for (int k = 0; k < I.copies[size_t(l)]; ++k)
+          w.dA.middleCols(L.offset[size_t(l)] + k * (2 * l + 1), 2 * l + 1).noalias() = L.linear[size_t(l)].middleCols(k * C, C).transpose() * d;
+      }
+      w.dR.setZero(R.rows(), deg);
+      std::vector<std::array<Real, kNumLm>> dy(static_cast<size_t>(deg));
+      for (int k = 0; k < deg; ++k) {
+        const Eigen::Index from = Eigen::Index(edges[size_t(e0 + k)].from) * nIn;
+        dy[size_t(k)].fill(0);
+        gatherBack(I, L, &T.features(0, from), &Y(0, e0 + k), &R(0, k), w.dA, &w.dR(0, k), dy[size_t(k)].data(), t > 0 ? &w.dSent(0, from) : nullptr);
+      }
+      w.dH.noalias() = L.net.w.back().transpose() * w.dR;
+      for (int k = 0; k < deg; ++k) {
+        const int e = e0 + k;
+        double d = w.dH.col(k).dot(T.dHidden.col(e));
+        if (I.density) d += dDens * T.dDensity[size_t(e)];
+        d /= r[size_t(e)];
+        const double *q = edges[size_t(e)].r, *grad = &dY[size_t(e) * size_t(nlm) * 3];
+        double g[3] = {d * q[0], d * q[1], d * q[2]};
+        for (int a = 0; a < nlm; ++a) for (int b = 0; b < 3; ++b) g[b] += double(dy[size_t(k)][size_t(a)]) * grad[3 * a + b];
+        along(w, e, g);
+      }
+    };
+    // Sum over the threads, and through the linear layer on the features.
+    const auto collect = [&](size_t t, M& dIn) {
+      const Interaction& I = m.interactions[t];
+      const int nIn = (I.lIn + 1) * (I.lIn + 1);
+#pragma omp parallel for schedule(static)
+      for (int i = 0; i < n; ++i) {
+        M d = M::Zero(C, nIn);
+        for (const Work& w : work) if (w.dSent.size() > 0) d += w.dSent.middleCols(Eigen::Index(i) * nIn, nIn);
+        for (int l = 0; l <= I.lIn; ++l)
+          dIn.middleCols(Eigen::Index(i) * nIn + l * l, 2 * l + 1).noalias() += layer_[t].up[size_t(l)].transpose() * d.middleCols(l * l, 2 * l + 1);
+      }
+    };
+    const auto mine = [&]() -> Work& {
+#ifdef _OPENMP
+      return work[size_t(omp_get_thread_num())];
+#else
+      return work[0];
+#endif
+    };
+    const size_t last = layer_.size() - 1;
+    M dIn;                 // dE/d(input) of the layer handled last
+    std::vector<M> dRead(layer_.size());  // d(readout)/d(scalar output), C x atom
 
     for (size_t t = 0; t < layer_.size(); ++t) {
       const Interaction& I = m.interactions[t];
@@ -148,8 +246,13 @@ class Engine : public Evaluator {
       T.features.resize(C, Eigen::Index(nIn) * n);
       T.message.resize(C, Eigen::Index(nlm) * n);
       M out(C, Eigen::Index(nOut) * n);
+      std::vector<double> ro(size_t(n), 0.0);
+      if (gradient) dRead[t].resize(C, n);
+      const bool turn = gradient && t == last;  // the last layer goes back at once, its radial weights are at hand
+      if (turn && t > 0) dIn.setZero(C, Eigen::Index(nIn) * n);
 #pragma omp parallel
       {
+        if (turn && t > 0) mine().dSent.setZero(C, Eigen::Index(nIn) * n);
         M A(C, L.columns), R, B(C, nOut);
 #pragma omp for schedule(static)
         for (int i = 0; i < n; ++i)
@@ -174,11 +277,18 @@ class Engine : public Evaluator {
             o.noalias() = L.out[size_t(l)] * B.middleCols(l * l, 2 * l + 1);
             if (I.residual && l <= I.lSkip) o.noalias() += L.skip[size_t(l)][size_t(el[size_t(i)])] * X.middleCols(Eigen::Index(i) * nIn + l * l, 2 * l + 1);
           }
+          Vec g;
+          ro[size_t(i)] = readout(m.readouts[t], out.col(Eigen::Index(i) * nOut).template cast<double>(), gradient ? &g : nullptr);
+          if (gradient) dRead[t].col(i) = g.template cast<Real>();
+          if (turn) {
+            M dOut = M::Zero(C, nOut);
+            dOut.col(0) = dRead[t].col(i);
+            back(t, i, dOut, R, dIn, mine());
+          }
         }
       }
+      if (turn && t > 0) collect(t, dIn);
       if (trace) { tell(trace, "message" + std::to_string(t + 1), T.message); tell(trace, "features" + std::to_string(t + 1), out); }
-      std::vector<double> ro(size_t(n), 0.0);
-      for (int i = 0; i < n; ++i) ro[size_t(i)] = readout(m.readouts[t], out.col(Eigen::Index(i) * nOut).template cast<double>(), nullptr);
       if (trace) tell(trace, "readout" + std::to_string(t + 1), ro);
       for (int i = 0; i < n; ++i) res.atomEnergy[size_t(i)] += ro[size_t(i)];
       feats.push_back(std::move(out));
@@ -187,6 +297,39 @@ class Engine : public Evaluator {
       double& e = res.atomEnergy[size_t(i)];
       e = m.e0[size_t(m.elementOf(s.z[size_t(i)]))] + m.scale * (e + pairE[size_t(i)]) + m.shift;
       res.energy += e;
+    }
+    if (!gradient) return res;
+
+    for (size_t t = last; t-- > 0;) {
+      const int nIn = (m.interactions[t].lIn + 1) * (m.interactions[t].lIn + 1), nOut = (m.products[t].lOut + 1) * (m.products[t].lOut + 1);
+      M before;
+      if (t > 0) before.setZero(C, Eigen::Index(nIn) * n);
+#pragma omp parallel
+      {
+        Work& w = mine();
+        if (t > 0) w.dSent.setZero(C, Eigen::Index(nIn) * n);
+        M R, dOut;
+#pragma omp for schedule(static)
+        for (int i = 0; i < n; ++i) {
+          const int e0 = first[size_t(i)], deg = first[size_t(i) + 1] - e0;
+          if (deg > 0) R.noalias() = layer_[t].net.w.back() * tape[t].hidden.middleCols(e0, deg);
+          dOut = dIn.middleCols(Eigen::Index(i) * nOut, nOut);
+          dOut.col(0) += dRead[t].col(i);
+          back(t, i, dOut, R, before, w);
+        }
+      }
+      if (t > 0) collect(t, before);
+      dIn = std::move(before);
+    }
+    res.forces.assign(size_t(n), {{0, 0, 0}});
+    double virial[9] = {};
+    for (const Work& w : work) {
+      for (size_t i = 0; i < size_t(n); ++i) for (size_t a = 0; a < 3; ++a) res.forces[i][a] -= m.scale * w.dx[i][a];
+      for (int k = 0; k < 9; ++k) virial[k] += w.virial[k];
+    }
+    if (s.periodic[0] && s.periodic[1] && s.periodic[2]) {
+      const double vol = std::abs(dot(s.cell[0].data(), cross(s.cell[1], s.cell[2]).data()));
+      for (size_t a = 0; a < 3; ++a) for (size_t b = 0; b < 3; ++b) res.stress[a][b] = m.scale * 0.5 * (virial[3 * a + b] + virial[3 * b + a]) / vol;
     }
     return res;
   }
@@ -274,6 +417,43 @@ class Engine : public Evaluator {
     }
   }
 
+  // From dE/dA of one edge to dE/dR, dE/dY and, where asked for, dE/dx.
+  void gatherBack(const Interaction& I, const Layer& L, const Real* x, const Real* y, const Real* R, const M& dA, Real* dR, Real* dy, Real* dx) const {
+    const int C = m_->channels;
+    Eigen::Array<Real, Eigen::Dynamic, 1, 0, 512, 1> wf(std::min(C, 512)), u(std::min(C, 512));
+    if (C > 512) throw std::runtime_error("Models with more than 512 channels are not supported.");
+    for (const Path& p : I.paths) {
+      Real g[7][7] = {}, h[7][7] = {};
+      bool used[7][7] = {};
+      for (const auto& t : p.terms) { g[t.m3][t.m1] += Real(t.c) * y[p.l2 * p.l2 + t.m2]; used[t.m3][t.m1] = true; }
+      const Real* w = R + p.weight * C;
+      Real* dw = dR + p.weight * C;
+      for (int c1 = 0; c1 <= 2 * p.l1; ++c1) {
+        const Real* f = x + (p.l1 * p.l1 + c1) * C;
+        Real *wp = wf.data(), *up = u.data();
+#pragma omp simd
+        for (int c = 0; c < C; ++c) { wp[c] = w[c] * f[c]; up[c] = 0; }
+        for (int c3 = 0; c3 <= 2 * p.l3; ++c3) {
+          if (!used[c3][c1]) continue;
+          const Real* a = dA.data() + Eigen::Index(L.offset[size_t(p.l3)] + p.slot * (2 * p.l3 + 1) + c3) * C;
+          const Real q = g[c3][c1];
+          Real sum = 0;
+#pragma omp simd reduction(+ : sum)
+          for (int c = 0; c < C; ++c) { sum += a[c] * wp[c]; up[c] += q * a[c]; }
+          h[c3][c1] = sum;
+        }
+#pragma omp simd
+        for (int c = 0; c < C; ++c) dw[c] += up[c] * f[c];
+        if (dx) {
+          Real* d = dx + (p.l1 * p.l1 + c1) * C;
+#pragma omp simd
+          for (int c = 0; c < C; ++c) d[c] += up[c] * w[c];
+        }
+      }
+      for (const auto& t : p.terms) dy[p.l2 * p.l2 + t.m2] += Real(t.c) * h[t.m3][t.m1];
+    }
+  }
+
   // The linear layer after the product, for one l.
   M mix(const Layer& L, const Interaction& I, int l, const M& A) const {
     const int C = m_->channels, w = 2 * l + 1;
@@ -295,6 +475,35 @@ class Engine : public Evaluator {
       }
       if (q.c < 0) p = pair; else p = (pair.array() * col(q.c)).matrix();
       for (size_t k = 0; k < q.lm.size(); ++k) B.col(q.lm[k]).array() += coef.col(q.first + int(k)).array() * p.array();
+    }
+  }
+
+  void contractBack(const Contraction& K, const M& coef, const Real* x, const M& dB, M& dx) const {
+    const int C = m_->channels;
+    V s(C);
+    for (const auto& q : K.monos) {
+      s = coef.col(q.first).cwiseProduct(dB.col(q.lm[0]));
+      for (size_t k = 1; k < q.lm.size(); ++k) s += coef.col(q.first + int(k)).cwiseProduct(dB.col(q.lm[k]));
+      const Real *a = x + Eigen::Index(q.a) * C, *b = x + Eigen::Index(std::max(q.b, 0)) * C, *c = x + Eigen::Index(std::max(q.c, 0)) * C;
+      Real *da = &dx(0, q.a), *db = &dx(0, std::max(q.b, 0)), *dc = &dx(0, std::max(q.c, 0));
+      const Real* v = s.data();
+      // One loop per factor: da, db and dc may be the same column.
+      if (q.b < 0) {
+#pragma omp simd
+        for (int k = 0; k < C; ++k) da[k] += v[k];
+      } else if (q.c < 0) {
+#pragma omp simd
+        for (int k = 0; k < C; ++k) da[k] += v[k] * b[k];
+#pragma omp simd
+        for (int k = 0; k < C; ++k) db[k] += v[k] * a[k];
+      } else {
+#pragma omp simd
+        for (int k = 0; k < C; ++k) da[k] += v[k] * b[k] * c[k];
+#pragma omp simd
+        for (int k = 0; k < C; ++k) db[k] += v[k] * a[k] * c[k];
+#pragma omp simd
+        for (int k = 0; k < C; ++k) dc[k] += v[k] * a[k] * b[k];
+      }
     }
   }
 

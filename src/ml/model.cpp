@@ -202,7 +202,7 @@ Product product(const Ref& m, int channels, size_t elements, int lMax) {
         std::array<int, 3> f{};
         for (int j = nu; j-- > 0; q /= nlm) f[size_t(j)] = int(q % nlm);
         e.lm = L * L + int(q);
-        std::sort(f.begin(), f.begin() + nu);
+        for (size_t k = 1; k < size_t(nu); ++k) for (size_t q = k; q > 0 && f[q] < f[q - 1]; --q) std::swap(f[q], f[q - 1]);
         for (int j = 0; j < nu; ++j) e.f[size_t(j)] = f[size_t(j)];
         auto& list = table[e];
         auto it = std::find_if(list.begin(), list.end(), [&](const Weight& x) { return x.w == &W && x.eta == k % nEta; });

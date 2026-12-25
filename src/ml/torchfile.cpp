@@ -1,5 +1,6 @@
 #include "torchfile.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -22,7 +23,115 @@ template <class T> T le(const std::string& b, uint64_t at) {
   return static_cast<T>(v);
 }
 
-std::map<std::string, Entry> zipEntries(const std::string& b) {
+// DEFLATE (RFC 1951). PyTorch stores its files plain; a model somebody packed
+// again, and the small models of the tests, are compressed.
+class Inflate {
+ public:
+  Inflate(const std::string& b, uint64_t at, uint64_t end, uint64_t size) : b_(b), at_(at), end_(end), size_(size) {}
+  std::string run() {
+    out_.reserve(size_t(std::min<uint64_t>(size_, uint64_t(1) << 30)));
+    for (bool last = false; !last;) {
+      last = bits(1);
+      switch (bits(2)) {
+        case 0: stored(); break;
+        case 1: {
+          std::vector<int> l(288, 8);
+          for (size_t k = 144; k < 280; ++k) l[k] = k < 256 ? 9 : 7;
+          codes(Table(l, 0, 288), Table(std::vector<int>(30, 5), 0, 30));
+          break;
+        }
+        case 2: dynamic(); break;
+        default: damaged();
+      }
+    }
+    if (out_.size() != size_) damaged();
+    return std::move(out_);
+  }
+
+ private:
+  struct Table {
+    int count[16] = {};
+    std::vector<int> symbol;
+    Table(const std::vector<int>& len, size_t from, size_t n) : symbol(n) {
+      for (size_t k = 0; k < n; ++k) ++count[len[from + k]];
+      count[0] = 0;
+      int at[16] = {};
+      for (int k = 1; k < 15; ++k) at[k + 1] = at[k] + count[k];
+      for (size_t k = 0; k < n; ++k) if (const int l = len[from + k]) symbol[size_t(at[l]++)] = int(k);
+    }
+  };
+  [[noreturn]] static void damaged() { bad("its compressed data are damaged."); }
+  int bits(int n) {
+    while (have_ < n) {
+      if (at_ >= end_) damaged();
+      hold_ |= uint32_t(static_cast<unsigned char>(b_[at_++])) << have_;
+      have_ += 8;
+    }
+    const int v = int(hold_ & ((1u << n) - 1));
+    hold_ >>= n;
+    have_ -= n;
+    return v;
+  }
+  int symbol(const Table& t) {
+    int code = 0, first = 0, index = 0;
+    for (int l = 1; l < 16; ++l) {
+      code |= bits(1);
+      if (code - t.count[l] < first) return t.symbol[size_t(index + code - first)];
+      index += t.count[l];
+      first = (first + t.count[l]) << 1;
+      code <<= 1;
+    }
+    damaged();
+  }
+  void put(char c) { if (out_.size() >= size_) damaged(); out_.push_back(c); }
+  void stored() {
+    hold_ = 0;
+    have_ = 0;
+    const int n = bits(16), inv = bits(16);
+    if ((n ^ inv) != 0xffff || end_ - at_ < uint64_t(n)) damaged();
+    for (int k = 0; k < n; ++k) put(b_[at_++]);
+  }
+  void dynamic() {
+    const int nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4;
+    static const int order[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+    std::vector<int> c(19, 0), len;
+    for (int k = 0; k < nc; ++k) c[size_t(order[k])] = bits(3);
+    const Table t(c, 0, 19);
+    while (int(len.size()) < nl + nd) {
+      const int s = symbol(t);
+      if (s < 16) { len.push_back(s); continue; }
+      if (s == 16 && len.empty()) damaged();
+      const int v = s == 16 ? len.back() : 0, n = s == 16 ? 3 + bits(2) : s == 17 ? 3 + bits(3) : 11 + bits(7);
+      len.insert(len.end(), size_t(n), v);
+    }
+    if (int(len.size()) != nl + nd) damaged();
+    codes(Table(len, 0, size_t(nl)), Table(len, size_t(nl), size_t(nd)));
+  }
+  void codes(const Table& lit, const Table& dist) {
+    static const int lb[29] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
+    static const int le[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
+    for (;;) {
+      int s = symbol(lit);
+      if (s < 256) { put(char(s)); continue; }
+      if (s == 256) return;
+      if ((s -= 257) >= 29) damaged();
+      const int n = lb[s] + bits(le[s]), d = symbol(dist);
+      if (d >= 30) damaged();
+      const int e = d < 4 ? 0 : d / 2 - 1;
+      const size_t back = size_t((d < 4 ? d : (2 + d % 2) << e) + 1 + bits(e));
+      if (back > out_.size()) damaged();
+      for (int k = 0; k < n; ++k) put(out_[out_.size() - back]);
+    }
+  }
+  const std::string& b_;
+  uint64_t at_, end_, size_;
+  uint32_t hold_ = 0;
+  int have_ = 0;
+  std::string out_;
+};
+
+// Compressed entries are unpacked behind the end of b.
+std::map<std::string, Entry> zipEntries(std::string& b) {
   if (b.size() < 22) bad("it is too short.");
   uint64_t end = std::string::npos;
   for (uint64_t p = b.size() - 22 + 1; p-- > 0 && b.size() - p < 70000;)
@@ -38,7 +147,7 @@ std::map<std::string, Entry> zipEntries(const std::string& b) {
   for (uint64_t k = 0; k < n; ++k) {
     if (le<uint32_t>(b, at) != 0x02014b50) bad("its zip directory is damaged.");
     const uint16_t method = le<uint16_t>(b, at + 10);
-    uint64_t size = le<uint32_t>(b, at + 24), local = le<uint32_t>(b, at + 42);
+    uint64_t size = le<uint32_t>(b, at + 24), packed = le<uint32_t>(b, at + 20), local = le<uint32_t>(b, at + 42);
     const uint16_t nl = le<uint16_t>(b, at + 28), xl = le<uint16_t>(b, at + 30), cl = le<uint16_t>(b, at + 32);
     if (at + 46 + nl + xl > b.size()) bad("it ends too early.");
     const std::string name = b.substr(at + 46, nl);
@@ -48,15 +157,21 @@ std::map<std::string, Entry> zipEntries(const std::string& b) {
       if (id == 1) {
         uint64_t q = x + 4;
         if (usize32 == 0xffffffffu) { size = le<uint64_t>(b, q); q += 8; }
-        if (csize32 == 0xffffffffu) q += 8;
+        if (csize32 == 0xffffffffu) { packed = le<uint64_t>(b, q); q += 8; }
         if (off32 == 0xffffffffu) local = le<uint64_t>(b, q);
       }
       x += 4 + len;
     }
-    if (method != 0) bad("it is compressed, which PyTorch files are not.");
+    if (method != 0 && method != 8) bad("it is compressed in a way ECCE does not know.");
     const uint64_t start = local + 30 + le<uint16_t>(b, local + 26) + le<uint16_t>(b, local + 28);
-    if (start > b.size() || size > b.size() - start) bad("it ends too early.");
+    if (method == 0) packed = size;
+    if (start > b.size() || packed > b.size() - start) bad("it ends too early.");
     out[name] = {start, size};
+    if (method == 8) {
+      const std::string plain = Inflate(b, start, start + packed, size).run();
+      out[name].offset = b.size();
+      b += plain;
+    }
     at += 46 + nl + xl + cl;
   }
   return out;
