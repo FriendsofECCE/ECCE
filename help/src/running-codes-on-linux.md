@@ -113,8 +113,8 @@ See [CREST](crest.md).
 ## MLP (MACE)
 
 ECCE-ML, which is included in ECCE, runs MLP (MACE) calculations with a model
-file that is downloaded once; see [MLP (MACE)](mlp.md). For an NVIDIA GPU or D3
-dispersion, the code needs a Python environment with PyTorch, ASE and MACE,
+file that is downloaded once; see [MLP (MACE)](mlp.md). For an NVIDIA
+GPU, the code needs a Python environment with PyTorch, ASE and MACE,
 which is not part of ECCE. **Set up...** next to the program on the machine's
 **Codes** tab builds one (CPU-only PyTorch unless an NVIDIA GPU is found) and
 downloads the default model into it; without the window:

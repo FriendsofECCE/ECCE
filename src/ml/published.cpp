@@ -157,6 +157,12 @@ int atomicNumber(const std::string& symbol) {
 
 const char* symbolOf(int z) { return z > 0 && z < kElements ? kSymbols[z] : kSymbols[0]; }
 
+std::string functionalOf(const std::string& name) {
+  for (const Entry& p : kPublished)
+    if (name == p.name) return p.functional;
+  return "";
+}
+
 std::string missingModel(const std::string& name) {
   std::error_code ec;
   if (isPath(name) && !fs::is_regular_file(fs::u8path(name), ec)) return "The model file " + name + " is not on this machine.";

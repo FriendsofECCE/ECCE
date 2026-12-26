@@ -3249,7 +3249,12 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   no spaces, and the output calls it "own model file". On another machine it is
   `$ECCE_HOME/bin/ecce-mlp-driver` there, or the line
   `ecce-mlp-driver: /path/to/ecce-mlp-driver` in `CONFIG.<machine>`, which also
-  makes the machine offer MLP. It has no D3 dispersion and no GPU.
+  makes the machine offer MLP. It has no GPU.
+  `ES.Theory.MLP.Dispersion` `1` (`dispersion=on`) adds D3(BJ) with either
+  program, in every run type, with the parameters of the model'"'"'s training data:
+  r2SCAN for `mace-matpes-r2scan-0`, PBE for the others; the output says which
+  (`Dispersion:   on, D3(BJ), parameters of PBE`, ECCE-ML). A model file of
+  one'"'"'s own also needs `functional=pbe` or `functional=r2scan` in line 1.
   `Python environment`, also the meaning of a stored model without the
   Program key, uses the registered Program: a Python with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).

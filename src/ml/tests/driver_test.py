@@ -91,6 +91,13 @@ with tempfile.TemporaryDirectory() as d:
     check("an own model needs its functional", "needs functional=pbe" in text and "terminated normally" not in text)
     text = run([], base + "dispersion=on functional=b3lyp runtype=Energy", silicon, env)
     check("a functional without parameters", "must be pbe or r2scan" in text and "terminated normally" not in text)
+    # --check knows it too, before a launch.
+    for options, code in (("dispersion=on", 1), ("dispersion=on functional=r2scan", 0), ("dispersion=perhaps", 1), ("dispersion=off", 0)):
+        deck = os.path.join(d, "d3.mlpin")
+        with open(deck, "w") as f:
+            f.write("mlp " + base + "runtype=Energy " + options + "\n" + silicon)
+        r = subprocess.run([driver, "--check", deck], env=dict(os.environ, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        check("--check with " + options, r.returncode == code and (code == 0 or b"dispersion" in r.stdout))
     for options in ("runtype=Geometry relax=cell steps=3", "runtype=Vibration"):
         with_d3, without = (numbers(run([], o + options, silicon, env), "ECCE-MLP-FINAL\nenergy:", "\n") for o in (d3, base))
         check("D3 in " + options, with_d3 and without and with_d3[0] < without[0] - 0.1)

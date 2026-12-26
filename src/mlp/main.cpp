@@ -79,11 +79,23 @@ void frame_block(int index, const mlp::Structure& s, double energy, double time_
 }
 
 #ifdef ECCE_MLP_WITH_ML
+// The functional whose D3 parameters the deck needs, "" without dispersion;
+// published is that of a published model, "" for a file of one's own, which
+// does not say what it was trained on.
+std::string d3_functional(const std::string& published) {
+  const std::string disp = opt("dispersion", "off");
+  if (disp == "off") return "";
+  if (disp != "on") throw std::runtime_error("dispersion must be on or off");
+  const std::string functional = published.empty() ? opt("functional", "") : published;
+  if (functional.empty())
+    throw std::runtime_error("dispersion=on with a model file of your own needs functional=pbe or functional=r2scan in line 1 of the input: "
+                             "the functional of the training data. Leave D3 off when these data contain dispersion.");
+  return functional;
+}
+
 // The published model of the deck; "s" gives the elements and whether the
 // structure is a crystal.  d3 is set when the deck asks for dispersion.
 eccml::Published open_native(const mlp::Structure& s, std::unique_ptr<eccml::Dispersion>& d3) {
-  const std::string disp = opt("dispersion", "off");
-  if (disp != "on" && disp != "off") throw std::runtime_error("dispersion must be on or off");
   const std::string precision = opt("dtype", "float32");
   if (precision != "float32" && precision != "float64") throw std::runtime_error("dtype must be float32 or float64");
   std::vector<int> z;
@@ -92,14 +104,8 @@ eccml::Published open_native(const mlp::Structure& s, std::unique_ptr<eccml::Dis
     if (!z.back()) throw std::runtime_error("unknown element: " + symbol);
   }
   eccml::Published p = eccml::openPublished(opt("model", "medium-mpa-0"), precision == "float32", z);
-  if (disp == "on") {
-    // A model of one's own does not say what it was trained on.
-    const std::string functional = p.own ? opt("functional", "") : p.functional;
-    if (functional.empty())
-      throw std::runtime_error("dispersion=on with a model file of your own needs functional=pbe or functional=r2scan in line 1 of the input: "
-                               "the functional of the training data. Leave D3 off when these data contain dispersion.");
-    d3.reset(new eccml::Dispersion(functional, z));
-  }
+  const std::string functional = d3_functional(p.functional);
+  if (!functional.empty()) d3.reset(new eccml::Dispersion(functional, z));
   return p;
 }
 
@@ -157,7 +163,13 @@ int main(int argc, char** argv) {
   if (check) {
 #ifdef ECCE_MLP_WITH_ML
     if (opt("engine", "ecce") == "ecce-ml") {
-      const std::string missing = eccml::missingModel(opt("model", "medium-mpa-0"));
+      const std::string model = opt("model", "medium-mpa-0");
+      std::string missing = eccml::missingModel(model);
+      try {
+        if (missing.empty()) d3_functional(eccml::functionalOf(model));
+      } catch (const std::exception& e) {
+        missing = e.what();
+      }
       if (!missing.empty()) {
         say("%s", missing.c_str());
         return 1;

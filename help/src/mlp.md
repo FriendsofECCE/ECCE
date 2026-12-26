@@ -18,7 +18,7 @@ Details** selects it:
 | Installation | none; the model file is downloaded once | PyTorch, `mace-torch` and ASE, about 1.5 GB |
 | Runs on | Linux, macOS and Windows | Linux and macOS |
 | Processor | CPU | CPU or NVIDIA GPU |
-| D3 dispersion | no | yes, with `torch-dftd` |
+| D3 dispersion | yes | yes, with `torch-dftd` |
 
 The optimisation, the dynamics and the vibrations are the same in both cases.
 
@@ -100,7 +100,6 @@ be on that computer as well, in the folder named above.
 
 - ECCE-ML runs on the processor and uses the number of cores given in the
   Launch window. An NVIDIA GPU requires the Python environment.
-- D3 dispersion requires the Python environment.
 - The potential contains the elements of its training set. An element that the
   model does not contain stops the calculation with a message.
 - Charge and spin are not part of the model.
@@ -198,11 +197,35 @@ structure.
 - **Precision**, `float32` (the default) or `float64`. `float32` is faster
   on a CPU, and is enough for screening. Use `float64` for a
   tight optimisation near the minimum or to check a result.
-- **D3 dispersion.** Adds Grimme's D3 correction on top of the model. It is
-  available with the Python environment only and needs the `torch-dftd` package in the same environment; without it the job stops
-  with a message saying so. Most of these models were trained on PBE data,
-  which has no dispersion, so the option is for systems where van der Waals
-  attraction matters, such as layers or molecules on a surface.
+- **D3 dispersion.** Adds the D3 correction of Grimme and co-workers, with
+  Becke-Johnson damping, D3(BJ), to the energy, the forces and the stress of the
+  model, in every run type. None of the models in the list has a dispersion
+  correction in its training data, so the correction is not counted twice. It
+  matters for layered crystals, molecular crystals and molecules on a surface:
+  with `medium-mpa-0`, the distance between the layers of graphite is 3.37 Å
+  with D3 and about 4.0 Å without (experiment: 3.35 Å).
+
+  The parameters are those of the functional of the training data:
+
+  | Model | Training data | D3(BJ) parameters |
+  |---|---|---|
+  | `small`, `medium`, `large`, `medium-0b3` | MPtrj: PBE, PBE+U | PBE |
+  | `medium-mpa-0` | MPtrj and Alexandria: PBE, PBE+U | PBE |
+  | `small-omat-0`, `medium-omat-0` | OMat24: PBE, PBE+U | PBE |
+  | `mace-matpes-pbe-0` | OMat24, then MatPES-PBE: PBE | PBE |
+  | `mace-matpes-r2scan-0` | OMat24, then MatPES-r²SCAN: r²SCAN | r²SCAN |
+
+  r²SCAN itself describes part of the attraction at intermediate distances, so
+  its correction is smaller than that of PBE. In a crystal, pairs of atoms up to
+  40 bohr (21.2 Å) apart are included; in ECCE-ML their contribution fades out
+  between 38 and 42 bohr, so that the energy has no jumps during dynamics or a
+  cell relaxation. Three-body terms are not included. With the Python
+  environment, the correction needs the `torch-dftd` package in the same
+  environment; without it the job stops with a message saying so.
+
+  For a model file of your own, line 1 of the input file must also contain
+  `functional=pbe` or `functional=r2scan`. Do not add D3 to a model whose
+  training data contain dispersion.
 
 There is no basis set, charge or multiplicity: the potential knows only the
 elements and the positions.
