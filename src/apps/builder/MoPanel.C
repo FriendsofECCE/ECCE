@@ -873,6 +873,7 @@ void MoPanel::updateUIOptions()
    //  two fetch the config independently.
    if (config == 0 || config->empty()) {
       TGBSConfig *slater = ICalcUtils::slaterBasisConfig(expt);
+      if (slater == 0) slater = MoAoBasis::printedBasis(escalc);
       if (slater != 0) {
          delete config;
          config = slater;

@@ -18,6 +18,7 @@
 #include "util/EventDispatcher.H"
 
 #include "tdat/PropTable.H"
+#include "tdat/MoAoBasis.H"
 #include "tdat/MoAoOrder.H"
 #include "tdat/PropVector.H"
 #include "tdat/PropVecString.H"
@@ -192,6 +193,8 @@ void MoCoeffs::showCoeffs(ICalculation *expt, int moNum,
    //  Slater exponents imply, as MoPanel and MoAoBasis do.
    if (!gbsOwned || gbsOwned->empty())
       gbsOwned.reset(ICalcUtils::slaterBasisConfig(expt));
+   if (!gbsOwned || gbsOwned->empty())
+      gbsOwned.reset(MoAoBasis::printedBasis(dynamic_cast<ICalculation*>(expt)));
    TGBSConfig *gbsConfig = gbsOwned.get();
    INTERNALEXCEPTION(gbsConfig,"basis set is null.");
    INTERNALEXCEPTION(moCoefs,"MO coefficients are missing.");

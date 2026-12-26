@@ -211,6 +211,12 @@ static TGBSConfig *printedBasisConfig(ICalculation *escalc,
 }
 
 
+TGBSConfig *MoAoBasis::printedBasis(ICalculation *escalc)
+{
+  return escalc ? printedBasisConfig(escalc, vector<string>()) : 0;
+}
+
+
 bool MoAoBasis::flatBasis(IPropCalculation *expt,
                           const vector<string>& storedElements,
                           const vector<double>& storedCoords, int width,

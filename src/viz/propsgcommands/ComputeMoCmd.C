@@ -64,6 +64,7 @@
 #include "tdat/DensityFields.H"
 #include "tdat/Fukui.H"
 #include "tdat/BasisFlatten.H"
+#include "tdat/MoAoBasis.H"
 #include "tdat/MoAoOrder.H"
 #include "tdat/PropTable.H"
 #include "tdat/PropVector.H"
@@ -661,6 +662,7 @@ bool ComputeMoCmd::execute()
       //  below then declines to render rather than rendering wrongly.
       if (gbsConfig == (TGBSConfig *)0 || gbsConfig->empty()) {
         TGBSConfig *slater = ICalcUtils::slaterBasisConfig(calc);
+        if (slater == (TGBSConfig *)0) slater = MoAoBasis::printedBasis(escalc);
         if (slater != (TGBSConfig *)0) {
           delete gbsConfig;
           gbsConfig = slater;
