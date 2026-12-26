@@ -624,6 +624,7 @@ class Qe(Generator):
             self.dosWidth = -1.0
         if not 0 <= self.dosWidth < 1e6:
             self.error(b'the width of the density of states must be a number, 0 or more\n', 255)
+        self.dosByElement = self.value('ES.Runtype.PW.DosByElement') == b'1'
         self.bandCount = self.emptyBands()
 
     # pw.x calculates only the filled bands of an insulator unless told.
@@ -746,7 +747,9 @@ class Qe(Generator):
             self.line = b''
             return b''
         grid = b' '.join(scalar(n) for n in self.dosGrid)
-        return self.emit(self.levelsInput(b'! ecce-dos %s %.10g' % (grid, self.dosWidth) + self.spinMark(), b'nscf') +
+        # After an 'ecce-pdos' run the job script also runs projwfc.x (#704).
+        kind = b'pdos' if self.dosByElement else b'dos'
+        return self.emit(self.levelsInput(b'! ecce-%s %s %.10g' % (kind, grid, self.dosWidth) + self.spinMark(), b'nscf') +
                          [b'K_POINTS automatic', b'  ' + grid + b' 0 0 0'])
 
     # A run for the levels in the density of the SCF, up to its K_POINTS card.

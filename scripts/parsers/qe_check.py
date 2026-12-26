@@ -94,7 +94,7 @@ def split(lines):
     structure and density of states runs after '! ecce-bands' and '! ecce-dos' lines."""
     parts, start = [], 0
     for i, line in enumerate(lines):
-        if re.match(r'\s*!\s*ecce-(?:bands|dos)\b', line):
+        if re.match(r'\s*!\s*ecce-(?:bands|p?dos)\b', line):
             parts.append((start, lines[start:i]))
             start = i + 1
     parts.append((start, lines[start:]))

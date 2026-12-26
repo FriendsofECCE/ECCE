@@ -172,6 +172,15 @@ Skip=0
 End=^\s+Writing output data file
 [END]
 
+# The same run followed by the projections on atoms, which need its levels (#704).
+[DOSELEMENT][DOSELEMENTALPHA][DOSELEMENTBETA][DOS][DOSALPHA][DOSBETA][VALENCETOP][CONDUCTIONBOTTOM]
+Script=qe.bands
+Begin=^ECCE projected density of states:
+Frequency=last
+Skip=0
+End=^ECCE projections end
+[END]
+
 # Geometry-optimisation trace, from pw.x 'relax' / 'vc-relax'.  Without
 # this a QE optimisation could not be stepped through or animated in the
 # viewer at all -- the property simply did not exist for this code.

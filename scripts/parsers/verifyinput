@@ -1952,7 +1952,7 @@ def main(argv):
     for i, line in enumerate(lines):
         if i in solventLine:
             continue
-        if code == 'QuantumESPRESSO' and re.search(r'^\s*(?:!\s*ecce-(?:bands|dos)|INTERMEDIATE_IMAGE|LAST_IMAGE)\b', line):
+        if code == 'QuantumESPRESSO' and re.search(r'^\s*(?:!\s*ecce-(?:bands|p?dos)|INTERMEDIATE_IMAGE|LAST_IMAGE)\b', line):
             break
         if re.search(atomPattern, line, re.ASCII):
             if re.search(r'^\s*[BADLX]\s+\d+\s+\d+(\s+\d+){0,2}(\s+[A-Z]\b|\s+[-+]?\d*\.\d+|\s*$)', line, re.ASCII):
@@ -2013,7 +2013,7 @@ def main(argv):
     for i, line in enumerate(stripped):
         if qstWanted and runs and i + 1 >= firstAtom + runs[0]:
             break
-        if code == 'QuantumESPRESSO' and re.search(r'^\s*(?:!\s*ecce-(?:bands|dos)|INTERMEDIATE_IMAGE|LAST_IMAGE)\b', line):
+        if code == 'QuantumESPRESSO' and re.search(r'^\s*(?:!\s*ecce-(?:bands|p?dos)|INTERMEDIATE_IMAGE|LAST_IMAGE)\b', line):
             break
         if i in solventLine:
             continue

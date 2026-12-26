@@ -231,11 +231,51 @@ def below(c, e):
     return 1 - (c[3] - e) ** 3 / ((c[3] - c[0]) * (c[3] - c[1]) * (c[3] - c[2]))
 
 
+def corner_shares(c, e):
+    """below(c, e) divided among the four corners, for a quantity that is linear in the
+    tetrahedron: Bloechl, Jepsen and Andersen, Phys. Rev. B 49, 16223 (1994), appendix B."""
+    if e < c[1]:
+        t = [(e - c[0]) / (x - c[0]) for x in c[1:]]
+        part = t[0] * t[1] * t[2] / 4
+        return [part * (4 - sum(t))] + [part * x for x in t]
+    if e >= c[2]:
+        t = [(c[3] - e) / (c[3] - x) for x in c[:3]]
+        part = t[0] * t[1] * t[2] / 4
+        return [0.25 - part * x for x in t] + [0.25 - part * (4 - sum(t))]
+    c1 = (e - c[0]) ** 2 / ((c[3] - c[0]) * (c[2] - c[0])) / 4
+    c2 = (e - c[0]) * (e - c[1]) * (c[2] - e) / ((c[3] - c[0]) * (c[2] - c[1]) * (c[2] - c[0])) / 4
+    c3 = (e - c[1]) ** 2 * (c[3] - e) / ((c[3] - c[1]) * (c[2] - c[1]) * (c[3] - c[0])) / 4
+    a, b, d, f = (c[2] - e) / (c[2] - c[0]), (c[3] - e) / (c[3] - c[0]), (c[2] - e) / (c[2] - c[1]), (c[3] - e) / (c[3] - c[1])
+    return [c1 + (c1 + c2) * a + (c1 + c2 + c3) * b, c1 + c2 + c3 + (c2 + c3) * d + c3 * f,
+            (c1 + c2) * (1 - a) + (c2 + c3) * (1 - d), (c1 + c2 + c3) * (1 - b) + c3 * (1 - f)]
+
+
+def projections(lines, spins, count):
+    """{label: [weights by k-point and band] for each spin}, summed per species by the job
+    script from projwfc.x; empty unless every level has its weights."""
+    found, rows, bands = {}, None, 0
+    for line in lines:
+        m = re.match(r'ECCE projections (up|down) (\S+) (\d+) (\d+)$', line)
+        if m:
+            bands = int(m[4])
+            rows = found.setdefault(m[2], {}).setdefault(m[1], [])
+        elif line.startswith('ECCE '):
+            rows = None
+        elif rows is not None:
+            rows += [float(v) for v in line.split()]
+    names, out = ('up', 'down')[:len(spins)], {}
+    for label, both in found.items():
+        if bands != len(spins[0][0]) or any(len(both.get(s, ())) != count * bands for s in names):
+            return {}
+        out[label] = [[both[s][k * bands:(k + 1) * bands] for k in range(count)] for s in names]
+    return out
+
+
 STEP = 0.05     # eV, as ECCE-PW
 
 
 def dos(lines):
-    m = re.match(r'ECCE density of states: (\d+) (\d+) (\d+) (\S+)', lines[0])
+    m = re.match(r'ECCE (?:projected )?density of states: (\d+) (\d+) (\d+) (\S+)', lines[0])
     known = run(lines)
     if not (m and known):
         return
@@ -254,7 +294,8 @@ def dos(lines):
         return
     cut = tetrahedra(recip, n, where) if width <= 0 else None
 
-    def curve(chosen, electrons):
+    def curve(chosen, electrons, weights=None):
+        # weights: the share of an element in every level, by spin, k-point and band
         states, full = [0.0] * len(half), [0.0] * (len(half) + 1)
 
         def add(weight, low, high, part):
@@ -267,15 +308,23 @@ def dos(lines):
 
         if width > 0:
             total = sum(w for _, w in found)
-            for bands in chosen:
-                for (_, w), b in zip(found, bands):
-                    for level in b:
-                        add(electrons * w / total, level - 6 * width, level + 6 * width,
+            for s, bands in enumerate(chosen):
+                for i, ((_, w), b) in enumerate(zip(found, bands)):
+                    for j, level in enumerate(b):
+                        add(electrons * w / total * (weights[s][i][j] if weights else 1), level - 6 * width, level + 6 * width,
                             lambda e, at=level: 0.5 * math.erfc((at - e) / width))
         else:
             each = electrons / sum(cut.values())
-            for bands in chosen:
+            for s, bands in enumerate(chosen):
                 for corners, often in cut.items():
+                    if weights:
+                        for pairs in zip(*(zip(bands[i], weights[s][i]) for i in corners)):
+                            c, a = zip(*sorted(pairs))
+                            mean = sum(a) / 4
+                            if mean > 0:
+                                add(each * often * mean, c[0] + 1e-9, c[3], lambda e, at=c, a=a, mean=mean:
+                                    sum(x * y for x, y in zip(corner_shares(at, e), a)) / mean)
+                        continue
                     for c in zip(*(bands[i] for i in corners)):
                         c = sorted(c)
                         add(each * often, c[0] + 1e-9, c[3], lambda e, at=c: below(at, e))
@@ -283,8 +332,8 @@ def dos(lines):
         # The mean over a step: no narrow band can fall between two energies.
         return [[(first + i) * STEP, (sums[2 * i + 2] - sums[2 * i]) / STEP, sums[2 * i + 1]] for i in range(count)]
 
-    def put(key, rows):
-        table(key, rows, 'eV', ['-'] * len(rows), ('Energy', 'Density', 'Integral'), '%.6f')
+    def put(key, rows, columns=('Energy', 'Density', 'Integral')):
+        table(key, rows, 'eV', ['-'] * len(rows), columns, '%.6f')
 
     if len(spins) == 2:
         # DOS is the sum, as for a run without spin; the spins are the same rows apart (#153).
@@ -294,6 +343,18 @@ def dos(lines):
         put('DOSBETA', down)
     else:
         put('DOS', curve(spins, 2.0))
+    shares = projections(lines, spins, len(found))
+    if shares:
+        columns = ['Energy'] + list(shares)
+
+        def by_element(chosen, electrons, spin):
+            curves = [curve(chosen, electrons, w[spin:spin + 1]) for w in shares.values()]
+            return [[row[0][0]] + [c[1] for c in row] for row in zip(*curves)]
+        parts = [by_element(spins[s:s + 1], 2.0 / len(spins), s) for s in range(len(spins))]
+        put('DOSELEMENT', [[row[0][0]] + [sum(v) for v in list(zip(*row))[1:]] for row in zip(*parts)], columns)
+        if len(parts) == 2:
+            put('DOSELEMENTALPHA', parts[0], columns)
+            put('DOSELEMENTBETA', parts[1], columns)
     top, bottom = edges(spins, filled)
     if top is not None and bottom > top:        # the zero of a panel without a path
         value('VALENCETOP', '%.5f' % top, 'eV')
@@ -306,7 +367,7 @@ def main():
     first = lines[0] if lines else ''
     if first.startswith('ECCE band structure:'):
         path(lines)
-    elif first.startswith('ECCE density of states:'):
+    elif first.startswith(('ECCE density of states:', 'ECCE projected density of states:')):
         dos(lines)
     elif re.match(r'\s+crystal axes', first):
         scf_points(lines)
@@ -314,4 +375,5 @@ def main():
         scf_levels(lines)
 
 
-main()
+if __name__ == '__main__':
+    main()
