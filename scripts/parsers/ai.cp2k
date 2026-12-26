@@ -457,7 +457,14 @@ class CP2K(Generator):
     def xyzRows(self, path):
         rows = []
         with open(path, 'rb') as f:
-            for line in f.read().splitlines()[2:]:
+            lines = f.read().splitlines()
+            own = re.search(rb'Lattice="([^"]*)"', b' '.join(lines[1:2]))
+            if own:
+                cell = [numeric(v) for vector in self.cell for v in vector]
+                other = [numeric(v) for v in own[1].split()]
+                if len(other) != 9 or max(abs(a - b) for a, b in zip(cell, other)) > 1e-3:
+                    raise GeneratorError(b'the unit cell of %s differs from the cell of this structure: a band keeps one cell along the path.\n' % path.encode(), 255)
+            for line in lines[2:]:
                 m = re.match(rb'\s*([A-Za-z]{1,2})\w*\s+(\S+)\s+(\S+)\s+(\S+)', line)
                 if m:
                     rows.append((m[1], m[2], m[3], m[4]))
@@ -477,7 +484,9 @@ class CP2K(Generator):
         steps = self.intOr('ES.Runtype.NEB.MaxIter', b'100')
         out = [b'&MOTION', b'  &BAND', b'    BAND_TYPE ' + (b'CI-NEB' if ci else b'IT-NEB'),
                b'    NUMBER_OF_REPLICA %d' % (int(self.intOr('ES.Runtype.NEB.Images', b'8')) + 2),
-               b'    K_SPRING ' + self.numOr('ES.Runtype.NEB.Spring', b'0.02')]
+               b'    K_SPRING ' + self.numOr('ES.Runtype.NEB.Spring', b'0.02'),
+               # Both default to T: CP2K would turn the replicas inside the fixed cell.
+               b'    ROTATE_FRAMES F', b'    ALIGN_FRAMES F']
         if ci:
             out += [b'    &CI_NEB', b'      NSTEPS_IT 5', b'    &END CI_NEB']
         out += [b'    &OPTIMIZE_BAND', b'      OPT_TYPE DIIS',

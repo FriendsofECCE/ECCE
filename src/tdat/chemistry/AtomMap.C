@@ -439,21 +439,21 @@ void principalStarts(const Problem& P, vector< vector<int> >& starts)
 
 } // namespace
 
-AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& ref,
-                           const vector<string>& movEl, const vector<double>& mov,
-                           const AtomMapOptions& opt)
+// False, with the reason, when the two cannot be the same set of atoms.
+static bool sameAtoms(const vector<string>& refEl, const vector<double>& ref,
+                      const vector<string>& movEl, const vector<double>& mov,
+                      string& error)
 {
-   AtomMapResult res;
    if (refEl.size() != movEl.size()) {
       std::ostringstream s;
       s << "The structures have different numbers of atoms ("
         << refEl.size() << " and " << movEl.size() << ").";
-      res.error = s.str();
-      return res;
+      error = s.str();
+      return false;
    }
    if (ref.size() != 3*refEl.size() || mov.size() != 3*movEl.size()) {
-      res.error = "Coordinates do not match the element lists.";
-      return res;
+      error = "Coordinates do not match the element lists.";
+      return false;
    }
    std::map<string,int> cr, cm;
    for (size_t i = 0; i < refEl.size(); i++) { cr[refEl[i]]++; cm[movEl[i]]++; }
@@ -468,10 +468,19 @@ AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& re
          s << (diff.empty() ? "" : ", ") << *e << " " << cr[*e] << " vs " << cm[*e];
          diff += s.str();
       }
-      res.error = "The structures have different elements (" + diff +
+      error = "The structures have different elements (" + diff +
                   ", reference vs other).";
-      return res;
+      return false;
    }
+   return true;
+}
+
+AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& ref,
+                           const vector<string>& movEl, const vector<double>& mov,
+                           const AtomMapOptions& opt)
+{
+   AtomMapResult res;
+   if (!sameAtoms(refEl, ref, movEl, mov, res.error)) return res;
 
    const size_t n = refEl.size();
    Problem P;
@@ -531,6 +540,119 @@ AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& re
    for (size_t i = 0; i < n; i++) {
       res.displacement[i] = sqrt(dist2(placed, (int)i, ref, best[i]));
       if (res.displacement[i] > opt.farThreshold) res.far.push_back((int)i);
+   }
+   res.ok = true;
+   return res;
+}
+
+// ---- crystals ----
+
+// Lattice vectors n[3] to subtract from the displacement d for the shortest
+// one.  Rounding alone misses it in a skew cell, so the neighbours are tried
+// too; at equal length the atom stays where it is.  Returns the length squared.
+static double nearestImage(const double cell[9], const double inv[9],
+                           const double d[3], int n[3])
+{
+   int base[3];
+   for (int i = 0; i < 3; i++)
+      base[i] = (int)std::lround(d[0]*inv[3*i] + d[1]*inv[3*i+1] + d[2]*inv[3*i+2]);
+   double best = d[0]*d[0] + d[1]*d[1] + d[2]*d[2];
+   n[0] = n[1] = n[2] = 0;
+   for (int a = -1; a <= 1; a++)
+      for (int b = -1; b <= 1; b++)
+         for (int c = -1; c <= 1; c++) {
+            const int m[3] = {base[0]+a, base[1]+b, base[2]+c};
+            double s = 0.0;
+            for (int k = 0; k < 3; k++) {
+               const double x = d[k] - m[0]*cell[k] - m[1]*cell[3+k] - m[2]*cell[6+k];
+               s += x*x;
+            }
+            if (s < best - 1e-6) {
+               best = s;
+               for (int k = 0; k < 3; k++) n[k] = m[k];
+            }
+         }
+   return best;
+}
+
+AtomMapResult AtomMap::mapPeriodic(const vector<string>& refEl, const vector<double>& ref,
+                                   const vector<string>& movEl, vector<double>& mov,
+                                   const double cell[9], const AtomMapOptions& opt)
+{
+   AtomMapResult res;
+   if (!sameAtoms(refEl, ref, movEl, mov, res.error)) return res;
+
+   double inv[9];   // rows: b x c, c x a, a x b, over the volume
+   for (int i = 0; i < 3; i++) {
+      const double* p = cell + 3*((i+1)%3);
+      const double* q = cell + 3*((i+2)%3);
+      for (int k = 0; k < 3; k++)
+         inv[3*i+k] = p[(k+1)%3]*q[(k+2)%3] - p[(k+2)%3]*q[(k+1)%3];
+   }
+   const double volume = cell[0]*inv[0] + cell[1]*inv[1] + cell[2]*inv[2];
+   if (!(fabs(volume) > 1e-6)) {
+      res.error = "The lattice vectors do not span a cell.";
+      return res;
+   }
+   for (int i = 0; i < 9; i++) inv[i] /= volume;
+
+   const int n = (int)refEl.size();
+   auto image = [&](int i, int j, int m[3]) {
+      double d[3];
+      for (int k = 0; k < 3; k++) d[k] = mov[3*i+k] - ref[3*j+k];
+      return nearestImage(cell, inv, d, m);
+   };
+   std::map<string, vector<int> > refBy, movBy;
+   for (int i = 0; i < n; i++) {
+      refBy[refEl[i]].push_back(i);
+      movBy[movEl[i]].push_back(i);
+   }
+   int m[3];
+   vector<int> best(n);
+   for (std::map<string, vector<int> >::iterator e = movBy.begin(); e != movBy.end(); ++e) {
+      const vector<int>& a = e->second;
+      const vector<int>& b = refBy[e->first];
+      const int k = (int)a.size();
+      vector<double> cost(k*k);
+      for (int i = 0; i < k; i++)
+         for (int j = 0; j < k; j++) cost[i*k+j] = image(a[i], b[j], m);
+      const vector<int> as = assign(cost, k);
+      for (int i = 0; i < k; i++) best[a[i]] = b[as[i]];
+   }
+   vector<int> ident(n);
+   for (int i = 0; i < n; i++) ident[i] = i;
+   // One atom that hops to a far site is cheaper as a chain of short moves of
+   // its neighbours: the given order stays unless fewer atoms move without it.
+   if (refEl == movEl) {
+      const double lim = opt.farThreshold*opt.farThreshold;
+      int given = 0, other = 0;
+      for (int i = 0; i < n; i++) {
+         given += image(i, i, m) > lim;
+         other += image(i, best[i], m) > lim;
+      }
+      if (other >= given) best = ident;
+   }
+
+   res.map = best;
+   res.identity = (best == ident);
+   res.alignment.rmsdBefore = rmsdOf(ref, mov, best);
+   res.displacement.resize(n);
+   vector<double> along[3];
+   for (int i = 0; i < n; i++) {
+      if (best[i] != i) res.nChanged++;
+      res.displacement[i] = sqrt(image(i, best[i], m));
+      if (m[0] || m[1] || m[2]) {
+         res.crossed.push_back(i);
+         for (int k = 0; k < 3; k++)
+            mov[3*i+k] -= m[0]*cell[k] + m[1]*cell[3+k] + m[2]*cell[6+k];
+      }
+      if (res.displacement[i] > opt.farThreshold) res.far.push_back(i);
+      for (int k = 0; k < 3; k++) along[k].push_back(mov[3*i+k] - ref[3*best[i]+k]);
+   }
+   res.alignment.rmsdAfter = rmsdOf(ref, mov, best);
+   for (int k = 0; k < 3 && n > 0; k++) {
+      std::nth_element(along[k].begin(), along[k].begin() + n/2, along[k].end());
+      res.shift[k] = along[k][n/2];
    }
    res.ok = true;
    return res;
