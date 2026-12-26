@@ -62,6 +62,8 @@ describe what you did and what happened. If ECCE does not start, see
    and pseudopotentials.
    [Choosing Quantum ESPRESSO settings](qe-choosing-settings.md) says how to
    pick the cutoff, the k-points, smearing and the box.
+   [Quantum ESPRESSO: a reaction path with the nudged elastic band](qe-neb.md)
+   shows how to calculate the barrier between two structures in one cell.
    [CP2K: the SCF loop](cp2k-scf.md) explains the OT minimiser and the outer
    SCF loop.
    [CP2K: basis sets and potentials](cp2k-basis-potential.md) explains the

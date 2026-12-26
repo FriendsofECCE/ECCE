@@ -28,6 +28,8 @@ from templates import *
 # &CONTROL logicals, both verified accepted and honoured by the real
 # Quantum ESPRESSO 6.7 binary at /usr/bin/pw.x.
 
+NEB_RUNTYPES = ("Transition State (NEB)", "Transition State (NEB-CI)")
+
 
 class QeRunTypeFrame(EcceFrame):
     def __init__(self, parent, title, app, helpURL=""):
@@ -256,6 +258,61 @@ class QeRunTypePanel(EccePanel):
                                                export=1)
             tempSizer.AddWidget(self.mdRescaleTol)
             self.panelSizer.Add(tempSizer)
+
+        # neb.x.  Reactant, product and guess are picked in the Calculation Editor.
+        elif EcceGlobals.RunType in NEB_RUNTYPES:
+            nebSizer = EcceBoxSizer(self, label="Nudged Elastic Band", cols=1)
+            self.nebImages = EcceSpinCtrl(self,
+                                               hardRange="[1..)",
+                                               softRange="[1..32]",
+                                               name="ES.Runtype.NEB.Images",
+                                               default=5,
+                                               label="Images between the ends:",
+                                               export=1)
+            nebSizer.AddWidget(self.nebImages)
+            self.nebPathThr = EcceFloatInput(self,
+                                                  unit="eV/Angstrom",
+                                                  hardRange="(0..)",
+                                                  softRange="[0.01..0.5]",
+                                                  name="ES.Runtype.PW.NebPathThr",
+                                                  default=0.05,
+                                                  label="Path Threshold:",
+                                                  export=1)
+            nebSizer.AddWidget(self.nebPathThr)
+            self.nebSpringMax = EcceFloatInput(self,
+                                                    unit="Ha/bohr^2",
+                                                    hardRange="(0..)",
+                                                    softRange="[0.01..1]",
+                                                    name="ES.Runtype.PW.NebSpringMax",
+                                                    default=0.1,
+                                                    label="Largest spring constant:",
+                                                    export=1)
+            nebSizer.AddWidget(self.nebSpringMax)
+            self.nebSpringMin = EcceFloatInput(self,
+                                                    unit="Ha/bohr^2",
+                                                    hardRange="(0..)",
+                                                    softRange="[0.01..1]",
+                                                    name="ES.Runtype.PW.NebSpringMin",
+                                                    default=0.1,
+                                                    label="Smallest spring constant:",
+                                                    export=1)
+            nebSizer.AddWidget(self.nebSpringMin)
+            self.nebPreopt = EcceComboBox(self,
+                                               choices=["Automatic", "Yes", "No"],
+                                               name="ES.Runtype.NEB.PreoptEnds",
+                                               default=0,
+                                               label="Re-optimise the end points at this level:",
+                                               export=1)
+            nebSizer.AddWidget(self.nebPreopt)
+            self.nebMax = EcceSpinCtrl(self,
+                                            hardRange="[1..)",
+                                            softRange="[1..1000]",
+                                            name="ES.Runtype.NEB.MaxIter",
+                                            default=100,
+                                            label="Maximum Steps:",
+                                            export=1)
+            nebSizer.AddWidget(self.nebMax)
+            self.panelSizer.Add(nebSizer)
 
         self.AddButtons()
 

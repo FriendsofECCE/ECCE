@@ -6,6 +6,7 @@ list THERMOSTATS = Constant energy (no thermostat)|Constant energy, from an init
 list NOTEMP = Constant energy (no thermostat)
 list RESCALE = Velocity rescaling
 list COUPLED = Berendsen thermostat|Andersen thermostat|Stochastic velocity rescaling (SVR)
+list NEB = Transition State (NEB)|Transition State (NEB-CI)
 
 dialog title="ECCE Quantum ESPRESSO Editor: Runtype Details"
 
@@ -45,3 +46,14 @@ combo name=ES.Runtype.PW.IonThermostat label="Control:" choices=@THERMOSTATS def
 float name=ES.Runtype.PW.MDTemperature label="Target and Starting Temperature:" unit=K default=300.0 hard="(0..)" soft="[1..3000]" enable_if="ES.Runtype.PW.IonThermostat not in @NOTEMP" export=1
 int name=ES.Runtype.PW.MDCouplingSteps label="Coupling or Collision Period (steps):" default=10 hard="[1..)" soft="[1..1000]" enable_if="ES.Runtype.PW.IonThermostat in @COUPLED" export=1
 float name=ES.Runtype.PW.MDRescaleTol label="Rescale when off by more than:" unit=K default=100.0 hard="(0..)" enable_if="ES.Runtype.PW.IonThermostat in @RESCALE" export=1
+
+# neb.x.  Reactant, product and guess are picked in the Calculation Editor.
+# Equal spring constants keep the images evenly spaced; a larger one places
+# them closer near the saddle point.
+box label="Nudged Elastic Band" cols=1 when="runtype in @NEB"
+int name=ES.Runtype.NEB.Images label="Images between the ends:" default=5 hard="[1..)" soft="[1..32]" export=1
+float name=ES.Runtype.PW.NebPathThr label="Path Threshold:" unit="eV/Angstrom" default=0.05 hard="(0..)" soft="[0.01..0.5]" export=1
+float name=ES.Runtype.PW.NebSpringMax label="Largest spring constant:" unit="Ha/bohr^2" default=0.1 hard="(0..)" soft="[0.01..1]" export=1
+float name=ES.Runtype.PW.NebSpringMin label="Smallest spring constant:" unit="Ha/bohr^2" default=0.1 hard="(0..)" soft="[0.01..1]" export=1
+combo name=ES.Runtype.NEB.PreoptEnds label="Re-optimise the end points at this level:" choices="Automatic|Yes|No" default=Automatic export=1
+int name=ES.Runtype.NEB.MaxIter label="Maximum Steps:" default=100 hard="[1..)" soft="[1..1000]" export=1

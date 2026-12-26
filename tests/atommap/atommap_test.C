@@ -289,6 +289,81 @@ static void testErrors(const std::string& root)
    CHECK(r.ok && r.map.empty(), "empty structures");
 }
 
+// One atom hops 1.5 A in a 10 A cell: every other atom keeps its site.
+static void testCrystal()
+{
+   const double cell[9] = {10,0,0, 0,10,0, 0,0,10};
+   std::vector<std::string> el;
+   std::vector<double> ref;
+   for (int i = 0; i < 8; i++) {
+      el.push_back("O");
+      ref.push_back(1 + 5*(i & 1));
+      ref.push_back(1 + 5*((i >> 1) & 1));
+      ref.push_back(1 + 5*((i >> 2) & 1));
+   }
+   el.push_back("Li");
+   ref.push_back(9.2); ref.push_back(3.5); ref.push_back(1.0);
+   std::vector<double> want(ref), mov;
+   want[24] += 1.5;
+   mov = want;
+   mov[24] -= 10.0;            // stored inside the cell
+   mov[0] += 10.0; want[0] = ref[0];
+
+   const AtomMapResult fit = AtomMap::map(el, ref, el, want);
+   std::vector<double> corner(9, 0.0);
+   for (int k = 0; k < 3; k++) corner[3*k+k] = 10.0;
+   corner.insert(corner.end(), 3, 10.0);
+   const std::vector<double> before(corner);
+   AtomMap::apply(fit.alignment, corner);
+   double far = 0;
+   for (size_t i = 0; i < corner.size(); i += 3) {
+      double s = 0;
+      for (int k = 0; k < 3; k++) s += pow(corner[i+k] - before[i+k], 2);
+      far = std::max(far, sqrt(s));
+   }
+   const double* R = fit.alignment.R;
+   const double angle = acos(std::min(1.0, (R[0]+R[4]+R[8]-1)/2))*180/M_PI;
+   printf("crystal: a rigid fit turns the cell by %.2f degrees, a corner by %.2f A\n",
+          angle, far);
+
+   AtomMapResult r = AtomMap::mapPeriodic(el, ref, el, mov, cell);
+   CHECK(r.ok && r.identity && r.crossed.size() == 2 && r.far.size() == 1,
+         "crystal: order kept, two images, one hop (%s)", r.error.c_str());
+   double worst = 0;
+   for (size_t i = 0; i < want.size(); i++) worst = std::max(worst, fabs(mov[i] - want[i]));
+   CHECK(worst < 1e-9, "crystal: only the hop is left, off by %g A", worst);
+   CHECK(fabs(r.shift[0]) < 1e-9, "crystal: no common shift");
+
+   // Another order within the element, and in a skew cell.
+   std::vector<double> mixed(want);
+   for (int k = 0; k < 3; k++) std::swap(mixed[3+k], mixed[15+k]);
+   r = AtomMap::mapPeriodic(el, ref, el, mixed, cell);
+   CHECK(r.ok && r.nChanged == 2 && r.map[1] == 5 && r.map[5] == 1, "crystal: renumbered");
+
+   const double skew[9] = {4,0,0, 3.6,2,0, 0,0,9};
+   const std::vector<std::string> one(1, "Li");
+   const std::vector<double> origin(3, 0.0);
+   std::vector<double> p = {4.1, 1.0, 0.0};
+   r = AtomMap::mapPeriodic(one, origin, one, p, skew);
+   CHECK(r.ok && fabs(p[0]-0.1) < 1e-9 && fabs(p[1]-1.0) < 1e-9, "skew cell: %g %g", p[0], p[1]);
+
+   // A chain of short moves must not replace the hop of one atom.
+   const std::vector<std::string> li(2, "Li");
+   const std::vector<double> row = {0,0,0, 3,0,0};
+   std::vector<double> hop = {6,0,0, 3,0,0};
+   const double wide[9] = {20,0,0, 0,20,0, 0,0,20};
+   r = AtomMap::mapPeriodic(li, row, li, hop, wide);
+   CHECK(r.identity, "the hop of one atom keeps the given order");
+
+   std::vector<double> moved(ref);
+   for (size_t i = 0; i < moved.size(); i += 3) moved[i] += 0.8;
+   r = AtomMap::mapPeriodic(el, ref, el, moved, cell);
+   CHECK(r.ok && fabs(r.shift[0]-0.8) < 1e-9 && fabs(moved[0]-ref[0]-0.8) < 1e-9,
+         "a common shift is reported and kept");
+   const double flat[9] = {10,0,0, 0,10,0, 10,10,0};
+   CHECK(!AtomMap::mapPeriodic(el, ref, el, moved, flat).ok, "a flat cell is refused");
+}
+
 int main(int argc, char** argv)
 {
    const std::string root = argc > 1 ? argv[1] : ".";
@@ -298,6 +373,7 @@ int main(int argc, char** argv)
    testReaction(root);
    testHeavyAlignment(root);
    testErrors(root);
+   testCrystal();
    printf(failures ? "%d FAILURES\n" : "all atommap tests passed\n", failures);
    return failures ? 1 : 0;
 }

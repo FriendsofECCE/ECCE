@@ -27,11 +27,11 @@ configure_streams()
 key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
 line = sys.stdin.buffer.readline()
-m = search(rb'Program\s+(PWSCF)\s+v\.(\S+)', line)
+m = search(rb'Program\s+(PWSCF|NEB)\s+v\.(\S+)', line)
 if m:
     value = m[1] + b" " + m[2]
 else:
-    m = search(rb'Program\s+(PWSCF)\b', line)
+    m = search(rb'Program\s+(PWSCF|NEB)\b', line)
     value = m[1] if m else None
 if value is not None:
     # A new run: drop frames stashed by an earlier parse of this directory.

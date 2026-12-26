@@ -98,6 +98,7 @@ from pw_grid import hints, recommend
 from pw_lattice import route
 from qe_check import suggestedCutoff
 from qe_functional import canonical, of_file
+from qe_path import join
 
 
 class Qe(Generator):
@@ -111,6 +112,7 @@ class Qe(Generator):
         # ai_common logs the resolved tags and propagates resolver errors.
         self.collectSpecies()
         self.verifyPeriodic()
+        self.resolvePath()
         self.resolvePseudos()
         self.warnOnOddElectronCount()
         self.resolveCutoff()
@@ -298,14 +300,14 @@ class Qe(Generator):
     #  about it anyway.
     def QECalculationType(self, *args):
         rt = self.value('RunType')
-        if rt == b'Energy':
+        if rt == b'Energy' or self.isPath():
             return b'scf'
         if rt == b'Geometry':
             return b'vc-relax' if self.value('ES.Runtype.PW.OptimizeCell') == b'1' else b'relax'
         if rt == b'Dynamics':
             return b'md'
         raise GeneratorError(b"Runtype '" + rt + b"' is not supported for Quantum ESPRESSO.\n"
-                             b'  Supported: Energy (scf), Geometry (relax), Dynamics (md).\n')
+                             b'  Supported: Energy (scf), Geometry (relax), Dynamics (md),\n  Transition State (NEB, NEB-CI) (neb.x).\n')
 
     # A relax cannot run without forces, whatever the checkbox says --
     # pw.x needs them to move the ions. Forcing it here rather than
@@ -328,7 +330,7 @@ class Qe(Generator):
         if calc == b'md':
             lines += [b'  dt = %.4f' % (numeric(self.numOr('ES.Runtype.PW.MDTimeStep', b'1.0')) / 0.04837768652),
                       b'  nstep = ' + scalar(self.intOr('ES.Runtype.PW.MDSteps', 100))]
-        return self.emit(lines + [b'/'])
+        return self.emit(self.pathInput() + lines + [b'/'])
 
     # &IONS. Only present for a relax or md: pw.x rejects the namelist outright on
     # an scf run ("calculation='scf': namelist &IONS not needed"), so this
@@ -627,6 +629,65 @@ class Qe(Generator):
                        b';\n  the band structure and the density of states need it for the number of bands.\n', 255)
         return z
 
+    # Nudged elastic band (#182): neb.x reads its own settings and a pw.x input
+    # in one file.  The product and guess are files the Calculation Editor
+    # stages, as for ORCA and CP2K.
+    def isPath(self):
+        return self.value('RunType') in (b'Transition State (NEB)', b'Transition State (NEB-CI)')
+
+    def resolvePath(self):
+        if not self.isPath():
+            return
+        if not os.access('neb_product.xyz', os.R_OK):
+            self.error(b'the NEB run types need a product structure: pick the product calculation in the Calculation Editor.\n', 255)
+        for key, least in (('Images', 1), ('MaxIter', 1)):
+            text = self.value('ES.Runtype.NEB.' + key)
+            if text and not (re.match(rb'\d+$', text) and int(text) >= least):
+                self.error(b'ES.Runtype.NEB.%s must be a whole number, 1 or more\n' % key.encode(), 255)
+        cell = [[numeric(v) for v in row] for row in self.cell]
+        start = [(sym.decode('ascii', 'replace'), tuple(numeric(v) for v in xyz)) for sym, xyz in self.atoms]
+        ends = [start]
+        for name in ('neb_guess.xyz', 'neb_product.xyz'):
+            if not os.access(name, os.R_OK):
+                continue
+            try:
+                atoms, crossed = join(cell, start, name)
+            except ValueError as why:
+                self.error(str(why).encode('ascii', 'replace') + b'\n', 255)
+            if crossed:
+                sys.stderr.write('WARNING: %s: atom %s taken through the cell boundary, the shortest way from the first structure.\n'
+                                 % (name, ', '.join(map(str, crossed))))
+            ends.append(atoms)
+        if max(math.dist(a[1], b[1]) for a, b in zip(start, ends[-1])) < 0.01:
+            self.error(b'the two ends of the path are the same structure.\n', 255)
+        self.pathEnds = [self.atoms] + [[(sym.encode('ascii', 'replace'), [b'%.10f' % v for v in xyz]) for sym, xyz in atoms] for atoms in ends[1:]]
+
+    # num_of_images counts both ends.  "Automatic" optimises the ends when they
+    # came from another level (LevelsDiffer), as for the other NEB codes.
+    def pathInput(self):
+        if not self.isPath():
+            return []
+        ci = self.value('RunType') == b'Transition State (NEB-CI)'
+        choice = self.value('ES.Runtype.NEB.PreoptEnds')
+        ends = choice == b'Yes' or choice != b'No' and self.value('ES.Runtype.NEB.LevelsDiffer') == b'true'
+        kmax, kmin = self.numOr('ES.Runtype.PW.NebSpringMax', b'0.1'), self.numOr('ES.Runtype.PW.NebSpringMin', b'0.1')
+        if numeric(kmin) > numeric(kmax):
+            self.error(b'the smallest spring constant is larger than the largest\n', 255)
+        return [b'BEGIN', b'BEGIN_PATH_INPUT', b'&PATH', b"  string_method = 'neb'", b"  restart_mode = 'from_scratch'",
+                b'  nstep_path = ' + (self.value('ES.Runtype.NEB.MaxIter') or b'100'),
+                b'  num_of_images = %d' % (int(self.value('ES.Runtype.NEB.Images') or 5) + 2),
+                b"  opt_scheme = 'broyden'", b"  CI_scheme = '" + (b'auto' if ci else b'no-CI') + b"'",
+                b'  first_last_opt = ' + (b'.true.' if ends else b'.false.'),
+                b'  path_thr = ' + self.numOr('ES.Runtype.PW.NebPathThr', b'0.05'),
+                b'  k_max = ' + kmax, b'  k_min = ' + kmin,
+                b'/', b'END_PATH_INPUT', b'BEGIN_ENGINE_INPUT']
+
+    def QEPathEnd(self, *args):
+        if not self.isPath():
+            self.line = b''
+            return b''
+        return self.emit([b'END_ENGINE_INPUT', b'END'])
+
     def QEBands(self, *args):
         if not self.bandPath:
             self.line = b''
@@ -670,7 +731,8 @@ class Qe(Generator):
     # Density alone avoids transporting the much larger wavefunction files.
     def QEElectrons(self, *args):
         lines = [b'&ELECTRONS']
-        if self.value('ES.Theory.SCF.OrbitalGuessFile') == b'guess.qesavein':
+        # Each image has its own folder, where no stored density is.
+        if self.value('ES.Theory.SCF.OrbitalGuessFile') == b'guess.qesavein' and not self.isPath():
             lines += [b"  startingpot = 'file'", b"  startingwfc = 'atomic+random'"]
         lines += [b'  conv_thr = ' + self.numOr('ES.Theory.PW.ConvergenceEnergy', b'1.0e-6'), b'  mixing_beta = ' + self.numOr('ES.Theory.PW.MixingBeta', b'0.7')]
         maxstep = numeric(self.value('ES.Theory.PW.ConvergenceIterations'))
@@ -699,7 +761,16 @@ class Qe(Generator):
     # vectors and reciprocal vectors, but nothing converts atom positions), so
     # QE's 'crystal' units are not available and are not needed.
     def QEAtomicPositions(self, *args):
-        return self.emit([b'ATOMIC_POSITIONS angstrom'] + [b'  %-3s %16.10f %16.10f %16.10f' % ((self.normalizeSymbol(sym),) + tuple(numeric(v) for v in coords)) for sym, coords in self.atoms])
+        if not self.isPath():
+            return self.emit(self.positions(self.atoms))
+        lines = [b'BEGIN_POSITIONS']
+        for i, atoms in enumerate(self.pathEnds):
+            lines += [b'FIRST_IMAGE' if i == 0 else b'LAST_IMAGE' if i == len(self.pathEnds) - 1 else b'INTERMEDIATE_IMAGE']
+            lines += self.positions(atoms)
+        return self.emit(lines + [b'END_POSITIONS'])
+
+    def positions(self, atoms):
+        return [b'ATOMIC_POSITIONS angstrom'] + [b'  %-3s %16.10f %16.10f %16.10f' % ((self.normalizeSymbol(sym),) + tuple(numeric(v) for v in coords)) for sym, coords in atoms]
 
     # K_POINTS.  Minimal by design (docs/QE_ROADMAP.md section 8 Q4): an
     # automatic Monkhorst-Pack grid with offsets, or gamma.  ECCE has no
