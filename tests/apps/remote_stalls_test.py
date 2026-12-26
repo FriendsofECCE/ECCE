@@ -62,6 +62,9 @@ class Remote(object):
         text = open(machines).read()
         with open(machines, "w") as h:
             h.write(text.replace(":Q:TL", "").replace(":AA", "").replace("\tMN:", "\tUN:MN:"))
+        # What Set Up Remote Access stores: without it no status is asked.
+        with open(os.path.join(os.path.dirname(machines), "MachPrefs"), "w") as h:
+            h.write("%s:\tstudent|ssh|||||1|1|0|0|0|0\n" % stalls.MACHINE)
         # The program notes each start: a job submitted twice shows here.
         program = os.path.join(work, "nwchem")
         with open(program, "w") as h:
