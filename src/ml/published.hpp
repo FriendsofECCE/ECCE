@@ -23,8 +23,8 @@ struct Published {
 // than the published one.  A name with a "/" is the path of a model of one's own.
 Published openPublished(const std::string& name, bool single, const std::vector<int>& elements);
 
-// What openPublished would say when the file is absent; "" when it is there.
-// Looks for the file only, without reading it.
+// What openPublished would say when the file is absent or, under a published
+// name, not that model; "" otherwise.  A published file is read once only.
 std::string missingModel(const std::string& name);
 
 }  // namespace eccml
