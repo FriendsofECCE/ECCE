@@ -5,7 +5,7 @@ fixture: qe/h2o_gamma.pwout (315 lines)
 args:    '.' 'Energy' 'PW' 'PW' '0'
 
 [VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
-  Begin=Program (?:PWSCF|NEB)
+  Begin=Program PWSCF
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 21Sep2026 at 17:54:15'
     key: VERSION
@@ -137,7 +137,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       units: Hartree/Bohr
 
 [CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
-  Begin=^\s*(?:PWSCF|NEB)\s*:
+  Begin=^\s*PWSCF\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=308 fed=1 rc=0 first-fed='     PWSCF        :     15.84s CPU      4.27s WALL'
     key: CPUSEC
