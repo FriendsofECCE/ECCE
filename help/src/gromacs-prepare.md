@@ -242,7 +242,8 @@ Run Optimize next. Start ice at the temperature you want to study, for example
 
 The surface of an ice slab is the basal face, across the hexagonal axis. Its outer layer
 becomes disordered far below the melting point, as on real ice: at 250 K with TIP4P/Ice
-the outer layer on each side loses its order in about 0.1 ns, and the layers inside stay ice.
+molecules of the outer layer on each side begin to leave their places within about 0.1 ns,
+and the layers inside stay ice.
 Measure the thickness from the density along z, between the points of half
 the density inside. The distance between the highest and the lowest molecule grows
 as soon as one molecule climbs onto the surface.
