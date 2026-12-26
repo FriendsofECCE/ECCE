@@ -52,6 +52,8 @@ class BandPanel : public PropertyPanel
       bool spinPolarized() const { return !p_dwBands.empty() || !p_dosDw.empty(); }
       /** Energies of the density of states, 0 without one. */
       int dosPoints() const { return (int)p_dosE.size(); }
+      /** Elements or site labels with a curve of their own in the density of states. */
+      int dosParts() const { return (int)p_parts.size(); }
       /** The sentence above the plot. */
       wxString text() const;
       /** Energy window in eV relative to the plot's zero; hi <= lo: everything. */
@@ -82,6 +84,8 @@ class BandPanel : public PropertyPanel
       void addSplit(XYPlotCanvas *canvas, const std::vector<double>& x, const std::vector<double>& y,
                     double level, bool spinDown);
       void addKey(XYPlotCanvas *canvas);
+      void loadParts();
+      wxString partWords() const;
       std::unique_ptr<BandPlot> p_band;
       XYPlotCanvas *p_canvas, *p_dosCanvas;
       XYPlotCanvas *p_winCanvas = nullptr, *p_winDos = nullptr;   // owned by p_winFrame
@@ -95,6 +99,9 @@ class BandPanel : public PropertyPanel
       std::vector<double> p_dwBands, p_dosUp, p_dosDw;
       int p_dwFilled = 0;
       std::unique_ptr<BandPlot> p_down;   // spin down, for its words and .csv
+      //  Shares of the elements or site labels in the density of states, on its energies.
+      struct Part { std::string label; wxColour colour; std::vector<double> total, up, down; };
+      std::vector<Part> p_parts;
       double p_dosGap = -1;        // on the grid of the density of states, if stored; else < 0
       double p_dosLevel = NAN;     // filled up to here, for a density of states without bands
       double p_zero = 0;           // the zero of both plots, as stored

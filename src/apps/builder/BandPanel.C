@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <map>
 
 #include <wx/button.h>
 #include <wx/dcmemory.h>
@@ -17,6 +18,7 @@
 #include "tdat/PropTable.H"
 #include "wxgui/ExportFileDialog.H"
 #include "tdat/PropValue.H"
+#include "tdat/TPerTab.H"
 #include "dsm/IPropCalculation.H"
 #include "wxgui/OptionsFold.H"
 #include "wxgui/StableFrame.H"
@@ -33,6 +35,22 @@ const wxWindowID ID_PNG = wxNewId();
 const wxColour FULL(30, 90, 190), EMPTY(210, 90, 30);
 
 wxString U8(const std::string& s) { return wxString::FromUTF8(s.c_str()); }
+
+//  The element's colour in the viewer, within the brightness that shows on a
+//  white and on a dark plot. A second label of one element is a darker shade.
+wxColour partColour(const std::string& label, int nth)
+{
+  TPerTab table;
+  const std::string symbol = label.substr(0, label.find_first_of("0123456789"));
+  const wxColour c(table.colorName(table.atomicNumber(symbol)));
+  double rgb[3] = {128, 128, 128};
+  if (c.IsOk()) { rgb[0] = c.Red(); rgb[1] = c.Green(); rgb[2] = c.Blue(); }
+  const double light = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
+  const double wanted = std::min(150.0, std::max(70.0, light)) * std::pow(0.6, nth);
+  for (double& v : rgb)
+    v = light > wanted ? v * wanted / light : v + (255 - v) * (wanted - light) / (255 - light);
+  return wxColour((int)rgb[0], (int)rgb[1], (int)rgb[2]);
+}
 }
 
 IMPLEMENT_DYNAMIC_CLASS(BandPanel, PropertyPanel)
@@ -120,7 +138,7 @@ wxSizer *BandPanel::makePlots(wxWindow *parent, XYPlotCanvas **bands, XYPlotCanv
   (*bands)->SetMinSize(wxSize(260, 250));
   *dos = new XYPlotCanvas(parent);
   (*dos)->alignWith(*bands);   // one energy axis for both
-  (*dos)->SetMinSize(wxSize(90, 250));
+  (*dos)->SetMinSize(wxSize(p_parts.empty() ? 90 : 150, 250));
   (*dos)->setZeroLine(true);
   (*dos)->Show(false);
   for (XYPlotCanvas *canvas : {*bands, *dos}) {
@@ -129,7 +147,7 @@ wxSizer *BandPanel::makePlots(wxWindow *parent, XYPlotCanvas **bands, XYPlotCanv
     canvas->setClipToFrame(true);
   }
   plots->Add(*bands, 3, wxEXPAND);
-  plots->Add(*dos, 1, wxEXPAND);
+  plots->Add(*dos, p_parts.empty() ? 1 : 2, wxEXPAND);
   return plots;
 }
 
@@ -202,6 +220,7 @@ void BandPanel::load()
       p_dosUp.push_back(up->value(i, 1));
       p_dosDw.push_back(dw->value(i, 1));
     }
+  loadParts();
   PropTable *bdw = calc ? dynamic_cast<PropTable*>(calc->getProperty("BANDSBETA")) : 0;
   if (bdw && bands && bdw->rows() == bands->rows() && bdw->columns() == bands->columns())
     for (int i = 0; i < bdw->rows(); i++)
@@ -265,6 +284,40 @@ void BandPanel::load()
   double lo, hi;
   p_band->defaultRange(&lo, &hi);
   draw(lo, hi);
+}
+
+//  Columns after the energy: one for each element or site label.
+void BandPanel::loadParts()
+{
+  p_parts.clear();
+  IPropCalculation *calc = getCalculation();
+  auto read = [&](const char *key) {
+    PropTable *t = calc ? dynamic_cast<PropTable*>(calc->getProperty(key)) : 0;
+    return t && t->rows() == (int)p_dosE.size() && t->columns() > 1 ? t : 0;
+  };
+  PropTable *all = read("DOSELEMENT"), *up = read("DOSELEMENTALPHA"), *down = read("DOSELEMENTBETA");
+  const std::vector<std::string> *names = all ? all->colLabels() : 0;
+  if (!names || (int)names->size() != all->columns()) return;
+  const bool spins = !p_dosDw.empty() && up && down && up->columns() == all->columns() && down->columns() == all->columns();
+  std::map<std::string, int> seen;
+  for (int c = 1; c < all->columns(); c++) {
+    Part part;
+    part.label = (*names)[c];
+    part.colour = partColour(part.label, seen[part.label.substr(0, part.label.find_first_of("0123456789"))]++);
+    for (int i = 0; i < all->rows(); i++) {
+      part.total.push_back(all->value(i, c));
+      if (spins) {
+        part.up.push_back(up->value(i, c));
+        part.down.push_back(down->value(i, c));
+      }
+    }
+    p_parts.push_back(part);
+  }
+  //  The narrow plot needs room for the names.
+  if (p_dosCanvas && p_dosCanvas->GetContainingSizer()) {
+    p_dosCanvas->SetMinSize(wxSize(150, 250));
+    p_dosCanvas->GetContainingSizer()->GetItem(p_dosCanvas)->SetProportion(2);
+  }
 }
 
 //  The long form is cut off beside a low plot; the text above it says the zero.
@@ -379,14 +432,39 @@ void BandPanel::drawDos(XYPlotCanvas *canvas, double lo, double hi)
   if (p_dosE.empty()) return;
   const bool spins = !p_dosDw.empty();
   std::vector<double> x, down, y;
+  std::vector<size_t> rows;
   for (size_t i = 0; i < p_dosE.size(); i++) {
     const double e = p_dosE[i] - p_zero;
     if (hi > lo && (e < lo - 1e-9 || e > hi + 1e-9)) continue;
     x.push_back(spins ? p_dosUp[i] : p_dosD[i]);
     if (spins) down.push_back(p_dosDw[i]);
     y.push_back(e);
+    rows.push_back(i);
   }
   if (x.size() < 2) return;
+  if (!p_parts.empty()) {
+    //  Colour says the element here, so the total is a broad grey line.
+    auto curve = [&](const std::vector<double>& v, const wxString& name, const wxColour& colour, int width, bool dash) {
+      const int c = canvas->addCurve(v, y, name, 0, XYPlotCanvas::LINE);
+      canvas->setCurveColour(c, colour);
+      canvas->setCurveStyle(c, dash, width);
+    };
+    curve(x, "total", wxColour(165, 165, 165), 3, false);
+    if (spins) curve(down, wxString(), wxColour(165, 165, 165), 3, true);
+    for (const Part& part : p_parts) {
+      const bool both = !part.down.empty();
+      std::vector<double> a, b;
+      for (size_t i : rows) {
+        a.push_back(both ? part.up[i] : part.total[i]);
+        if (both) b.push_back(part.down[i]);
+      }
+      curve(a, U8(part.label), part.colour, 2, false);
+      if (both) curve(b, wxString(), part.colour, 2, true);
+    }
+    canvas->setShowKey(true);
+    canvas->addVLine(0.0, "DOS");
+    return;
+  }
   addSplit(canvas, x, y, fillLevel(), false);
   if (spins) {
     const double level = p_down ? p_down->fillLevel() : NAN;
@@ -410,13 +488,20 @@ wxString BandPanel::text() const
     wxString s = wxString::Format("Density of states, %d energies; states per eV and cell.", (int)p_dosE.size());
     if (p_dosGap > 0) s += wxString::Format(" Gap %.2f eV on this grid; zero at the top of the valence band.", p_dosGap);
     if (!p_dosDw.empty()) s += " Spin up solid, spin down dashed.";
-    return s;
+    return s + partWords();
   }
   if (!p_band) return "No band structure in this calculation.";
   if (!p_band->problem().empty()) return U8(p_band->problem());
   wxString words = U8(p_band->words());
   if (p_down) words = "Spin up (solid): " + words + " Spin down (dashed): " + U8(p_down->words());
-  return words;
+  return words + partWords();
+}
+
+wxString BandPanel::partWords() const
+{
+  wxString names;
+  for (const Part& part : p_parts) names += (names.empty() ? "" : ", ") + U8(part.label);
+  return names.empty() ? names : " Density of states: total (grey) and shares of " + names + ".";
 }
 
 void BandPanel::setWindow(double lo, double hi)
@@ -480,12 +565,24 @@ bool BandPanel::exportCsv(const wxString& path)
   char line[160];
   out << "# Density of states; zero of energy " << p_zero << " eV as stored\n"
       << "Energy (eV),Energy - zero (eV),States per eV and cell,States below"
-      << (p_dosDw.empty() ? "" : ",Spin up per eV,Spin down per eV") << "\n";
+      << (p_dosDw.empty() ? "" : ",Spin up per eV,Spin down per eV");
+  for (const Part& part : p_parts) {
+    out << "," << part.label << " per eV";
+    if (!part.down.empty()) out << "," << part.label << " spin up per eV," << part.label << " spin down per eV";
+  }
+  out << "\n";
   for (size_t i = 0; i < p_dosE.size(); i++) {
     snprintf(line, sizeof line, "%.5f,%.5f,%.6f,%.6f", p_dosE[i], p_dosE[i] - p_zero, p_dosD[i], p_dosN[i]);
     out << line;
     if (!p_dosDw.empty()) {
       snprintf(line, sizeof line, ",%.6f,%.6f", p_dosUp[i], p_dosDw[i]);
+      out << line;
+    }
+    for (const Part& part : p_parts) {
+      snprintf(line, sizeof line, ",%.6f", part.total[i]);
+      out << line;
+      if (part.down.empty()) continue;
+      snprintf(line, sizeof line, ",%.6f,%.6f", part.up[i], part.down[i]);
       out << line;
     }
     out << "\n";
@@ -502,9 +599,9 @@ bool BandPanel::exportPng(const wxString& path, int width, int height)
   wxBitmap bmp(width, height, 24);
   {
     wxMemoryDC dc(bmp);
-    //  Three parts bands to one of density of states, as on the screen. Each on
+    //  The widths have the proportions of the screen. Each on
     //  its own bitmap: paintOnto clears the whole of what it draws on.
-    const int split = bands && !p_dosE.empty() ? width * 3 / 4 : (bands ? width : 0);
+    const int split = bands && !p_dosE.empty() ? (p_parts.empty() ? width * 3 / 4 : width * 3 / 5) : (bands ? width : 0);
     auto part = [&](XYPlotCanvas *canvas, int left, int w) {
       const PlotPalette was = canvas->palette();
       canvas->setPalette(PlotPalette::light());
