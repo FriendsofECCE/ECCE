@@ -374,17 +374,21 @@ static void crowded()
 static void oxo()
 {
   struct { const char *name, *el; double d; } t[] = {
-    {"chromate", "Cr", 1.66},                  // (NH4)2CrO4, Stephens & Cruickshank 1970
-    {"permanganate", "Mn", 1.629},             // KMnO4, Palenik 1967
-    {"perrhenate", "Re", 1.723},               // KReO4, Lock & Turner 1975
-    {"osmium tetroxide", "Os", 1.711},         // gas, Seip & Stolevik 1966
-    {"vanadyl", "V", 1.591},                   // VOSO4.5H2O, Ballhausen et al. 1968
-    {"uranyl", "U", 1.76}};                    // UO2(NO3)2.6H2O, Taylor & Mueller 1965
+    {"chromate", "Cr", 1.646},          // (NH4)2CrO4, mean of three, COD 2106444
+    {"permanganate", "Mn", 1.60},       // KMnO4, mean, COD 1521179
+    {"perrhenate", "Re", 1.723},        // KReO4, COD 2106705
+    {"osmium tetroxide", "Os", 1.71},   // rounded
+    {"vanadyl", "V", 1.585},            // VO(acac)2, COD 2003167
+    {"uranyl", "U", 1.76},              // UO2(NO3)2.6H2O, longer of two, COD 1537048
+    {"molybdate", "Mo", 1.774},         // PbMoO4, COD 9008105
+    {"tungstate", "W", 1.784},          // CaWO4, COD 1570753
+    {"orthovanadate", "V", 1.72},       // Li3VO4, COD 1528868
+    {"longest orthovanadate", "V", 1.749}};   // Ca3(VO4)2, COD 9014364
   for (auto& m : t) {
     ostringstream rows;
     rows << "M1 " << m.el << " 0.5 0.5 0.5\n";
     const string el = m.el;
-    if (el == "V" || el == "U") {
+    if (string(m.name) == "vanadyl" || el == "U") {
       rows << "O1 O " << 0.5 + m.d / 10 << " 0.5 0.5\n";
       if (el == "U") rows << "O2 O " << 0.5 - m.d / 10 << " 0.5 0.5\n";
     } else {
@@ -398,6 +402,20 @@ static void oxo()
   // Water on Cr(III) at 1.96 A and hydroxide on Sb(V) at 1.98 A stay offered.
   check(found(box(10, "label type_symbol " + XYZ, "M1 Cr 0 0 0\nO1 O 0.196 0 0\n")).bare.size() == 1, "Cr-OH2");
   check(found(box(10, "label type_symbol " + XYZ, "M1 Sb 0 0 0\nO1 O 0.198 0 0\n")).bare.size() == 1, "Sb-OH");
+  // A single V-O bond stays offered: valence 1.01 at 1.80 A.
+  check(found(box(10, "label type_symbol " + XYZ, "M1 V 0 0 0\nO1 O 0.18 0 0\n")).bare.size() == 1, "V-OH");
+  // Al-O has a valence near 0.7, as in a hydroxide; the sodium ions tell.
+  for (const char *file : {"water/li3vo4.cif", "water/na5alo4.cif"}) {
+    const vector<CifIO::Bare> b = bare(file);
+    check(b.empty(), string(file) + ": no offer " + names(b));
+  }
+  // Silicate and phosphate: a bond to a non-metal.
+  for (const char *o : {"Si 1.62", "P 1.54"}) {
+    const string el = string(o).substr(0, string(o).find(' '));
+    const double d = atof(o + el.size() + 1) / 10;
+    check(found(box(10, "label type_symbol " + XYZ, "M1 " + el + " 0 0 0\nO1 O " + to_string(d) + " 0 0\n")).bare.empty(),
+          el + "-O: no offer");
+  }
   const CifIO::Choices f = found(box(10, "label type_symbol " + XYZ, "M1 Ac 0 0 0\nO1 O 0.25 0 0\n"));
   check(f.bare.empty() && f.doubts.size() == 1 && has(f.doubts[0], "no bond-valence parameter"),
         "an element without a parameter: a sentence, no offer");

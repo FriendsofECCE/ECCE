@@ -2567,9 +2567,9 @@ gives them for the structure those options build. Without the option nothing is 
 message gives the number of atoms, the sites and the valence the metals give them
 (bond-valence sum: water near 0 to 0.5, hydroxide near 1; 1.3 or more, or over
 four metals, is an oxide ion and is not offered). `CifIO::Choices::bare` lists
-them. An oxygen with one bond of valence 1.2 or more, for the highest common
-oxidation state of the metal, is an oxo ligand (chromate, vanadyl, uranyl) and is
-not offered. No hydrogens are added, and a message (`Choices::doubts`) says why,
+them. An oxygen with one bond of valence 1.1 or more, for the highest common
+oxidation state of the metal, is an oxo ligand (chromate, vanadyl, orthovanadate, uranyl) and is
+not offered; a very short M-OH, such as Re-OH below 1.93 A, is then missed. No hydrogens are added, and a message (`Choices::doubts`) says why,
 if the oxygen or an atom next to it is partly occupied or on a mixed position (an
 ordered cell or a chosen disorder group settles that), if another oxygen is
 within 2.2 A, or if a metal next to it has no bond-valence parameter. The hydrogens (O-H 0.96 A, H-O-H 104.5 degrees) point to the nearest

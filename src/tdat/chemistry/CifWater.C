@@ -79,8 +79,10 @@ double r0Highest(const string& s)
   return std::max(r0(s), it == r.end() ? 0 : it->second);
 }
 
-// A single bond has a valence near 1, also M-OH of an acid such as HCrO4-.
-const double OXO = 1.2;
+// An O-H bond takes at least 0.8 of the two valence units of the oxygen, which
+// leaves at most 1.2 for M-OH and 0.4 for M-OH2.  M-OH is near 1; a terminal
+// oxygen of an orthovanadate goes down to 1.16.  Between them: no offer.
+const double OXO = 1.1;
 
 bool acceptor(const string& s)
 {
