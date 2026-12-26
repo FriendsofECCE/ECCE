@@ -116,6 +116,15 @@ ProjectContextPanel::~ProjectContextPanel()
 
 void ProjectContextPanel::refresh()
 {
+  rebuild(true);
+}
+
+
+/**
+ * Sorts the table again, with its selection kept; `reread` fills it anew first.
+ */
+void ProjectContextPanel::rebuild(bool reread)
+{
   if (!p_project) return;   // its tree item is gone (nodeDeleted)
   p_initialized = false;
 
@@ -152,7 +161,7 @@ void ProjectContextPanel::refresh()
   }
 
   // Initialize/refresh grid with property view
-  initialize();
+  if (reread) initialize();
   
   // Restore sort
   int newSortCol;
@@ -558,13 +567,10 @@ void ProjectContextPanel::energyTick(wxTimerEvent& event)
   // Sorted by energy, the rows have found their order only now.
   GridElement *sorted = p_projectView->getRowCount() > 0
       ? p_projectView->getElement(0, p_projectView->getSortCol()) : 0;
-  if (sorted && sorted->getPropertyType() == GridProperty::PT_TOTAL_ENERGY) {
-    const int top = firstVisibleRow();
-    refresh();
-    scrollToRow(top);
-  } else {
-    writeSnapshot();
-  }
+  // Not refresh(): it would ask again, for ever, for one that has no energy.
+  if (sorted && sorted->getPropertyType() == GridProperty::PT_TOTAL_ENERGY)
+    rebuild(false);
+  writeSnapshot();
 }
 
 

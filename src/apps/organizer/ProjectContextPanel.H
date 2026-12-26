@@ -102,6 +102,7 @@ class ProjectContextPanel : public ProjectContextPanelGUI
             long style=wxSUNKEN_BORDER|wxTAB_TRAVERSAL);
 
     void initialize();
+    void rebuild(bool reread);
     void saveSelections();
 
     // On a data server each energy is a round trip: the table is shown
