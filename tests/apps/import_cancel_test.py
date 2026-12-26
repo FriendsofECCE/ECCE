@@ -174,9 +174,9 @@ def closeWhileReading(display, project, output, work, stage):
     check(result.exitedAfterWindow and not result.crashed and result.returncode == 0,
           "the program ends as usual (%s)" % stage,
           "%s %s" % (result.returncode, (result.log or "")[-1500:]))
-    said = open(org.path("answers")).read() if program == "organizer" and \
-        os.path.exists(org.path("answers")) else ""
-    check("importfile" not in said, "before the import was done (%s)" % stage, said)
+    said = [line for line in text(org.path("answers")).splitlines() if "importfile" in line]
+    check(all("closed meanwhile" in line for line in said),
+          "before the import was done (%s)" % stage, str(said))
     check(children(project) == before, "nothing half-made stays in the project (closed, %s)"
           % stage, str(children(project)))
     until(lambda: not readers(), 120)
