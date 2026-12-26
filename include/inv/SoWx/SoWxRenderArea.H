@@ -144,8 +144,8 @@ public:
   void Update() override;
 
   //  Between these two every request for a drawing is only noted; the last
-  //  release asks for one, if any was noted.  A paint of the window system
-  //  itself is still drawn.  Use SGViewer::DrawHold.
+  //  release asks for one, if any was noted, once the size of the view has
+  //  settled.  A paint meanwhile shows the last picture.  Use SGViewer::DrawHold.
   void holdDrawing() { p_holds++; }
   void releaseDrawing();
 
@@ -333,6 +333,13 @@ private:
 
   int p_holds = 0;              // holdDrawing() not yet released
   bool p_drawOwed = false;      // asked for while held
+  bool p_settling = false;      // p_resizeRedraw brings the drawing
+  void settled();
+  long p_drawMs = 0;            // how long the last drawing took
+  unsigned int p_picture = 0;   // texture with the last frame
+  SbVec2s p_pictureSize = SbVec2s(0, 0);
+  void keepPicture();
+  void showPicture();
   uint64_t p_drawnNode = 0;     // node id of the scene last drawn
   SbColor p_drawnBackground;
   bool p_stopped = false;

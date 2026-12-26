@@ -350,7 +350,7 @@ SoWxRenderArea::SoWxRenderArea(wxWindow * parent,
 
   p_windowResized = false;
   p_resizeRedraw.SetOwner(this);
-  Bind(wxEVT_TIMER, [this](wxTimerEvent&) { requestRedraw(); },
+  Bind(wxEVT_TIMER, [this](wxTimerEvent&) { settled(); },
        p_resizeRedraw.GetId());
   p_inPaint = false;
   p_redrawPending = false;
@@ -894,6 +894,10 @@ void SoWxRenderArea::renderOverlay()
 }
 
 
+//  From this many milliseconds on a drawing is not repeated without a reason.
+static const long SLOW_DRAWING = 50;
+
+
 // ECCE_DEBUG_DRAW=2: who asked for a drawing, in the form of the stall log.
 static void traceAsk(const char *what)
 {
@@ -919,10 +923,14 @@ static void traceAsk(const char *what)
 }
 
 
+static void makeFrameOpaque(const void *area, const SbColor &bg, int w, int h);
+
+
 void SoWxRenderArea::requestRedraw()
 {
   p_drawnNode = 0;
   if (p_holds) { p_drawOwed = true; return; }
+  if (p_settling) return;   // settled() asks again
   traceAsk("request");
   p_sceneMgr->scheduleRedraw();
 }
@@ -932,6 +940,7 @@ void SoWxRenderArea::Refresh(bool eraseBackground, const wxRect *rect)
 {
   p_drawnNode = 0;
   if (p_holds) { p_drawOwed = true; return; }
+  p_settling = false;
   traceAsk("refresh");
   wxGLCanvas::Refresh(eraseBackground, rect);
 }
@@ -947,9 +956,99 @@ void SoWxRenderArea::releaseDrawing()
 {
   if (p_holds == 0 || --p_holds > 0 || !p_drawOwed) return;
   p_drawOwed = false;
-  //  Not drawn at once: the size changes that follow share this drawing.
-  //  A paint of the window system may have shown the last state already.
-  if (!sceneIsDrawn()) Refresh(false);
+  //  Not drawn at once: the panels that come and go now change the size of
+  //  the view, and those changes share this drawing.
+  p_settling = true;
+  p_resizeRedraw.StartOnce(100);
+}
+
+
+void SoWxRenderArea::settled()
+{
+  p_settling = false;
+  //  Drawn meanwhile: only the window's buffer may still have the old size
+  //  (#275), and a paint brings that up to date.
+  if (sceneIsDrawn() && !p_windowResized) wxGLCanvas::Refresh(false);
+  else requestRedraw();
+}
+
+
+//  The finished frame, still in the back buffer.
+void SoWxRenderArea::keepPicture()
+{
+  if (!isDoubleBuffer() || p_glxSize[0] <= 0 || p_glxSize[1] <= 0) return;
+  glPushAttrib(GL_TEXTURE_BIT | GL_PIXEL_MODE_BIT);
+  glReadBuffer(GL_BACK);
+  const bool fresh = p_picture == 0 || p_pictureSize != p_glxSize;
+  if (p_picture == 0) glGenTextures(1, &p_picture);
+  glBindTexture(GL_TEXTURE_2D, p_picture);
+  if (fresh) {
+    while (glGetError() != GL_NO_ERROR) { }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, p_glxSize[0], p_glxSize[1], 0);
+    p_pictureSize = p_glxSize;
+    if (glGetError() != GL_NO_ERROR) p_pictureSize.setValue(0, 0);
+  } else
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, p_glxSize[0], p_glxSize[1]);
+  glPopAttrib();
+}
+
+
+//  The last frame at the top left of the view, the background around it.
+void SoWxRenderArea::showPicture()
+{
+  const float w = p_glxSize[0], h = p_glxSize[1];
+  const float pw = p_pictureSize[0], ph = p_pictureSize[1];
+  const SbColor bg = getBackgroundColor();
+  glPushAttrib(GL_ALL_ATTRIB_BITS);
+  glDisable(GL_SCISSOR_TEST);
+  glViewport(0, 0, p_glxSize[0], p_glxSize[1]);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glClearColor(bg[0], bg[1], bg[2], 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  if (p_picture != 0 && pw > 0) {
+    glMatrixMode(GL_TEXTURE);
+    glPushMatrix();
+    glLoadIdentity();
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, w, 0, h, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_FOG);
+    glDisable(GL_POLYGON_STIPPLE);
+    glDisable(GL_TEXTURE_GEN_S);
+    glDisable(GL_TEXTURE_GEN_T);
+    for (int i = 0; i < 6; i++) glDisable(GL_CLIP_PLANE0 + i);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, p_picture);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+    glBegin(GL_QUADS);
+    glTexCoord2f(0, 0); glVertex2f(0, h - ph);
+    glTexCoord2f(1, 0); glVertex2f(pw, h - ph);
+    glTexCoord2f(1, 1); glVertex2f(pw, h);
+    glTexCoord2f(0, 1); glVertex2f(0, h);
+    glEnd();
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_TEXTURE);
+    glPopMatrix();
+  }
+  glPopAttrib();
+  makeFrameOpaque(this, bg, p_glxSize[0], p_glxSize[1]);
+  glFlush();
+  SwapBuffers();
 }
 
 
@@ -1217,8 +1316,18 @@ void SoWxRenderArea::redraw()
   if (exceedsCap(this, &capped))
     return;
 
-  traceAsk("draw");
   SetCurrent(*p_glContext);
+  //  The toolkit paints this canvas whenever anything around it changes.  A
+  //  large scene that is on screen, or one about to change, is not drawn
+  //  again for that (#343).
+  if (isDoubleBuffer() && !p_drawToFrontBuffer &&
+      (p_holds || p_settling ||
+       (p_drawMs >= SLOW_DRAWING && sceneIsDrawn() && !p_windowResized &&
+        p_picture != 0 && p_pictureSize == p_glxSize))) {
+    showPicture();
+    return;
+  }
+  traceAsk("draw");
   const wxLongLong started = wxGetLocalTimeMillis();
   debugViewerSize(this, "paint", p_glxSize);
 
@@ -1333,6 +1442,8 @@ void SoWxRenderArea::redraw()
   if (isRGBMode())
     makeFrameOpaque(this, getBackgroundColor(), p_glxSize[0], p_glxSize[1]);
 
+  keepPicture();
+
   // swap those buffers!
   if (isDoubleBuffer()) {
     if (p_drawToFrontBuffer && isDrawToFrontBufferEnable()) {
@@ -1353,9 +1464,9 @@ void SoWxRenderArea::redraw()
   // ECCE_DEBUG_DRAW=1: one line per drawing of the scene, to count them;
   // =2 also prints who asked for each.
   static const bool traceDraw = getenv("ECCE_DEBUG_DRAW") != 0;
+  p_drawMs = (wxGetLocalTimeMillis() - started).ToLong();
   if (traceDraw)
-    fprintf(stderr, "[DRAW] %p %ld ms\n", (void *)this,
-            (wxGetLocalTimeMillis() - started).ToLong());
+    fprintf(stderr, "[DRAW] %p %ld ms\n", (void *)this, p_drawMs);
 
   // clear this flag now that we have drawn
   p_drawToFrontBuffer = false;
@@ -1644,7 +1755,7 @@ void SoWxRenderArea::renderCB(void *p, SoSceneManager *)
            << std::endl;
     }
 
-    if (renderArea->sceneIsDrawn()) return;
+    if (renderArea->sceneIsDrawn() || renderArea->p_settling) return;
 
     if (!renderArea->p_inPaint) {
       renderArea->Refresh(false);
@@ -1857,7 +1968,7 @@ void SoWxRenderArea::OnPaint( wxPaintEvent& WXUNUSED(event) )
   // silently dropping it (see renderCB() above) -- act on it now.
   if (p_redrawPending) {
     p_redrawPending = false;
-    if (!sceneIsDrawn()) {
+    if (!sceneIsDrawn() && !p_settling) {
       Refresh(false);
       Update();
     }
@@ -1896,16 +2007,24 @@ void SoWxRenderArea::OnSize(wxSizeEvent& event)
   int w, h;
   GetClientSize(&w, &h);
   const double scale = GetContentScaleFactor();
+  const SbVec2s before = p_glxSize;
   p_glxSize.setValue((short)std::lround(w * scale), (short)std::lround(h * scale));
   ChemDisplayParam::setLineWidthScale(scale);
 
-  p_windowResized = true;
+  const bool slow = p_drawMs >= SLOW_DRAWING;
+  if (!slow || p_glxSize != before) p_windowResized = true;
   debugViewerSize(this, "size", p_glxSize);
   
   //  cerr << "w: " << w << "    h: " << h << "\n";
 
   //  sizeChanged(p_glxSize);
-  requestRedraw();
+  //  A layout changes the size several times; a large scene waits for the
+  //  last one and shows its old picture until then.
+  if (p_holds == 0 && (slow || p_settling)) {
+    p_settling = true;
+    wxGLCanvas::Refresh(false);
+  } else
+    requestRedraw();
   //  Under a compositing window manager the GL back buffer can follow the
   //  window only after this first frame, which then stays on screen at the
   //  old size (#275); one more frame once the resize has settled.

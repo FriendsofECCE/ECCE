@@ -7104,6 +7104,8 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
        cmd->getParameter("y")->setDouble(0.0);
        cmd->getParameter("z")->setDouble(0.0);
 
+       //  The atoms, their styles and the selection share one drawing.
+       SGViewer::DrawHold drawHold(*p_viewer);
        BeadFile::takeMessage();
        execute(cmd);
        const string beadNote = BeadFile::takeMessage();

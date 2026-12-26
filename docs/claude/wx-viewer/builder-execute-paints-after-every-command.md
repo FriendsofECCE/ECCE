@@ -28,7 +28,17 @@ released by its destructor) turns every request meanwhile, `Refresh()`,
 `requestRedraw()` and the scene's own sensor, into a note; the last release asks
 for one drawing. `Builder::setContext()` and `importChemicalSystem()` hold one:
 opening 1000 atoms made 23 drawings before, because Clear, Load and each display
-setting run through `execute()`. A paint of the window system itself is still
-drawn. Code inside a hold cannot read a new picture from the canvas, so do not
+setting run through `execute()`. The script command `import` goes around
+`importChemicalSystem()`, so `readFragmentFromFile()` holds as well.
+
+Commands were only half of the drawings. GTK paints the canvas whenever
+anything around it is invalidated, and every size change of the layout after an
+open asked for one more. So `SoWxRenderArea` keeps the last frame in a texture
+(`keepPicture()`) and a paint puts it back (`showPicture()`) while held, while
+the size settles (`p_settling`, 100 to 150 ms), and when a scene that takes
+50 ms or more is unchanged. An explicit `Refresh()` ends the settling and draws
+at once. A change that touches neither the scene graph nor the background must
+therefore ask with `Refresh()` or `requestRedraw()`: a stray paint no longer
+shows it. Code inside a hold cannot read a new picture from the canvas, so do not
 hold around playback or a `snap`. `ECCE_DEBUG_DRAW=1` prints each drawing, `=2`
 who asked for it; `tests/apps/builder_open_drawings_test.py` counts them.
