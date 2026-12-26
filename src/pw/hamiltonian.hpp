@@ -88,6 +88,14 @@ class Hamiltonian {
   Eigen::VectorXd kinetic_, nonlocalDiagonal_;
   Eigen::MatrixXcd beta_;
   Eigen::MatrixXd d_;               // D / V
+  // Few elements of D are not zero: 1 to 2 of each column.
+  struct Entry { Eigen::Index p, q; double value; };
+  std::vector<Entry> entries_;
+  // D x.
+  template <class R>
+  Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> coupled(const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& x) const;
+  Eigen::MatrixXcd overlaps(const Eigen::MatrixXcd& psi) const;   // of the projectors
+  Eigen::MatrixXcd weighed(const Eigen::MatrixXcd& psi, const Eigen::MatrixXcd& c, const Eigen::VectorXd& weights) const;
   std::vector<std::size_t> owner_;  // the atom of each column of beta_
   const Eigen::VectorXd* v_ = nullptr;
   double mean_ = 0;

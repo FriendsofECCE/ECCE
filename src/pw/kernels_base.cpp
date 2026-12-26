@@ -2,7 +2,11 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <algorithm>
 #include <vector>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 // Plans are kept between calls (behind a mutex in the header); the threads are
 // ours, over bands and k-points.
@@ -69,6 +73,30 @@ void fftAxisAvx2(const std::size_t n[3], const Index stride[3], int axis, bool f
     fast(R()).fftLines(plans.plan[n[axis]], n, stride, axis, forward, f, factor);
   else fftAxis<R>(n, stride, axis, forward, f, factor);
 }
+
+// The products on several threads, by columns of the result. A block holds
+// whole groups of the kernel's columns, so the digits do not depend on the threads.
+constexpr Index kBlock = 24;
+template <class F>
+void byColumns(Index n, Index m, Index k, const F& f) {
+  const Index blocks = (k + kBlock - 1) / kBlock;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic) if (blocks > 1 && !omp_in_parallel() && double(n) * double(m) * double(k) > 1e6)
+#endif
+  for (Index b = 0; b < blocks; ++b) f(b * kBlock, std::min(kBlock, k - b * kBlock));
+}
+template <class R>
+void adjointTimesAvx2(Index n, Index m, Index k, const std::complex<R>* a, const std::complex<R>* x, std::complex<R>* out) {
+  byColumns(n, m, k, [&](Index c, Index some) { fast(R()).adjointTimes(n, m, some, a, x + c * n, out + c * m); });
+}
+template <class R>
+void timesAvx2(Index n, Index m, Index k, const std::complex<R>* a, const std::complex<R>* b, std::complex<R>* out) {
+  byColumns(n, m, k, [&](Index c, Index some) { fast(R()).times(n, m, some, a, b + c * m, out + c * n); });
+}
+template <class R>
+void addTimesAvx2(Index n, Index m, Index k, R factor, const std::complex<R>* a, const std::complex<R>* b, std::complex<R>* out) {
+  byColumns(n, m, k, [&](Index c, Index some) { fast(R()).addTimes(n, m, some, factor, a, b + c * m, out + c * n); });
+}
 #endif
 
 template <class R>
@@ -76,7 +104,7 @@ Kernels<R> chosen() {
 #ifdef ECCE_PW_AVX2
   // ECCE_PW_BASELINE=1: as on a processor without AVX2, for tests.
   if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") && !std::getenv("ECCE_PW_BASELINE"))
-    return {fast(R()).adjointTimes, fast(R()).times, fast(R()).addTimes, fftAxisAvx2<R>, "AVX2"};
+    return {adjointTimesAvx2<R>, timesAvx2<R>, addTimesAvx2<R>, fftAxisAvx2<R>, "AVX2"};
 #endif
   return baselineKernels<R>();
 }
