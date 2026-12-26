@@ -511,6 +511,7 @@ search
 searchfor
 self.constraints
 self.d
+self.iscomposite3c
 self.orbitalguessfile
 self.value
 set

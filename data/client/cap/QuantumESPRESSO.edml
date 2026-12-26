@@ -188,7 +188,7 @@
 <DataFiles>
   <Input  type="primary" mimetype="chemical/x-qe-input" comment="true" commentstring="!">qe.pwin</Input>
   <Output type="primary" mimetype="chemical/x-qe-output">qe.pwout</Output>
-  <Output type="parse" verifypattern="Program (PWSCF|NEB)" mimetype="chemical/x-qe-output">qe.pwout</Output>
+  <Output type="parse" verifypattern="Program PWSCF\|Program NEB" mimetype="chemical/x-qe-output">qe.pwout</Output>
   <Output type="auxiliary" mimetype="chemical/x-qe-save">qe.qesave</Output>
   <Input type="auxiliary" mimetype="chemical/x-qe-guess">guess.qesavein</Input>
   <!-- NEB: written by CalcEd and copied to the run directory with the deck. -->

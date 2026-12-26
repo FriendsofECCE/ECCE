@@ -25,6 +25,10 @@ KNOWN_UNMAPPED = {
         'Automatic': _FALLBACK,
         'No': _FALLBACK,
     },
+    ('QuantumESPRESSO', 'ES.Runtype.NEB.PreoptEnds'): {
+        'Automatic': _FALLBACK,
+        'No': _FALLBACK,
+    },
     ('CP2K', 'ES.Theory.GPW.Dispersion'): {
         'None': _FALLBACK,
     },

@@ -93,8 +93,8 @@ def setup(code, offer, context):
     special = ('stored-sn2_qst3' if 'Transition State (QST)' in context else
                'neb-Yes-true' if 'Transition State (NEB' in context else
                'pseudo-type-paw' if offer.key == 'ES.Theory.PW.PseudoType' else '')
-    #  CP2K has no stored path deck: its first deck, and the same atoms as product.
-    path = special == 'neb-Yes-true' and code.generator == 'ai.cp2k'
+    #  CP2K and Quantum ESPRESSO have no stored path deck: its first deck, and the same atoms as product.
+    path = special == 'neb-Yes-true' and code.generator in ('ai.cp2k', 'ai.qe')
     files = dict(fixture(code, '' if path else special))
     if path:
         frag = next(v for k, v in files.items() if k.endswith('.frag'))
