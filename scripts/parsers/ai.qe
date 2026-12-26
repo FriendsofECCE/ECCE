@@ -660,7 +660,7 @@ class Qe(Generator):
             ends.append(atoms)
         if max(math.dist(a[1], b[1]) for a, b in zip(start, ends[-1])) < 0.01:
             self.error(b'the two ends of the path are the same structure.\n', 255)
-        self.pathEnds = [[(sym.encode('ascii', 'replace'), xyz) for sym, xyz in atoms] for atoms in ends]
+        self.pathEnds = [self.atoms] + [[(sym.encode('ascii', 'replace'), [b'%.10f' % v for v in xyz]) for sym, xyz in atoms] for atoms in ends[1:]]
 
     # num_of_images counts both ends.  "Automatic" optimises the ends when they
     # came from another level (LevelsDiffer), as for the other NEB codes.

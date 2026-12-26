@@ -49,7 +49,7 @@ def to_seconds(text):
             total = number(m[1])
     return total
 
-m = search(rb'^\s*PWSCF\s*:\s*(.+?)\s+CPU\s+(.+?)\s+WALL', sys.stdin.buffer.readline())
+m = search(rb'^\s*(?:PWSCF|NEB)\s*:\s*(.+?)\s+CPU\s+(.+?)\s+WALL', sys.stdin.buffer.readline())
 if m:
     # A band structure is a second pw.x run in the same output: give the sum.
     # qe.version removes the stash when a parse starts.

@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# The path of a neb.x run as the IRC Path panel's keys, as cp2k.bandpath gives
+# them: IRCCOORD (image number), IRCENERGY (Hartree) and IRCGEOM (Angstrom).
+# <prefix>.path, the restart file, holds energies and positions together
+# (Hartree, bohr).  The last table of the output has to have the same
+# energies: when it has not, the run stopped after moving the images, the
+# energies belong to older positions, and a line on stderr says so.
+import glob
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from qe_path import BOHR
+
+HARTREE_EV = 27.211386245988
+
+
+def read_path(name):
+    """[(energy, rows)] in Hartree and Angstrom; [] for an incomplete file."""
+    with open(name, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    images = []
+    try:
+        count = int(lines[lines.index("NUMBER OF IMAGES") + 1])
+        for i, line in enumerate(lines):
+            if line.startswith("Image:"):
+                images.append((float(lines[i + 1]), []))
+            elif images and len(line.split()) >= 6:
+                images[-1][1].append([float(v) * BOHR for v in line.split()[:3]])
+    except (ValueError, IndexError):
+        return []
+    return images if len(images) == count and len({len(r) for _, r in images}) == 1 and images[0][1] else []
+
+
+text = sys.stdin.read()
+files = glob.glob("*.path")
+images = read_path(max(files, key=os.path.getmtime)) if "Program NEB" in text and files else []
+if len(images) >= 3:
+    table = re.split(r"^\s+image\s+energy \(eV\).*$", text, flags=re.M)[-1]
+    said = [float(e) for e in re.findall(r"^\s+\d+\s+(-?\d+\.\d+)\s+\d+\.\d+\s+[TF]\s*$", table, re.M)]
+    if len(said) != len(images) or any(abs(a - e * HARTREE_EV) > 1e-4 for a, (e, _) in zip(said, images)):
+        sys.stderr.write("qe.nebpath: the energies of the path file differ from the last table of the output\n")
+    if "neb: convergence achieved" not in text:
+        sys.stderr.write("qe.nebpath: the path is not converged; these are the images of the last step\n")
+    print("key: IRCCOORD\nsize: \n%d\nvalues: \n%s\nunits:\nPoint\nEND" % (
+        len(images), "\n".join(str(i) for i in range(len(images)))))
+    print("key: IRCENERGY\nsize: \n%d\nvalues: \n%s\nunits:\nHartree\nEND" % (
+        len(images), "\n".join("%.10f" % e for e, _ in images)))
+    count = len(images[0][1])
+    for _, rows in images:
+        print("key: IRCGEOM\nsize:\n1 %d 3\nrowlabels:\n%s\ncolumnlabels:\nX Y Z\nvalues:\n%s\nEND" % (
+            count, "".join(" %d-X" % i for i in range(1, count + 1)),
+            "\n".join(" %.8f %.8f %.8f" % tuple(r) for r in rows)))

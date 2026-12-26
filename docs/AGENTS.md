@@ -4911,6 +4911,15 @@ CP2K gets Images + 2 replicas), `.Spring` (Ha/bohr^2), `.PreoptEnds`
 IRCCOORD, IRCENERGY and IRCGEOM. `verifyinput -c CP2K` checks that every replica has
 the atoms of the structure.
 
+Quantum ESPRESSO (#182): the same two run types, run by the `neb.x` beside the registered
+`pw.x`. `(NEB)` has no climbing image, `(NEB-CI)` has `CI_scheme = 'auto'`. Keys:
+`ES.Runtype.NEB.Images` (between the ends, default 5; neb.x gets Images + 2), `.MaxIter` (100),
+`.PreoptEnds` (as above; `first_last_opt`), `ES.Runtype.PW.NebPathThr` (eV/Angstrom, 0.05),
+`ES.Runtype.PW.NebSpringMax` and `.NebSpringMin` (Ha/bohr^2, 0.1 each). `ai.qe` refuses ends that
+differ in number or order of atoms, or in the cell when the comment line of `neb_product.xyz` has
+`Lattice="..."`; an atom that crosses the cell boundary is taken the shortest way and named on
+stderr. `qe.nebpath` reads `<prefix>.path` into IRCCOORD, IRCENERGY and IRCGEOM.
+
 Molecular and solvent-accessible surface (#969): the Surfaces list has "Molecular surface"
 and "Solvent-accessible surface" for every calculation, no wavefunction needed. Builder
 script: `molsurface show molecular|accessible|density` (density: the MOs panel only), `molsurface hide`, `molsurface close` (as closing the pane), `molsurface probe <A>`
