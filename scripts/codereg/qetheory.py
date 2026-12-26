@@ -337,9 +337,9 @@ class QeTheoryPanel(EccePanel):
         # multiplicity does not reveal it.
         #
         # starting_magnetization is a per-species starting guess in units
-        # of the valence charge (0 to 1).  ai.qe writes the same value for
-        # every species; a per-species guess would need the element list
-        # this dialog does not get (see the header note).
+        # of the valence charge (0 to 1).  The rows name elements or atom
+        # numbers; ai.qe gives atoms of one element that start differently
+        # species labels of their own (Fe1, Fe2).
         # -------------------------------------------------------------
         spinSizer = EcceBoxSizer(self, label="Spin Polarization", cols=2)
         spinChoice = ["Restricted",
@@ -359,6 +359,22 @@ class QeTheoryPanel(EccePanel):
                                        label="Starting Magnetization:",
                                        export=1)
         spinSizer.AddWidget(self.startMag)
+        self.magAtoms = []
+        self.magStart = []
+        for i in (1, 2, 3, 4):
+            atoms = EcceTextInput(self,
+                                  name="ES.Theory.PW.MagnetizationAtoms%d" % i,
+                                  default="",
+                                  label="Element or atom numbers:",
+                                  export=1)
+            spinSizer.AddWidget(atoms)
+            start = EcceFloatInput(self,
+                                   name="ES.Theory.PW.Magnetization%d" % i,
+                                   default=0.5, hardRange="[-1..1]",
+                                   label="Start:", export=1)
+            spinSizer.AddWidget(start)
+            self.magAtoms.append(atoms)
+            self.magStart.append(start)
         self.panelSizer.Add(spinSizer)
 
         # -------------------------------------------------------------
@@ -589,8 +605,11 @@ class QeTheoryPanel(EccePanel):
         self.smearing.Enable(smear)
         self.degauss.Enable(smear)
 
-        self.startMag.Enable(
-            self.spinType.GetValue() == "Unrestricted")
+        spin = self.spinType.GetValue() == "Unrestricted"
+        self.startMag.Enable(spin)
+        for atoms, start in zip(self.magAtoms, self.magStart):
+            atoms.Enable(spin)
+            start.Enable(spin and bool(atoms.GetValue().strip()))
 
         # Re-scan whenever the directory text changes, so a typo shows up
         # here instead of at input-generation time.

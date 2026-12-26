@@ -161,6 +161,10 @@ def activate(key, values, files):
     if key in ('ES.Theory.SCF.LinearAlgorithm', 'ES.Theory.SCF.MixingAlgorithm',
                'ES.Theory.SCF.MixingField'):
         changes['ES.Theory.SCF.SCFTogValue'] = '1'
+    if re.search(r'\.PW\.Magnetization(Atoms)?\d$', key):
+        changes['ES.Theory.PW.SpinType'] = 'Unrestricted'
+        changes['ES.Theory.PW.MagnetizationAtoms' + key[-1]] = '1'
+        changes['ES.Theory.PW.Magnetization' + key[-1]] = '-0.7'
     if '.Hubbard' in key:
         prefix = key.rsplit('.', 1)[0] + '.'
         slot = key[-1] if key[-1].isdigit() else '1'

@@ -292,6 +292,8 @@ FOLDERS = {"qetheory.py": (
      ("smearing", [menu(QE + "Occupations", "Smearing (metal)")]),
      ("tetrahedra", [menu(QE + "Occupations", "Tetrahedra")]),
      ("unrestricted", [menu(QE + "SpinType", "Unrestricted")]),
+     ("magnetization row", [menu(QE + "SpinType", "Unrestricted"),
+                            QE + "MagnetizationAtoms1|Fe||1|1|text_input"]),
      ("Hubbard element 1", [QE + "HubbardElement1|Fe||1|1|text_input"]),
      ("Hubbard element 3", [QE + "HubbardElement3|Ni||1|1|text_input"]),
      ("Hubbard blank element", [QE + "HubbardElement2|  ||1|1|text_input"]),
