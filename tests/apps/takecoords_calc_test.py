@@ -50,6 +50,10 @@ def run(tmp):
     os.environ["ECCE_NO_REAP"] = "1"
     one, two = os.path.join(tmp, "na-take1"), os.path.join(tmp, "na-take2")
     ep.fixture(one, dav=True)
+    # Without energies the frames are the steps of an optimisation; of an
+    # ensemble the final geometry would be the lowest member (#1534).
+    for folder in ("", ".DAV"):
+        os.remove(os.path.join(one, "Props", folder, "CONFREL"))
     ep.fixture(two, dav=True)
     with xdisplay.Display() as display:
         log = []
