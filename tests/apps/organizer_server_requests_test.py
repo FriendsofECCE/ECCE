@@ -72,7 +72,10 @@ def folder(display, work, count):
             return False
         # The table of the folder above is written there first.
         with open(snapshot) as handle:
-            return sum("calc" in line for line in handle) == count
+            shown = [row for row in csv.DictReader(handle, delimiter="\t")
+                     if "calc" in (row.get("Name") or "")]
+        # The energies follow the table.
+        return len(shown) == count and all(r["Total energy"] for r in shown)
 
     try:
         result = apps.run(display, "organizer", windowTimeout=60, settle=120,
