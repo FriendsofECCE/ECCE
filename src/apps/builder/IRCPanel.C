@@ -130,7 +130,7 @@ std::string ircCsv(const std::vector<double>& coord,
   out << "# ECCE IRC path\n";
   out << "# calculation: " << calculation << "\n";
   out << "# coordinate unit: " << coordUnit << "\n";
-  out << "# relative energy is to the first point of the path (the reactant end)\n";
+  out << "# relative energy is to the first point of the path\n";
   const bool joined = !step.empty();
   if (joined) out << "# joined steps; the coordinate is the length of the path so far\n";
   out << "point,coordinate_" << coordUnit << ",energy_hartree,relative_energy_"
