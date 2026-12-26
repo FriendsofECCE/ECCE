@@ -91,7 +91,8 @@ def run(display):
             with open(cmds, "a") as h:
                 h.write("table file://%s\n" % project)
                 h.write("tableenergies reparsed\n")
-            time.sleep(3)
+                h.write("tablecontextmenu %s\n" % u)
+            time.sleep(6)
 
         result = apps.run(display, "organizer", windowTimeout=60, settle=40,
                           env={"ECCE_TEST_ORGANIZER": cmds,
@@ -123,6 +124,9 @@ def run(display):
         # Duplicate is the one New from This item and nothing else.
         check(sum("Duplicate" in x for x in m) == 1,
               "calculation menu has exactly one Duplicate", m)
+        row = "|".join(ans("tablecontextmenu")).replace("&", "")
+        check("New from This>Duplicate" in row and "Run>Launch..." in row,
+              "one calculation in the table has its own menu", row[:900])
         f = menus[1]
         check("Compare Energies..." in f, "a folder offers Compare Energies", f)
         check("Checks" not in f and "Rank" not in f, "a folder has no Checks or Rank", f)

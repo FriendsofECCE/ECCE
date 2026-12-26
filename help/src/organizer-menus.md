@@ -94,6 +94,9 @@ again once the results are stored and it shows them.
 
 ## Several calculations, or a folder
 
+A right-click on one calculation in the project table opens the same menu as
+in the tree.
+
 With two or more calculations selected in the project table, or with a folder
 selected in the tree, **Compare Energies...** lists their energies relative to
 each other; see [Compare Energies](compare-energies.md).

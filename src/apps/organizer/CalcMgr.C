@@ -12897,6 +12897,22 @@ void CalcMgr::getContextMenu(wxMenu & menu)
     return;
   }
 
+  // One calculation chosen in the table has the menu it has in the tree; the
+  // tree's own selection is then its folder.
+  if (getSelection() && p_currentSelection[0] != itemData->getUrl()) {
+    WxResourceTreeItemData *row = findNode(p_currentSelection[0], false, true);
+    ResourceType *rowType = 0;
+    ResourceDescriptor::RUNSTATE rowState = ResourceDescriptor::STATE_ILLEGAL;
+    if (row && row->getResource() &&
+        row->getResource()->getContentType() ==
+            ResourceDescriptor::CT_CALCULATION &&
+        getTypeAndState(row, rowType, rowState)) {
+      itemData = row;
+      resType = rowType;
+      state = rowState;
+    }
+  }
+
   // Only a calculation can be duplicated (#47).
   bool isCalculationNode = itemData && itemData->getResource() &&
       (itemData->getResource()->getContentType() ==

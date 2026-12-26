@@ -760,6 +760,7 @@ void ProjectContextPanel::gridCellRightClick(wxGridEvent& event)
     ProcessEvent(evt);
 
     wxMenu menu;
+    p_calcMgr->menuSource(this);
     p_calcMgr->getContextMenu(menu);
     getContextMenu(menu);
     menu.AppendSeparator();
