@@ -3957,6 +3957,10 @@ UNCOVERED = {
     #  gaussian-16: alternate output FORMS. Each has a sibling entry that
     #  fires on the form our fixtures actually contain, so these are only
     #  reachable with different Gaussian input options.
+    ('qe.desc', 'DOSELEMENT][DOSELEMENTALPHA][DOSELEMENTBETA][DOS][DOSALPHA]'
+                '[DOSBETA][VALENCETOP][CONDUCTIONBOTTOM'):
+        "The densities by element that the job script appends after "
+        "projwfc.x; the qe_pdos test runs this entry on real ones.",
     ('orca.desc', 'CONFREL][GEOMTRACE][TE'):
         "A GOAT ensemble, which gensub appends to the output; "
         "orca_goat_test.py runs this entry on a real one.",
