@@ -1,5 +1,7 @@
 
+#include <array>
 #include <set>
+#include <sstream>
 #include <cmath>
 #include <iostream>
   using namespace std;
@@ -304,37 +306,108 @@ bool PBC::Enable(bool enable)
 void PBC::execute(PBCCmd *cmd)
 {
    WxVizToolFW &fw = getFW();
-   if (cmd->shouldAutoReplicate() && p_baseFrag) {
-      //cout << "command is " << cmd->getName() << endl;
-      // In this case, get the current dimensions so we can re-apply them
-      int na, nb, nc;
-      LatticeDef *lattice = p_baseFrag->getLattice();
-      lattice->getReplicationFactors(na,nb,nc);
-      //cout << "replication factors are " << na << " " << nb << " " << nc << endl;
-      SGFragment *frag = fw.getSceneGraph().getFragment();
-      const vector<int> picked(frag->m_atomHighLight.begin(), frag->m_atomHighLight.end());
-      const size_t shown = frag->numAtoms();
-      restoreUnitCell();
-      //  The cut is centred on the selection, which the restored cell has
-      //  lost.  A copy's atoms follow the cell's own in the same order, and
-      //  the cut treats all images of an atom alike.
-      const size_t own = frag->numAtoms();
-      if (dynamic_cast<ClusterCutCmd*>(cmd) && own > 0 &&
-          shown == own * na * nb * nc) {
-         std::set<int> atoms;
-         for (int i : picked) if (i >= 0) atoms.insert(i % (int)own);
-         frag->m_atomHighLight.assign(atoms.begin(), atoms.end());
-      }
-
+   SGFragment *frag = fw.getSceneGraph().getFragment();
+   int n[3] = {1, 1, 1};
+   if (frag && frag->getLattice())
+      frag->getLattice()->getReplicationFactors(n[0], n[1], n[2]);
+   const bool repeated = n[0] * n[1] * n[2] > 1;
+   // Hidden, this panel does not follow the structure: its own copy may be
+   // of an earlier one.  A plain cell needs no restoring then.
+   if (!cmd->shouldAutoReplicate() || !p_baseFrag || !p_baseFrag->getLattice() ||
+       (!repeated && !IsShownOnScreen())) {
       fw.execute(cmd);
-      //cout << "now rereplicating " << endl;
-      //  A cluster has no cell to repeat.
-      if (frag->getLattice()) replicate(na,nb,nc);
-
-   } else {
-     //cout << "NOT auto replicating" << endl;
-     fw.execute(cmd);
+      return;
    }
+
+   const vector<int> shownPick(frag->m_atomHighLight.begin(),
+                               frag->m_atomHighLight.end());
+   const vector<int> cellPick = toUnitCell(n);
+   if (repeated) cmd->setView(n[0], n[1], n[2], shownPick, cellPick);
+   //  The cut is centred on the selection, which the restored cell has lost.
+   if (dynamic_cast<ClusterCutCmd*>(cmd)) frag->m_atomHighLight = cellPick;
+
+   fw.execute(cmd);
+   repeatAgain(n);
+}
+
+/**
+ * Redo runs the command again: on the plain cell, as the first time.
+ */
+void PBC::redo(PBCCmd *cmd, const std::function<void()>& run)
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   int n[3] = {1, 1, 1};
+   if (frag && frag->getLattice())
+      frag->getLattice()->getReplicationFactors(n[0], n[1], n[2]);
+   const bool toCell = dynamic_cast<PBCReplicateCmd*>(cmd) != 0;
+   if (n[0] * n[1] * n[2] <= 1 || !p_baseFrag || !p_baseFrag->getLattice() ||
+       !(cmd->hasView() || toCell)) {
+      run();
+      return;
+   }
+   toUnitCell(n);
+   if (cmd->hasView()) frag->m_atomHighLight = cmd->cellPick();
+   run();
+   if (!toCell) repeatAgain(n);   // "Restore Unit Cell" ends with one cell
+}
+
+void PBC::repeatAgain(const int n[3])
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   //  A cluster has no cell to repeat.
+   if (!frag->getLattice()) return;
+   //  The vectors are read from the panel's fields.
+   if (!IsShownOnScreen()) refresh();
+   replicate(n[0], n[1], n[2]);
+}
+
+/**
+ * Show one cell instead of n[0] x n[1] x n[2], and return the selected atoms
+ * as atoms of that cell.
+ */
+vector<int> PBC::toUnitCell(const int n[3])
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   struct Pick { int index; string symbol; array<double,3> at; };
+   vector<Pick> picks;
+   for (int i : frag->m_atomHighLight) {
+      if (i < 0 || i >= (int)frag->numAtoms()) continue;
+      const double *p = frag->atomRef(i)->coordinates();
+      picks.push_back({i, frag->atomRef(i)->atomicSymbol(), {{p[0], p[1], p[2]}}});
+   }
+   if (!IsShownOnScreen()) stashFragment();
+   delete restoreUnitCell();
+
+   // An atom of a copy is an atom of the cell plus whole cell vectors.  The
+   // position decides, not the number: the shown atoms may have been edited.
+   set<int> found;
+   LatticeDef *lattice = frag->getLattice();
+   vector<MPoint> *v = lattice->toVectors();
+   const int own = frag->numAtoms();
+   auto isImage = [&](const Pick& pick, int atom) {
+      TAtm *a = frag->atomRef(atom);
+      if (a->atomicSymbol() != pick.symbol) return false;
+      const double *p = a->coordinates();
+      // The copies are placed with the rounded vectors of the panel's fields.
+      const double near = 0.05;
+      for (int i = 0; i < n[0]; ++i)
+         for (int j = 0; j < n[1]; ++j)
+            for (int k = 0; k < n[2]; ++k) {
+               const double dx = pick.at[0] - p[0] - i*(*v)[0].x() - j*(*v)[1].x() - k*(*v)[2].x();
+               const double dy = pick.at[1] - p[1] - i*(*v)[0].y() - j*(*v)[1].y() - k*(*v)[2].y();
+               const double dz = pick.at[2] - p[2] - i*(*v)[0].z() - j*(*v)[1].z() - k*(*v)[2].z();
+               if (dx*dx + dy*dy + dz*dz < near*near) return true;
+            }
+      return false;
+   };
+   for (const Pick& pick : picks) {
+      const int likely = own > 0 ? pick.index % own : 0;
+      if (own > 0 && isImage(pick, likely)) { found.insert(likely); continue; }
+      for (int atom = 0; atom < own; ++atom)
+         if (isImage(pick, atom)) { found.insert(atom); break; }
+   }
+   delete v;
+   return vector<int>(found.begin(), found.end());
 }
 
 void PBC::eventMCB(const Event& event)
@@ -365,7 +438,13 @@ void PBC::eventMCB(const Event& event)
       if (IsShownOnScreen()) refresh();
 
       // Must be after refresh since replicate takes data from UI
-      if (value == "replicate") {
+      if (value.compare(0, 10, "replicate ") == 0) {
+         // Undo of a command that ran while several cells were shown.
+         int na = 1, nb = 1, nc = 1;
+         std::istringstream(value.substr(10)) >> na >> nb >> nc;
+         if (!IsShownOnScreen()) refresh();
+         replicate(na, nb, nc);
+      } else if (value == "replicate") {
          // This indicates and undo that should replicate after the
          // base fragment is restored.
          SGFragment *frag = getFW().getSceneGraph().getFragment();
@@ -391,27 +470,20 @@ void PBC::eventMCB(const Event& event)
 void PBC::stashFragment()
 {
    SGFragment *frag = getFW().getSceneGraph().getFragment();
-   LatticeDef *lattice = frag->getLattice();
-   if (lattice) {
+   // Stashed is always one cell.  After an edit of the repeated view the
+   // copies are cut off; a cell just restored may still carry the factors of
+   // the view, so the number of atoms has to say that the copies are there.
+   bool copies = false;
+   if (frag->getLattice()) {
       int na, nb, nc;
-      lattice->getReplicationFactors(na, nb, nc);
-      if (true) { //na == 1 && nb == 1 && nc == 1) {
-         // Only stash if its not replicated.  Stashed frag should never
-         // be replicated.
-//#define DEBUG
-#ifdef DEBUG
-      cout << "stashing a new frag" << frag->numAtoms() << endl;
-#endif
-         if (p_baseFrag != 0) delete p_baseFrag;
-         p_baseFrag = new SGFragment(*frag);
-      }
-   } else {
-#ifdef DEBUG
-      cout << "stashing a new frag" << endl;
-#endif
-      if (p_baseFrag != 0) delete p_baseFrag;
-      p_baseFrag = new SGFragment(*frag);
+      frag->getLattice()->getReplicationFactors(na, nb, nc);
+      const int cells = na * nb * nc;
+      copies = cells > 1 && (!IsShownOnScreen() ||
+               (p_baseFrag && frag->numAtoms() == p_baseFrag->numAtoms() * cells));
    }
+   delete p_baseFrag;
+   p_baseFrag = new SGFragment(*frag);
+   if (copies) p_baseFrag->resizeToUnitCell();
 }
 
 void PBC::updateReadOnly()

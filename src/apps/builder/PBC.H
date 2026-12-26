@@ -1,6 +1,8 @@
 #ifndef _PBC_H_
 #define _PBC_H_
 
+#include <functional>
+#include <vector>
 #include "util/Event.H"
   using ecce::Event;
 #include "util/Listener.H"
@@ -46,6 +48,7 @@ class PBC : public PBCGUI,
       void replicate();
       void replicate(int a, int b, int c);
       void execute(PBCCmd *cmd);
+      void redo(PBCCmd *cmd, const std::function<void()>& run);
       void makeSuperLattice();
       /// Test hook (ECCE_BUILDER_SCRIPT): one panel action, as a user's click
       /// or Enter; returns "" or what went wrong.
@@ -106,6 +109,8 @@ class PBC : public PBCGUI,
       CrystalSystem::Cell cellFromFields();
       void cellToFields(const CrystalSystem::Cell& cell);
       bool latticeCell(CrystalSystem::Cell& cell);
+      std::vector<int> toUnitCell(const int n[3]);
+      void repeatAgain(const int n[3]);
       void stashFragment();
       void indicateHaveLattice();
       void updateReplicateBtn(int x, int y, int z);
