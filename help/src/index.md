@@ -70,6 +70,8 @@ describe what you did and what happened. If ECCE does not start, see
    SCF loop.
    [CP2K: basis sets and potentials](cp2k-basis-potential.md) explains the
    basis level, the library files and the per-element overrides.
+   [CP2K: hybrid functionals](cp2k-hybrid.md) describes PBE0 and HSE06 and
+   the auxiliary basis.
    [CP2K: a reaction path with the nudged elastic band](cp2k-neb.md) shows
    how to find a transition state between two structures.
    [ECCE-SE: quick calculations with GFN2-xTB](ecce-se.md): the built-in

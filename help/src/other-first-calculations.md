@@ -45,8 +45,9 @@ check. More: [Your first Quantum ESPRESSO calculation](qe-first-calculation.md).
 **Good for** large periodic systems: liquids, molecular crystals, surfaces.
 There is no finished example in ECCE yet. **Try** one water molecule in a box
 with 1 nm sides. **Common mistake:** a box so small that the molecule feels
-its own copies. More: [the SCF loop](cp2k-scf.md) and
-[basis sets and potentials](cp2k-basis-potential.md).
+its own copies. More: [the SCF loop](cp2k-scf.md),
+[basis sets and potentials](cp2k-basis-potential.md) and
+[hybrid functionals](cp2k-hybrid.md).
 
 ## LAMMPS
 

@@ -1,10 +1,10 @@
 # CP2K as a code pack (#475); format as in packs/G09/pack.txt.  Its
 # ResourceType block is resource.xml here, not in the tree's
 # ResourceDescriptor*.xml; an install with the pack option off gets it as
-# data/client/config/codes/CP2K.xml.  The svg icon and the two help pages
+# data/client/config/codes/CP2K.xml.  The svg icon and the help pages
 # (linked from the help's contents) stay in the install.
 pack CP2K
-version 1.0.0
+version 1.1.0
 min_ecce 9.8.0
 codes CP2K
 fragment CP2K

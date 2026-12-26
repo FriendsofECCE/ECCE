@@ -1943,7 +1943,7 @@ marked (experimental) are newer and less tested.
 | xTB | Energy, Geometry, GeoVib, Molecular Dynamics, Conformer Search, Docking | GFN2-xTB, GFN1-xTB, GFN-FF | `xtb` |
 | CREST | Conformer Search, Solvation Shell, Protonation Sites, Tautomers | Conformer ensembles (needs `xtb`) | `crest` |
 | Quantum ESPRESSO (experimental) | Energy (also bands along a path and a density of states: `ES.Runtype.PW.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; no spin), Geometry, vc-relax (`ES.Runtype.PW.OptimizeCell` = 1, `.PressureConv` in kbar, 0.5 if absent), Dynamics | Periodic plane-wave DFT | `qe-first-calculation`, `qe-choosing-settings` |
-| CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential` |
+| CP2K (experimental) | Energy, Geometry | Periodic and large DFT | `cp2k-scf`, `cp2k-basis-potential`, `cp2k-hybrid` |
 | GROMACS (experimental) | Prepare, Minimisation, Equilibrate, Dynamics (a study); MD Analysis, umbrella sampling | Biomolecular and condensed-phase MD | `gromacs-first-calculation`, `gromacs-prepare`, `gromacs-md-settings`, `md-analysis`, `umbrella-sampling` |
 | MLP, MACE (experimental; ECCE-ML built in on `localhost`) | Energy, Geometry, Vibration, Molecular Dynamics | Screening and relaxation of periodic cells and molecules | `mlp` |
 | Vina | Receptor and Ligand docking | AutoDock Vina poses and scores | `vina` |
@@ -5025,6 +5025,18 @@ for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run typ
 `Transition State (NEB)` and `(NEB-CI)` beside `(NEB-TS)`; the final PATH SUMMARY
 (`orca.nebpath`) and `orca.orcain_MEP_trj.xyz` (`orca.nebgeom`) fill IRCCOORD,
 IRCENERGY and IRCGEOM, so the IRC Path panel shows the path.
+
+CP2K hybrids (#589): `ES.Theory.GPW.Functional` = `PBE0` or `HSE06`, with
+`.ExchangeFraction` (0.25), `.CoulombCutoff` (Å, PBE0 only; 0: just below half the
+smallest width of the cell, at most 6), `.EpsSchwarz` (1e-7), `.ExchangeMemory` (GB per
+process, 2), `.UseADMM` (1), `.ADMMBasisFile` (`BASIS_ADMM_UZH`) and `.StartFromPBE`
+(1). `ai.cp2k` writes `@SET ECCE_PBE_START 0` at the top of the input; the job script
+then runs the same CP2K command first in `cp2k-pbe/` on a copy with 1 there (a PBE
+energy) and moves `cp2k-PBE.wfn` up. The output holds the hybrid run only; if
+it ends with "The calculation started from atoms, not from PBE orbitals", the
+reason follows. A registered `CP2KCommand` that contains `cd` or names the run
+directory has no PBE run. Gamma point only: warn about cells narrower than 10 Å.
+Tests: `cp2k_hybrid_inputs`, `gensub_cp2k_hybrid`.
 
 CP2K (#591): the same two run types, `Transition State (NEB)` (IT-NEB) and
 `(NEB-CI)` (CI-NEB), with the same keys: `ES.Runtype.NEB.Images` (between the ends;
