@@ -44,6 +44,12 @@ class Diis {
     for (int i = 0; i < n; ++i) f += c(i) * F_[i];
     return f;
   }
+  // What all the matrices kept have in common has changed by dF, their errors
+  // by about dE.
+  void shift(const Mat& dF, const Mat& dE) {
+    for (Mat& f : F_) f += dF;
+    for (Mat& e : E_) e += dE;
+  }
   void reset() { F_.clear(); E_.clear(); }
   bool empty() const { return F_.empty(); }
  private:
@@ -867,9 +873,14 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       if (!full_grid && small_grad < (have_dV ? opt.conv_grad : small_until)) {
         Mat Va, Vb;
         const double Efull = xc->compute(Da, Db, closed, Va, Vb, &R.xc_electrons);
-        F += Va - Vsmall;
-        if (have_dV) F -= dV;
-        else diis.reset();  // Fock matrices without the difference
+        // The Fock matrices kept hold the earlier difference (or none).  Mixed
+        // with new ones they would keep the gradient from falling.
+        Mat change = Va - Vsmall;
+        if (have_dV) {
+          change -= dV;
+          diis.shift(change, X.transpose() * (change * Da * S - S * Da * change) * X);
+        } else diis.reset();
+        F += change;
         Fa = Fb = F;
         E += Efull - Exc;
         Exc = Efull;
