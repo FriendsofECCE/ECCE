@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <string>
 
@@ -224,7 +224,7 @@ int main(int argc, char **argv)
   // A band whose first image is its highest: the IRC example, which starts at
   // the top and runs down, stored as an NEB.  No TS energy, and no TE instead.
   {
-    namespace fs = std::filesystem;
+    namespace fs = ecce::fs;
     const fs::path dir = fs::absolute("recipe-test-neb");
     fs::remove_all(dir);
     fs::copy(root + "/data/client/examples/workflows/sn2-cl-ch3br/g16-irc/stored/sn2_irc", dir,
