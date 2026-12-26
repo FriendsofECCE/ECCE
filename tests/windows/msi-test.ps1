@@ -101,11 +101,16 @@ Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$inst\
 $left = $null
 for ($i = 0; $i -lt 30; $i++) {
   Start-Sleep 1
-  $left = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$inst\*" })
+  # ecce-prewarm lets the virus scanner see the programs, once per installation;
+  # it ends by itself and is no part of the session.
+  $warm = @(Get-CimInstance Win32_Process -Filter "Name='python3w.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -like "*ecce-prewarm*" } | ForEach-Object { $_.ProcessId })
+  $left = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$inst\*" -and $_.Id -notin $warm })
   if ($left.Count -eq 0) { break }
 }
 Check ($left.Count -eq 0) "the session broker stopped with the last window ($($left.ProcessName -join ' '))"
 $left | Stop-Process -Force -ErrorAction SilentlyContinue
+if ($warm) { $warm | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } }
 Start-Sleep 3
 
 # Uninstall.  The test driver is not ours; other files the run wrote are removed by the MSI.
