@@ -61,6 +61,14 @@ int main()
     check(pathResultPoint("Transition State (NEB-TS) + Frequencies", image, e) == -1,
           "NEB-TS: the total energy, not an image");
     check(pathResultPoint("Transition State (NEB-CI)", image, e) == 2, "NEB-CI: the highest image");
+    check(pathResultPoint("Transition State (NEB)", image, {-5.0, -4.9, -4.8, -4.7}) == PATH_NO_BARRIER,
+          "uphill band: the product is no transition state");
+    check(pathResultPoint("Transition State (NEB-CI)", image, {-4.0, -4.2, -4.1, -4.9}) == PATH_NO_BARRIER,
+          "the reactant above every image: no transition state");
+    check(pathResultPoint("Transition State (NEB)", image, {-4.1, -4.2, -4.1, -4.9}) == PATH_NO_BARRIER,
+          "the reactant as high as the top image: no transition state");
+    check(pathResultPoint("Transition State (NEB)", {0, 1}, {-5, -4}) == PATH_NO_BARRIER,
+          "two ends only: no transition state");
     check(pathResultPoint("IRC", {-1, 0, 1}, {-5, -4, -6}) == 1, "IRC: coordinate 0");
   }
   // Diels-Alder: butadiene + ethene -> cyclohexene

@@ -22,6 +22,7 @@ struct FinalEnergy
    bool scanned = false;  ///< last point of a relaxed scan
    bool heat = false;     ///< MOPAC heat of formation, not a total energy
    bool ts = false;       ///< IRC: the energy of the transition state
+   std::string none;      ///< found=false: why, where more is known than "none"
 };
 
 /**
@@ -32,10 +33,12 @@ bool calcNameLess(const std::string& a, const std::string& b);
 
 /**
  * The point of a stored path whose energy is the calculation's: an IRC's at
- * coordinate 0 (the TS), of an NEB's images the highest (their coordinate is
- * the image number, so 0 is the reactant).  -1 for NEB-TS, whose optimised
- * transition state is none of the images: its total energy counts.
+ * coordinate 0 (the TS), of an NEB's images the highest between the ends
+ * (bandTopImage(); their coordinate is the image number, so 0 is the
+ * reactant), PATH_NO_BARRIER when there is none.  -1 for NEB-TS, whose
+ * optimised transition state is none of the images: its total energy counts.
  */
+enum { PATH_NO_BARRIER = -2 };
 int pathResultPoint(const std::string& runtype, const std::vector<double>& coord,
                     const std::vector<double>& energy);
 
