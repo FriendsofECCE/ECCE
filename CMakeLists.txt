@@ -907,6 +907,11 @@ target_link_libraries(ecce-pdbqt PRIVATE eccedock ecceutil)
 add_executable(ecce-docksplit src/apps/docksplit/ecce-docksplit.C)
 target_link_libraries(ecce-docksplit PRIVATE eccedock ecceutil)
 
+# Coordination shells, hydrogen bonds and patterns (#693); the rules are in
+# src/util/genutil/Contacts.C, shared with the Contacts panel.
+add_executable(ecce-contacts src/apps/contacts/ecce-contacts.C)
+target_link_libraries(ecce-contacts PRIVATE ecceutil)
+
 # Binding-pocket detection (#1320): LIGSITE-style grid enclosure, wx-free.
 add_executable(ecce-pockets src/apps/pockets/ecce-pockets.C)
 target_link_libraries(ecce-pockets PRIVATE eccedock eccetdat ecceutil)
@@ -1584,7 +1589,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-surface
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-contacts ecce-surface
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis ecce-numerics)
 if(LIBSSH_FOUND)
@@ -1836,9 +1841,10 @@ if(PYTHON3_EXECUTABLE)
                    --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/gbsDAVConverter)
 endif()
 
-# ecce-contacts (#693, #708): coordination shells, H-bonds, ensemble patterns.
-install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_contacts.py
-        DESTINATION bin RENAME ecce-contacts
+# The contact rules as a module for ecce-ensemble and ecce-si-export (#693,
+# #708); the command ecce-contacts is a C++ program.
+install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_contacts.py
+        DESTINATION bin
         COMPONENT client)
 
 # ecce-displacement (#701): per-element displacement and aligned (Kabsch) RMSD
@@ -4051,6 +4057,16 @@ add_test(NAME contacts
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/contacts/run_tests.py)
 set_tests_properties(contacts PROPERTIES TIMEOUT 600)
+# The command against the module, byte for byte.
+add_test(NAME contacts_parity
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/contacts/parity_test.py
+                 --cli $<TARGET_FILE:ecce-contacts>)
+set_tests_properties(contacts_parity PROPERTIES TIMEOUT 300)
+# The rows and the text of the Contacts panel.
+add_executable(contacts_table_test tests/contacts/table_test.C)
+target_link_libraries(contacts_table_test PRIVATE ecceutil)
+add_test(NAME contacts_table COMMAND contacts_table_test)
 
 # tests/displacement -- scripts/ecce_displacement.py: Kabsch fit, per-element
 # displacement and the CLI on stored calculations (#701).
@@ -8417,6 +8433,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_isotope_panel PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # Contacts panel: the table of each frame against ecce_contacts.py (#693).
+  add_test(NAME apps_contacts_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/contacts_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_contacts_panel PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # UV/Vis Spectrum panel: velocity and length ECD, and the Compare list.
   add_test(NAME apps_uvvis_panel

@@ -57,10 +57,9 @@ namespace ScanPoint {
     std::vector<int> members;   // every rank (1 = lowest) that has the pattern
   };
 
-  /// Groups the ensemble by first-shell donor atoms with ecce-contacts (one
-  /// implementation of the rule for the CLI and the GUI), lowest energy
-  /// first.  False with `why` set if there is no ensemble, no ion in it, or
-  /// ecce-contacts cannot be run.
+  /// Groups the ensemble by first-shell donor atoms with the rules of
+  /// ecce-contacts (util/Contacts), lowest energy first.  False with `why` set
+  /// if there is no ensemble or no ion in it.
   bool ensemblePatterns(PropertyTask *calc, std::vector<Pattern>& out,
                         std::string& why);
 

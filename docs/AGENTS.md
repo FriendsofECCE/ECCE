@@ -103,7 +103,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
 `calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cell`
 `cellunits` `charge` `chooser` `clean` `click` `comparewith` `constraints`
-`context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
+`contacts` `context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
 `debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
 `drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
 `emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets`
@@ -4160,6 +4160,15 @@ ECCE session.
 
     ecce-contacts --hbonds --format json solvated.xyz
     ecce-contacts --group --hbonds trajectory.xyz
+
+In the window: **Properties > Geometry > Contacts** (class `ContactsPanel`) shows
+the same contacts of the structure and frame shown, or those of one selected
+atom, with Copy and Export .csv; a selected row marks the atoms and draws the
+distance. `ECCE_BUILDER_SCRIPT`: `panel Contacts`, then `contacts
+all|metals|hbonds|atom N|row N|csv FILE|state`; `state` prints the table between
+`BUILDER: contacts rows=` and `BUILDER: contacts end`. The rules are in
+`src/util/genutil/Contacts.C`. Tests: `contacts`, `contacts_parity`,
+`contacts_table`, `apps_contacts_panel`.
 
 Exit code 0 on success; anything else is an error message on stderr.
 

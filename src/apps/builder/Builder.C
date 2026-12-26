@@ -7752,6 +7752,12 @@ void Builder::updatePropertyMenus()
     needUpate = true;
   }
 
+  // First shells and hydrogen bonds need only the coordinates (#693).
+  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Contacts", this)) {
+    createPropertyPanel("Contacts");
+    needUpate = true;
+  }
+
   refreshColumn();
   if (needUpate) {
     updatePanes(); // TODO is this needed yet or can it wait?

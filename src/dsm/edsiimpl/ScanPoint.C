@@ -1,9 +1,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include "util/Spawn.H"
-#include "util/Filesystem.H"
-#include <fstream>
+#include <cmath>
+#include "util/Contacts.H"
 
 #include "util/Ecce.H"
 #include "dsm/IPropCalculation.H"
@@ -18,13 +17,6 @@ using std::string;
 using std::vector;
 
 namespace {
-
-// Distinguishes the temporary files of two programs running at once.
-long pidNow()
-{
-  return (long)ecce::fs::file_time_type::clock::now()
-             .time_since_epoch().count();
-}
 
 struct Keys { PropVector *energy; PropTSVecTable *geom; };
 
@@ -295,7 +287,7 @@ bool ScanPoint::structure(PropertyTask *calc, const string& spec,
 }
 
 
-// ecce-contacts compares every pair of atoms in Python, on the GUI thread.
+// The whole ensemble is grouped on the GUI thread.
 static const size_t kMaxPatternAtoms = 500;
 
 bool ScanPoint::ensemblePatterns(PropertyTask *calc, vector<Pattern>& out,
@@ -305,95 +297,38 @@ bool ScanPoint::ensemblePatterns(PropertyTask *calc, vector<Pattern>& out,
   const int n = ensembleSize(calc);
   if (n < 1) { why = "The calculation has no conformer ensemble."; return false; }
   // Docking poses hold the whole receptor: its coordination patterns say
-  // nothing about the pose, and ecce-contacts on thousands of atoms holds
-  // the window for minutes.
+  // nothing about the pose.
   if (ensembleIsPoses(calc)) {
     why = "Coordination patterns are not made for docking poses.";
     return false;
   }
 
-  // Frames go out in rank order, so the script's index is the rank.
-  static int serial = 0;
-  const ecce::fs::path file = ecce::fs::temp_directory_path() /
-      ("ecce-patterns-" + std::to_string(pidNow()) + "-" +
-       std::to_string(serial++) + ".xyz");
-  {
-    std::ofstream f(file);
-    if (!f) { why = "Cannot write a temporary file."; return false; }
-    for (int k = 1; k <= n; k++) {
-      vector<string> el;
-      vector<double> xyz;
-      if (!structure(calc, "c" + std::to_string(k), el, xyz, why)) {
-        f.close();
-        std::error_code ec;
-        ecce::fs::remove(file, ec);
-        return false;
-      }
-      if (el.size() > kMaxPatternAtoms) {
-        f.close();
-        std::error_code ec;
-        ecce::fs::remove(file, ec);
-        why = "Coordination patterns are made for structures of up to " +
-              std::to_string(kMaxPatternAtoms) + " atoms.";
-        return false;
-      }
-      char line[160];
-      snprintf(line, sizeof line, "%d\nenergy: 0 relative: %.6f\n",
-               (int)el.size(), conformerEnergy(calc, k));
-      f << line;
-      for (size_t i = 0; i < el.size(); i++) {
-        snprintf(line, sizeof line, "%s %.6f %.6f %.6f\n", el[i].c_str(),
-                 xyz[3*i], xyz[3*i+1], xyz[3*i+2]);
-        f << line;
-      }
+  vector<string> keys;
+  vector<double> energy;
+  for (int k = 1; k <= n; k++) {
+    vector<string> el;
+    vector<double> xyz;
+    if (!structure(calc, "c" + std::to_string(k), el, xyz, why)) return false;
+    if (el.size() > kMaxPatternAtoms) {
+      why = "Coordination patterns are made for structures of up to " +
+            std::to_string(kMaxPatternAtoms) + " atoms.";
+      return false;
     }
+    vector<Contacts::Atom> atoms;
+    for (size_t i = 0; i < el.size(); i++)
+      atoms.push_back(Contacts::Atom{Contacts::element(el[i]), xyz[3*i],
+                                     xyz[3*i+1], xyz[3*i+2]});
+    keys.push_back(Contacts::patternKey(atoms));
+    energy.push_back(std::round(conformerEnergy(calc, k) * 1000.) / 1000.);
   }
-
-  // The script is Python; on Windows it is not directly executable.
-  const char *home = getenv("ECCE_HOME");
-  string script = home && *home ? string(home) + "/bin/ecce-contacts"
-                                : string("ecce-contacts");
-  vector<string> cmd = Spawn::script(script);
-  cmd.insert(cmd.end(), {file.string(), "--group"});
-  Spawn::Options how;
-  how.err = Spawn::DISCARD;
-  const Spawn::Result ran = Spawn::run(cmd, how);
-  const string text = ran.out;
-  const int status = ran.status;
-  std::error_code ec;
-  ecce::fs::remove(file, ec);
-  if (status != 0) {
-    why = "ecce-contacts could not be run.";
-    return false;
-  }
-
-  // Header line, then pattern <tab> count <tab> representative <tab> relative.
-  size_t pos = text.find('\n');
-  while (pos != string::npos && pos < text.size()) {
-    size_t end = text.find('\n', pos + 1);
-    string line = text.substr(pos + 1, end == string::npos ? end : end - pos - 1);
-    pos = end;
-    vector<string> col;
-    size_t a = 0, b;
-    while ((b = line.find('\t', a)) != string::npos) {
-      col.push_back(line.substr(a, b - a));
-      a = b + 1;
-    }
-    col.push_back(line.substr(a));
-    if (col.size() < 4) continue;
+  for (const Contacts::Group& g :
+       Contacts::group(keys, energy, vector<bool>(keys.size(), true))) {
     Pattern pt;
-    pt.label = col[0];
-    pt.count = atoi(col[1].c_str());
-    pt.rank = atoi(col[2].c_str());
-    pt.relative = atof(col[3].c_str());
-    if (col.size() > 4) {
-      for (size_t from = 0; from < col[4].size();) {
-        pt.members.push_back(atoi(col[4].c_str() + from));
-        size_t comma = col[4].find(',', from);
-        if (comma == string::npos) break;
-        from = comma + 1;
-      }
-    }
+    pt.label = g.pattern;
+    pt.count = (int)g.members.size();
+    pt.rank = g.lowest + 1;
+    pt.relative = energy[g.lowest];
+    for (int m : g.members) pt.members.push_back(m + 1);
     out.push_back(pt);
   }
   if (out.empty() || out[0].label == "no metal") {

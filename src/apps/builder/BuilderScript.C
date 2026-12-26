@@ -229,6 +229,7 @@
 #include "ScanPanel.H"
 #include <wx/stattext.h>
 #include "IRCPanel.H"
+#include "ContactsPanel.H"
 #include "IsotopePanel.H"
 #include "UvVisPanel.H"
 #include "ReactionPanel.H"
@@ -3757,6 +3758,12 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           for (PropertyPanel *p :
                PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
             if (auto *ip = dynamic_cast<IsotopePanel*>(p)) outcome = ip->scriptCommand(w);
+      } else if (w[0] == "contacts") {
+        outcome = "FAIL: the Contacts panel is not open";
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if (auto *cp = dynamic_cast<ContactsPanel*>(p)) outcome = cp->scriptCommand(w);
       } else if (w[0] == "receptor") {
         outcome = receptorScriptCommand(w);
       } else if (w[0].compare(0, 4, "gten") == 0 && w[0] != "gtenkind") {
