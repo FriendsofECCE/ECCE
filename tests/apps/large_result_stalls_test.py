@@ -18,10 +18,12 @@ import apps       # noqa: E402
 import checks     # noqa: E402
 import organizer_stalls_test as stalls   # noqa: E402
 
-check = checks.Checks(1, "large results")
+check = checks.Checks(3, "large results")
 SCAN = os.path.join(HERE, "..", "..", "data", "client", "examples", "computational",
                     "h2-dissociation", "orca-h2_ccsd_scan", "h2_ccsd_scan.out.gz")
 GIVEN = []
+COPIES = 4      # of the scan in one output: long enough to notice a pause
+LIMIT = 2.5     # s; reading that output takes longer
 
 
 def run(display, data, work):
@@ -39,13 +41,12 @@ def run(display, data, work):
         if name.endswith(".gz"):
             name = name[:-3]
             with gzip.open(given) as src, open(os.path.join(folder, name), "wb") as dst:
-                shutil.copyfileobj(src, dst)
+                dst.write(src.read() * (1 if GIVEN else COPIES))
         else:
             shutil.copy(given, folder)
         outputs.append(os.path.join(folder, name))
     org = stalls.Organizer(work)
     url = "file://" + project
-    state = {}
 
     def inspect(_display):
         org.command("treechildren " + url)
@@ -55,10 +56,15 @@ def run(display, data, work):
             before = set(os.listdir(project))
             org.act("import" + size, "importfile %s %s" % (path, url), 4)
             made = sorted(set(os.listdir(project)) - before)
-            state[path] = made
+            check(org.answers["import" + size] == "done" and len(made) == 1,
+                  "the output is imported", str(org.answers))
+            check(org.worst("import" + size) <= LIMIT,
+                  "the window answers within %.1f s during the import" % LIMIT,
+                  "%.2f s" % org.worst("import" + size))
             if not made:
                 continue
-            end = time.monotonic() + 600     # the store writes in its own process
+            # The store writes in its own process; the Viewer opens meanwhile.
+            end = time.monotonic() + (600 if GIVEN else 0)
             meta = os.path.join(project, made[0], ".ecce-meta")
             while time.monotonic() < end and "ecce:state\tLoaded" not in \
                     open(meta).read().replace("ecce:state\t\t", "ecce:state\t"):
@@ -82,7 +88,6 @@ def run(display, data, work):
             print("  %6.2f s  %s" % (seconds, action))
             for w in where[:4]:
                 print("            " + w[:400])
-    print(org.answers)
     check(not result.crashed and org.table and org.table[-1][0] == "end",
           "the Organizer ran to the end", (result.log or "")[-1500:])
 

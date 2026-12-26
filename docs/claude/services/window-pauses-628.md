@@ -2,7 +2,7 @@
 type: pitfall
 title: "Where the window stops answering: ECCE_STALL_LOG and the pauses found"
 area: services
-paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py, tests/apps/remote_stalls_test.py, src/apps/machbrowser/MachineBrowser.C, src/comm/commtools/TailSource.C, src/wxgui/comm/WxTailWindow.C]
+paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py, tests/apps/remote_stalls_test.py, src/apps/machbrowser/MachineBrowser.C, src/comm/commtools/TailSource.C, src/wxgui/comm/WxTailWindow.C, src/wxgui/comm/WxCalcImport.C, src/comm/commxt/JobParser.C, tests/apps/large_result_stalls_test.py]
 issues: [628]
 ---
 `ECCE_STALL_LOG=<file>` (any ewxApp program) logs every pause of the event
@@ -41,4 +41,15 @@ Measured with 300 calculations and 5 s per remote command:
 - A control socket path over 108 bytes silently turns the fake ssh of a test
   off (ECCE uses its built-in client): keep `ECCE_SSH_CONTROL_DIR` short.
 
-Tests: `apps_organizer_stalls`, `apps_remote_stalls_slow`, `apps_remote_stalls_silent`.
+- An import reads the output for its name, for its code (one `grep` of the
+  whole file per code before the right one) and with the code's import script:
+  4.1 s for 5 MB, 15.7 s for 37 MB.
+  `JobParser::ReadFn` runs these in the worker, in a shell and a folder that
+  belong to the worker (a shared `Reading`), so a Cancel can leave it alone.
+  The code patterns are read and the calculation is written on the GUI thread;
+  0.65 s (5 MB) of writing stay there. The Builder's import and the example sets
+  hand in no `ReadFn` and read on the GUI thread as before.
+- Launch to a slow machine: under 0.3 s. First Viewer: 1.1 s with a 5 MB and a
+  37 MB output alike, spent on building its panels and on the first drawing.
+
+Tests: `apps_large_result_stalls`, `apps_organizer_stalls`, `apps_remote_stalls_slow`, `apps_remote_stalls_silent`.

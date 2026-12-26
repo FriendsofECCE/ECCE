@@ -1492,6 +1492,8 @@ pause over 0.3 s is appended with the time, the program, its length and the
 calls it was in (`organizer+0x1234` where the program has no names; no calls
 on Windows). Organizer test commands `terminatejob URL` and `checkonmachine
 URL` run Terminate and Check Job on Machine without a question.
+Importing a large output (over a second) shows "Reading <file>..." with Cancel;
+a cancelled import leaves no calculation (test `apps_large_result_stalls`).
 
 Start feedback (#1071, `ECCE_TEST_ORGANIZER`): `start TOOL [URL]` shows a busy
 cursor, "Opening the <tool> for <calculation>..." in the status line, a "Starting
