@@ -64,6 +64,8 @@ class Orca(Generator):
         if not self.explicit and not self.IsComposite3c() and self.value('Category') != b'SE':
             route += self.basis_name + b' PrintBasis '
         route += self.RunType(self.value('RunType')) + b' '
+        if self.IsComposite3c():
+            route += b'PrintBasis '
         # xtb does the work: SCF, RI, solvation and grid settings are not its.
         if self.value('Category') == b'SE':
             return route.rstrip(WS) + (b'\n# ' + self.title.replace(b'#', b' ') if self.title else b'')
@@ -803,8 +805,8 @@ class Orca(Generator):
         self.read_dict(dictionary)
         self.debug_dict()
         # std2ORCA writes either a named route-card basis or the full %basis.
-        # A theory without a basis set (needsBasis) comes without -b.
-        self.basis = b'' if self.value('Category') == b'SE' else read('.basis', 'b')
+        # A theory without a basis set of the user's comes without -b.
+        self.basis = b'' if self.value('Category') == b'SE' or self.IsComposite3c() else read('.basis', 'b')
         for line in self.basis.split(b'\n'):
             match = re.search(rb'useRouteCard\s+(\S*)', line)
             if match:

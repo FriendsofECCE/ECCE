@@ -258,7 +258,8 @@ bool writeGbs(ICalculation *calc, const TTheory *theory, const string& file,
   const JCode *code = calc->application();
   // A step nobody has opened in the editor may store no theory (#950).
   if (!code || !theory) return false;
-  if (code->theoryNeedsBasis(*theory)) {
+  std::unique_ptr<GUIValues> stored(opt.gui ? 0 : calc->guiparams());
+  if (DeckWriter::needsBasis(code, theory, opt.gui ? opt.gui : stored.get())) {
     const std::unique_ptr<TGBSConfig> cfg(basisFor(calc, opt));
     if (cfg) {
       // dump() returns null when the translator fails.
@@ -362,7 +363,9 @@ bool writeParams(ICalculation *calc, const string& file,
 
   os << "ChemSys.Multiplicity: " << (opt.spin > 0 ? opt.spin : (int)calc->spinMultiplicity()) << endl;
 
-  if (codecap && theory && codecap->theoryNeedsBasis(*theory)) {
+  std::unique_ptr<GUIValues> stored(opt.gui ? 0 : calc->guiparams());
+  const GUIValues *gv = opt.gui ? opt.gui : stored.get();
+  if (codecap && theory && DeckWriter::needsBasis(codecap, theory, gv)) {
     const std::unique_ptr<TGBSConfig> cfg(basisFor(calc, opt));
     if (cfg) {
       string coords = cfg->coordsys() == TGaussianBasisSet::Cartesian
@@ -371,7 +374,6 @@ bool writeParams(ICalculation *calc, const string& file,
     }
   }
 
-  const GUIValues *gv = opt.gui ? opt.gui : calc->guiparams();
   if (gv) gv->dumpKeyVals(os);
 
   TaskJob *job = dynamic_cast<TaskJob*>(calc);
@@ -716,13 +718,41 @@ string DeckWriter::refusesBeads(const JCode *code, const Fragment *frag)
 }
 
 
+string DeckWriter::ownBasisMethod(const JCode *code, const TTheory *theory,
+                                  const GUIValues *gui)
+{
+  string category, key;
+  vector<string> methods;
+  if (!code || !theory || !gui || !code->get_string("OwnBasisKey", key) ||
+      !code->get_string_list("OwnBasisMethods", methods)) return "";
+  if (code->get_string("OwnBasisCategory", category) &&
+      category != theory->category()) return "";
+  // A greyed-out detail does not reach the input file.
+  const GUIValue *value = gui->get(key);
+  if (!value || !value->m_sensitive) return "";
+  const string method = value->getValueAsString();
+  for (const string& one : methods) if (one == method) return method;
+  return "";
+}
+
+
+bool DeckWriter::needsBasis(const JCode *code, const TTheory *theory,
+                            const GUIValues *gui)
+{
+  // Without a code the editor assumes the theory needs a basis.
+  if (!code || !theory) return true;
+  return code->theoryNeedsBasis(*theory) &&
+         ownBasisMethod(code, theory, gui).empty();
+}
+
+
 bool DeckWriter::setupComplete(Fragment *frag, TGBSConfig *basis,
-                               const JCode *code, const TTheory *theory)
+                               const JCode *code, const TTheory *theory,
+                               const GUIValues *gui)
 {
   if (!frag || frag->containsNubs() || missingCell(code, frag) ||
       !refusesBeads(code, frag).empty()) return false;
-  // Without a code the editor assumes the theory needs a basis.
-  if (code && theory && !code->theoryNeedsBasis(*theory)) return true;
+  if (!needsBasis(code, theory, gui)) return true;
   return basis && GBSRules::isConsistent(frag, basis, code, theory) &&
          GBSRules::isComplete(frag, basis, code, theory);
 }
@@ -736,8 +766,9 @@ bool DeckWriter::makeReadyIfComplete(ICalculation *calc, string& why)
     std::unique_ptr<Fragment> frag(calc->fragment());
     std::unique_ptr<TGBSConfig> basis(calc->gbsConfig());
     std::unique_ptr<TTheory> theory(calc->theory());
-    if (!theory || !setupComplete(frag.get(), basis.get(),
-                                  calc->application(), theory.get())) {
+    std::unique_ptr<GUIValues> gui(calc->guiparams());
+    if (!theory || !setupComplete(frag.get(), basis.get(), calc->application(),
+                                  theory.get(), gui.get())) {
       why = frag && frag->containsNubs()
           ? "the structure has " + frag->openBondsText() +
                 "; in the Builder, close them with Add H or delete the orange balls"

@@ -42,6 +42,13 @@
   <AllowMultipleOrbitals>False</AllowMultipleOrbitals>
 </GaussianBasisSetRules>
 
+<!-- Methods with a basis set of their own: in this theory category these
+     values of this theory detail need no basis set (DeckWriter::needsBasis).
+     Keep with COMP3C in orcatheory.dlg and IsComposite3c in ai.orca. -->
+<OwnBasisCategory>DFT</OwnBasisCategory>
+<OwnBasisKey>ES.Theory.DFT.XCFunctionals</OwnBasisKey>
+<OwnBasisMethods>B97-3c HF-3c PBEh-3c r2SCAN-3c wB97X-3c</OwnBasisMethods>
+
 
 <!--
   Enables Geometry and Partial Charge sub dialogs if runtype is appropriate
