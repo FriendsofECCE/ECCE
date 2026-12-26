@@ -7,6 +7,8 @@ or damaged calculation can lack it.  Opening such a calculation used to end in
 "Unhandled unknown exception" and no window.  It must open and say, as for a
 new calculation, that a basis set still has to be chosen.
 
+An ORCA -3c composite must be ready without one.
+
 Local data mode, a Gaussian-16 calculation made by tests/filedsi/resourceTest;
 the property is deleted from its .ecce-meta, and the editor is driven with
 ECCE_CALCED_SCRIPT ("info").  A control with the property present must say the
@@ -16,14 +18,17 @@ Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
 """
 
+import getpass
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import fixture    # noqa: E402
+import resource_helper  # noqa: E402
 import run_tests  # noqa: E402
 import symmetry_find_test as sym  # noqa: E402
 
@@ -75,6 +80,46 @@ def readyWithSavedTheory(display, folder):
               "saved theory values: ready passes", run_tests._tail(log, 15))
 
 
+def compositeMethod(display, folder):
+    """An ORCA -3c composite brings its own basis set: ready without one, for
+    every run type, and a method without one asks for it again."""
+    user = os.path.join(folder, "users", "local")
+    xyz = os.path.join(folder, "water.xyz")
+    with open(xyz, "w") as handle:
+        handle.write("3\nwater\nO 0 0 0\nH 0 0.76 0.59\nH 0 -0.76 0.59\n")
+    done = subprocess.run([resource_helper.path(), "qst", user, "w-orca=" + xyz],
+                          env=dict(os.environ, ECCE_HOME=sym.apps.INSTALL,
+                                   ECCE_REALUSER=getpass.getuser(),
+                                   ECCE_NO_MESSAGING="1", ECCE_QST_CODE="ORCA"),
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if done.returncode != 0:
+        sym.check(False, "ORCA calculation made", done.stdout.decode()[-1500:])
+        return
+    url = "file://" + os.path.join(user, "proj-qst/w-orca") + "/"
+    functional = "gui ES.Theory.DFT.XCFunctionals "
+    steps = ["wait 3000", "theory RDFT", "wait 4000", "ready"]
+    states = []
+    for functional_name, more in (("PBE", []), ("HF-3c", []),
+                                  ("r2SCAN-3c", ["runtype Geometry", "wait 3000"]),
+                                  ("PBE", []),
+                                  ("PBE", ["basis def2-SVP", "wait 1000"]),
+                                  ("B97-3c", []), ("PBE", [])):
+        states.append(functional_name)
+        steps += more + [functional + functional_name, "wait 1000", "basisfits", "info"]
+    log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT", steps + ["quit"], url)
+    names = re.findall(r"CALCED: basisfits name=(.*?) misplaced:", log)
+    asks = [WANT in line for line in re.findall(r"CALCED: notready=(.*)", log)]
+    sym.check(asks == [True, False, False, True, False, False, True],
+              "composites are ready without a basis set, PBE is not: %s" % asks,
+              run_tests._tail(log, 25))
+    sym.check([n for n in names if n.startswith("Own basis set of ")] ==
+              ["Own basis set of HF-3c", "Own basis set of r2SCAN-3c",
+               "Own basis set of B97-3c"],
+              "the Basis Set box names the method's own basis set: %s" % names)
+    sym.check("def2-SVP is not used" in log, "it says that the chosen set is not used",
+              run_tests._tail(log, 25))
+
+
 def main():
     def checkApp(display, name, results, verbose=False):
         folder = os.path.join(fixture.stateDir(), "nobasis-localdata")
@@ -90,6 +135,7 @@ def main():
             sym.check(removed, "the fixture had a basisSetDocument property to remove")
             runCase(display, folder, "property missing")
             readyWithSavedTheory(display, folder)
+            compositeMethod(display, folder)
         finally:
             restorePrefs()
             os.environ.pop("ECCE_LOCAL_DATA", None)

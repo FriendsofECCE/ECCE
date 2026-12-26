@@ -15,16 +15,20 @@ def check(ok, what):
     fails += not ok
 
 
-def route(work, extra, func="B3LYP", cat="DFT", theory="RDFT"):
+def route(work, extra, func="B3LYP", cat="DFT", theory="RDFT", basis=True):
     shutil.copy(os.path.join(PARSERS, "orca.tpl"), os.path.join(work, "t.tpl"))
     open(os.path.join(work, "w.frag"), "w").write(H2O)
-    open(os.path.join(work, "w.basis"), "w").write("useRouteCard def2-SVP\n")
+    path = os.path.join(work, "w.basis")
+    if basis:
+        open(path, "w").write("useRouteCard def2-SVP\n")
+    elif os.path.exists(path):
+        os.remove(path)
     open(os.path.join(work, "w.param"), "w").write(
         "Category: %s\nTheory: %s\nRunType: Energy\nCharge: 0\n"
         "ChemSys.Multiplicity: 1\nES.Theory.DFT.XCFunctionals: %s\n%s"
         % (cat, theory, func, extra))
-    p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f",
-                        "-b", "-c", "-n", "w", "-t", "t.tpl"], cwd=work,
+    p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f"]
+                       + ["-b"] * basis + ["-c", "-n", "w", "-t", "t.tpl"], cwd=work,
                        env=dict(os.environ, ECCE_HOME=ROOT),
                        capture_output=True, text=True)
     if p.returncode:
@@ -83,7 +87,8 @@ def main():
             r = route(work, d("D4"), func=comp)
             check(comp in r and "def2-SVP" not in r and "D4" not in r and "D3BJ" not in r
                   and "D3ZERO" not in r, "%s alone: %s" % (comp, " ".join(r)))
-        r = route(work, "", func="HF-3c")
+        r = route(work, "", func="HF-3c", basis=False)
+        check("PrintBasis" in r, "HF-3c without a basis file: " + " ".join(r))
         check("HF-3c" in r and "RKS" not in r and "def2-SVP" not in r, "HF-3c alone: " + " ".join(r))
     print("FAILED: %d" % fails if fails else "all passed")
     return 1 if fails else 0

@@ -2107,6 +2107,12 @@ of the lowest. `ecce-ensemble pick` and "From the best conformers" rank by
 `CONFREL`, not by position. Use a fast method: a search is hundreds of
 optimisations. Help page: `orca-composite-methods`.
 
+**ORCA composite methods.** `ES.Theory.DFT.XCFunctionals` = `HF-3c`, `B97-3c`,
+`PBEh-3c`, `r2SCAN-3c` or `wB97X-3c` (category DFT) needs no basis set for any run
+type; the calculation is Ready without one and a stored one is not written to the
+input. A code names such methods in its `.edml`: `<OwnBasisCategory>`,
+`<OwnBasisKey>` (the theory detail) and `<OwnBasisMethods>` (separated by spaces).
+
 The Relaxed Scan panel supports ECCE-QM and ORCA stored scans:
 `scan cpsingle [launch]` creates one sibling Energy calculation for all stored
 geometries; `launch` requests submission through the Organizer with the copied
