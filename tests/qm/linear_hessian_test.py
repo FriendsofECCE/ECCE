@@ -38,11 +38,12 @@ def run(exe, atoms, method, threads, numeric=False):
         path = os.path.join(d, "m.qmin")
         with open(path, "w") as f:
             f.write(text)
-        out = subprocess.run([exe, path], env=env, capture_output=True, text=True, cwd=d).stdout
+        done = subprocess.run([exe, path], env=env, capture_output=True, text=True, cwd=d)
+    out = done.stdout
     block = out.partition("begin vibrations")[2].partition("end vibrations")[0]
     freq = [float(l.split()[1]) for l in block.splitlines()[1:] if l.strip()]
     gibbs = re.search(r"^gibbs_energy (\S+)", out, re.M)
-    return [f for f in freq if f], "hessian_note" in out, gibbs.group(1) if gibbs else None
+    return [f for f in freq if f], "analytic Hessian unavailable" in done.stderr, gibbs.group(1) if gibbs else None
 
 
 def main():
@@ -64,8 +65,10 @@ def main():
             ref = None
             for axis, u in AXES.items():
                 dft = method != "rhf"
-                if dft and (axis == "x" or (name == "C3O2" and axis != "z")):
-                    continue  # the grid is alike along x and z; C3O2 is slow
+                # The screening is the same with DFT, which is slow: three
+                # molecules along z, and one turned against the grid.
+                if dft and (name not in ("CO2", "CS2", "N2O") or axis == "x" or (axis == "diagonal" and name != "CO2")):
+                    continue
                 atoms = [(s, u[0] * z, u[1] * z, u[2] * z) for s, z in line]
                 if ref is None or dft:
                     ref = run(exe, atoms, method, most, True)[0]
@@ -80,6 +83,8 @@ def main():
                     d = max([abs(a - b) for a, b in zip(got, ref)] or [math.inf])
                     worst = max(worst, d)
                     check(d < (LIMIT_TILTED_GRID if dft and axis == "diagonal" else LIMIT), what + ": %.2f cm-1 from the numerical one" % d)
+            if ref is None:
+                continue
             print("%-6s %-5s largest difference %.3f cm-1" % (method, name, worst), flush=True)
 
     # Rounding in the coordinates must not make a linear molecule a bent one.

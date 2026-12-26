@@ -11,6 +11,7 @@
 #include "grid.hpp"
 #include "integrals.hpp"
 #include "solvent.hpp"
+#include "vibration.hpp"
 #include "xc.hpp"
 
 namespace qm {
@@ -110,6 +111,30 @@ void check_invariance(double error, double limit, const char* what) {
   if (error < limit) return;
   char b[200];
   std::snprintf(b, sizeof b, "the analytic Hessian is not right: it changes by %.1e hartree/bohr^2 when the molecule %s", error, what);
+  throw Error(b);
+}
+
+// The DFT grid is held still, which leaves an error in the blocks H(A,A), small
+// against a bond but not against a van der Waals contact (Ar2: imaginary).
+// Moving the molecule must cost nothing, so H(A,A) is also minus the sum of
+// H(A,B): where the two choices give other frequencies the grid decides them.
+constexpr double kFixedGridLimit = 2.0;  // cm-1
+
+void check_fixed_grid(const Molecule& mol, const Derivatives& d) {
+  Derivatives moved = d;
+  const int natm = static_cast<int>(mol.atoms.size());
+  for (int A = 0; A < natm; ++A) {
+    Eigen::Matrix3d sum = Eigen::Matrix3d::Zero();
+    for (int B = 0; B < natm; ++B)
+      if (B != A) sum -= d.hessian.block<3, 3>(3 * A, 3 * B);
+    moved.hessian.block<3, 3>(3 * A, 3 * A) = 0.5 * (sum + sum.transpose());
+  }
+  const std::vector<double> f = analyse_vibrations(mol, d).freq, g = analyse_vibrations(mol, moved).freq;
+  double worst = f.size() == g.size() ? 0 : 1e9;
+  for (size_t i = 0; i < std::min(f.size(), g.size()); ++i) worst = std::max(worst, std::fabs(f[i] - g[i]));
+  if (worst < kFixedGridLimit) return;
+  char b[200];
+  std::snprintf(b, sizeof b, "the analytic Hessian is not sharp enough: the DFT grid may shift a frequency by %.1f cm-1", worst);
   throw Error(b);
 }
 
@@ -640,6 +665,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
         }
       }
   }
+  if (xc) check_fixed_grid(mol, d);
   return d;
 }
 
