@@ -46,8 +46,9 @@ ECCE bonds the whole π system that contains the ligand atom you clicked:
 
 The ligand is moved over the metal's free nub that lies nearest to it, with
 the ring plane (or the C=C axis) at right angles to that direction and at a
-typical distance, and with the rest of the ligand on the far side: about 1.7 Å from the metal to a ring's centre and 2.0 Å
-to the middle of a C=C bond. That nub, and the ligand's own nubs on the
+typical distance, and with the rest of the ligand on the far side: for iron
+2.05 Å from the metal to each carbon of a ring or chain (1.65 Å to the centre
+of Cp) and 2.0 Å to the middle of a C=C bond, more for a larger metal. That nub, and the ligand's own nubs on the
 bonded atoms, are removed, so **Add H** does not put hydrogens there. If the
 metal has no free nub, the atoms are bonded where they are and the ligand
 does not move.
@@ -85,6 +86,7 @@ above the list also finds them by the short name.
 | Ethene | | 0 | η2 |
 | Acetylene | | 0 | η2 |
 | Diphenylacetylene | tolane | 0 | η2 |
+| 2_Butyne | 2-butyne | 0 | η2 |
 
 A structure does not carry its charge into the calculation: add up the
 charges of the metal and the ligands and enter the sum yourself.

@@ -155,7 +155,7 @@ int main()
     double d[3] = {cen[0] - fe[0], cen[1] - fe[1], cen[2] - fe[2]};
     double dl = sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
     printf("     Fe-centroid %.3f\n", dl);
-    check(fabs(dl - 1.7) < 0.01, "Fe-centroid 1.7 A");
+    check(fabs(dl - 1.5) < 0.03, "Fe-centroid of a six-ring 1.5 A");
     double dirn[3] = {a, -a, a};
     double cosang = (d[0]*dirn[0] + d[1]*dirn[1] + d[2]*dirn[2]) / (dl * 2.2);
     check(cosang > 0.999, "centroid lies on the nub direction");
@@ -364,6 +364,7 @@ int main()
       {"Butadiene", {1}, 4, 15}, {"Butadiene", {1}, 2, 35}, {"Butadiene", {0}, 2, 60},
       {"Ethene", {0}, 2}, {"Acetylene", {1}, 2}, {"Diphenylacetylene", {0}, 2},
       {"Dibenzylideneacetone", {0}, 2}, {"Dibenzylideneacetone", {4}, 2},
+      {"2_Butyne", {0}, 2}, {"2_Butyne", {1}, 2},
       {"Cyclooctadiene", {0}, 2}, {"Cyclooctadiene", {4}, 2}, {"Norbornadiene", {1}, 2},
       {"Cyclooctadiene", {0, 1, 4, 5}, 4}, {"Cyclooctadiene", {0, 4, 1, 5}, 4},
       {"Norbornadiene", {0, 1, 3, 4}, 4}, {"Norbornadiene", {3, 0, 4, 1}, 4}};
@@ -426,6 +427,54 @@ int main()
     }
   check(ok && back.numAtoms() == total && back_metal == 10,
         "MVM save/reload keeps ten order-0.5 bonds");
+
+  // Where the metal ends up (#327): the distance to the middle of the bonded
+  // atoms, against what crystal structures of such complexes show.
+  {
+    const char* home = getenv("ECCE_HOME");
+    const std::string dir = std::string(home ? home : ".") + "/data/client/StructureLibrary/Inorganic/Ligands/";
+    struct Site { const char *metal, *ligand; std::vector<int> atoms; double expected; };
+    const Site sites[] = {
+      {"Fe", "Cyclopentadienyl", {0}, 1.65}, {"Ru", "Cyclopentadienyl", {0}, 1.82},
+      {"Fe", "Pentamethylcyclopentadienyl", {0}, 1.66}, {"Cr", "Benzene", {0}, 1.61},
+      {"Ru", "Benzene", {0}, 1.70}, {"Ru", "p_Cymene", {0}, 1.70},
+      {"Cr", "Tropylium", {0}, 1.41}, {"U", "Cyclooctatetraenide", {0}, 1.92},
+      {"Rh", "Cyclooctadiene", {0, 1, 4, 5}, 1.55}, {"Pt", "Ethene", {0}, 2.02},
+      {"Pt", "2_Butyne", {0}, 2.0}};
+    for (const Site& t : sites) {
+      Fragment lib, m;
+      std::ifstream in((dir + t.ligand + ".mvm").c_str());
+      const std::string what = std::string(t.metal) + " " + t.ligand;
+      if (!in.good() || !lib.restoreMVM(in, 1.0, false)) { check(false, what + ": loads"); continue; }
+      const double nub[3] = {0, 0, 1.8};
+      m.addAtom(t.metal, fe);
+      m.addAtom("Nub", nub);
+      m.addBond(0, 1, 1.0);
+      for (int i = 0; i < lib.numAtoms(); i++) {
+        const double* c = lib.atomRef(i)->coordinates();
+        const double x[3] = {c[0] + 9, c[1], c[2]};
+        m.addAtom(lib.atomRef(i)->atomicSymbol().c_str(), x);
+      }
+      for (int i = 0; i < lib.numAtoms(); i++)
+        for (int j = i + 1; j < lib.numAtoms(); j++)
+          if (TBond* b = lib.bond(i, j)) m.addBond(2 + i, 2 + j, b->order());
+      std::vector<TAtm*> pick;
+      for (int a : t.atoms) pick.push_back(m.atomRef(2 + a));
+      std::string msg;
+      bool ok = false;
+      try { ok = m.bondPiLigand(m.atomRef(1), pick, style, msg); } catch (...) {}
+      double mid[3] = {0, 0, 0};
+      int n = 0;
+      for (int i = 1; i < m.numAtoms(); i++)
+        if (m.bond(0, i)) {
+          n++;
+          for (int k = 0; k < 3; k++) mid[k] += m.atomRef(i)->coordinates()[k];
+        }
+      const double d = n ? sqrt(pow(mid[0]/n - fe[0], 2) + pow(mid[1]/n - fe[1], 2) + pow(mid[2]/n - fe[2], 2)) : 0;
+      printf("     %s: %.2f A to the middle, expected %.2f\n", what.c_str(), d, t.expected);
+      check(ok && fabs(d - t.expected) < 0.1, what + ": the metal at a usual distance");
+    }
+  }
 
   return failures ? 1 : 0;
 }

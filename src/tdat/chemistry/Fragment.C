@@ -51,6 +51,7 @@
 #include "tdat/BeadTypes.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/CompactCell.H"
+#include "tdat/ElementData.H"
 #include "tdat/Fragment.H"
 #include "tdat/CifIO.H"
 #include "tdat/MmcifIO.H"
@@ -2632,10 +2633,25 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
       vnorm(dir);
    }
 
-   TPerTab tpt;
-   double rFe = tpt.covalentRadius(26);
-   double rM = tpt.covalentRadius(metal->atomicNumber());
-   double dist = (ringLike ? 1.7 : 2.0) + ((rM > 0 && rFe > 0) ? rM - rFe : 0.0);
+   // Not TPerTab's radii: those are for guessing bonds, and make the heavy
+   // metals (uranium by 0.5 A) too small.
+   static const ElementData elements;
+   const ElementRecord *iron = elements.get(26);
+   const ElementRecord *own = elements.get(metal->atomicNumber());
+   double larger = (iron && own && iron->covalent > 0 && own->covalent > 0)
+                   ? own->covalent - iron->covalent : 0.0;
+   double dist = 2.0 + larger;
+   if (ringLike) {
+      // The metal-carbon length is what stays the same from Cp to COT (2.05 A
+      // for iron), so a wide ring lies closer to the metal than a small one.
+      double r2 = 0;
+      for (size_t i=0; i<n; i++) {
+         V3 d; vsub(bonded[i]->coordinates(), cen, d);
+         r2 += vdot(d, d) / n;
+      }
+      double mc = 2.05 + larger;
+      dist = sqrt(std::max(mc*mc - r2, 1.2*1.2));
+   }
    if (!place) {
       V3 d; vsub(cen, metal->coordinates(), d);
       dist = vlen(d);

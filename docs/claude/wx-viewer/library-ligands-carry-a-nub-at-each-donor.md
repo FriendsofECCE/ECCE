@@ -26,3 +26,8 @@ The later π ligands (Cp*, indenyl, C6Me6, p-cymene, C7H7+, COT2-, COD, NBD, dba
 alkynes) are GFN1-xTB: GFN2 gives C=C 1.325 A in COD and NBD, and as a free
 dianion a COT2- with alternating bonds. COD is stored as the tub, which is not
 its free minimum: only there do the two C=C share the plane a metal needs.
+
+`Fragment::bondPiLigand` places the metal by a constant metal-carbon length (2.05 A
+for iron, others by the Cordero radius in `ElementData`), not a constant distance to
+the centre: that put Ru-arene at 1.84 instead of 1.70 A. `TPerTab::covalentRadius`
+holds bond-guessing radii; do not take distances of heavy metals from it.
