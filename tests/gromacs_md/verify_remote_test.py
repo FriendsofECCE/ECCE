@@ -38,10 +38,11 @@ def main():
                 shutil.copy(str(REPO / 'siteconfig' / f), str(tmp))
         (tmp / 'CONFIG.testhost').write_text('GROMACS: %s\nsetup {\nexport SITE=ready\n}\n' % gmx)
 
-        def verify(body, mode='', limit='30'):
-            staged = tmp / 'staged'
+        def verify(body, mode='', limit='30', more={}, folder='staged'):
+            staged = tmp / folder
             staged.mkdir()
-            for f, text in {'gromacs.mdp': 'integrator = md\n', 'topol.top': TOP, 'conf.gro': GRO}.items():
+            for f, text in dict({'gromacs.mdp': 'integrator = md\n', 'topol.top': TOP, 'conf.gro': GRO},
+                                **more).items():
                 (staged / f).write_text(text)
             gmx.unlink() if gmx.exists() else None
             if body is not None:
@@ -71,6 +72,14 @@ def main():
         (tmp / 'ran').unlink()
         said = verify('exit 0', 'cancel')
         check(not said.strip() and not (tmp / 'ran').exists(), 'cancelled during the copy', said)
+
+        # A name that is a wildcard pattern, and a file that this pattern means.
+        said = verify("grep -q one 'posre[1].itp' && grep -q two posre1.itp || { ls; exit 1; }",
+                      more={'posre[1].itp': '; one\n', 'posre1.itp': '; two\n', "it's *.itp": ';\n',
+                            'topol.top': '#include "posre[1].itp"\n' + TOP})
+        check('grompp accepted the inputs' in said, 'an include file posre[1].itp', said)
+        said = verify('exit 0', folder='staged[1]')
+        check('staged[1]' in said and 'not checked on testhost' in said, 'a folder with a wildcard', said)
     return 1 if failed else 0
 
 

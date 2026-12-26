@@ -2,6 +2,7 @@
 // verify_remote_test.py: DIR INPUT PARSERS GENSUB [cancel|nologin].
 #include <cstdio>
 #include <filesystem>
+#include <glob.h>
 #include "util/Spawn.H"
 #include "wxgui/RemoteInputCheck.H"
 
@@ -17,8 +18,15 @@ struct Here : RemoteInputCheck::Machine {
   }
   bool put(const std::vector<string>& files, const string& folder, string&) override
   {
-    for (const string& f : files)
-      std::filesystem::copy(f, folder + "/" + std::filesystem::path(f).filename().string());
+    for (const string& f : files) {     // as RCommand::shellput
+      glob_t found;
+      const bool none = glob(f.c_str(), 0, NULL, &found) != 0;
+      for (size_t i = 0; !none && i < found.gl_pathc; i++)
+        std::filesystem::copy(found.gl_pathv[i], folder + "/" +
+                              std::filesystem::path(found.gl_pathv[i]).filename().string());
+      globfree(&found);
+      if (none) return false;
+    }
     if (cancelAt) *cancelAt = true;
     return true;
   }

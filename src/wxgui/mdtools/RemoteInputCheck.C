@@ -55,10 +55,19 @@ string check(const RemoteInputCheck::Job& job, RemoteInputCheck::Machine& on,
   if (r.out.find("ECCE-REMOTE-CHECK") == string::npos)
     return "There is nothing for " + job.code + " to check on " + job.machine + " yet.\n" +
            trimmed(r.out.substr(0, r.out.find("ECCE-LAUNCH-WARNING")));
-  vector<string> files;
+  // The copy to the machine reads wildcards in a path of this computer.
+#ifdef _WIN32
+  const char *const wild = "*?[";
+#else
+  const char *const wild = "*?[\\";
+#endif
+  if (job.dir.find_first_of(wild) != string::npos)
+    return notRun + "files cannot be copied from the temporary folder " + job.dir +
+           ", whose name has one of the characters " + wild + ".";
+  vector<string> files;             // names
   for (const auto& f : fs::directory_iterator(fs::u8path(job.dir)))
     if (f.is_regular_file() && f.path().filename() != "ecce-check.params")
-      files.push_back(f.path().u8string());
+      files.push_back(f.path().filename().u8string());
 
   string why, out;
   if (cancelled) return "";
@@ -90,15 +99,24 @@ string check(const RemoteInputCheck::Job& job, RemoteInputCheck::Machine& on,
   const string script = job.dir + "/ecce-check.sh";
   if (!fs::exists(fs::u8path(script)))
     return leave(notRun + "\n" + trimmed(r.out + "\n" + r.problem));
-  files.push_back(script);
-  for (const string& f : files) {
+  files.push_back("ecce-check.sh");
+  // They travel under plain names, as a name can have wildcards too.
+  string names;
+  for (size_t i = 0; i < files.size(); i++) {
     if (cancelled) return leave("");
-    if (!on.put({f}, folder, why)) return leave(notRun + trimmed(why));
+    const string plain = "ecce-send-" + std::to_string(i), copy = job.dir + "/" + plain;
+    std::error_code e;
+    fs::copy_file(fs::u8path(job.dir + "/" + files[i]), fs::u8path(copy), e);
+    if (e) why = e.message();
+    if (e || !on.put({copy}, folder, why))
+      return leave(notRun + files[i] + " could not be copied. " + trimmed(why));
+    fs::remove(fs::u8path(copy), e);
+    names += "mv " + plain + " " + quoted("./" + files[i]) + " && ";
   }
   if (cancelled) return leave("");
   // The trap: the folder also goes when the connection ends in the middle.
   const bool ran = on.run("trap " + quoted(remove) + " 0; trap 'exit 1' 1 2 13 15\ncd " +
-                          quoted(folder) + " && sh ./ecce-check.sh " + std::to_string(job.limit),
+                          quoted(folder) + " && " + names + "sh ./ecce-check.sh " + std::to_string(job.limit),
                           out, job.limit + 15, why);
   if (cancelled || !ran) return leave(cancelled ? "" : notRun + trimmed(why));
 
