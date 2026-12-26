@@ -84,6 +84,8 @@ try:
     rc = subprocess.run(["sh", "-c", "(exit 3)\n" + stub.orcaEnsemble()], cwd=work).returncode
     check(rc == 3, "ORCA's exit status is kept")
     values = {"GEOMTRACE": 0, "CONFREL": [], "TE": []}
+    # The dipole and the gradient of an xTB run end without the lines other runs
+    # have there; a block left open would take the ensemble with it.
     desc = read_desc(os.path.join(SCRIPTS, "orca.desc"))
     result = replay(desc, out)
     for entry, block in sorted(((e, b) for e in desc.live_entries() for b in result.delivered_for(e)),

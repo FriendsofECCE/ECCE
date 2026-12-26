@@ -242,9 +242,9 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
 
 [EGRAD][EGRADVEC]  Script=orca.egradvec  Freq=all  Skip=3  Lines=-
   Begin=^CARTESIAN GRADIENT\s*$
-  End=TIMINGS
+  End=^MAX gradient\s+\.\.\.|TIMINGS
   begins=4 delivered=4 buffered_away=0
-  block 1: begin-line=769 fed=16 rc=0 first-fed='   1   O   :   -0.000000000    0.000000000   -0.016583330'
+  block 1: begin-line=769 fed=13 rc=0 first-fed='   1   O   :   -0.000000000    0.000000000   -0.016583330'
     key: EGRAD
       size: 1
       values: 0.0276226162
@@ -255,7 +255,7 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000000000 0.000000000 -0.016583330 0.000000000 0.013238177 0.008291665 0.000000000 -0.013238177 0.008291665
       units: Hartree/Bohr
-  block 2: begin-line=1122 fed=16 rc=0 first-fed='   1   O   :   -0.000000000    0.000000000   -0.007813324'
+  block 2: begin-line=1122 fed=13 rc=0 first-fed='   1   O   :   -0.000000000    0.000000000   -0.007813324'
     key: EGRAD
       size: 1
       values: 0.0106247642
@@ -266,7 +266,7 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000000000 0.000000000 -0.007813324 0.000000000 -0.003264473 0.003906662 -0.000000000 0.003264473 0.003906662
       units: Hartree/Bohr
-  block 3: begin-line=1477 fed=16 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000    0.001794786'
+  block 3: begin-line=1477 fed=13 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000    0.001794786'
     key: EGRAD
       size: 1
       values: 0.0024398284
@@ -277,7 +277,7 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000000000 -0.000000000 0.001794786 0.000000000 0.000748624 -0.000897393 -0.000000000 -0.000748624 -0.000897393
       units: Hartree/Bohr
-  block 4: begin-line=1832 fed=16 rc=0 first-fed='   1   O   :   -0.000000000    0.000000000    0.000016520'
+  block 4: begin-line=1832 fed=13 rc=0 first-fed='   1   O   :   -0.000000000    0.000000000    0.000016520'
     key: EGRAD
       size: 1
       values: 0.0000258219
@@ -300,9 +300,9 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
 
 [DIPOLE]  Script=orca.dipole  Freq=last  Skip=-  Lines=-
   Begin=Total Dipole Moment
-  End=Rotational spectrum
+  End=^Magnitude \(Debye\)|Rotational spectrum
   begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=2572 fed=9 rc=0 first-fed='Total Dipole Moment    :      0.000000000       0.000000000      -0.672453762'
+  block 1: begin-line=2572 fed=4 rc=0 first-fed='Total Dipole Moment    :      0.000000000       0.000000000      -0.672453762'
     key: DIPOLE
       size: 3
       rowlabels: X Y Z

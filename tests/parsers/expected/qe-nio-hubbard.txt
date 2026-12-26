@@ -5,7 +5,7 @@ fixture: qe/nio_u.pwout (539 lines)
 args:    '.' 'Energy' 'PW' 'PW' '0'
 
 [VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
-  Begin=Program PWSCF
+  Begin=Program (?:PWSCF|NEB)
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 15Oct2026 at 14:58:35'
     key: VERSION
@@ -167,7 +167,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       units: Hartree/Bohr
 
 [CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
-  Begin=^\s*PWSCF\s*:
+  Begin=^\s*(?:PWSCF|NEB)\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=531 fed=1 rc=0 first-fed='     PWSCF        :      7.32s CPU      2.41s WALL'
     key: CPUSEC

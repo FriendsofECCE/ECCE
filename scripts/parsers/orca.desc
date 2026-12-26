@@ -241,12 +241,13 @@ Release=\*\*\* OPTIMIZATION RUN DONE \*\*\*
 End=^-{4,}\s*$
 [END]
 
+# An xTB run prints no TIMINGS after its gradient (#1533).
 [EGRAD][EGRADVEC]
 Script=orca.egradvec
 Begin=^CARTESIAN GRADIENT\s*$
 Skip=3
 Frequency=all
-End=TIMINGS
+End=^MAX gradient\s+\.\.\.|TIMINGS
 [END]
 
 # The MDCI (CCSD) gradient is printed as "CARTESIAN GRADIENT (ANALYTIC)"
@@ -267,12 +268,14 @@ Frequency=last
 Lines=1
 [END]
 
+# "Rotational spectrum" does not follow in an xTB run: a block that waited
+# for it took the rest of the output, a GOAT ensemble too (#1533).
 [DIPOLE]
 Script=orca.dipole
 Begin=Total Dipole Moment
 Frequency=last
 Release=^SCF HESSIAN\s*$
-End=Rotational spectrum
+End=^Magnitude \(Debye\)|Rotational spectrum
 [END]
 
 # Requires ai.orca's unconditional "%elprop Quadrupole true end" block

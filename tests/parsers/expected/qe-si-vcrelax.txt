@@ -5,7 +5,7 @@ fixture: qe/si_vcrelax.pwout (1158 lines)
 args:    '.' 'GeomOpt' 'PW' 'PW' '0'
 
 [VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
-  Begin=Program PWSCF
+  Begin=Program (?:PWSCF|NEB)
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 22Sep2026 at 19:26:50'
     key: VERSION
@@ -487,7 +487,7 @@ args:    '.' 'GeomOpt' 'PW' 'PW' '0'
       units: Hartree/Bohr
 
 [CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
-  Begin=^\s*PWSCF\s*:
+  Begin=^\s*(?:PWSCF|NEB)\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=1151 fed=1 rc=0 first-fed='     PWSCF        :     19.72s CPU      4.00s WALL'
     key: CPUSEC
