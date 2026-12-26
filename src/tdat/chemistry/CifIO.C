@@ -268,6 +268,10 @@ struct Site {
   string assembly, group;   // "" when the file gives none
   double charge = 0;        // formal, when hasCharge
   bool hasCharge = false;
+  int row = 0;              // in the file's atom list, from 1: labels can repeat
+  double fill = 1;          // occupancy of the position, all species together
+  bool unsure = false;      // partly occupied or mixed, and nothing chosen
+  bool chosen = false;      // of a disorder group that was chosen
   bool madeExact = false;   // a rounded third or sixth, see exactFraction
 };
 
@@ -437,6 +441,7 @@ bool readSites(const Block& blk, vector<Site>& sites)
     const int at[3] = {cx, cyy, cz};
     for (int k = 0; k < 3; k++)
       if (exactFraction(row[at[k]], s.f[k])) s.madeExact = true;
+    s.row = (int)sites.size() + 1;
     s.occ = 1.0;
     if (co >= 0) number(row[co], s.occ);
     if (cg >= 0 && given(row[cg])) {
@@ -669,7 +674,11 @@ bool prepareOrder(const vector<Site>& sites, const vector<SymOp>& ops,
   return true;
 }
 
-// "2 x 1 x 1 cell, arrangement 1, +0.12 eV (4 equivalent)"
+// Valence sum of an oxygen between water and hydroxide.
+const double WATER = 0.65;
+// What the last read() found, for bareOxygens().
+CifIO::Choices s_found;
+
 vector<CifWater::Atom> cellAtoms(const Fragment& frag)
 {
   vector<CifWater::Atom> out;
@@ -684,24 +693,75 @@ vector<CifWater::Atom> cellAtoms(const Fragment& frag)
   return out;
 }
 
+void setSource(CifWater::Atom& a, const Site& s)
+{
+  a.label = s.label;
+  a.source = s.row;
+  a.occ = s.fill;
+  a.unsure = s.unsure;
+}
+
+// The space-group helper returns bare positions.  Each oxygen, and each site
+// that is not full, goes through it once more alone, to know its copies.
+vector<CifWater::Atom> sourcesOf(const Fragment& frag, const vector<Site>& sites,
+                                 const vector<bool>& keep, const double cv[3][3],
+                                 const string& sgName)
+{
+  vector<CifWater::Atom> atoms = cellAtoms(frag);
+  for (size_t i = 0; i < sites.size(); i++) {
+    if (!keep[i] || (sites[i].sym != "O" && !sites[i].unsure)) continue;
+    Fragment one;
+    LatticeDef *lat = new LatticeDef(1., 1., 1., 90., 90., 90.);
+    lat->assign(MPoint(cv[0][0], cv[0][1], cv[0][2]), MPoint(cv[1][0], cv[1][1], cv[1][2]),
+                MPoint(cv[2][0], cv[2][1], cv[2][2]));
+    one.setLattice(lat);
+    double x[3];
+    for (int k = 0; k < 3; k++)
+      x[k] = sites[i].f[0]*cv[0][k] + sites[i].f[1]*cv[1][k] + sites[i].f[2]*cv[2][k];
+    one.addAtom(new TAtm(sites[i].sym.c_str(), x), 0);
+    one.pointGroup(sgName);
+    SymmetryOps::generateLatticeFragment(one, 0.1);
+    for (int j = 0; j < one.numAtoms(); j++)
+      for (CifWater::Atom& a : atoms) {
+        if (a.source || a.sym != sites[i].sym) continue;
+        double d2 = 0;
+        for (int k = 0; k < 3; k++) d2 += pow(one.atomRef(j)->coordinates()[k] - a.x[k], 2);
+        if (d2 < 0.01) setSource(a, sites[i]);
+      }
+  }
+  return atoms;
+}
+
+// "@3" for the copies of the site in row 3 of the file, "@3.1" and "@3.2" when
+// they lie on both sides of the limit between water and hydroxide.
+vector<string> siteIds(const vector<CifWater::Atom>& atoms, const vector<CifWater::Oxygen>& oxy)
+{
+  map<int, int> kinds;
+  for (const CifWater::Oxygen& o : oxy)
+    kinds[atoms[o.atom].source] |= o.valence < WATER ? 1 : 2;
+  vector<string> id(atoms.size());
+  for (const CifWater::Oxygen& o : oxy) {
+    const int s = atoms[o.atom].source;
+    id[o.atom] = "@" + to_string(s) + (kinds[s] < 3 ? "" : o.valence < WATER ? ".1" : ".2");
+  }
+  return id;
+}
+
 // Two groups at most, split where water ends and hydroxide begins.
 vector<CifIO::Bare> groupBare(const vector<CifWater::Atom>& atoms,
-                              const vector<CifWater::Oxygen>& oxy)
+                              const vector<CifWater::Oxygen>& oxy, const vector<string>& id)
 {
-  // Atoms generated from a space-group name have no labels to tell them apart.
-  bool named = true;
-  for (const CifWater::Oxygen& o : oxy) named = named && !atoms[o.atom].label.empty();
   vector<CifIO::Bare> out;
   for (int k = 0; k < 2; k++) {
     CifIO::Bare b;
     for (const CifWater::Oxygen& o : oxy) {
-      if ((named && o.valence >= 0.65 ? 1 : 0) != k) continue;
+      if ((o.valence < WATER ? 0 : 1) != k) continue;
       b.low = b.atoms ? min(b.low, o.valence) : o.valence;
       b.high = max(b.high, o.valence);
       b.atoms++;
       const string& l = atoms[o.atom].label;
-      if (named && find(b.labels.begin(), b.labels.end(), l) == b.labels.end())
-        b.labels.push_back(l);
+      if (find(b.labels.begin(), b.labels.end(), l) == b.labels.end()) b.labels.push_back(l);
+      if (find(b.ids.begin(), b.ids.end(), id[o.atom]) == b.ids.end()) b.ids.push_back(id[o.atom]);
     }
     if (b.atoms) out.push_back(b);
   }
@@ -716,35 +776,83 @@ string bareName(const CifIO::Bare& b)
          (list.empty() ? "" : " (" + wrapName(list, 100) + ")");
 }
 
-// The hydrogens of option hydrogens=, and a warning for the oxygens without.
-bool addWaterHydrogens(Fragment& frag, const double cv[3][3], const string& choice)
+// One sentence for each reason not to offer hydrogens.
+vector<string> doubtsOf(const vector<CifWater::Atom>& atoms, const vector<CifWater::Doubt>& doubt)
 {
-  const vector<CifWater::Atom> atoms = cellAtoms(frag);
-  const vector<CifWater::Oxygen> oxy = CifWater::bare(cv, atoms);
+  static const char *why[3] = {
+    "the oxygen or an atom next to it is partly occupied, or shares its position with "
+    "another element. If the import offers an ordered cell, choose it.",
+    "another oxygen atom lies within 2.2 \xC3\x85, so both cannot be there at once.",
+    "ECCE has no bond-valence parameter for a metal next to it."};
+  vector<string> out;
+  for (int k = 0; k < 3; k++) {
+    CifIO::Bare b;
+    for (const CifWater::Doubt& d : doubt) {
+      if (d.why != k) continue;
+      b.atoms++;
+      const string& l = atoms[d.atom].label;
+      if (find(b.labels.begin(), b.labels.end(), l) == b.labels.end()) b.labels.push_back(l);
+    }
+    if (b.atoms) out.push_back("Hydrogens may be missing on " + bareName(b) +
+                               ", but none are offered: " + why[k]);
+  }
+  return out;
+}
+
+// The sites a word of hydrogens= stands for: an id, or a label that fits only one.
+bool siteNamed(const string& site, const vector<CifWater::Atom>& atoms,
+               const vector<CifWater::Oxygen>& oxy, const vector<string>& id, string& found)
+{
+  for (int exact = 1; exact >= 0; exact--) {
+    map<string, string> fits;
+    for (const CifWater::Oxygen& o : oxy) {
+      const string& l = atoms[o.atom].label;
+      if (id[o.atom] == site || (exact ? l == site : lower(l) == lower(site)))
+        fits.insert(make_pair(id[o.atom], l + ", valence " + two(o.valence)));
+    }
+    if (fits.size() == 1) { found = fits.begin()->first; return true; }
+    if (fits.empty()) continue;
+    string list;
+    for (const pair<const string, string>& f : fits)
+      list += (list.empty() ? "" : "; ") + f.first + " (" + f.second + ")";
+    s_error = "Oxygen site '" + site + "' can mean several: " + list + ". Name one of these.";
+    return false;
+  }
+  s_error = "No oxygen site '" + site + "' without hydrogens in this file.";
+  for (const string& d : s_found.doubts) s_error += " " + d;
+  return false;
+}
+
+// The hydrogens of option hydrogens=, and a warning for the oxygens without.
+bool addWaterHydrogens(Fragment& frag, const double cv[3][3], const string& choice,
+                       const vector<CifWater::Atom>& atoms)
+{
+  vector<CifWater::Doubt> doubt;
+  const vector<CifWater::Oxygen> oxy = CifWater::bare(cv, atoms, &doubt);
+  const vector<string> id = siteIds(atoms, oxy);
+  s_found = CifIO::Choices();
+  s_found.bare = groupBare(atoms, oxy, id);
+  s_found.doubts = doubtsOf(atoms, doubt);
   map<string, int> want;                 // "" stands for every site
-  istringstream is(lower(choice));
+  istringstream is(choice);
   string w;
   while (getline(is, w, ',')) {
     const size_t c = w.rfind(':');
     const string site = c == string::npos ? "" : w.substr(0, c);
-    const string kind = c == string::npos ? w : w.substr(c + 1);
+    const string kind = lower(c == string::npos ? w : w.substr(c + 1));
     if (kind != "h2o" && kind != "oh" && kind != "none") {
       s_error = "Hydrogens '" + w + "': give h2o, oh or none, or SITE:h2o.";
       return false;
     }
-    bool known = site.empty();
-    for (const CifWater::Oxygen& o : oxy) known = known || lower(atoms[o.atom].label) == site;
-    if (!known) {
-      s_error = "No oxygen site '" + site + "' without hydrogens in this file.";
-      return false;
-    }
-    want[site] = kind == "h2o" ? 2 : kind == "oh" ? 1 : 0;
+    string key;
+    if (!site.empty() && !siteNamed(site, atoms, oxy, id, key)) return false;
+    want[key] = kind == "h2o" ? 2 : kind == "oh" ? 1 : 0;
   }
 
   vector<int> count(atoms.size(), 0);
   vector<CifWater::Oxygen> left, water, hydroxide;
   for (const CifWater::Oxygen& o : oxy) {
-    map<string, int>::const_iterator it = want.find(lower(atoms[o.atom].label));
+    map<string, int>::const_iterator it = want.find(id[o.atom]);
     if (it == want.end()) it = want.find("");
     const int n = it == want.end() ? 0 : it->second;
     count[o.atom] = n;
@@ -763,7 +871,7 @@ bool addWaterHydrogens(Fragment& frag, const double cv[3][3], const string& choi
     }
     for (int k = 0; k < 2; k++) {
       const vector<CifWater::Oxygen>& set = k ? hydroxide : water;
-      for (const CifIO::Bare& b : groupBare(atoms, set))
+      for (const CifIO::Bare& b : groupBare(atoms, set, id))
         s_warnings.push_back("Hydrogens added to make " +
             string(k ? "hydroxide" : "water") + " of " + bareName(b) + ".");
     }
@@ -774,7 +882,8 @@ bool addWaterHydrogens(Fragment& frag, const double cv[3][3], const string& choi
       s_warnings.push_back(to_string(unplaced.size()) + " of these oxygen atoms got no "
           "hydrogens: there was no place at least 1.5 \xC3\x85 from all other atoms.");
   }
-  for (const CifIO::Bare& b : groupBare(atoms, left))
+  for (const string& d : s_found.doubts) s_warnings.push_back(d);
+  for (const CifIO::Bare& b : groupBare(atoms, left, id))
     s_warnings.push_back(bareName(b) + (b.atoms == 1 ? " has" : " have") +
         " no hydrogen and no bond to a non-metal; the metals give a valence of " + two(b.low) +
         (b.high - b.low < 0.005 ? "" : " to " + two(b.high)) + " (water is near 0 to 0.5, "
@@ -783,6 +892,7 @@ bool addWaterHydrogens(Fragment& frag, const double cv[3][3], const string& choi
   return true;
 }
 
+// "2 x 1 x 1 cell, arrangement 1, +0.12 eV (4 equivalent)"
 string describe(const CifOrder::Result& r, bool coulomb, size_t k)
 {
   char b[160];
@@ -842,18 +952,9 @@ bool CifIO::choices(istream& in, Choices& out)
   vector<Site> sites;
   if (!parseFirstBlock(tokenize(first), blk, skipped) || !readSites(blk, sites))
     return false;
-  // The cell as the defaults build it, for the oxygens without hydrogens.
-  Fragment frag;
-  if (read(frag, again, false)) {
-    vector<MPoint> *v = frag.getLattice()->toVectors();
-    double c[3][3];
-    for (int i = 0; i < 3; i++) { c[i][0] = (*v)[i].x(); c[i][1] = (*v)[i].y(); c[i][2] = (*v)[i].z(); }
-    delete v;
-    const vector<CifWater::Atom> atoms = cellAtoms(frag);
-    out.bare = groupBare(atoms, CifWater::bare(c, atoms));
-  }
-  s_error.clear();                // read() reports both to the user
-  s_warnings.clear();
+  // For the cell as the defaults build it; read() reports an error to the user.
+  bareOxygens(again, "", out);
+  s_error.clear();
   out.assemblies = assembliesOf(sites);
   // Partly occupied sites of a file that lists its operations.
   double cv[3][3];
@@ -877,6 +978,17 @@ bool CifIO::choices(istream& in, Choices& out)
   return true;
 }
 
+bool CifIO::bareOxygens(istream& in, const string& options, Choices& out)
+{
+  Fragment frag;
+  s_found = Choices();
+  const bool ok = read(frag, in, false, options);
+  out.bare = s_found.bare;
+  out.doubts = s_found.doubts;
+  s_warnings.clear();
+  return ok;
+}
+
 bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
                  const string& options)
 {
@@ -896,6 +1008,9 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
 
   vector<Site> sites;
   if (!readSites(blk, sites)) return false;
+  for (const Assembly& as : assembliesOf(sites))
+    for (Site& s : sites)
+      if (as.groups.size() > 1 && !s.group.empty() && s.assembly == as.name) s.chosen = true;
   if (!keepOneGroup(sites, opts["disorder"])) return false;
 
   string exact;
@@ -990,15 +1105,19 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
     if (!keep[i]) continue;
     size_t best = i;
     bool shared = false;
+    double fill = sites[i].occ;
     for (size_t j = i + 1; j < sites.size(); j++) {
       double d = 0;
       for (int k = 0; k < 3; k++) d += fabs(sites[i].f[k] - sites[j].f[k]);
       if (d < 1.0e-3) {
         shared = true;
+        fill += sites[j].occ;
         if (sites[j].occ > sites[best].occ) { keep[best] = false; best = j; }
         else keep[j] = false;
       }
     }
+    sites[best].fill = sites[best].chosen ? 1 : min(1.0, fill);
+    sites[best].unsure = shared || sites[best].fill < 0.99;
     if (shared || sites[i].occ < 0.999) {
       if (!partial.empty()) partial += ", ";
       char b[64];
@@ -1028,6 +1147,7 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
     }
   };
 
+  vector<CifWater::Atom> waters;       // the atoms of frag, with their sites
   if (!sgName.empty()) {
     // The tables work on the asymmetric unit in the fragment.
     for (size_t i = 0; i < sites.size(); i++) {
@@ -1045,6 +1165,7 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
       return false;
     }
     frag.pointGroup("C1");
+    waters = sourcesOf(frag, sites, keep, cv, sgName);
   } else {
     // A negative group (SHELX PART -n) is disordered about a symmetry element:
     // its images overlap, and only one orientation is there at a time.  An
@@ -1084,6 +1205,10 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
         } else {
           placed.insert(placed.end(), img.begin(), img.end());
         }
+      }
+      if (left) for (size_t k = 0; k < mem.size(); k++) {
+        sites[mem[k]].fill = 1;
+        sites[mem[k]].unsure = false;
       }
       if (left)
         s_warnings.push_back("Disorder group " + sites[mem[0]].group +
@@ -1128,8 +1253,10 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
       if (out[i].occ < 0.999) atom->occupancy((float)out[i].occ);
       frag.addAtom(atom, 0);
     }
+    waters = cellAtoms(frag);
+    for (size_t i = 0; i < out.size(); i++) setSource(waters[i], out[i]);
   }
-  if (!addWaterHydrogens(frag, cv, opts["hydrogens"])) return false;
+  if (!addWaterHydrogens(frag, cv, opts["hydrogens"], waters)) return false;
   if (genBonds && sgName.empty()) {
     frag.addCovalentBonds(true);
     frag.setEnvIndices();

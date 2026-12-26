@@ -2558,11 +2558,21 @@ energy above the lowest. Tests: `cif_order` (Madelung constants of NaCl and
 CsCl, small cells), `cif_choices`.
 Oxygen atoms without hydrogens: `hydrogens=h2o` (or `oh`) completes every oxygen
 that has no hydrogen and no bond to a non-metal, `hydrogens=OW:h2o,O5:oh` only
-those sites (`none` leaves a site). Without the option nothing is added and a
+those sites (`none` leaves a site). `@3:h2o` names the site in row 3 of the
+file's atom list; if its copies have valences on both sides of 0.65, `@3.1` is
+those below and `@3.2` the others. A label that fits several of these is refused
+with the list of ids (`CifIO::Choices::bare[].ids`). The ids and valences depend
+on `disorder=` and `arrangement=`: `CifIO::bareOxygens(in, options, choices)`
+gives them for the structure those options build. Without the option nothing is added and a
 message gives the number of atoms, the sites and the valence the metals give them
 (bond-valence sum: water near 0 to 0.5, hydroxide near 1; 1.3 or more, or over
 four metals, is an oxide ion and is not offered). `CifIO::Choices::bare` lists
-them. The hydrogens (O-H 0.96 A, H-O-H 104.5 degrees) point to the nearest
+them. An oxygen with one bond of valence 1.2 or more, for the highest common
+oxidation state of the metal, is an oxo ligand (chromate, vanadyl, uranyl) and is
+not offered. No hydrogens are added, and a message (`Choices::doubts`) says why,
+if the oxygen or an atom next to it is partly occupied or on a mixed position (an
+ordered cell or a chosen disorder group settles that), if another oxygen is
+within 2.2 A, or if a metal next to it has no bond-valence parameter. The hydrogens (O-H 0.96 A, H-O-H 104.5 degrees) point to the nearest
 acceptors at 2.5 to 3.2 A, images included, at least 1.5 A from other atoms
 (`CifWater`, no wx); they are a starting geometry, so optimise them. An oxygen
 without room gets none and is counted in a message. Every CIF import also checks
