@@ -148,6 +148,10 @@ def readDump(path):
             d["grid"] = (int(f[1]), int(f[2]), int(f[4]), int(f[5]))
         elif f[0] == "group":
             d["group"] = f[1] if len(f) > 1 else ""
+        elif f[0] == "rowsshown":
+            d["shown"] = [int(x) for x in f[1:]]
+        elif f[0] == "selected":
+            d["selected"] = int(f[1])
         elif f[0] == "col":
             d["cols"][int(f[1])] = (int(f[2]), " ".join(f[3:]))
         elif f[0] == "cell":
@@ -188,6 +192,14 @@ def run(s, display, env, wrappers, png, url, name):
         return None
     check("segmentation" not in text.lower(), "%s: no crash in the Builder log" % name)
     d = readDump(dump)
+    if d:
+        freq = dict((r, float(c[2])) for (r, col), c in d["cells"].items() if col == 0)
+        shown = d.get("shown", [])
+        check(shown and all(abs(freq[r]) >= 0.05 for r in shown if r in freq) and
+              all(r in shown for r in freq if abs(freq[r]) >= 100),
+              "%s: the table opens with the vibrations; translations and rotations "
+              "are folded away (%s)" % (name, shown))
+        check(d.get("selected") in shown, "%s: a vibration is selected" % name)
     copied = [l.split("BUILDER: tablecopy ", 1)[1] for l in text.splitlines()
               if "BUILDER: tablecopy " in l]
     rows = len({k[0] for k in d["cells"]}) if d else 0

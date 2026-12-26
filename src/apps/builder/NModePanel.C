@@ -315,10 +315,20 @@ bool NModePanel::Create(IPropCalculation *calculation,
       wxBoxSizer *col = new wxBoxSizer(wxVERTICAL);
       gs->Detach(p_grid);
       col->Add(p_grid, 1, wxEXPAND);
+      p_zeroCheck = new wxCheckBox(this, wxID_ANY,
+                                   _("Show translations and rotations"));
+      p_zeroCheck->SetToolTip(_("The rows near 0 cm-1: the whole molecule "
+                                "moves or turns, no bond vibrates."));
+      p_zeroCheck->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
+         showZeroRows();
+         p_grid->MakeCellVisible(p_zeroCheck->GetValue() ? 0 : p_mode, 0);
+      });
+      col->Add(p_zeroCheck, 0, wxTOP, 3);
       col->Add(p_modeBox, 0, wxEXPAND | wxTOP, 3);
       gs->Insert(0, col, 1, wxGROW | wxALL, 3);
       //  A window made now is shown whatever its sizer item's state is.
       p_modeBox->Show(!isGraphShown());
+      p_zeroCheck->Show(!isGraphShown());
    }
    p_modeDetail->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
       setWrapped(p_modeDetail, p_detailParts);
@@ -2119,6 +2129,10 @@ void NModePanel::dumpTableIfRequested()
               p_grid->GetClientSize().y, p_grid->GetEffectiveMinSize().x,
               p_grid->GetEffectiveMinSize().y);
       fprintf(out, "group %s\n", p_vib.group.c_str());
+      fprintf(out, "rowsshown");
+      for (int r = 0; r < p_grid->GetNumberRows(); r++)
+         if (p_grid->IsRowShown(r)) fprintf(out, " %d", r + 1);
+      fprintf(out, "\nselected %d\n", p_selectedRow + 1);
       int total = 0;
       for (int c = 0; c < p_grid->GetNumberCols(); c++) {
          total += p_grid->GetColSize(c);
@@ -2315,7 +2329,29 @@ void NModePanel::fillTable()
    //  gives way instead, see fitModeColumn()).
    p_grid->AutoSizeColumns(false);
    p_grid->SetColLabelSize(wxGRID_AUTOSIZE);
+   showZeroRows();
    fitModeColumn();
+}
+
+
+//  A row's number is its mode's number everywhere, so the rows of the
+//  translations and rotations are folded away, not moved to the end.
+void NModePanel::showZeroRows()
+{
+   std::vector<int> zero;
+   const int rows = p_grid->GetNumberRows();
+   for (int r = 0; r < rows && r < (int)p_vib.modes.size(); r++) {
+      double f = 0;
+      if (p_grid->GetCellValue(r, 0).ToDouble(&f) && !VibFrequency::isReal(f) &&
+          !VibFrequency::isImaginary(f) &&
+          (p_vib.modes[r].rigid || fabs(f) < 0.05))
+         zero.push_back(r);
+   }
+   const bool some = !zero.empty() && (int)zero.size() < rows;
+   p_zeroCheck->Enable(some);
+   for (int r : zero)
+      if (some && !p_zeroCheck->GetValue()) p_grid->HideRow(r);
+      else p_grid->ShowRow(r);
 }
 
 

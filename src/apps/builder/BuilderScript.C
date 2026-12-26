@@ -2517,7 +2517,10 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           outcome = "no table in panel " + pane;
         } else {
           //  what a double-click on the first cell shows: selectable text
-          wxTextCtrl *cell = grid->showCellText(0, 0);
+          int first = 0;
+          while (first + 1 < grid->GetNumberRows() && !grid->IsRowShown(first))
+            first++;
+          wxTextCtrl *cell = grid->showCellText(first, 0);
           if (cell)
             fprintf(stderr, "BUILDER: tablecell editable=%d selected='%s'\n",
                     cell->IsEditable() ? 1 : 0,

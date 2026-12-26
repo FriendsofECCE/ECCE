@@ -69,6 +69,10 @@ with 28 % and 14 % in methyl bends: the N-H bend is spread over four modes, so
 molecule. With CD3 groups instead of CH3 the methyl bends move away and amide
 II is 41 % C-N stretch and 38 % N-H bend.
 
+The frequency table lists the vibrations. Tick **Show translations and
+rotations** under it to see also the rows near 0 cm⁻¹, in which the whole
+molecule moves or turns.
+
 The **Mode column** of the frequency table uses the same numbers: its two
 largest contributions in full, all the rest in the tooltip. The amber
 highlight in the spectrum uses them as well: the share of a mode in the
