@@ -50,7 +50,7 @@ void same(const std::vector<double>& a, const std::vector<double>& b, const std:
 std::string shortName(const Ref& m) { return m->s.substr(m->s.rfind('.') + 1); }
 
 // About ten times what the published models need: 64 hidden values and 51
-// combinations of paths; up to 2e7 numbers (4e7 in "large"); 5e7 terms.
+// combinations of paths; 1.4e7 numbers (2.5e7 in "large"); 5e7 terms.
 constexpr int kMaxWidth = 640;
 constexpr int kMaxCopies = 16 * kMaxChannels;  // paths that end in one l, joined into one number
 constexpr double kMaxModelNumbers = 2e8, kMaxTerms = 5e8;

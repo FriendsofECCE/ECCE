@@ -64,6 +64,12 @@ into `~/ecce-mlp` is found there. To use another folder, set the environment
 variable `ECCE_ML_MODELS` to it. If the file is missing, the output names the
 file, its page and the folders that were searched.
 
+ECCE-ML compares the file with the published one (SHA-256) before the first
+calculation. A file with other contents under one of these names stops the run:
+download it again. To use a model of your own, write its path into line 1 of the
+input file, for example `model=/home/user/my.model`; a path contains a `/` and
+no spaces. The output then says "own model file".
+
 ### An example: the unit cell of silicon
 
 1. Build the cubic cell of silicon with eight atoms and *a* = 5.431 Å in the

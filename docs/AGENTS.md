@@ -3222,7 +3222,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   `ECCE-ML (included)`, the default of a new calculation, runs on `localhost`
   without registration; it needs only the published model file, in
   `~/.cache/mace`, `~/ecce-mlp/venv/cache/mace` or `$ECCE_ML_MODELS` (a missing
-  file is named in the output with its page). On another machine it is
+  file is named in the output with its page). The file must be the published one
+  (SHA-256, checked once, remembered in `~/.cache/ecce/checked-models.txt`); a
+  model of one's own is `model=/path/to/file.model` in line 1 of the `.mlpin`,
+  no spaces, and the output calls it "own model file". On another machine it is
   `$ECCE_HOME/bin/ecce-mlp-driver` there, or the line
   `ecce-mlp-driver: /path/to/ecce-mlp-driver` in `CONFIG.<machine>`, which also
   makes the machine offer MLP. It has no D3 dispersion and no GPU.

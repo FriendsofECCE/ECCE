@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
       fail(e.what());
     }
     eval = [&](const mlp::Structure& t) { return native(*ml.evaluator, t); };
-    name = "MACE " + opt("model", "medium-mpa-0"), version = "ECCE-ML 1.0", licence = ml.licence,
+    name = "MACE " + opt("model", "medium-mpa-0") + (ml.own ? " (own model file, not a published model)" : ""), version = "ECCE-ML 1.0", licence = ml.licence,
     weights = ml.folder;
 #else
     fail("this ecce-mlp-driver was built without ECCE-ML (engine=ecce-ml). It is part of an ECCE "
