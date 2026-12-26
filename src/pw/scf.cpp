@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <random>
 #ifdef _OPENMP
 #include <omp.h>
@@ -187,16 +188,20 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   t = seconds();
   Potential vin = potential(in, inMoment);
   r.times.potential += seconds() - t;
+  // ECCE_PW_DOUBLE=1: double precision throughout, for tests.
+  static const bool kSingle = !std::getenv("ECCE_PW_DOUBLE");
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
     const double start = seconds();
+    // Never in the last iteration (see the test for convergence): its bands are the result.
+    const bool single = kSingle && accuracy >= 1e-10 && accuracy * electrons > opt_.tolerance;
     std::vector<double> work(nk, 0);
     std::vector<std::string> failure(nk);
 #pragma omp parallel for schedule(dynamic) if (overK)
     for (int k = 0; k < nk; ++k) try {
       h[k]->setPotential(spinOf(k) ? vin.vDown : vin.v);
-      work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k]).applications;
+      work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single).applications;
     } catch (const std::exception& e) { failure[k] = e.what(); }
     for (const std::string& f : failure) if (!f.empty()) throw Error(f);
     r.times.bands += seconds() - start;

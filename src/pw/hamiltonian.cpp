@@ -1,4 +1,5 @@
 #include "hamiltonian.hpp"
+#include "kernels.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -175,30 +176,44 @@ Hamiltonian::Hamiltonian(const Crystal& crystal, const std::vector<SpeciesTables
 void Hamiltonian::setPotential(const Eigen::VectorXd& v) {
   v_ = &v;
   mean_ = v.mean();
+  vSingle_.resize(0);
 }
 
-Eigen::MatrixXcd Hamiltonian::apply(const Eigen::MatrixXcd& psi) const {
-  Eigen::MatrixXcd out = kinetic_.asDiagonal() * psi;
+template <class R, class Potential>
+Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> Hamiltonian::applyIn(
+    const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& psi, const Potential& v,
+    const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& beta) const {
+  using Matrix = Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>;
+  Matrix out = kinetic_.template cast<R>().asDiagonal() * psi;
   const Eigen::Index n = psi.rows();
 #pragma omp parallel if (!insideParallel())
   {
-    Eigen::VectorXcd work(static_cast<Eigen::Index>(fft_.size()));
+    Eigen::Matrix<std::complex<R>, Eigen::Dynamic, 1> work(static_cast<Eigen::Index>(fft_.size()));
 #pragma omp for schedule(static)
     for (Eigen::Index b = 0; b < psi.cols(); ++b) {
       work.setZero();
       for (Eigen::Index g = 0; g < n; ++g) work[static_cast<Eigen::Index>(waves_.grid[g])] = psi(g, b);
       fft_.toReal(work.data(), &waves_.reach);
-      work.array() *= v_->array();
+      work.array() *= v.array();
       fft_.toReciprocal(work.data(), &waves_.reach);
       for (Eigen::Index g = 0; g < n; ++g) out(g, b) += work[static_cast<Eigen::Index>(waves_.grid[g])];
     }
   }
-  if (beta_.cols()) {
-    const Eigen::MatrixXcd overlap = beta_.adjoint() * psi;
-    const Eigen::MatrixXcd scaled = d_ * overlap;
-    out.noalias() += beta_ * scaled;
+  if (const Eigen::Index m = beta.cols()) {
+    Matrix overlap(m, psi.cols());
+    kernels<R>().adjointTimes(n, m, psi.cols(), beta.data(), psi.data(), overlap.data());
+    const Matrix scaled = d_.template cast<R>() * overlap;
+    kernels<R>().addTimes(n, m, psi.cols(), R(1), beta.data(), scaled.data(), out.data());
   }
   return out;
+}
+
+Eigen::MatrixXcd Hamiltonian::apply(const Eigen::MatrixXcd& psi) const { return applyIn<double>(psi, *v_, beta_); }
+
+Eigen::MatrixXcf Hamiltonian::applySingle(const Eigen::MatrixXcf& psi) const {
+  if (betaSingle_.cols() != beta_.cols()) betaSingle_ = beta_.cast<std::complex<float>>();
+  if (vSingle_.size() != v_->size()) vSingle_ = v_->cast<float>();
+  return applyIn<float>(psi, vSingle_, betaSingle_);
 }
 
 void Hamiltonian::addDensity(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, Eigen::VectorXd& rho) const {
