@@ -44,7 +44,7 @@ Measured with `gpu-selftest card` on a GeForce RTX 3050 (6 GB, 2304 cores; at th
 
 Added to Y instead of written, the first shape is about a quarter slower. What limits it: for the first shape the memory, as 5 kB of result per edge take 0.10 of the 0.33 ms at the full 168 GB/s; hence no such array is written in the evaluator. For the second one shared memory, which gives 128 bytes per clock and multiprocessor only to loads of 8 bytes or more (16 threads per clock): with 8 x 8 numbers per thread the loads need as many clocks as the multiply-adds, so both would have to be busy all the time. Tiles of 16 x 8 or 8 x 12 need fewer loads, but the registers then hold fewer threads and it is slower. PTX for newer cards only (sm_70) gives 8 % more; sm_50 is kept.
 
-Before that, with 4 x 4 numbers per thread, the figure was 970 GFlop/s (750 transposed).
+The self-test, which adds to Y and takes scattered columns, now gives 1350 GFlop/s for the first shape (1150 transposed). The version with 4 x 4 numbers per thread gave 970 (750 transposed) in that test, but timed on a card that had not yet reached its clock rate and not repeated since: the gain between the two is not a clean comparison.
 
 ## Speed of the evaluator
 Magnesium oxide, medium-mpa-0, energy and forces, single precision. The two columns come from two computers: the card sits in one with a slower processor of 8 threads, which does the processor's part; the processor columns are from one with 20 threads that also did other work.
