@@ -676,7 +676,7 @@ wxWindow *MDEdBase::makeRemoteCheck(wxWindow *parent, wxTextCtrl *text)
    MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
    const JCode *codecap = task != 0 ? task->application() : 0;
    if (codecap == 0 || codecap->remoteCheckScript().empty()) return 0;
-   return new RemoteCheckRow(parent, text, codecap->getCodeName(), task->launchdata().machine,
+   return new RemoteCheckRow(parent, text, codecap->getCodeName(), task->launchdata(),
                              [this](RemoteInputCheck::Job& job) {
       MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
       const JCode *codecap = task != 0 ? task->application() : 0;

@@ -103,6 +103,20 @@ def main():
                "shadowed site line; 'MOPAC: -' is no path")
         expect("", ["localhost", "mybox", "sitebox"], "no code: all")
 
+        # Verify's check on a machine (#371): the login that Launch fills in for
+        # the task, a project account here, not the one of Register Machines.
+        def login(what, want, *a):
+            r = subprocess.run([launchjob, "machinelogin"] + list(a), env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            got = r.stdout.strip()
+            print("%s  %s: %s" % ("ok  " if got == want else "FAIL", what, got))
+            if got != want:
+                failures.append("%s: got %r, want %r" % (what, got, want))
+
+        login("the task's own login", "project@mybox rsh", "mybox", "mybox", "project", "rsh")
+        login("another machine", "eccetest@mybox", "mybox", "sitebox", "project", "rsh")
+        login("a task without a login", "eccetest@mybox", "mybox", "mybox", "", "")
+
         # Without the user's own localhost line the site line applies.
         write(os.path.join(prefs, "MyMachines"), USER_MACHINES)
         expect("MOPAC", ["localhost"], "site Machines line lists MOPAC")
