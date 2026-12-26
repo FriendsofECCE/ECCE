@@ -46,7 +46,7 @@ std::vector<Vector3d> structureForces(const PlaneWaveSystem& system, const Eigen
 
 }  // namespace
 
-Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
+Forces forces(const PlaneWaveSystem& system, const ScfResult& scf, bool held) {
   const double start = seconds();
   const Crystal& crystal = system.crystal();
   const PlaneWaves& g = system.density();
@@ -105,7 +105,8 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
     out.total.push_back(out.local[a] + out.nonlocal[a] + out.core[a] + out.ewald[a] + out.dispersion[a] + out.scf[a]);
     out.net += out.total.back();
   }
-  for (Vector3d& f : out.total) f -= out.net / static_cast<double>(n);
+  out.netRemoved = !held;
+  if (!held) for (Vector3d& f : out.total) f -= out.net / static_cast<double>(n);
   out.seconds = seconds() - start;
   return out;
 }

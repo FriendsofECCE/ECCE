@@ -2,7 +2,7 @@
 
 Status: the processor's matrix products and Fourier transforms use AVX2 and all threads. With `compute_on automatic` (large calculations) or `compute_on card` the early iterations (bands and density) run on an NVIDIA card in single precision (`gpu_scf.cpp`, `gpu_bands.cpp`, kernels in `gpu_kernels.c`); the last ones, the energy, forces and stress are calculated in double precision on the processor. Without the keyword the processor does everything. Without a card, with too little memory or after a failure one sentence on stderr says so and the processor goes on.
 
-For tests: `ECCE_PW_CARD` counts instead of the keyword (`0`, `1` = automatic, `always`, `host` = the card's kernels on the processor); `ECCE_PW_CARD_FAIL=<stage>:<n>` makes the n-th `prepare`, `solve`, `density`, `electrons` or `finish` fail; `ECCE_PW_CARD_MEMORY=<MB>` takes the card for a smaller one. `run_tests.py ... card host` or `card always` compares whole runs with the processor. `ECCE_PW_SINGLE=1` runs early iterations of the processor in single precision; it is off because of the open fault below.
+For tests: `ECCE_PW_CARD` counts instead of the keyword (`0`, `1` = automatic, `always`, `host` = the card's kernels on the processor); `ECCE_PW_CARD_FAIL=<stage>:<n>` makes the n-th `prepare`, `solve`, `density`, `electrons` or `finish` fail; `ECCE_PW_CARD_MEMORY=<MB>` takes the card for a smaller one. `run_tests.py ... card host` or `card always` compares whole runs with the processor. Early iterations of the processor run in single precision too; `ECCE_PW_SINGLE=0` keeps them in double.
 
 When the processor takes over: at an error below 10 times the tolerance or 1e-12 times the electrons, after three slow steps of the mixing at the finest accuracy, when a k-point does not converge, or after a failure. A failure in the density repeats the whole iteration, because the occupations came from the card's bands. A run counts as converged only after an iteration of the processor in which the solver converged at every k-point.
 
@@ -61,9 +61,20 @@ Total energies agree to all printed digits (1e-10 Ry), the number of iterations 
 
 Rule: single precision only while the wanted |residual|^2 is 1e-10 or more, and never in an iteration that could be the last. Density, energies, forces and stress are always in double precision. `ECCE_PW_BASELINE=1` switches AVX2 off, for tests.
 
-Open fault: with single precision `pw_relax_unit` failed in 2 of 8 counted runs ("the cell relaxes", "its energy is that of a run from scratch"). In double it failed in none of 28 runs with the new code and none of 12 with the old. The cause is not known. The runs differ from each other although the input is the same; find out first why.
+Single precision against double, at the same geometry (Si2, Si8, MgO, Mg, Al slab, water, Fe with spin; AVX2 and baseline): the same number of iterations, energies within 1e-11 Ry, forces within 2e-7 Ry/bohr, stress within 1e-3 kbar. Relaxations with 1 and with 4 threads: 61 cells of Si and 24 starts of MgO, Mg, Al, a triclinic cell, water, two slabs and Fe all converge, in single and in double, to the same lattice within 1e-6 bohr.
+
+Wall time of the SCF in s, 4 threads on a desktop processor shared with other programs, the best of three runs:
+
+| System | Baseline, double | Baseline, single first | AVX2, double | AVX2, single first |
+|---|---|---|---|---|
+| Si2 | 0.29 | 0.23 | 0.20 | 0.16 |
+| Si8 | 2.01 | 1.36 | 1.43 | 1.13 |
+| MgO, 8 atoms | 2.11 | 1.56 | 1.49 | 1.14 |
+| Al slab, 8 atoms | 3.56 | 2.65 | 2.49 | 1.78 |
+| water | 3.18 | 2.37 | 2.59 | 2.01 |
+
+The threads add their parts of the density in a fixed order, so that a run repeats to the last digit. That costs no time that can be measured (Si8 1.51 s before and 1.43 after, slab 2.44 and 2.49; with 8 threads 1.41 and 1.43, slab 2.34 and 2.35).
 
 ## Next
 1. Si64: the last two iterations in double precision take about half of the time. At the Gamma point real wavefunctions would halve them.
-2. The open fault of single precision on the processor above. Relaxations with the card agree with the processor in the tests.
-3. The projectors of all k-points are held twice on the card, with and without D; D could act on the small matrix instead.
+2. The projectors of all k-points are held twice on the card, with and without D; D could act on the small matrix instead.

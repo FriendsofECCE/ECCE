@@ -19,6 +19,7 @@ parsers/cp2k.launchpp
 parsers/cp2k.mulliken
 parsers/cp2k.pressure
 parsers/cp2k.scfhist
+parsers/cp2k.startgeom
 parsers/cp2k.time
 parsers/cp2k.tpl
 parsers/cp2k.version

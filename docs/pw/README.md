@@ -193,7 +193,10 @@ SCF all the same.
 The forces do not quite add up to zero, because the exchange-correlation energy
 changes slightly when all atoms move against the FFT grid (3.5e-6 Ry/bohr in NaCl
 at 88 Ry). The same share of this net force is taken off every atom, as Quantum
-ESPRESSO does, and `Net force removed` states it. Forces add 2 to 5 % to the time.
+ESPRESSO does, and `Net force removed` states it. In a relaxation with some atoms
+held fixed it is not taken off (`Net force kept`): the free atoms then move against
+the grid, and only the full force is the slope of the energy that is being minimised.
+Forces add 2 to 5 % to the time.
 
 ### Stress
 
@@ -322,6 +325,15 @@ k-points, the energy terms in Hartree and Rydberg, the total energy, and the
 time. Total energies are those of the pseudo-atoms: only differences between
 calculations with the same files, functional and cutoffs mean anything. Band
 energies have no absolute zero either (the average potential is a convention).
+
+### Precision
+
+The early iterations of an SCF run in single precision, which saves about a fourth of
+the time. The last ones, and every density, energy, force and stress, are in double
+precision; the results are those of a run in double throughout, within the limits of
+the SCF. `ECCE_PW_SINGLE=0` in the environment keeps everything in double precision
+and `ECCE_PW_BASELINE=1` keeps the AVX2 instructions of the processor unused; both
+are for tests. Measurements: `gpu.md`.
 
 ## Limits
 
@@ -503,6 +515,10 @@ common materials.
   a sheared cell of Si becomes cubic
 - `pw_relax_reference`: relaxed atoms and cells against pw.x, within 3e-3 bohr and
   1e-5 Hartree; skipped until `make_relax_reference.py` has made `relax_reference.json`
+- `pw_relax_unit`, `pw_relax_unit_double`: cells of Si that end at the same place, and
+  water with the oxygen held to 1e-6 Hartree/bohr, with single precision and without
+- `pw_kernels_run`, `pw_single_run`: energy, forces and stress of Si with AVX2, and with
+  early iterations in single precision, against plain double precision
 - `pw_vibration_unit`: the orbitals carried from the k-points of a crystal with symmetry to
   those of a displaced one solve its Hamiltonian (diamond, wurtzite, iron with spin)
 - `pw_vibrations`: frequencies with symmetry and without within 0.2 cm-1, the highest mode

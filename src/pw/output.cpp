@@ -92,6 +92,9 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
   if (in.relax.cell)
     print(os, "Target pressure      %.3f kbar, each component of the stress within %.3f kbar\n", in.relax.target * kHartreeBohr3Kbar,
           in.relax.pressure * kHartreeBohr3Kbar);
+  const auto held = std::count(in.relax.fixed.begin(), in.relax.fixed.end(), true);
+  if (in.relax.atoms && held)
+    print(os, "Atoms held fixed     %d; the net force stays in the forces, which are the exact slope of the energy\n", static_cast<int>(held));
   print(os, "Threads              %d\n", threads);
 }
 
@@ -185,7 +188,7 @@ void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& 
   }
   os << "End of forces\n";
   print(os, "Largest force        %.6f Hartree/bohr = %.6f eV/Angstrom\n", largest, largest * kHartreeEv / kBohrAngstrom);
-  print(os, "Net force removed    %.10f %.10f %.10f Hartree/bohr\n", f.net[0], f.net[1], f.net[2]);
+  print(os, "%s %.10f %.10f %.10f Hartree/bohr\n", f.netRemoved ? "Net force removed   " : "Net force kept (atoms are held fixed)", f.net[0], f.net[1], f.net[2]);
   print(os, "Largest correction for the density not fully converged: %.2e Hartree/bohr\n", missing);
   print(os, "Time for the forces %.2f s\n", f.seconds);
 }

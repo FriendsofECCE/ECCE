@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <random>
+#include <string>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -193,9 +194,9 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   t = seconds();
   Potential vin = potential(in, inMoment);
   r.times.potential += seconds() - t;
-  // ECCE_PW_SINGLE=1: early iterations in single precision. Not the default:
-  // with it a relaxation of the cell now and then ends in the wrong place.
-  static const bool kSingle = std::getenv("ECCE_PW_SINGLE");
+  // Early iterations run in single precision; ECCE_PW_SINGLE=0 keeps all of them in double, for tests.
+  static const char* const kAsked = std::getenv("ECCE_PW_SINGLE");
+  static const bool kSingle = !kAsked || std::string(kAsked) != "0";
   std::unique_ptr<CardScf> card = opt_.maxIterations > 5 ? CardScf::start(h, opt_.bands, opt_.device) : nullptr;
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
@@ -223,6 +224,9 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     t = seconds();
     // Every band that holds electrons was solved accurately. Bands that start far away (after a card failed) may take a second iteration.
     bool enough = std::find(solved.begin(), solved.end(), 0) == solved.end();
+    // Bands in the density: all that hold any charge. Leaving out those with little would
+    // lose electrons, and the energy would jump as a band passes the limit.
+    std::vector<int> holding = filled;
     double smearingSum = 0;
     if (metal()) {
       if (opt_.totalMoment) {
@@ -234,10 +238,13 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
       } else r.fermi = r.fermiDown = fermiLevel(opt_.smearing, opt_.width, r.bands, kpoints_, electrons);
       for (int k = 0; k < nk; ++k) {
         int last = 1;
+        holding[k] = 1;
         for (int b = 0; b < opt_.bands; ++b) {
           const double x = ((spinOf(k) ? r.fermiDown : r.fermi) - r.bands[k][b]) / opt_.width;
           r.occupations[k][b] = occupation(opt_.smearing, x);
           smearingSum += 2 * kpoints_[k].weight * opt_.width * smearingEnergy(opt_.smearing, x);
+          if (std::fabs(r.occupations[k][b]) < 1e-15) r.occupations[k][b] = 0;
+          else holding[k] = b + 1;
           if (std::fabs(r.occupations[k][b]) > 1e-6) last = b + 1;
         }
         enough = enough && last <= filled[k];
@@ -247,7 +254,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     const Eigen::Index n = static_cast<Eigen::Index>(fft_.size());
     Eigen::VectorXd rho = Eigen::VectorXd::Zero(n), rhoDown = Eigen::VectorXd::Zero(opt_.spin ? n : 0);
     std::vector<double> kinetic(nk), nonlocal(nk);
-    const auto weights = [&](int k) { return Eigen::VectorXd(2 * kpoints_[k].weight * r.occupations[k].head(filled[k])); };
+    const auto weights = [&](int k) { return Eigen::VectorXd(2 * kpoints_[k].weight * r.occupations[k].head(holding[k])); };
     for (int k = 0; k < nk && onCard; ++k) onCard = card->density(k, weights(k), spinOf(k) ? rhoDown : rho, kinetic[k], nonlocal[k]);
     if (onCard) onCard = card->plausible((rho.sum() + rhoDown.sum()) * crystal_.cell.volume / static_cast<double>(n), electrons);
     if (card && !onCard) {
@@ -259,7 +266,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
 #pragma omp parallel for schedule(static, 1) ordered if (overK)
     for (int k = 0; k < (onCard ? 0 : nk); ++k) {
       const Eigen::VectorXd w = weights(k);
-      const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
+      const Eigen::MatrixXcd psi = r.psi[k].leftCols(holding[k]);
       Eigen::VectorXd mine = Eigen::VectorXd::Zero(n);
       h[k]->addDensity(psi, w, mine);
       kinetic[k] = h[k]->kineticEnergy(psi, w);

@@ -8866,9 +8866,16 @@ if(PYTHON3_EXECUTABLE)
   add_executable(packMergeTest tests/packs/pack_merge.C)
   # Exported, so that Xerces calls the test's counting function.
   set_target_properties(packMergeTest PROPERTIES ENABLE_EXPORTS ON)
-  target_link_libraries(packMergeTest PRIVATE
-    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
-    ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
+  # A group: these libraries need each other, and GNU ld reads each once.
+  if(APPLE)   # ld64 resolves the cycles itself and has no RESCAN group
+    target_link_libraries(packMergeTest PRIVATE
+      eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+      ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
+  else()
+    target_link_libraries(packMergeTest PRIVATE
+      "$<LINK_GROUP:RESCAN,eccedsi;eccedav;eccecipc;eccefaces;eccexml;eccetdat;ecceutil>"
+      ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
+  endif()
   add_test(NAME packs_merge
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/pack_merge_test.py

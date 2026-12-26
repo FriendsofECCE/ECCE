@@ -94,6 +94,48 @@ static void almostSymmetric() {
   check("every wave has the value at its own length", worst < 1e-11);
 }
 
+// Water with the oxygen held. The net force comes from the FFT grid; with an atom held it
+// belongs to the slope of the energy, and without it a tight limit is never reached.
+static void heldAtom(const std::string& pseudo) {
+  Crystal c;
+  c.cell = Cell(Eigen::Matrix3d(12 * Eigen::Matrix3d::Identity()));
+  for (const char* name : {"O", "H"}) {
+    Species s;
+    s.name = name;
+    s.pseudo = readUpf(pseudo + "/pbe/" + name + ".upf");
+    s.form = std::make_shared<FormFactors>(s.pseudo);
+    c.species.push_back(s);
+  }
+  c.atoms = {{0, {6, 6, 6}}, {1, {7.45, 6, 7.1}}, {1, {4.55, 6, 7.15}}};
+  ScfOptions o;
+  o.cutoff = 18;
+  o.kpoints = monkhorstPack({1, 1, 1}, Vector3d::Zero());
+  o.tolerance = 1e-12;
+  const PlaneWaveSystem system(c, o);
+  const Forces f = forces(system, system.run({}), true);
+  const double h = 0.005;
+  auto energy = [&](double by) {
+    Crystal moved = c;
+    moved.atoms[1].r[2] += by;
+    return PlaneWaveSystem(moved, o).run({}).energy.total();
+  };
+  const double slope = (8 * (energy(h) - energy(-h)) - energy(2 * h) + energy(-2 * h)) / (12 * h);
+  std::printf("Water, oxygen held: force %.8f, from the energy %.8f, net force %.1e Hartree/bohr\n", f.total[1][2], -slope, f.net.norm());
+  check("the force on a free atom is the slope of the energy", std::fabs(f.total[1][2] + slope) < 3e-6 && !f.netRemoved);
+  RelaxOptions options;
+  options.atoms = true;
+  options.energy = 1e-8;
+  options.force = 1e-6;
+  options.fixed = {true, false, false};
+  o.tolerance = 1e-11;
+  for (const double x : {1.392, 1.5225}) {
+    c.atoms[1].r[0] = 6 + x;
+    c.atoms[2].r[0] = 6 - x;
+    const Relaxation r = relax(std::make_unique<PlaneWaveSystem>(c, o), o, options, {});
+    check("with an atom held the others relax", r.converged && !r.forces.netRemoved);
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) { std::fprintf(stderr, "usage: pw_relax_test PSEUDODOJO_DIR\n"); return 2; }
   {
@@ -136,6 +178,7 @@ int main(int argc, char** argv) {
     check("a step uphill is", !m.report(1e-9, Eigen::VectorXd::Constant(1, 1e-8), true));
   }
   almostSymmetric();
+  heldAtom(argv[1]);
   // The last three once ended in a refused step at the minimum.
   for (const double a : {10.45, 10.44, 10.51, 10.57}) constantSet(argv[1], a, a == 10.45);
   return failures ? 1 : 0;

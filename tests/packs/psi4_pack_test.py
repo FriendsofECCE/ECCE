@@ -64,7 +64,7 @@ def parse(name):
     """{key: [values of each block]}, with psi4.desc's own patterns."""
     lines = (DATA / (name + '.psi4out')).read_text().splitlines(True)
     found = {}
-    for entry in re.findall(r'^\[\w+\].*?^\[END\]', (PACK / 'parsers/psi4.desc').read_text(), re.M | re.S):
+    for entry in re.findall(r'^\[(?!PROGRESS|END)\w+\].*?^\[END\]', (PACK / 'parsers/psi4.desc').read_text(), re.M | re.S):
         spec = dict(re.findall(r'^(\w+)=(.*)$', entry, re.M))
         starts = [n for n, line in enumerate(lines) if re.search(spec['Begin'], line)]
         for start in starts if spec['Frequency'] == 'all' else starts[-1:]:

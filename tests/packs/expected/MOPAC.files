@@ -23,6 +23,7 @@ parsers/mopac.mo
 parsers/mopac.orbocc
 parsers/mopac.pntgrp
 parsers/mopac.solvmodel
+parsers/mopac.startheat
 parsers/mopac.thermo
 parsers/mopac.tpl
 parsers/mopac.vib

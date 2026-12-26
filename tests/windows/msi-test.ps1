@@ -109,6 +109,11 @@ for ($i = 0; $i -lt 30; $i++) {
   if ($left.Count -eq 0) { break }
 }
 Check ($left.Count -eq 0) "the session broker stopped with the last window ($($left.ProcessName -join ' '))"
+# A name such as python3w does not say which helper stayed.
+$left | ForEach-Object {
+  $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)" -ErrorAction SilentlyContinue
+  if ($p) { Say "  still running: started $($p.CreationDate), parent $($p.ParentProcessId): $($p.CommandLine)" }
+}
 $left | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($warm) { $warm | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } }
 Start-Sleep 3

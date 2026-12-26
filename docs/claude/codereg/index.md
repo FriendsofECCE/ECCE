@@ -149,6 +149,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-PW vibrations: the grid error sits in each atom's block with itself](eccepw-vibrations-sum-rule.md) - why the sum rule is applied to the diagonal blocks, rotations of a molecule in a box
 - [ECCE-PW: kernels_avx2.cpp must use no inline function of the standard library, Eigen or pocketfft (#1544)](eccepw-avx2-file-uses-no-std.md) - an AVX2 copy would reach older processors
 - [ECCE-PW on a card: one iteration, one device](eccepw-card-one-iteration-one-device.md) - occupations and density after a failure, what counts as converged (#1544)
+- [ECCE-PW: a relaxation fails when the forces are not the exact slope of the energy (#1544)](eccepw-energy-is-the-minimisers.md) - held atoms and the net force, bands with little charge
 - [ECCE-PW examples (Al, Si, NaCl bands): made by make_pw_bands.py, stored by preparse.py; metals with fixed occupations (#1191)](ecce-pw-examples-1191.md)
 - [ECCE-MD as a code: what can be set up, parameters from the recognised molecules, a pack that comes with ECCE (#1181)](ecce-md-code-registration-1181.md)
 - [ECCE-MD class examples: made in src/md/examples, shipped as imports in General Chemistry (#1183)](ecce-md-examples-1183.md)

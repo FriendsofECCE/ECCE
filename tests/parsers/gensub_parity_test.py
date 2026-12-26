@@ -381,6 +381,37 @@ genionRun() {
             b'      rm -f step1.gro box.counts\n      if [ -s box.placed ]; then\n        # A crystal comes with its coordinates; water fills the rest of its box.\n        cp box.placed box.counts\n        mv box0.gro step1.gro\n        : > box.mols\n        if [ "$SOLVATE" = 1 ]; then\n          prepRun "$gmx" solvate -cp step1.gro -cs "$WBOX" -o box.next.gro || exit 1\n          mv box.next.gro step1.gro\n          awk \'NR > 2 && substr($0, 6, 5) ~ /^SOL/ && substr($0, 11, 5) ~ /^ *OW/ { n++ }\n               END { if (n) print "SOL", n }\' step1.gro >> box.counts\n        fi\n      fi\n'),
     ('B', b'      [ -s step1.gro ] || exit 1\n',
             b'      [ -s step1.gro ] || exit 1\n      if [ "`echo "$VACUUM" | awk \'{print ($1 > 0)}\'`" = 1 ]; then\n        # the molecules are whole, so nothing is cut at the new faces\n        slab=`tail -n 1 step1.gro | awk -v v="$VACUUM" \'{ printf "%.5f %.5f %.5f", $1, $2, $3 + v }\'`\n        prepRun "$gmx" editconf -f step1.gro -o box.next.gro -c -bt triclinic -box $slab || exit 1\n        mv box.next.gro step1.gro\n      fi\n'),
+    # No water between the ions of a crystal in water (#543).
+    ('B', b' VACUUM=0 SOLVATE=0\n', b' VACUUM=0 SOLVATE=0 GAP=0\n'),
+    ('B', b' SOLVATE) SOLVATE=$v;; PLACED)', b' SOLVATE) SOLVATE=$v;; GAP) GAP=$v;; PLACED)'),
+    ('B', b'          mv box.next.gro step1.gro\n          awk ', br'''          # Between the ions of KCl there is room enough for a water by the radii
+          # of gmx solvate.  A water with O in the crystal's own box goes.
+          rm -f box.inside
+          awk -v gap="$GAP" '
+            function inside(   k, c) {
+              for (k = 1; k <= 3; k++) {
+                c = substr($0, 13 + 8 * k, 8) + 0
+                if (c < gap || c > box[k] - gap) return 0 }
+              return gap > 0 }
+            NR == FNR { if (FNR > 2 && NF) split($0, box); next }
+            FNR == 1 { title = $0; next }
+            FNR == 2 { last = $1 + 2; next }
+            FNR > last { end = $0; next }
+            substr($0, 6, 5) ~ /^SOL/ && substr($0, 11, 5) ~ /^ *OW/ { drop = inside(); gone += drop }
+            !drop { line[++n] = substr($0, 1, 15) sprintf("%5d", n % 100000) substr($0, 21) }
+            END { print title; print n
+                  for (i = 1; i <= n; i++) print line[i]
+                  print end; print gone + 0 > "box.inside" }' box.next.gro box.next.gro > step1.gro || exit 1
+          echo "Water molecules removed from inside the crystal: `cat box.inside`." >> @@OUT@@
+          awk '''),
+    # D3 for the r2SCAN models has the parameters of r2SCAN, in the runner that
+    # travels in an MLP job (#955).
+    ('B', b'        calc = mace_mp(model=model, default_dtype=dtype, dispersion=disp)\n',
+     br'''        # D3(BJ) for PBE is mace_mp's default.  "bjm" has the same formula, and
+        # is where torch-dftd keeps the parameters of r2SCAN.
+        d3 = {"damping": "bjm", "dispersion_xc": "r2scan"} if disp and "r2scan" in model else {}
+        calc = mace_mp(model=model, default_dtype=dtype, dispersion=disp, **d3)
+'''),
 )
 
 
