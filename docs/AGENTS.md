@@ -2394,7 +2394,10 @@ This > Continue in Another Code...; `new-series`): the first new
 calculation opens in the Calculation Editor, then "Make the Others" copies
 its setup to the rest, each with its source's final geometry, charge and
 multiplicity (the same code as `ecce-series`; test hooks `anothercode`,
-`anothercodefinish`). For a list of
+`anothercodefinish`). The first one, and a workflow step made from a step of another
+code, takes over the implicit solvent between ECCE-SE, ECCE-QM, ORCA, Gaussian 16, xTB
+and CREST (`SolventCarry`); a sentence says when the other code lacks it. A solvent given
+by its dielectric constant goes only to ECCE-SE and ECCE-QM. For a list of
 structures or xyz files: Tools > Batch Add from SMILES (`batch-from-smiles`). You:
 `ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] <template> <folder> <file.xyz>...` makes one Ready calculation
 per structure with the template's setup; `ecce-batch-smiles` does the
