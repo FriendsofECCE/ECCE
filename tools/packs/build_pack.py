@@ -428,7 +428,9 @@ def stub(spec, outdir):
     outdir.mkdir(parents=True, exist_ok=True)
     made = []
     for code in spec['codes']:
-        root = ET.parse(str(REPO / PARTS['cap'] / (code + '.edml'))).getroot()
+        own = Path(spec['folder']) / 'cap' / (code + '.edml')
+        source = own if own.exists() else REPO / PARTS['cap'] / (code + '.edml')
+        root = ET.parse(str(source)).getroot()
         for child in list(root):
             if child.tag not in STUB_KEEP:
                 root.remove(child)
