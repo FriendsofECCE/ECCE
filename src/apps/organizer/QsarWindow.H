@@ -20,7 +20,7 @@ class wxNotebook;
 class wxSpinCtrl;
 class wxStaticText;
 class wxTextCtrl;
-class QsarPlot;
+class ScatterPlot;
 class QsarScree;
 
 class QsarWindow : public wxFrame
@@ -99,7 +99,7 @@ private:
   wxStaticText *p_pcaSentence = nullptr, *p_pcaConst = nullptr;
   wxButton *p_pcaShow = nullptr;
   wxGrid *p_pcaGrid = nullptr;
-  QsarPlot *p_pcaPlot = nullptr;
+  ScatterPlot *p_pcaPlot = nullptr;
   QsarScree *p_pcaScree = nullptr;
   wxNotebook *p_pcaPlots = nullptr, *p_plsPlots = nullptr;
 
@@ -109,7 +109,7 @@ private:
   wxCheckBox *p_plsLeave = nullptr;
   wxButton *p_plsShow = nullptr, *p_plsRun = nullptr;
   wxGrid *p_plsGrid = nullptr, *p_vipGrid = nullptr;
-  QsarPlot *p_plsPlot = nullptr;
+  ScatterPlot *p_plsPlot = nullptr;
   QsarScree *p_plsScree = nullptr;
 
   std::string p_circular;  ///< descriptor that estimates the chosen property, or ""

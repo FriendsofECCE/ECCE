@@ -3078,17 +3078,26 @@ void CalcMgr::runTestCommand(const string& line)
         for (const string& name : dlg.referenceChoices()) outcome += " | choice=" + name;
       }
     } else if (command == "dockcompare") {
-      // "dockcompare <out.csv> <url> [window] [clicks] [newwindow]": the
-      // Compare Docking window's own table written as CSV, its lines around
-      // the table as <out.csv>.text (#1373). `clicks` is a comma list of
-      // column numbers, each driven through the same call a click on that
-      // heading makes, so clicking one heading twice reverses it here too.
+      // "dockcompare <out.csv> <url> [window] [clicks] [newwindow] [measured]":
+      // the Compare Docking window's own table as CSV, the lines around it as
+      // <out.csv>.text, and the Measured plot as .plot (the column, then one
+      // line per point), .stats and .plottable (#1373). `clicks` is a comma
+      // list of column numbers, each driven through the same call a click on
+      // that heading makes, so clicking one heading twice reverses it here
+      // too; `measured` is the column plotted, to the end of the line.
       std::istringstream args(calcName);
       string out, url, clicks;
       double window = 1.0, again = 0;
       args >> out >> url;
       if (!(args >> window) || window <= 0) window = 1.0;
       args >> clicks >> again;
+      //  The rest of the line is the measured column to plot, which is a
+      //  user's own heading and may hold spaces.
+      string measured;
+      std::getline(args, measured);
+      while (!measured.empty() && (measured[0] == ' ' || measured[0] == '\t'))
+        measured.erase(0, 1);
+      if (measured == "-") measured.clear();
       DockCompareWindow *d = new DockCompareWindow(this, EcceURL(url), window);
       string why;
       if (!d->ok(why)) outcome = "failed: " + why;
@@ -3101,9 +3110,21 @@ void CalcMgr::runTestCommand(const string& line)
           at = end + 1;
         }
         if (again > 0 && !d->setWindow(again, why)) outcome = "failed: " + why;
+        if (outcome.empty() && !measured.empty() && !d->plotMeasured(measured))
+          outcome = "failed: " + measured + " cannot be plotted";
         if (outcome.empty()) {
           std::ofstream(out) << d->csv();
           std::ofstream(out + ".text") << d->headline();
+          //  The plot as plotted: one line per point, then what it says of
+          //  itself.
+          std::ofstream plotted(out + ".plot");
+          plotted << d->plotted() << "\n";
+          for (const auto& point : d->points())
+            plotted << point.first << "," << point.second.first << ","
+                    << point.second.second << "\n";
+          std::ofstream(out + ".stats") << d->statistics() << "\n";
+          std::ofstream columns(out + ".plottable");
+          for (const string& m : d->plottable()) columns << m << "\n";
           d->Show();
           for (int i = 0; i < 5; ++i) wxYield();
           outcome = "ok";

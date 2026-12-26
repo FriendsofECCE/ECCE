@@ -11,7 +11,10 @@
 #include "dsm/DockSeries.H"
 #include "util/EcceURL.H"
 
+class ScatterPlot;
+class wxChoice;
 class wxGrid;
+class wxNotebook;
 class wxSpinCtrlDouble;
 class wxStaticText;
 
@@ -45,6 +48,19 @@ public:
   int sortColumn(void) const { return p_sortColumn; }
   bool sortDescending(void) const { return p_descending; }
 
+  /// The measured columns that can be plotted: those with a number for at
+  /// least two ligands that also have a score.
+  std::vector<std::string> plottable(void) const;
+  /// Plot the measured column `key`; "" plots the first that can be.
+  bool plotMeasured(const std::string& key);
+  /// The column plotted now.
+  std::string plotted(void) const { return p_plotted; }
+  /// The points as plotted: ligand, score, value.
+  std::vector<std::pair<std::string, std::pair<double, double> > > points(void) const;
+  /// What the plot says under itself: how many points, the rank agreement,
+  /// and who was left out.
+  std::string statistics(void) const { return p_statistics; }
+
   /// Row count and one cell, for a test that drives the window itself.
   int rows(void) const;
   std::string cell(int row, int column) const;
@@ -56,6 +72,8 @@ private:
   void applySort(void);
   void layoutRows(void);
   void save(void);
+  void drawPlot(void);
+  void showRow(const std::string& name);
 
   DockSeries::Report p_report;
   std::vector<std::string> p_head;
@@ -65,7 +83,15 @@ private:
   bool p_ok = false;
   std::string p_why;
 
+  std::string p_plotted;
+  std::string p_statistics;
+  std::vector<std::pair<std::string, std::pair<double, double> > > p_points;
+
+  wxNotebook *p_book = nullptr;
   wxGrid *p_grid = nullptr;
+  ScatterPlot *p_plot = nullptr;
+  wxChoice *p_measured = nullptr;
+  wxStaticText *p_stats = nullptr;
   wxStaticText *p_what = nullptr;
   wxStaticText *p_box = nullptr;
   wxStaticText *p_units = nullptr;

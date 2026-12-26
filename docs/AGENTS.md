@@ -3167,6 +3167,16 @@ that has not finished), and a row that carries one of them is tinted rather
 than listed as if it were comparable. Copy table and Save as CSV... give the
 table as shown.
 
+Its **Measured page** plots the best score of each ligand against a measured
+column, for the question the series is run to answer: whether the ranking
+agrees with the assay. Only a column that holds a number for at least two
+scored ligands can be plotted. Under the picture stands the number of points
+and Spearman's rank agreement between the two (+1 they rank alike, -1 one
+rises as the other falls), who was left out and why -- no score, no value, or
+docked in a different box, which cannot be compared on that axis -- and, with
+fewer than five ligands, that a rank agreement over so few means little. A
+point clicked shows its row in the table.
+
 ### ecce-qsar
 
     ecce-qsar table <folder|calc>... [--groups G,...] [--no-qm] [--csv FILE] [--json]

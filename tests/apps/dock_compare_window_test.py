@@ -14,7 +14,9 @@ Exit 77 (skip) without an install, Xvfb or the examples.
 """
 import csv
 import io
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,7 +37,52 @@ import dock_compare_test as cli   # noqa: E402
 
 WINDOW = 1.5
 WIDER = 3.0
+#  What the Measured page is for: a series whose members really differ.  The
+#  examples ship one score each, so a copy's stored scores are shifted to make
+#  a series out of them; everything else about the copy stays the example's.
+SHIFTS = {"lig-a": 0.0, "lig-b": 1.7, "lig-c": -2.4, "lig-d": 0.9}
+VALUES = {"lig-a": "0.42", "lig-b": "3.10", "lig-c": "0.08"}   # lig-d: none
 failures = []
+
+
+def shift_scores(calc, by):
+    """Move every stored pose score of a copied example by `by` kcal/mol."""
+    path = os.path.join(calc, "Props", "POSESCORE")
+    text = open(path).read()
+    moved = re.sub(r">(-?\d+\.?\d*)<",
+                   lambda m: ">%.3f<" % (float(m.group(1)) + by), text)
+    open(path, "w").write(moved)
+
+
+def measured_meta(calc, value):
+    with open(os.path.join(calc, ".ecce-meta"), "a") as h:
+        one = json.dumps({"IC50 (uM)": value, "series": "A"})
+        h.write(".\thttp://www.emsl.pnl.gov/ecce:qsar.measured\t\t%s\n"
+                % one.replace("\\", "\\\\"))
+
+
+def spearman(pairs):
+    """Rank agreement, ties averaged: the oracle for what the window says."""
+    def ranks(values):
+        order = sorted(range(len(values)), key=lambda i: values[i])
+        out = [0.0] * len(values)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and values[order[j + 1]] == values[order[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                out[order[k]] = (i + j) / 2.0 + 1
+            i = j + 1
+        return out
+    rx = ranks([p[0] for p in pairs])
+    ry = ranks([p[1] for p in pairs])
+    n = float(len(pairs))
+    mx, my = sum(rx) / n, sum(ry) / n
+    sxy = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+    sxx = sum((a - mx) ** 2 for a in rx)
+    syy = sum((b - my) ** 2 for b in ry)
+    return sxy / ((sxx * syy) ** 0.5)
 
 
 def check(ok, what, detail=""):
@@ -54,13 +101,14 @@ def grid(path):
     return head, [dict(zip(head, r)) for r in rows[1:]]
 
 
-def open_window(display, data, project, out, window, clicks="-", again=0):
+def open_window(display, data, project, out, window, clicks="-", again=0,
+                measured="-"):
     """Open the window; `clicks` is the headings clicked, in order."""
     work = os.path.dirname(out)
     cmds = os.path.join(work, "commands-%s" % os.path.basename(out))
     with open(cmds, "w") as h:
-        h.write("dockcompare %s file://%s %s %s %s\n"
-                % (out, project, window, clicks, again))
+        h.write("dockcompare %s file://%s %s %s %s %s\n"
+                % (out, project, window, clicks, again, measured))
     return apps.run(display, "organizer", windowTimeout=60, settle=60,
                     env={"ECCE_TEST_ORGANIZER": cmds,
                          "ECCE_ORGANIZER_OPEN": "file://" + project,
@@ -151,6 +199,50 @@ def run(display):
         check([r["Ligand"] for r in rows4] == list(reversed(best3)),
               "the affinity heading clicked twice reverses the ranking",
               [r["Ligand"] for r in rows4])
+        #  The Measured page: the series against what was measured for it.
+        series = os.path.join(work, "series")
+        project3 = cli.install(series, dict((n, cli.ACHE) for n in SHIFTS))
+        for name, by in SHIFTS.items():
+            shift_scores(os.path.join(project3, name), by)
+            if name in VALUES:
+                measured_meta(os.path.join(project3, name), VALUES[name])
+        #  One member of another receptor: a different box, so not a point.
+        shutil.copytree(cli.HIV, os.path.join(project3, "lig-other"), symlinks=True)
+        measured_meta(os.path.join(project3, "lig-other"), "1.00")
+        out5 = os.path.join(work, "series.csv")
+        open_window(display, series, project3, out5, WINDOW, measured="IC50 (uM)")
+        if not check(os.path.exists(out5 + ".plot"), "the hook wrote the plot",
+                     (result.log or "")[-800:]):
+            return
+        with open(out5 + ".plottable", encoding="utf-8") as f:
+            can = [line.strip() for line in f if line.strip()]
+        check(can == ["IC50 (uM)"],
+              "only a column of numbers can be plotted", can)
+        with open(out5 + ".plot", encoding="utf-8") as f:
+            lines = [line.strip() for line in f if line.strip()]
+        check(lines and lines[0] == "IC50 (uM)", "the column asked for is the one plotted",
+              lines[:1])
+        pairs = {}
+        for line in lines[1:]:
+            name, x, y = line.rsplit(",", 2)
+            pairs[name] = (float(x), float(y))
+        check(sorted(pairs) == sorted(VALUES),
+              "a point for every ligand with a score and a value", sorted(pairs))
+        for name, value in VALUES.items():
+            best = min(cli.scores(cli.ACHE)) + SHIFTS[name]
+            check(name in pairs and abs(pairs[name][0] - best) < 5e-3 and
+                  abs(pairs[name][1] - float(value)) < 1e-9,
+                  "%s is plotted at its own score and value" % name, pairs.get(name))
+        with open(out5 + ".stats", encoding="utf-8") as f:
+            stats = f.read().strip()
+        want = spearman(list(pairs.values()))
+        check(("%+.2f" % want) in stats,
+              "the rank agreement is Spearman's over the points plotted",
+              (stats, "%+.2f" % want))
+        check("no value" in stats and "different box" in stats,
+              "who was left out, and why, is said with the number", stats)
+        check("means little" in stats,
+              "three ligands are too few to read a correlation from", stats)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
