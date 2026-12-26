@@ -95,10 +95,12 @@ try:
     if args.driver:
         models = os.path.join(work, "models")
         os.mkdir(models)
-        shutil.copy(os.path.join(DATA, "density.model"), os.path.join(models, "macempa0mediummodel"))
-        d, env, rc, said, job = script(work, native, "ecce-mlp-driver: " + os.path.abspath(args.driver) + "\n")
+        shutil.copy(os.path.join(DATA, "density.model"), os.path.join(models, "own.model"))
+        own = native.replace("model=medium-mpa-0", "model=" + os.path.join(models, "own.model"))
+        d, env, rc, said, job = script(work, own, "ecce-mlp-driver: " + os.path.abspath(args.driver) + "\n")
         out = run(d, dict(env, ECCE_ML_MODELS=models))
         check("ECCE-ML 1.0" in out and "ecce-mlp terminated normally" in out, "the job runs")
+        d, env, rc, said, job = script(work, native, "ecce-mlp-driver: " + os.path.abspath(args.driver) + "\n")
         out = run(d, dict(env, XDG_CACHE_HOME=models + "/none"))
         check("mace-mpa-0-medium.model" in out and "releases/tag/mace_mpa_0" in out, "a missing model is named with its page")
 finally:

@@ -26,6 +26,8 @@ issues: [955, 728]
   so when a deck asks for it.
 - **`scripts/ecce-mlp` is inlined in the golden gensub answers**: an edit of it
   changes them.
+- **A published name takes only the published file** (SHA-256 in `published.cpp`);
+  a test with a small model gives its path, `model=/path/own.model`.
 - **Model names and files** are in `src/ml/published.cpp` and, as a menu, in
   `mlptheory.dlg` and `.py`; the folders searched include the one of
   `ecce-mlp-setup` (`~/ecce-mlp/venv/cache/mace`).

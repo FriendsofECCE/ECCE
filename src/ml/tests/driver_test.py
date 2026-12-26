@@ -58,20 +58,22 @@ with tempfile.TemporaryDirectory() as d:
     # A folder name with a letter outside ASCII, as home folders have.
     folder = os.path.join(d, "modellår")
     os.mkdir(folder)
-    shutil.copy(os.path.join(data, "density.model"), os.path.join(folder, "macempa0mediummodel"))
-    env = {"ECCE_ML_MODELS": folder, "OMP_NUM_THREADS": "2"}
+    own = os.path.join(folder, "own.model")
+    shutil.copy(os.path.join(data, "density.model"), own)
+    env = {"ECCE_ML_MODELS": folder, "OMP_NUM_THREADS": "2", "HOME": d, "XDG_CACHE_HOME": d}
     with open(os.path.join(data, "silicon.xyz")) as f:
         silicon = f.read()
-    direct = subprocess.run([program, os.path.join(folder, "macempa0mediummodel"), os.path.join(data, "silicon.xyz")],
+    direct = subprocess.run([program, own, os.path.join(data, "silicon.xyz")],
                             stdout=subprocess.PIPE).stdout.decode()
-    text = run([], "engine=ecce-ml runtype=Energy model=medium-mpa-0 dtype=float64", silicon, env)
+    text = run([], "engine=ecce-ml runtype=Energy model=" + own + " dtype=float64", silicon, env)
     a = float(re.search(r"energy (\S+) eV", direct).group(1))
     b = numbers(text, "ECCE-MLP-FINAL\nenergy:", "\n")
     check("energy through the driver", b and abs(a - b[0]) < 1e-9)
     check("stress through the driver", "stress (kbar)" in text)
+    check("own model named as such", "own.model (own model file, not a published model)" in text)
     check("references named", "arXiv:2401.00096" in text)
     for options in ("runtype=Geometry relax=cell steps=3", "runtype=MD mdsteps=5 every=1", "runtype=Vibration"):
-        text = run([], options + " engine=ecce-ml model=medium-mpa-0 dtype=float64", silicon, env)
+        text = run([], options + " engine=ecce-ml model=" + own + " dtype=float64", silicon, env)
         check(options, "ecce-mlp terminated normally" in text)
     # What must stop, not end normally.
     lattice = 'Lattice="0 2.75 2.75 2.75 0 2.75 2.75 2.75 0"'
@@ -82,19 +84,24 @@ with tempfile.TemporaryDirectory() as d:
             ("a cell in two directions", crystal % (lattice + ' pbc="T T F"', "1.4 1.4 1.4"), "2 directions only"),
             ("a cell without quotes", crystal % ("Lattice=[5 0 0 0 5 0 0 0 5]", "1.4 1.4 1.4"), "quotation marks"),
             ("pbc without a cell", crystal % ('pbc="T T T"', "1.4 1.4 1.4"), "no Lattice=")):
-        text = run([], "engine=ecce-ml runtype=MD mdsteps=5 model=medium-mpa-0", structure, env)
+        text = run([], "engine=ecce-ml runtype=MD mdsteps=5 model=" + own, structure, env)
         check(what, "ERROR" in text and reason in text and "terminated normally" not in text)
     text = run([], "runtype=Geometry", crystal % ("", "0 0 1e-1"), {"ECCE_MLP_MOCK": "lj"})
     check("no result that is not finite", "nan" not in text.lower() and "inf" not in text.lower().replace("info", ""))
-    text = run([], "engine=ecce-ml runtype=MD mdsteps=5 every=1 temperature=0 ensemble=NVT model=medium-mpa-0", "1\n\nSi 0 0 0\n", env)
+    text = run([], "engine=ecce-ml runtype=MD mdsteps=5 every=1 temperature=0 ensemble=NVT model=" + own, "1\n\nSi 0 0 0\n", env)
     check("one atom at 0 K", "nan" not in text and "ecce-mlp terminated normally" in text)
     text = run([], "runtype=MD mdsteps=20 every=1 ensemble=NVE", crystal % ("", "0 0 0.5"), {"ECCE_MLP_MOCK": "lj"})
     check("exploding dynamics", "WARNING: the temperature reached" in text or "ERROR" in text)
     with open(os.path.join(data, "density.model"), "rb") as f:
         model = f.read()
-    with open(os.path.join(folder, "macempa0mediummodel"), "wb") as f:
-        f.write(model[:len(model) // 2] + b"?" + model[len(model) // 2 + 1:])
+    # Another model, sound, under the name of a published one.
+    shutil.copy(own, os.path.join(folder, "macempa0mediummodel"))
     text = run([], "engine=ecce-ml runtype=Energy model=medium-mpa-0", silicon, env)
+    check("not the published model", "is not the published model medium-mpa-0, download it again" in text and "terminated normally" not in text)
+    check("only right files remembered", not os.path.exists(os.path.join(d, "ecce", "checked-models.txt")))
+    with open(own, "wb") as f:
+        f.write(model[:len(model) // 2] + b"?" + model[len(model) // 2 + 1:])
+    text = run([], "engine=ecce-ml runtype=Energy model=" + own, silicon, env)
     check("damaged model", "ERROR" in text and "ownload it again" in text and "terminated normally" not in text)
     none = {"ECCE_ML_MODELS": folder, "HOME": d, "XDG_CACHE_HOME": d}
     text = run([], "engine=ecce-ml runtype=Energy model=large", silicon, none)
@@ -105,7 +112,7 @@ with tempfile.TemporaryDirectory() as d:
 if python:
     for name, structure, options in (("water", WATER, "optimizer=BFGS relax=atoms"),
                                      ("silicon", SILICON, "optimizer=BFGS relax=cell")):
-        options = "runtype=Geometry model=medium-mpa-0 dtype=float64 fmax=0.001 " + options
+        options = "runtype=Geometry model=" + own + " dtype=float64 fmax=0.001 " + options
         one = run([], "engine=ecce-ml " + options, structure)
         two = run([python, runner], options, structure)
         energies = [numbers(t, "ECCE-MLP-FINAL\nenergy:", "\n") for t in (one, two)]

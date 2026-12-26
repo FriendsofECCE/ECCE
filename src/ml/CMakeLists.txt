@@ -15,7 +15,7 @@ include(FetchContent)
 set(ECCE_DEPS_WITHOUT_XC ON)  # OpenMP and Eigen only
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
 
-add_library(ecceml STATIC torchfile.cpp so3.cpp model.cpp evaluator.cpp kernels_base.cpp published.cpp)
+add_library(ecceml STATIC torchfile.cpp so3.cpp model.cpp evaluator.cpp kernels_base.cpp published.cpp sha256.cpp)
 # util/Filesystem.H, and ghc::filesystem for it below macOS 10.15.
 target_include_directories(ecceml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/../../include ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party)
