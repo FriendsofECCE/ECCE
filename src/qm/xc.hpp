@@ -60,11 +60,10 @@ class XcIntegrator {
   // move with the atoms, so the net force is zero on any grid.  Same density
   // arguments as compute().
   void gradient(const Mat& Da, const Mat& Db, bool closed_shell, std::vector<double>& grad);
-  // Pieces of the analytic Hessian with the grid points and weights held
-  // fixed.  P: one density, the total, for a closed shell (unpolarised libxc),
+  // Pieces of the analytic Hessian of the same energy.  P: one density, the total, for a closed shell (unpolarised libxc),
   // or the alpha and beta densities (polarised).  H += d2Exc/dx dy at fixed P,
-  // and Vx[s][3A+c] += dVxc_s/dx at fixed P, both from the basis functions
-  // moving with their atoms (x runs over 3 per atom).
+  // and Vx[s][3A+c] += dVxc_s/dx at fixed P, basis functions,
+  // points and weights moving with their atoms (x runs over 3 per atom).
   void hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<std::vector<Mat>>& Vx);
   // Linear response of Vxc_s to the first-order densities W[s][k] C[s]^T +
   // C[s] W[s][k]^T, through the libxc kernel fxc, multiplied by C[s]: the

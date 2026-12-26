@@ -6,6 +6,7 @@
 #include "data.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <iomanip>
@@ -263,13 +264,66 @@ bool flexibleRing(const Graph& g) {  // two neighbours with four bonds each in a
   return false;
 }
 
-bool stereocentre(const Graph& g) {
-  for (const auto& n : g.bonds) {
-    std::set<int> kinds;
-    for (int j : n) kinds.insert(g.kind[j]);
-    if (n.size() == 4 && kinds.size() == 4) return true;
+bool chiral(const Molecule& m, const Graph& g) {
+  const int n = m.size();
+  // The molecule and its mirror image, their atoms told apart as in bondGraph
+  // and by the hand of centres with four different neighbours. Equal in the
+  // end: a meso compound, or no such centre.
+  std::array<std::vector<int>, 2> kind = {g.kind, g.kind};
+  for (std::size_t count = 0;;) {
+    std::array<std::vector<std::vector<int>>, 2> key;
+    std::map<std::vector<int>, int> number;
+    for (int image = 0; image < 2; ++image)
+      for (int i = 0; i < n; ++i) {
+        std::vector<std::pair<int, int>> next;
+        for (int j : g.bonds[i]) next.emplace_back(kind[image][j], j);
+        std::sort(next.begin(), next.end());
+        int hand = 0;
+        if (next.size() == 4 && next[0].first != next[1].first && next[1].first != next[2].first &&
+            next[2].first != next[3].first) {
+          Eigen::Matrix3d d;
+          for (int k = 0; k < 3; ++k) d.col(k) = m.xyz.col(next[k].second) - m.xyz.col(next[3].second);
+          hand = (d.determinant() > 0) == (image == 0) ? 1 : 2;
+        }
+        std::vector<int> own = {kind[image][i], hand};
+        for (const auto& x : next) own.push_back(x.first);
+        number.emplace(own, 0);
+        key[image].push_back(own);
+      }
+    int next = 0;
+    for (auto& k : number) k.second = next++;
+    for (int image = 0; image < 2; ++image)
+      for (int i = 0; i < n; ++i) kind[image][i] = number[key[image][i]];
+    if (number.size() == count) break;
+    count = number.size();
   }
-  return false;
+  for (auto& k : kind) std::sort(k.begin(), k.end());
+  return kind[0] != kind[1];
+}
+
+std::string bondChanges(const Molecule& m, const Graph& before, const Graph& after) {
+  const auto name = [&](int i) { return qm::element_symbol(m.z[i]) + std::to_string(i + 1); };
+  const auto lacks = [](const Graph& g, int i, int j) {
+    return std::find(g.bonds[i].begin(), g.bonds[i].end(), j) == g.bonds[i].end();
+  };
+  std::vector<std::string> said;
+  std::set<std::pair<int, int>> moved;
+  for (int h = 0; h < m.size(); ++h) {
+    if (m.z[h] != 1 || before.bonds[h].size() != 1 || after.bonds[h].size() != 1) continue;
+    const int from = before.bonds[h][0], to = after.bonds[h][0];
+    if (from == to) continue;
+    said.push_back(name(h) + " moved from " + name(from) + " to " + name(to));
+    moved.insert(std::minmax(h, from));
+    moved.insert(std::minmax(h, to));
+  }
+  for (int i = 0; i < m.size(); ++i)
+    for (int j = i + 1; j < m.size(); ++j) {
+      if (lacks(before, i, j) == lacks(after, i, j) || moved.count({i, j})) continue;
+      said.push_back("the bond " + name(i) + "-" + name(j) + (lacks(after, i, j) ? " broke" : " formed"));
+    }
+  std::string all;
+  for (std::size_t k = 0; k < said.size() && k < 4; ++k) all += (k ? ", " : "") + said[k];
+  return said.size() > 4 ? all + " and more" : all;
 }
 
 Eigen::Vector3d rotationalConstants(const Molecule& m) {
@@ -456,10 +510,16 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
   found[0] = first;
   loop("coarse", int(starts.size()), [&](int i) { found[i + 1] = optimise(starts[i], true); });
   int failed = 0, changed = 0, high = 0, twice = 0;
+  std::string change;  // the bonds of the first structure lost that way
+  const bool handed = chiral(first.mol, g);
 
   const auto usable = [&](const Optimised& o, bool needConverged) {
     if (!std::isfinite(o.energy) || o.energy == 0 || (needConverged && !o.converged)) { ++failed; return false; }
-    if (!(bondGraph(o.mol) == g)) { ++changed; return false; }
+    const Graph now = bondGraph(o.mol);
+    if (!(now == g)) {
+      if (++changed == 1) change = bondChanges(o.mol, g, now);
+      return false;
+    }
     return true;
   };
   // Keeps the lowest of each group of equal structures, in the order of the energy.
@@ -480,10 +540,9 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
         if (((b - constants[k]).array().abs() > 0.03 * constants[k].array()).any()) continue;
         const double same = matchRmsd(kept[k].mol, o.mol, g, false);
         known = same >= 0 && same < kSameRmsd;
-        if (known) continue;
+        if (known || handed) continue;
         const double image = matchRmsd(kept[k].mol, o.mol, g, true);
         known = image >= 0 && image < kSameRmsd;
-        if (known) kept[k].mirrorImages = 2;
       }
       if (known) { ++twice; continue; }
       Conformer c;
@@ -498,15 +557,21 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
   const std::vector<Conformer> rough = reduce(found, false, opt.window + kCoarseMargin);
   std::vector<Optimised> fine(rough.size());
   loop("tight", int(rough.size()), [&](int i) { fine[i] = optimise(rough[i].mol, false); });
+  change.clear();
+  const int coarseChanges = changed;
+  changed = 0;
   std::vector<Conformer> out = reduce(fine, true, opt.window);
-  if (out.empty()) throw std::runtime_error("no start structure gave a conformer with the bonds of the molecule");
+  if (out.empty() && !change.empty())
+    throw std::runtime_error("no conformer kept the bonds of the molecule: in the final optimisation " + change +
+                             ". The method has no solvent; start from the structure with the new bonds");
+  if (out.empty()) throw std::runtime_error("no conformer: none of the optimisations converged");
+  changed += coarseChanges;
 
-  const bool fixed = stereocentre(g);
   double sum = 0;
   for (Conformer& c : out) {
-    // With a stereocentre the mirror image is another molecule.
-    const double image = fixed ? 0 : matchRmsd(c.mol, c.mol, g, true);
-    if (!fixed) c.mirrorImages = image >= 0 && image < kSameRmsd ? 1 : 2;
+    // The mirror image of a chiral molecule is another molecule.
+    const double image = handed ? 0 : matchRmsd(c.mol, c.mol, g, true);
+    c.mirrorImages = image >= 0 && image < kSameRmsd ? 1 : 2;
     c.population = c.mirrorImages * std::exp(-(c.energy - out[0].energy) * kKcalPerHartree / (0.0019872043 * 298.15));
     sum += c.population;
   }

@@ -273,6 +273,13 @@ bool displacement(const MdSource& traj, const MdTopology& top, int maxLags,
     molMass[mol[i]] += mass[i];
     molType[mol[i]] = ti[i];
   }
+  std::vector<std::vector<std::pair<int, int>>> walks;
+  size_t largest = 1;
+  for (const MdTopology::MolType& t : top.types) {
+    walks.push_back(t.walk());
+    largest = std::max(largest, t.atoms.size());
+  }
+  std::vector<double> off(3 * largest, 0.0);   // from the first atom, which stays at 0
   MdTrajectoryReader rd;
   if (!rd.open(traj, error)) return false;
   MdFrame fr;
@@ -293,17 +300,19 @@ bool displacement(const MdSource& traj, const MdTopology& top, int maxLags,
     std::vector<double> com(3 * nmol);
     for (int m = 0; m < nmol; m++) {
       const float *r0 = &fr.x[3 * first[m]];
-      double acc[3] = {0, 0, 0}, d[3] = {0, 0, 0};
-      //  Made whole from atom to atom: a chain can be longer than half the box,
+      double acc[3];
+      for (int k = 0; k < 3; k++) acc[k] = mass[first[m]] * r0[k];
+      //  Made whole from bond to bond: a chain can be longer than half the box,
       //  and then the nearest image of its first atom is the wrong one.
-      for (int a = 0; a < cnt[m]; a++) {
-        const float *r = &fr.x[3 * (first[m] + a)];
-        const float *before = a ? r - 3 : r;
-        double step[3] = {r[0] - before[0], r[1] - before[1], r[2] - before[2]};
+      for (const std::pair<int, int>& s : walks[molType[m]]) {
+        const float *from = r0 + 3 * s.first, *r = r0 + 3 * s.second;
+        double step[3] = {r[0] - from[0], r[1] - from[1], r[2] - from[2]};
         if (!fr.unwrapped) mdMinimumImage(step, fr.box);
-        for (int k = 0; k < 3; k++) d[k] += step[k];
-        const double w = mass[first[m] + a];
-        for (int k = 0; k < 3; k++) acc[k] += w * (r0[k] + d[k]);
+        const double w = mass[first[m] + s.second];
+        for (int k = 0; k < 3; k++) {
+          off[3 * s.second + k] = off[3 * s.first + k] + step[k];
+          acc[k] += w * (r0[k] + off[3 * s.second + k]);
+        }
       }
       for (int k = 0; k < 3; k++) com[3 * m + k] = acc[k] / molMass[m];
     }

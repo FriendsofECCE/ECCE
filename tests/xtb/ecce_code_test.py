@@ -107,6 +107,24 @@ with tempfile.TemporaryDirectory(prefix='eccese_') as work:
             check(2 < relative[-1] * 4.184 < 3, 'butane: gauche above anti by 2 to 3 kJ/mol', relative)
             table = re.findall(r'^\d+ -\S+ \S+ \S+ ([12]) \S+$', results[name], re.M)
             check(table == ['1', '2'] and 'mirror images count as one' in results[name], 'gauche is a pair of mirror images', table)
+    # A meso compound: its gauche shapes are mirror images in spite of the two stereocentres.
+    meso = [('C', -0.51, 1.44, 0.00), ('C', 0.00, 0.00, 0.00), ('C', 1.53, 0.00, 0.00),
+            ('C', 2.05, -1.44, 0.00), ('F', -0.45, -0.66, 1.14), ('H', -0.35, -0.52, -0.89),
+            ('F', 1.98, 0.66, -1.14), ('H', 1.88, 0.52, 0.89), ('H', -0.15, 1.96, -0.89),
+            ('H', -1.60, 1.45, -0.00), ('H', -0.15, 1.96, 0.89), ('H', 1.70, -1.96, -0.89),
+            ('H', 3.14, -1.44, 0.00), ('H', 1.70, -1.96, 0.89)]
+    Path(work, 'meso.sein').write_text('runtype conformers\nconf_window 30\ngeometry\n%s\nend\n'
+                                       % '\n'.join('%s %s %s %s' % atom for atom in meso))
+    rc, got = run('meso.seout', 'meso.sein')
+    table = re.findall(r'^\d+ -\S+ \S+ \S+ ([12]) (\S+)$', Path(work, 'meso.seout').read_text(), re.M)
+    check(rc == 0 and [x[0] for x in table] == ['1', '2'] and .06 < float(table[1][1]) < .08,
+          'meso-2,3-difluorobutane: gauche counts twice', table)
+    # No isotope mass beyond krypton: said before anything is computed.
+    Path(work, 'hi.xyz').write_text('2\n\nH 0 0 0\nI 0 0 1.6\n')
+    rc, got = run('hi.seout', 'hi.xyz', '--opt', '--hess')
+    text = Path(work, 'hi.seout').read_text()
+    check(rc == 1 and 'no frequencies for a molecule with I:' in text and 'progress' not in text,
+          'frequencies of HI are refused at the start', text[-300:])
     script('ECCE-SE.expt', 'butane.seout', cwd=work)
     param = Path(work, 'butane.param').read_text()
     check('RunType:\tConformer Search' in param and 'ConformerWindow:\t30' in param and 'ConformerStarts:\t50' in param,

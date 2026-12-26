@@ -475,6 +475,45 @@ static void testLongChains(const std::string &dir)
   for (size_t i = 0; right && i < ms[0].msd.size(); i++)
     right = std::fabs(ms[0].msd[i] - v2 * ms[0].time[i] * ms[0].time[i]) < 1e-4;
   check(right, "long chains: the displacement of a chain longer than the box");
+
+  //  Carbons first, then one hydrogen each: from the last carbon to the first
+  //  hydrogen is a chain's length, which only the bonds can bridge.
+  const int heavy = 20;
+  text = "[ moleculetype ]\nCH 3\n[ atoms ]\n";
+  for (int a = 1; a <= 2 * heavy; a++)
+    text += std::to_string(a) + (a > heavy ? " H 1 CH H " : " C 1 CH C ") + std::to_string(a) +
+            (a > heavy ? " 0 1.0\n" : " 0 12.0\n");
+  text += "[ bonds ]\n";
+  for (int a = 1; a <= heavy; a++) {
+    if (a < heavy) text += std::to_string(a) + " " + std::to_string(a + 1) + " 1\n";
+    text += std::to_string(a) + " " + std::to_string(a + heavy) + " 1\n";
+  }
+  text += "1 " + std::to_string(heavy) + " 6 2.3 100\n";   // a restraint is no bond
+  MdTopology ch;
+  check(readTopology(writeFile(dir + "/ch.top", text + "[ molecules ]\nCH 3\n"), ch, err) &&
+        ch.types.size() == 1 && ch.types[0].bonds.size() == 2 * heavy - 1 &&
+        ch.types[0].walk().size() == 2 * heavy - 1, "heavy atoms first: topology reads with its bonds");
+  const std::string chTrr = dir + "/ch.trr";
+  f = fopen(chTrr.c_str(), "wb");
+  for (int t = 0; t < frames; t++) {
+    std::vector<float> x;
+    //  The chain's length passes half the box and back.
+    const double gap = 0.115 + 0.03 * std::sin(0.7 * t);
+    for (int c = 0; c < chains; c++)
+      for (int a = 0; a < 2 * heavy; a++)
+        for (int k = 0; k < 3; k++) {
+          const double r = 1.1 * c + v[k] * t + (k == c ? gap * (a % heavy - 0.5 * (heavy - 1)) : 0) +
+                           (a >= heavy && k == (c + 1) % 3 ? 0.1 : 0);
+          x.push_back((float)(r - L * std::floor(r / L)));
+        }
+    writeTrrFrame(f, chains * 2 * heavy, t, (float)t, (float)L, x, std::vector<float>());
+  }
+  fclose(f);
+  ms.clear();
+  right = displacement(chTrr, ch, 20, ms, err) && ms.size() == 1 && !ms[0].msd.empty();
+  for (size_t i = 0; right && i < ms[0].msd.size(); i++)
+    right = std::fabs(ms[0].msd[i] - v2 * ms[0].time[i] * ms[0].time[i]) < 1e-4;
+  check(right, "long chains: heavy atoms first, hydrogens last");
 }
 
 int main(int argc, char **argv)
