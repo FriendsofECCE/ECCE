@@ -1809,6 +1809,9 @@ void LaunchPanel::setLaunchLabel(const wxString& label)
     p_launchButton->SetLabel(label);
     p_launchButton->InvalidateBestSize();
     p_launchButton->GetParent()->Layout();
+    // GTK does not hand the new size on inside a tab whose own size stays,
+    // and draws a button waiting for its size without the label.
+    ToolTabs::allocate(p_launchButton->GetParent());
 }
 
 
@@ -4537,6 +4540,12 @@ string LaunchPanel::hookGet(const string& what)
         return StringConverter::toString(p_launchGreyed);
     if (what == "launcherror")
         return p_launchError;
+    if (what == "testwarning")   // as a check that finds something would
+        return this->inlineConfirm("Test warning.") ? "1" : "0";
+    if (what == "launchdrawn")
+        return string(wxString::Format("%d of %d",
+            ToolTabs::drawnWidth(p_launchButton),
+            p_launchButton->GetBestSize().x).utf8_str());
     if (what == "launchable")
         return p_launchButton->IsEnabled() ? "1" : "0";
     if (what == "button")

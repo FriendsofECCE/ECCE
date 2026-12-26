@@ -69,6 +69,8 @@ public:
   static wxTopLevelWindow *activeTool();
   // wxGTK: size-allocates windows made inside a shown page, recursively.
   static void allocate(wxWindow *w);
+  // The width the toolkit draws at, which can lag behind GetSize on GTK.
+  static int drawnWidth(wxWindow *w);
   static void addCommand(const wxString& name, CommandFn fn);
   // The tool's menu bar: in a tab it is on the main window, so the frame's
   // own GetMenuBar() is null; a tool's GetMenuBar() returns this.  Only

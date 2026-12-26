@@ -1235,6 +1235,16 @@ void ToolTabs::allocate(wxWindow *w)
 }
 
 
+int ToolTabs::drawnWidth(wxWindow *w)
+{
+#ifdef __WXGTK__
+  return w->m_widget ? gtk_widget_get_allocated_width(w->m_widget) : 0;
+#else
+  return w->GetSize().x;
+#endif
+}
+
+
 wxTopLevelWindow *ToolTabs::activeTool()
 {
   Tab *t = activeTab();
