@@ -74,7 +74,7 @@ def pickled(k, code):
     return pack({ROOT + "data.pkl": PICKLE[:OPS[k][2]] + code + PICKLE[OPS[k + 1][2]:]})
 
 
-def text(s):
+def chars(s):
     return b"X" + struct.pack("<I", len(s)) + s
 
 
@@ -99,8 +99,8 @@ def exchanged(tensors, share=()):
                 strides.insert(0, min(size, 2**62))
                 size *= n
             part = "ones%d" % len(new)
-            code = (b"0ctorch._utils\n_rebuild_tensor_v2\n((" + text(b"storage") + b"ctorch\nBoolStorage\n" + text(part.encode()) +
-                    text(b"cpu") + b"K\1tQK\0(" + b"".join(map(whole, shape)) + b"t(" + b"".join(map(whole, strides)) + b"t\x89)tR")
+            code = (b"0ctorch._utils\n_rebuild_tensor_v2\n((" + chars(b"storage") + b"ctorch\nBoolStorage\n" + chars(part.encode()) +
+                    chars(b"cpu") + b"K\1tQK\0(" + b"".join(map(whole, shape)) + b"t(" + b"".join(map(whole, strides)) + b"t\x89)tR")
             if not new:
                 code += b"r" + struct.pack("<I", 1000000)
             new[ROOT + "data/" + part] = b"\1" * size
@@ -189,8 +189,8 @@ def damaged(d):
 
     # Values that are stored twice.  The layers share one activation: the second gets its own.
     act = after("layer1", lambda o: o[1] == OPS[after("layer0", lambda q: q[1] == "act") + 1][1])
-    own = b"ce3nn.math._normalize_activation\nnormalize2mom\n)\x81}(" + text(b"cst") + b"G" + struct.pack(">d", 1.6791767923989418) + \
-        text(b"f") + b"ctorch.nn.functional\nsilu\nub"
+    own = b"ce3nn.math._normalize_activation\nnormalize2mom\n)\x81}(" + chars(b"cst") + b"G" + struct.pack(">d", 1.6791767923989418) + \
+        chars(b"f") + b"ctorch.nn.functional\nsilu\nub"
     gain = after("cst", lambda o: o[0] == "BINFLOAT")
     for what, first in (("another gain", 1.5), ("gain that is not a number", nan)):
         pickle = PICKLE[:OPS[gain][2]] + b"G" + struct.pack(">d", first) + PICKLE[OPS[gain + 1][2]:OPS[act + 1][2]] + own + PICKLE[OPS[act + 2][2]:]
