@@ -53,6 +53,21 @@ INTENDED = [
     ('QuantumESPRESSO', r'^message \+ai.qe fact: Valence electrons', 'a note in the editor (#395)'),
     ('QuantumESPRESSO', r'^message \+ai.qe hint \[(kpoints|cutoff)(-why)?\]: ', 'recommended k-points and cutoff (#349)'),
 ]
+# The output then lists the basis set, the only record of it.  Pairs of lines,
+# as a pattern would let the rest of the keyword line change unseen.
+PRINT_BASIS = ('ORCA', 'PrintBasis for the -3c composites (#772)')
+
+
+def without_print_basis(lines):
+    """The changed lines less each pair that differs by PrintBasis alone."""
+    left = list(lines)
+    for line in lines:
+        if re.match(r'\+! .*(B97|wB97X|HF|PBEh|r2SCAN)-3c .*\bPrintBasis\b', line + ' '):
+            before = '-' + line[1:].replace(' PrintBasis', '', 1)
+            if before in left:
+                left.remove(before)
+                left.remove(line)
+    return left
 
 
 class Version:
@@ -193,6 +208,11 @@ def decks(old, new, work, args):
                 lines.append('exit %d -> %d' % (a[2], b[2]))
             if a[0] != b[0] and not lines and not b[2]:
                 lines = ['the same lines in another order']
+            if code == PRINT_BASIS[0]:
+                kept = without_print_basis(lines)
+                if kept != lines:
+                    used.add(PRINT_BASIS)
+                    lines = kept
             for line in list(lines):
                 for rule in INTENDED:
                     if rule[0] == code and re.search(rule[1], line):
@@ -218,7 +238,8 @@ def decks(old, new, work, args):
               '%d differ, first %s; lines: %s' % (len(differ[code]), [n for n, _l in differ[code][:3]],
                                                   kinds.most_common(12)))
     if args.every == 1:
-        check(used == set(INTENDED), 'every intended difference still occurs', set(INTENDED) - used)
+        rules = set(INTENDED) | {PRINT_BASIS}
+        check(used == rules, 'every intended difference still occurs', rules - used)
 
 
 # -- scripts: the job scripts, the code's own step taken from its pack ------------
