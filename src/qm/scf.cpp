@@ -860,16 +860,20 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     stable = 0;
     max_iter = it + opt.max_iter;
   };
+  // Fitted exchange in single precision until the orbital gradient is small.
+  constexpr double kRoughUntil = 1e-3;
+  bool rough = want_k && dynamic_cast<const DfStore*>(&eri) && !std::getenv("ECCE_QM_DOUBLE");
   for (int it = 1; it <= max_iter; ++it) {
+    const auto jk = rough ? &TwoElectron::jk_rough : &TwoElectron::jk;
     // ---- Fock matrices and energy ----
     std::vector<Mat> J, K;
     Mat Jt, Ka, Kb;
     if (closed) {
-      eri.jk({Da}, J, K, want_k);
+      (eri.*jk)({Da}, J, K, want_k);
       Jt = 2.0 * J[0];
       if (want_k) Ka = Kb = K[0];
     } else {
-      eri.jk({Da, Db}, J, K, want_k);
+      (eri.*jk)({Da, Db}, J, K, want_k);
       Jt = J[0] + J[1];
       if (want_k) { Ka = K[0]; Kb = K[1]; }
     }
@@ -987,7 +991,8 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     else stable = (!first && it > 1 && std::fabs(E - Eold) < opt.conv_energy) ? stable + 1 : 0;
     const bool strict = full_grid && !first && std::fabs(E - Eold) < opt.conv_energy && gmax < opt.conv_grad;
     const bool plateau = !strict && stable >= plateau_cycles - 1 && gmax < plateau_grad_factor * opt.conv_grad;
-    const bool done = strict || plateau;
+    const bool done = !rough && (strict || plateau);
+    if (gmax < kRoughUntil) rough = false;
     {
       ScfCycle& c = last_cycle;
       c.cycle = it;

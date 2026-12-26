@@ -46,6 +46,8 @@ class TwoElectron {
   // J_ij = sum_kl (ij|kl) D_kl ; K_ik = sum_jl (ij|kl) D_jl, one pair per D.
   // D must be symmetric.  If want_k is false, K is left empty.
   virtual void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const = 0;
+  // The same, where 1e-6 is good enough and single precision may be faster.
+  virtual void jk_rough(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const { jk(D, J, K, want_k); }
 };
 
 // All (ij|kl) with i>=j, k>=l, ij>=kl, ij = i(i+1)/2 + j.

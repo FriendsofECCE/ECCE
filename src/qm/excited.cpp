@@ -46,7 +46,7 @@ class SingleExcitations {
       df_ = r.fit && r.fit->same_geometry(basis) ? r.fit : std::make_shared<const DfStore>(basis);
       if (exx_ != 0)
         for (int s = 0; s < ns_; ++s) {
-          Co_nu_.push_back(df_->half_transform(Co_[s].data(), no_[s]));
+          Co_nu_.push_back(df_->half_transform<double>(Co_[s].data(), no_[s]));
           Bij_.push_back(Co_nu_[s] * Co_[s]);
         }
     } else {
@@ -111,7 +111,7 @@ class SingleExcitations {
       if (exx_ != 0)
         for (int d = 0; d < nd; ++d) {
           const int s = d / m;
-          const Mat w = df_->half_transform(W[d].data(), no_[s]);
+          const Mat w = df_->half_transform<double>(W[d].data(), no_[s]);
           GA[d] -= exx_ * (w.transpose() * Bij_[s]);
           if (Bx) GB[d] -= exx_ * (Co_nu_[s].transpose() * (w * Co_[s]).eval());
         }

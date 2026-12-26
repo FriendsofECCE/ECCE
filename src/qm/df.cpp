@@ -203,27 +203,30 @@ DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()), key_(basis_key(b)) {
   CINTdel_optimizer(&o3);
 }
 
-Mat DfStore::half_transform(const double* C, int m) const {
-  Mat X(static_cast<Index>(naux_) * m, n_);
+template <class Real>
+MatOf<Real> DfStore::half_transform(const double* C, int m) const {
+  MatOf<Real> X(static_cast<Index>(naux_) * m, n_);
   constexpr int kRows = 128;  // of B at a time: they stay in the cache
 #pragma omp parallel
   {
-    Mat Bm(kRows, n_), Cm(n_, m);
+    MatOf<Real> Bm(kRows, n_), Cm(n_, m);
 #pragma omp for schedule(dynamic, 1)
     for (int a = 0; a < n_; ++a) {
       const auto& with = partners_[a];
       const int k = static_cast<int>(with.size());
       for (int i = 0; i < m; ++i)
-        for (int b = 0; b < k; ++b) Cm(b, i) = C[with[b].first + static_cast<Index>(n_) * i];
+        for (int b = 0; b < k; ++b) Cm(b, i) = static_cast<Real>(C[with[b].first + static_cast<Index>(n_) * i]);
       for (int r = 0; r < naux_; r += kRows) {
         const int h = std::min(kRows, naux_ - r);
-        for (int b = 0; b < k; ++b) std::copy_n(&B_(r, with[b].second), h, &Bm(0, b));
+        for (int b = 0; b < k; ++b) Bm.col(b).head(h) = B_.col(with[b].second).segment(r, h).template cast<Real>();
         gemm(false, h, m, k, Bm.data(), kRows, Cm.data(), n_, X.col(a).data() + r, naux_);
       }
     }
   }
   return X;
 }
+template Mat DfStore::half_transform(const double* C, int m) const;
+template MatF DfStore::half_transform(const double* C, int m) const;
 
 namespace {
 // D = C C^T by Cholesky's method with pivots: as many columns as electrons,
@@ -252,6 +255,16 @@ Mat factor(const Mat& D) {
 }  // namespace
 
 void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
+  build_jk<double>(D, J, K, want_k);
+}
+
+void DfStore::jk_rough(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
+  build_jk<float>(D, J, K, want_k);
+}
+
+// Real: of the exchange; the Coulomb part costs little and is always double.
+template <class Real>
+void DfStore::build_jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
   Timed tm("J/K from fitted 3c");
   const int nd = static_cast<int>(D.size());
   const Index np = B_.cols();
@@ -308,14 +321,15 @@ void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat
     }
     const int no = static_cast<int>(C.cols());
     // Occupied orbitals in sets that keep X below 256 MB.
-    const int set = std::max(1, static_cast<int>(2.56e8 / (8.0 * naux_ * n_)));
+    const int set = std::max(1, static_cast<int>(2.56e8 / (sizeof(Real) * 1.0 * naux_ * n_)));
     for (int i0 = 0; i0 < no;) {
       const bool pos = i0 < npos;
       const int m = std::min(set, (pos ? npos : no) - i0);
-      const Mat X = half_transform(C.col(i0).data(), m);
+      const MatOf<Real> X = half_transform<Real>(C.col(i0).data(), m);
 #pragma omp parallel
       {
-        Mat Kt = Mat::Zero(n_, n_), S(n_, n_);
+        Mat Kt = Mat::Zero(n_, n_);
+        MatOf<Real> S(n_, n_);
         constexpr Index kRows = 256;
         constexpr int kCols = 96;  // the blocks on and below the diagonal
 #pragma omp for schedule(dynamic, 1)
@@ -325,7 +339,7 @@ void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat
           for (int c = 0; c < n_; c += kCols) {
             const int w = std::min(kCols, n_ - c), t = n_ - c;
             gemm(true, t, w, h, X.col(c).data() + r, ld, X.col(c).data() + r, ld, S.data(), n_);
-            Kt.block(c, c, t, w) += S.topLeftCorner(t, w);
+            Kt.block(c, c, t, w) += S.topLeftCorner(t, w).template cast<double>();
           }
         }
         Kt.triangularView<Eigen::StrictlyUpper>() = Kt.transpose();
@@ -366,7 +380,7 @@ DfStore::Fit DfStore::fit_density(const std::vector<Mat>& C, const Mat& Dt, doub
       const int no = static_cast<int>(Cs.cols());
       Mat T(static_cast<Index>(naux_) * no, no);
       {
-        const Mat X = half_transform(Cs.data(), no);
+        const Mat X = half_transform<double>(Cs.data(), no);
 #pragma omp parallel for schedule(dynamic, 1)
         for (int i = 0; i < no; ++i) {
           gemm(false, naux_, no, n_, X.data() + static_cast<Index>(i) * naux_, static_cast<int>(X.rows()), Cs.data(), n_,
@@ -569,7 +583,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
   std::vector<Mat> t;
   if (exx != 0.0)
     for (const Mat& Cs : C) {
-      Mat X = half_transform(Cs.data(), static_cast<int>(Cs.cols()));
+      Mat X = half_transform<double>(Cs.data(), static_cast<int>(Cs.cols()));
 #pragma omp parallel for schedule(dynamic, 1)
       for (int m = 0; m < n_; ++m) {
         Eigen::Map<Mat> xm(X.col(m).data(), naux_, Cs.cols());
@@ -854,19 +868,21 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
 }
 
 namespace {
-// A^T B with many rows, shared out by rows.
-Mat tall_tmul(const Mat& A, const Mat& B) {
+// A^T B with many rows, shared out by rows and summed in double precision.
+template <class Real>
+Mat tall_tmul(const MatOf<Real>& A, const MatOf<Real>& B) {
   Mat out = Mat::Zero(A.cols(), B.cols());
 #pragma omp parallel
   {
-    Mat t = Mat::Zero(A.cols(), B.cols()), s(A.cols(), B.cols());
+    Mat t = Mat::Zero(A.cols(), B.cols());
+    MatOf<Real> s(A.cols(), B.cols());
     constexpr Index kRows = 1024;
 #pragma omp for schedule(dynamic, 1)
     for (Index r = 0; r < A.rows(); r += kRows) {
       const int h = static_cast<int>(std::min(kRows, A.rows() - r));
       gemm(true, static_cast<int>(A.cols()), static_cast<int>(B.cols()), h, A.data() + r, static_cast<int>(A.rows()), B.data() + r,
            static_cast<int>(B.rows()), s.data(), static_cast<int>(A.cols()));
-      t += s;
+      t += s.template cast<double>();
     }
 #pragma omp critical
     out += t;
@@ -875,43 +891,62 @@ Mat tall_tmul(const Mat& A, const Mat& B) {
 }
 
 // X (rows naux no, columns n) times C: (P,i; j).
-Mat second_transform(const Mat& X, const Mat& C, int naux) {
+template <class Real>
+MatOf<Real> second_transform(const MatOf<Real>& X, const Mat& C, int naux) {
   const int no = static_cast<int>(X.rows() / naux), nj = static_cast<int>(C.cols());
-  Mat b(X.rows(), nj);
+  const MatOf<Real> c = C.template cast<Real>();
+  MatOf<Real> b(X.rows(), nj);
 #pragma omp parallel for schedule(dynamic, 1)
   for (int i = 0; i < no; ++i)
-    gemm(false, naux, nj, static_cast<int>(C.rows()), X.data() + static_cast<Index>(naux) * i, static_cast<int>(X.rows()), C.data(),
-         static_cast<int>(C.rows()), b.data() + static_cast<Index>(naux) * i, static_cast<int>(b.rows()));
+    gemm(false, naux, nj, static_cast<int>(c.rows()), X.data() + static_cast<Index>(naux) * i, static_cast<int>(X.rows()), c.data(),
+         static_cast<int>(c.rows()), b.data() + static_cast<Index>(naux) * i, static_cast<int>(b.rows()));
   return b;
 }
 }  // namespace
 
-DfResponse::DfResponse(const DfStore& s, std::vector<Mat> C, double exx) : s_(s), C_(std::move(C)), exx_(exx) {
+DfResponse::DfResponse(const DfStore& s, std::vector<Mat> C, double exx) : s_(s), C_(std::move(C)), exx_(exx) { set(double_); }
+
+template <class Real>
+void DfResponse::set(Half<Real>& h) {
   for (const Mat& c : C_) {
-    X_.push_back(s_.half_transform(c.data(), static_cast<int>(c.cols())));
-    b_.push_back(second_transform(X_.back(), c, s_.naux()));
+    h.X.push_back(s_.half_transform<Real>(c.data(), static_cast<int>(c.cols())));
+    h.b.push_back(second_transform<Real>(h.X.back(), c, s_.naux()));
   }
+}
+
+void DfResponse::single(bool on) {
+  if (on == !single_.X.empty()) return;
+  // One of the two at a time: they are the largest matrices here.
+  if (on) { double_ = {}; set(single_); }
+  else { single_ = {}; set(double_); }
+}
+
+void DfResponse::apply(const std::vector<const Mat*>& W, double w, std::vector<Mat>& out) const {
+  Timed tm("fitted J/K response");
+  if (single_.X.empty()) apply(double_, W, w, out);
+  else apply(single_, W, w, out);
 }
 
 // D = W C^T + C W^T: K C = X^T b_W + X_W^T b, with X = B C, X_W = B W and b, b_W
 // their second index taken with C; the fitted charge is 2 sum_i b_W,ii.
-void DfResponse::apply(const std::vector<const Mat*>& W, double w, std::vector<Mat>& out) const {
-  Timed tm("fitted J/K response");
+template <class Real>
+void DfResponse::apply(const Half<Real>& h, const std::vector<const Mat*>& W, double w, std::vector<Mat>& out) const {
   const int naux = s_.naux();
   out.assign(C_.size(), Mat());
   Vec g = Vec::Zero(naux);
   for (size_t s = 0; s < C_.size(); ++s) {
     const int no = static_cast<int>(C_[s].cols());
-    const Mat XW = s_.half_transform(W[s]->data(), no);
-    const Mat bW = second_transform(XW, C_[s], naux);
-    for (int i = 0; i < no; ++i) g += 2.0 * w * bW.col(i).segment(static_cast<Index>(naux) * i, naux);
-    if (exx_ != 0.0) out[s] = -exx_ * (tall_tmul(X_[s], bW) + tall_tmul(XW, b_[s]));
+    const MatOf<Real> XW = s_.half_transform<Real>(W[s]->data(), no);
+    const MatOf<Real> bW = second_transform<Real>(XW, C_[s], naux);
+    for (int i = 0; i < no; ++i) g += 2.0 * w * bW.col(i).segment(static_cast<Index>(naux) * i, naux).template cast<double>();
+    if (exx_ != 0.0) out[s] = -exx_ * (tall_tmul<Real>(h.X[s], bW) + tall_tmul<Real>(XW, h.b[s]));
     else out[s] = Mat::Zero(C_[s].rows(), no);
   }
+  const Eigen::Matrix<Real, Eigen::Dynamic, 1> gr = g.template cast<Real>();
   for (size_t s = 0; s < C_.size(); ++s)
 #pragma omp parallel for schedule(static)
     for (int j = 0; j < static_cast<int>(C_[s].cols()); ++j)
-      out[s].col(j).noalias() += X_[s].middleRows(static_cast<Index>(naux) * j, naux).transpose() * g;
+      out[s].col(j) += (h.X[s].middleRows(static_cast<Index>(naux) * j, naux).transpose() * gr).template cast<double>();
 }
 
 }  // namespace qm

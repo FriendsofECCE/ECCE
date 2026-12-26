@@ -585,6 +585,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
         B.col(p).segment(off[c], b.size()) = Eigen::Map<const Vec>(b.data(), b.size());
       }
     B.array().colwise() /= rootE.array();
+    if (response && !std::getenv("ECCE_QM_DOUBLE")) response->single(true);
     Mat V(len, 0), AV(len, 0), Y, Res = B;
     for (int it = 0;; ++it) {
       if (!Res.allFinite()) throw Error("coupled-perturbed SCF: the residual is not a finite number");
@@ -648,6 +649,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   tcp.reset();
   if (on_progress) on_progress(P, P, 0, true);
   // ---- response terms: sum over spins of D^y F^x - W^y S^x, with W = D F D ----
+  if (response) response->single(false);
   const std::vector<MatV> Gy = gmat(Wd);
   std::vector<MatV> Dy(nch, MatV(P)), Wy(nch, MatV(P));
   for (int c = 0; c < nch; ++c) {
