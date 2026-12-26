@@ -134,6 +134,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <memory>
 #include <sstream>
 #include "wxviz/VizRender.H"
 #include <sys/stat.h>
@@ -169,6 +170,10 @@
 #include "viz/CoordPolyhedra.H"
 #include "viz/TranslateCmd.H"
 #include "DisplayPanel.H"
+#include <wx/filename.h>
+#include "ReconnectSelected.H"
+#include "dsm/EDSIFactory.H"
+#include "dsm/EDSIServerCentral.H"
 #include "tdat/ElementData.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
@@ -308,6 +313,7 @@ struct ScriptState {
   wxLongLong notBefore;
   std::string waitingFor;      // a .go file
   wxLongLong waitUntil;
+  std::shared_ptr<bool> importEnded;
   std::function<bool()> busy;  // a background job the script waits for
   std::string dir;
   std::string outcome;         // of the last line run
@@ -1623,6 +1629,38 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           area->GetEventHandler()->ProcessEvent(e);
         }
         if (!area) outcome = "FAIL: no render area";
+      } else if (w[0] == "importcalc" && w.size() == 2) {
+        //  "importcalc FILE": File > Import Calculation, without the file
+        //  window.  Not in this timer, which the next line needs.
+        const string path = w[1];
+        auto ended = std::make_shared<bool>(false);
+        st->importEnded = ended;
+        CallAfter([this, path, ended]() {
+          if (!importCalcFile(path)) return;
+          *ended = true;
+          //  Whether this program remembers a calculation of the file's name.
+          const EcceURL made = EDSIServerCentral().getDefaultUserHome()
+                                 .getChild(wxFileName(path).GetName().utf8_string());
+          fprintf(stderr, "BUILDER: import ended, %s %s, context %s\n",
+                  made.getPath().c_str(),
+                  EDSIFactory::inPool(made) ? "remembered" : "not remembered",
+                  p_calculation ? p_calculation->getURL().toString().c_str() : "-");
+        });
+      } else if (w[0] == "cancelwait" || w[0] == "importend") {
+        //  cancelwait presses Cancel in the import's window as soon as it
+        //  shows; importend waits until the import has returned.
+        const bool press = w[0] == "cancelwait";
+        auto ended = st->importEnded;
+        if (!ended) outcome = "FAIL: no import";
+        else {
+          st->waitUntil = wxGetLocalTimeMillis() + 300000;
+          st->busy = [press, ended]() {
+            if (!press || *ended) return !*ended;
+            const bool pressed = ReconnectSelected::cancelWait();
+            if (pressed) fprintf(stderr, "BUILDER: Cancel pressed\n");
+            return !pressed;
+          };
+        }
       } else if (w[0] == "openbusy" && w.size() >= 3) {
         //  "openbusy PATH open PATH2 | delete | close": opens PATH with what
         //  the user did meanwhile already waiting in the event queue (#343).

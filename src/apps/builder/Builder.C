@@ -144,6 +144,7 @@ using std::vector;
 #include "wxgui/WxUnitsPrompt.H"
 #include "wxgui/WxCalcImport.H"
 #include "wxgui/WxCalcImportClient.H"
+#include "ReconnectSelected.H"
 
 #include "inv/ChemKit/ChemInit.H"
 
@@ -3125,8 +3126,21 @@ void Builder::importChemicalSystem(const string& path, wxString type,
 void Builder::OnImportCalcClick( wxCommandEvent& event )
 {
   WxCalcImport *dlg = new WxCalcImport(this);
-  dlg->registerListener(this);
-  dlg->importCalc();
+  const string path = dlg->chooseFile();
+  dlg->Destroy();
+  if (!path.empty()) importCalcFile(path);
+}
+
+
+//  Reads the file beside the window, as the Organizer's import does.  False:
+//  the window went away meanwhile; touch nothing of it.
+bool Builder::importCalcFile(const string& path)
+{
+  ReconnectSelected::Wait wait(this);
+  if (!wait.run([&]() { WxCalcImport::importFile(path, this, wait.remote()); }))
+    return false;
+  if (!wait.problem.empty()) showMessage(wait.problem, true);
+  return true;
 }
 
 
@@ -10731,9 +10745,11 @@ void Builder::importValidationComplete(TaskJob *ipc, bool status,
 {
   if (!status) {
     if (ipc != 0) {
-      // remove the problem calculation
-      EDSI *edsi = EDSIFactory::getEDSI(ipc->getURL());
-      edsi->removeResource();
+      // Remove the problem calculation, here too: the next import of the same
+      // name would get this one's stored properties.
+      const EcceURL url = ipc->getURL();
+      EDSI *edsi = EDSIFactory::getEDSI(url);
+      if (edsi->removeResource()) EDSIFactory::removePoolResource(url);
     }
     showMessage(message, true);
   } else {

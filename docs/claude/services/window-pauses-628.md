@@ -2,7 +2,7 @@
 type: pitfall
 title: "Where the window stops answering: ECCE_STALL_LOG and the pauses found"
 area: services
-paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py, tests/apps/remote_stalls_test.py, src/apps/machbrowser/MachineBrowser.C, src/comm/commtools/TailSource.C, src/wxgui/comm/WxTailWindow.C, src/wxgui/comm/WxCalcImport.C, src/comm/commxt/JobParser.C, tests/apps/large_result_stalls_test.py]
+paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py, tests/apps/remote_stalls_test.py, src/apps/machbrowser/MachineBrowser.C, src/comm/commtools/TailSource.C, src/wxgui/comm/WxTailWindow.C, src/wxgui/comm/WxCalcImport.C, src/comm/commxt/JobParser.C, tests/apps/large_result_stalls_test.py, tests/apps/import_cancel_test.py, src/apps/builder/Builder.C]
 issues: [628]
 ---
 `ECCE_STALL_LOG=<file>` (any ewxApp program) logs every pause of the event
@@ -47,9 +47,13 @@ Measured with 300 calculations and 5 s per remote command:
   `JobParser::ReadFn` runs these in the worker, in a shell and a folder that
   belong to the worker (a shared `Reading`), so a Cancel can leave it alone.
   The code patterns are read and the calculation is written on the GUI thread;
-  0.65 s (5 MB) of writing stay there. The Builder's import and the example sets
-  hand in no `ReadFn` and read on the GUI thread as before.
+  0.65 s (5 MB) of writing stay there. The Builder's import does the same:
+  9.8 s became 1.8 s for 11 MB. The example sets hand in no `ReadFn`; they copy
+  stored results and update a progress window between calculations.
+- After a refused or cancelled import the calculation must also leave
+  `EDSIFactory`'s pool (`removePoolResource`): `getResource` answers from there
+  first, with the old properties, to the next import of the same name.
 - Launch to a slow machine: under 0.3 s. First Viewer: 1.1 s with a 5 MB and a
   37 MB output alike, spent on building its panels and on the first drawing.
 
-Tests: `apps_large_result_stalls`, `apps_organizer_stalls`, `apps_remote_stalls_slow`, `apps_remote_stalls_silent`.
+Tests: `apps_import_cancel_organizer`, `apps_import_cancel_builder`, `apps_large_result_stalls`, `apps_organizer_stalls`, `apps_remote_stalls_slow`, `apps_remote_stalls_silent`.

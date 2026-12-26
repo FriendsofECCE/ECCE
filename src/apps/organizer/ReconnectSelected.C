@@ -328,6 +328,19 @@ JobCatchUp::RemoteFn ReconnectSelected::Wait::remote(wxProgressDialog *pd)
   };
 }
 
+bool ReconnectSelected::cancelWait()
+{
+  for (wxWindow *w : wxTopLevelWindows) {
+    if (!w->IsKindOf(wxCLASSINFO(wxGenericProgressDialog)) || !w->IsShown() ||
+        w->IsBeingDeleted())
+      continue;
+    wxCommandEvent press(wxEVT_BUTTON, wxID_CANCEL);
+    press.SetEventObject(w);
+    return w->GetEventHandler()->ProcessEvent(press);
+  }
+  return false;
+}
+
 string ReconnectSelected::listing(const vector<Row>& rows)
 {
   string s;

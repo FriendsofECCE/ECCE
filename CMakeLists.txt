@@ -1033,8 +1033,9 @@ ecce_app(metadyn src/apps/metadyn WX
   LINK eccecomm eccercmd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 set(ECCE_ORGANIZER_LINK eccewxguicomm eccecommxt eccecomm eccercmd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 # Organizer sources the Builder uses too ("New Calculation from Selected"
-# makes workflow steps, #708): compiled once, linked into both.
-set(ECCE_ORGANIZER_SHARED WorkflowSteps.C Recipe.C KeyData.C
+# makes workflow steps, #708; the wait of an import, #628): compiled once,
+# linked into both.
+set(ECCE_ORGANIZER_SHARED WorkflowSteps.C Recipe.C KeyData.C ReconnectSelected.C
   CompareEnergies.C CompareEnergiesGather.C)
 list(TRANSFORM ECCE_ORGANIZER_SHARED PREPEND ${CMAKE_SOURCE_DIR}/src/apps/organizer/
   OUTPUT_VARIABLE _org_shared)
@@ -5858,6 +5859,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_large_result_stalls PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Cancel while an output is read for an import (#628).
+  foreach(_program organizer builder)
+    add_test(NAME apps_import_cancel_${_program}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/import_cancel_test.py ${_program}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(apps_import_cancel_${_program} PROPERTIES TIMEOUT 900
+                         SKIP_RETURN_CODE 77)
+  endforeach()
   # Every action that asks a machine that is slow, or never answers (#628).
   add_test(NAME apps_remote_stalls_slow
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -9918,7 +9928,8 @@ set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
 
 # These measure how long the program takes: a neighbour would be measured too.
 foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
-           apps_organizer_stalls apps_large_result_stalls apps_remote_stalls_slow apps_remote_stalls_silent
+           apps_organizer_stalls apps_large_result_stalls
+           apps_import_cancel_organizer apps_import_cancel_builder apps_remote_stalls_slow apps_remote_stalls_silent
            apps_vina_save_timing)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
