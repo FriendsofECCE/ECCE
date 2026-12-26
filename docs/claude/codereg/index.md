@@ -253,6 +253,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS Prepare: "has water" is not "is solvated"; the rule, and why ions come from an index group](gromacs-prepare-crystal-waters.md)
 - [GROMACS Prepare: how its outputs reach the next task (.gmxtop, .gro, posre.itp, topol_*.itp), and the places that treat a Prepare as NWChem's](gromacs-prepare-outputs-come-back-through-the-monitor-as-job-outputs.md)
 - [GROMACS Prepare editor (gmxprepare): MDEdBase assumes an MDCompositeModel, and a tool listed in the wrong resource type opens beside NWChem's](gromacs-prepare-editor-borrows-mdedbase-but-not-its-model.md)
+- [A .desc section's first name picks the script; a second script under the same first name replaces the first, silently](desc-first-name-picks-the-script.md)
 - [GROMACS Prepare results: ECCE-PREPARE lines feed the Progress box and the properties; the property script is found by the first key and must print every key](gromacs-prepare-results-are-echo-lines-the-desc-reads-twice.md)
 - [GROMACS Prepare, MINFF source: built on the client and staged as .gmxmin plus includes; a layer split over z tears; genion and ions.itp name ions differently](gromacs-prepare-minff-source-traps.md)
 - [GROMACS Prepare: merged chains give one posre.itp; unmerged chains all restrain under POSRES (gensub adds POSRES_<id>); editconf -center needs -c](gromacs-prepare-per-chain-restraints-and-box-centre.md)
