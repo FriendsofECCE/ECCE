@@ -636,7 +636,9 @@ bool MullikenPanel::compareWith(const string& url)
          Spectrum s(-top, top, gslices);
          for (const Pair& p : d.pairs) s.getPosNegMidpointValue(p.change, p_red[p.b], p_green[p.b], p_blue[p.b]);
          setSpectrumRange(-top, top);
-         setColorTable();
+         // Colours of a panel without the viewer would stay after it is closed.
+         if (hasFocus()) setColorTable();
+         else setFocus(true);
       }
    } catch (const std::exception& e) {
       words = e.what();
@@ -658,7 +660,7 @@ void MullikenPanel::showCharges()
    p_charges->Disable();
    p_treelist->DeleteRoot();
    fillUI();
-   setColorTable();
+   if (hasFocus()) setColorTable();
    Layout();
 }
 

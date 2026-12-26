@@ -118,13 +118,7 @@ bool BandPanel::Create(IPropCalculation *calculation,
   p_split->SetToolTip("Curves of the density of states");
   p_split->Hide();
   bar->Add(p_split, 0, wxLEFT | wxBOTTOM, 6);
-  p_split->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
-    splitParts();
-    p_wrapped = 0;
-    wrapText();
-    setWindow(p_lo, p_hi);
-    Layout();
-  });
+  p_split->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { showSplit(); });
   p_options->SetSizer(bar);
   GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
 
@@ -338,7 +332,7 @@ void BandPanel::loadParts()
   for (const auto& element : elements) {
     if (periodicparts::groups(labels, periodicparts::SITE, element.name).size() > 1)
       offer(U8(element.name) + ": site labels", periodicparts::SITE, element.name);
-    if (periodicparts::groups(labels, periodicparts::SHELL, element.name).size() > 1)
+    if (elements.size() > 1 && periodicparts::groups(labels, periodicparts::SHELL, element.name).size() > 1)
       offer(U8(element.name) + ": s, p, d", periodicparts::SHELL, element.name);
   }
   if (p_split) {
@@ -352,6 +346,27 @@ void BandPanel::loadParts()
     p_dosCanvas->SetMinSize(wxSize(150, 250));
     p_dosCanvas->GetContainingSizer()->GetItem(p_dosCanvas)->SetProportion(2);
   }
+}
+
+void BandPanel::showSplit()
+{
+  splitParts();
+  p_wrapped = 0;
+  wrapText();
+  setWindow(p_lo, p_hi);
+  Layout();
+}
+
+bool BandPanel::chooseSplit(const wxString& name)
+{
+  if (!p_split || !p_split->IsShown() || !p_split->SetStringSelection(name)) return false;
+  showSplit();
+  return true;
+}
+
+wxString BandPanel::splits() const
+{
+  return p_split && p_split->IsShown() ? wxJoin(p_split->GetStrings(), '|', 0) : wxString();
 }
 
 void BandPanel::splitParts()

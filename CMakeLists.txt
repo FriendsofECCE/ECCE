@@ -6352,6 +6352,22 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_scf_process PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # #704: the curves by element, shell and site in the Band Structure panel.
+  add_test(NAME apps_band_split_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/band_split_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_band_split_panel PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
+  # #704: Compare With... of the charge panel of two periodic cells.
+  add_test(NAME apps_charge_difference_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/charge_difference_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_charge_difference_panel PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
   # Band Structure panel on silicon from ecce-pw's own output (#1188).
   add_test(NAME apps_band_panel
            COMMAND ${PYTHON3_EXECUTABLE}

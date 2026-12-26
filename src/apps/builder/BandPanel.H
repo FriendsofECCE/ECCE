@@ -56,6 +56,10 @@ class BandPanel : public PropertyPanel
       int dosPoints() const { return (int)p_dosE.size(); }
       /** Elements or site labels with a curve of their own in the density of states. */
       int dosParts() const { return (int)p_parts.size(); }
+      /** Shows the split with this name in the list; false: there is none. */
+      bool chooseSplit(const wxString& name);
+      /** The names in the list, separated by "|"; empty without a list. */
+      wxString splits() const;
       /** The sentence above the plot. */
       wxString text() const;
       /** Energy window in eV relative to the plot's zero; hi <= lo: everything. */
@@ -89,6 +93,7 @@ class BandPanel : public PropertyPanel
       void loadParts();
       /** The curves of the chosen split; fills p_parts. */
       void splitParts();
+      void showSplit();
       wxString partWords() const;
       std::unique_ptr<BandPlot> p_band;
       XYPlotCanvas *p_canvas, *p_dosCanvas;

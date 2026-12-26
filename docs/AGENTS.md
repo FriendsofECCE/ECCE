@@ -99,23 +99,23 @@ Both scripts, but not the same thing (each script keeps its own meaning):
 Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `quit`:
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
-`bandcsv` `bandopen` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
-`calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cancelwait`
-`cell` `cellunits` `charge` `chooser` `clean` `click` `comparewith`
-`constraints` `contacts` `context` `coords` `coordsraw` `counterpoise` `ctrlz`
-`cutcluster` `dclick` `debye` `delete` `delkey` `diffraction`
-`diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds` `drawnstyles`
-`dummy` `element` `elementdata` `ellipsoid` `emptyclick` `energyunit` `expect`
-`exportclick` `fetchdlg` `findpockets` `focus` `fold` `fragment`
-`fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover` `import`
-`importcalc` `importend` `info` `inview` `ionsites` `ircadd` `ircaxes`
-`irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
-`ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
-`library` `libsearch` `ligand` `ligands` `manipulator` `markclean` `mdcompare`
-`mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels` `menu`
-`menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface` `mopick`
-`mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
+`bandcsv` `bandopen` `bandpng` `bandsplit` `bandwindow` `bonddipoles`
+`bondkind` `bondlen` `bondnumbers` `bondorders` `bonds` `calcdiffraction`
+`calcfragment` `calcframe` `calclayer` `calcmeasure` `calcpowder`
+`camerastate` `cancelwait` `cell` `cellunits` `charge` `chooser` `clean`
+`click` `comparewith` `constraints` `contacts` `context` `coords` `coordsraw`
+`counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
+`diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
+`drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
+`energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
+`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover`
+`import` `importcalc` `importend` `info` `inview` `ionsites` `ircadd`
+`ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove`
+`ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
+`libatom` `library` `libsearch` `ligand` `ligands` `manipulator` `markclean`
+`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
+`menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
+`mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
 `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
 `plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
 `progress` `propchange` `pullcsv` `quit` `receptor` `replacegroup`
@@ -137,20 +137,21 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
-`assigncharges` `atomlook` `atomnumbers` `bondlabels` `camera` `clear`
-`clipdir` `clipflip` `clipinfo` `clipoffset` `clipplane` `coin:` `collapse`
-`columntab` `cubegrid` `densitymap` `depthcue` `deselect` `dm3d` `dmclose`
-`dmcollapse` `dmcsv` `dmdiff` `dmdrag` `dmfill` `dmfollow` `dmhide` `dmlayout`
-`dmoffset` `dmopen` `dmpan` `dmperp` `dmpick` `dmplane` `dmpng` `dmpoint`
-`dmrefine` `dmreset` `dmresetoffset` `dmshow` `dmspin` `dmstate` `dmstep`
-`dmview` `dmviewcurrent` `dmwheel` `dmzoom` `dmzoomreset` `dockfloating`
-`dockpane` `dpatoms` `dpcancelafter` `dpcentre` `dpclip` `dpclose` `dpcombine`
-`dpcsv` `dpcylinder` `dpdiff` `dpfollow` `dplayout` `dpmargin` `dpmark` `dpmo`
-`dpmode` `dpmore` `dpopen` `dppick` `dppng` `dpquantity` `dpselect` `dpshift`
-`dpshow` `dpspin` `dpstate` `dpunit` `dpxaxis` `dpyaxis` `dpzoom` `drag`
-`dropat` `dropside` `dsstyle` `esp` `espdump` `esptest` `exportiso` `field`
-`floatstyle` `foldclick` `fragdump` `gridfaces` `gridnuclei` `gtclick`
-`gtclose` `gtcontext` `gtdisp` `gtdispcolour` `gtdispcompare` `gtdispexport`
+`assigncharges` `atomcolours` `atomlook` `atomnumbers` `bondlabels` `camera`
+`chargediff` `chargevalues` `clear` `clipdir` `clipflip` `clipinfo`
+`clipoffset` `clipplane` `coin:` `collapse` `columntab` `cubegrid`
+`densitymap` `depthcue` `deselect` `dm3d` `dmclose` `dmcollapse` `dmcsv`
+`dmdiff` `dmdrag` `dmfill` `dmfollow` `dmhide` `dmlayout` `dmoffset` `dmopen`
+`dmpan` `dmperp` `dmpick` `dmplane` `dmpng` `dmpoint` `dmrefine` `dmreset`
+`dmresetoffset` `dmshow` `dmspin` `dmstate` `dmstep` `dmview` `dmviewcurrent`
+`dmwheel` `dmzoom` `dmzoomreset` `dockfloating` `dockpane` `dpatoms`
+`dpcancelafter` `dpcentre` `dpclip` `dpclose` `dpcombine` `dpcsv` `dpcylinder`
+`dpdiff` `dpfollow` `dplayout` `dpmargin` `dpmark` `dpmo` `dpmode` `dpmore`
+`dpopen` `dppick` `dppng` `dpquantity` `dpselect` `dpshift` `dpshow` `dpspin`
+`dpstate` `dpunit` `dpxaxis` `dpyaxis` `dpzoom` `drag` `dropat` `dropside`
+`dsstyle` `esp` `espdump` `esptest` `exportiso` `field` `floatstyle`
+`foldclick` `fragdump` `gridfaces` `gridnuclei` `gtclick` `gtclose`
+`gtcontext` `gtdisp` `gtdispcolour` `gtdispcompare` `gtdispexport`
 `gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
 `gtmark` `gtpatterns` `gtpick` `gtplay` `gtremovepanels` `gtrepeat` `gtselect`
 `gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
@@ -3928,7 +3929,9 @@ least sum of squared distances; the shift and the largest distance are printed (
 `other_shifts_fit: true` means that equivalent sites can be exchanged. Atoms without a partner are listed apart. Exit status 1 with the
 reason when the axes differ by more than 15 % or 10 degrees, or fewer than two thirds of the smaller cell find a partner.
 In the Builder the charge panels (Hirshfeld, Mulliken) of a periodic cell have **Compare With...**: the chosen calculation is A, the open one B;
-the atoms are coloured by B - A, atoms without a partner are grey. Scene script: `chargediff URL PANEL NAME`.
+the atoms are coloured by B - A, atoms without a partner are grey. **Show Values** gives the charges back, and without **Show in viewer** or with the panel closed the atoms have the colours of the elements.
+Scene script: `chargediff URL PANEL NAME`, `chargevalues PANEL NAME`, `atomcolours TAG` (prints them).
+The list above the band plot chooses the curves (`Elements`, `s, p, d`, `Mg: site labels`, `Mg: s, p, d`); script: `bandsplit [NAME]`, without a name it prints the list.
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1031)**, the pack `packs/ECCE-MD` that comes with ECCE, runs on
