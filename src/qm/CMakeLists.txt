@@ -119,6 +119,9 @@ add_test(NAME qm_fitted_hessian COMMAND qm_df_hessian_test ${_ecce_root}/data/ad
 set_tests_properties(qm_fitted_hessian PROPERTIES TIMEOUT 1800)
 find_program(QM_PYTHON3 NAMES python3)
 if(QM_PYTHON3)
+  if(ECCE_QM_CAN_AVX2 AND CMAKE_NM)
+    add_test(NAME qm_avx2_apart COMMAND ${QM_PYTHON3} ${_qm_tests}/../pw/avx2_apart.py ${CMAKE_NM} "$<JOIN:$<TARGET_OBJECTS:eccems>,|>")
+  endif()
   add_test(NAME qm_scf_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/run_tests.py $<TARGET_FILE:ecce-qm> --quick)
   add_test(NAME qm_scf COMMAND ${QM_PYTHON3} ${_qm_tests}/run_tests.py $<TARGET_FILE:ecce-qm>)
   # Valence orbital order of the lab diatomics at the Structure Library's

@@ -122,3 +122,7 @@ add_executable(ml_dispersion_test tests/test_dispersion.cpp)
 target_link_libraries(ml_dispersion_test PRIVATE ecceml ecce_d3)
 add_test(NAME ml_dispersion COMMAND ml_dispersion_test ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/pw/d3bj_qe.txt
          ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/qm/d3bj_orca.txt ${_ml_data}/d3bj_r2scan_orca.txt)
+find_program(ML_PYTHON3 NAMES python3)
+if(ML_PYTHON3 AND ECCE_ML_CAN_AVX2 AND CMAKE_NM)
+  add_test(NAME ml_avx2_apart COMMAND ${ML_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/pw/avx2_apart.py ${CMAKE_NM} "$<JOIN:$<TARGET_OBJECTS:ecceml>,|>")
+endif()

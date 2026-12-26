@@ -46,7 +46,7 @@ std::vector<Vector3d> structureForces(const PlaneWaveSystem& system, const Eigen
 
 }  // namespace
 
-Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
+Forces forces(const PlaneWaveSystem& system, const ScfResult& scf, bool held) {
   const double start = seconds();
   const Crystal& crystal = system.crystal();
   const PlaneWaves& g = system.density();
@@ -77,13 +77,13 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
   const std::vector<KPoint>& k = system.kpoints();
   const int nk = static_cast<int>(k.size());
   out.nonlocal.assign(n, Vector3d::Zero());
-#pragma omp parallel for schedule(dynamic) if (nk >= threads())
+#pragma omp parallel for schedule(static, 1) ordered if (nk >= threads())
   for (int i = 0; i < nk; ++i) {
     Eigen::Index filled = scf.occupations[i].size();
     while (filled > 0 && scf.occupations[i][filled - 1] == 0) --filled;
     const std::vector<Vector3d> part = system.hamiltonian(k[i].f).nonlocalForces(
         scf.psi[i].leftCols(filled), 2 * k[i].weight * scf.occupations[i].head(filled), n);
-#pragma omp critical(pw_forces)
+#pragma omp ordered   // the same digits in every run
     for (std::size_t a = 0; a < n; ++a) out.nonlocal[a] += part[a];
   }
 
@@ -105,7 +105,8 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
     out.total.push_back(out.local[a] + out.nonlocal[a] + out.core[a] + out.ewald[a] + out.dispersion[a] + out.scf[a]);
     out.net += out.total.back();
   }
-  for (Vector3d& f : out.total) f -= out.net / static_cast<double>(n);
+  out.netRemoved = !held;
+  if (!held) for (Vector3d& f : out.total) f -= out.net / static_cast<double>(n);
   out.seconds = seconds() - start;
   return out;
 }

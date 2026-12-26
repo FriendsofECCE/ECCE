@@ -8,6 +8,8 @@
 
 namespace pw {
 
+int teamSize();   // threads of the parallel region this is called in, 1 without OpenMP
+
 class Fft {
  public:
   explicit Fft(const std::array<int, 3>& n) : n_(n) {}
@@ -27,10 +29,13 @@ class Fft {
   // f(G) = 1/N sum_r f(r) exp(-iGr), in place.  With reach, only those
   // coefficients come out right; the others are left unfinished.
   void toReciprocal(cplx* f, const std::array<int, 3>* reach = nullptr) const;
+  // The same in single precision.
+  void toReal(std::complex<float>* f, const std::array<int, 3>* reach = nullptr) const;
+  void toReciprocal(std::complex<float>* f, const std::array<int, 3>* reach = nullptr) const;
 
  private:
   std::array<int, 3> n_;
-  void run(cplx* f, bool toReciprocal, const std::array<int, 3>* reach) const;
+  template <class R> void run(std::complex<R>* f, bool toReciprocal, const std::array<int, 3>* reach) const;
 };
 
 }  // namespace pw

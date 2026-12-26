@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <random>
+#include <string>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -193,22 +195,30 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   t = seconds();
   Potential vin = potential(in, inMoment);
   r.times.potential += seconds() - t;
+  // Early iterations run in single precision; ECCE_PW_SINGLE=0 keeps all of them in double, for tests.
+  static const char* const kAsked = std::getenv("ECCE_PW_SINGLE");
+  static const bool kSingle = !kAsked || std::string(kAsked) != "0";
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
     const double start = seconds();
+    // Never in the last iteration (see the test for convergence): its bands are the result.
+    const bool single = kSingle && accuracy >= 1e-10 && accuracy * electrons > opt_.tolerance;
     std::vector<double> work(nk, 0);
     std::vector<std::string> failure(nk);
 #pragma omp parallel for schedule(dynamic) if (overK)
     for (int k = 0; k < nk; ++k) try {
       h[k]->setPotential(spinOf(k) ? vin.vDown : vin.v);
-      work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k]).applications;
+      work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single).applications;
     } catch (const std::exception& e) { failure[k] = e.what(); }
     for (const std::string& f : failure) if (!f.empty()) throw Error(f);
     r.times.bands += seconds() - start;
 
     t = seconds();
     bool enough = true;   // every band that holds electrons was solved accurately
+    // Bands in the density: all that hold any charge. Leaving out those with little would
+    // lose electrons, and the energy would jump as a band passes the limit.
+    std::vector<int> holding = filled;
     double smearingSum = 0;
     if (metal()) {
       if (opt_.totalMoment) {
@@ -220,10 +230,13 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
       } else r.fermi = r.fermiDown = fermiLevel(opt_.smearing, opt_.width, r.bands, kpoints_, electrons);
       for (int k = 0; k < nk; ++k) {
         int last = 1;
+        holding[k] = 1;
         for (int b = 0; b < opt_.bands; ++b) {
           const double x = ((spinOf(k) ? r.fermiDown : r.fermi) - r.bands[k][b]) / opt_.width;
           r.occupations[k][b] = occupation(opt_.smearing, x);
           smearingSum += 2 * kpoints_[k].weight * opt_.width * smearingEnergy(opt_.smearing, x);
+          if (std::fabs(r.occupations[k][b]) < 1e-15) r.occupations[k][b] = 0;
+          else holding[k] = b + 1;
           if (std::fabs(r.occupations[k][b]) > 1e-6) last = b + 1;
         }
         enough = enough && last <= filled[k];
@@ -233,15 +246,16 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     const Eigen::Index n = static_cast<Eigen::Index>(fft_.size());
     Eigen::VectorXd rho = Eigen::VectorXd::Zero(n), rhoDown = Eigen::VectorXd::Zero(opt_.spin ? n : 0);
     std::vector<double> kinetic(nk), nonlocal(nk);
-#pragma omp parallel for schedule(static) if (overK)
+#pragma omp parallel for schedule(static, 1) ordered if (overK)
     for (int k = 0; k < nk; ++k) {
-      const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(filled[k]);
-      const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
+      const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(holding[k]);
+      const Eigen::MatrixXcd psi = r.psi[k].leftCols(holding[k]);
       Eigen::VectorXd mine = Eigen::VectorXd::Zero(n);
       h[k]->addDensity(psi, w, mine);
       kinetic[k] = h[k]->kineticEnergy(psi, w);
       nonlocal[k] = h[k]->nonlocalEnergy(psi, w);
-#pragma omp critical(pw_sum)
+      // In a fixed order, not that in which the threads finish: the same input gives the same digits.
+#pragma omp ordered
       (spinOf(k) ? rhoDown : rho) += mine;
     }
     const auto inG = [&](const Eigen::VectorXd& onGrid) {

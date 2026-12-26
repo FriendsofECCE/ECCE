@@ -57,6 +57,7 @@ class Hamiltonian {
   // The local potential on the FFT grid; kept by reference.
   void setPotential(const Eigen::VectorXd& v);
   Eigen::MatrixXcd apply(const Eigen::MatrixXcd& psi) const;
+  Eigen::MatrixXcf applySingle(const Eigen::MatrixXcf& psi) const;   // in single precision; not from two threads at once
 
   const PlaneWaves& waves() const { return waves_; }
   const Eigen::VectorXd& kinetic() const { return kinetic_; }
@@ -85,6 +86,13 @@ class Hamiltonian {
   std::vector<std::size_t> owner_;  // the atom of each column of beta_
   const Eigen::VectorXd* v_ = nullptr;
   double mean_ = 0;
+  // In single precision, made when first asked for.
+  mutable Eigen::MatrixXcf betaSingle_;
+  mutable Eigen::VectorXf vSingle_;
+  template <class R, class Potential>
+  Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> applyIn(
+      const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& psi, const Potential& v,
+      const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& beta) const;
 };
 
 }  // namespace pw

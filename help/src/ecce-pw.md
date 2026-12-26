@@ -246,6 +246,10 @@ Measured with two threads on a desktop computer, at the default settings:
 A cell with much empty space takes longer: the bands of graphene need more than
 40 seconds. The program is meant for cells of a few atoms.
 
+The early iterations of the self-consistent field run in single precision to save
+time. The last ones, the energies and the forces are in double precision, so the
+results are the same as with double precision throughout.
+
 ## The band gap is too small
 
 The band gap of this kind of density functional theory is too small. For silicon
