@@ -375,6 +375,39 @@ def box_checks(m, gro):
     return []
 
 
+def widest_gap(gro, axis):
+    """The widest empty stretch (nm) along a box axis, across the wall too."""
+    edge = gro.box[axis][axis]
+    at = sorted(p[axis] % edge for p in gro.xyz)
+    return max([b - a for a, b in zip(at, at[1:])] + [at[0] + edge - at[-1]])
+
+
+def slab_checks(m, gro):
+    """A slab: filled along x and y, with a vacuum along z."""
+    if m.get('pbc', 'xyz').lower() != 'xyz' or not gro.xyz or min(gro.box[k][k] for k in range(3)) <= 0:
+        return []
+    if widest_gap(gro, 2) < 2 or max(widest_gap(gro, 0), widest_gap(gro, 1)) > 0.8:
+        return []
+    gap = widest_gap(gro, 2)
+    thick = gro.box[2][2] - gap
+    say = []
+    running = (m.get('integrator') or 'md').lower() in RUNS
+    soft = values(m.get('compressibility')) or [4.5e-5]
+    fixed = m.get('pcoupltype', 'isotropic').lower() in ('semiisotropic', 'surface-tension') and soft[-1] == 0
+    if running and m.get('pcoupl', 'no').lower() != 'no' and not fixed:
+        say.append(('The system is a slab with %.1f nm of vacuum along z, and constant pressure closes the vacuum: '
+                    'turn the pressure coupling off.' % gap, False))
+    if m.get('dispcorr', 'no').lower() != 'no':
+        say.append(('The dispersion correction assumes the same density everywhere, and this system is a slab with '
+                    'vacuum: turn it off.', False))
+    if m.get('coulombtype', '').lower().startswith('pme') and m.get('ewald-geometry', '3d').lower() == '3d':
+        say.append(('The slab feels the dipole of its copies above and below: add the line ewald-geometry = 3dc on '
+                    'the Run settings tab%s.' % (
+                        '' if gap >= 1.9 * thick else ', with a vacuum of at least twice the thickness of the slab '
+                        '(%.1f nm now, for a slab of %.1f nm)' % (gap, thick)), False))
+    return say
+
+
 def system_checks(m, top, gro):
     say = []
     for name in dict.fromkeys(top.missing):
@@ -464,7 +497,7 @@ def check(work, mdp, index=''):
             m.get('continuation', 'no').lower() == 'yes' and m.get('gen-vel', 'no').lower() != 'yes':
         say.append(('The run continues an earlier one, but its starting structure has no velocities: run the '
                     'earlier dynamics task first, or start with new velocities.', False))
-    say += box_checks(m, gro) + group_checks(m, groups, gro) + pull_checks(m, groups, gro)
+    say += box_checks(m, gro) + slab_checks(m, gro) + group_checks(m, groups, gro) + pull_checks(m, groups, gro)
     try:
         say += force_field_checks(m, path('topol.top'))
     except OSError:
