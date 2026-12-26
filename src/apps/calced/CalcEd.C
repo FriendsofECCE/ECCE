@@ -95,6 +95,7 @@
 #include "CalcEdMessages.H"
 #include "wxgui/InProcessTools.H"
 #include "wxgui/ToolTabs.H"
+#include "DetailsPanel.h"
 #include "CalcEd.H"
 #include "dsm/QstStructures.H"
 #include "VerifyReportDialog.H"
@@ -965,7 +966,7 @@ void CalcEd::doSetContext(const string& codeName)
   fixBuilderButtonId();
 
   SetTitle("ECCE " + CodeFactory::displayName(p_code->name()) + " Editor");
-  p_detailsBox->SetLabel(p_code->name() + " Settings");
+  p_detailsBox->SetLabel(CodeFactory::displayName(p_code->name()) + " Settings");
 
   createCodeButtons();
   setCurrentCodeButton(p_code->name());
@@ -2651,10 +2652,14 @@ void CalcEd::updateNotes()
   if (p_codeName == "MLP") {
     note += string(note.empty() ? "" : "\n") +
         "MLP energies are for screening, not for reporting.";
-    //  Only a warning: the run goes ahead with a neutral closed-shell model.
-    if ((p_frag != NULL && p_frag->charge() != 0) ||
-        getSpinMult() > SpinMult::singlet)
-      note += "\nMACE-MP has no charge or spin; this result ignores both.";
+    //  Only for a setting of the user: an odd electron count makes a doublet
+    //  by itself.
+    const int charge = p_frag != NULL ? (int)p_frag->charge() : 0;
+    const bool odd = p_frag != NULL && (p_frag->nuclearCharge() - charge) % 2 != 0;
+    if (charge != 0 ||
+        getSpinMult() > (odd ? SpinMult::doublet : SpinMult::singlet))
+      note += "\nThe MACE potentials contain no charge or spin: these settings "
+              "do not affect the energy.";
   }
   if (p_inputFacts.compare(0, p_codeName.size() + 1, p_codeName + "\n") == 0)
     note += string(note.empty() ? "" : "\n") +
@@ -4480,7 +4485,8 @@ void CalcEd::populateSummaryField(const string& summaryType)
             wxSizer *valSizer = new wxBoxSizer(wxHORIZONTAL);
             valSizer->Add(new ewxStaticText(clientParent(), wxID_ANY, value),
                           0, wxLEFT, 2);
-            valSizer->Add(new ewxNonBoldLabel(clientParent(), wxID_ANY, guival->m_units),
+            valSizer->Add(new ewxNonBoldLabel(clientParent(), wxID_ANY,
+                                              details::shownUnit(guival->m_units)),
                           0, wxLEFT, 2);
             sizer->Add(valSizer, 0, 0, 0);
           }
@@ -6534,6 +6540,9 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
     wxSetEnv("ECCE_FRAGMENTS", wxString::Format("%d",
              p_frag ? (int)p_frag->fragmentStates().size() : 0));
 
+    // Settings of the cell are offered only for a structure with one.
+    wxSetEnv("ECCE_CELL", p_frag && p_frag->getLattice() ? "1" : "0");
+
     // The dialog places itself over the editor before it is first shown,
     // instead of appearing where the window manager puts it and moving.
     wxRect r = ToolTabs::screenWindow(this)->GetScreenRect();
@@ -6628,6 +6637,9 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
 
     const vector<string> args = buildTheoryRuntypeArgs(false);
     cmd.insert(cmd.end(), args.begin(), args.end());
+
+    // Settings of the cell are offered only for a structure with one.
+    wxSetEnv("ECCE_CELL", p_frag && p_frag->getLattice() ? "1" : "0");
 
     // The dialog places itself over the editor before it is first shown,
     // instead of appearing where the window manager puts it and moving.

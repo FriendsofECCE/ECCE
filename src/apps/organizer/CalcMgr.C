@@ -288,7 +288,7 @@ namespace {
 class SiteScreenDialog : public wxDialog {
 public:
   SiteScreenDialog(wxWindow *parent, const wxString& calcName, const wxString& basis)
-    : wxDialog(parent, wxID_ANY, "Screen Sites with MLP", wxDefaultPosition, wxDefaultSize,
+    : wxDialog(parent, wxID_ANY, "Screen Sites with MLP (MACE)", wxDefaultPosition, wxDefaultSize,
                wxDEFAULT_DIALOG_STYLE) {
     wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
     top->Add(new wxStaticText(this, wxID_ANY, "Host: " + calcName), 0, wxALL, 8);
@@ -776,7 +776,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  * batchsmiles <folder url> <table> [template=URL] [launch] [replace]
  *                 its Create without dialogs, and Launch Batch with "launch"
  * sitescreen <template url> interstitial|vacancy <element> <min host> <min sep> [max dist]
- *                 Screen Sites with MLP (#728) without dialogs; the report,
+ *                 Screen Sites with MLP (MACE) (#728) without dialogs; the report,
  *                 lines separated by " | "
  * sitescreendialog <template url> [png]
  *                 the Screen Sites dialog: its defaults, and a capture
@@ -8256,7 +8256,7 @@ void CalcMgr::screenSites(const EcceURL& templ, bool dialog, bool vacancy,
   if (!why.empty()) {
     if (outcome) *outcome = why;
     if (dialog)
-      wxMessageBox(wxString::FromUTF8(why.c_str()), _("Screen Sites with MLP"),
+      wxMessageBox(wxString::FromUTF8(why.c_str()), _("Screen Sites with MLP (MACE)"),
                    wxOK | wxICON_INFORMATION, this);
     return;
   }
@@ -8290,7 +8290,7 @@ void CalcMgr::screenSites(const EcceURL& templ, bool dialog, bool vacancy,
   if (r.ok) report += "\nSelect the folder and use Run > Launch Selected, then Site Screening Results.";
   if (outcome) *outcome = report;
   if (dialog)
-    wxMessageBox(wxString::FromUTF8(report.c_str()), _("Screen Sites with MLP"),
+    wxMessageBox(wxString::FromUTF8(report.c_str()), _("Screen Sites with MLP (MACE)"),
                  wxOK | (r.ok ? wxICON_INFORMATION : wxICON_WARNING), this);
 }
 
@@ -13003,7 +13003,7 @@ void CalcMgr::getContextMenu(wxMenu & menu)
       const EcceURL turl = itemData->getResource()->getURL();
       if (SiteScreen::isPeriodic(turl)) {
         int sid = wxWindow::NewControlId();
-        from->Append(sid, _("Screen Sites with MLP..."),
+        from->Append(sid, _("Screen Sites with MLP (MACE)..."),
                      _("Interstitial sites or vacancy pairs of this periodic host, "
                        "one MLP calculation each"));
         menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {

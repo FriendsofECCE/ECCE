@@ -82,6 +82,18 @@ int atomicNumber(const std::string& symbol) {
 
 const char* symbolOf(int z) { return z > 0 && z < kElements ? kSymbols[z] : kSymbols[0]; }
 
+std::string missingModel(const std::string& name) {
+  for (const Entry& p : kPublished) {
+    if (name != p.name) continue;
+    try {
+      findModel(p);
+    } catch (const std::exception& x) {
+      return x.what();
+    }
+  }
+  return "";
+}
+
 Published openPublished(const std::string& name, bool single, const std::vector<int>& elements) {
   for (const Entry& p : kPublished) {
     if (name != p.name) continue;

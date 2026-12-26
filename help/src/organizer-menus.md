@@ -54,7 +54,7 @@ as a downloaded editor copy.
     in another code from each selected calculation, with a setup you make
     once; see [New Series](new-series.md). Also **Tools > New Calculations
     in Another Code...**.
-  - **Screen Sites with MLP...**, for a periodic calculation: one MLP
+  - **Screen Sites with MLP (MACE)...**, for a periodic calculation: one MLP
     calculation for each interstitial site or vacancy pair of the host; see
     [MLP (MACE)](mlp.md).
 - **Make Workflow...** moves the calculation into a new workflow as its first

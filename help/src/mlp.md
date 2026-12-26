@@ -69,7 +69,7 @@ file, its page and the folders that were searched.
 1. Build the cubic cell of silicon with eight atoms and *a* = 5.431 Å in the
    Builder and save it in an MLP (MACE) calculation.
 2. In the Editor, choose **Runtype:** `Geometry`. In **Runtype Details...**,
-   tick **Relax the cell as well as the atoms**. In **Theory Details...**, leave
+   tick **Optimize the cell**. In **Theory Details...**, leave
    **Program:** at `ECCE-ML (included)` and the model at `medium-mpa-0`.
 3. Click **Launch...**, leave **Machine:** at `localhost` and click **Launch**.
 
@@ -168,8 +168,9 @@ downloaded beforehand.
 ## In the Calculation Editor
 
 The Notes row under the controls says that **MLP energies are for screening,
-not for reporting**. When the structure has a charge or a multiplicity above
-1, it also says **MACE-MP has no charge or spin; this result ignores both**.
+not for reporting**. When a charge or a multiplicity above the lowest possible
+one is set, it also says **The MACE potentials contain no charge or spin: these
+settings do not affect the energy**.
 The calculation can still be run: the potential sees a neutral closed-shell
 structure.
 
@@ -210,7 +211,7 @@ stress, at the given geometry.
 - **Optimizer**: FIRE (the default, robust for a poor starting structure) or
   BFGS (fewer steps near the minimum). Both follow ASE's algorithms and
   settings step for step, so they take the same path as ASE would.
-- **Relax the cell as well as the atoms.** For a periodic structure the cell
+- **Optimize the cell.** For a periodic structure the cell
   vectors and the atoms are relaxed together (the cell is varied through the
   logarithm of its deformation, as in ASE's `FrechetCellFilter`), so the
   volume and the shape change until the stress balances the pressure. This needs a
@@ -340,7 +341,7 @@ ESPRESSO.
 Start from an MLP (MACE) calculation of the host with its cell; its run type,
 model and cell relaxation are used for every site (a Geometry run with the
 atoms relaxed and the cell fixed is the usual choice). In the Organizer,
-right-click it and choose **Screen Sites with MLP...**. For a host set up for
+right-click it and choose **Screen Sites with MLP (MACE)...**. For a host set up for
 another code, duplicate it as an MLP calculation first.
 
 - **One atom per void**: the element to insert, and two distances.

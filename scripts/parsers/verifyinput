@@ -10,6 +10,7 @@ not everything a chemistry code accepts.
 import importlib
 import os
 import re
+import subprocess
 import sys
 
 # A pack's check modules, also when run from a shell: only ECCE's programs put
@@ -1853,6 +1854,26 @@ def xtb(prog='xtb'):
                 'follow the title line, which {} refuses.'.format(c + 1, count, atoms, prog))
 
 
+def mlpModel():
+    # ECCE-ML's own program knows where a model file belongs.  UNSURE, as the
+    # file matters only on the machine that runs the job.
+    if not stripped or not re.search(r'\sengine=ecce-ml(\s|$)', stripped[0], re.ASCII):
+        return
+    program = os.path.join(os.environ.get('ECCE_HOME') or '', 'bin',
+                           'ecce-mlp-driver' + ('.exe' if os.name == 'nt' else ''))
+    if not os.path.isfile(program):
+        return
+    try:
+        run = subprocess.run([program, '--check', opt_f], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, timeout=30,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.SubprocessError):
+        return
+    said = ' '.join(run.stdout.decode('utf-8', 'surrogateescape').split())
+    if run.returncode == 1 and said:
+        finding('UNSURE', 1, 'model', said + ' Needed when the job runs on this computer.')
+
+
 def codeCheck():
     # A code pack's code brings its rules as <code>_check.py beside its other
     # parsers/ files; the built-in codes have theirs above.
@@ -2046,6 +2067,7 @@ def main(argv):
         vina()
     elif code == 'MLP':
         xtb('mlp')
+        mlpModel()
     elif code == 'ECCE-QM':
         ecceqm()
     elif code:

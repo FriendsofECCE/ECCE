@@ -25,6 +25,8 @@
 #include "inv/elements/SoViewVolumeElement.H"
 #include "inv/elements/SoModelMatrixElement.H"
 #include "inv/misc/SoState.H"
+#include "dsm/TaskJob.H"
+#include "dsm/JCode.H"
 #include "StressPanel.H"
 
 IMPLEMENT_DYNAMIC_CLASS(StressPanel, VizPropertyPanel)
@@ -136,9 +138,11 @@ void StressPanel::updateStress(bool draw)
     for (int j=0; j<3; ++j)
       p_grid->SetCellValue(i,j,wxString::Format("%+.4f",r.sigma[i][j]));
   p_grid->AutoSizeColumns();
-  wxString text = wxString::Format(
-      "Pressure p = -tr(sigma)/3: %.4f GPa (%.4f kbar)\n"
-      "Von Mises: %.4f GPa; max shear: %.4f GPa\n",
+  // Minus and sigma as UTF-8 bytes: the compiler's own character set may differ.
+  wxString text = wxString::Format(wxString::FromUTF8(
+      "Pressure p = \xE2\x88\x92(\xCF\x83" "xx + \xCF\x83" "yy + \xCF\x83" "zz)/3: "
+      "%.4f GPa (%.4f kbar)\n"
+      "Von Mises stress: %.4f GPa; maximum shear stress: %.4f GPa\n"),
       r.pressure,10*r.pressure,r.vonMises,r.maxShear);
   for (int i=0; i<3; ++i)
     text += wxString::Format("Principal %d: %+.4f GPa (%+.4f kbar)\n",
@@ -157,9 +161,12 @@ void StressPanel::updateStress(bool draw)
     }
     text += wxString::FromUTF8(StressTensor::cellWords(r,cell)) + "\n";
   } else text += "No unit cell: principal arrows unavailable.\n";
-  text += "Tension positive; Quantum ESPRESSO's own output has the opposite sign.\n"
-          "Blue: tension (outward); vermillion: compression (inward); arrows lie outside the cell.\n"
-          "Arrows share a scale proportional to |stress|. Final stress only.";
+  text += "Tension is positive, compression negative.";
+  TaskJob *job = dynamic_cast<TaskJob*>(getCalculation());
+  if (job && job->application() && job->application()->name() == "QuantumESPRESSO")
+    text += " The output of Quantum ESPRESSO uses the opposite sign.";
+  text += "\nArrows: principal stresses of the final structure, length proportional to "
+          "the magnitude; blue: tension, vermillion: compression.";
   p_summary->SetLabel(text);
   p_summary->Wrap(360);
   Layout();

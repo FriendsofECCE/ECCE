@@ -61,6 +61,18 @@ wxFont themeFont()
 }
 
 // "[0..100]" as "0 to 100"; a range with an open end stays as it is.
+wxString shownUnit(const string& unit)
+{
+  const wxString angstrom = wxString::FromUTF8("\xC3\x85");
+  wxString shown = wxString::FromUTF8(unit);
+  shown.Replace("Angstroms", angstrom);
+  shown.Replace("Angstrom", angstrom);
+  if (shown == "A" || shown.EndsWith("/A"))
+    shown = shown.Left(shown.length() - 1) + angstrom;
+  shown.Replace("^2", wxString::FromUTF8("\xC2\xB2"));
+  return shown;
+}
+
 static wxString rangeWords(const string& range)
 {
   bool hasLo, hasHi;
@@ -234,12 +246,7 @@ void DetailsPanel::build()
       if (model_.rangeTips && it.unit == "%" && rng == "[0..100]") rng.clear();
       if (k != "text" && (!it.unit.empty() || !rng.empty())) {
         // The stored unit stays "Angstrom"; only the label shows the sign.
-        wxString shown = wxString::FromUTF8(it.unit);
-        shown.Replace("Angstroms", wxString::FromUTF8("\xC3\x85"));
-        shown.Replace("Angstrom", wxString::FromUTF8("\xC3\x85"));
-        if (shown == "A" || shown.EndsWith("/A"))
-          shown = shown.Left(shown.length() - 1) + wxString::FromUTF8("\xC3\x85");
-        shown.Replace("^2", wxString::FromUTF8("\xC2\xB2"));
+        const wxString shown = shownUnit(it.unit);
         w.unitLab = new wxStaticText(this, wxID_ANY,
             model_.rangeTips ? "  " + shown + (rng.empty() ? "" : "  " + rangeWords(rng))
                              : "  " + shown + wxString::FromUTF8("\n   " + rng));

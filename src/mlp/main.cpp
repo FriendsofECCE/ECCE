@@ -116,6 +116,10 @@ mlp::Result native(eccml::Evaluator& e, const mlp::Structure& s) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // --check DECK, for ECCE before a launch: says on standard output what is
+  // missing on this machine, and runs nothing.
+  const bool check = argc == 3 && std::string(argv[1]) == "--check";
+  if (check) { ++argv; --argc; }
   if (argc < 2 || argc > 4) fail("usage: ecce-mlp-driver <deck> [python ecce-mlp.py]");
   std::ifstream in(argv[1]);
   if (!in) fail(std::string("cannot read ") + argv[1]);
@@ -131,6 +135,18 @@ int main(int argc, char** argv) {
       size_t eq = w.find('=');
       opts[w.substr(0, eq)] = eq == std::string::npos ? "" : w.substr(eq + 1);
     }
+  }
+  if (check) {
+#ifdef ECCE_MLP_WITH_ML
+    if (opt("engine", "ecce") == "ecce-ml") {
+      const std::string missing = eccml::missingModel(opt("model", "medium-mpa-0"));
+      if (!missing.empty()) {
+        say("%s", missing.c_str());
+        return 1;
+      }
+    }
+#endif
+    return 0;
   }
   const std::string runtype = opt("runtype", "Energy");
   if (runtype != "Energy" && runtype != "Geometry" && runtype != "Vibration" && runtype != "MD")
