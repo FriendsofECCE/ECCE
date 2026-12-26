@@ -811,7 +811,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  * gibbstreatment [name]
  *                 how low frequencies enter the Gibbs energies all windows
  *                 show (an ecce-thermo treatment); with a name, set it
- * comparedialog <sideA> <sideB> [png|-] [T|-] [treatment]
+ * comparedialog <sideA> <sideB> [png|-] [T|-] [treatment|-] [electrons [units]]
  *                 open that dialog preset to the two sides, report its text
  *                 areas and the Copy text, and save a capture of it
  * progressbox     the shown summary's Progress box: shown or not, its
@@ -3298,7 +3298,9 @@ void CalcMgr::runTestCommand(const string& line)
       // <sideB> [png]": the dialog itself, its text areas, and a capture.
       std::istringstream args(calcName);
       string ua, ub, png, kelvin, shared;
-      args >> ua >> ub >> png >> kelvin >> shared;
+      int electrons = 0, units = 1;
+      args >> ua >> ub >> png >> kelvin >> shared >> electrons >> units;
+      if (units < 1) units = 1;
       if (command == "compareenergies") {
         // The optional third word is an ecce-thermo treatment for the G row
         // ("stored" = the code's own), the fourth the T / K field (#1044).
@@ -3318,8 +3320,9 @@ void CalcMgr::runTestCommand(const string& line)
             parseSide(ua), parseSide(ub)); onHost(d);
         d->Show();
         if (!kelvin.empty() && kelvin != "-") d->setTemperature(kelvin);
+        if (electrons > 0 || units > 1) d->setCell(electrons, units);
         // As a choice in another window: this one has to follow.
-        if (!shared.empty()) GibbsTreatmentPref::set(shared);
+        if (!shared.empty() && shared != "-") GibbsTreatmentPref::set(shared);
         for (int i = 0; i < 5; i++) wxYield();
         if (!png.empty() && png != "-") ecceClientShot(d, wxString::FromUTF8(png.c_str()));
         outcome = "ok";

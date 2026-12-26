@@ -189,6 +189,7 @@ def run(display, pngs):
                 "comparedialog %s %s - - rrho" % (tua, tub),
                 "reactionoverview %s -" % reactions,
                 "gibbstreatment nonsense",
+                "comparedialog %s %s %s - - 2 4" % (ua, ub, os.path.join(pngs, "compare-voltage.png")),
             ]) + "\n")
         result = apps.run(display, "organizer", windowTimeout=60, settle=300, ready=apps.organizer_done(cmds),
                           env={"ECCE_TEST_ORGANIZER": cmds,
@@ -202,7 +203,7 @@ def run(display, pngs):
         dlg = answers(log, "comparedialog")
         thermo, fitted = ab[3:5], ab[5:]
         ab = ab[:3]
-        if not check(len(ab) == 3 and len(dlg) == 4 and len(thermo) == 2 and len(fitted) == 2, "every command answered",
+        if not check(len(ab) == 3 and len(dlg) == 5 and len(thermo) == 2 and len(fitted) == 2, "every command answered",
                      run_tests._tail(log, 30)):
             return
         for line in ab + fitted + dlg:
@@ -229,6 +230,13 @@ def run(display, pngs):
               "A against 2*B: not a balanced reaction", withTwo)
         check(row(withNone, "E")[0] is None and "water-c: it has no final energy" in withNone,
               "A against C: no table, a note that C has no final energy", withNone)
+        volt = re.search(r"with n = 2: (-?[\d.]+) V", dlg[4])
+        check(volt and abs(float(volt.group(1)) + delta * EV / 2) < 0.006,
+              "n = 2: the voltage is -(B - A)/2 in eV", dlg[4])
+        unit = re.search(r"E per formula unit \(4\): \S+ kJ/mol, (-?[\d.]+) eV", dlg[4])
+        check(unit and abs(float(unit.group(1)) - delta * EV / 4) < 0.0006,
+              "4 formula units: a quarter of B - A", dlg[4])
+        check("Voltage" not in dlg[0], "no voltage unless n is given", dlg[0])
         check("-76.010747" in dlg[0] and "Notes:" in dlg[0] and
               "code differs" in dlg[0].split("Notes:")[1],
               "the dialog shows the table and, in its own area, the warning", dlg[0])

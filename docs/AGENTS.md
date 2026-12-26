@@ -3139,6 +3139,15 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   `ES.Theory.GPW.SpinDensityCube: 1` makes an unrestricted run write spin and
   total density cube files; they are stored in `Outputs/` and shown in the
   **Cube File** panel, for rectangular cells only.
+- **Quantum ESPRESSO, spin:** a collinear spin-polarised run gives the moment
+  per atom as `SPINMOM` (#181). Here it is the integral in a sphere around the
+  atom, not a Mulliken population as for CP2K, ORCA and Gaussian; do not compare
+  the two as numbers. Starts per element or atom:
+  `ES.Theory.PW.MagnetizationAtoms1` to `4` (`Fe`, or `1, 3-5`) with
+  `ES.Theory.PW.Magnetization1` to `4` (-1 to 1); they need
+  `ES.Theory.PW.SpinType: Unrestricted` or a multiplicity above 1, and a later
+  row wins. Other atoms take `ES.Theory.PW.StartingMagnetization`. Atoms of one
+  element with different starts become species `Fe1`, `Fe2` in the input.
 - **MLP:** `ES.Theory.MLP.Program` chooses the program (#955).
   `ECCE-ML (included)`, the default of a new calculation, runs on `localhost`
   without registration; it needs only the published model file, in
@@ -4208,7 +4217,10 @@ the Builder script command `thermo <treatment> [T] [1atm|1M]` also prints
 Energy Calculator, the `ECCE_TEST_ORGANIZER` hook
 `compareenergies <A> <B> <treatment|stored> <T>` recomputes the H and G rows at
 T (with `stored`, Grimme qRRHO 100 cm-1), and `comparedialog <A> <B> <png|-> <T>`
-sets the dialog's T / K field (`-` leaves it). The dialog uses the shared
+sets the dialog's T / K field (`-` leaves it).
+`comparedialog <A> <B> <png|-> <T|-> <treatment|-> <n> [units]` sets
+**Electrons transferred, n** and **Formula units** (#181): the table then has
+the lines `Voltage` (-(B - A of E)/(nF), in V) and `E per formula unit`. The dialog uses the shared
 treatment (below), `compareenergies` only the one it is given; both print how
 low frequencies were treated and the program's own delta G. The table then has an `S (T K)` row,
 (dH - dG)/T in J/(K mol).

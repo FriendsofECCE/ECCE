@@ -77,7 +77,12 @@ struct SumResult
    bool haveOwnG = false;
    double ownDeltaG = 0;         ///< hartree, the program's own, at ownT and 1 atm
    double ownT = 0;              ///< K
+   int electrons = 0;            ///< transferred from A to B; 0 = no voltage
+   int units = 1;                ///< formula units formed; 1 = no extra line
 };
+
+/** -(E(B) - E(A)) / (n F) in V; false without n or a balanced E. */
+bool cellVoltage(const SumResult& r, double *volt);
 
 SumResult sumEnergies(const std::vector<EnergyTerm>& a,
                       const std::vector<EnergyTerm>& b);

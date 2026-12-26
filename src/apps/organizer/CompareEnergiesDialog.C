@@ -81,6 +81,26 @@ CompareEnergiesDialog::CompareEnergiesDialog(wxWindow *parent,
   tbar->Add(p_temp, 0);
   top->Add(tbar, 0, wxLEFT | wxRIGHT | wxTOP, 10);
 
+  wxBoxSizer *cell = new wxBoxSizer(wxHORIZONTAL);
+  cell->Add(new wxStaticText(this, wxID_ANY, _("Electrons transferred, n:")), 0,
+            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  p_electrons = new wxSpinCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                               wxSize(70, -1), wxSP_ARROW_KEYS, 0, 999, 0);
+  p_electrons->SetToolTip(_("The electrons that pass through the external "
+                            "circuit in the reaction as written. The table then "
+                            "gives the voltage; 0 leaves it out."));
+  cell->Add(p_electrons, 0);
+  cell->Add(new wxStaticText(this, wxID_ANY, _("Formula units:")), 0,
+            wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, 6);
+  p_units = new wxSpinCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                           wxSize(70, -1), wxSP_ARROW_KEYS, 1, 999, 1);
+  p_units->SetToolTip(_("The formula units formed in the reaction as written. "
+                        "The table then gives the energy of one of them."));
+  cell->Add(p_units, 0);
+  p_electrons->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent&) { update(); });
+  p_units->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent&) { update(); });
+  top->Add(cell, 0, wxLEFT | wxRIGHT | wxTOP, 10);
+
   p_std = new wxCheckBox(this, wxID_ANY, _("1 M standard state (solution)"));
   p_std->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { update(); });
   p_results = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
@@ -237,6 +257,8 @@ void CompareEnergiesDialog::update()
     return;
   }
   SumResult r = sumEnergies(t[0], t[1]);
+  r.electrons = p_electrons->GetValue();
+  r.units = p_units->GetValue();
   if (p_temp->GetValue().IsEmpty() && r.gTemperature > 0)
     p_temp->ChangeValue(wxString::Format("%.2f", r.gTemperature));
   const double kelvin = atof(p_temp->GetValue().utf8_str());
@@ -259,6 +281,13 @@ void CompareEnergiesDialog::setTreatment(const string& treatment)
 void CompareEnergiesDialog::setTemperature(const string& kelvin)
 {
   p_temp->ChangeValue(wxString::FromUTF8(kelvin.c_str()));
+  update();
+}
+
+void CompareEnergiesDialog::setCell(int electrons, int units)
+{
+  p_electrons->SetValue(electrons);
+  p_units->SetValue(units);
   update();
 }
 
