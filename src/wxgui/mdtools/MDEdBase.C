@@ -17,6 +17,7 @@
 #include <sstream>
 #include <cstdlib>
 #include <memory>
+#include <stdexcept>
   using std::ofstream;
   using std::ifstream;
 #include <strstream>
@@ -71,6 +72,7 @@
 #include "wxgui/GromacsRunPanel.H"
 #include "wxgui/WindowShot.H"
 #include "wxgui/MDEdBase.H"
+#include "wxgui/RemoteCheckRow.H"
 #include "wxgui/InProcessTools.H"
 #include "util/MqttLink.H"
 #include "wx/app.h"
@@ -669,6 +671,34 @@ string MDEdBase::checkText()
    return said;
 }
 
+wxWindow *MDEdBase::makeRemoteCheck(wxWindow *parent, wxTextCtrl *text)
+{
+   MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
+   const JCode *codecap = task != 0 ? task->application() : 0;
+   if (codecap == 0 || codecap->remoteCheckScript().empty()) return 0;
+   return new RemoteCheckRow(parent, text, codecap->getCodeName(), task->launchdata().machine,
+                             [this](RemoteInputCheck::Job& job) {
+      MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
+      const JCode *codecap = task != 0 ? task->application() : 0;
+      std::unique_ptr<SDirectory> dir(TempStorage::getTempDirectory("ECCEverify"));
+      if (codecap == 0 || !dir) throw std::runtime_error("no task or no temporary folder");
+      job.dir = dir->path();
+      job.input = checkName(*codecap);
+      {
+         ofstream out((job.dir + "/" + job.input).c_str(), std::ios::binary);
+         out << inputText(task);
+      }
+      stageForCheck(task, job.dir);
+      string launchpp;
+      codecap->get_string("LaunchPreprocessor", launchpp);
+      launchpp.erase(launchpp.find_last_not_of(' ') + 1);
+      job.launchpp = Spawn::script(Ecce::codeFile(Ecce::CodeParsers, launchpp));
+      job.reader = Spawn::script(Ecce::codeFile(Ecce::CodeParsers, codecap->remoteCheckReader()));
+      job.gensub = Spawn::script(string(Ecce::ecceHome()) + "/scripts/gensub");
+      job.checkScript = Ecce::codeFile(Ecce::CodeParsers, codecap->remoteCheckScript());
+   });
+}
+
 void MDEdBase::OnVerifyClick(wxCommandEvent&)
 {
    wxDialog dlg(this, wxID_ANY, _("Verify"), wxDefaultPosition, wxSize(640, 360),
@@ -679,6 +709,7 @@ void MDEdBase::OnVerifyClick(wxCommandEvent&)
        wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP);
    text->SetInsertionPoint(0);
    col->Add(text, 1, wxEXPAND | wxALL, 8);
+   if (wxWindow *row = makeRemoteCheck(&dlg, text)) col->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT, 8);
    col->Add(dlg.CreateStdDialogButtonSizer(wxCLOSE), 0, wxEXPAND | wxALL, 8);
    dlg.SetSizer(col);
    dlg.SetEscapeId(wxID_CLOSE);

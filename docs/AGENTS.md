@@ -631,6 +631,13 @@ the Organizer's small picture); only the camera turns, and not after `sethome`.
 Script: `sethome`, `resetview`, `camerastate` (prints `back=` and `right=`);
 test `tests/apps/viewer_lab_test.py line flat`.
 
+GROMACS Verify, "Also check with GROMACS on MACHINE" (#371): `RemoteInputCheck`
+(wx-free; `RemoteCheckRow` is its row in the window) runs the scripts of the launch
+check (`gromacs.launchpp`, `gensub -k gromacs.remotecheck`) in a temporary folder
+`ecce-verify-*` on the machine, off the GUI thread, and removes it. Limit
+`ECCE_REMOTE_CHECK_TIMEOUT` (30 s). It never asks for a password. Test
+`gromacs_verify_remote`.
+
 The mouse wheel never changes a list or a number field (`wxgui/WheelScrolls.H`,
 installed by `ewxApp` for every program, the Calculation Editor included, and by
 `ecce-dialog` for the Details windows; test `wheel-fields`): in a scrolling panel

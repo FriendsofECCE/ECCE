@@ -1,0 +1,143 @@
+#include "wxgui/RemoteInputCheck.H"
+
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include "util/Spawn.H"
+
+using std::string;
+using std::vector;
+namespace fs = std::filesystem;
+
+namespace {
+
+string trimmed(const string& s)
+{
+  const size_t a = s.find_first_not_of(" \n"), b = s.find_last_not_of(" \n");
+  return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+
+Spawn::Result local(vector<string> argv, const vector<string>& more, const string& dir)
+{
+  argv.insert(argv.end(), more.begin(), more.end());
+  Spawn::Options o;
+  o.dir = dir;
+  o.noInput = true;
+  o.err = Spawn::WITH_OUTPUT;
+  o.timeout = 60;
+  // Also when this computer has GROMACS: the machine's is the one asked for.
+  o.env.push_back(std::make_pair(string("ECCE_REMOTE_CHECK"), string("1")));
+  Spawn::Result r = Spawn::run(argv, o);
+  r.out.erase(std::remove(r.out.begin(), r.out.end(), '\r'), r.out.end());
+  return r;
+}
+
+string quoted(const string& s)
+{
+  string q = "'";
+  for (char c : s) q += c == '\'' ? string("'\\''") : string(1, c);
+  return q + "'";
+}
+
+struct Folder {           // of this computer; gone however the check ends
+  const string path;
+  ~Folder() { std::error_code e; fs::remove_all(fs::u8path(path), e); }
+};
+
+string check(const RemoteInputCheck::Job& job, RemoteInputCheck::Machine& on,
+             const std::atomic<bool>& cancelled)
+{
+  const string notRun = "The input was not checked on " + job.machine + ": ";
+  std::ofstream(fs::u8path(job.dir + "/ecce-check.params")) << "inputFile: " << job.input << "\n";
+  Spawn::Result r = local(job.launchpp, {"-p", "ecce-check.params"}, job.dir);
+  if (!r.ok()) return notRun + "\n" + trimmed(r.out + "\n" + r.problem);
+  if (r.out.find("ECCE-REMOTE-CHECK") == string::npos)
+    return "There is nothing for " + job.code + " to check on " + job.machine + " yet.\n" +
+           trimmed(r.out.substr(0, r.out.find("ECCE-LAUNCH-WARNING")));
+  vector<string> files;
+  for (const auto& f : fs::directory_iterator(fs::u8path(job.dir)))
+    if (f.is_regular_file() && f.path().filename() != "ecce-check.params")
+      files.push_back(f.path().u8string());
+
+  string why, out;
+  if (cancelled) return "";
+  if (!on.open(why))
+    return notRun + trimmed(why) + "\nIf " + job.machine +
+           " wants a password, log in to it from Launch first, then check again.";
+  if (cancelled) return "";
+  if (!on.run("umask 077; for d in \"${TMPDIR:-/tmp}\" /tmp \"$HOME\"; do\n"
+              "  f=$d/ecce-verify-$$-`date +%s`; mkdir \"$f\" 2>/dev/null && { echo \"FOLDER $f\"; break; }\n"
+              "done", out, 30, why))
+    return notRun + trimmed(why);
+  out.erase(std::remove(out.begin(), out.end(), '\r'), out.end());
+  const size_t at = out.find("FOLDER /");
+  if (at == string::npos) return notRun + "no temporary folder could be made there.";
+  const string folder = out.substr(at + 7, out.find('\n', at) - at - 7);
+  const string remove = "cd /; rm -rf " + quoted(folder);
+  auto leave = [&](const string& text) {
+    string o, w;
+    if (!on.run(remove, o, 30, w))
+      return text + (text.empty() ? "" : "\n") + "The folder " + folder + " on " +
+             job.machine + " could not be removed: " + trimmed(w);
+    return text;
+  };
+
+  if (cancelled) return leave("");
+  r = local(job.gensub, {"-Q", "sh", "-H", job.machine, "-c", job.code, "-r", folder,
+                         "-i", job.input, "-o", "ecce-check.log", "-S", "check", "-C", "check",
+                         "-f", job.dir + "/ecce-check.job", "-k", job.checkScript}, job.dir);
+  const string script = job.dir + "/ecce-check.sh";
+  if (!fs::exists(fs::u8path(script)))
+    return leave(notRun + "\n" + trimmed(r.out + "\n" + r.problem));
+  files.push_back(script);
+  for (const string& f : files) {
+    if (cancelled) return leave("");
+    if (!on.put({f}, folder, why)) return leave(notRun + trimmed(why));
+  }
+  if (cancelled) return leave("");
+  // The trap: the folder also goes when the connection ends in the middle.
+  const bool ran = on.run("trap " + quoted(remove) + " 0; trap 'exit 1' 1 2 13 15\ncd " +
+                          quoted(folder) + " && sh ./ecce-check.sh " + std::to_string(job.limit),
+                          out, job.limit + 15, why);
+  if (cancelled || !ran) return leave(cancelled ? "" : notRun + trimmed(why));
+
+  out.erase(std::remove(out.begin(), out.end(), '\r'), out.end());
+  const string begin = "ECCE-CHECK-BEGIN\n", ready = "ECCE-CHECK-READY\n", finish = "ECCE-CHECK-END ";
+  const size_t from = out.find(begin), start = out.find(ready), to = out.rfind(finish);
+  const int status = to == string::npos ? 125 : atoi(out.c_str() + to + finish.size());
+  if (status == 124)
+    return leave(notRun + "the check took more than " + std::to_string(job.limit) + " s.");
+  const bool judged = from != string::npos && start != string::npos && to != string::npos &&
+                      from < start && start < to && (status < 125 || status > 127);
+  const size_t text = start != string::npos ? start + ready.size() :
+                      from != string::npos ? from + begin.size() : 0;
+  const string said = to != string::npos && to > text ? out.substr(text, to - text) : "";
+  if (!judged) return leave(notRun + "the check could not be run there.\n" + trimmed(said));
+
+  std::ofstream(fs::u8path(job.dir + "/ecce-check.txt"), std::ios::binary) << status << "\n" << said;
+  r = local(job.reader, {"-r", "ecce-check.txt"}, job.dir);
+  string answer = r.ok() ? r.out : said;
+  const string warning = "ECCE-LAUNCH-WARNING\n", original = "ECCE-ORIGINAL-MESSAGE\n";
+  size_t mark = answer.find(warning);
+  if (mark != string::npos) answer.erase(0, mark + warning.size());
+  mark = answer.find(original);
+  if (mark != string::npos)
+    answer.replace(mark, original.size(), "\n" + job.code + "'s own message:\n\n");
+  return leave(trimmed(answer));
+}
+
+}
+
+string RemoteInputCheck::run(const Job& job, Machine& on, const std::atomic<bool>& cancelled)
+{
+  Folder mine{job.dir};
+  return check(job, on, cancelled);
+}
+
+int RemoteInputCheck::timeLimit()
+{
+  const char *set = getenv("ECCE_REMOTE_CHECK_TIMEOUT");
+  const int limit = set ? atoi(set) : 30;
+  return limit < 1 ? 30 : limit;
+}
