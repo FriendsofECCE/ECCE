@@ -372,7 +372,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   }
 
   // ---- exchange-correlation: skeleton second derivatives and Vxc derivatives
-  // at fixed density; the grid is that of the SCF and does not move.  A closed
+  // at fixed density, on the SCF's grid, which moves with the atoms.  A closed
   // shell goes through libxc unpolarised with the total density. ----
   std::unique_ptr<XcIntegrator> xc;
   const std::vector<Mat> Pxc = nch == 2 ? std::vector<Mat>{r.D_a, r.D_b} : std::vector<Mat>{Dt};

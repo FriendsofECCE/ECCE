@@ -13,9 +13,6 @@ import sys
 import tempfile
 
 LIMIT = 1.0  # cm-1
-# The analytic Hessian leaves out the motion of the DFT grid, which shows when
-# the molecule is not along an axis of the grid.
-LIMIT_TILTED_GRID = 4.0
 MOLECULES = {  # atoms along the axis, angstrom
     "CO2": [("O", -1.1879), ("C", 0.0), ("O", 1.1879)],
     "CS2": [("S", -1.52), ("C", 0.0), ("S", 1.52)],
@@ -79,7 +76,7 @@ def main():
                     check(len(got) == len(ref) == 3 * len(atoms) - 5, what + ": %d and %d frequencies" % (len(got), len(ref)))
                     d = max([abs(a - b) for a, b in zip(got, ref)] or [math.inf])
                     worst = max(worst, d)
-                    check(d < (LIMIT_TILTED_GRID if dft and axis == "diagonal" else LIMIT), what + ": %.2f cm-1 from the numerical one" % d)
+                    check(d < LIMIT, what + ": %.2f cm-1 from the numerical one" % d)
             print("%-6s %-5s largest difference %.3f cm-1" % (method, name, worst), flush=True)
 
     # Rounding in the coordinates must not make a linear molecule a bent one.

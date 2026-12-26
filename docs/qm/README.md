@@ -292,7 +292,9 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   the gradient (#1250), so it is the derivative of the printed energy on any
   grid, and the net force is zero. The net torque is not: the angular grids do
   not turn with the molecule, so the energy itself depends slightly on its
-  orientation. The analytic Hessian still holds the grid fixed.
+  orientation. The analytic Hessian moves the grid with the
+  atoms too: held still, the grid's error near a nucleus (up to 0.2
+  hartree/bohr^2 at copper) hides the force constant of a weak bond.
 * Optimiser (`optimizer.cpp`): Cartesian BFGS, Lindh model Hessian
   (stretches, bends, torsions) as the start, rational function steps in the
   space with translation and rotation removed, trust radius 0.3 bohr (at most
@@ -456,9 +458,6 @@ did not converge). Further keywords: `hessian_step` (bohr, default 0.005),
   step is a compromise: smaller ones amplify the SCF noise, larger ones the
   cubic terms; 0.0025 and 0.005 agree to 0.05 cm-1 for water B3LYP, 0.02 is off by 0.8, and
   0.005 reproduces ORCA's analytic frequencies to 0.2-0.8 cm-1.
-  With DFT the Hessian is the derivative of the gradient that neglects the
-  grid-weight terms, so translations and rotations carry a residual of a few
-  cm-1 (printed, see below).
 * Analysis: masses of the most abundant isotopes (hydrogen 1.00783, not
   deuterium or the average; elements up to Kr), mass-weighted Hessian,
   translations and rotations about the centre of mass projected out (3 for an

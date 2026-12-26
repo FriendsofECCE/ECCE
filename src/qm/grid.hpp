@@ -22,6 +22,10 @@ class BeckePartition {
   double share(int A, const double* p);
   // g[3B+c] += f d ln(share of A at p)/dR_B, the point moving with atom A.
   void add_log_gradient(int A, const double* p, double f, double* g);
+  // The same with the second derivatives: fills g with d ln(share)/dx (3 per
+  // atom, atom A carrying the point) and adds f d2(share)/dxdy / share to H,
+  // which is column-major, 3 natm x 3 natm and symmetric.
+  void add_hessian(int A, const double* p, double f, double* g, double* H);
 
  private:
   void cells(const double* p);
