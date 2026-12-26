@@ -83,7 +83,7 @@ def main():
                                ("of another method", heat, "energy")):
             dump, line = write(aux)
             check(dump == plain, "mopac.aux " + name + ": the file is the one without it")
-            check("not used" in line and why in line, "mopac.aux " + name + ": the reason is given: " + line.strip()[-160:])
+            check("not used" in line and why in line and tmp not in line and ".h5" not in line.split("not used")[1], "mopac.aux " + name + ": the reason is given: " + line.strip()[-160:])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("%d failed" % failed)

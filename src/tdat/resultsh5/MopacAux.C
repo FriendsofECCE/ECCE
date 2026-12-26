@@ -144,7 +144,7 @@ bool readMopacAux(const string& path, Model& m, string& err) {
     }
   }
   if (one["MOPAC_VERSION"].empty() || txt["ATOM_EL"].empty()) { err = "not a MOPAC .aux file: " + path; return false; }
-  if (!complete) { err = "the .aux file ends early (the run did not finish): " + path; return false; }
+  if (!complete) { err = "the file ends early, the run did not finish: " + path; return false; }
 
   m = Model();
   const size_t N = txt["ATOM_EL"].size();

@@ -1190,6 +1190,8 @@ bool addAuxFile(IPropCalculation *calc, Model& g, string& line)
   bool ok = have && resultsh5::readMopacAux(path, q, err);
   std::remove(path.c_str());
   if (!have) return false;
+  const string::size_type temporary = err.find(path);
+  if (temporary != string::npos) err.replace(temporary, path.size(), name);
   if (ok && (q.atomicNumber != g.atomicNumber || !resultsh5::reorient(q, g.coord, err))) {
     ok = false;
     err = "its structure is not the calculation's";
