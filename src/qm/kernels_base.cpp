@@ -6,7 +6,7 @@ namespace qm {
 #define VW 2
 #include "kernels_body.inc"
 
-const Kernels kernels_base = {"base", nullptr, gauss, radial, terms, axpy, rowdots, combine, jk8};
+const Kernels kernels_base = {"base", nullptr, gauss, radial, terms, axpy, rowdots, combine, jk8, jk1};
 
 const Kernels& kernels() {
   static const Kernels& k = []() -> const Kernels& {

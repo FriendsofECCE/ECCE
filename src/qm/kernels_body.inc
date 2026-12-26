@@ -121,4 +121,50 @@ void jk8(long ij, const int* pi, const int* pj, const double* row, int n, const 
   }
 }
 
+void jk1(int i, int j, const double* row, int n, const double* D, double* J, double* K) {
+  const long long N = n;
+  const double *Di = D + N * i, *Dj = D + N * j;
+  const double wij = i == j ? 0.5 : 1.0, dij = 2.0 * wij * Di[j];
+  double jij = 0;
+  for (int k = 0; k <= i; ++k) {
+    const int len = k < i ? k + 1 : j + 1;
+    const double* v = row;
+    row += len;
+    const double* Dk = D + N * k;
+    double* Jk = J + N * k;
+    double *Ki = K ? K + N * i : nullptr, *Kj = K ? K + N * j : nullptr;
+    const double djk = wij * Dj[k], dik = wij * Di[k];
+    V a = V{}, b = V{}, c = V{};
+    int l = 0;
+    // the last element is k = l or (kl) = (ij), which count half
+    for (; l + VW < len; l += VW) {
+      const V x = load(v + l);
+      a += x * load(Dk + l);
+      store(Jk + l, load(Jk + l) + dij * x);
+      if (!K) continue;
+      b += x * load(Dj + l);
+      c += x * load(Di + l);
+      store(Ki + l, load(Ki + l) + djk * x);
+      store(Kj + l, load(Kj + l) + dik * x);
+    }
+    double sa = 0, sb = 0, sc = 0;
+    for (int q = 0; q < VW; ++q) { sa += a[q]; sb += b[q]; sc += c[q]; }
+    for (; l < len; ++l) {
+      double x = v[l];
+      if (l == k) x *= 0.5;
+      if (k == i && l == j) x *= 0.5;
+      sa += x * Dk[l];
+      Jk[l] += dij * x;
+      if (!K) continue;
+      sb += x * Dj[l];
+      sc += x * Di[l];
+      Ki[l] += djk * x;
+      Kj[l] += dik * x;
+    }
+    jij += sa;
+    if (K) { Ki[k] += wij * sb; Kj[k] += wij * sc; }
+  }
+  J[j + N * i] += 2.0 * wij * jij;
+}
+
 }  // namespace

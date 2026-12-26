@@ -32,6 +32,8 @@ struct Kernels {
   // of 8 symmetric densities at once; D, J, K are n x n x 8, the density
   // index fastest.  J and K still need their transpose added.
   void (*jk8)(long ij, const int* pi, const int* pj, const double* row, int n, const double* D, double* J, double* K);
+  // The same row for one symmetric density, n x n; K may be null.
+  void (*jk1)(int i, int j, const double* row, int n, const double* D, double* J, double* K);
 };
 
 extern const Kernels kernels_base;

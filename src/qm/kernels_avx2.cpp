@@ -98,6 +98,6 @@ void gemm(int trans, int m, int n, int k, const double* A, int lda_, const doubl
 
 }  // namespace
 
-const Kernels kernels_avx2 = {"avx2", gemm, gauss, radial, terms, axpy, rowdots, combine, jk8};
+const Kernels kernels_avx2 = {"avx2", gemm, gauss, radial, terms, axpy, rowdots, combine, jk8, jk1};
 
 }  // namespace qm

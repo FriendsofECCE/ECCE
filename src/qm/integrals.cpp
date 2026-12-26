@@ -193,9 +193,9 @@ void EriStore::contract(const std::vector<Mat>& D, int nsym, std::vector<Mat>& J
     for (int j = 0; j <= i; ++j, ++p) { pi[p] = i; pj[p] = j; }
   J.assign(nd, Mat::Zero(n_, n_));
   if (want_k) K.assign(nd, Mat::Zero(n_, n_)); else K.clear();
+  const Kernels& kern = kernels();
   if (nd > 2) {  // CPHF: 8 densities per pass over the integrals
     const size_t nn = static_cast<size_t>(n_) * n_;
-    const Kernels& kern = kernels();
     for (int d0 = 0; d0 < nd; d0 += 8) {
       const int m = std::min(8, nd - d0);
       std::vector<double> D8(8 * nn, 0.0);
@@ -230,6 +230,11 @@ void EriStore::contract(const std::vector<Mat>& D, int nsym, std::vector<Mat>& J
     for (long ij = 0; ij < static_cast<long>(np); ++ij) {
       const int i = pi[ij], j = pj[ij];
       const double* row = &v_[static_cast<size_t>(ij) * (ij + 1) / 2];
+      if (nsym == nd) {
+        for (int d = 0; d < nd; ++d)
+          kern.jk1(i, j, row, n_, D[d].data(), Jt[d].data(), want_k ? Kt[d].data() : nullptr);
+        continue;
+      }
       for (long kl = 0; kl <= ij; ++kl) {
         double v = row[kl];
         if (v == 0.0) continue;
