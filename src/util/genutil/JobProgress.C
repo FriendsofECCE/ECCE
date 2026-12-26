@@ -565,6 +565,14 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
           first += " \xc2\xb7 " + prepareStepName(st.field("tool"));
         if (st.field("done") == "yes") first += " \xc2\xb7 done";
       }
+      // Named parts of a run ("part=induction"): part k is under way, and the
+      // parts take very different times, so no time left is given.
+      const string part = st.field("part");
+      if (!part.empty()) {
+        const bool done = st.field("done") == "yes";
+        b.fraction = done ? 1.0 : (k - 1) / n;
+        first += " \xc2\xb7 " + (done ? string("done") : part);
+      }
       double eta;
       if (st.field("done") == "yes") {
         double real, imag;
@@ -572,7 +580,7 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
             number(st.field("imaginary"), imag))
           first += fmt(" \xc2\xb7 %.0f modes", real + imag) +
                    fmt(", %.0f imaginary", imag);
-      } else if (st.name != "prepare" && !rounds &&
+      } else if (st.name != "prepare" && !rounds && part.empty() &&
                  st.field("kind") != "analytic" &&
                  !finished &&
                  number(st.field("eta"), eta) && eta > 0) {
