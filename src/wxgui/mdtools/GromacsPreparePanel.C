@@ -94,6 +94,7 @@ static const WaterInfo WATERS[] = {
   { "tip4pew", "TIP4P-Ew" },  { "tip5p",   "TIP5P" },
   { "tip5pe",  "TIP5P (Ewald)" }, { "tips3p",  "TIPS3P" },
   { "spc",     "SPC" },       { "spce",    "SPC/E" },
+  { "tip4pice", "TIP4P/Ice" },
 };
 
 struct ForceFieldInfo { const char *id; const char *label; const char *waters; };
@@ -996,7 +997,10 @@ void GromacsPreparePanel::fillWaters(const string& preferred)
     ids = watersOf(ffId(p_ff->GetSelection()));
     // pdb2gmx has no word for the other models a force field lists; a recipe
     // that names one still shows it.  A box of molecules needs no pdb2gmx.
-    if (!isBox()) {
+    if (isBox()) {
+      // gmx_box.py writes this one itself; no force field of GROMACS has it
+      if (std::find(ids.begin(), ids.end(), "tip4pice") == ids.end()) ids.push_back("tip4pice");
+    } else {
       const string known = " spc spce tip3p tip4p tip5p tips3p ";
       vector<string> taken;
       for (size_t i = 0; i < ids.size(); i++)
@@ -2456,9 +2460,15 @@ static const BoxKindInfo BOXKINDS[] = {
   { "NaCl (ion pairs)", "salt", "", "NA" },
   { "KCl (ion pairs)", "salt", "", "K" },
   { "Molecule from files", "mol", "", "" },
+  { "Ice (Ih)", "ice", "", "" },
+  { "NaCl crystal", "crystal", "", "NA" },
+  { "KCl crystal", "crystal", "", "K" },
 };
 static const int NBOXKIND = sizeof(BOXKINDS) / sizeof(BOXKINDS[0]);
 static const int BOX_OWN_ATOM = 3;
+static const int NBOXPACKED = 8;       // the crystals after these are a first kind only
+
+static bool isCrystal(const string& kind) { return kind == "ice" || kind == "crystal"; }
 
 // The second kind's choice has "None" first, the first kind's has not.
 static int boxRow(int which, int selection) { return selection + (which == 0 ? 1 : 0); }
@@ -2470,9 +2480,10 @@ wxSizer *GromacsPreparePanel::makeBoxOfMolecules()
   wxFlexGridSizer *g = new wxFlexGridSizer(2, 6, 8);
   g->AddGrowableCol(1);
   for (int k = 0; k < 2; k++) {
-    g->Add(label(box, k == 0 ? _("First kind:") : _("Second kind:")), 0, wxALIGN_CENTER_VERTICAL);
+    p_bkindLabel[k] = label(box, k == 0 ? _("First kind:") : _("Second kind:"));
+    g->Add(p_bkindLabel[k], 0, wxALIGN_CENTER_VERTICAL);
     wxArrayString kinds;
-    for (int i = 1 - k; i < NBOXKIND; i++) kinds.Add(U(BOXKINDS[i].label));
+    for (int i = 1 - k; i < (k == 0 ? NBOXKIND : NBOXPACKED); i++) kinds.Add(U(BOXKINDS[i].label));
     p_bkind[k] = new ewxChoice(box, ID_BFIELD, wxDefaultPosition, wxDefaultSize, kinds);
     p_bkind[k]->SetSelection(0);
     g->Add(p_bkind[k], 0);
@@ -2492,7 +2503,8 @@ wxSizer *GromacsPreparePanel::makeBoxOfMolecules()
     p_bn[k] = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
     g->Add(shortField(p_bn[k]), 0);
   }
-  g->Add(label(box, _("Amounts:")), 0, wxALIGN_CENTER_VERTICAL);
+  p_bamountLabel = label(box, _("Amounts:"));
+  g->Add(p_bamountLabel, 0, wxALIGN_CENTER_VERTICAL);
   wxArrayString am;
   am.Add(_("number of each kind"));
   am.Add(_("total and mole fraction"));
@@ -2507,6 +2519,23 @@ wxSizer *GromacsPreparePanel::makeBoxOfMolecules()
   g->Add(p_bsizeby, 0, wxALIGN_CENTER_VERTICAL);
   p_bsize = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
   g->Add(shortField(p_bsize), 0, wxALIGN_CENTER_VERTICAL);
+  p_bcellsLabel = label(box, _("Unit cells (a b c):"));
+  g->Add(p_bcellsLabel, 0, wxALIGN_CENTER_VERTICAL);
+  p_bcells = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
+  p_bcells->SetToolTip(U("How often the unit cell is repeated along x, y and z. Ice: 8 molecules in "
+                         "0.45 × 0.78 × 0.74 nm. NaCl: 4 ion pairs in a cube of 0.564 nm."));
+  g->Add(shortField(p_bcells), 0);
+  p_bgapLabel = label(box, _("Water on each side (nm):"));
+  g->Add(p_bgapLabel, 0, wxALIGN_CENTER_VERTICAL);
+  p_bgap = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
+  p_bgap->SetToolTip(_("The thickness of water between the crystal and the box, on all six sides. "
+                       "With 0 there is no water and the crystal is endless."));
+  g->Add(shortField(p_bgap), 0);
+  g->Add(label(box, _("Vacuum along z (nm):")), 0, wxALIGN_CENTER_VERTICAL);
+  p_bvacuum = new ewxTextCtrl(box, ID_BFIELD, wxEmptyString);
+  p_bvacuum->SetToolTip(_("Empty space added to the box along z: a slab with two surfaces. With 0 "
+                          "there is none."));
+  g->Add(shortField(p_bvacuum), 0);
   sb->Add(g, 0, wxALL | wxEXPAND, 6);
   p_bnote = label(box, wxEmptyString);
   sb->Add(p_bnote, 0, wxALL | wxEXPAND, 6);
@@ -2524,11 +2553,14 @@ void GromacsPreparePanel::showBox()
   static const char *DEFAULTS[][2] = {      // gmx_box.py's own
     { "KIND1", "lj" }, { "KIND2", "none" }, { "ATOM1", BOXKINDS[1].atom },
     { "ATOM2", BOXKINDS[2].atom }, { "N1", "500" }, { "N2", "10" }, { "X2", "0.1" },
-    { "RHO", "1.40" }, { "EDGE", "3.0" }, { "AMOUNT", "numbers" }, { "SIZEBY", "density" } };
+    { "RHO", "1.40" }, { "EDGE", "3.0" }, { "CELLS", "5 4 4" }, { "GAP", "1.0" }, { "VACUUM", "0" },
+    { "AMOUNT", "numbers" }, { "SIZEBY", "density" } };
   for (size_t i = 0; i < sizeof(DEFAULTS) / sizeof(DEFAULTS[0]); i++)
     if (p_model->boxKeys().count(DEFAULTS[i][0]) == 0)
       p_model->boxKey(DEFAULTS[i][0], DEFAULTS[i][1]);
-  const bool two = p_model->boxKey("KIND2") != "none";
+  const string firstKind = p_model->boxKey("KIND1");
+  const bool crystal = isCrystal(firstKind);
+  const bool two = !crystal && p_model->boxKey("KIND2") != "none";
   const bool fraction = two && p_model->boxKey("AMOUNT") == "fraction";
   const bool edge = p_model->boxKey("SIZEBY") == "edge";
   for (int k = 0; k < 2; k++) {
@@ -2538,7 +2570,7 @@ void GromacsPreparePanel::showBox()
     for (int i = 0; i < NBOXKIND && !own; i++) {
       if (kind != BOXKINDS[i].kind) continue;
       if (kind == "lj" && i != BOX_OWN_ATOM && p_model->boxKey("ATOM" + n) != BOXKINDS[i].atom) continue;
-      if (kind == "salt" && p_model->positiveIon() != BOXKINDS[i].ion) continue;
+      if ((kind == "salt" || kind == "crystal") && p_model->positiveIon() != BOXKINDS[i].ion) continue;
       row = i;
       break;
     }
@@ -2548,13 +2580,16 @@ void GromacsPreparePanel::showBox()
     if (p_bn[k]->GetValue() != U(number.c_str())) p_bn[k]->ChangeValue(U(number.c_str()));
     if (p_batom[k]->GetValue() != U(p_model->boxKey("ATOM" + n).c_str()))
       p_batom[k]->ChangeValue(U(p_model->boxKey("ATOM" + n).c_str()));
-    p_batomLabel[k]->Show(row == BOX_OWN_ATOM);
-    p_batom[k]->Show(row == BOX_OWN_ATOM);
-    p_bfiles[k]->Show(kind == "mol");
+    const bool used = k == 0 || !crystal;
+    p_bkindLabel[k]->Show(used);
+    p_bkind[k]->Show(used);
+    p_batomLabel[k]->Show(used && row == BOX_OWN_ATOM);
+    p_batom[k]->Show(used && row == BOX_OWN_ATOM);
+    p_bfiles[k]->Show(used && kind == "mol");
     p_bfiles[k]->SetLabel(p_model->boxKey("MOL" + n).empty() ? _("Choose .itp and .gro...")
                                                             : _("Files chosen; change..."));
-    p_bnLabel[k]->Show(k == 0 || two);
-    p_bn[k]->Show(k == 0 || two);
+    p_bnLabel[k]->Show(!crystal && (k == 0 || two));
+    p_bn[k]->Show(!crystal && (k == 0 || two));
     p_bkind[k]->Enable(p_editable);
     p_bn[k]->Enable(p_editable);
     p_batom[k]->Enable(p_editable);
@@ -2569,6 +2604,21 @@ void GromacsPreparePanel::showBox()
   const wxString size = U(p_model->boxKey(edge ? "EDGE" : "RHO").c_str());
   if (p_bsize->GetValue() != size) p_bsize->ChangeValue(size);
   p_bsize->Enable(p_editable);
+  p_bamountLabel->Show(!crystal);
+  p_bamount->Show(!crystal);
+  p_bsizeby->Show(!crystal);
+  p_bsize->Show(!crystal);
+  p_bcellsLabel->Show(crystal);
+  p_bcells->Show(crystal);
+  p_bgapLabel->Show(firstKind == "crystal");
+  p_bgap->Show(firstKind == "crystal");
+  ewxTextCtrl *fields[] = { p_bcells, p_bgap, p_bvacuum };
+  const char *keys[] = { "CELLS", "GAP", "VACUUM" };
+  for (int i = 0; i < 3; i++) {
+    const wxString value = U(p_model->boxKey(keys[i]).c_str());
+    if (fields[i]->GetValue() != value) fields[i]->ChangeValue(value);
+    fields[i]->Enable(p_editable);
+  }
 }
 
 void GromacsPreparePanel::OnBoxField(wxCommandEvent& event)
@@ -2583,6 +2633,7 @@ void GromacsPreparePanel::OnBoxField(wxCommandEvent& event)
       p_model->boxKey("KIND" + n, b.kind);
       if (*b.atom) p_model->boxKey("ATOM" + n, b.atom);
       if (*b.ion) p_model->positiveIon(b.ion);
+      if (string(b.kind) == "ice") fillWaters("tip4pice");
     }
     string number(p_bn[k]->GetValue().ToUTF8()), atom(p_batom[k]->GetValue().ToUTF8());
     if (from == p_bn[k])
@@ -2594,6 +2645,9 @@ void GromacsPreparePanel::OnBoxField(wxCommandEvent& event)
       p_model->boxKey("ATOM" + n, atom);
     }
   }
+  if (from == p_bcells) p_model->boxKey("CELLS", string(p_bcells->GetValue().ToUTF8()));
+  if (from == p_bgap) p_model->boxKey("GAP", string(p_bgap->GetValue().ToUTF8()));
+  if (from == p_bvacuum) p_model->boxKey("VACUUM", string(p_bvacuum->GetValue().ToUTF8()));
   if (from == p_bamount)
     p_model->boxKey("AMOUNT", p_bamount->GetSelection() == 1 ? "fraction" : "numbers");
   if (from == p_bsizeby)

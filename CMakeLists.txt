@@ -4043,6 +4043,11 @@ if(NOT WIN32)
                    $<TARGET_FILE:remote_input_check_test>)
   set_tests_properties(gromacs_verify_remote PROPERTIES TIMEOUT 120)
 endif()
+# #543: ice, a crystal in water and a vacuum, measured on the coordinates (3 s).
+add_test(NAME gromacs_crystals
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/crystal_test.py)
+set_tests_properties(gromacs_crystals PROPERTIES TIMEOUT 60)
 # #543: boxes of atoms, water, ions and small molecules, packed and run.
 add_test(NAME gromacs_box_of_molecules
          COMMAND ${PYTHON3_EXECUTABLE}

@@ -198,6 +198,11 @@ files. Give the numbers, or a total and a mole fraction, and the density
 wrong. The molecules are placed at random, so run Optimize next, then
 Equilibrate. If they do not all fit, the output says how many did.
 
+The first kind can also be ice Ih or a crystal of NaCl or KCl, by unit cells;
+the salt gets a layer of water of the thickness you choose. "Vacuum along z"
+makes a slab of any of these. The water model TIP4P/Ice is offered for this
+source. The help page "GROMACS MD Prepare" has the steps.
+
 ## MINFF mineral topologies (#241, step 1)
 
 `scripts/minff_topology.py` builds a GROMACS system for a mineral with the

@@ -204,9 +204,10 @@ class GromacsPreparePanel : public ewxPanel
       ewxButton *p_mcellBtn, *p_mbuild;
       wxPanel *p_mbuildFrame;
       ewxChoice *p_bkind[2], *p_bamount, *p_bsizeby;
-      ewxTextCtrl *p_bn[2], *p_batom[2], *p_bsize;
+      ewxTextCtrl *p_bn[2], *p_batom[2], *p_bsize, *p_bcells, *p_bgap, *p_bvacuum;
       ewxButton *p_bfiles[2];
       ewxStaticText *p_bnLabel[2], *p_batomLabel[2], *p_bnote;
+      ewxStaticText *p_bkindLabel[2], *p_bamountLabel, *p_bcellsLabel, *p_bgapLabel;
       wxSizer *p_boxSizer, *p_waterSizer, *p_ionSizer;
       vector<wxWindow*> p_ffFields;
       wxTimer p_boxTimer;
