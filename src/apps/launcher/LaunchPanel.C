@@ -390,6 +390,9 @@ void LaunchPanel::refit()
     Layout();
     p_host->relayout();
     layoutTree(this);
+    // GTK does not move the rows inside a scrolled area whose own size stays:
+    // they were drawn, and took clicks, at their places for the last machine.
+    ToolTabs::allocate(this);
 }
 
 

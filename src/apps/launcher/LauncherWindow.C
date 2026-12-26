@@ -84,6 +84,21 @@ public:
   string get(const string& what) override
   {
     if (!p_panel) return "";
+    // Test hooks: a user's pick of a machine, a scroll, and the rows not
+    // drawn where they are laid out.
+    if (what.compare(0, 5, "pick ") == 0)
+      return p_panel->pickMachine(what.substr(5)) ? "ok" : "not in the list";
+    wxScrolledWindow *sw = wxDynamicCast(p_panel->GetParent(), wxScrolledWindow);
+    if (what.compare(0, 7, "scroll ") == 0 && sw) {
+      sw->Scroll(0, atoi(what.c_str() + 7));
+      return wxString::Format("at=%d height=%d view=%d", sw->GetViewStart().y,
+                              sw->GetVirtualSize().y, sw->GetClientSize().y).ToStdString();
+    }
+    if (what == "misdrawn") {
+      wxString t = ToolTabs::drawnElsewhere(p_panel->GetParent());
+      t.Replace("\n", "; ");
+      return "[" + string(t.utf8_str()) + "]";
+    }
     if (what != "info") return p_panel->hookGet(what);
     wxWindow *b = p_panel->FindWindow(LaunchPanel::ID_BUTTON_WXLAUNCHER_LAUNCH);
     string out = "machine=" + p_panel->hookGet("machine") + " launch=";

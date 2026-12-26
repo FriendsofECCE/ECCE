@@ -5711,6 +5711,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_launch_tabs_free PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Another machine moves the Launch panel's rows on the screen too.
+  add_test(NAME apps_launch_rows
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/launch_rows_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_launch_rows PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # The preview of a new calculation uses the basis set not yet saved.
   add_test(NAME apps_unsaved_basis_preview
            COMMAND ${PYTHON3_EXECUTABLE}

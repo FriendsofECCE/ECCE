@@ -1245,6 +1245,30 @@ int ToolTabs::drawnWidth(wxWindow *w)
 }
 
 
+wxString ToolTabs::drawnElsewhere(wxWindow *w)
+{
+  wxString out;
+#ifdef __WXGTK__
+  for (wxWindow *c : w->GetChildren()) {
+    if (c->IsTopLevel() || !c->IsShown() || !c->m_widget) continue;
+    const wxRect r = c->GetRect();
+    if (r.width < 2 || r.height < 2) continue;
+    GtkAllocation a;
+    gtk_widget_get_allocation(c->m_widget, &a);
+    if (a.x != r.x || a.y != r.y || a.width != r.width || a.height != r.height)
+      out += wxString::Format("%s id=%d drawn (%d,%d %dx%d) laid out (%d,%d %dx%d)\n",
+                              c->GetClassInfo()->GetClassName(), c->GetId(),
+                              a.x, a.y, a.width, a.height,
+                              r.x, r.y, r.width, r.height);
+    out += drawnElsewhere(c);
+  }
+#else
+  (void)w;
+#endif
+  return out;
+}
+
+
 wxTopLevelWindow *ToolTabs::activeTool()
 {
   Tab *t = activeTab();
