@@ -1,5 +1,6 @@
 #include "vibration.hpp"
 #include "util/VibFrequency.H"
+#include <Eigen/Geometry>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -171,13 +172,20 @@ Mat transrot_space(const Centered& c) {
     for (int a = 0; a < na; ++a) v(3 * a + k) = std::sqrt(c.m[a]);
     raw.push_back(v);
   }
+  // About the principal axes, where the three norms are the roots of the
+  // moments of inertia: about the coordinate axes the test below would depend
+  // on how the molecule lies.
+  Eigen::Matrix3d inertia = Eigen::Matrix3d::Zero();
+  for (int a = 0; a < na; ++a) {
+    const Eigen::Vector3d r(c.r[a][0], c.r[a][1], c.r[a][2]);
+    inertia += c.m[a] * (r.squaredNorm() * Eigen::Matrix3d::Identity() - r * r.transpose());
+  }
+  const Eigen::Matrix3d axes = Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(inertia).eigenvectors();
   for (int k = 0; k < 3; ++k) {
     Vec v = Vec::Zero(n);
-    const int i = (k + 1) % 3, j = (k + 2) % 3;
     for (int a = 0; a < na; ++a) {
-      // e_k x r
-      v(3 * a + i) = -c.r[a][j] * std::sqrt(c.m[a]);
-      v(3 * a + j) = c.r[a][i] * std::sqrt(c.m[a]);
+      const Eigen::Vector3d r(c.r[a][0], c.r[a][1], c.r[a][2]);
+      v.segment<3>(3 * a) = Eigen::Vector3d(axes.col(k)).cross(r) * std::sqrt(c.m[a]);
     }
     raw.push_back(v);
   }

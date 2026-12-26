@@ -6332,6 +6332,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_organizer_autorefresh PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
 
+  # Project table: calculations deleted and replaced while it is shown.
+  add_test(NAME apps_organizer_table_removed
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_table_removed_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_table_removed PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+
   # Project table: Ctrl/Shift multi-selection through the grid's handlers (#925).
   add_test(NAME apps_organizer_table_selection
            COMMAND ${PYTHON3_EXECUTABLE}
