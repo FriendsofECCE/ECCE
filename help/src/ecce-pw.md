@@ -243,6 +243,19 @@ Measured with two threads on a desktop computer, at the default settings:
 | Aluminium, relaxation of the cell | 4 s |
 | Iron, bands | 15 s |
 
+An NVIDIA graphics card makes larger calculations two to three times faster.
+**Compute on** in the theory settings chooses it:
+
+- **Automatic** uses the card for the early iterations when the calculation is
+  large enough to gain, from about 8 atoms.
+- **Processor** never uses it.
+- **Graphics card (NVIDIA)** uses it for small calculations too, which can take longer.
+
+The card works in single precision. The last iterations, the forces and the
+stress are always calculated on the processor in double precision, so the results
+are the same. The output says how many iterations the card calculated. Without a
+card, or with too little free memory on it, the processor does all the work.
+
 A cell with much empty space takes longer: the bands of graphene need more than
 40 seconds. The program is meant for cells of a few atoms.
 

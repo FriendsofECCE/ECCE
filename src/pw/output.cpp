@@ -171,6 +171,7 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
   print(os, "Same from the band energies (Harris-Foulkes): %.10f Hartree\n", r.harris);
   print(os, "\nTime (s): setup %.2f, bands %.2f, density %.2f, potential %.2f\n", r.times.setup, r.times.bands, r.times.density,
         r.times.potential);
+  if (r.cardIterations) print(os, "Early iterations     %d of %d on %s, in single precision\n", r.cardIterations, r.iterations, r.card.c_str());
 }
 
 void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& f) {

@@ -14,7 +14,7 @@ namespace {
 constexpr double kFinest = 1e-12;
 
 // Plane waves times bands from which the card is the faster one.
-constexpr std::size_t kSmallest = 10000;
+constexpr std::size_t kSmallest = 40000;
 
 // The card stays open between the calculations of a relaxation: opening it
 // takes a few tenths of a second.
@@ -36,17 +36,17 @@ void step(const char* stage) {
 
 }  // namespace
 
-std::unique_ptr<CardScf> CardScf::start(const std::vector<std::unique_ptr<Hamiltonian>>& h, int bands) {
+std::unique_ptr<CardScf> CardScf::start(const std::vector<std::unique_ptr<Hamiltonian>>& h, int bands, ScfOptions::Device device) {
   // "host" runs the card's kernels on the processor, for tests.
   static const char* const wish = std::getenv("ECCE_PW_CARD");
-  if (!wish || !*wish || !std::strcmp(wish, "0")) return nullptr;
-  const bool host = !std::strcmp(wish, "host");
+  if (wish && *wish) device = !std::strcmp(wish, "0") ? ScfOptions::Device::Processor : !std::strcmp(wish, "1") ? ScfOptions::Device::Automatic : ScfOptions::Device::Card;
+  if (device == ScfOptions::Device::Processor) return nullptr;
+  const bool host = wish && !std::strcmp(wish, "host");
   Open& o = open();
   std::unique_lock<std::mutex> lock(o.mutex, std::try_to_lock);
   if (!lock || o.broken) return nullptr;   // a second calculation at the same time takes the processor
   // A pass of the solver takes the card about 3 ms however small the bands are.
-  // "always": all the same, for tests.
-  if (!host && std::strcmp(wish, "always") && h[0]->waves().size() * static_cast<std::size_t>(bands) < kSmallest) {
+  if (device == ScfOptions::Device::Automatic && h[0]->waves().size() * static_cast<std::size_t>(bands) < kSmallest) {
     if (!o.said) std::fprintf(stderr, "The calculation is too small to gain from a graphics card and runs on the processor.\n");
     o.said = true;
     return nullptr;
@@ -79,6 +79,8 @@ CardScf::~CardScf() {
   // The Hamiltonians die with the calculation; the card's copies are of no use after it.
   if (card_) try { card_->prepare({}, 1); } catch (...) { open().card.reset(); }
 }
+
+std::string CardScf::name() const { return card_ ? card_->name() : ""; }
 
 void CardScf::failed(const char* why) {
   Open& o = open();

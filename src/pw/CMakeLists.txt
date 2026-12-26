@@ -121,7 +121,7 @@ if(PW_PYTHON3)
   # crystals against stored Quantum ESPRESSO values; scf_reference: energies and
   # bands against stored pw.x runs; the other scf tests: see run_tests.py.
   foreach(_t files reference spin spin_reference scf_reference scf_invariance scf_cutoff scf_input symmetry symmetry_dos_relax bands bands_reference dos dos_reference metals metals_reference
-             forces forces_reference stress_reference relax relax_cell relax_reference vibrations charge tight)
+             forces forces_reference stress_reference relax relax_cell relax_reference vibrations charge tight compute_on)
     add_test(NAME pw_${_t} COMMAND ${PW_PYTHON3} ${_pw_root}/tests/pw/run_tests.py
              $<TARGET_FILE:ecce-pw> ${_pw_pseudo} ${_t})
   endforeach()

@@ -1,19 +1,25 @@
 # ECCE-PW: where the time goes, single precision, and an NVIDIA card (#1544)
 
-Status: the processor's matrix products and Fourier transforms use AVX2 where the processor has it, and early iterations can run in single precision (`ECCE_PW_SINGLE=1`, off by default because of the open fault below). With `ECCE_PW_CARD=1` the early iterations (bands and density) run on an NVIDIA card in single precision (`gpu_scf.cpp`, `gpu_bands.cpp`, kernels in `gpu_kernels.c`); the last ones, the energy, forces and stress are calculated in double precision on the processor. It is off by default. Without a card, with too little memory, after a failure or for a very small calculation one sentence on stderr says so and the processor does the work. `ECCE_PW_CARD=host` runs the card's kernels on the processor, for tests.
+Status: the processor's matrix products and Fourier transforms use AVX2 and all threads. With `compute_on automatic` (large calculations) or `compute_on card` the early iterations (bands and density) run on an NVIDIA card in single precision (`gpu_scf.cpp`, `gpu_bands.cpp`, kernels in `gpu_kernels.c`); the last ones, the energy, forces and stress are calculated in double precision on the processor. Without the keyword the processor does everything. Without a card, with too little memory or after a failure one sentence on stderr says so and the processor goes on.
 
-Whole runs with forces and stress, wall time in s, RTX 3050 against 4 threads of an i7-7700, one run each on a desktop in use:
+For tests: `ECCE_PW_CARD` counts instead of the keyword (`0`, `1` = automatic, `always`, `host` = the card's kernels on the processor); `ECCE_PW_CARD_FAIL=<stage>:<n>` makes the n-th `prepare`, `solve`, `density`, `electrons` or `finish` fail; `ECCE_PW_CARD_MEMORY=<MB>` takes the card for a smaller one. `run_tests.py ... card host` or `card always` compares whole runs with the processor. `ECCE_PW_SINGLE=1` runs early iterations of the processor in single precision; it is off because of the open fault below.
 
-| System | Processor, double | With the card | Difference of energy (Ry), forces (Ry/bohr) |
-|---|---|---|---|
-| Si2 | 0.47 | processor (too small; the card took 0.95) | - |
-| Si8, 36 Ry | 2.8 | 1.8 | 0, 6e-8 |
-| MgO, 8 atoms, 80 Ry | 3.2 | 1.4 | 0, 4e-7 |
-| Al slab, 8 atoms | 6.4 | 3.9 | 2e-10, 2e-7 |
-| water, 8 Angstrom box, 80 Ry | 6.1 | 5.2 | 0, 1e-7 |
-| Si64, 24 Ry | more than 59 (stopped) | 69 (other runs beside it) | 0, 5e-8 against another computer |
+When the processor takes over: at an error below 10 times the tolerance or 1e-12 times the electrons, after three slow steps of the mixing at the finest accuracy, when a k-point does not converge, or after a failure. A failure in the density repeats the whole iteration, because the occupations came from the card's bands. A run counts as converged only after an iteration of the processor in which the solver converged at every k-point.
 
-Si64: an iteration takes 0.4 to 1.3 s with the card and 7 to 16 s on the processor, but the last one, in double precision, 14 s; forces and stress took 32 s. For water the potential (2.5 s) dominates, which is not on the card.
+Whole runs with forces and stress, convergence 1e-11 Hartree, wall time in s, RTX 3050 against 4 threads of an i7-7700, one run each on a desktop in use:
+
+| System | Processor | With the card |
+|---|---|---|
+| Si2, 24 Ry | 0.3 | processor (too small) |
+| Si8, 36 Ry, 2x2x2 | 4.0 | 2.5 |
+| MgO, 8 atoms, 80 Ry, 2x2x2 | 12.2 | 3.5 |
+| Al slab, 8 atoms, 24 Ry | 2.5 | 1.0 |
+| water, 8 Angstrom box, 80 Ry | 4.9 | 3.3 |
+| Si64, 24 Ry | more than 58 (stopped) | 34 |
+
+All energies agree to 1e-10 Hartree. Si64 on another computer with 3 threads: 130 s before the products used all threads, 74 s after.
+
+For water the potential takes 1.5 s, more than half of it libxc: not worth moving. Automatic uses the card from 40000 plane waves times bands: at 9500 (Al4) the card is slower.
 
 H on a band (Si8, 45^3): the transforms there and back with V and the kinetic part take 0.018 ms on the card, 0.16 in single precision on the processor; the projectors 0.022 ms. A line of n = r1 r2 points (r up to 15) is two butterflies in registers with one pass through the shared memory between them; lengths without such a pair take the older kernels.
 
@@ -58,7 +64,6 @@ Rule: single precision only while the wanted |residual|^2 is 1e-10 or more, and 
 Open fault: with single precision `pw_relax_unit` failed in 2 of 8 counted runs ("the cell relaxes", "its energy is that of a run from scratch"). In double it failed in none of 28 runs with the new code and none of 12 with the old. The cause is not known. The runs differ from each other although the input is the same; find out first why.
 
 ## Next
-0. The open fault of single precision above; whether relaxations with the card show it is not known.
-1. The last iteration, forces and stress in double precision on the processor are now most of the time of Si64.
-2. The potential of water on the processor (two FFTs run on one thread, and the local part is transformed again each time).
-3. The projectors of all k-points are held twice, with and without D; D could act on the small matrix instead.
+1. Si64: the last three iterations in double precision take 19 of 34 s. At the Gamma point real wavefunctions would halve them.
+2. The open fault of single precision on the processor above. Relaxations with the card agree with the processor in the tests.
+3. The projectors of all k-points are held twice on the card, with and without D; D could act on the small matrix instead.

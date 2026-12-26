@@ -5,6 +5,7 @@
 #include <mutex>
 #include <vector>
 
+#include "scf.hpp"
 #include "davidson.hpp"
 
 namespace pw {
@@ -14,8 +15,9 @@ class CardBands;
 // Every failure of the card is said once on stderr; the processor then goes on.
 class CardScf {
  public:
-  // Null without ECCE_PW_CARD=1, without a card, or with too little memory on it.
-  static std::unique_ptr<CardScf> start(const std::vector<std::unique_ptr<Hamiltonian>>& h, int bands);
+  // Null for the processor, without a card, or with too little memory on it.
+  // ECCE_PW_CARD, where set, counts instead of the input: 0, 1 (automatic), always, host.
+  static std::unique_ptr<CardScf> start(const std::vector<std::unique_ptr<Hamiltonian>>& h, int bands, ScfOptions::Device device);
   ~CardScf();
   // Of all k-points, each in its potential. false: nothing changed, solve them on the processor.
   bool solve(int bands, const std::vector<int>& filled, double accuracy, const std::vector<Eigen::MatrixXcd>& start,
@@ -28,7 +30,7 @@ class CardScf {
   bool goesOn(double error, double electrons, double tolerance);
   // The bands to the processor, which has the rest of the calculation.
   void finish(std::vector<Eigen::MatrixXcd>& psi);
-  bool active() const { return card_ != nullptr; }
+  std::string name() const;
 
  private:
   explicit CardScf(std::unique_lock<std::mutex> lock) : lock_(std::move(lock)) {}

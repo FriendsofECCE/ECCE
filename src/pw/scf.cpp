@@ -196,7 +196,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   // ECCE_PW_SINGLE=1: early iterations in single precision. Not the default:
   // with it a relaxation of the cell now and then ends in the wrong place.
   static const bool kSingle = std::getenv("ECCE_PW_SINGLE");
-  std::unique_ptr<CardScf> card = opt_.maxIterations > 5 ? CardScf::start(h, opt_.bands) : nullptr;
+  std::unique_ptr<CardScf> card = opt_.maxIterations > 5 ? CardScf::start(h, opt_.bands, opt_.device) : nullptr;
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
@@ -323,6 +323,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
       r.absoluteMoment = volume / static_cast<double>(n) * onGrid(outMoment).cwiseAbs().sum();
     }
     r.iterations = it;
+    if (onCard) { r.card = card->name(); ++r.cardIterations; }
 
     Iteration info;
     info.number = it;

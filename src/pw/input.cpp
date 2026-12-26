@@ -264,6 +264,11 @@ Input parseInput(std::istream& is, const std::string& folder) {
       if (v != "yes" && v != "no") l.fail("symmetry is yes or no");
       symmetry = v == "yes";
       l.noMore(2);
+    } else if (key == "compute_on") {
+      const std::string v = lower(l.word(1));
+      if (v != "automatic" && v != "processor" && v != "card") l.fail("compute_on is automatic, processor or card");
+      o.device = v == "card" ? ScfOptions::Device::Card : v == "automatic" ? ScfOptions::Device::Automatic : ScfOptions::Device::Processor;
+      l.noMore(2);
     } else if (key == "mixing") {
       o.mixing = l.positive(1);
       if (o.mixing > 1) l.fail("the mixing factor is between 0 and 1");

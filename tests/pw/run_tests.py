@@ -1084,6 +1084,25 @@ def tight(exe, pseudo):
     return check(r["iterations"] < 20, "1e-13 Hartree with 12 electrons: %d iterations" % r["iterations"])
 
 
+def compute_on(exe, pseudo):
+    """The input's choice: the same results; a small calculation stays on the processor; a wrong word stops."""
+    for key in ("ECCE_PW_CARD", "ECCE_PW_CARD_FAIL", "ECCE_PW_CARD_MEMORY"):
+        os.environ.pop(key, None)
+    si = scf_input(crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (2, 2, 2)), pseudo)
+    want = scf(exe, si)
+    good = True
+    for word in ("automatic", "processor", "card"):
+        got = scf(exe, si + "compute_on %s\n" % word)
+        good &= check(abs(got["energy"]["TOTAL ENERGY"] - want["energy"]["TOTAL ENERGY"]) < 5e-8, word)
+        good &= check(word == "card" or "Early iterations" not in got["text"], word + ": on the processor")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "in")
+        with open(path, "w") as out:
+            out.write(si + "compute_on gpu\n")
+        good &= check("compute_on is automatic, processor or card" in run(exe, path).stderr, "a wrong word")
+    return good
+
+
 def card(exe, pseudo, mode="host", *names):
     """With the card ("host": its kernels on the processor) every result is that of the processor, whatever fails and when."""
     cold = dict(smearing="cold", width=0.02)
@@ -1163,7 +1182,7 @@ if __name__ == "__main__":
             
              "bands": bands, "bands_reference": bands_reference,
              "dos": dos, "dos_reference": dos_reference,
-             "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge, "card": card, "tight": tight}
+             "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge, "card": card, "tight": tight, "compute_on": compute_on}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)
