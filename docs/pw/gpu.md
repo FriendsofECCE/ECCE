@@ -1,6 +1,16 @@
 # ECCE-PW: where the time goes, single precision, and an NVIDIA card (#1544)
 
-Status: the processor's matrix products and Fourier transforms use AVX2 where the processor has it, and early iterations can run in single precision (`ECCE_PW_SINGLE=1`, off by default because of the open fault below). For the card there is one kernel, `pw_fft` (`src/pw/gpu_kernels.c`). It compiles to PTX, but has never been run, on a card or on the processor, and nothing calls it.
+Status: the processor's matrix products and Fourier transforms use AVX2 where the processor has it, and early iterations can run in single precision (`ECCE_PW_SINGLE=1`, off by default because of the open fault below). For the card, `CardBands` (`src/pw/gpu_bands.cpp`, kernels in `gpu_kernels.c`) applies H to a block of bands; nothing calls it yet, so ECCE-PW does not use the card. Its Davidson solver and density compile but have never been run.
+
+First measurement, Si8 (45^3 points, 4602 plane waves, 144 projectors, 20 bands), RTX 3050 against 4 threads of an i7-7700, one run, ms per band:
+
+| | Card, single | Processor, single | Processor, double |
+|---|---|---|---|
+| Transforms there and back (card: with V and the kinetic part) | 0.14 | 0.15 | - |
+| Projectors | 0.021 | - | - |
+| H as a whole | 0.16 (sum of the two) | 0.40 | 0.77 |
+
+H psi differs from the one in double precision by 5e-8 (relative). The transforms are far from the five times that were asked for.
 
 All times: 4 cores with 4 threads (i7-7700), a desktop with other programs running, one run each.
 
