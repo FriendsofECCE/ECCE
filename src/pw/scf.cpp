@@ -30,6 +30,7 @@ ScfOptions completed(ScfOptions o, const Crystal& c) {
   if (o.densityCutoff <= 0) o.densityCutoff = 4 * o.cutoff;
   if (!o.grid[0]) o.grid = fftDimensions(o.waveCell ? *o.waveCell : c.cell, o.densityCutoff);
   const double electrons = c.electrons();
+  if (electrons < 1e-6) throw Error("the charge leaves the cell without electrons");
   const int half = filledBands(electrons);
   const bool metal = o.smearing != Smearing::None;
   int most = half;
@@ -103,6 +104,11 @@ PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
       magnetisationStart_ += opt_.startMoments[s] / sp.pseudo.zValence * scale * structure.cwiseProduct(onShells(g_, [&](double q) { return f.rhoAtom(q); }).cast<cplx>());
     rhoStart_ += scale * structure.cwiseProduct(onShells(g_, [&](double q) { return f.rhoAtom(q); }).cast<cplx>());
   }
+  if (crystal_.charge != 0) {   // the electrons of the start are those of the charged cell
+    const double all = crystal_.electrons() / (crystal_.electrons() + crystal_.charge);
+    rhoStart_ *= all;
+    if (opt_.spin) magnetisationStart_ *= all;
+  }
   std::vector<Vector3d> r;
   std::vector<double> z;
   for (const Atom& a : crystal_.atoms) { r.push_back(a.r); z.push_back(crystal_.species[a.species].pseudo.zValence); }
@@ -175,7 +181,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
 #pragma omp parallel for schedule(dynamic) if (overK)
   for (int k = 0; k < nk; ++k) {
     h[k] = std::make_unique<Hamiltonian>(hamiltonian(kpoints_[k].f));
-    r.psi[k] = from ? from->result->psi[k] : startingBands(*h[k], opt_.bands);
+    r.psi[k] = from ? (from->psi ? *from->psi : from->result->psi)[k] : startingBands(*h[k], opt_.bands);
   }
   r.times.setup = setupSeconds_ + seconds() - t;
 

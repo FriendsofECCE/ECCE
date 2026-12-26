@@ -9,7 +9,9 @@
 #include "tdat/MoAoBasis.H"
 #include "tdat/RadialDist.H"
 
-//  The Lebedev-Laikov tables of the ECCE-QM engine; self-contained data.
+//  The Lebedev-Laikov tables of the ECCE-QM engine: data and its row type.
+#include "../../qm/lebedev.hpp"
+using qm::LebEntry;
 #include "../../qm/lebedev_data.inc"
 
 using namespace std;

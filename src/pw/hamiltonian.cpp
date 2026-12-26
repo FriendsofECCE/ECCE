@@ -30,7 +30,7 @@ Eigen::VectorXcd phases(const PlaneWaves& w, const Vector3d& r) {
 }  // namespace
 
 double Crystal::electrons() const {
-  double n = 0;
+  double n = -charge;
   for (const Atom& a : atoms) n += species[a.species].pseudo.zValence;
   return n;
 }
