@@ -150,7 +150,7 @@ def main():
                 staged += [os.path.join(root, f) for f in files
                            if f in ("neb_product.xyz", "neb_guess.xyz")
                            and "/ts" in root]
-            sym.check(len(staged) == 1, "the product, and no longer the guess, is an input of the calculation "
+            sym.check(set(map(os.path.basename, staged)) == {"neb_product.xyz"}, "the product, and no longer the guess, is an input of the calculation "
                       "(%s)" % [os.path.basename(s) for s in staged], tail)
         finally:
             restorePrefs()
