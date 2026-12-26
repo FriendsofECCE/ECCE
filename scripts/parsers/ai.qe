@@ -851,7 +851,7 @@ class Qe(Generator):
         if automatic:
             self.grid, self.offset = grid, [0, 0, 0]
             self.gammaOnly = grid == [1, 1, 1]
-        for key, text in hints(grid, why):
+        for key, text in hints(grid, why) + [('kpoints-value', '%d %d %d' % tuple(grid))]:
             self.hint(key, text)
 
     # The same for the cutoff: ticked with another number than the dialog's 30
@@ -872,7 +872,8 @@ class Qe(Generator):
         asks.sort(reverse=True)
         best = math.ceil(asks[0][0]) if asks else 0
         if asks:
-            self.hint('cutoff', 'Recommended: %d Ry' % best)
+            self.hint('cutoff', 'Recommended: %d Ry (%s)' % (best, asks[0][1]))
+            self.hint('cutoff-value', '%d' % best)
             self.hint('cutoff-why', 'for the pseudopotential files: ' + ', '.join('%s %.4g' % (s, c) for c, s in asks[:4]) +
                       (', ...' if len(asks) > 4 else '') + ('; nothing for ' + ', '.join(silent[:4]) if silent else ''))
         else:

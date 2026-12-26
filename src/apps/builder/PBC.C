@@ -596,10 +596,11 @@ void PBC::refresh()
          txt->SetValue(cellText(beta));
          txt = (ewxTextCtrl*)FindWindow(ID_TEXTCTRL_PBC_GAMMA);
          txt->SetValue(cellText(gamma));
-         //  A cell from elsewhere that does not fit the choice is left as it
-         //  is and drops the choice.
+         //  A cell of an Undo or Redo brings back its choice.  One from
+         //  elsewhere that does not fit the choice is left as it is and
+         //  drops the choice.
          const CrystalSystem::Cell cell = {{ a, b, c, alpha, beta, gamma }};
-         if (!CrystalSystem::fits(p_system, cell)) p_system = CrystalSystem::TRICLINIC;
+         p_system = p_systemOf.of(cell, p_system);
          showSystem();
 
          vector<MPoint> *vecs = lattice->toVectors();
@@ -869,6 +870,8 @@ CrystalSystem::System PBC::spaceGroupSystem()
 
 void PBC::showSystem()
 {
+   CrystalSystem::Cell cell;
+   if (latticeCell(cell)) p_systemOf.keep(cell, p_system);
    ((ewxChoice*)FindWindow(ID_CHOICE_PBC_SYSTEM))->SetSelection((int)p_system);
    //  Read-only: updateReadOnly() has disabled a, and the rest follows it.
    const bool editable = FindWindow(ID_TEXTCTRL_PBC_A)->IsThisEnabled();

@@ -48,6 +48,10 @@ struct Item {
   // suffix (restore file + "." + file), written by the Calculation Editor
   std::string target, file;
   std::string key;                           // filenote: of the lines "key TAB text", this one
+  // filenote: "cond => numbers; numbers", a number written out or the name of
+  // a setting.  The note is a quiet hint, hidden while they equal those of the
+  // side file's line "<key>-value".
+  std::string compare, advised;
   std::string text;                          // note: its text before $names
   bool defaulted = false;                    // ligandpick: default given once
   // run time
@@ -174,6 +178,7 @@ private:
   std::string unitOf(const Item& it) const;
   void dbg(const std::string& m) const;
   bool readSideFiles();
+  bool asAdvised(const Item& it);
   void defaultPicks(bool asEdit);
   void syncPicks();
 };

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
+#include <vector>
 
 // Which lengths and angles of a cell belong together in each crystal system
 // (#345).  No wx and no Fragment in here.
@@ -123,6 +125,31 @@ inline std::string changes(System s, const Cell& c)
   }
   return text;
 }
+
+/// The choice each cell was last shown with, so that Undo and Redo, which
+/// bring back a cell only, bring back its choice too.
+class Memory {
+public:
+  void keep(const Cell& c, System s)
+  {
+    for (size_t i = 0; i < p_seen.size(); i++)
+      if (same(p_seen[i].first, c, 1e-6, 1e-6)) {
+        p_seen.erase(p_seen.begin() + i);
+        break;
+      }
+    if (p_seen.size() == 100) p_seen.erase(p_seen.begin());
+    p_seen.push_back(std::make_pair(c, s));
+  }
+  /// For a cell not seen before: the present choice if the cell fits it.
+  System of(const Cell& c, System present) const
+  {
+    for (const auto& seen : p_seen)
+      if (same(seen.first, c, 1e-6, 1e-6)) return seen.second;
+    return fits(present, c) ? present : TRICLINIC;
+  }
+private:
+  std::vector<std::pair<Cell, System>> p_seen;
+};
 
 }
 

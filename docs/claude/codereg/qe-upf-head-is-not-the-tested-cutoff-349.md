@@ -16,4 +16,4 @@ generator together. `OrbitalGuess.C` writes -1 for a recommended cutoff, as the 
 
 The 20 angstrom for insulators rests on one measured point (silicon, cube of 8, 4 x 4 x 4: 0.2 mRy per
 atom from 8 x 8 x 8) and a tight-binding model scaled to it (2-atom cell: 7 x 7 x 7 about 0.4, 6 x 6 x 6
-about 1). The 50 for metals is not measured here.
+about 1). The 36 for metals is not measured here.

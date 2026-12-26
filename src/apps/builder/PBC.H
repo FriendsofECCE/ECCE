@@ -96,6 +96,7 @@ class PBC : public PBCGUI,
       void unitCellChanged(bool spaceGroupFirst = false);
       /// The crystal system the cell is kept in; TRICLINIC ties nothing.
       CrystalSystem::System p_system = CrystalSystem::TRICLINIC;
+      CrystalSystem::Memory p_systemOf;   // for Undo and Redo
       /// Keep the cell in this system.  A cell that does not fit is changed
       /// only on a yes: "" asks the user, "yes" and "no" are a script's answer.
       bool keepSystem(CrystalSystem::System system, const string& answer);

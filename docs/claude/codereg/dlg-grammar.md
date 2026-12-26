@@ -79,7 +79,10 @@ none; a candidate chosen is an edit of KEY; the list follows KEY's value; an
 empty KEY takes the first candidate once (values-only run: set before the
 batch; shown dialog: an edit after `#INITIALIZED`). `filenote name=N
 file=note show_if=...` shows the file's first line; with `key=K` the text of
-the line `K TAB text` (the `hints` file, see generator-facts-in-the-notes-395.md). Neither is a setting
+the line `K TAB text` (the `hints` file, see generator-facts-in-the-notes-395.md).
+`compare="cond => numbers; numbers"` makes it a quiet grey hint (#349): hidden while the
+first clause that holds (a word is a setting's name or a number) equals the line
+`K-value TAB numbers`; a second line of the same hint names that K in `target=`. Neither is a setting
 (never exported, `find` skips them). A panel with either polls the files
 once a second (`Model::pollSideFiles`); the Python dialog defaulted again
 whenever the field was emptied, the engine defaults once.

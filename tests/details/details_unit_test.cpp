@@ -566,6 +566,36 @@ static void planeWave()
       CHECK_EQ(value(old, C), "30.0");
       CHECK(!old.items()[old.find(C)].enabled);
     }
+    if (qe) {
+      // The quiet hints: there only while the settings are not the recommended.
+      auto shown = [](Model& x, const string& n) {
+        for (const Item& it : x.items()) if (it.name == n) return it.shown;
+        return false;
+      };
+      auto hints = [&](const string& cutoff, const string& grid) {
+        std::ofstream(rf + ".hints") << "cutoff\tRecommended: " << cutoff << " Ry\ncutoff-value\t"
+          << cutoff << "\ncutoff-why\tw\nkpoints\tRecommended: " << grid
+          << "\nkpoints-value\t" << grid << "\nkpoints-why\tw\n";
+        old.pollSideFiles();
+      };
+      CHECK(!shown(old, "CutoffHint") && !shown(old, "KPointsHint"));   // no text yet
+      hints("44", "7 5 5");
+      CHECK(shown(old, "CutoffHint") && shown(old, "CutoffWhy"));       // 30.0
+      CHECK(shown(old, "KPointsHint") && shown(old, "KPointsWhy"));     // 7 4 4
+      old.userEdit(old.find("ES.Theory.PW.KPointsNk2"), "5");
+      old.userEdit(old.find("ES.Theory.PW.KPointsNk3"), "5");
+      CHECK(!shown(old, "KPointsHint") && !shown(old, "KPointsWhy"));
+      CHECK(shown(old, "CutoffHint"));
+      // Another cell: the hint changes, the numbers typed in stay.
+      hints("30", "3 3 3");
+      CHECK(!shown(old, "CutoffHint") && shown(old, "KPointsHint"));
+      CHECK_EQ(value(old, N), "7");
+      old.userEdit(old.find(K), "Gamma point only");
+      CHECK(shown(old, "KPointsHint"));
+      hints("30", "1 1 1");
+      CHECK(!shown(old, "KPointsHint"));
+      remove((rf + ".hints").c_str());
+    }
     old.userEdit(old.find(K), AUTO);
     CHECK_EQ(value(old, N), "4");
     CHECK_EQ(value(old, S), "0");
