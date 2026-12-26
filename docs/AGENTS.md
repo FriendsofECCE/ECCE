@@ -2146,6 +2146,9 @@ Point group stored with a structure (#1541): an edit in the Builder that breaks 
 deleted, changed, or moved relative to each other) sets it to C1; moving or turning the whole
 molecule keeps it, and Undo and Redo restore it. Run Find again after an edit to use the
 symmetry. An edit of the symmetry-unique part (Find Irreducible) and periodic structures keep theirs.
+The Calculation Editor adds atoms only to such a symmetry-unique part. A whole molecule keeps its atoms
+wherever it lies; when it lacks its stored point group (older calculations), the editor counts atoms and
+electrons as drawn, uses C1 and warns once. Symmetry > Find in the Builder stores the group again.
 
 Matching of the atoms in QST2/QST3, NEB and two-ended searches of molecules (#1541): the product gets
 the order with the fewest broken and formed bonds, then the right handedness and the

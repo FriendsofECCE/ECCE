@@ -532,6 +532,8 @@ class CalcEd: public CalcEdGUI,
     TGaussianBasisSet::GBSType p_allSetType = TGaussianBasisSet::UnknownGBSType;
     bool commitBasis(TGBSConfig *config);
     Fragment     *p_fullFrag;
+    bool          p_lostGroupTold = false;
+    void expandFragment();
 
     TGBSConfig *p_basis;
 

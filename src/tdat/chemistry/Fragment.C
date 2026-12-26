@@ -7329,7 +7329,86 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   return (!error && numAtoms() > 0);
 }
 
-bool Fragment::generateFullMolecule(void)
+// Atoms that a bond could join, for the elements in the table; 0 otherwise.
+static double bondReach(int z1, int z2)
+{
+  auto radius = [](int z) {
+    switch (z) {
+      case 1: return 0.31;   case 6: return 0.76;   case 7: return 0.71;
+      case 8: return 0.66;   case 9: return 0.57;   case 16: return 1.05;
+      case 17: return 1.02;  case 35: return 1.20;  default: return 0.0;
+    }
+  };
+  const double r1 = radius(z1), r2 = radius(z2);
+  return r1 > 0.0 && r2 > 0.0 ? 1.15 * (r1 + r2) : 0.0;
+}
+
+// Whether H, C, N or O has more non-metal neighbours than it can hold.
+static bool overcrowded(const vector<int>& z, const vector<double>& x)
+{
+  for (size_t i = 0; i < z.size(); i++) {
+    const int most = z[i] == 1 ? 2 : z[i] == 6 ? 5 : z[i] == 7 ? 4
+                   : z[i] == 8 ? 3 : 0;
+    if (most == 0) continue;
+    int near = 0;
+    for (size_t j = 0; j < z.size(); j++)
+      if (j != i && std::hypot(x[3*i] - x[3*j], x[3*i+1] - x[3*j+1],
+                               x[3*i+2] - x[3*j+2]) < bondReach(z[i], z[j]))
+        near++;
+    if (near > most) return true;
+  }
+  return false;
+}
+
+// Find and Find Irreducible leave the same marks on a structure, so what the
+// images do has to tell the symmetry-unique part of a molecule from a whole
+// molecule that is not in the standard position.  `ownGroup`: `part` has the
+// stored group by itself.
+static bool isIrreduciblePart(const Fragment& part, const Fragment& full,
+                              const string& group, bool ownGroup)
+{
+  auto read = [](const Fragment& f, vector<int>& z, vector<double>& x) {
+    const double* xyz = f.coordinates();
+    for (size_t i = 0; i < f.numAtoms(); i++) {
+      const int number = f.atomRef(i)->atomicNumber();
+      if (number <= 0) continue;     // ghost atoms
+      z.push_back(number);
+      x.insert(x.end(), xyz + 3*i, xyz + 3*i + 3);
+    }
+    delete [] xyz;
+  };
+  vector<int> zp, zf;
+  vector<double> xp, xf;
+  read(part, zp, xp);
+  read(full, zf, xf);
+  auto distance = [&xf](size_t i, size_t j) {
+    return std::hypot(xf[3*i] - xf[3*j], xf[3*i+1] - xf[3*j+1],
+                      xf[3*i+2] - xf[3*j+2]);
+  };
+
+  // genmol writes the atoms it was given first, so every new image is
+  // compared with all atoms before it.
+  bool bonded = false;
+  for (size_t i = zp.size(); i < zf.size(); i++)
+    for (size_t j = 0; j < i; j++) {
+      const double d = distance(i, j);
+      if (d < 0.6) return false;
+      if (j < zp.size() && d < bondReach(zf[i], zf[j])) bonded = true;
+    }
+  if (overcrowded(zf, xf) && !overcrowded(zp, xp)) return false;
+  if (!ownGroup) return true;
+
+  // Any planar part has a mirror plane of its own (N, H and F of NH2F), so
+  // with Cs the group alone does not show a whole molecule.  Atoms in the
+  // stored plane, or an electron missing without the images, show a part.
+  if (group != "CS") return false;
+  const size_t inPlane = 2*zp.size() - zf.size();
+  return inPlane >= 2 ||
+         ((inPlane == 1 || bonded) && part.numElectrons() % 2 != 0 &&
+          full.numElectrons() % 2 == 0);
+}
+
+bool Fragment::generateFullMolecule(string* warning)
 {
   bool ok = true;
   string symmetry = pointGroup();
@@ -7374,6 +7453,39 @@ bool Fragment::generateFullMolecule(void)
         // read in new file
         ifstream ifs(outFile->path().c_str());
         if (ifs) {
+          Fragment full;
+          if (!getLattice() && full.restoreXYZ(ifs, 1.0, false) &&
+              full.numAtoms() > numAtoms()) {
+            full.charge(thecharge);
+            Fragment probe(*this);   // find() turns what it is given
+            string own;
+            try {
+              // Read back: C*v and D*h are stored under other names.
+              probe.pointGroup(SymmetryOps::find(probe, threshold));
+              own = probe.pointGroup();
+            } catch (EcceException&) {
+              own = "";
+            }
+            for (char& c : own) c = toupper(c);
+            const bool ownGroup = own == symmetry;
+            if (!isIrreduciblePart(*this, full, symmetry, ownGroup)) {
+              ifs.close();
+              outFile->remove();
+              if (!ownGroup) {
+                pointGroup("C1");
+                useSymmetry(false);
+                if (warning)
+                  *warning = "The structure does not have its stored point "
+                    "group " + symmorig + ". It is used as drawn, without "
+                    "symmetry (C1). Symmetry > Find in the Builder stores "
+                    "the point group again.";
+              }
+              return true;
+            }
+          }
+          ifs.clear();
+          ifs.seekg(0);
+
           // delete current fragment
           clear();
 
