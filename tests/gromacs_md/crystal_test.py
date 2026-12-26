@@ -131,9 +131,9 @@ check(all(abs(apart(p[2], at[0][2], box) - 0.282) > 0.003 or p[1] == "CL" for p 
 
 # A vacuum, for a crystal and for a liquid
 said, _, _, other = built(KIND1="ice", VACUUM="3")
-check("VACUUM=3" in other and "constant volume" in said and "3dc" in said and "twice" in said, "a thin vacuum: " + said)
+check("VACUUM=3" in other and "constant volume" in said and "twice" in said, "a thin vacuum: " + said)
 said, _, _, other = built(KIND1="water", N1="900", RHO="1.0", VACUUM="9")
-check("VACUUM=9" in other and "SOLVATE=1" not in other and "3dc" in said and "twice" not in said, "a liquid slab: " + said)
+check("VACUUM=9" in other and "SOLVATE=1" not in other and "constant volume" in said and "twice" not in said, "a liquid slab: " + said)
 check("vacuum" not in built(KIND1="water", N1="900", RHO="1.0")[0], "no vacuum, no remark")
 
 
@@ -148,11 +148,11 @@ class Frame:
 
 ice_gro = built(KIND1="ice", CELLS="5 3 3")[1]
 bad = {"integrator": "md", "pcoupl": "C-rescale", "dispcorr": "EnerPres", "coulombtype": "PME"}
-good = {"integrator": "md", "coulombtype": "PME", "ewald-geometry": "3dc"}
+good = {"integrator": "md", "coulombtype": "PME"}
 text = " ".join(w for w, _ in gmx_check.slab_checks(bad, Frame(ice_gro, 3)))
-check(all(w in text for w in ("closes the vacuum", "same density", "3dc", "twice")), "a slab, three settings: " + text)
+check(all(w in text for w in ("closes the vacuum", "same density", "twice")), "a slab, three settings: " + text)
 check(not any(grave for _, grave in gmx_check.slab_checks(bad, Frame(ice_gro, 3))), "a slab: said, not forbidden")
-check(gmx_check.slab_checks(good, Frame(ice_gro, 3)) == [], "a slab with the settings it needs")
+check(gmx_check.slab_checks(good, Frame(ice_gro, 5)) == [], "a slab with the settings it needs")
 check(gmx_check.slab_checks(bad, Frame(ice_gro, 0)) == [], "bulk ice is not a slab")
 drop = Frame(built("spce", KIND1="crystal", CELLS="2 2 2", GAP="2")[1], 0)
 check(gmx_check.slab_checks(bad, drop) == [], "a cluster with empty space all round is not a slab")

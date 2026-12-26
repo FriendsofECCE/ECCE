@@ -197,12 +197,12 @@ def crystals(gmx, make):
     d, log = make("ice-slab", "WATER=tip4pice\nBOXKIND1=ice\nBOXCELLS=5 3 3\nBOXVACUUM=5\n")
     if d:
         thick, box, low, high = slab(os.path.join(d, "ecceSession_prepare.gro"))
-        check(abs(box[2] - 7.21) < 0.02 and thick < 2.3 and abs(low + high - box[2]) < 0.1 and "3dc" in log,
+        check(abs(box[2] - 7.21) < 0.02 and thick < 2.3 and abs(low + high - box[2]) < 0.1 and "constant volume" in log,
               "ice slab: %.2f nm thick in the middle of %.2f nm" % (thick, box[2]))
         if simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro") and \
-                simulate(gmx, d, "cold", COLD + "ewald-geometry = 3dc\n", "em.gro"):
+                simulate(gmx, d, "cold", COLD, "em.gro"):
             thick, after, _, _ = slab(os.path.join(d, "cold.gro"))
-            check(thick < 2.6 and after == box and quiet(d, "cold"), "the slab holds for 20 ps, 3dc: %.2f nm" % thick)
+            check(thick < 2.6 and after == box and quiet(d, "cold"), "the slab holds for 20 ps: %.2f nm" % thick)
 
     d, log = make("water-slab", "WATER=spce\nBOXKIND1=water\nBOXN1=400\nBOXRHO=0.997\nBOXVACUUM=5\n")
     if d:

@@ -224,10 +224,9 @@ follow:
 
 1. Constant volume. Under constant pressure the box shrinks until the vacuum is gone.
 2. No dispersion correction, because it assumes the same density everywhere.
-3. The line `ewald-geometry = 3dc` in the extra .mdp lines. The electrostatic
-   forces (PME) are calculated for a system repeated in all three directions,
-   and the slab would feel the dipole of its copies above and below. The line
-   corrects for this when the vacuum is at least twice as thick as the slab.
+3. A wide vacuum, at least twice the thickness of the slab. The electrostatic
+   forces (PME) are calculated for a system repeated in all three directions, so
+   the slab feels the dipole of its copies above and below; distance makes this small.
 
 ECCE says this in the panel and in the output, and **Verify** reminds you when a later
 run of a slab lacks one of the three. It does not change the settings.

@@ -381,10 +381,9 @@ def summary(species, edge, rho, more):
         text += (' With %g nm of vacuum the box is %.3f nm along z. Run at constant volume: constant pressure closes the '
                  'vacuum.' % (more['vacuum'], box[2] + more['vacuum']))
         text += ' Turn the dispersion correction off; it assumes a uniform density.'
-        text += (' PME repeats the slab along z, and a slab with a dipole acts on its images: the extra .mdp line '
-                 'ewald-geometry = 3dc corrects for it.')
         if more['vacuum'] < 2 * box[2]:
-            text += ' For that, take a vacuum of twice the thickness of the slab, %.1f nm, or more.' % (2 * box[2])
+            text += (' PME repeats the slab along z, and a slab with a dipole acts on its images: a vacuum of twice its '
+                     'thickness, %.1f nm, or more keeps that small.' % (2 * box[2]))
     return text
 
 

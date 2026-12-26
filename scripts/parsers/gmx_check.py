@@ -400,11 +400,11 @@ def slab_checks(m, gro):
     if m.get('dispcorr', 'no').lower() != 'no':
         say.append(('The dispersion correction assumes the same density everywhere, and this system is a slab with '
                     'vacuum: turn it off.', False))
-    if m.get('coulombtype', '').lower().startswith('pme') and m.get('ewald-geometry', '3d').lower() == '3d':
-        say.append(('The slab feels the dipole of its copies above and below: add the line ewald-geometry = 3dc on '
-                    'the Run settings tab%s.' % (
-                        '' if gap >= 1.9 * thick else ', with a vacuum of at least twice the thickness of the slab '
-                        '(%.1f nm now, for a slab of %.1f nm)' % (gap, thick)), False))
+    # grompp warns at 3dc without walls, so a wide vacuum is the advice
+    if (m.get('coulombtype', '').lower().startswith('pme') and gap < 1.8 * thick and
+            m.get('ewald-geometry', '3d').lower() == '3d'):
+        say.append(('The slab feels the dipole of its copies above and below: a vacuum of at least twice the thickness '
+                    'of the slab keeps that small (%.1f nm now, for a slab of %.1f nm).' % (gap, thick), False))
     return say
 
 
