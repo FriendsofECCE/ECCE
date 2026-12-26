@@ -318,9 +318,17 @@ between equal matches. Deuterium and tritium are never matched to hydrogen.
 A warning under the structures appears in these cases:
 
 - The atoms were renumbered because this changes fewer bonds. The warning lists
-  the bonds that your own numbering would break and form. A reaction between
-  equal places, such as the double proton transfer in the formic acid dimer,
-  is an example: with other numbers no bond changes at all.
+  the bonds that your own numbering would break and form.
+- Your numbering was kept although with other numbers no bond would change. This
+  is a reaction between equal places: the double proton transfer in the formic
+  acid dimer, the 1,5-hydrogen shift in 1,3-pentadiene, the Cope rearrangement
+  of 1,5-hexadiene, or F<sup>−</sup> + CH<sub>3</sub>F. Reactant and product are the same molecule,
+  and only the numbers tell which atoms moved. Your numbering is kept when it
+  breaks and forms at most six bonds in total. With more, the product is taken to
+  be numbered in another way, and it is renumbered.
+- No bond changes with the numbers that ECCE found. This is right for a change of
+  shape, such as a rotation about a bond. For a reaction between equal places,
+  list the atoms of both structures in the same order.
 - Your numbering was kept, but another one changes as many bonds and moves the
   atoms much less. The warning names the atoms.
 - Two matches with different bonds are about equally good.

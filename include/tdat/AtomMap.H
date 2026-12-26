@@ -40,7 +40,13 @@ struct AtomMapOptions
    double identityMaxDisp;
    /** A mapped pair further apart than this (A) after alignment is flagged. */
    double farThreshold;
-   AtomMapOptions() : identityMaxDisp(0.5), farThreshold(1.0) {}
+   /** The two are ends of a reaction, not two copies of one end: a small
+    *  number of bonds the given order changes is then the reaction itself. */
+   bool reaction;
+   /** The user vouches for the order: only the elements are compared. */
+   bool keepOrder;
+   AtomMapOptions() : identityMaxDisp(0.5), farThreshold(1.0),
+                      reaction(true), keepOrder(false) {}
 };
 
 struct AtomMapResult
@@ -69,7 +75,9 @@ class AtomMap
     *  report.  The map with the fewest broken and formed bonds is used; among
     *  equals the one with the right handedness and the shortest distances.
     *  When the elements allow the given order it stays, unless another one
-    *  changes fewer bonds; the warning then says so.  Differing atom count or
+    *  changes fewer bonds; the warning then says so.  It also stays when the
+    *  other one changes none and it changes at most six itself: a reaction
+    *  between equal places would otherwise vanish.  Differing atom count or
     *  element multiset gives ok=false and a plain error text, nothing else is
     *  filled.  H, D and T are different elements here. */
    static AtomMapResult map(const vector<string>& refElements,
