@@ -99,9 +99,6 @@ DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()), key_(basis_key(b)) {
   const Basis& x = *jb.aux;
   set_ = x.name();
   naux_ = x.nbf();
-  if (bytes_needed(n_, naux_) > max_bytes)
-    throw Error("the fitted integrals need " + std::to_string(bytes_needed(n_, naux_) / 1e9) + " GB for " + std::to_string(n_) +
-                " basis functions; molecule too large for the in-core engine");
   const int ns = jb.ns, nx = jb.nx, nb = ns + nx, natm = b.natm();
   int *atm = b.atm().data(), *bas = jb.bas.data();
   double* env = jb.env.data();
@@ -132,23 +129,45 @@ DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()), key_(basis_key(b)) {
   Eigen::LLT<Mat> llt(V);
   if (llt.info() != Eigen::Success) throw Error("density fitting: the fitting set " + set_ + " is linearly dependent for this molecule");
   L_ = llt.matrixL();
+  const Mat Lt = L_.transpose();
 
-  const size_t np = static_cast<size_t>(n_) * (n_ + 1) / 2;
-  B_ = Mat::Zero(naux_, np);
   const std::vector<double> Q = schwarz_bounds(b, false);
   std::vector<std::pair<int, int>> sp;
+  const size_t np = static_cast<size_t>(n_) * (n_ + 1) / 2;
+  std::vector<char> live(np, 0);
   for (int I = 0; I < ns; ++I)
-    for (int J = 0; J <= I; ++J) sp.emplace_back(I, J);
+    for (int J = 0; J <= I; ++J) {
+      if (Q[static_cast<size_t>(I) * ns + J] < kSchwarzThreshold) continue;
+      sp.emplace_back(I, J);
+      for (int i = sh[I].ao0; i < sh[I].ao0 + sh[I].nao; ++i)
+        for (int j = sh[J].ao0; j < sh[J].ao0 + sh[J].nao && j <= i; ++j) live[static_cast<size_t>(i) * (i + 1) / 2 + j] = 1;
+    }
+  col_.assign(np, -1);
+  partners_.assign(n_, {});
+  for (int i = 0; i < n_; ++i)
+    for (int j = 0; j <= i; ++j) {
+      const size_t p = static_cast<size_t>(i) * (i + 1) / 2 + j;
+      if (!live[p]) continue;
+      col_[p] = static_cast<int>(pairs_.size());
+      partners_[i].push_back({j, col_[p]});
+      if (i != j) partners_[j].push_back({i, col_[p]});
+      pairs_.push_back({i, j});
+    }
+  const double need = 8.0 * naux_ * pairs_.size();
+  if (need > max_bytes)
+    throw Error("the fitted integrals need " + std::to_string(need / 1e9) + " GB for " + std::to_string(n_) +
+                " basis functions; molecule too large for the in-core engine");
+  const Index nc = static_cast<Index>(pairs_.size());
+  B_ = Mat::Zero(naux_, nc);
 #pragma omp parallel
   {
     std::vector<double> buf(static_cast<size_t>(maxn) * maxn * maxx), cache;
 #pragma omp for schedule(dynamic, 2)
     for (size_t t = 0; t < sp.size(); ++t) {
       const int I = sp[t].first, J = sp[t].second, ni = sh[I].nao, nj = sh[J].nao;
-      if (Q[static_cast<size_t>(I) * ns + J] < kSchwarzThreshold) continue;
       auto pair = [&](int i, int j) {
         const size_t a = sh[I].ao0 + i, c = sh[J].ao0 + j;
-        return a * (a + 1) / 2 + c;
+        return col_[a * (a + 1) / 2 + c];
       };
       for (int P = 0; P < nx; ++P) {
         int shls[3] = {I, J, ns + P};
@@ -161,12 +180,23 @@ DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()), key_(basis_key(b)) {
               if (sh[I].ao0 + i >= sh[J].ao0 + j) B_(xs[P].ao0 + p, pair(i, j)) = buf[i + ni * (j + static_cast<size_t>(nj) * p)];
       }
     }
-    // L^-1 on the columns, a block per task
-    constexpr int kBlock = 256;
+    // L^-1 on the columns, a block per task: small triangles, the rest in
+    // matrix products.
+    constexpr int kBlock = 96, kTri = 48;
+    Mat below;
 #pragma omp for schedule(dynamic, 1)
-    for (Index c = 0; c < static_cast<Index>(np); c += kBlock) {
-      auto blk = B_.middleCols(c, std::min<Index>(kBlock, np - c));
-      L_.triangularView<Eigen::Lower>().solveInPlace(blk);
+    for (Index c = 0; c < nc; c += kBlock) {
+      const int w = static_cast<int>(std::min<Index>(kBlock, nc - c));
+      for (int r = 0; r < naux_; r += kTri) {
+        const int h = std::min(kTri, naux_ - r);
+        auto blk = B_.block(r, c, h, w);
+        if (r) {
+          below.resize(h, w);
+          gemm(true, h, w, r, Lt.data() + static_cast<Index>(r) * naux_, naux_, B_.col(c).data(), naux_, below.data(), h);
+          blk -= below;
+        }
+        L_.block(r, r, h, h).triangularView<Eigen::Lower>().solveInPlace(blk);
+      }
     }
   }
   CINTdel_optimizer(&o2);
@@ -175,18 +205,51 @@ DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()), key_(basis_key(b)) {
 
 Mat DfStore::half_transform(const double* C, int m) const {
   Mat X(static_cast<Index>(naux_) * m, n_);
+  constexpr int kRows = 128;  // of B at a time: they stay in the cache
 #pragma omp parallel
   {
-    Mat Bm(naux_, n_);
+    Mat Bm(kRows, n_), Cm(n_, m);
 #pragma omp for schedule(dynamic, 1)
     for (int a = 0; a < n_; ++a) {
-      for (int b = 0; b < n_; ++b)
-        Bm.col(b) = B_.col(a >= b ? static_cast<Index>(a) * (a + 1) / 2 + b : static_cast<Index>(b) * (b + 1) / 2 + a);
-      gemm(false, naux_, m, n_, Bm.data(), naux_, C, n_, X.col(a).data(), naux_);
+      const auto& with = partners_[a];
+      const int k = static_cast<int>(with.size());
+      for (int i = 0; i < m; ++i)
+        for (int b = 0; b < k; ++b) Cm(b, i) = C[with[b].first + static_cast<Index>(n_) * i];
+      for (int r = 0; r < naux_; r += kRows) {
+        const int h = std::min(kRows, naux_ - r);
+        for (int b = 0; b < k; ++b) std::copy_n(&B_(r, with[b].second), h, &Bm(0, b));
+        gemm(false, h, m, k, Bm.data(), kRows, Cm.data(), n_, X.col(a).data() + r, naux_);
+      }
     }
   }
   return X;
 }
+
+namespace {
+// D = C C^T by Cholesky's method with pivots: as many columns as electrons,
+// at a fraction of the cost of the eigenvectors.  Empty when D has negative
+// parts.
+Mat factor(const Mat& D) {
+  const int n = static_cast<int>(D.rows());
+  Vec d = D.diagonal();
+  Mat C(n, n);
+  int k = 0;
+  for (; k < n; ++k) {
+    Index p;
+    if (d.maxCoeff(&p) < 1e-14) break;
+    Vec c = D.col(p);
+    if (k) c.noalias() -= C.leftCols(k) * C.row(p).head(k).transpose();
+    c /= std::sqrt(d(p));
+    C.col(k) = c;
+    d.array() -= c.array().square();
+    d(p) = 0;
+  }
+  if (d.size() && d.minCoeff() < -1e-12) return Mat();
+  C.conservativeResize(n, k);
+  if ((D - C * C.transpose()).cwiseAbs().maxCoeff() > 1e-12) return Mat();
+  return C;
+}
+}  // namespace
 
 void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
   Timed tm("J/K from fitted 3c");
@@ -197,8 +260,10 @@ void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat
   // Coulomb: g_P = sum_ij B_P,ij D_ij, J_ij = sum_P g_P B_P,ij
   Mat d(np, nd), g = Mat::Zero(naux_, nd), j(np, nd);
   for (int k = 0; k < nd; ++k)
-    for (int a = 0; a < n_; ++a)
-      for (int b = 0; b <= a; ++b) d(static_cast<Index>(a) * (a + 1) / 2 + b, k) = (a == b ? 1.0 : 2.0) * D[k](a, b);
+    for (Index p = 0; p < np; ++p) {
+      const int a = pairs_[p].first, b = pairs_[p].second;
+      d(p, k) = (a == b ? 1.0 : 2.0) * D[k](a, b);
+    }
   constexpr Index kBlock = 512;
 #pragma omp parallel
   {
@@ -218,23 +283,30 @@ void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat
     }
   }
   for (int k = 0; k < nd; ++k)
-    for (int a = 0; a < n_; ++a)
-      for (int b = 0; b <= a; ++b) J[k](a, b) = J[k](b, a) = j(static_cast<Index>(a) * (a + 1) / 2 + b, k);
+    for (Index p = 0; p < np; ++p) {
+      const int a = pairs_[p].first, b = pairs_[p].second;
+      J[k](a, b) = J[k](b, a) = j(p, k);
+    }
   if (!want_k) return;
 
   // Exchange: with D = sum_i s_i c_i c_i^T, X_P,i,m = sum_n B_P,mn c_n,i and
-  // K_mn = sum_P,i s_i X_P,i,m X_P,i,n.  The eigenvectors of D serve for any
-  // symmetric density; a converged one has as many as there are electrons.
+  // K_mn = sum_P,i s_i X_P,i,m X_P,i,n.  Eigenvectors of D serve for any
+  // symmetric density, its Cholesky factor where it has no negative part; a converged one has as many as there are electrons.
   for (int k = 0; k < nd; ++k) {
-    Eigen::SelfAdjointEigenSolver<Mat> es(D[k]);
-    std::vector<int> keep;
-    // positive ones first, so that the two signs are two contiguous blocks
-    for (int i = 0; i < n_; ++i) if (es.eigenvalues()(i) > 1e-14) keep.push_back(i);
-    const int npos = static_cast<int>(keep.size());
-    for (int i = 0; i < n_; ++i) if (es.eigenvalues()(i) < -1e-14) keep.push_back(i);
-    const int no = static_cast<int>(keep.size());
-    Mat C(n_, no);
-    for (int i = 0; i < no; ++i) C.col(i) = std::sqrt(std::fabs(es.eigenvalues()(keep[i]))) * es.eigenvectors().col(keep[i]);
+    Mat C = factor(D[k]);
+    int npos = static_cast<int>(C.cols());
+    if (!C.size()) {
+      Eigen::SelfAdjointEigenSolver<Mat> es(D[k]);
+      std::vector<int> keep;
+      // positive ones first, so that the two signs are two contiguous blocks
+      for (int i = 0; i < n_; ++i) if (es.eigenvalues()(i) > 1e-14) keep.push_back(i);
+      npos = static_cast<int>(keep.size());
+      for (int i = 0; i < n_; ++i) if (es.eigenvalues()(i) < -1e-14) keep.push_back(i);
+      C.resize(n_, static_cast<Index>(keep.size()));
+      for (size_t i = 0; i < keep.size(); ++i)
+        C.col(i) = std::sqrt(std::fabs(es.eigenvalues()(keep[i]))) * es.eigenvectors().col(keep[i]);
+    }
+    const int no = static_cast<int>(C.cols());
     // Occupied orbitals in sets that keep X below 256 MB.
     const int set = std::max(1, static_cast<int>(2.56e8 / (8.0 * naux_ * n_)));
     for (int i0 = 0; i0 < no;) {
@@ -244,13 +316,19 @@ void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat
 #pragma omp parallel
       {
         Mat Kt = Mat::Zero(n_, n_), S(n_, n_);
-        constexpr Index kRows = 1024;
+        constexpr Index kRows = 256;
+        constexpr int kCols = 96;  // the blocks on and below the diagonal
 #pragma omp for schedule(dynamic, 1)
         for (Index r = 0; r < X.rows(); r += kRows) {
           const int h = static_cast<int>(std::min(kRows, X.rows() - r));
-          gemm(true, n_, n_, h, X.data() + r, static_cast<int>(X.rows()), X.data() + r, static_cast<int>(X.rows()), S.data(), n_);
-          Kt += S;
+          const int ld = static_cast<int>(X.rows());
+          for (int c = 0; c < n_; c += kCols) {
+            const int w = std::min(kCols, n_ - c), t = n_ - c;
+            gemm(true, t, w, h, X.col(c).data() + r, ld, X.col(c).data() + r, ld, S.data(), n_);
+            Kt.block(c, c, t, w) += S.topLeftCorner(t, w);
+          }
         }
+        Kt.triangularView<Eigen::StrictlyUpper>() = Kt.transpose();
 #pragma omp critical
         if (pos) K[k] += Kt;
         else K[k] -= Kt;
@@ -275,9 +353,10 @@ DfStore::Fit DfStore::fit_density(const std::vector<Mat>& C, const Mat& Dt, doub
   Vec& c = f.c;
   c = Vec::Zero(naux_);
   {
-    Index p = 0;
-    for (int a = 0; a < n_; ++a)
-      for (int e = 0; e <= a; ++e, ++p) c.noalias() += (a == e ? 1.0 : 2.0) * Dt(a, e) * B_.col(p);
+    for (size_t p = 0; p < pairs_.size(); ++p) {
+      const int a = pairs_[p].first, e = pairs_[p].second;
+      c.noalias() += (a == e ? 1.0 : 2.0) * Dt(a, e) * B_.col(p);
+    }
     c = Lt.solve(c).eval();
   }
   Mat& G = f.G;
@@ -690,15 +769,14 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
   const Mat Y = L_.triangularView<Eigen::Lower>().solve(rhs);
   H.noalias() += Y.transpose() * Y;
 #pragma omp parallel for schedule(static)
-  for (int a = 0; a < n_; ++a)
-    for (int e = 0; e <= a; ++e) {
-      const auto col = B_.col(static_cast<Index>(a) * (a + 1) / 2 + e);
-      for (int k = 0; k < NP; ++k) {
-        const double v = col.dot(Y.col(k));
-        Jx[k](a, e) += v;
-        if (e != a) Jx[k](e, a) += v;
-      }
+  for (Index p = 0; p < B_.cols(); ++p) {
+    const int a = pairs_[p].first, e = pairs_[p].second;
+    for (int k = 0; k < NP; ++k) {
+      const double v = B_.col(p).dot(Y.col(k));
+      Jx[k](a, e) += v;
+      if (e != a) Jx[k](e, a) += v;
     }
+  }
 
   // ---- exchange: - t V^x t^T, and the pair terms ----
   const Mat Li = L_.triangularView<Eigen::Lower>().solve(Mat::Identity(naux_, naux_));

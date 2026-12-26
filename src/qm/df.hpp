@@ -5,6 +5,7 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include "basis.hpp"
 #include "integrals.hpp"
@@ -42,7 +43,10 @@ class DfStore : public TwoElectron {
   int n_ = 0, naux_ = 0;
   std::string set_;
   std::vector<double> key_;  // shells and centres of the orbital basis
-  Mat B_;  // naux x pairs, pair = i(i+1)/2 + j
+  Mat B_;  // naux x pairs; a pair without overlap has no column
+  std::vector<std::pair<int, int>> pairs_;                  // i >= j of each column
+  std::vector<int> col_;                                    // of i(i+1)/2 + j, or -1
+  std::vector<std::vector<std::pair<int, int>>> partners_;  // per function: (other one, column)
   Mat L_;  // (P|Q) = L L^T
   struct Fit;
   Fit fit_density(const std::vector<Mat>& C, const Mat& Dt, double exx) const;
