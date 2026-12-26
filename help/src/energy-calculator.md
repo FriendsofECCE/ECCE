@@ -89,6 +89,9 @@ energies replace Gibbs energies here; the difference is small for reactions
 between solids. All calculations must use the same functional,
 pseudopotentials, cutoff and U, and equivalent k-point grids.
 
+The volume change of the host material is in **Properties > Geometry > Unit
+Cell**, with the other material as the reference.
+
 ## Formation energy
 
 **Formula units** divides **B - A** of E by the number of formula units formed.

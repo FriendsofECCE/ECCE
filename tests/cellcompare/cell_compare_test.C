@@ -101,6 +101,26 @@ int main(int argc, char **argv)
   r = compare(si, nacl, 2, 0);
   check("Si against NaCl", r.refused && r.rows.empty() && r.note.find("another substance") != std::string::npos);
 
+  // A host with and without its guest, by hand: 4 CoO2 in 130 A^3 (32.5 each)
+  // against 1 LiCoO2 in 32 A^3 is a change of 100 * (32 - 32.5) / 32.5 %.
+  Side full, empty;
+  fromLengths(4, 4, 2, 90, 90, 90, full.cell);
+  full.atoms = {{"Li", 1}, {"Co", 1}, {"O", 1}, {"O", 1}};
+  fromLengths(5, 5, 5.2, 90, 90, 90, empty.cell);
+  for (int i = 0; i < 12; i++) empty.atoms.push_back({i % 3 ? "O" : "Co", 1});
+  r = compare(full, empty, 1, 0);
+  check("one row", !r.refused && r.rows.size() == 1);
+  near("volume per CoO2 with Li", row(r, "Volume per CoO2")->value, 32, 1e-9);
+  near("volume per CoO2 without", row(r, "Volume per CoO2")->ref, 32.5, 1e-9);
+  check("in per cent", format(r).find("-1.54") != std::string::npos);
+  // Lithium metal and an oxide share no host; nor do two oxides of titanium.
+  Side li = full, tio2 = full, ti2o3 = full;
+  li.atoms = {{"Li", 1}};
+  ti2o3.atoms = {{"Ti", 1}, {"Ti", 1}, {"O", 1}, {"O", 1}, {"O", 1}};
+  tio2.atoms = {{"Ti", 1}, {"O", 1}, {"O", 1}};
+  check("metal against oxide", compare(li, full, 1, 0).refused);
+  check("two oxides", compare(tio2, ti2o3, 1, 0).refused);
+
   // Same contents in a cell of another shape: only values per formula unit.
   Side slab = si;
   fromLengths(3.0, 3.0, 41.36388 / 9, 90, 90, 90, slab.cell);

@@ -595,7 +595,9 @@ or typed values, and gives volume and energy per formula unit. The arithmetic
 is wx-free in `include/tdat/CellCompare.H`: the number of atoms gives the ratio
 of the cells, and the smaller lattice is turned into the setting of the larger
 (primitive to conventional); no common setting leaves volume per formula unit
-and density; another substance is refused. `ECCE_BUILDER_SCRIPT`: `list Unit
+and density; another substance is refused, except the same host with another
+content of Li, Na, K, Mg, Ca, Zn or Al (LiCoO2 against CoO2): one row, `Volume
+per CoO2`, with the volume change in the `%` column (#181). `ECCE_BUILDER_SCRIPT`: `list Unit
 Cell`, then `unitcell [step=N|cif=FILE|calc=URL|cell=5.43 or A,B,C,AL,BE,GA]
 [z=N] [zref=N]` prints the panel's text between `BUILDER: unitcell` and
 `unitcell end`. Tests: `cell_compare`, `apps_unit_cell`.

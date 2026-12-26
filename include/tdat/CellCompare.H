@@ -135,6 +135,30 @@ inline bool sameSubstance(const Side& p, const Side& q)
   return true;
 }
 
+// An insertion host at two contents of the guest (graphite and LiC6, or CoO2 and
+// Li0.5CoO2): the same composition once the guest is left out.  Volumes are then
+// compared per formula unit of the host.  Only ions that batteries use are
+// guests; any element would make TiO2 and Ti2O3 a pair.
+struct Host { std::string guest, formula; double now = 0, ref = 0; };   // formula units per cell
+
+inline bool sameHost(const Side& p, const Side& q, Host& out)
+{
+  for (const char *guest : {"Li", "Na", "K", "Mg", "Ca", "Zn", "Al"}) {
+    Side a = p, b = q;
+    for (Side *s : {&a, &b}) {
+      std::vector<std::pair<std::string, double> > left;
+      for (const auto& x : s->atoms) if (x.first != guest) left.push_back(x);
+      s->atoms = left;
+    }
+    if (!sameSubstance(a, b)) continue;
+    const CellSites::Units u = CellSites::formulaUnits(a.atoms);
+    if (!u.whole || u.z < 1) continue;
+    out = {guest, u.reduced, (double)u.z, u.z * atomCount(b) / atomCount(a)};
+    return true;
+  }
+  return false;
+}
+
 // How far two cells are apart: the largest of the length differences over 15 %
 // and the angle differences over 5 degrees.  Below 1 they are the same setting.
 inline double distance(const Cell& p, const Cell& q)
@@ -209,6 +233,14 @@ inline Result compare(const Side& now, const Side& ref, double z, double zref)
     return out;
   }
   const bool known = !ref.atoms.empty() && !now.atoms.empty();
+  Host host;
+  if (known && !sameSubstance(now, ref) && sameHost(now, ref, host)) {
+    out.rows = {{"Volume per " + host.formula + " (Å³)", now.cell.volume / host.now,
+                 ref.cell.volume / host.ref, 3}};
+    out.note = "The cells differ in their content of " + host.guest + ". The last column is the "
+               "volume change of the host " + host.formula + "; the axes are not compared.";
+    return out;
+  }
   if (known && !sameSubstance(now, ref)) {
     const std::string f = CellSites::formulaUnits(now.atoms).reduced,
                       g = CellSites::formulaUnits(ref.atoms).reduced;
