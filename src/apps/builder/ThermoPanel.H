@@ -45,7 +45,8 @@ class ThermoPanel : public PropertyPanel
       virtual int openingHeight() const { return 460; }
 
       /** Test hook: set the controls (treatment by ecce-thermo name). */
-      bool setChoice(const std::string& treatment, double kelvin, bool oneMolar);
+      bool setChoice(const std::string& treatment, double kelvin, bool oneMolar,
+                     int waitMs = 60000);
       /** Test hook: symmetry number override (0 = as used) and rotor (0 auto, 1 linear, 2 non-linear). */
       void setSymmetry(int sigma, int rotor);
       /** The notes shown above the table (symmetry line, warnings). */
@@ -53,9 +54,9 @@ class ThermoPanel : public PropertyPanel
       /** What the table shows: recomputed H, S, G; false if there are none. */
       bool shown(ThermoValue *v) const;
       std::string errorText() const { return p_error; }
-      /** Shows the running calculation's values, waiting for them if need be:
-       *  the timer calls it when they are ready, a test hook at any time. */
-      void finish();
+      /** Shows the running calculation's values, waiting at most this long
+       *  for them; false if they are not there yet (they come later). */
+      bool finish(int milliseconds);
       /** Test hook: the contributions table as shown, one "label|cell|..." line per row. */
       std::string contribText() const;
       /** Test hook: the scrolled body that holds the controls and both grids. */
