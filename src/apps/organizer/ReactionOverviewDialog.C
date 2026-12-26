@@ -33,6 +33,7 @@
 #include <wx/textctrl.h>
 
 #include "CompareEnergies.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "RateBox.H"
 #include "WorkflowSteps.H"
 #include "dsm/EDSIFactory.H"
@@ -606,7 +607,7 @@ string ReactionOverviewDialog::buildDetailHtml(const string& treatment, const st
 {
   const string warn = "<font color=\"#a02020\">";
   string h = "<body>\n<p><b>G treatment:</b> " + treatmentWords(treatment) + ".  <b>T</b> = " + htmlEsc(tText) +
-             " K.  Energies in kJ/mol.</p>\n";
+             " K.  Energies in " + string(EnergyUnitChoice::name(p_unit)) + ".</p>\n";
   bool anyTs = false;
   for (size_t i = 0; i < p_rows.size(); i++) {
     const Row& r = p_rows[i];
@@ -617,23 +618,24 @@ string ReactionOverviewDialog::buildDetailHtml(const string& treatment, const st
       h += "<p>" + warn + "\xE2\x9A\xA0 " + htmlEsc(r.reason) + "</font></p>\n";
       continue;
     }
-    h += "<p>\xCE\x94" "E<sub>el</sub> = " + num(r.dE, "%.2f") + ",  \xCE\x94H = " + num(r.dH, "%.2f") +
-         ",  \xCE\x94S = " + num(r.dS, "%.2f") + " J/(mol K),  \xCE\x94G = " + num(r.dG, "%.2f") +
-         ",  spread " + num(r.spread, "%.2f") + " (\xCE\x94G from " + num(r.lo, "%.2f") + " to " +
-         num(r.hi, "%.2f") + " depending on the treatment of the soft modes)</p>\n";
+    h += "<p>\xCE\x94" "E<sub>el</sub> = " + energy(r.dE) + ",  \xCE\x94H = " + energy(r.dH) +
+         ",  \xCE\x94S = " + num(r.dS, "%.2f") + " J/(mol K),  \xCE\x94G = " + energy(r.dG) +
+         ",  spread " + energy(r.spread) + " (\xCE\x94G from " + energy(r.lo) + " to " +
+         energy(r.hi) + " depending on the treatment of the soft modes)</p>\n";
     if (r.hasOwn)
-      h += "<p>The program's own \xCE\x94G is " + num(r.dGown, "%.2f") + " (" + num(r.Town, "%.0f") +
+      h += "<p>The program's own \xCE\x94G is " + energy(r.dGown) + " (" + num(r.Town, "%.0f") +
            " K, 1 atm).</p>\n";
     h += "<p><b>Soft modes</b> (&lt; 100 cm<sup>-1</sup>)</p>\n";
     if (r.modes.empty()) h += "<p>none</p>\n";
     else {
       h += "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\">\n<tr><th align=\"left\">Calculation</th>"
            "<th>\xCE\xBD / cm<sup>-1</sup></th><th>S / J mol<sup>-1</sup> K<sup>-1</sup></th>"
-           "<th>share of S</th><th>G correction / kJ mol<sup>-1</sup></th><th>share</th></tr>\n";
+           "<th>share of S</th><th>G correction / " + string(p_unit == EnergyUnitChoice::HARTREE ? "Hartree" : p_unit == EnergyUnitChoice::KCAL ?
+           "kcal mol<sup>-1</sup>" : "kJ mol<sup>-1</sup>") + "</th><th>share</th></tr>\n";
       for (const Mode& m : r.modes)
         h += "<tr><td>" + htmlEsc(m.species) + "</td><td align=\"right\">" + num(m.freq, "%.1f") +
              "</td><td align=\"right\">" + num(m.S) + "</td><td align=\"right\">" + num(100 * m.Sshare, "%.1f") +
-             " %</td><td align=\"right\">" + num(m.G) + "</td><td align=\"right\">" + num(100 * m.Gshare, "%.1f") +
+             " %</td><td align=\"right\">" + energy(m.G, 3) + "</td><td align=\"right\">" + num(100 * m.Gshare, "%.1f") +
              " %</td></tr>\n";
       h += "</table>\n";
     }
@@ -643,8 +645,8 @@ string ReactionOverviewDialog::buildDetailHtml(const string& treatment, const st
     if (!r.rateError.empty()) { h += "<p>" + warn + "no rate: " + htmlEsc(r.rateError) + "</font></p>\n"; continue; }
     const RateRow& w = r.rate.rows[0];
     const string u = r.rate.unit.empty() ? string() : htmlEsc(r.rate.unit);
-    h += "<p>\xCE\x94" "E<sup>\xE2\x80\xA1</sup> = " + num(r.dEact, "%.2f") + ",  \xCE\x94G<sup>\xE2\x80\xA1</sup> = " +
-         num(r.dGact, "%.2f") + " kJ/mol at " + num(w.T, "%.2f") + " K.  k in " + (u.empty() ? string("the rate unit") : u) + ".</p>\n";
+    h += "<p>\xCE\x94" "E<sup>\xE2\x80\xA1</sup> = " + energy(r.dEact) + ",  \xCE\x94G<sup>\xE2\x80\xA1</sup> = " +
+         energy(r.dGact) + " " + EnergyUnitChoice::name(p_unit) + " at " + num(w.T, "%.2f") + " K.  k in " + (u.empty() ? string("the rate unit") : u) + ".</p>\n";
     h += "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\">\n<tr><th align=\"left\">Rate</th><th>\xCE\xBA</th><th>k</th></tr>\n";
     h += "<tr><td>Transition-state theory</td><td align=\"right\">1</td><td align=\"right\">" + htmlK(rateNum(w.k)) + "</td></tr>\n";
     h += "<tr><td>Wigner</td><td align=\"right\">" + num(w.kappaWigner) + "</td><td align=\"right\">" +
@@ -741,6 +743,18 @@ ReactionOverviewDialog::ReactionOverviewDialog(wxWindow *parent, const string& l
     update();
   });
   bar->Add(p_treatment, 0, wxRIGHT, 12);
+  p_unit = EnergyUnitPref::get();
+  p_unitChoice = new wxChoice(body, wxID_ANY);
+  EnergyUnitPref::fill(p_unitChoice);
+  p_unitChoice->SetToolTip(_("The unit of the energies in every energy plot and table; "
+                             "the choice is remembered."));
+  p_unitChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    EnergyUnitPref::set(EnergyUnitPref::selected(p_unitChoice));
+  });
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_unitChoice);
+    showUnit(EnergyUnitPref::get());
+  });
   wxButton *run = new wxButton(body, wxID_ANY, _("Update"));
   run->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { update(); });
   bar->Add(new wxStaticText(body, wxID_ANY, _("T / K:")), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
@@ -748,7 +762,9 @@ ReactionOverviewDialog::ReactionOverviewDialog(wxWindow *parent, const string& l
                        wxTE_PROCESS_ENTER);
   p_T->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&) { update(); });
   bar->Add(p_T, 0, wxRIGHT, 12);
-  bar->Add(run, 0);
+  bar->Add(run, 0, wxRIGHT, 12);
+  bar->Add(new wxStaticText(body, wxID_ANY, _("Energy unit:")), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  bar->Add(p_unitChoice, 0);
   top->Add(bar, 0, wxALL, 8);
 
   p_results = new wxPanel(body, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_THEME);
@@ -801,7 +817,7 @@ ReactionOverviewDialog::ReactionOverviewDialog(wxWindow *parent, const string& l
   csv->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
     wxFileDialog d(this, _("Export chart data"), "", "reactions.csv", "*.csv",
                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-    if (d.ShowModal() == wxID_OK) saveCsv(string(d.GetPath().ToUTF8()));
+    if (d.ShowModal() == wxID_OK) saveCsv(string(d.GetPath().ToUTF8()), p_unit);
   });
   wxButton *png = new wxButton(this, wxID_ANY, _("Export PNG..."));
   png->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
@@ -1099,6 +1115,7 @@ void ReactionOverviewDialog::update()
         if (!r.rate.ok) r.rateError = r.rate.error;
         EnergyProfileData pd;
         pd.title = e.title;
+        pd.unit = p_unit;
         for (int k = 0; k < 3; k++) pd.names[k] = e.names[k];
         pd.E[1] = r.dEact; pd.G[1] = r.dGact;
         pd.E[2] = r.dE; pd.G[2] = r.dG;
@@ -1140,13 +1157,38 @@ void ReactionOverviewDialog::update()
   }
   p_csv = table;
 
+  p_shownT = tText;
+  p_shownTreatment = treatment;
   p_detailHtml = buildDetailHtml(treatment, tText);
   showDetail();
   showResults();
   showProfiles();
 }
 
-// The numbers of every reaction in one table: kJ/mol, and k in the rate unit.
+// Nothing is computed again: the rows stay in kJ/mol.
+void ReactionOverviewDialog::showUnit(EnergyUnitChoice::Unit u)
+{
+  p_unit = u;
+  if (p_rows.empty()) return;
+  for (EnergyProfileData& pd : p_profiles) pd.unit = u;
+  p_detailHtml = buildDetailHtml(p_shownTreatment, p_shownT);
+  showDetail();
+  showResults();
+  const int at = p_profileChoice->GetSelection();
+  if (at >= 0 && at < (int)p_profiles.size()) p_plot->setProfile(p_profiles[at]);
+  fitContent(!p_profiles.empty());
+}
+
+string ReactionOverviewDialog::shownTable() const
+{
+  string o;
+  int n = 0;
+  for (wxWindow *w : p_results->GetChildren())
+    o += string(w->GetLabel().ToUTF8()) + (++n % 11 ? "\t" : "\n");
+  return o;
+}
+
+// The numbers of every reaction in one table: the energy unit shown, and k in the rate unit.
 void ReactionOverviewDialog::showResults()
 {
   p_results->DestroyChildren();
@@ -1159,10 +1201,12 @@ void ReactionOverviewDialog::showResults()
     p_resSizer->Add(w, 0, wxALL | (right ? wxALIGN_RIGHT : 0), 4);
     return w;
   };
-  auto kj = [](double v) {   // typographic minus
+  auto entropy = [](double v) {   // typographic minus
     string o = num(v, "%.2f");
     return o[0] == '-' ? string("\xE2\x88\x92") + o.substr(1) : o;
   };
+  auto en = [this](double v) { return profileNum(EnergyUnitChoice::convert(v, EnergyUnitChoice::KJ, p_unit),
+      ("%." + std::to_string(EnergyUnitChoice::decimalsFor(p_unit, 2)) + "f").c_str()); };
   const string dash = "\xE2\x80\x94";
   // Units in the headers: the note under the table was easy to miss.
   string unit = "s-1";
@@ -1170,7 +1214,9 @@ void ReactionOverviewDialog::showResults()
     if (r.status == "ok" && r.hasTs && r.rate.ok && !r.rate.rows.empty() &&
         !r.rate.unit.empty()) { unit = r.rate.unit; break; }
   const string kU = unit == "s-1" ? string("s\xE2\x81\xBB\xC2\xB9") : unit;
-  const string eU = " / kJ mol\xE2\x81\xBB\xC2\xB9";
+  const string eU = p_unit == EnergyUnitChoice::HARTREE ? " / Hartree"
+                  : p_unit == EnergyUnitChoice::KCAL ? " / kcal mol\xE2\x81\xBB\xC2\xB9"
+                  : " / kJ mol\xE2\x81\xBB\xC2\xB9";
   const string heads[11] = {"#", "Reaction", "\xCE\x94" "E" + eU, "\xCE\x94" "H" + eU,
                           "\xCE\x94" "S / J mol\xE2\x81\xBB\xC2\xB9 K\xE2\x81\xBB\xC2\xB9", "\xCE\x94" "G" + eU, "Spread" + eU,
                           "\xCE\x94" "E\xE2\x80\xA1" + eU, "\xCE\x94" "G\xE2\x80\xA1" + eU,
@@ -1188,14 +1234,14 @@ void ReactionOverviewDialog::showResults()
       for (int c = 3; c < 11; c++) cell(dash, false, true);
       continue;
     }
-    cell(kj(r.dE), false, true);
-    cell(kj(r.dH), false, true);
-    cell(kj(r.dS), false, true);
-    cell(kj(r.dG), false, true);
-    cell(num(r.spread, "%.2f"), false, true);
+    cell(en(r.dE), false, true);
+    cell(en(r.dH), false, true);
+    cell(entropy(r.dS), false, true);
+    cell(en(r.dG), false, true);
+    cell(energy(r.spread), false, true);
     const bool rate = r.hasTs && r.rate.ok && !r.rate.rows.empty();
-    cell(rate ? kj(r.dEact) : dash, false, true);
-    cell(rate ? kj(r.dGact) : dash, false, true);
+    cell(rate ? en(r.dEact) : dash, false, true);
+    cell(rate ? en(r.dGact) : dash, false, true);
     cell(rate ? rateNum(r.rate.rows[0].k) : dash, false, true);
     const double ke = rate ? r.rate.rows[0].kEckart : 0;
     cell(rate && ke == ke ? rateNum(ke) : dash, false, true);
@@ -1204,7 +1250,7 @@ void ReactionOverviewDialog::showResults()
   for (size_t i = 0; i < p_rows.size(); i++)
     if (p_rows[i].hasOwn)
       own += (own.empty() ? "" : ";  ") + (p_rows.size() > 1 ? std::to_string(i + 1) + ": " : string()) +
-             num(p_rows[i].dGown, "%.1f") + " kJ/mol (" + num(p_rows[i].Town, "%.0f") + " K)";
+             energy(p_rows[i].dGown, 1) + " " + EnergyUnitChoice::name(p_unit) + " (" + num(p_rows[i].Town, "%.0f") + " K)";
   if (!own.empty()) own = "The program's own \xCE\x94G: " + own + ".\n";
   p_units->SetLabel(wxString::FromUTF8(("\xCE\x94G: low frequencies treated with " +
       thermoTreatmentLabel(GibbsTreatmentPref::selected(p_treatment)) + ".\n" + own + "k at the T above. Spread: how much \xCE\x94G changes with the treatment of the soft "
@@ -1255,7 +1301,7 @@ void ReactionOverviewDialog::fitContent(bool wantChart)
   p_body->FitInside();
 }
 
-string ReactionOverviewDialog::rateLines(int n) const
+string ReactionOverviewDialog::rateLines(int n, EnergyUnitChoice::Unit unit) const
 {
   const Row& r = p_rows[n - 1];
   if (!r.hasTs) return string();
@@ -1263,8 +1309,8 @@ string ReactionOverviewDialog::rateLines(int n) const
   if (!r.rateError.empty()) return head + "no rate: " + r.rateError + "\n";
   const RateRow& w = r.rate.rows[0];
   const string u = r.rate.unit.empty() ? string() : " " + r.rate.unit;
-  string o = head + "dE\xE2\x80\xA1 " + num(r.dEact, "%.2f") + "  dG\xE2\x80\xA1 " + num(r.dGact, "%.2f") +
-             " kJ/mol  T " + num(w.T, "%.2f") + " K\n";
+  string o = head + "dE\xE2\x80\xA1 " + EnergyUnitChoice::textFromKJ(r.dEact, unit, 2) + "  dG\xE2\x80\xA1 " + EnergyUnitChoice::textFromKJ(r.dGact, unit, 2) +
+             " " + EnergyUnitChoice::name(unit) + "  T " + num(w.T, "%.2f") + " K\n";
   o += "   k TST " + rateNum(w.k) + u + "\n";
   o += "   kappa Wigner " + num(w.kappaWigner) + "  k " + rateNum(w.kWigner) + u + "\n";
   o += "   kappa Eckart " + (w.kappaEckart != w.kappaEckart ? string("-") : num(w.kappaEckart)) +
@@ -1277,7 +1323,7 @@ string ReactionOverviewDialog::rateText() const
 {
   string o;
   for (size_t i = 0; i < p_rows.size(); i++)
-    if (p_rows[i].hasTs) o += rateLines((int)i + 1);
+    if (p_rows[i].hasTs) o += rateLines((int)i + 1, EnergyUnitChoice::KJ);
   return o;
 }
 
@@ -1318,48 +1364,50 @@ string ReactionOverviewDialog::layoutText() const
   return out;
 }
 
-string ReactionOverviewDialog::reactionText(int n) const
+string ReactionOverviewDialog::reactionText(int n, EnergyUnitChoice::Unit unit) const
 {
+  auto e = [unit](double kJ, int dec = 2) { return EnergyUnitChoice::textFromKJ(kJ, unit, dec); };
+  const string name = EnergyUnitChoice::name(unit);
   string d;
   if (n < 1 || n > (int)p_rows.size()) return d;
   const Row& r = p_rows[n - 1];
   d += std::to_string(n) + ": " + r.text + "\n";
   if (r.status != "ok") return d + "refused: " + r.reason + "\n";
-  d += "dE_el " + num(r.dE, "%.2f") + "   dH " + num(r.dH, "%.2f") + "   dS " +
-       num(r.dS, "%.2f") + " J/(mol K)   dG " + num(r.dG, "%.2f") + "   spread " +
-       num(r.spread, "%.2f") + " kJ/mol (dG over the treatments " + num(r.lo, "%.2f") + " to " +
-       num(r.hi, "%.2f") + ")\n";
+  d += "dE_el " + e(r.dE) + "   dH " + e(r.dH) + "   dS " +
+       num(r.dS, "%.2f") + " J/(mol K)   dG " + e(r.dG) + "   spread " +
+       e(r.spread) + " " + name + " (dG over the treatments " + e(r.lo) + " to " +
+       e(r.hi) + ")\n";
   if (r.hasOwn)
-    d += "The program's own dG " + num(r.dGown, "%.2f") + " kJ/mol (" + num(r.Town, "%.0f") + " K, 1 atm)\n";
+    d += "The program's own dG " + e(r.dGown) + " " + name + " (" + num(r.Town, "%.0f") + " K, 1 atm)\n";
   d += "Soft modes (< 100 cm\xE2\x81\xBB\xC2\xB9), share of the species' S and of its G correction:\n";
   if (r.modes.empty()) d += "  none\n";
   for (const Mode& m : r.modes)
     d += "  " + m.species + "  " + num(m.freq, "%.1f") + " cm\xE2\x81\xBB\xC2\xB9  S " + num(m.S) + " J/mol/K (" +
-         num(100 * m.Sshare, "%.1f") + "%)  G " + num(m.G) + " kJ/mol (" +
+         num(100 * m.Sshare, "%.1f") + "%)  G " + e(m.G, 3) + " " + name + " (" +
          num(100 * m.Gshare, "%.1f") + "%)\n";
   for (size_t p = 0; p < p_profiles.size(); p++)
     if (p_profileRow[p] == n - 1) {
-      std::istringstream in(p_profiles[p].text());
+      std::istringstream in(p_profiles[p].text(unit));
       string line;
       std::getline(in, line);   // the title repeats the reaction
       d += "Energy profile:\n";
       while (std::getline(in, line))
         if (line.compare(0, 2, "k ") && line.compare(0, 2, "k:")) d += "  " + line + "\n";
     }
-  d += rateLines(n);
+  d += rateLines(n, unit);
   return d;
 }
 
 string ReactionOverviewDialog::detailsText() const
 {
   string text = p_error.empty() ? string() : "error: " + p_error + "\n";
-  for (size_t i = 0; i < p_rows.size(); i++) text += reactionText((int)i + 1) + "\n";
+  for (size_t i = 0; i < p_rows.size(); i++) text += reactionText((int)i + 1, p_unit) + "\n";
   return text;
 }
 
 string ReactionOverviewDialog::clickText(int n)
 {
-  return reactionText(n);
+  return reactionText(n, EnergyUnitChoice::KJ);
 }
 
 bool ReactionOverviewDialog::savePng(const string& file) const
@@ -1367,11 +1415,11 @@ bool ReactionOverviewDialog::savePng(const string& file) const
   return saveEnergyProfilesPng(p_profiles, file);
 }
 
-bool ReactionOverviewDialog::saveCsv(const string& file) const
+bool ReactionOverviewDialog::saveCsv(const string& file, EnergyUnitChoice::Unit u) const
 {
   std::ofstream f(file.c_str());
   if (!f) return false;
-  f << p_csv << "\n";
+  f << EnergyUnitChoice::csvFromKJ(p_csv, u) << "\n";
   return (bool)f;
 }
 

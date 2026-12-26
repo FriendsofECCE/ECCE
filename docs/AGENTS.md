@@ -4931,8 +4931,27 @@ kcal/mol, stored properties and absolute energies in their own units (Eh).
 for the user) and prints `BUILDER: energyunit PANEL | UNIT | AXIS | HIGHEST` per
 plot.
 
-Fixed units: PMF, pull force, MD energies, Thermochemistry, Reaction Overview,
-Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
+Reaction Overview keeps its rows in kJ/mol and converts what it shows; the
+Organizer test command `reactionoverview FILE TREATMENT PNG CSV T SHOT
+[kcal|hartree]` prints the shown table (`shown`), the copied text (`copied`) and
+writes the CSV in the named unit (`dG_kcal_mol`, `dG_hartree`), its `reaction`
+lines always in kJ/mol.
+
+Thermochemistry: the contributions table (U, U + ZPE) follows the setting, H and
+G stay in Hartree; the `thermo` command prints the column names with their units
+in a `thermocontrib columns|...` line.
+
+Umbrella sampling: the PMF plot, its text, Details and the Noise field follow the
+setting; `umbrellawham noise=` is always kJ/mol, and `umbrellaexport PATH
+[kcal|hartree]` writes `pmf_kJ_per_mol` unless a unit is named. WHAM itself runs
+in kJ/mol; `ecce-umbrella` has no unit option.
+
+MD Analysis and NWChem MD Plots: every value whose unit is kJ/mol or kcal/mol
+follows the setting (energies of the whole box); other and reduced units stay.
+`gmxa csv PATH [kcal|hartree]` writes kJ/mol unless a unit is named, `mdfiles csv`
+always kJ/mol; `ecce-gmxanalysis` has no unit option.
+
+Fixed units: pull force and force constants (kJ/mol/nm), Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
 metadynamics in kcal/mol; the MLP site screen in eV. The Conformers panel and
 its relatives follow the setting; `gtencsv FILE [kcal|hartree]` writes kJ/mol
 unless a unit is named (column `energy_kJ_per_mol`); Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.

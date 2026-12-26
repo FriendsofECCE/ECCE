@@ -5,6 +5,7 @@
 #include <ctime>
 #include "util/Filesystem.H"
 #include "wxgui/ExportFileDialog.H"
+#include "wxgui/EnergyUnitPref.H"
 #include <fstream>
 #include <sstream>
 #include <atomic>
@@ -310,6 +311,20 @@ void GmxAnalysisPanel::build()
   p_show = new wxChoice(this, ID_SHOW, wxDefaultPosition, wxDefaultSize, show);
   p_show->SetSelection(0);
   bar->Add(p_show, 0, MID);
+  p_unitLabel = new wxStaticText(this, wxID_ANY, "Energy unit:");
+  bar->Add(p_unitLabel, 0, MID | wxLEFT | wxRIGHT, 4);
+  p_unit = new wxChoice(this, wxID_ANY);
+  EnergyUnitPref::fill(p_unit);
+  p_unit->SetToolTip("The unit of the energies in every energy plot and table; the choice is "
+                     "remembered. Energies of a simulation are those of the whole box.");
+  p_unit->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    EnergyUnitPref::set(EnergyUnitPref::selected(p_unit));
+  });
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_unit);
+    if (p_haveResult) redraw();
+  });
+  bar->Add(p_unit, 0, MID);
   p_colour = new wxCheckBox(this, ID_COLOUR, "Colour atoms by RMSF");
   p_colour->SetToolTip("Pale yellow for no fluctuation to dark red for the largest; "
                        "grey atoms are not in the group. Off restores the normal colours.");
@@ -416,6 +431,7 @@ void GmxAnalysisPanel::showFields()
     if (p_haveResult) redraw();
   }
   p_colour->Show(a == "rmsf");
+  showUnitChoice();
   //  One field serves two units, ps and ns; its number does not carry over.
   const bool pack = fromPack(a);
   const wxString timeText = pack ? wxString("Leave out the first (ns):") : p_timeText;
@@ -1075,8 +1091,31 @@ static std::string keyOf(const MiniJson& res)
   return k.empty() ? "g(r)" : k;
 }
 
+bool GmxAnalysisPanel::hasEnergies() const
+{
+  if (!p_haveResult) return false;
+  const MiniJson *lists[] = { &p_result.get("series"), &p_result.get("summary"),
+                              &p_result.get("table").get("columns") };
+  for (const MiniJson *l : lists)
+    for (const MiniJson& s : l->items())
+      if (EnergyUnitChoice::shownAs(s.get("unit").str(), EnergyUnitChoice::KJ).energy) return true;
+  return false;
+}
+
+void GmxAnalysisPanel::showUnitChoice()
+{
+  const bool show = analysis() == "energy" ||
+      (hasEnergies() && p_result.get("analysis").str() == analysis());
+  if (p_unit->IsShown() == show && p_unitLabel->IsShown() == show) return;
+  p_unit->Show(show);
+  p_unitLabel->Show(show);
+  Layout();
+}
+
 void GmxAnalysisPanel::redraw()
 {
+  const EnergyUnitChoice::Unit unit = EnergyUnitPref::get();
+  showUnitChoice();
   p_plot->clearCurves();
   p_plot->clearVLines();
   p_results->Clear();
@@ -1113,13 +1152,14 @@ void GmxAnalysisPanel::redraw()
     //  g(r) and cn(r) differ by orders of magnitude: one at a time.
     if (a == "rdf" && (int)k != p_show->GetSelection()) continue;
     if (!plot.empty() && std::find(plot.begin(), plot.end(), (int)k) == plot.end()) continue;
+    const EnergyUnitChoice::Shown as = EnergyUnitChoice::shownAs(series[k].get("unit").str(), unit);
     std::vector<double> ys;
-    for (const MiniJson& v : series[k].get("values").items()) ys.push_back(num(v));
+    for (const MiniJson& v : series[k].get("values").items()) ys.push_back(num(v) * as.factor);
     const int c = p_plot->addCurve(xs, ys, U(key.empty() ? series[k].get("name").str() : key), drawn,
                                    XYPlotCanvas::LINE);
     p_plot->setCurveColour(c, p_plot->palette().series(drawn));
     p_plot->setCurveStyle(c, false, 2);
-    const std::string u = series[k].get("unit").str();
+    const std::string& u = as.unit;
     if (std::find(units.begin(), units.end(), u) == units.end()) units.push_back(u);
     drawn++;
   }
@@ -1154,16 +1194,17 @@ void GmxAnalysisPanel::redraw()
   if (p_result.get("averages_from").type() == MiniJson::Number && num(p_result.get("averages_from")) > 0)
     text += "Averages from " + fmt(num(p_result.get("averages_from"))) + " " +
             p_result.get("x").get("unit").str() + "\n";
+  if (a == "energy" && hasEnergies()) text += "Energies are those of the whole box.\n";
   for (const MiniJson& s : p_result.get("summary").items()) {
-    const std::string unit = s.get("unit").str();
+    const EnergyUnitChoice::Shown as = EnergyUnitChoice::shownAs(s.get("unit").str(), unit);
     if (s.get("value").type() == MiniJson::Number)
-      text += s.get("name").str() + ": " + fmt(num(s.get("value"))) +
-              (unit.empty() ? "" : " " + unit) + "\n";
+      text += s.get("name").str() + ": " + fmt(num(s.get("value")) * as.factor) +
+              (as.unit.empty() ? "" : " " + as.unit) + "\n";
     else
-      text += s.get("name").str() + ": average " + fmt(num(s.get("average"))) +
-              ", error estimate " + fmt(num(s.get("error estimate"))) +
-              ", RMSD " + fmt(num(s.get("rmsd"))) + ", drift " +
-              fmt(num(s.get("drift"))) + (unit.empty() ? "" : " " + unit) + "\n";
+      text += s.get("name").str() + ": average " + fmt(num(s.get("average")) * as.factor) +
+              ", error estimate " + fmt(num(s.get("error estimate")) * as.factor) +
+              ", RMSD " + fmt(num(s.get("rmsd")) * as.factor) + ", drift " +
+              fmt(num(s.get("drift")) * as.factor) + (as.unit.empty() ? "" : " " + as.unit) + "\n";
   }
   for (const MiniJson& g : p_result.get("groups").items())
     text += g.get("selection").str() + ": " + g.get("atoms").str() + " atoms\n";
@@ -1183,8 +1224,9 @@ void GmxAnalysisPanel::fillTable()
   p_table->ClearAll();
   if (show) {
     const auto& columns = table.get("columns").items();
+    const EnergyUnitChoice::Unit energy = EnergyUnitPref::get();
     for (size_t c = 0; c < columns.size(); c++) {
-      const std::string u = columns[c].get("unit").str(), n = columns[c].get("name").str();
+      const std::string u = EnergyUnitChoice::shownAs(columns[c].get("unit").str(), energy).unit, n = columns[c].get("name").str();
       p_table->InsertColumn((long)c, U(u.empty() ? n : n + " (" + u + ")"),
                             c < 3 ? wxLIST_FORMAT_LEFT : wxLIST_FORMAT_RIGHT);
     }
@@ -1193,9 +1235,11 @@ void GmxAnalysisPanel::fillTable()
       p_table->InsertItem((long)r, wxEmptyString);
       for (size_t c = 0; c < cells.size(); c++) {
         const std::string unit = c < columns.size() ? columns[c].get("unit").str() : "";
+        const EnergyUnitChoice::Shown as = EnergyUnitChoice::shownAs(unit, energy);
         p_table->SetItem((long)r, (int)c,
             cells[c].type() != MiniJson::Number || unit.empty() ? U(cells[c].str())
-            : wxString::Format(unit == "nm" ? "%.3f" : "%.1f", num(cells[c])));
+            : wxString::Format("%.*f", unit == "nm" ? 3 : as.energy ? EnergyUnitChoice::decimalsFor(energy, 1) : 1,
+                               num(cells[c]) * as.factor));
       }
     }
     //  The wider of contents and header: each autosize looks at one of them.
@@ -1239,22 +1283,30 @@ void GmxAnalysisPanel::onPlotChoice(wxCommandEvent&)
   redraw();
 }
 
-bool GmxAnalysisPanel::exportCsv(const wxString& path)
+bool GmxAnalysisPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit)
 {
   if (!p_haveResult) return false;
   std::ofstream out(path.ToStdString().c_str());
   if (!out) return false;
   const MiniJson& x = p_result.get("x");
-  auto head = [](const MiniJson& s) {
-    const std::string u = s.get("unit").str(), n = s.get("name").str();
+  //  A number whose unit does not change is written as the program gave it.
+  auto value = [unit](const MiniJson& owner, const MiniJson& v) {
+    const double f = EnergyUnitChoice::shownAs(owner.get("unit").str(), unit).factor;
+    if (f == 1.0 || v.type() != MiniJson::Number) return v.str();
+    char b[40];
+    snprintf(b, sizeof b, "%.9g", num(v) * f);
+    return std::string(b);
+  };
+  auto head = [unit](const MiniJson& s) {
+    const std::string u = EnergyUnitChoice::shownAs(s.get("unit").str(), unit).unit, n = s.get("name").str();
     return u.empty() ? n : n + " (" + u + ")";
   };
   out << "# " << p_result.get("analysis").str() << " of " << p_result.get("calc").str() << "\n";
   for (const MiniJson& s : p_result.get("summary").items()) {
     out << "# " << s.get("name").str();
     for (const char *k : { "value", "average", "error estimate", "rmsd", "drift" })
-      if (s.get(k).type() == MiniJson::Number) out << " " << k << "=" << s.get(k).str();
-    out << " " << s.get("unit").str() << "\n";
+      if (s.get(k).type() == MiniJson::Number) out << " " << k << "=" << value(s, s.get(k));
+    out << " " << EnergyUnitChoice::shownAs(s.get("unit").str(), unit).unit << "\n";
   }
   const MiniJson& table = p_result.get("table");
   if (table.type() == MiniJson::Object) {
@@ -1267,14 +1319,14 @@ bool GmxAnalysisPanel::exportCsv(const wxString& path)
       for (const MiniJson& s : part->get("series").items()) curves.push_back(&s);
       for (const MiniJson *c : curves) {
         cols.push_back({ head(*c) });
-        for (const MiniJson& v : c->get("values").items()) cols.back().push_back(v.str());
+        for (const MiniJson& v : c->get("values").items()) cols.back().push_back(value(*c, v));
       }
     }
     const auto& columns = table.get("columns").items();
     for (size_t c = 0; c < columns.size(); c++) {
       cols.push_back({ head(columns[c]) });
       for (const MiniJson& r : table.get("rows").items())
-        cols.back().push_back(c < r.items().size() ? r.items()[c].str() : std::string());
+        cols.back().push_back(c < r.items().size() ? value(columns[c], r.items()[c]) : std::string());
     }
     size_t lines = 0;
     for (const auto& c : cols) lines = std::max(lines, c.size());
@@ -1320,7 +1372,7 @@ bool GmxAnalysisPanel::exportCsv(const wxString& path)
     if (i < labels.size()) out << "," << labels[i].str();
     for (const MiniJson& s : series) {
       const auto& v = s.get("values").items();
-      out << "," << (i < v.size() ? v[i].str() : std::string());
+      out << "," << (i < v.size() ? value(s, v[i]) : std::string());
     }
     out << "\n";
   }
@@ -1332,7 +1384,7 @@ void GmxAnalysisPanel::onExport(wxCommandEvent&)
   ExportFileDialog dlg(this, "Export .csv", exportCalculation(), U(p_result.get("analysis").str()),
                        "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
-  if (!exportCsv(dlg.GetPath())) setStatus("Could not write " + dlg.GetPath());
+  if (!exportCsv(dlg.GetPath(), EnergyUnitPref::get())) setStatus("Could not write " + dlg.GetPath());
 }
 
 std::string GmxAnalysisPanel::plotDump() const

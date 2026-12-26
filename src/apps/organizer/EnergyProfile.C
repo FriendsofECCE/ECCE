@@ -84,17 +84,20 @@ string profileNum(double v, const char *f)
   return s;
 }
 
-string EnergyProfileData::text() const
+string EnergyProfileData::text(EnergyUnitChoice::Unit u) const
 {
+  auto e = [u](double kj) { return EnergyUnitChoice::textFromKJ(kj, u, 2); };
+  auto col = [&](double kj) { const string s = e(kj); return string(s.size() < 9 ? 9 - s.size() : 1, ' ') + s; };
+  const string unitName = EnergyUnitChoice::name(u);
   string o = title + "\n";
-  o += "kJ/mol relative to the reactants, G at " + fmt("%.2f", kelvin) + " K\n";
+  o += unitName + " relative to the reactants, G at " + fmt("%.2f", kelvin) + " K\n";
   o += "level     dE       dG       calculation\n";
   const char *lv[3] = {"reactant", "TS      ", "product "};
   for (int i = 0; i < 3; i++)
-    o += string(lv[i]) + fmt(" %8.2f", E[i]) + fmt(" %8.2f", G[i]) + "  " + names[i] + "\n";
-  o += string(DELTA) + "E" + DAGGER + " " + fmt("%.2f", E[1]) + "  " + DELTA + "G" + DAGGER + " " +
-       fmt("%.2f", G[1]) + "  " + DELTA + "E " + fmt("%.2f", E[2]) + "  " + DELTA + "G " +
-       fmt("%.2f", G[2]) + " kJ/mol\n";
+    o += string(lv[i]) + col(E[i]) + col(G[i]) + "  " + names[i] + "\n";
+  o += string(DELTA) + "E" + DAGGER + " " + e(E[1]) + "  " + DELTA + "G" + DAGGER + " " +
+       e(G[1]) + "  " + DELTA + "E " + e(E[2]) + "  " + DELTA + "G " +
+       e(G[2]) + " " + unitName + "\n";
   for (const string& l : rateLines) o += l + "\n";
   return o;
 }
@@ -112,9 +115,16 @@ string EnergyProfileLayout::dump() const
   return o;
 }
 
-EnergyProfileLayout layoutEnergyProfile(wxDC& dc, const EnergyProfileData& d, const wxSize& size,
+EnergyProfileLayout layoutEnergyProfile(wxDC& dc, const EnergyProfileData& data, const wxSize& size,
                                         const PlotPalette& pal)
 {
+  EnergyProfileData d = data;
+  for (int i = 0; i < 3; i++) {
+    d.E[i] = EnergyUnitChoice::convert(data.E[i], EnergyUnitChoice::KJ, d.unit);
+    d.G[i] = EnergyUnitChoice::convert(data.G[i], EnergyUnitChoice::KJ, d.unit);
+  }
+  const string unitName = EnergyUnitChoice::name(d.unit);
+  const string shown = "%." + std::to_string(EnergyUnitChoice::decimalsFor(d.unit, 1)) + "f";
   dc.SetFont(*wxNORMAL_FONT);
   auto ext = [&](const string& s) { return dc.GetTextExtent(wx(s)); };
   const int lh = ext("Ag").y;
@@ -125,16 +135,16 @@ EnergyProfileLayout layoutEnergyProfile(wxDC& dc, const EnergyProfileData& d, co
     lo = std::min(lo, std::min(d.E[i], d.G[i]));
     hi = std::max(hi, std::max(d.E[i], d.G[i]));
   }
-  const double span = std::max(hi - lo, 1.0);
+  const double span = std::max(hi - lo, EnergyUnitChoice::convert(1.0, EnergyUnitChoice::KJ, d.unit));
   lo -= 0.08 * span;
   hi += 0.08 * span;
 
-  vector<string> block(1, string(DELTA) + "G" + DAGGER + " " + profileNum(d.G[1]) + " kJ/mol");
+  vector<string> block(1, string(DELTA) + "G" + DAGGER + " " + profileNum(d.G[1], shown.c_str()) + " " + unitName);
   for (const string& l : d.rateLines) block.push_back(l);
   int bw = 0;
   for (const string& l : block) bw = std::max(bw, ext(l).x);
   const int bh = (int)block.size() * (lh + 1);
-  const string rxn = string(DELTA) + "G " + profileNum(d.G[2]) + " kJ/mol";
+  const string rxn = string(DELTA) + "G " + profileNum(d.G[2], shown.c_str()) + " " + unitName;
   const wxSize rs = ext(rxn);
 
   // Labels that find no free place make room: more empty space above (and
@@ -199,8 +209,8 @@ EnergyProfileLayout layoutEnergyProfile(wxDC& dc, const EnergyProfileData& d, co
       text(left - 8 - e.x, (int)std::lround(y - e.y / 2.0), t.second, pal.text, "tick");
     }
     {
-      const wxSize e = ext("kJ/mol");
-      L.texts.push_back({wxRect(8, (plotTop + plotBottom - e.x) / 2, e.y, e.x), "kJ/mol", pal.text,
+      const wxSize e = ext(unitName);
+      L.texts.push_back({wxRect(8, (plotTop + plotBottom - e.x) / 2, e.y, e.x), unitName, pal.text,
                          true, "axis-label"});
     }
     const double slot = pw / 3.0, hw = slot * 0.32;
@@ -326,7 +336,7 @@ EnergyProfileCanvas::EnergyProfileCanvas(wxWindow *parent)
     menu.Append(id, _("Copy values"));
     menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
       if (wxTheClipboard->Open()) {
-        wxTheClipboard->SetData(new wxTextDataObject(wx(p_data.text())));
+        wxTheClipboard->SetData(new wxTextDataObject(wx(p_data.text(p_data.unit))));
         wxTheClipboard->Close();
       }
     }, id);

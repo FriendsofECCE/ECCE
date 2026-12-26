@@ -478,6 +478,7 @@ def main():
              "umbrellashot %s 900 600" % shot, "umbrellastate", "wait 1500", "shot page",
              "umbrelladetails", "wait 1500", "shot details", "umbrelladetails close",
              "umbrellaanalysis gyrate", "wait 1500", "shot analysis",
+             "energyunit kJ/mol", "umbrellaexport %s.hartree hartree" % csv, "energyunit Hartree",
              "umbrellawham begin=2", "umbrellaexport %s.begin" % csv,
              "umbrellawham begin=soon", "quit"],
             png, "umbrella", {"ECCE_PANEL_MODE": args.panel_mode, "ECCE_OPEN_PANEL": "Pull Force",
@@ -491,6 +492,20 @@ def main():
         check(wh and int(wh.group(1)) == 1 and int(wh.group(2)) >= len(wins) - 1,
               "WHAM drew the PMF and %s histograms" % (wh.group(2) if wh else "no"))
         check("umbrellaexport ok" in text and "umbrellashot ok" in text, "export and shot reported ok")
+        # the energy unit (#520): same profile, other unit, without a new WHAM run
+        tops = [(u, a, float(v)) for u, a, v in
+                re.findall(r"BUILDER: energyunit .* \| (\S+) \| (PMF \([^)]*\)) \| (\S+)", text)]
+        check([t[:2] for t in tops] == [("kJ/mol", "PMF (kJ/mol)"), ("Hartree", "PMF (Hartree)")]
+              and abs(tops[1][2] * 2625.4996394799 - tops[0][2]) < 2e-3,
+              "the PMF follows the energy unit (%s)" % tops)
+        try:
+            tables = [[l.split(",") for l in open(csv + e).read().splitlines()] for e in ("", ".hartree")]
+            k = [t[0].index(n) for t, n in zip(tables, ("pmf_kJ_per_mol", "pmf_hartree"))]
+            off = [abs(float(a[k[0]]) / 2625.4996394799 - float(b[k[1]]))
+                   for a, b in zip(tables[0][1:], tables[1][1:]) if a[k[0]] and b[k[1]]]
+        except (OSError, ValueError, IndexError) as e:
+            off = []
+        check(off and max(off) < 1e-6, "the CSV in Hartree is the CSV in kJ/mol, converted (%d rows)" % len(off))
         # the time left out of each window (#1503) reaches the CSV
         try:
             head, first = open(csv + ".begin").read().splitlines()[:2]

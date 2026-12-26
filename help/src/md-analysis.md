@@ -63,6 +63,10 @@ averages) and the GROMACS commands that were run, and can be copied.
   fitted to the term from start to end), defined as in `gmx energy`. If the run
   was stopped while it wrote the file, the part before that is shown and a line says so. Terms of
   different units share one axis, so plot those with similar values together.
+  **Energy unit** shows the energies in kJ/mol, kcal/mol or Hartree, in the plot,
+  the numbers and the exported table; it is the same setting as in the other
+  energy plots. They are energies of the whole box, not per molecule. A bead
+  model with reduced units keeps them, without a unit.
 - **RMSD**: the mass-weighted root-mean-square deviation of the **Group** from
   a reference, after a least-squares fit on the same group. **Compared with**
   chooses the reference: the start of the run, a frame of the run (give its

@@ -143,7 +143,8 @@ windows are used. A study may be renamed, moved or copied: its windows then
 belong to the pull run in the same study, never to the one in the original.
 WHAM shows:
 
-- the **PMF** in kJ/mol against the distance in nm, set to zero at the
+- the **PMF** in the unit chosen under **Energy unit** (kJ/mol, kcal/mol or
+  Hartree, the same setting as in the other energy plots) against the distance in nm, set to zero at the
   largest distance (the separated groups). The binding free energy is the
   depth of the minimum below that plateau, if the PMF has levelled off;
 - the **histograms**, one per window. Neighbouring histograms must overlap.
@@ -151,7 +152,7 @@ WHAM shows:
   add a window there (a smaller spacing over that range, or a window cut from
   a frame near that distance) and run WHAM again;
 - a summary: the deepest minimum, the other minima and maxima that differ
-  from their neighbouring extremum by more than the **Noise (kJ/mol)** field
+  from their neighbouring extremum by more than the **Noise** field
   (empty: kT at the run temperature, 2.6 kJ/mol at 310 K), each maximum's
   barrier above the deepest minimum, and the highest minus the lowest PMF
   value. Smaller wiggles are statistical noise and are not listed.
@@ -203,7 +204,7 @@ which the summed histograms hold less than 1 % of the fullest bin are cut,
 since the profile is only noise there.
 
 **Export .csv...** writes the whole PMF, including the cut ends (column
-`supported` is 0 there), its error (`pmf_error_kJ_per_mol`), every minimum and maximum found (`extremum`, with
+`supported` is 0 there), its error (`pmf_error_kJ_per_mol`; the names give the energy unit), every minimum and maximum found (`extremum`, with
 `significant` 1 for those in the summary) and the histograms. The last six
 columns hold one row per window: `window`, `left_out_ps`, `mean_nm`,
 `spread_nm`, `shift_nm` and `still_moving` (1 or 0).

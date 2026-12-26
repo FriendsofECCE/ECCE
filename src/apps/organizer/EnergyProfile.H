@@ -19,6 +19,7 @@
 #include <wx/gdicmn.h>
 #include <wx/panel.h>
 
+#include "util/EnergyUnitChoice.H"
 #include "wxgui/PlotStyle.H"
 
 class wxDC;
@@ -31,8 +32,9 @@ struct EnergyProfileData
   double G[3] = {0, 0, 0};
   double kelvin = 298.15;
   std::vector<std::string> rateLines; ///< "k (TST) 7.97 × 10⁷ s⁻¹", ...
+  EnergyUnitChoice::Unit unit = EnergyUnitChoice::KJ;  ///< what is drawn and copied
   /** The numbers as plain text (Copy values, the dialog's text). */
-  std::string text() const;
+  std::string text(EnergyUnitChoice::Unit u) const;
 };
 
 struct EnergyProfileLayout

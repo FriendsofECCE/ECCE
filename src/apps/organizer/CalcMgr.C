@@ -3332,14 +3332,14 @@ void CalcMgr::runTestCommand(const string& line)
         d->Destroy();
       }
     } else if (command == "reactionoverview") {
-      // "reactionoverview <file> <treatment> [png [csv [T]]]": the dialog for the
+      // "reactionoverview <file> <treatment> [png [csv [T [shot [kcal|hartree]]]]]": the dialog for the
       // reactions in <file>; a first line "# base <url>" gives the folder that
       // bare calculation names in the file are taken from; prints the numbers per reaction, the energy
       // profiles and their label layout, the text of reaction 1, and writes
       // the PNG and CSV exports.
       std::istringstream args(calcName);
-      string file, treatment, png, csvOut, kelvin, shot;
-      args >> file >> treatment >> png >> csvOut >> kelvin >> shot;
+      string file, treatment, png, csvOut, kelvin, shot, unit;
+      args >> file >> treatment >> png >> csvOut >> kelvin >> shot >> unit;
       std::ifstream in(file.c_str());
       std::stringstream text;
       text << in.rdbuf();
@@ -3353,17 +3353,25 @@ void CalcMgr::runTestCommand(const string& line)
       d->Show();
       d->setTreatment(treatment);
       if (!kelvin.empty()) d->setTemperature(kelvin);
+      const EnergyUnitChoice::Unit shown = EnergyUnitChoice::fromWord(unit);
+      d->showUnit(shown);
       for (int i = 0; i < 5; i++) wxYield();
       outcome = "ok";
       std::istringstream r(d->tableText() + d->profileText() + d->layoutText() + "Click 1:\n" +
                            d->clickText(1) + "Rates:\n" + d->rateText());
       for (string l; std::getline(r, l); ) outcome += " | " + l;
       if (!png.empty() && png != "-") outcome += d->savePng(png) ? " | png saved" : " | png failed";
-      if (!csvOut.empty() && csvOut != "-") outcome += d->saveCsv(csvOut) ? " | csv saved" : " | csv failed";
+      if (!csvOut.empty() && csvOut != "-") outcome += d->saveCsv(csvOut, shown) ? " | csv saved" : " | csv failed";
       outcome += " | layout: " + d->layoutReport(shot);
       {
         std::istringstream hs(d->detailHtml());
         for (string l; std::getline(hs, l); ) outcome += " | html " + l;
+      }
+      {
+        std::istringstream ts(d->shownTable());
+        for (string l; std::getline(ts, l); ) outcome += " | shown " + l;
+        std::istringstream cs(d->detailsText());
+        for (string l; std::getline(cs, l); ) outcome += " | copied " + l;
       }
       d->Destroy();
     } else if (command == "reactionoverviewui") {

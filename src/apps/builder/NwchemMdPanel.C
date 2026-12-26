@@ -5,6 +5,7 @@
 #include <sstream>
 
 #include "wx/wx.h"
+#include "wxgui/EnergyUnitPref.H"
 #include "wxgui/ExportFileDialog.H"
 #include "wx/dir.h"
 #include "wx/filename.h"
@@ -110,6 +111,16 @@ void NwchemMdPanel::initialize()
   row->Add(p_kind, 0, MID | wxRIGHT, 10);
   wxButton *csvButton = new wxButton(this, wxID_ANY, "Export .csv...");
   wxButton *pngButton = new wxButton(this, wxID_ANY, "Save Picture...");
+  row->Add(new wxStaticText(this, wxID_ANY, "Energy unit:"), 0, MID | wxRIGHT, 4);
+  wxChoice *unit = new wxChoice(this, wxID_ANY);
+  EnergyUnitPref::fill(unit);
+  unit->SetToolTip("The unit of the energies in every energy plot and table; the choice is "
+                   "remembered.");
+  unit->Bind(wxEVT_CHOICE, [unit](wxCommandEvent&) {
+    EnergyUnitPref::set(EnergyUnitPref::selected(unit));
+  });
+  EnergyUnitPref::follow(this, [this, unit] { EnergyUnitPref::select(unit); draw(); });
+  row->Add(unit, 0, MID | wxRIGHT, 10);
   row->Add(csvButton, 0, MID | wxRIGHT, 4);
   row->Add(pngButton, 0, MID);
   top->Add(row, 0, wxALL, 4);
@@ -192,7 +203,7 @@ void NwchemMdPanel::initialize()
   csvButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
     ExportFileDialog dlg(this, "Export .csv", exportCalculation(), "nwchem-md",
                          "CSV files (*.csv)|*.csv");
-    if (dlg.ShowModal() == wxID_OK && !exportCsv(dlg.GetPath()))
+    if (dlg.ShowModal() == wxID_OK && !exportCsv(dlg.GetPath(), EnergyUnitPref::get()))
       say("Could not write " + dlg.GetPath());
   });
   pngButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
@@ -422,11 +433,13 @@ void NwchemMdPanel::drawProperties()
   XYPlotCanvas *plot = p_plots[0];
   const bool logX = p_logX->GetValue(), logY = p_logY->GetValue();
   const Property& px = p_props.list[p_x];
-  plot->setXAxisLabel(U(px.label()));
+  const EnergyUnitChoice::Unit unit = EnergyUnitPref::get();
+  const EnergyUnitChoice::Shown sx = EnergyUnitChoice::shownLabel(px.label(), unit);
+  plot->setXAxisLabel(U(sx.unit));
   p_columns.push_back(std::make_pair(px.label(), px.values));
 
   std::set<std::string> units;
-  for (int i : p_y) units.insert(p_props.list[i].unit);
+  for (int i : p_y) units.insert(EnergyUnitChoice::shownAs(p_props.list[i].unit, unit).unit);
   const XYPlotCanvas::Style styles[] = { XYPlotCanvas::MARKERS, XYPlotCanvas::LINE,
                                          XYPlotCanvas::LINE_MARKERS };
   size_t left = 0;
@@ -434,12 +447,15 @@ void NwchemMdPanel::drawProperties()
     const Property& py = p_props.list[i];
     Column x, y;
     left += px.values.size() - usable(px.values, py.values, logX, logY, x, y);
-    plot->addCurve(x, y, U(units.size() > 1 ? py.label() : py.name), -1,
+    const EnergyUnitChoice::Shown sy = EnergyUnitChoice::shownLabel(py.label(), unit);
+    for (double& v : x) v *= sx.factor;
+    for (double& v : y) v *= sy.factor;
+    plot->addCurve(x, y, U(units.size() > 1 ? sy.unit : py.name), -1,
                    styles[p_style->GetSelection()]);
     p_columns.push_back(std::make_pair(py.label(), py.values));
   }
   if (p_y.size() == 1)
-    plot->setYAxisLabel(U(p_props.list[*p_y.begin()].label()));
+    plot->setYAxisLabel(U(EnergyUnitChoice::shownLabel(p_props.list[*p_y.begin()].label(), unit).unit));
   else if (units.size() == 1)
     plot->setYAxisLabel(units.begin()->empty() ? wxString("Value")
                                                : "Value (" + U(*units.begin()) + ")");
@@ -467,9 +483,10 @@ void NwchemMdPanel::drawPmf()
   setPlots(separate ? drawn : 1);
   const Kind k = kind();
   const int d = directive();
+  const EnergyUnitChoice::Shown energy = EnergyUnitChoice::shownLabel(ENERGY_LABEL, EnergyUnitPref::get());
   for (XYPlotCanvas *plot : p_plots) {
-    plot->setXAxisLabel(k == PMF_ENERGIES ? ENERGY_LABEL : COORDINATE_LABEL);
-    plot->setYAxisLabel(k == PMF_ENERGY ? ENERGY_LABEL : "Number of records");
+    plot->setXAxisLabel(k == PMF_ENERGIES ? U(energy.unit) : wxString(COORDINATE_LABEL));
+    plot->setYAxisLabel(k == PMF_ENERGY ? U(energy.unit) : wxString("Number of records"));
     plot->setShowKey(!separate && drawn > 1);
   }
   for (size_t n = 0; n < drawn; ++n) {
@@ -481,11 +498,13 @@ void NwchemMdPanel::drawPmf()
       Column cx, cy;
       y = pmfColumn(f, d, ENERGY);
       usable(x, y, false, false, cx, cy);
+      for (double& v : cy) v *= energy.factor;
       plot->addCurve(cx, cy, U(name), (int)n, XYPlotCanvas::MARKERS);
     } else {
       const Histogram h = histogram(x);
       Column ox, oy;
       h.outline(ox, oy);
+      if (k == PMF_ENERGIES) for (double& v : ox) v *= energy.factor;
       plot->addCurve(ox, oy, U(name), (int)n, XYPlotCanvas::LINE);
       x = h.centres;
       y = h.counts;
@@ -516,11 +535,18 @@ void NwchemMdPanel::say(const wxString& text)
 }
 
 
-bool NwchemMdPanel::exportCsv(const wxString& path) const
+bool NwchemMdPanel::exportCsv(const wxString& path, EnergyUnitChoice::Unit unit) const
 {
   if (p_columns.empty()) return false;
   std::ofstream out(S(path).c_str());
-  out << csv(p_columns);
+  //  The columns are kept as the files have them.
+  auto columns = p_columns;
+  for (auto& c : columns) {
+    const EnergyUnitChoice::Shown as = EnergyUnitChoice::shownLabel(c.first, unit);
+    c.first = as.unit;
+    for (double& v : c.second) v *= as.factor;
+  }
+  out << csv(columns);
   out.close();
   return !out.fail();
 }

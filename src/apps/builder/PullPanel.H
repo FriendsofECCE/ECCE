@@ -8,6 +8,8 @@
 #include "PullAnalysis.H"
 #include "dsm/UmbrellaWindows.H"
 #include "util/MiniJson.H"
+#include "util/EnergyUnitChoice.H"
+#include <wx/choice.h>
 
 class wxStaticText;
 class wxSimplebook;
@@ -59,12 +61,15 @@ class PullPanel : public PropertyPanel
       void taskChanged(const std::string& url);
       wxString runsText() const;
       bool umbrellaWham(bool jacobian);
+      /** Draws the last WHAM result in the shared energy unit; no new run. */
+      void drawUmbrella();
       void clipAudit();
       bool umbrellaDetails(bool show);   // the Details... window
       wxString umbrellaDetailsText() const { return p_details; }   // both pages, under ECCE_CLIP_AUDIT
-      void setNoise(const std::string& kj) { if (p_noise) p_noise->SetValue(wxString::FromUTF8(kj.c_str())); }
+      /** In kJ/mol, whatever the unit shown. */
+      void setNoise(const std::string& kj);
       void setBegin(const std::string& ps) { if (p_begin) p_begin->SetValue(wxString::FromUTF8(ps.c_str())); }
-      bool umbrellaExport(const wxString& path);
+      bool umbrellaExport(const wxString& path, EnergyUnitChoice::Unit unit = EnergyUnitChoice::KJ);
       /** The PMF plot as a PNG on a white background. */
       bool umbrellaShot(const wxString& path, int width = 900, int height = 600);
       wxString umbrellaState() const;
@@ -106,7 +111,15 @@ class PullPanel : public PropertyPanel
       bool cutWindows(std::vector<UmbrellaWindows::Window> *windows,
                       const std::string& dir, std::string *why);
       XYPlotCanvas *p_pmf, *p_hist;
-      MiniJson p_wham;
+      MiniJson p_wham;             ///< energies in kJ/mol
+      wxString p_whamAbout, p_whamLeftOut, p_whamText;
+      double p_whamTemp = 300;
+      int p_whamUsed = 0;
+      bool p_whamJacobian = false;
+      EnergyUnitChoice::Unit p_unit = EnergyUnitChoice::KJ;
+      wxChoice *p_unitChoice = nullptr;
+      wxStaticText *p_noiseLabel = nullptr;
+      void unitChanged();
       bool p_haveWham;
       void umbrellaSay(const wxString& text);
 };

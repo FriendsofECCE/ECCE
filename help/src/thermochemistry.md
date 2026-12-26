@@ -41,12 +41,15 @@ stored frequencies the panel says so and shows no recomputed numbers.
 
 A second table, below the first, splits the recomputed numbers by where they
 come from, for the same treatment, temperature, standard state, symmetry
-number and rotor:
+number and rotor. **Energy unit** chooses kJ/mol, kcal/mol or Hartree for its
+energies; it is the same setting as in the other energy plots and tables, and
+the choice is remembered. H and G in the first table are total energies and
+stay in Hartree.
 
-- **U (kJ/mol)** is the thermal energy above the electronic energy, without the
+- **U** is the thermal energy above the electronic energy, without the
   zero-point energy: translational 3/2 RT, rotational RT (linear) or 3/2 RT
   (non-linear), 0 for an atom, and the vibrational part, which grows with T.
-- **U + ZPE (kJ/mol)** adds the zero-point energy to the vibrational row and
+- **U + ZPE** adds the zero-point energy to the vibrational row and
   the total.
 - **S (J K⁻¹ mol⁻¹)** is the entropy by contribution; the electronic part is
   R ln(2S + 1).

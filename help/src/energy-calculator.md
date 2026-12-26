@@ -235,7 +235,11 @@ window: side A as the reactants and side B as the products.
   setting as in the Energy Calculator. The line under the table names it and
   gives the program's own ΔG. **Update** redoes
   the numbers after the text is changed.
-- The results table has ΔE, ΔH and ΔG in kJ/mol and ΔS in J/(mol K); ΔG is
+- **Energy unit** chooses kJ/mol, kcal/mol or Hartree for the results table, the
+  energy profile, the details and both exports. It is the same setting as in the
+  energy plots of the Viewer, and the choice is remembered. The CSV names the
+  unit in each column, e.g. `dG_kJ_mol`. The rate constants do not depend on it.
+- The results table has ΔE, ΔH and ΔG in the energy unit and ΔS in J/(mol K); ΔG is
   ΔH - TΔS at the temperature in **T / K**, with the same G treatment.
 - The text below the profile lists for each reaction ΔE, ΔH, ΔS, ΔG and the spread of
   ΔG over the six treatments listed under
