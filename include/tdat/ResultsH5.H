@@ -128,6 +128,7 @@ struct Model {
                                         // source_sha256, converter_version
   vector<int> atomicNumber;
   vector<double> nuclearCharge;         // effective (ECP) charge; empty = Z
+  vector<double> mass;                  // amu, the ones the code used; empty = standard
   vector<string> label;
   // nframes x natoms x 3, bohr; energy per frame (hartree)
   vector<double> coord, geomEnergy;
@@ -171,8 +172,24 @@ bool writeMolden(const string& path, const Model& m, string& err);
 bool readFchk(const string& path, Model& m, string& err);
 bool readOrcaHess(const string& path, Model& m, string& err);   // merges into m
 bool readCp2kOutput(const string& path, Model& m, string& err); // merges into m
+// MOPAC's .aux (AUX(PRECISION=9,MOS=99999)): replaces m.  Hessian and modes
+// are turned into the orientation of the orbitals.
+bool readMopacAux(const string& path, Model& m, string& err);
+
+// Rigid structures.  R takes `from` onto `to` (row-major, proper).
+bool rigidRotation(const vector<double>& from, const vector<double>& to, double R[9]);
+void rotateVectors(vector<double>& v, const double R[9]);
+vector<double> rotatedHessian(vector<double> H, size_t n, const double R[9]);  // upper triangle
+bool linearMolecule(const vector<double>& coord);
+// Turn a one-frame model with s, p and d functions onto other coordinates
+// of the same structure (bohr).
+bool reorient(Model& m, const vector<double>& target, string& err);
+
 string sha256File(const string& path);
 
+// Overlap of two functions of a model, summed over the images of b in a
+// periodic cell (the Gamma point).
+double cellOverlap(const Model& m, const EspBasisFunction& a, const EspBasisFunction& b);
 // Canonical AOs (unit self-overlap) at one geometry frame.
 bool buildAos(const Model& m, int geometry, vector<EspBasisFunction>& aos, string& err);
 bool overlapMatrix(const Model& m, int geometry, vector<double>& S, string& err);

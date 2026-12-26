@@ -150,15 +150,51 @@ bool rawAos(const Model& m, int g, vector<EspBasisFunction>& aos, string& err) {
   return true;
 }
 
-void rawOverlap(const vector<EspBasisFunction>& a, vector<double>& S) {
+void rawOverlap(const Model& m, const vector<EspBasisFunction>& a, vector<double>& S) {
   size_t n = a.size();
   S.assign(n*n, 0.0);
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j <= i; j++)
-      S[i*n+j] = S[j*n+i] = EspField::overlapOf(a[i], a[j]);
+      S[i*n+j] = S[j*n+i] = cellOverlap(m, a[i], a[j]);
 }
 
 }  // namespace
+
+double cellOverlap(const Model& m, const EspBasisFunction& a, const EspBasisFunction& b) {
+  //  exp(-46) = 1e-20: pairs further apart than this add nothing
+  double x = 1e30, y = 1e30;
+  for (double e : a.exponent) x = std::min(x, e);
+  for (double e : b.exponent) y = std::min(y, e);
+  const double reach2 = 46*(x + y)/(x*y);
+  auto at = [&](const EspBasisFunction& f) {
+    double r2 = 0;
+    for (int k = 0; k < 3; k++) r2 += (a.center[k] - f.center[k])*(a.center[k] - f.center[k]);
+    return r2 > reach2 ? 0.0 : EspField::overlapOf(a, f);
+  };
+  if (!m.hasCell || !(m.pbc[0] || m.pbc[1] || m.pbc[2])) return at(b);
+  //  Images along a vector are |V|/area apart; the atoms may lie in
+  //  different cells, so count from the distance in cells between them.
+  const double* L = m.lattice;
+  int lo[3] = {0,0,0}, hi[3] = {0,0,0};
+  for (int k = 0; k < 3; k++) {
+    if (!m.pbc[k]) continue;
+    const double *u = L + 3*((k+1)%3), *v = L + 3*((k+2)%3);
+    double c[3] = {u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]};
+    const double vol = c[0]*L[3*k] + c[1]*L[3*k+1] + c[2]*L[3*k+2];
+    if (std::fabs(vol) < 1e-9) return at(b);
+    double d = 0, area = 0;
+    for (int q = 0; q < 3; q++) { d += c[q]*(a.center[q] - b.center[q])/vol; area += c[q]*c[q]; }
+    const double w = std::sqrt(reach2*area)/std::fabs(vol);
+    lo[k] = int(std::ceil(d - w)); hi[k] = int(std::floor(d + w));
+  }
+  double s = 0;
+  for (int i = lo[0]; i <= hi[0]; i++) for (int j = lo[1]; j <= hi[1]; j++) for (int k = lo[2]; k <= hi[2]; k++) {
+    EspBasisFunction f = b;
+    for (int q = 0; q < 3; q++) f.center[q] += i*L[q] + j*L[3+q] + k*L[6+q];
+    s += at(f);
+  }
+  return s;
+}
 
 bool buildAos(const Model& m, int g, vector<EspBasisFunction>& aos, string& err) {
   if (!rawAos(m, g, aos, err)) return false;
@@ -173,7 +209,7 @@ bool overlapMatrix(const Model& m, int g, vector<double>& S, string& err) {
   vector<EspBasisFunction> aos;
   if (m.basis.orthonormal) { err = "orthonormal basis: S = 1"; return false; }
   if (!buildAos(m, g, aos, err)) return false;
-  rawOverlap(aos, S);
+  rawOverlap(m, aos, S);
   return true;
 }
 
@@ -219,7 +255,7 @@ bool normaliseSource(Model& m, string& note, string& err) {
     vector<EspBasisFunction> aos;
     if (!rawAos(t, 0, aos, err)) return false;
     vector<double> S;
-    rawOverlap(aos, S);
+    rawOverlap(m, aos, S);
     size_t n = aos.size();
     vector<double> N(n);
     for (size_t i = 0; i < n; i++) N[i] = std::sqrt(S[i*n+i]);
@@ -254,7 +290,7 @@ bool normaliseSource(Model& m, string& note, string& err) {
     vector<EspBasisFunction> aos;
     vector<double> S;
     if (!foff.empty() && rawAos(best, 0, aos, err)) {
-      rawOverlap(aos, S);
+      rawOverlap(m, aos, S);
       size_t n = aos.size();
       for (size_t i = 0; i < n; i++)
         for (size_t j = 0; j < n; j++) if (i != j) S[i*n+j] /= std::sqrt(S[i*n+i]*S[j*n+j]);
@@ -332,6 +368,7 @@ bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& fr
   vector<double> mass(N);
   for (size_t a = 0; a < N; a++) {
     int z = m.atomicNumber[a];
+    if (m.mass.size() == N && m.mass[a] > 0) { mass[a] = m.mass[a]; continue; }
     if (z < 1 || z > 18) return false;
     mass[a] = mt[z];
   }
@@ -407,8 +444,17 @@ Invariants check(const Model& m) {
     const Mos& mo = m.mos[k];
     vector<double> S;
     string err;
-    if (m.basis.orthonormal) { r.report += "MOs: orthonormal basis, no overlap check\n"; continue; }
-    if (!overlapMatrix(m, mo.geometry, S, err)) { r.report += "MOs: " + err + "\n"; r.ok = false; continue; }
+    if (m.basis.orthonormal) {
+      if (k == 0) r.report += "MOs: Loewdin-orthonormal functions, so S = 1\n";
+      S.assign(mo.nao*mo.nao, 0.0);
+      for (size_t i = 0; i < mo.nao; i++) S[i*mo.nao+i] = 1;
+      double have = 0, want = 0;       // against the electrons the code counts
+      for (const Mos& o : m.mos) if (m.mos.size() == 1 || o.spin == mo.spin) for (double q : o.occupation) have += q;
+      want = m.mos.size() == 1 ? m.nelectron[0] + m.nelectron[1] : m.nelectron[mo.spin & 1];
+      if (m.nelectron[0] >= 0 && std::fabs(have - want) > 1e-6) {
+        r.report += "MOs: the occupations add up to another number of electrons\n"; r.ok = false;
+      }
+    } else if (!overlapMatrix(m, mo.geometry, S, err)) { r.report += "MOs: " + err + "\n"; r.ok = false; continue; }
     size_t n = mo.nao;
     double tr = 0, nocc = 0;
     for (size_t i = 0; i < mo.nmo; i++) {

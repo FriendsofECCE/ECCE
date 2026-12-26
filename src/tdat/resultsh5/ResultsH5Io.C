@@ -213,6 +213,7 @@ bool writeFile(const string& path, const Model& m, string& err) {
     hid_t g = grp(f, "nucleus");
     putI(g, "atomic_number", m.atomicNumber);
     putD(g, "charge", m.nuclearCharge);
+    putD(g, "mass", m.mass);
     putStrs(g, "label", m.label);
     H5Gclose(g);
     g = grp(f, "geometry");
@@ -473,6 +474,7 @@ bool readFile(const string& path, Model& m, string& err) {
     hid_t g = H5Gopen2(f, "nucleus", H5P_DEFAULT);
     getI(g, "atomic_number", m.atomicNumber);
     getD(g, "charge", m.nuclearCharge);
+    if (H5Lexists(g, "mass", H5P_DEFAULT) > 0) getD(g, "mass", m.mass);
     getStrs(g, "label", m.label);
     H5Gclose(g);
     g = H5Gopen2(f, "geometry", H5P_DEFAULT);
