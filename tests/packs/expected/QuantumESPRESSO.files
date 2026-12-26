@@ -21,6 +21,7 @@ parsers/qe.latvec
 parsers/qe.launchpp
 parsers/qe.mdstep
 parsers/qe.scfhist
+parsers/qe.sitemag
 parsers/qe.stress
 parsers/qe.time
 parsers/qe.tpl

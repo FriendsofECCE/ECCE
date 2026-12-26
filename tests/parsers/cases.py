@@ -2126,6 +2126,21 @@ CASES = [
         expect={
             'EHUBBARD': dict(blocks=1, keys={
                 'EHUBBARD': {'values': '0.023003265', 'units': 'Hartree'}}),
+            #  The "magn:" column of the fixture, Ni then O.
+            'SPINMOM': dict(blocks=1, keys={
+                'SPINMOM': {'size': '2', 'values': '1.6572 0.3197'}}),
+        },
+    ),
+    dict(
+        #  Ferromagnetic iron, one atom: the moment in the sphere (2.2716)
+        #  differs from the total magnetization of the cell (2.21).
+        name='qe-fe-site-moment',
+        desc='qe.desc',
+        fixture='qe/spin/fe_scf.pwout',
+        parse_args=('.', 'Energy', 'PW', 'PW', '0'),
+        expect={
+            'SPINMOM': dict(blocks=1, keys={
+                'SPINMOM': {'size': '1', 'values': '2.2716'}}),
         },
     ),
     dict(

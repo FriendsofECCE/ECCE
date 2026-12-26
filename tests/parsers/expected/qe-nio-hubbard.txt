@@ -221,3 +221,13 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: 0.023003265
       units: Hartree
 
+[SPINMOM]  Script=qe.sitemag  Freq=all  Skip=1  Lines=-
+  Begin=^\s+Magnetic moment per site
+  End=^\s*$
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=372 fed=3 rc=0 first-fed='     atom:    1    charge:   15.6498    magn:    1.6572    constr:    0.0000'
+    key: SPINMOM
+      size: 2
+      values: 1.6572 0.3197
+      units: e
+

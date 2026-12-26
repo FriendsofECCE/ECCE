@@ -487,7 +487,7 @@ the orbitals of another calculation are read, and for reaction-path searches
 
 **Did it work?** The SCF can still end in another state, so look at two results:
 
-- **Mulliken Spin Moments** (Properties, Charges) gives spin up minus spin down
+- **Spin Moments (Mulliken or atomic sphere)** (Properties, Charges) gives spin up minus spin down
   on each atom. In the state asked for, one copper is clearly positive and the
   other clearly negative. All zeros means the closed-shell solution.
 - **S\*\*2** (Properties, Summary): 0 is the closed-shell solution, near 1 is one

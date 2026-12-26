@@ -1293,7 +1293,7 @@ The tick in Theory Details shows when the environment
 variable `ECCE_FRAGMENTS` is 2 or more; the Calculation Editor sets it.
 
 Check the result: `SPINMOM` (Mulliken spin per atom, up minus down; panel
-**Mulliken Spin Moments**) has opposite signs on the two ions, and `S2`
+**Spin Moments (Mulliken or atomic sphere)**) has opposite signs on the two ions, and `S2`
 (panel **S\*\*2**; Gaussian: before annihilation) is near 1 for one electron on each, not
 0 (closed shell). ORCA and Gaussian 16 store both for every unrestricted run
 that prints them; calculations finished before this have `SPINMOM` only after
