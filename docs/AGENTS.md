@@ -2142,6 +2142,13 @@ complex energies; where one differs from SCANENERGY by more than 0.1 kJ/mol, or
 the job failed, the panel shows a warning and `scan cpcolumn` prints it as
 `note ...`. Test: `tests/launch/counterpoise_nacl_scan_test.py`.
 
+Matching of the atoms in QST2/QST3, NEB and two-ended searches of molecules (#1541): the product gets
+the order with the fewest broken and formed bonds, then the right handedness and the
+shortest distances. The given order stays when it is as good, or when its extra changes
+look meant (proton relay, shift between equal places). The warning under the TS Search
+pickers names hydrogens that change place and says when the match is not certain; read it
+before launching. Crystals are matched by distance alone.
+
 ECCE-QM limits (#504): `ES.Theory.ECCEQM.MaxIterations` (SCF iterations, 150; deck
 `maxiter`), `ES.Runtype.ECCEQM.MaxSteps` (geometry steps of Geometry, GeoVib and both TS searches,
 per scan point, 100; deck `maxsteps`) and `ES.Runtype.IRC.MaximumStepsValue` (points

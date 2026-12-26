@@ -278,6 +278,8 @@ static bool qstMatch(ICalculation* self, const std::string& base,
                    r, warning))
          return true;
       if (table) addTable(*table, role[k], refEl, r);
+      // A guess has half-made bonds, so only the end points are judged.
+      if (k < 2 && !r.warning.empty()) wr << role[k] << ": " << r.warning << " ";
       if (r.nChanged > 0) {
          std::string lc = role[k];
          for (char& c : lc) c = (char)tolower((unsigned char)c);
@@ -457,6 +459,7 @@ static bool nebMatch(ICalculation* self, std::string& status,
       } else if (!mapOnto(refEl, ref, el, xyz, role[k], kind.c_str(), r, warning))
          return true;
       if (table) addTable(*table, role[k], refEl, r);
+      if (k == 0 && !r.warning.empty()) wr << role[k] << ": " << r.warning << " ";
       if (r.nChanged > 0) {
          std::string lower = role[k];
          for (char& c : lower) c = (char)tolower((unsigned char)c);

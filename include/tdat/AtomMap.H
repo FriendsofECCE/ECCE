@@ -17,6 +17,7 @@
 #define ATOMMAP_HH
 
 #include <string>
+#include <utility>
 #include <vector>
 using std::string;
 using std::vector;
@@ -52,6 +53,9 @@ struct AtomMapResult
    AtomAlignment alignment;   // moving onto reference, over the mapping
    vector<double> displacement;   // per moving atom, after alignment (A)
    vector<int> far;           // moving atoms over farThreshold
+   // map only, atoms of the reference:
+   vector< std::pair<int,int> > broken, formed;   // bonds of one structure only
+   string warning;            // plain text naming the atoms; empty when certain
    // mapPeriodic only:
    vector<int> crossed;       // moving atoms replaced by another periodic image
    double shift[3];           // median displacement: the ends moved as a whole
@@ -62,7 +66,10 @@ class AtomMap
 {
  public:
    /** Map `moving` onto `reference`; fills the mapping, the alignment and the
-    *  report.  Differing atom count or element multiset gives ok=false and a
+    *  report.  The map with the fewest broken and formed bonds is used; among
+    *  equals the one with the right handedness and the shortest distances.
+    *  The given order stays when it is as good, or when its extra changes look
+    *  meant (a proton relay, a shift between equal places).  Differing atom count or element multiset gives ok=false and a
     *  plain error text, nothing else is filled. */
    static AtomMapResult map(const vector<string>& refElements,
                             const vector<double>& refCoords,
