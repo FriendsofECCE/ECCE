@@ -5636,6 +5636,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_tab_close_blank PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The Editor beside a structure not saved yet: shows the code, no crash.
+  add_test(NAME apps_unsaved_structure_editor
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/unsaved_structure_editor_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_unsaved_structure_editor PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
   # Closing the window asks Quit ECCE whatever tab is in front (#1291).
   add_test(NAME apps_close_asks
            COMMAND ${PYTHON3_EXECUTABLE}
