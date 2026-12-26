@@ -17,7 +17,7 @@ stand-in engine to check that it leaves Ready without running the chemistry.
 
 The memory paragraph (more than 25 atoms or 150 functions) is not reached by
 a stored fixture, so the arithmetic is only checked for benzene's absence of it.
-Exit status 77 (skip) without Xvfb, import or binaries.
+Exit status 77 (skip) without Xvfb or binaries.
 """
 
 import argparse
@@ -32,6 +32,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 
+import apps  # noqa: E402
 import builder_overlay_test as bo  # noqa: E402
 import energies_groups_test as eg  # noqa: E402
 import harness  # noqa: E402
@@ -72,8 +73,7 @@ def launcher(s, env, wrappers, url, answer, png=None, name="x", launch=False):
             text = handle.read()
         if png and not shot and "ECCE_TEST_DIALOG:" in text:
             time.sleep(2)
-            subprocess.run(["import", "-window", "root", png], env=env, timeout=60,
-                           stderr=subprocess.DEVNULL)
+            apps.picture(env["DISPLAY"], png)
             shot = True
         time.sleep(0.4)
     bo.stop(proc)
@@ -88,7 +88,7 @@ def main():
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
-    for tool in ("Xvfb", "import"):
+    for tool in ("Xvfb",):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             harness.skip("%s is not installed" % tool)
     harness.prerequisites(build, ())

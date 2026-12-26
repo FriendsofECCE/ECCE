@@ -123,17 +123,14 @@ def photographer(display, scriptDir, outDir, names):
             time.sleep(0.3)
         wins = display.windows()
         print("shot %s: windows %s" % (name, [t for _, t in wins]))
-        subprocess.run(["import", "-display", display.name, "-window", "root",
-                        os.path.join(outDir, "%s-screen.png" % name)],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        apps.picture(display.name, os.path.join(outDir, "%s-screen.png" % name))
         tree = subprocess.run(["xwininfo", "-display", display.name, "-root",
                                "-tree"], capture_output=True, text=True).stdout
         open(os.path.join(outDir, name + ".tree.txt"), "w").write(tree)
         for wid, title in wins:
             slug = re.sub(r"\W+", "_", title).strip("_") or "window"
-            subprocess.run(["import", "-display", display.name, "-window", wid,
-                            os.path.join(outDir, "%s-%s.png" % (name, slug))],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            apps.picture(display.name,
+                         os.path.join(outDir, "%s-%s.png" % (name, slug)), wid)
         open(os.path.join(scriptDir, name + ".go"), "w").close()
 
 

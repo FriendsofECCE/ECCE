@@ -17,7 +17,6 @@ without an install or Xvfb.
 import os
 import re
 import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -26,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
+import apps       # noqa: E402
 import fixture    # noqa: E402
 import run_tests  # noqa: E402
 import symmetry_find_test as sym  # noqa: E402
@@ -102,9 +102,8 @@ def photographer(display, pngDir, names, stop):
                 time.sleep(1)
                 wins = [w for w, t in display.windows() if t.endswith("Editor")]
                 if wins:
-                    subprocess.run(["import", "-display", display.name, "-window",
-                                    wins[0], os.path.join(pngDir, name + ".png")],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    apps.picture(display.name, os.path.join(pngDir, name + ".png"),
+                                 wins[0])
                 names.remove(name)
                 open(os.path.join(state, name + ".go"), "w").close()
         time.sleep(0.5)
