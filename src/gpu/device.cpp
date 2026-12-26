@@ -1,10 +1,12 @@
 #include "device.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 #include "driver.hpp"
 #ifdef _WIN32
@@ -66,10 +68,14 @@ class Card : public Device {
         CUfunction f = nullptr;
         check(d_.ModuleGetFunction(&f, mod, k.name), "find a part of its program");
         kernels_.push_back(f);
+        times_.push_back({k.name, 0.0});
       }
     } catch (...) { d_.CtxDestroy(ctx_); throw; }
   }
-  ~Card() override { d_.CtxDestroy(ctx_); }
+  ~Card() override {
+    if (timed_) for (const auto& t : times_) std::fprintf(stderr, "%-16s %8.4f s\n", t.first.c_str(), t.second);
+    d_.CtxDestroy(ctx_);
+  }
   std::string name() const override { return name_; }
   bool isCard() const override { return true; }
   size_t freeMemory() const override {
@@ -94,10 +100,13 @@ class Card : public Device {
  protected:
   void run(int k, int blocks, int threads, const void* args) override {
     here();
+    if (timed_) d_.CtxSynchronize();
+    const auto t0 = std::chrono::steady_clock::now();
     for (int first = 0; first < blocks; first += maxBlocks) {
       void* parameters[2] = {const_cast<void*>(args), &first};
       check(d_.LaunchKernel(kernels_[size_t(k)], unsigned(std::min(maxBlocks, blocks - first)), 1, 1, unsigned(threads), 1, 1, 0, nullptr, parameters, nullptr), "start the calculation");
     }
+    if (timed_) { d_.CtxSynchronize(); times_[size_t(k)].second += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); }
   }
 
  private:
@@ -114,6 +123,9 @@ class Card : public Device {
   CUcontext ctx_ = nullptr;
   std::vector<CUfunction> kernels_;
   std::string name_;
+  // ECCE_GPU_TIMES=1: the time of every kernel at the end, for developers.
+  const bool timed_ = std::getenv("ECCE_GPU_TIMES") != nullptr;
+  std::vector<std::pair<std::string, double>> times_;
 };
 
 class Host : public Device {

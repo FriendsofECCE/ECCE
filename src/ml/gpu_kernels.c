@@ -19,25 +19,26 @@ GPU_KERNEL(ml_activate, MlArgs) {
   }
 }
 
-/* Coupling numbers of an edge, or (back) from dE/d(them) to dE/dY. */
+/* Coupling numbers of an edge, or (back) from dE/d(them) to dE/dY.  They are
+   stored edge by edge for each number, so that the threads read side by side. */
 GPU_DECLARE(ml_couple, MlArgs)
 GPU_KERNEL(ml_couple, MlArgs) {
-  GPU_THREADS(t) {
-    const int e = block * threads + t;
-    if (e < a.nEdges) {
-      const float* y = a.Y + (long long)e * a.nlm;
-      float *g = a.G + (long long)e * a.nG, *dg = a.dG + (long long)e * a.nG, *dy = a.dY + (long long)e * a.nlm;
-      if (!a.back) for (int i = 0; i < a.nG; ++i) g[i] = 0;
-      for (int k = 0; k < a.nPaths; ++k) {
-        const MlPath p = a.path[k];
-        for (int i = 0; i < p.nTerms; ++i) {
-          const MlTerm q = a.term[p.firstTerm + i];
-          const int at = p.g + q.m3 * (2 * p.l1 + 1) + q.m1, lm = p.l2 * p.l2 + q.m2;
-          if (a.back) dy[lm] += q.c * dg[at]; else g[at] += q.c * y[lm];
-        }
+  GPU_SHARED float y[16 * 64];
+  const long long first = (long long)block * 64;
+  GPU_THREADS(t) for (int i = t; i < a.nlm * 64; i += threads) y[i] = !a.back && first + i / a.nlm < a.nEdges ? a.Y[first * a.nlm + i] : 0.f;
+  GPU_THREADS(t) if (first + t < a.nEdges) {
+    for (int k = 0; k < a.nPaths; ++k) {
+      const MlPath p = a.path[k];
+      if (!a.back) for (int i = 0; i < (2 * p.l1 + 1) * (2 * p.l3 + 1); ++i) a.G[(long long)(p.g + i) * a.nEdges + first + t] = 0;
+      for (int i = 0; i < p.nTerms; ++i) {
+        const MlTerm q = a.term[p.firstTerm + i];
+        const long long at = (long long)(p.g + q.m3 * (2 * p.l1 + 1) + q.m1) * a.nEdges + first + t;
+        const int lm = t * a.nlm + p.l2 * p.l2 + q.m2;
+        if (a.back) y[lm] += q.c * a.dG[at]; else a.G[at] += q.c * y[lm];
       }
     }
   }
+  GPU_THREADS(t) if (a.back) for (int i = t; i < a.nlm * 64; i += threads) if (first + i / a.nlm < a.nEdges) a.dY[first * a.nlm + i] += y[i];
 }
 
 /* First layer: hidden functions x harmonics, summed over a group. */
@@ -132,13 +133,13 @@ GPU_KERNEL(ml_gather, MlArgs) {
       const int tile = block * ML_TILES + t / wide, count = tile < a.nTiles ? a.tileCount[tile] : 0;
       GPU_UNROLL for (int j = 0; j < 8; ++j) if (j < count) {
         const int e = a.tileEdge[tile] + j;
-        const float* g = a.G + (long long)e * a.nG + p.g;
+        const float* g = a.G + (long long)p.g * a.nEdges + e;
         for (int m1 = 0; m1 < n1; ++m1) {
           const float* f = (const float*)__builtin_assume_aligned(a.x + ((long long)a.from[e] * a.nIn + p.l1 * p.l1 + m1) * a.C + t % wide * 8, 16);
           float v[8];
           GPU_UNROLL for (int c = 0; c < 8; ++c) v[c] = f[c] * GPU_P(r, t)[j * 8 + c];
           GPU_UNROLL for (int m3 = 0; m3 < 7; ++m3) if (m3 < n3) {
-            const float q = g[m3 * n1 + m1];
+            const float q = g[(long long)(m3 * n1 + m1) * a.nEdges];
             GPU_UNROLL for (int c = 0; c < 8; ++c) GPU_P(sum, t)[m3 * 8 + c] += q * v[c];
           }
         }
@@ -155,10 +156,9 @@ GPU_KERNEL(ml_gather, MlArgs) {
    numbers dE/d(distance), dE/d(coupling) and the senders' share. */
 GPU_DECLARE(ml_gather_back, MlArgs)
 GPU_KERNEL(ml_gather_back, MlArgs) {
-  GPU_SHARED float w[GEMM_DEPTH * ML_MAX_C];
-  GPU_SHARED float h[GEMM_DEPTH * 64];
-  GPU_SHARED float d[GEMM_DEPTH * 64];
-  GPU_SHARED float part[ML_MAX_C / 8 * 64];
+  /* The weights are not needed any more when the partial sums come. */
+  GPU_SHARED float part[7 * ML_MAX_C / 8 * 64];
+  GPU_LOCAL float *w = part, *h = w + GEMM_DEPTH * ML_MAX_C, *d = h + GEMM_DEPTH * 64;
   GPU_PRIVATE(float, r, 64);
   GPU_PRIVATE(float, s, 64);
   GPU_PRIVATE(float, along, 8);
@@ -187,10 +187,17 @@ GPU_KERNEL(ml_gather_back, MlArgs) {
             GPU_UNROLL for (int j = 0; j < 8; ++j) if (j < count) {
               const int e = a.tileEdge[tile] + j;
               const long long at = ((long long)a.from[e] * a.nIn + p.l1 * p.l1 + m1) * a.C + t % wide * 8;
-              const float *f = (const float*)__builtin_assume_aligned(a.x + at, 16), *g = a.G + (long long)e * a.nG + p.g + m1;
+              const float *f = (const float*)__builtin_assume_aligned(a.x + at, 16), *g = a.G + (long long)(p.g + m1) * a.nEdges + e;
               float u[8];
               GPU_UNROLL for (int c = 0; c < 8; ++c) u[c] = 0;
-              GPU_UNROLL for (int m3 = 0; m3 < 7; ++m3) if (m3 < n3) { const float q = g[m3 * n1]; GPU_UNROLL for (int c = 0; c < 8; ++c) u[c] += q * b[m3 * 8 + c]; }
+              GPU_UNROLL for (int m3 = 0; m3 < 7; ++m3) if (m3 < n3) { const float q = g[(long long)(m3 * n1) * a.nEdges]; GPU_UNROLL for (int c = 0; c < 8; ++c) u[c] += q * b[m3 * 8 + c]; }
+              float fr[8];
+              GPU_UNROLL for (int c = 0; c < 8; ++c) fr[c] = f[c] * GPU_P(r, t)[j * 8 + c];
+              GPU_UNROLL for (int m3 = 0; m3 < 7; ++m3) if (m3 < n3) {
+                float v = 0;
+                GPU_UNROLL for (int c = 0; c < 8; ++c) v += b[m3 * 8 + c] * fr[c];
+                part[(m3 * ML_MAX_C / 8 + t % wide) * 64 + t / wide * 8 + j] = v;
+              }
               GPU_UNROLL for (int c = 0; c < 8; ++c) {
                 const float v = f[c];
                 GPU_P(along, t)[j] += u[c] * v * GPU_P(s, t)[j * 8 + c];
@@ -199,26 +206,12 @@ GPU_KERNEL(ml_gather_back, MlArgs) {
             }
           }
         }
-        for (int m3 = 0; m3 < n3; ++m3) {
-          GPU_THREADS(t) {
-            const int tile = block * ML_TILES + t / wide, count = tile < a.nTiles ? a.tileCount[tile] : 0;
-            GPU_UNROLL for (int j = 0; j < 8; ++j) {
-              float v = 0;
-              if (j < count) {
-                const float* A = a.dA + ((long long)a.tileAtom[tile] * a.columns + p.column + m3) * a.C + t % wide * 8;
-                const float* f = a.x + ((long long)a.from[a.tileEdge[tile] + j] * a.nIn + p.l1 * p.l1 + m1) * a.C + t % wide * 8;
-                GPU_UNROLL for (int c = 0; c < 8; ++c) v += A[c] * f[c] * GPU_P(r, t)[j * 8 + c];
-              }
-              part[t % wide * 64 + t / wide * 8 + j] = v;
-            }
-          }
-          GPU_THREADS(t) if (t < 64) {
-            const int tile = block * ML_TILES + t / 8;
-            if (tile < a.nTiles && t % 8 < a.tileCount[tile]) {
-              float v = 0;
-              for (int i = 0; i < wide; ++i) v += part[i * 64 + t];
-              a.dG[(long long)(a.tileEdge[tile] + t % 8) * a.nG + p.g + m3 * n1 + m1] = v;
-            }
+        GPU_THREADS(t) for (int i = t; i < n3 * 64; i += threads) {
+          const int m3 = i / 64, tile = block * ML_TILES + i % 64 / 8;
+          if (tile < a.nTiles && i % 8 < a.tileCount[tile]) {
+            float v = 0;
+            GPU_UNROLL for (int q = 0; q < ML_MAX_C / 8; ++q) if (q < wide) v += part[(m3 * ML_MAX_C / 8 + q) * 64 + i % 64];
+            a.dG[(long long)(p.g + m3 * n1 + m1) * a.nEdges + a.tileEdge[tile] + i % 8] = v;
           }
         }
       }
