@@ -21,10 +21,10 @@ file is 1.
 | Group | Contents |
 |---|---|
 | `provenance` | code, code version, method, basis set name, name and sha256 of the source file, converter version |
-| `nucleus` | `atomic_number`, `label`, and `charge` only when a pseudopotential changes it |
+| `nucleus` | `atomic_number`, `label`, `charge` when the code treats only the valence electrons, and `mass` (amu) when the code gives the masses it used |
 | `geometry` | `coord` (frames x atoms x 3, bohr), `energy` (one per frame, hartree). Scans and paths are further frames |
 | `cell` | `lattice` (3 x 3, bohr), `pbc` flags, for periodic calculations |
-| `basis` | shells: atom, angular momentum, Cartesian or spherical, exponents, coefficients |
+| `basis` | shells: atom, angular momentum, Cartesian or spherical, exponents, coefficients. The attribute `type` is `GTO` (Gaussian functions) or `STO` (Slater functions, with the principal quantum number in `shell_n`); `orthonormal` is 1 for the semiempirical methods of MOPAC |
 | `ecp` | core potentials: the atoms, their names and the number of core electrons each one replaces |
 | `mo/<n>` | `coefficient` (MOs x AOs), `energy`, `occupation`, `symmetry` labels when the code gave them; attributes `spin` and `geometry` |
 | `hessian/<n>` | Cartesian Hessian, upper triangle row by row, hartree/bohr2; attributes `geometry`, `method` |
@@ -72,9 +72,45 @@ and, where the code gave them, the total energy, atomic charges per scheme,
 the dipole moment, the final gradient and the vibrational frequencies and
 IR intensities. This works for every code whose orbitals ECCE reads and whose
 basis is Gaussian: ECCE-QM, ORCA, Gaussian 16, NWChem and xtb. A calculation
-with no orbitals, or a semiempirical one with a Slater basis (MOPAC), gets no
-file. Calculations stored before this was added have none until you make one
+without orbitals gets a file when it has vibrations, a path or band energies.
+MOPAC is described below. Calculations stored before this was added have none until you make one
 (see `ecce-results write` below); nothing else changes for them.
+
+### MOPAC
+
+The input of a new MOPAC calculation contains the keyword
+`AUX(PRECISION=9,MOS=99999,XP,XS)`. MOPAC then writes `mopac.aux`, which ECCE
+stores with the output and reads when it makes `results.h5`. The file
+supplies the Slater basis, the orbitals, the force constants and the atomic
+masses. Without **Print MOs**, or above 2000 basis functions, the keyword is
+`MOS=0` and `mopac.aux` contains no orbitals.
+
+- The energy is the heat of formation, not a total energy. The attribute
+  `energy` in `provenance` states this.
+- The orbitals of these methods refer to orthonormal functions: the overlap
+  matrix is the unit matrix, and the attribute `orthonormal` is 1. The overlap
+  of the Slater functions must not be used with these coefficients.
+- Force constants and vibrations are stored in the orientation of the
+  geometry. MOPAC calculates them in another orientation.
+- For a state from configuration interaction (C.I.) the orbitals are left
+  out, because several configurations describe the state.
+
+`mopac.aux` is used only if it is complete and has the atoms, the structure
+and the heat of formation of the calculation, and if its orbitals pass the
+checks below. Otherwise `results.h5` is made from the parsed output alone,
+and the run log gives the reason. The state of the calculation does not
+change. A calculation made with an earlier version of ECCE keeps its input
+and has no `mopac.aux`. To obtain one, generate the input again in a copy of
+the calculation and run it.
+
+### CP2K
+
+A CP2K calculation started from ECCE does not write its orbitals to a Molden
+file, because ECCE does not request the section `&MO_MOLDEN`. Its
+`results.h5` therefore has no orbitals. For a file with orbitals, add
+`&MO_MOLDEN` to the section `&DFT` / `&PRINT` of the input, run the
+calculation, and convert the Molden file and then the output with
+`ecce-results convert` (see below).
 
 ## What is checked
 
@@ -83,6 +119,9 @@ and tests two things:
 
 - tr(PS) equals the number of electrons of each spin, to 1e-4 relative;
 - C'SC = 1 over the occupied orbitals, to 1e-5.
+
+For MOPAC S is the unit matrix. The orbitals and occupations must also give
+the population that MOPAC prints for every function, to 0.001.
 
 The result is one line in the calculation's run log, with the numbers. A
 failed check never fails the job. The file is still written, with the
@@ -95,7 +134,8 @@ The Density Map, the Density Profile, the density-field command
 (`ecce-density-field`) and the composition shown in the MOs panel take their
 orbitals and basis from `results.h5` when the calculation has an unmarked
 one, and from the stored properties and basis set otherwise. Both routes give
-the same numbers. Setting the environment variable `ECCE_RESULTS_H5=0`
+the same numbers. For MOPAC these views and the MOs panel always use the
+stored properties. Setting the environment variable `ECCE_RESULTS_H5=0`
 switches the file off for writing and reading.
 
 ## Looking at a file
@@ -111,6 +151,7 @@ python3 -c "import h5py; f = h5py.File('results.h5'); print(f['mo/0/coefficient'
 ecce-results convert calc.molden results.h5
 ecce-results convert calc.fchk results.h5
 ecce-results convert calc.hess results.h5
+ecce-results convert mopac.aux results.h5
 ecce-results convert cp2k-MOS-1_0.molden results.h5
 ecce-results convert cp2k.out results.h5
 ecce-results export molden results.h5 out.molden
@@ -121,7 +162,7 @@ ecce-results write <calculation folder or URL> out.h5
 ```
 
 `convert` chooses the reader from the file name: `.molden` (also
-`.molden.input`), `.fchk`, `.hess` or a CP2K output (`.out`, `.cp2kout`). A
+`.molden.input`), `.fchk`, `.hess`, `.aux` (MOPAC) or a CP2K output (`.out`, `.cp2kout`). A
 `.hess` file or a CP2K output is added to an existing `results.h5`, so convert
 the orbitals first. CP2K's Molden file (`&MO_MOLDEN`) holds the basis and
 orbitals; the output adds the energy, forces, Mulliken charges and the GTH

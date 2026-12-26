@@ -214,6 +214,7 @@ bool overlapMatrix(const Model& m, int g, vector<double>& S, string& err) {
 }
 
 // max |C S C^T - 1| over MOs with occupation > 0
+//  An empty S is the unit matrix.
 static double orthoError(const Mos& mo, const vector<double>& S) {
   size_t n = mo.nao;
   double worst = 0;
@@ -223,7 +224,8 @@ static double orthoError(const Mos& mo, const vector<double>& S) {
   for (size_t a = 0; a < occ.size(); a++) {
     vector<double> sc(n, 0.0);
     const double* ca = &mo.coef[occ[a]*n];
-    for (size_t i = 0; i < n; i++) {
+    if (S.empty()) sc.assign(ca, ca + n);
+    else for (size_t i = 0; i < n; i++) {
       double x = 0;
       for (size_t j = 0; j < n; j++) x += S[i*n+j]*ca[j];
       sc[i] = x;
@@ -457,8 +459,6 @@ Invariants check(const Model& m) {
     string err;
     if (m.basis.orthonormal) {
       if (k == 0) r.report += "MOs: Loewdin-orthonormal functions, so S = 1\n";
-      S.assign(mo.nao*mo.nao, 0.0);
-      for (size_t i = 0; i < mo.nao; i++) S[i*mo.nao+i] = 1;
       double have = 0, want = 0;       // against the electrons the code counts
       for (const Mos& o : m.mos) if (m.mos.size() == 1 || o.spin == mo.spin) for (double q : o.occupation) have += q;
       want = m.mos.size() == 1 ? m.nelectron[0] + m.nelectron[1] : m.nelectron[mo.spin & 1];
@@ -472,7 +472,8 @@ Invariants check(const Model& m) {
       double o = mo.occupation.empty() ? 0 : mo.occupation[i];
       nocc += o;
       double x = 0;
-      for (size_t a = 0; a < n; a++) for (size_t b = 0; b < n; b++)
+      if (S.empty()) for (size_t a = 0; a < n; a++) x += mo.coef[i*n+a]*mo.coef[i*n+a];
+      else for (size_t a = 0; a < n; a++) for (size_t b = 0; b < n; b++)
         x += mo.coef[i*n+a]*S[a*n+b]*mo.coef[i*n+b];
       tr += o*x;
     }

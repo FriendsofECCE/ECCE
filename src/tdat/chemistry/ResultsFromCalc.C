@@ -1193,6 +1193,12 @@ bool addAuxFile(IPropCalculation *calc, Model& g, string& line)
     ok = false;
     err = "its structure is not the calculation's";
   }
+  //  Left by an earlier run at the same structure: another heat of formation.
+  if (ok && !g.geomEnergy.empty() && !q.geomEnergy.empty() &&
+      std::fabs(g.geomEnergy.back() - q.geomEnergy.back()) > 2e-5) {
+    ok = false;
+    err = "its energy is not the calculation's";
+  }
   if (ok && !q.mos.empty()) {
     const string l = check(q);
     if (q.checks.compare(0, 3, "ok:") != 0) { ok = false; err = l; }
@@ -1205,7 +1211,6 @@ bool addAuxFile(IPropCalculation *calc, Model& g, string& line)
   g.nuclearCharge = q.nuclearCharge;
   std::copy(q.nelectron, q.nelectron + 2, g.nelectron);
   if (g.geomEnergy.empty()) g.geomEnergy = q.geomEnergy;
-  else q.provenance.erase("energy");
   if (g.charges.empty()) g.charges = q.charges;
   if (g.multipoles.empty()) g.multipoles = q.multipoles;
   if (g.gradient.empty()) g.gradient = q.gradient;

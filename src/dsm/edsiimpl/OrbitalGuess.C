@@ -40,7 +40,7 @@ EcceURL keptOrbitals(const TaskJob *calc)
   //  names the one that holds the orbitals, first if it keeps several.
   string only;
   code->get_string("RetainOutputFile", only);
-  only = only.substr(0, only.find(' '));
+  std::istringstream(only) >> only;
   vector<EcceURL> stored = calc->getDataFiles(JCode::AUXILIARY_OUTPUT);
   for (size_t i = 0; i < stored.size(); i++) {
     if (!only.empty()) {
