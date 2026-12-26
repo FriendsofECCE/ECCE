@@ -13,6 +13,13 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def check(ok, what):
+    """A call with this name is what tests/guard counts as a check."""
+    if not ok:
+        print("FAIL: " + what)
+    return ok
+
+
 def run(*args):
     return subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
 
@@ -271,7 +278,8 @@ def scf_cutoff(exe, pseudo):
         print("Si, %d Ry: %.4f mRy/atom" % (ry, e[ry]))
     steps = [e[a] - e[b] for a, b in zip(sorted(e), sorted(e)[1:])]
     print("steps " + " ".join("%.3f" % s for s in steps))
-    return all(a > b > 0 for a, b in zip(steps, steps[1:])) and steps[-1] < 0.2
+    return check(all(a > b > 0 for a, b in zip(steps, steps[1:])) and steps[-1] < 0.2,
+                 "the energy falls in ever smaller steps, the last below 0.2 mRy")
 
 
 def scf_input_errors(exe, pseudo):
@@ -417,7 +425,7 @@ def forces_reference(exe, pseudo, *names):
         f = read_forces(scf(exe, scf_input(c, pseudo, "forces yes")))[0]
         worst = 2 * max(abs(x - y) for a, b in zip(f, c["forces"]) for x, y in zip(a, b))
         print("%-11s largest difference from pw.x %.1e Ry/bohr (limit 2e-5)" % (name, worst))
-        good &= worst < 2e-5
+        good &= check(worst < 2e-5, name + ": the forces are those of pw.x")
     return good
 
 
@@ -728,8 +736,7 @@ def bands_reference(exe, pseudo):
             return False
         worst = max([worst] + [abs(x - HARTREE_EV * y) for x, y in zip(p[3], q["hartree"])])
     print("Si, L-Gamma-X, %d points, %d bands: largest difference %.3f meV (limit 1)" % (len(points), c["path_bands"], 1000 * worst))
-    return worst < 1e-3
-
+    return check(worst < 1e-3, "the bands are those of pw.x")
 
 
 def read_dos(text):
