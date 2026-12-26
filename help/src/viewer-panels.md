@@ -371,6 +371,12 @@ larger one and says so below the table. When the two cells have no common
 setting, only the volume per formula unit and the density are compared. A
 reference of another substance is not compared.
 
+**Volume change of a battery material:** when the two cells differ only in how
+much Li, Na, K, Mg, Ca, Zn or Al they hold, such as LiCoO₂ and CoO₂ or LiC₆ and
+graphite, the table has one row, the volume per formula unit of the host. Its
+last column is the volume change in per cent. Open the discharged material and
+choose the charged one as the reference to see the change on discharge.
+
 **Formula units in this cell** comes from the composition (4 for the usual cell
 of NaCl). It is the smallest formula, so a molecular crystal can need another
 number: benzene C₆H₆ counts as CH, 24 in a cell of 4 molecules. Type 4 to get

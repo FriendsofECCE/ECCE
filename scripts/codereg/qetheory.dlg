@@ -51,6 +51,16 @@ float name=ES.Theory.PW.Degauss label="Width:" unit=Ry default=0.02 hard="(0..)"
 box label="Spin Polarization" cols=2
 combo name=ES.Theory.PW.SpinType label="Spin:" choices="Restricted|Unrestricted" default=Restricted export=1
 float name=ES.Theory.PW.StartingMagnetization label="Starting Magnetization:" default=0.1 hard="[-1..1]" enable_if="ES.Theory.PW.SpinType==Unrestricted" export=1
+# A row names elements or atom numbers; ai.qe gives atoms of one element that
+# start differently species labels of their own.
+text name=ES.Theory.PW.MagnetizationAtoms1 label="Element or atom numbers:" enable_if="ES.Theory.PW.SpinType==Unrestricted" export=1
+float name=ES.Theory.PW.Magnetization1 label="Start:" default=0.5 hard="[-1..1]" enable_if="ES.Theory.PW.SpinType==Unrestricted && ES.Theory.PW.MagnetizationAtoms1" export=1
+text name=ES.Theory.PW.MagnetizationAtoms2 label="Element or atom numbers:" enable_if="ES.Theory.PW.SpinType==Unrestricted" export=1
+float name=ES.Theory.PW.Magnetization2 label="Start:" default=0.5 hard="[-1..1]" enable_if="ES.Theory.PW.SpinType==Unrestricted && ES.Theory.PW.MagnetizationAtoms2" export=1
+text name=ES.Theory.PW.MagnetizationAtoms3 label="Element or atom numbers:" enable_if="ES.Theory.PW.SpinType==Unrestricted" export=1
+float name=ES.Theory.PW.Magnetization3 label="Start:" default=0.5 hard="[-1..1]" enable_if="ES.Theory.PW.SpinType==Unrestricted && ES.Theory.PW.MagnetizationAtoms3" export=1
+text name=ES.Theory.PW.MagnetizationAtoms4 label="Element or atom numbers:" enable_if="ES.Theory.PW.SpinType==Unrestricted" export=1
+float name=ES.Theory.PW.Magnetization4 label="Start:" default=0.5 hard="[-1..1]" enable_if="ES.Theory.PW.SpinType==Unrestricted && ES.Theory.PW.MagnetizationAtoms4" export=1
 
 box label="SCF Convergence" cols=2
 float name=ES.Theory.PW.ConvergenceEnergy label="Energy Convergence:" unit=Ry default=1e-06 exp=1 hard="(0..)" export=1

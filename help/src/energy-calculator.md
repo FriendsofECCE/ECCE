@@ -67,6 +67,42 @@ A gas-phase and a solvent calculation of one molecule (same atoms, charge,
 multiplicity, method and basis set) give **B - A** as the solvation energy, and
 the window says so.
 
+## Voltage of a battery
+
+**Electrons transferred, n** gives the average voltage of a cell from the
+total energies of its materials. Write the discharge reaction with the
+reactants on side A and the products on side B, balanced for the atoms in the
+calculated cells, and enter the electrons that pass through the external
+circuit in the reaction as written. The table then has the line
+
+    Voltage = -(B - A of E) / (n F)
+
+where F is the Faraday constant. With 0, the initial value, the line is absent.
+
+For the insertion of lithium in titanium disulfide, Li + TiS2 -> LiTiS2, the
+cell of lithium metal contains two atoms. Enter TiS2 with coefficient 2 and Li
+with coefficient 1 on side A, LiTiS2 with coefficient 2 on side B, and n = 2.
+
+The voltage is the average between the two compositions. For an intermediate
+composition, write the reaction between two neighbouring compositions. Total
+energies replace Gibbs energies here; the difference is small for reactions
+between solids. All calculations must use the same functional,
+pseudopotentials, cutoff and U, and equivalent k-point grids.
+
+The volume change of the host material is in **Properties > Geometry > Unit
+Cell**, with the other material as the reference.
+
+## Formation energy
+
+**Formula units** divides **B - A** of E by the number of formula units formed.
+For a formation energy, put the elements in their reference states on side A
+and the compound on side B, and enter the number of formula units of the
+compound in the reaction as written. The line **E per formula unit** gives the
+result in kJ/mol and eV. With 1, the initial value, the line is absent, and the
+**E** row is already the energy per formula unit.
+
+Neither line is given when the atoms of the two sides differ.
+
 ## 1 M standard state and log K
 
 The free energies the codes store refer to an ideal gas at 1 atm. For a

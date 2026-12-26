@@ -1,0 +1,1069 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    qe-h2-afm-relax
+desc:    qe.desc
+fixture: qe/spin/h2_afm_relax.pwout (2029 lines)
+args:    '.' 'Geometry' 'PW' 'PW' '0'
+
+[VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
+  Begin=Program (?:PWSCF|NEB)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 26Dec2026 at  2:43: 8'
+    key: VERSION
+      size: 1
+      values: PWSCF 6.7MaX
+
+[TE][GEOMTRACE][LATTICEVEC][TEVEC]  Script=qe.energy  Freq=all  Skip=0  Lines=1
+  Begin=^!\s*total energy
+  begins=14 delivered=14 buffered_away=0
+  block 1: begin-line=255 fed=1 rc=0 first-fed='!    total energy              =      -2.03713932 Ry'
+    key: TE
+      size: 1
+      values: -1.01856966
+      units: Hartree
+  block 2: begin-line=375 fed=1 rc=0 first-fed='!    total energy              =      -2.04531458 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.0321865612 0.0000000000 0.0000000000 1.8678134388
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.02265729
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.02265729
+      units: Hartree
+  block 3: begin-line=498 fed=1 rc=0 first-fed='!    total energy              =      -2.05641006 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.0675917785 0.0000000000 0.0000000000 1.8324082215
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.02820503
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.02820503
+      units: Hartree
+  block 4: begin-line=649 fed=1 rc=0 first-fed='!    total energy              =      -2.07597610 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.1156625009 0.0000000000 0.0000000000 1.7843374991
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.03798805
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.03798805
+      units: Hartree
+  block 5: begin-line=824 fed=1 rc=0 first-fed='!    total energy              =      -2.10368378 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.1685402955 0.0000000000 0.0000000000 1.7314597045
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.05184189
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.05184189
+      units: Hartree
+  block 6: begin-line=933 fed=1 rc=0 first-fed='!    total energy              =      -2.14881477 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.2457504177 0.0000000000 0.0000000000 1.6542495823
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.074407385
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.074407385
+      units: Hartree
+  block 7: begin-line=1050 fed=1 rc=0 first-fed='!    total energy              =      -2.20363503 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.3306815522 0.0000000000 0.0000000000 1.5693184478
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.101817515
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.101817515
+      units: Hartree
+  block 8: begin-line=1181 fed=1 rc=0 first-fed='!    total energy              =      -2.26628091 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.4243495357 0.0000000000 0.0000000000 1.4756504643
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.133140455
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.133140455
+      units: Hartree
+  block 9: begin-line=1310 fed=1 rc=0 first-fed='!    total energy              =      -2.32062846 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.5273843176 0.0000000000 0.0000000000 1.3726156824
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.16031423
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.16031423
+      units: Hartree
+  block 10: begin-line=1437 fed=1 rc=0 first-fed='!    total energy              =      -2.29903160 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.6398338636 0.0000000000 0.0000000000 1.2601661364
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.1495158
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.1495158
+      units: Hartree
+  block 11: begin-line=1562 fed=1 rc=0 first-fed='!    total energy              =      -2.32853438 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.5631791146 0.0000000000 0.0000000000 1.3368208854
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.16426719
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.16426719
+      units: Hartree
+  block 12: begin-line=1673 fed=1 rc=0 first-fed='!    total energy              =      -2.32891180 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.5756312734 0.0000000000 0.0000000000 1.3243687266
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.1644559
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.1644559
+      units: Hartree
+  block 13: begin-line=1784 fed=1 rc=0 first-fed='!    total energy              =      -2.32895487 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.5724868872 0.0000000000 0.0000000000 1.3275131128
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.164477435
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.164477435
+      units: Hartree
+  block 14: begin-line=1935 fed=1 rc=0 first-fed='!    total energy              =      -2.32895486 Ry'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 0.5724868872 0.0000000000 0.0000000000 1.3275131128
+      units: Angstrom
+    key: TEVEC
+      size: 1
+      values: -1.16447743
+      units: Hartree
+    key: TE
+      size: 1
+      values: -1.16447743
+      units: Hartree
+
+[EWVEC]  Script=qe.ewvec  Freq=all  Skip=0  Lines=1
+  Begin=^\s+total energy\s*=
+  begins=49 delivered=49 buffered_away=0
+  block 1: begin-line=152 fed=1 rc=0 first-fed='     total energy              =      -2.03291487 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.016457435
+      units: Hartree
+  block 2: begin-line=164 fed=1 rc=0 first-fed='     total energy              =      -2.03441627 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.017208135
+      units: Hartree
+  block 3: begin-line=177 fed=1 rc=0 first-fed='     total energy              =      -2.03560279 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.017801395
+      units: Hartree
+  block 4: begin-line=191 fed=1 rc=0 first-fed='     total energy              =      -2.03536567 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.017682835
+      units: Hartree
+  block 5: begin-line=205 fed=1 rc=0 first-fed='     total energy              =      -2.03707673 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.018538365
+      units: Hartree
+  block 6: begin-line=219 fed=1 rc=0 first-fed='     total energy              =      -2.03713578 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.01856789
+      units: Hartree
+  block 7: begin-line=317 fed=1 rc=0 first-fed='     total energy              =      -2.04512986 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.02256493
+      units: Hartree
+  block 8: begin-line=329 fed=1 rc=0 first-fed='     total energy              =      -2.04521846 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.02260923
+      units: Hartree
+  block 9: begin-line=341 fed=1 rc=0 first-fed='     total energy              =      -2.04525387 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.022626935
+      units: Hartree
+  block 10: begin-line=438 fed=1 rc=0 first-fed='     total energy              =      -2.05602620 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.0280131
+      units: Hartree
+  block 11: begin-line=450 fed=1 rc=0 first-fed='     total energy              =      -2.05618253 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.028091265
+      units: Hartree
+  block 12: begin-line=464 fed=1 rc=0 first-fed='     total energy              =      -2.05620971 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.028104855
+      units: Hartree
+  block 13: begin-line=563 fed=1 rc=0 first-fed='     total energy              =      -2.07462790 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.03731395
+      units: Hartree
+  block 14: begin-line=575 fed=1 rc=0 first-fed='     total energy              =      -2.07499005 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.037495025
+      units: Hartree
+  block 15: begin-line=589 fed=1 rc=0 first-fed='     total energy              =      -2.07494148 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.03747074
+      units: Hartree
+  block 16: begin-line=601 fed=1 rc=0 first-fed='     total energy              =      -2.07570730 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.03785365
+      units: Hartree
+  block 17: begin-line=615 fed=1 rc=0 first-fed='     total energy              =      -2.07532837 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.037664185
+      units: Hartree
+  block 18: begin-line=712 fed=1 rc=0 first-fed='     total energy              =      -2.10214157 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.051070785
+      units: Hartree
+  block 19: begin-line=724 fed=1 rc=0 first-fed='     total energy              =      -2.10241392 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.05120696
+      units: Hartree
+  block 20: begin-line=736 fed=1 rc=0 first-fed='     total energy              =      -2.10265171 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.051325855
+      units: Hartree
+  block 21: begin-line=750 fed=1 rc=0 first-fed='     total energy              =      -2.10257737 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.051288685
+      units: Hartree
+  block 22: begin-line=764 fed=1 rc=0 first-fed='     total energy              =      -2.10189092 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.05094546
+      units: Hartree
+  block 23: begin-line=776 fed=1 rc=0 first-fed='     total energy              =      -2.10362952 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.05181476
+      units: Hartree
+  block 24: begin-line=790 fed=1 rc=0 first-fed='     total energy              =      -2.10334074 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.05167037
+      units: Hartree
+  block 25: begin-line=887 fed=1 rc=0 first-fed='     total energy              =      -2.14877032 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.07438516
+      units: Hartree
+  block 26: begin-line=899 fed=1 rc=0 first-fed='     total energy              =      -2.14881220 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.0744061
+      units: Hartree
+  block 27: begin-line=1000 fed=1 rc=0 first-fed='     total energy              =      -2.20354692 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.10177346
+      units: Hartree
+  block 28: begin-line=1014 fed=1 rc=0 first-fed='     total energy              =      -2.20363234 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.10181617
+      units: Hartree
+  block 29: begin-line=1117 fed=1 rc=0 first-fed='     total energy              =      -2.26607568 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.13303784
+      units: Hartree
+  block 30: begin-line=1131 fed=1 rc=0 first-fed='     total energy              =      -2.26627665 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.133138325
+      units: Hartree
+  block 31: begin-line=1145 fed=1 rc=0 first-fed='     total energy              =      -2.26628082 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.13314041
+      units: Hartree
+  block 32: begin-line=1246 fed=1 rc=0 first-fed='     total energy              =      -2.32009582 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.16004791
+      units: Hartree
+  block 33: begin-line=1260 fed=1 rc=0 first-fed='     total energy              =      -2.32062021 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.160310105
+      units: Hartree
+  block 34: begin-line=1274 fed=1 rc=0 first-fed='     total energy              =      -2.32062832 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.16031416
+      units: Hartree
+  block 35: begin-line=1373 fed=1 rc=0 first-fed='     total energy              =      -2.29752117 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.148760585
+      units: Hartree
+  block 36: begin-line=1387 fed=1 rc=0 first-fed='     total energy              =      -2.29901424 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.14950712
+      units: Hartree
+  block 37: begin-line=1401 fed=1 rc=0 first-fed='     total energy              =      -2.29903122 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.14951561
+      units: Hartree
+  block 38: begin-line=1498 fed=1 rc=0 first-fed='     total energy              =      -2.32755609 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.163778045
+      units: Hartree
+  block 39: begin-line=1512 fed=1 rc=0 first-fed='     total energy              =      -2.32852553 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.164262765
+      units: Hartree
+  block 40: begin-line=1526 fed=1 rc=0 first-fed='     total energy              =      -2.32853402 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.16426701
+      units: Hartree
+  block 41: begin-line=1623 fed=1 rc=0 first-fed='     total energy              =      -2.32889456 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.16444728
+      units: Hartree
+  block 42: begin-line=1637 fed=1 rc=0 first-fed='     total energy              =      -2.32891161 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.164455805
+      units: Hartree
+  block 43: begin-line=1734 fed=1 rc=0 first-fed='     total energy              =      -2.32895382 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.16447691
+      units: Hartree
+  block 44: begin-line=1748 fed=1 rc=0 first-fed='     total energy              =      -2.32895485 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.164477425
+      units: Hartree
+  block 45: begin-line=1843 fed=1 rc=0 first-fed='     total energy              =      -2.31598358 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.15799179
+      units: Hartree
+  block 46: begin-line=1857 fed=1 rc=0 first-fed='     total energy              =      -2.32737092 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.16368546
+      units: Hartree
+  block 47: begin-line=1871 fed=1 rc=0 first-fed='     total energy              =      -2.32853774 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.16426887
+      units: Hartree
+  block 48: begin-line=1885 fed=1 rc=0 first-fed='     total energy              =      -2.32894833 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.164474165
+      units: Hartree
+  block 49: begin-line=1899 fed=1 rc=0 first-fed='     total energy              =      -2.32895469 Ry'
+    key: EWVEC
+      size: 1
+      values: -1.164477345
+      units: Hartree
+
+[DELTAE]  Script=qe.deltae  Freq=all  Skip=0  Lines=1
+  Begin=estimated scf accuracy
+  begins=63 delivered=63 buffered_away=0
+  block 1: begin-line=153 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00628976 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.00314488
+      units: Hartree
+  block 2: begin-line=165 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00034468 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.00017234
+      units: Hartree
+  block 3: begin-line=178 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00011613 Ry'
+    key: DELTAE
+      size: 1
+      values: 5.8065e-05
+      units: Hartree
+  block 4: begin-line=192 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00007318 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.659e-05
+      units: Hartree
+  block 5: begin-line=206 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00001653 Ry'
+    key: DELTAE
+      size: 1
+      values: 8.265e-06
+      units: Hartree
+  block 6: begin-line=220 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000107 Ry'
+    key: DELTAE
+      size: 1
+      values: 5.35e-07
+      units: Hartree
+  block 7: begin-line=256 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000002 Ry'
+    key: DELTAE
+      size: 1
+      values: 1e-08
+      units: Hartree
+  block 8: begin-line=318 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00006026 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.013e-05
+      units: Hartree
+  block 9: begin-line=330 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00001530 Ry'
+    key: DELTAE
+      size: 1
+      values: 7.65e-06
+      units: Hartree
+  block 10: begin-line=342 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000372 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.86e-06
+      units: Hartree
+  block 11: begin-line=376 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000016 Ry'
+    key: DELTAE
+      size: 1
+      values: 8e-08
+      units: Hartree
+  block 12: begin-line=439 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00008534 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.267e-05
+      units: Hartree
+  block 13: begin-line=451 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00002491 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.2455e-05
+      units: Hartree
+  block 14: begin-line=465 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000838 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.19e-06
+      units: Hartree
+  block 15: begin-line=499 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000062 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.1e-07
+      units: Hartree
+  block 16: begin-line=564 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00017361 Ry'
+    key: DELTAE
+      size: 1
+      values: 8.6805e-05
+      units: Hartree
+  block 17: begin-line=576 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00005160 Ry'
+    key: DELTAE
+      size: 1
+      values: 2.58e-05
+      units: Hartree
+  block 18: begin-line=590 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00002540 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.27e-05
+      units: Hartree
+  block 19: begin-line=602 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000879 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.395e-06
+      units: Hartree
+  block 20: begin-line=616 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000303 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.515e-06
+      units: Hartree
+  block 21: begin-line=650 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000037 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.85e-07
+      units: Hartree
+  block 22: begin-line=713 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00019126 Ry'
+    key: DELTAE
+      size: 1
+      values: 9.563e-05
+      units: Hartree
+  block 23: begin-line=725 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00003585 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.7925e-05
+      units: Hartree
+  block 24: begin-line=737 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00002367 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.1835e-05
+      units: Hartree
+  block 25: begin-line=751 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00002009 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.0045e-05
+      units: Hartree
+  block 26: begin-line=765 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000714 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.57e-06
+      units: Hartree
+  block 27: begin-line=777 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000204 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.02e-06
+      units: Hartree
+  block 28: begin-line=791 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000241 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.205e-06
+      units: Hartree
+  block 29: begin-line=825 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000020 Ry'
+    key: DELTAE
+      size: 1
+      values: 1e-07
+      units: Hartree
+  block 30: begin-line=888 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00047451 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.000237255
+      units: Hartree
+  block 31: begin-line=900 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00001226 Ry'
+    key: DELTAE
+      size: 1
+      values: 6.13e-06
+      units: Hartree
+  block 32: begin-line=934 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000059 Ry'
+    key: DELTAE
+      size: 1
+      values: 2.95e-07
+      units: Hartree
+  block 33: begin-line=1001 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00102234 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.00051117
+      units: Hartree
+  block 34: begin-line=1015 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00002010 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.005e-05
+      units: Hartree
+  block 35: begin-line=1051 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000083 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.15e-07
+      units: Hartree
+  block 36: begin-line=1118 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00240402 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.00120201
+      units: Hartree
+  block 37: begin-line=1132 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00003652 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.826e-05
+      units: Hartree
+  block 38: begin-line=1146 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000139 Ry'
+    key: DELTAE
+      size: 1
+      values: 6.95e-07
+      units: Hartree
+  block 39: begin-line=1182 fed=1 rc=0 first-fed='     estimated scf accuracy    <          3.4E-09 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.7e-09
+      units: Hartree
+  block 40: begin-line=1247 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00604147 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.003020735
+      units: Hartree
+  block 41: begin-line=1261 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00007023 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.5115e-05
+      units: Hartree
+  block 42: begin-line=1275 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000261 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.305e-06
+      units: Hartree
+  block 43: begin-line=1311 fed=1 rc=0 first-fed='     estimated scf accuracy    <          7.4E-09 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.7e-09
+      units: Hartree
+  block 44: begin-line=1374 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.01642816 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.00821408
+      units: Hartree
+  block 45: begin-line=1388 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00014741 Ry'
+    key: DELTAE
+      size: 1
+      values: 7.3705e-05
+      units: Hartree
+  block 46: begin-line=1402 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000479 Ry'
+    key: DELTAE
+      size: 1
+      values: 2.395e-06
+      units: Hartree
+  block 47: begin-line=1438 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000002 Ry'
+    key: DELTAE
+      size: 1
+      values: 1e-08
+      units: Hartree
+  block 48: begin-line=1499 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00875156 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.00437578
+      units: Hartree
+  block 49: begin-line=1513 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00009697 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.8485e-05
+      units: Hartree
+  block 50: begin-line=1527 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000630 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.15e-06
+      units: Hartree
+  block 51: begin-line=1563 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000003 Ry'
+    key: DELTAE
+      size: 1
+      values: 1.5e-08
+      units: Hartree
+  block 52: begin-line=1624 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00017768 Ry'
+    key: DELTAE
+      size: 1
+      values: 8.884e-05
+      units: Hartree
+  block 53: begin-line=1638 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000189 Ry'
+    key: DELTAE
+      size: 1
+      values: 9.45e-07
+      units: Hartree
+  block 54: begin-line=1674 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000009 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.5e-08
+      units: Hartree
+  block 55: begin-line=1735 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00001151 Ry'
+    key: DELTAE
+      size: 1
+      values: 5.755e-06
+      units: Hartree
+  block 56: begin-line=1749 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000015 Ry'
+    key: DELTAE
+      size: 1
+      values: 7.5e-08
+      units: Hartree
+  block 57: begin-line=1785 fed=1 rc=0 first-fed='     estimated scf accuracy    <          6.7E-09 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.35e-09
+      units: Hartree
+  block 58: begin-line=1844 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.11133020 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.0556651
+      units: Hartree
+  block 59: begin-line=1858 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00149913 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.000749565
+      units: Hartree
+  block 60: begin-line=1872 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00012415 Ry'
+    key: DELTAE
+      size: 1
+      values: 6.2075e-05
+      units: Hartree
+  block 61: begin-line=1886 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000548 Ry'
+    key: DELTAE
+      size: 1
+      values: 2.74e-06
+      units: Hartree
+  block 62: begin-line=1900 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000047 Ry'
+    key: DELTAE
+      size: 1
+      values: 2.35e-07
+      units: Hartree
+  block 63: begin-line=1936 fed=1 rc=0 first-fed='     estimated scf accuracy    <          9.3E-09 Ry'
+    key: DELTAE
+      size: 1
+      values: 4.65e-09
+      units: Hartree
+
+[EGRADVEC]  Script=qe.egradvec  Freq=last  Skip=2  Lines=-
+  Begin=Forces acting on atoms
+  End=Total force =
+  begins=14 delivered=1 buffered_away=13
+  block 1: begin-line=1951 fed=4 rc=0 first-fed='     atom    1 type  1   force =     0.00000000    0.00000000    0.00047909'
+    key: EGRADVEC
+      size: 2 3
+      rowlabels: 1 2
+      columnlabels: X Y Z
+      values: 0.0000000000 0.0000000000 -0.0002395450 0.0000000000 0.0000000000 0.0002395450
+      units: Hartree/Bohr
+
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
+  Begin=^\s*(?:PWSCF|NEB)\s*:
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2022 fed=1 rc=0 first-fed='     PWSCF        :     18.40s CPU     27.75s WALL'
+    key: CPUSEC
+      size: 1
+      values: 18.4
+    key: ETIME
+      size: 1
+      values: 27.75
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=62 fed=57 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 1 4
+      rowlabels: 1
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 1.00000000
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=14 delivered=1 buffered_away=13
+  block 1: begin-line=1917 fed=17 rc=0 first-fed='     End of self-consistent calculation'
+    key: EFERMI
+      size: 1
+      values: -3.9076
+      units: eV
+
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=14 delivered=14 buffered_away=0
+  block 1: begin-line=269 fed=1 rc=0 first-fed='     convergence has been achieved in   7 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=389 fed=1 rc=0 first-fed='     convergence has been achieved in   4 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=512 fed=1 rc=0 first-fed='     convergence has been achieved in   4 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=663 fed=1 rc=0 first-fed='     convergence has been achieved in   6 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 5: begin-line=838 fed=1 rc=0 first-fed='     convergence has been achieved in   8 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 6: begin-line=947 fed=1 rc=0 first-fed='     convergence has been achieved in   3 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 3
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 7: begin-line=1064 fed=1 rc=0 first-fed='     convergence has been achieved in   3 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 3
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 8: begin-line=1195 fed=1 rc=0 first-fed='     convergence has been achieved in   4 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 9: begin-line=1324 fed=1 rc=0 first-fed='     convergence has been achieved in   4 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 10: begin-line=1451 fed=1 rc=0 first-fed='     convergence has been achieved in   4 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 11: begin-line=1576 fed=1 rc=0 first-fed='     convergence has been achieved in   4 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 4
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 12: begin-line=1687 fed=1 rc=0 first-fed='     convergence has been achieved in   3 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 3
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 13: begin-line=1798 fed=1 rc=0 first-fed='     convergence has been achieved in   3 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 3
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 14: begin-line=1949 fed=1 rc=0 first-fed='     convergence has been achieved in   6 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 6
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
+[GEOMTRACE]  Script=qe.geomtrace  Freq=all  Skip=0  Lines=-
+  Begin=^ATOMIC_POSITIONS
+  End=^\s*$
+  begins=14 delivered=14 buffered_away=0
+  block 1: begin-line=291 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 2: begin-line=416 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 3: begin-line=539 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 4: begin-line=690 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 5: begin-line=865 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 6: begin-line=974 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 7: begin-line=1091 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 8: begin-line=1220 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 9: begin-line=1347 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 10: begin-line=1474 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 11: begin-line=1599 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 12: begin-line=1710 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 13: begin-line=1810 fed=5 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+  block 14: begin-line=1970 fed=5 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
+    (script emitted no property)
+
+[SPHERESPIN]  Script=qe.sitemag  Freq=all  Skip=1  Lines=-
+  Begin=^\s+Magnetic moment per site
+  End=^\s*$
+  begins=14 delivered=14 buffered_away=0
+  block 1: begin-line=231 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5975    magn:    0.4577    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.4577 -0.4577
+      units: e
+  block 2: begin-line=351 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5743    magn:    0.4051    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.4051 -0.4050
+      units: e
+  block 3: begin-line=474 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5481    magn:    0.3348    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.3348 -0.3348
+      units: e
+  block 4: begin-line=625 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5095    magn:    0.1809    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.1809 -0.1808
+      units: e
+  block 5: begin-line=800 fed=3 rc=0 first-fed='     atom:    1    charge:    0.4747    magn:    0.0066    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0066 -0.0066
+      units: e
+  block 6: begin-line=909 fed=3 rc=0 first-fed='     atom:    1    charge:    0.4277    magn:    0.0029    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0029 -0.0029
+      units: e
+  block 7: begin-line=1026 fed=3 rc=0 first-fed='     atom:    1    charge:    0.3750    magn:    0.0008    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0008 -0.0008
+      units: e
+  block 8: begin-line=1157 fed=3 rc=0 first-fed='     atom:    1    charge:    0.3132    magn:    0.0001    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0001 -0.0001
+      units: e
+  block 9: begin-line=1286 fed=3 rc=0 first-fed='     atom:    1    charge:    0.2414    magn:    0.0000    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0000 -0.0000
+      units: e
+  block 10: begin-line=1413 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1632    magn:    0.0000    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0000 -0.0000
+      units: e
+  block 11: begin-line=1538 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1314    magn:    0.0000    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0000 -0.0000
+      units: e
+  block 12: begin-line=1649 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1343    magn:    0.0000    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0000 -0.0000
+      units: e
+  block 13: begin-line=1760 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1334    magn:    0.0000    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0000 -0.0000
+      units: e
+  block 14: begin-line=1911 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1334    magn:    0.0000    constr:    0.0000'
+    key: SPHERESPIN
+      size: 2
+      values: 0.0000 -0.0000
+      units: e
+

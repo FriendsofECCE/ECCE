@@ -37,6 +37,8 @@ public:
   void setStandardState(bool on);
   /** Test hook: the T / K field (#1044); "" = the frequency calculations' temperature. */
   void setTemperature(const std::string& kelvin);
+  /** Test hook: the electrons and formula units fields. */
+  void setCell(int electrons, int units);
   /** What Copy puts on the clipboard: full precision. */
   std::string copyText() const;
 
@@ -64,6 +66,7 @@ private:
   wxChoice *p_treatment;
   wxCheckBox *p_std;
   wxTextCtrl *p_temp;
+  wxSpinCtrl *p_electrons, *p_units;
   wxTextCtrl *p_results, *p_notes;
   std::string p_copy;
 };

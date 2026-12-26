@@ -311,6 +311,16 @@ Skip=0
 Lines=1
 [END]
 
+# Collinear spin: one moment per atom, printed at the end of every SCF cycle.
+# Frequency=all so the last step wins.
+[SPHERESPIN]
+Script=qe.sitemag
+Begin=^\s+Magnetic moment per site
+Frequency=all
+Skip=1
+End=^\s*$
+[END]
+
 # Job progress for the Organizer's Progress box (#284).  No Script: these
 # only feed the monitor's live snapshot.  The SCF threshold is printed in
 # the header and again after each ionic step (it is tightened).  The

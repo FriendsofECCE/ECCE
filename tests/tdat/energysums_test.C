@@ -1,10 +1,12 @@
 /* Energy Calculator table: a balanced reaction gives an energy, one that is
    not balanced (or has its signs mixed up) says so in its place. */
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 #include "tdat/EnergySums.H"
+#include "tdat/EnergyFormat.H"
 
 using std::string;
 using std::vector;
@@ -74,6 +76,51 @@ int main()
   check(has(sumNotes(r), "Use + for every"), "a wrong sign: the note tells the signs",
         sumNotes(r));
   check(!has(sumText(r, true), "3996"), "Copy has no difference either", sumText(r, true));
+
+  // The hydration energy of the lines above as a cell reaction: the voltage is
+  // the E row in eV with the sign changed, over n.
+  vector<EnergyTerm> plain = {donor, term("acceptor", -76.1, 2, 1, 1)};
+  r = sumEnergies(plain, b);
+  check(r.balanced, "the reaction for the voltage is balanced", sumNotes(r));
+  double volt = 0;
+  check(!cellVoltage(r, &volt) && !has(sumTable(r, false), "Voltage") &&
+        !has(sumTable(r, false), "formula unit"), "no voltage without n", sumTable(r, false));
+  r.electrons = 2;
+  r.units = 4;
+  const double eV = hartreeTo(r.rows[0].delta(), EU_EV);
+  check(cellVoltage(r, &volt) && std::fabs(volt + eV / 2) < 1e-12, "V = -dE/(nF)", "");
+  check(has(sumTable(r, false), "with n = 2: ") && has(sumTable(r, false), "E per formula unit (4): "),
+        "voltage and energy per formula unit in the table", sumTable(r, false));
+  r = sumEnergies(minus, b);
+  r.electrons = 2;
+  r.units = 4;
+  check(!cellVoltage(r, &volt) && !has(sumTable(r, false), "Voltage") &&
+        !has(sumTable(r, false), "formula unit"), "not balanced: no voltage", sumTable(r, false));
+
+  // Li + CoO2 -> LiCoO2 with made-up energies, worked out by hand: the cells
+  // hold 3 formula units, E(B - A) = -100.45 + 3 * 7.4 + 78.0 = -0.25 hartree,
+  // times 27.2114 eV / 3 electrons = 2.2676 V; 27.2114 * -0.25 / 3 eV per unit.
+  auto cell = [](const char *name, double e, int li, int host, int coeff) {
+    EnergyTerm t;
+    t.state.name = name;
+    t.state.method = "PBE";
+    t.state.energy = e;
+    if (li) t.atoms["Li"] = li;
+    if (host) { t.atoms["Co"] = host; t.atoms["O"] = 2 * host; }
+    t.coeff = coeff;
+    return t;
+  };
+  const vector<EnergyTerm> charged = {cell("Li metal", -7.4, 1, 0, 3), cell("CoO2", -78.0, 0, 3, 1)};
+  const vector<EnergyTerm> discharged = {cell("LiCoO2", -100.45, 3, 3, 1)};
+  r = sumEnergies(charged, discharged);
+  r.electrons = 3;
+  r.units = 3;
+  check(cellVoltage(r, &volt) && std::fabs(volt - 2.2676) < 1e-4, "2.27 V by hand", sumTable(r, false));
+  check(has(sumTable(r, false), "with n = 3: 2.27 V") && has(sumTable(r, false), "-2.268 eV"),
+        "the table has 2.27 V and -2.268 eV per LiCoO2", sumTable(r, false));
+  r = sumEnergies(discharged, charged);
+  r.electrons = 3;
+  check(cellVoltage(r, &volt) && std::fabs(volt + 2.2676) < 1e-4, "charging: the sign turns", "");
 
   vector<EnergyTerm> one = {donor};
   r = sumEnergies(one, b);

@@ -1,0 +1,172 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    qe-fe-site-moment
+desc:    qe.desc
+fixture: qe/spin/fe_scf.pwout (1257 lines)
+args:    '.' 'Energy' 'PW' 'PW' '0'
+
+[VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
+  Begin=Program (?:PWSCF|NEB)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 23Dec2026 at  7:15:25'
+    key: VERSION
+      size: 1
+      values: PWSCF 6.7MaX
+
+[TE][GEOMTRACE][LATTICEVEC][TEVEC]  Script=qe.energy  Freq=all  Skip=0  Lines=1
+  Begin=^!\s*total energy
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1151 fed=1 rc=0 first-fed='!    total energy              =    -329.24523957 Ry'
+    key: TE
+      size: 1
+      values: -164.622619785
+      units: Hartree
+
+[EWVEC]  Script=qe.ewvec  Freq=all  Skip=0  Lines=1
+  Begin=^\s+total energy\s*=
+  begins=8 delivered=8 buffered_away=0
+  block 1: begin-line=738 fed=1 rc=0 first-fed='     total energy              =    -329.16376122 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.58188061
+      units: Hartree
+  block 2: begin-line=752 fed=1 rc=0 first-fed='     total energy              =    -329.21363752 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.60681876
+      units: Hartree
+  block 3: begin-line=766 fed=1 rc=0 first-fed='     total energy              =    -329.22048171 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.610240855
+      units: Hartree
+  block 4: begin-line=780 fed=1 rc=0 first-fed='     total energy              =    -329.24439339 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.622196695
+      units: Hartree
+  block 5: begin-line=794 fed=1 rc=0 first-fed='     total energy              =    -329.24520456 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.62260228
+      units: Hartree
+  block 6: begin-line=808 fed=1 rc=0 first-fed='     total energy              =    -329.24523076 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.62261538
+      units: Hartree
+  block 7: begin-line=822 fed=1 rc=0 first-fed='     total energy              =    -329.24523908 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.62261954
+      units: Hartree
+  block 8: begin-line=836 fed=1 rc=0 first-fed='     total energy              =    -329.24523948 Ry'
+    key: EWVEC
+      size: 1
+      values: -164.62261974
+      units: Hartree
+
+[DELTAE]  Script=qe.deltae  Freq=all  Skip=0  Lines=1
+  Begin=estimated scf accuracy
+  begins=9 delivered=9 buffered_away=0
+  block 1: begin-line=739 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.26291131 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.131455655
+      units: Hartree
+  block 2: begin-line=753 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.08257230 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.04128615
+      units: Hartree
+  block 3: begin-line=767 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.12673216 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.06336608
+      units: Hartree
+  block 4: begin-line=781 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00080378 Ry'
+    key: DELTAE
+      size: 1
+      values: 0.00040189
+      units: Hartree
+  block 5: begin-line=795 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00004423 Ry'
+    key: DELTAE
+      size: 1
+      values: 2.2115e-05
+      units: Hartree
+  block 6: begin-line=809 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000737 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.685e-06
+      units: Hartree
+  block 7: begin-line=823 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000072 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.6e-07
+      units: Hartree
+  block 8: begin-line=837 fed=1 rc=0 first-fed='     estimated scf accuracy    <       0.00000007 Ry'
+    key: DELTAE
+      size: 1
+      values: 3.5e-08
+      units: Hartree
+  block 9: begin-line=1154 fed=1 rc=0 first-fed='     estimated scf accuracy    <          1.5E-09 Ry'
+    key: DELTAE
+      size: 1
+      values: 7.5e-10
+      units: Hartree
+
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
+  Begin=^\s*(?:PWSCF|NEB)\s*:
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1246 fed=1 rc=0 first-fed='     PWSCF        :      1.19s CPU      1.64s WALL'
+    key: CPUSEC
+      size: 1
+      values: 1.19
+    key: ETIME
+      size: 1
+      values: 1.64
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=58 fed=615 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 16 4
+      rowlabels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 0.00463000 0.00000000 0.00000000 0.16666700 0.05555600 0.00000000 0.00000000 0.33333300 0.05555600 0.00000000 0.00000000 -0.50000000 0.02777800 0.00000000 0.16666700 0.16666700 0.11111100 0.00000000 0.16666700 0.33333300 0.22222200 0.00000000 0.33333300 0.33333300 0.03703700 0.16666700 0.16666700 0.16666700 0.03703700 0.16666700 0.16666700 0.33333300 0.05555600 0.1 ...[716 chars]
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=853 fed=297 rc=0 first-fed='     End of self-consistent calculation'
+    key: EFERMI
+      size: 1
+      values: 17.3372
+      units: eV
+
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1174 fed=1 rc=0 first-fed='     convergence has been achieved in   9 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 9
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
+[SPHERESPIN]  Script=qe.sitemag  Freq=all  Skip=1  Lines=-
+  Begin=^\s+Magnetic moment per site
+  End=^\s*$
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=848 fed=2 rc=0 first-fed='     atom:    1    charge:   14.4374    magn:    2.2716    constr:    0.0000'
+    key: SPHERESPIN
+      size: 1
+      values: 2.2716
+      units: e
+

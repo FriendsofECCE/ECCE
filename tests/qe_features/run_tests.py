@@ -58,6 +58,13 @@ NIO = dict(
     title="nio",
     lattice=["0.0 2.085 2.085", "2.085 0.0 2.085", "2.085 2.085 0.0"],
     atoms=[("Ni", 0.0, 0.0, 0.0), ("O", 2.085, 2.085, 2.085)])
+# Body-centred cubic iron in the cubic cell of two atoms.
+FE2 = dict(
+    title="fe2",
+    lattice=["2.87 0.0 0.0", "0.0 2.87 0.0", "0.0 0.0 2.87"],
+    atoms=[("Fe", 0.0, 0.0, 0.0), ("Fe", 1.435, 1.435, 1.435)])
+AFM = ["ES.Theory.PW.MagnetizationAtoms1: 1", "ES.Theory.PW.Magnetization1: 0.5",
+       "ES.Theory.PW.MagnetizationAtoms2: 2", "ES.Theory.PW.Magnetization2: -0.5"]
 
 SMALL = ["ES.Theory.PW.EcutWfc: 18.0"]
 GAMMA = ["ES.Theory.PW.KPointScheme: Gamma point only"]
@@ -199,6 +206,34 @@ def deck_tests():
     check(not any(x[0] == "BAD" for x in verify(nospin, "ns.pwin")), "  and finds nothing BAD")
     text, _ = deck(NIO, "Energy", SMALL + ["ES.Theory.PW.HubbardElement1: "])
     check("HUBBARD" not in text and "lda_plus_u" not in text, "no element typed -> no U")
+
+    print("starting magnetization per element and per atom")
+    spin = SMALL + ["ES.Theory.PW.SpinType: Unrestricted", "ES.Theory.PW.Occupations: Smearing (metal)"]
+    rows = ["ES.Theory.PW.MagnetizationAtoms1: Fe", "ES.Theory.PW.Magnetization1: 0.4"]
+    text, _ = deck(FE2, "Energy", spin + rows)
+    sysn = namelist(text, "SYSTEM")
+    check("ntyp = 1" in sysn and "starting_magnetization(1) = 0.4" in sysn and "Fe1" not in text,
+          "one row for the element: one species Fe, start 0.4")
+    text, _ = deck(NIO, "Energy", spin + ["ES.Theory.PW.MagnetizationAtoms1: ni", "ES.Theory.PW.Magnetization1: 0.6"])
+    sysn = namelist(text, "SYSTEM")
+    check("starting_magnetization(1) = 0.6" in sysn and "starting_magnetization(2) = 0.1" in sysn,
+          "an element without a row keeps the general start")
+    anti = AFM + ["ES.Theory.PW.HubbardElement1: Fe", "ES.Theory.PW.HubbardU1: 2.0"]
+    text, _ = deck(FE2, "Energy", spin + anti)
+    sysn = namelist(text, "SYSTEM")
+    check("ntyp = 2" in sysn and "starting_magnetization(1) = 0.5" in sysn
+          and "starting_magnetization(2) = -0.5" in sysn
+          and re.search(r"^ATOMIC_SPECIES\n  Fe1 .*\n  Fe2 .*\n", text, re.M)
+          and re.search(r"^ATOMIC_POSITIONS angstrom\n  Fe1 .*\n  Fe2 ", text, re.M),
+          "two starts in one element: species Fe1 and Fe2")
+    check("Hubbard_U(1) = 2.0" in sysn and "Hubbard_U(2) = 2.0" in sysn, "U on Fe goes to both labels")
+    check(not any(x[0] == "BAD" for x in verify(text, "afm.pwin")), "Verify finds nothing BAD in the two-label deck")
+    text, _ = deck(FE2, "Energy", spin + anti + ["ES.Theory.PW.HubbardSyntax: QE 7.1 or later (HUBBARD card)"])
+    check("  U Fe1-3d 2.0\n  U Fe2-3d 2.0\n" in text, "HUBBARD card names both labels")
+    text, err = deck(FE2, "Energy", spin + ["ES.Theory.PW.MagnetizationAtoms1: Co, 7"])
+    check("names Co" in err and "names 7" in err and "Fe1" not in text, "an absent element or atom is ignored with a note")
+    text, _ = deck(FE2, "Energy", SMALL + AFM)
+    check("Fe1" not in text and "starting_magnetization" not in text, "without spin polarisation the rows are not used")
 
 
 # ---------------------------------------------------------------- real runs

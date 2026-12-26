@@ -270,6 +270,25 @@ string gibbsTreatmentLine(const SumResult& r)
   return t;
 }
 
+namespace {
+const SumRow *energyRow(const SumResult& r)
+{
+  if (r.ok && r.balanced)
+    for (const SumRow& w : r.rows)
+      if (w.label == "E" && w.available) return &w;
+  return 0;
+}
+}
+
+bool cellVoltage(const SumResult& r, double *volt)
+{
+  const SumRow *e = energyRow(r);
+  if (!e || r.electrons < 1) return false;
+  // An energy in eV per elementary charge is a potential in V.
+  *volt = -hartreeTo(e->delta(), EU_EV) / r.electrons;
+  return true;
+}
+
 string sumTable(const SumResult& r, bool full)
 {
   if (!r.ok) return string();
@@ -322,6 +341,17 @@ string sumTable(const SumResult& r, bool full)
     t += padRight("S" + gr->label.substr(1), LW) + padLeft("", 2 * AW) +
          padLeft(full ? num(dS, 10) : num(dS, 1), DW) + "  J/(K mol)\n";
   }
+  const SumRow *er = energyRow(r);
+  if (er && r.units > 1) {
+    const double per = er->delta() / r.units;
+    t += "E per formula unit (" + std::to_string(r.units) + "): " +
+         diff(per, EU_KJ) + " kJ/mol, " +
+         num(hartreeTo(per, EU_EV), full ? 10 : 3) + " eV\n";
+  }
+  double volt = 0;
+  if (cellVoltage(r, &volt))
+    t += "Voltage, -(B - A of E)/(nF) with n = " + std::to_string(r.electrons) +
+         ": " + num(volt, full ? 10 : 2) + " V\n";
   t += gibbsTreatmentLine(r);
   t += "Solvent: " + r.solventA + " / " + r.solventB + "\n";
   if (!r.deltaLabel.empty() && r.balanced) t += "B - A is " + r.deltaLabel + ".\n";

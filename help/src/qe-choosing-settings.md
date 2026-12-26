@@ -218,6 +218,31 @@ Without it, a calculation that could be magnetic often ends up non-magnetic.
 For iron, nickel and their oxides, check that the final magnetisation in the
 output is what you expect.
 
+**Different starts for different atoms:** the four rows below the starting
+magnetization each take an element symbol or atom numbers, and a start. Atoms
+that no row names keep the value of **Starting Magnetization:**.
+
+- For a ferromagnet, enter the magnetic element, for example `Fe`, with the
+  start `0.5`, and set **Starting Magnetization:** to 0 for the other elements.
+- For an antiferromagnet, enter the atoms of one sublattice in the first row,
+  for example `1, 3`, with `0.5`, and those of the other in the second row, for
+  example `2, 4`, with `-0.5`. Atom numbers are those of the Builder, and a
+  range is written `1-4`. The cell must contain both sublattices.
+
+Atoms of one element with different starts are written to the input as separate
+species, such as `Fe1` and `Fe2`, with the same pseudopotential and the same U.
+The occupations must be `Smearing (metal)` or `Tetrahedra`: with fixed
+occupations Quantum ESPRESSO requires the total magnetisation of the cell.
+
+**Moment per atom:** after a spin-polarised calculation, **Properties >
+Charges > Spin Moments (atomic spheres)** lists the moment of each
+atom, spin up minus spin down, and colours the structure by it. For an
+optimisation the values are those of the last step. Quantum ESPRESSO integrates
+the moment in a sphere around each atom. The space between the spheres is not
+included, so the sum differs from the total magnetisation of the cell. The
+moment of a transition metal ion shows its spin state, and a change of the
+moment between two compositions shows which ion was oxidised or reduced.
+
 ## Pseudopotentials
 
 - Use pseudopotentials made for the functional you want. The SSSP set is

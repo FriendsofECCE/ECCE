@@ -140,6 +140,47 @@ class Qe(Generator):
             if sym not in self.speciesIndex:
                 self.speciesIndex[sym] = len(self.species)
                 self.species.append(sym)
+        self.collectKinds()
+
+    # pw.x takes the starting magnetization per species label, so the atoms of
+    # one element that start differently need labels of their own (Fe1, Fe2).
+    # self.species stays the list of elements; self.kinds is what the cards name.
+    def collectKinds(self):
+        start = self.startingMoments()
+        elements = [self.normalizeSymbol(raw) for raw, _ in self.atoms]
+        values = {el: list(dict.fromkeys(s for e, s in zip(elements, start) if e == el)) for el in self.species}
+        self.labels = [el if len(values[el]) == 1 else el + b'%d' % (values[el].index(s) + 1)
+                       for el, s in zip(elements, start)]
+        self.kinds = list(dict.fromkeys(zip(self.labels, elements, start)))
+
+    # Per atom, the start of the last row that names it, else None.  A row holds
+    # element symbols and atom numbers from 1: "Fe", "1, 3-5".
+    def startingMoments(self):
+        start = [None] * len(self.atoms)
+        if not self.spinPolarized():
+            return start
+        elements = [self.normalizeSymbol(raw) for raw, _ in self.atoms]
+        for row in range(1, 5):
+            text = self.value('ES.Theory.PW.MagnetizationAtoms%d' % row)
+            value = self.numOr('ES.Theory.PW.Magnetization%d' % row, b'0.5')
+            for word in re.split(rb'[\s,;]+', re.sub(rb'\s*-\s*', b'-', text.strip(WS))):
+                span = re.match(rb'^(\d+)(?:-(\d+))?$', word)
+                if span:
+                    first, last = int(span[1]), int(span[2] or span[1])
+                    chosen = range(max(first, 1) - 1, min(last, len(start)))
+                    complete = 1 <= first <= last <= len(start)
+                else:
+                    chosen = [i for i, el in enumerate(elements) if el.lower() == word.lower()]
+                    complete = bool(chosen)
+                if word and not complete:
+                    sys.stderr.buffer.write(b'ai.qe warning: starting magnetization row %d names %s, which is not in the structure; it is ignored.\n' % (row, word))
+                    continue
+                for i in chosen:
+                    start[i] = value
+        return start
+
+    def spinPolarized(self):
+        return bool(self.multiplicity() > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I))
 
     # ECCE atom tags can carry a suffix (e.g. "C1", "Ow") or arrive as an
     # atomic number when the .frag's atom_info: line does not say "symbol".
@@ -455,7 +496,7 @@ class Qe(Generator):
     def QESystem(self, *args):
         wfc = self.wfcCutoff
         lines = [b'&SYSTEM', b'  ibrav = 0', b'  nat = ' + self.count_text,
-                 b'  ntyp = ' + scalar(len(self.species)), b'  ecutwfc = ' + wfc]
+                 b'  ntyp = ' + scalar(len(self.kinds)), b'  ecutwfc = ' + wfc]
         if self.value('ES.Theory.PW.UseEcutRho') == b'1':
             rho = self.numOr('ES.Theory.PW.EcutRho', b'')
             if rho:
@@ -475,12 +516,12 @@ class Qe(Generator):
         else:
             lines += [b"  occupations = 'fixed'"]
         mult = self.multiplicity()
-        if mult > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I):
+        if self.spinPolarized():
             lines += [b'  nspin = 2']
             if mult > 1 and not re.search(rb'tetrahedra', occ, re.I):
                 lines += [b'  tot_magnetization = ' + scalar(mult - 1)]
             sm = self.numOr('ES.Theory.PW.StartingMagnetization', b'0.1')
-            lines += [b'  starting_magnetization(%d) = %s' % (i, sm) for i in range(1, len(self.species) + 1)]
+            lines += [b'  starting_magnetization(%d) = %s' % (i, sm if start is None else start) for i, (_, _, start) in enumerate(self.kinds, 1)]
         dft = self.value('ES.Theory.PW.XCFunctionals')
         if dft and not re.search(rb'pseudopotential', dft, re.I):
             lines += [b"  input_dft = '" + dft + b"'"]
@@ -541,7 +582,7 @@ class Qe(Generator):
         rows = self.hubbardRows()
         if not rows:
             return []
-        return [b'  lda_plus_u = .true.', b'  lda_plus_u_kind = 0', b"  U_projection_type = '" + self.hubbardProjector() + b"'"] + [b'  Hubbard_U(%d) = %s' % (self.speciesIndex[el] + 1, u) for el, orb, u in rows]
+        return [b'  lda_plus_u = .true.', b'  lda_plus_u_kind = 0', b"  U_projection_type = '" + self.hubbardProjector() + b"'"] + [b'  Hubbard_U(%d) = %s' % (i, u) for el, orb, u in rows for i, (_, kind, _) in enumerate(self.kinds, 1) if kind == el]
 
     # QE 7.1 and later: the HUBBARD card names the orbital.
     def QEHubbard(self, *args):
@@ -549,7 +590,7 @@ class Qe(Generator):
         if self.hubbardLegacy() or not rows:
             self.line = b''
             return b''
-        return self.emit([b'HUBBARD {' + self.hubbardProjector() + b'}'] + [b'  U ' + el + b'-' + orb + b' ' + u for el, orb, u in rows])
+        return self.emit([b'HUBBARD {' + self.hubbardProjector() + b'}'] + [b'  U ' + label + b'-' + orb + b' ' + u for el, orb, u in rows for label, kind, _ in self.kinds if kind == el])
 
     # Bands along a path (#153): a second pw.x input behind the SCF input, which
     # gensub's job script cuts at the "! ecce-bands" line.
@@ -598,7 +639,7 @@ class Qe(Generator):
         return self.multiplicity() - 1
 
     def spinMark(self):
-        spin = self.multiplicity() > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I)
+        spin = self.spinPolarized()
         occupied = not re.search(rb'tetrahedra|smearing', self.value('ES.Theory.PW.Occupations'), re.I)
         return b' moment %d' % self.moment() if spin and occupied else b''
 
@@ -748,7 +789,7 @@ class Qe(Generator):
 
     # Cards
     def QEAtomicSpecies(self, *args):
-        return self.emit([b'ATOMIC_SPECIES'] + [b'  %-3s %10.4f  %s' % (sym, self.atomicMass(sym), self.pseudoFile[sym]) for sym in self.species])
+        return self.emit([b'ATOMIC_SPECIES'] + [b'  %-3s %10.4f  %s' % (label, self.atomicMass(sym), self.pseudoFile[sym]) for label, sym, _ in self.kinds])
 
     # CELL_PARAMETERS in angstrom, straight from the fragment's lattice.
     # MANDATORY: a QE calculation whose fragment has no LatticeDef cannot
@@ -770,7 +811,7 @@ class Qe(Generator):
         return self.emit(lines + [b'END_POSITIONS'])
 
     def positions(self, atoms):
-        return [b'ATOMIC_POSITIONS angstrom'] + [b'  %-3s %16.10f %16.10f %16.10f' % ((self.normalizeSymbol(sym),) + tuple(numeric(v) for v in coords)) for sym, coords in atoms]
+        return [b'ATOMIC_POSITIONS angstrom'] + [b'  %-3s %16.10f %16.10f %16.10f' % ((label,) + tuple(numeric(v) for v in coords)) for label, (_, coords) in zip(self.labels, atoms)]
 
     # K_POINTS.  Minimal by design (docs/QE_ROADMAP.md section 8 Q4): an
     # automatic Monkhorst-Pack grid with offsets, or gamma.  ECCE has no
