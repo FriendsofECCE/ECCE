@@ -20,6 +20,7 @@ Everything corrected in 9.7.2 and 9.7.3 is in 9.8.0 too. The first four lines ar
 - **A new workflow step** calculated with the simplest method instead of the one before it. It now keeps functional and basis set (#1499).
 - **Double bonds from SMILES** could be twisted, above all in rings (#1498).
 - **Densities of open-shell molecules** could leave out shells that only beta electrons use.
+- **ECCE-QM: wrong vibrational frequencies** for CO2, CS2 and other molecules with an atom at their centre of symmetry, for linear molecules such as N2O, and with DFT for heavier elements and weakly bound pairs. Results from 9.4.0 to 9.7.3 for such molecules should be calculated again (#1539).
 - **ECCE-QM, free atoms** could end in an excited state. They now find the lowest one (#797).
 
 ## New: teaching and first steps
