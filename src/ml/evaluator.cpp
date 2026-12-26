@@ -121,11 +121,9 @@ class Engine : public Evaluator {
     std::vector<int> el(size_t(n), 0);
     for (int i = 0; i < n; ++i) if ((el[size_t(i)] = species(s.z[size_t(i)])) < 0)
       throw std::runtime_error("The model has no parameters for the element with atomic number " + std::to_string(s.z[size_t(i)]) + ".");
-    const std::vector<Edge> edges = neighbours(s, m.rMax);
+    const std::vector<Edge>& edges = list_.update(s, m.rMax);
     const int ne = static_cast<int>(edges.size());
-    std::vector<int> first(size_t(n) + 1, 0);
-    for (const Edge& e : edges) ++first[size_t(e.to) + 1];
-    for (int i = 0; i < n; ++i) first[size_t(i) + 1] += first[size_t(i)];
+    const std::vector<int>& first = list_.first();
 
     // Geometry of every edge.
     std::vector<double> r(static_cast<size_t>(ne)), pairD(static_cast<size_t>(ne), 0.0), pairE(size_t(n), 0.0);
@@ -512,6 +510,7 @@ class Engine : public Evaluator {
   std::shared_ptr<const Model> m_;
   const Kernels<Real>& k_;
   std::vector<Layer> layer_;
+  NeighbourList list_;
   std::map<int, int> used_;
 };
 
@@ -654,6 +653,69 @@ std::vector<Edge> neighbours(const Structure& s, double rc) {
   std::vector<Edge> out;
   for (const auto& p : per) out.insert(out.end(), p.begin(), p.end());
   return out;
+}
+
+const std::vector<Edge>& NeighbourList::update(const Structure& s, double rc, const std::vector<int>* order) {
+  constexpr double skin = 0.5;  // Angstrom
+  const size_t n = s.x.size();
+  const auto starts = [&](const std::vector<Edge>& v, std::vector<int>& first) {
+    first.assign(n + 1, 0);
+    for (const Edge& e : v) ++first[size_t(e.to) + 1];
+    for (size_t i = 0; i < n; ++i) first[i + 1] += first[i];
+  };
+  const bool same = cutoff_ == rc && at_.z == s.z && at_.x.size() == n && at_.cell == s.cell && at_.periodic == s.periodic && (order ? *order : std::vector<int>()) == order_;
+  bool near = same && wide_;
+  std::vector<std::array<double, 3>> moved(near ? n : 0);
+  for (size_t i = 0; i < n && near; ++i) {
+    for (size_t k = 0; k < 3; ++k) moved[i][k] = s.x[i][k] - at_.x[i][k];
+    near = dot(moved[i].data(), moved[i].data()) < 0.25 * skin * skin;  // false for a position that is not a number
+  }
+  if (!near) {
+    // A structure seen once, or a cell that changes, has no use for the wide list.
+    wide_ = false;
+    std::vector<Edge>& v = same ? kept_ : edges_;
+    v = neighbours(s, same ? rc + skin : rc);
+    ++built;
+    std::vector<int>& first = same ? firstKept_ : first_;
+    starts(v, first);
+    if (order)
+#pragma omp parallel for schedule(static)
+      for (int i = 0; i < int(n); ++i) std::stable_sort(v.begin() + first[size_t(i)], v.begin() + first[size_t(i) + 1], [&](const Edge& p, const Edge& q) { return (*order)[size_t(p.from)] < (*order)[size_t(q.from)]; });
+    at_ = s; cutoff_ = rc; order_ = order ? *order : std::vector<int>();
+    if (!same) return edges_;
+    wide_ = true;
+    moved.assign(n, {{0, 0, 0}});
+  }
+  // The distances of now, and those within the cutoff.
+  const auto now = [&](const Edge& e, double* v) {
+    for (size_t k = 0; k < 3; ++k) v[k] = e.r[k] + moved[size_t(e.to)][k] - moved[size_t(e.from)][k];
+    return dot(v, v);
+  };
+  first_.assign(n + 1, 0);
+  int together = 0;
+#pragma omp parallel for schedule(static) reduction(+ : together)
+  for (int i = 0; i < int(n); ++i)
+    for (int e = firstKept_[size_t(i)]; e < firstKept_[size_t(i) + 1]; ++e) {
+      double v[3];
+      const double r2 = now(kept_[size_t(e)], v);
+      first_[size_t(i) + 1] += r2 < rc * rc;
+      together += r2 < kTogether * kTogether;
+    }
+  if (together) neighbours(s, rc);  // names the atoms
+  for (size_t i = 0; i < n; ++i) first_[i + 1] += first_[i];
+  edges_.resize(size_t(first_[n]));
+#pragma omp parallel for schedule(static)
+  for (int i = 0; i < int(n); ++i) {
+    int to = first_[size_t(i)];
+    for (int e = firstKept_[size_t(i)]; e < firstKept_[size_t(i) + 1]; ++e) {
+      Edge g = kept_[size_t(e)];
+      double v[3];
+      if (now(g, v) >= rc * rc) continue;
+      std::copy(v, v + 3, g.r);
+      edges_[size_t(to++)] = g;
+    }
+  }
+  return edges_;
 }
 
 std::unique_ptr<Evaluator> Evaluator::create(std::shared_ptr<const Model> m, bool single, bool baseline) {

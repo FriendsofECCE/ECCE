@@ -1,4 +1,6 @@
 // ecce-ml: energy, forces and stress of a structure from a MACE model file.
+#include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -134,9 +136,17 @@ int run(const std::vector<std::string>& argv) {
   if (card) std::printf("computing on %s\n", e->simd());
   Result r = e->compute(s, gradient);
   if (repeat > 1) {
-    const auto t0 = std::chrono::steady_clock::now();
-    for (int k = 0; k < repeat; ++k) r = e->compute(s, gradient);
-    std::printf("time %.4f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / repeat);
+    // The atoms move a little, as in dynamics; the last call is at the structure of the file.
+    std::vector<double> time;
+    for (int k = 0; k < repeat; ++k) {
+      Structure t = s;
+      if (k + 1 < repeat) for (size_t i = 0; i < t.x.size(); ++i) for (size_t d = 0; d < 3; ++d) t.x[i][d] += 0.02 * std::sin(0.2 * k + double(i) + 2.0 * double(d));
+      const auto t0 = std::chrono::steady_clock::now();
+      r = e->compute(t, gradient);
+      time.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+    }
+    std::sort(time.begin(), time.end());
+    std::printf("time %.4f s (median; fastest %.4f s)\n", time[time.size() / 2], time[0]);
   }
   std::printf("energy %.10f eV\n", r.energy);
   if (!gradient) return 0;

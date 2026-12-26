@@ -2,6 +2,7 @@
 // Nothing of NVIDIA's is needed to build or to ship: the library of the
 // graphics driver is opened at run time.  docs/ml/gpu.md.
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
@@ -37,6 +38,11 @@ class Device {
   virtual void* allocate(size_t bytes) = 0;
   virtual void release(void* p) noexcept = 0;
   virtual void upload(void* to, const void* from, size_t bytes) = 0;
+  // Memory of the processor that the card reads by itself.
+  virtual void* allocateHost(size_t bytes) = 0;
+  virtual void releaseHost(void* p) noexcept = 0;
+  // Returns at once; "from" is from allocateHost and stays as it is until wait() or a download.
+  virtual void send(void* to, const void* from, size_t bytes) = 0;
   virtual void download(void* to, const void* from, size_t bytes) = 0;  // waits for the kernels
   virtual void zero(void* p, size_t bytes) = 0;
   virtual void wait() = 0;
@@ -75,6 +81,37 @@ class Buffer {
   Device* d_ = nullptr;
   T* p_ = nullptr;
   size_t room_ = 0;
+};
+
+// An array made on the processor and sent to the device without waiting.
+// It is only rewritten after wait() or a download.
+template <class T>
+class Sent {
+ public:
+  Sent() = default;
+  Sent(const Sent&) = delete;
+  Sent& operator=(const Sent&) = delete;
+  Sent(Sent&& o) noexcept : d_(o.d_), h_(o.h_), n_(o.n_), room_(o.room_), on_(std::move(o.on_)) { o.h_ = nullptr; o.n_ = o.room_ = 0; }
+  ~Sent() { if (h_) d_->releaseHost(h_); }
+  T* host(Device& d, size_t n) {
+    if (n > room_ || !h_) {
+      if (h_) d_->releaseHost(h_);
+      h_ = nullptr; room_ = 0; d_ = &d;
+      const size_t room = n + n / 16 + 1;  // the number of neighbours changes a little from step to step
+      h_ = static_cast<T*>(d.allocateHost(room * sizeof(T)));
+      room_ = room;
+    }
+    n_ = n;
+    return h_;
+  }
+  T* send() { T* p = on_.need(*d_, room_); if (n_) d_->send(p, h_, n_ * sizeof(T)); return p; }
+  T* put(Device& d, const std::vector<T>& v) { std::copy(v.begin(), v.end(), host(d, v.size())); return send(); }
+  T* get() const { return on_.get(); }
+ private:
+  Device* d_ = nullptr;
+  T* h_ = nullptr;
+  size_t n_ = 0, room_ = 0;
+  Buffer<T> on_;
 };
 
 }  // namespace eccegpu

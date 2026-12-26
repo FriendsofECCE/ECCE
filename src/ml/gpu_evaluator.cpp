@@ -2,9 +2,16 @@
 // neighbour list, harmonics, radial basis, density, pair repulsion and readout
 // in double precision; everything per channel stays on the card.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "device.hpp"
 #include "parts.hpp"
@@ -40,9 +47,11 @@ class OnCard : public Evaluator {
     Buffer<MlPath> path; Buffer<MlTerm> term; Buffer<MlMono> mono; Buffer<int> lm;
     std::vector<Buffer<float>> up, linear, out, net;
     std::vector<std::vector<Buffer<float>>> skip;  // [l][species in use]
-    Buffer<float> coef, H, dH, G, x, message, norm;
+    Buffer<float> coef, H, dH, G, x, message;
+    eccegpu::Sent<float> norm, dRead;
+    std::vector<double> dDensity;
   };
-  struct Batch { Buffer<int> list; int n = 0; };  // the atoms of a species
+  struct Batch { eccegpu::Sent<int> list; int n = 0; };  // the atoms of a species
 
  public:
   OnCard(std::shared_ptr<const Model> m, bool host) : m_(std::move(m)) {
@@ -86,40 +95,66 @@ class OnCard : public Evaluator {
       L.skip.resize(I.skip.size());
     }
   }
+  ~OnCard() override { for (const auto& p : spent_) std::fprintf(stderr, "%-20s %7.2f ms\n", p.first.c_str(), 1e3 * p.second / calls_); }
   const char* simd() const override { return name_.c_str(); }
 
   Result compute(const Structure& s, bool gradient, const Trace& trace) override {
+#ifdef _OPENMP
+    // The processor's part is short, and its threads wait for each other many
+    // times: one per core is faster than two, by far when other programs run.
+    struct Threads {
+      const int before = omp_get_max_threads();
+      explicit Threads(bool fewer) { if (fewer) omp_set_num_threads(std::max(1, std::min(before, omp_get_num_procs() / 2))); }
+      ~Threads() { omp_set_num_threads(before); }
+    } threads(d_->isCard() && !std::getenv("OMP_NUM_THREADS"));
+#endif
     if (trace) throw eccegpu::Error("No intermediate results from the graphics card.");
     const Model& m = *m_;
     const int n = int(s.z.size()), C = m.channels, nlm = (m.lMax + 1) * (m.lMax + 1), nb = m.numBasis;
     std::vector<int> el(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) el[size_t(i)] = species(s.z[size_t(i)]);
-    std::vector<Edge> edges = neighbours(s, m.rMax);
+    lap("begin");
+    d_->wait();  // the arrays sent before are written again
+    const std::vector<Edge>& edges = list_.update(s, m.rMax, &el);
+    const std::vector<int>& first = list_.first();
     const int ne = int(edges.size());
-    std::vector<int> first(size_t(n) + 1, 0), from(static_cast<size_t>(ne)), groupEdge, firstGroup{0}, groupSpecies, groupOf(static_cast<size_t>(ne)), tileEdge, tileCount, tileAtom;
-    for (const Edge& e : edges) ++first[size_t(e.to) + 1];
-    for (int i = 0; i < n; ++i) first[size_t(i) + 1] += first[size_t(i)];
+    lap("neighbour list");
+    // Groups: neighbours of one element; tiles: eight neighbours at most.
+    int *from = from_.host(*d_, size_t(ne)), *groupOf = groupOf_.host(*d_, size_t(ne)), *firstGroup = firstGroup_.host(*d_, size_t(n) + 1);
+    std::vector<int> firstTile(size_t(n) + 1, 0);
+    const auto newGroup = [&](int i, int e) { return e == first[size_t(i)] || el[size_t(edges[size_t(e)].from)] != el[size_t(edges[size_t(e) - 1].from)]; };
+    firstGroup[0] = 0;
 #pragma omp parallel for schedule(static)
-    for (int i = 0; i < n; ++i) std::stable_sort(edges.begin() + first[size_t(i)], edges.begin() + first[size_t(i) + 1], [&](const Edge& p, const Edge& q) { return el[size_t(p.from)] < el[size_t(q.from)]; });
     for (int i = 0; i < n; ++i) {
-      for (int e = first[size_t(i)]; e < first[size_t(i) + 1]; ++e) {
-        from[size_t(e)] = edges[size_t(e)].from;
-        const int sp = el[size_t(from[size_t(e)])];
-        if (e == first[size_t(i)] || sp != groupSpecies.back()) { groupEdge.push_back(e); groupSpecies.push_back(sp); }
-        groupOf[size_t(e)] = int(groupSpecies.size()) - 1;
-        if ((e - first[size_t(i)]) % 8 == 0) { tileEdge.push_back(e); tileCount.push_back(std::min(8, first[size_t(i) + 1] - e)); tileAtom.push_back(i); }
-      }
-      firstGroup.push_back(int(groupSpecies.size()));
+      int g = 0;
+      for (int e = first[size_t(i)]; e < first[size_t(i) + 1]; ++e) g += newGroup(i, e);
+      firstGroup[i + 1] = g;
     }
-    groupEdge.push_back(ne);
-    const int groups = int(groupSpecies.size()), tiles = int(tileEdge.size());
+    for (int i = 0; i < n; ++i) { firstGroup[i + 1] += firstGroup[i]; firstTile[size_t(i) + 1] = firstTile[size_t(i)] + (first[size_t(i) + 1] - first[size_t(i)] + 7) / 8; }
+    const int groups = firstGroup[n], tiles = firstTile[size_t(n)];
+    int *groupEdge = groupEdge_.host(*d_, size_t(groups) + 1), *groupSpecies = groupSpecies_.host(*d_, size_t(groups));
+    int *tileEdge = tileEdge_.host(*d_, size_t(tiles)), *tileCount = tileCount_.host(*d_, size_t(tiles)), *tileAtom = tileAtom_.host(*d_, size_t(tiles));
+    groupEdge[groups] = ne;
+#pragma omp parallel for schedule(static)
+    for (int i = 0; i < n; ++i) {
+      int g = firstGroup[i] - 1, k = firstTile[size_t(i)];
+      for (int e = first[size_t(i)]; e < first[size_t(i) + 1]; ++e) {
+        from[e] = edges[size_t(e)].from;
+        if (newGroup(i, e)) { groupEdge[++g] = e; groupSpecies[g] = el[size_t(from[e])]; }
+        groupOf[e] = g;
+        if ((e - first[size_t(i)]) % 8 == 0) { tileEdge[k] = e; tileCount[k] = std::min(8, first[size_t(i) + 1] - e); tileAtom[k++] = i; }
+      }
+    }
+    lap("groups");
 
     const size_t nl = layer_.size(), E = size_t(ne);
-    std::vector<double> r(E), pairD(E, 0.0), pairE(size_t(n), 0.0);
-    Fv Y(E * size_t(nlm)), basis(E * size_t(nb)), dBasis(basis.size()), cut(m.cutoffOnBasis ? 0 : E), dCut(cut.size());
-    std::vector<Fv> norm(nl);
-    std::vector<std::vector<double>> dDensity(nl);
-    for (size_t t = 0; t < nl; ++t) { norm[t].assign(size_t(n), float(1 / m.interactions[t].neighbours)); if (m.interactions[t].density) dDensity[t].resize(E); }
+    const size_t nCut = m.cutoffOnBasis ? 0 : E;
+    std::vector<double>&r = r_, &pairD = pairD_, pairE(size_t(n), 0.0);
+    r.resize(E); pairD.resize(E);
+    float *Y = Y_.host(*d_, E * size_t(nlm)), *basis = basis_.host(*d_, E * size_t(nb)), *dBasis = dBasis_.host(*d_, E * size_t(nb));
+    float *cut = cut_.host(*d_, nCut), *dCut = dCut_.host(*d_, nCut);
+    std::vector<float*> norm(nl);
+    for (size_t t = 0; t < nl; ++t) { norm[t] = layer_[t].norm.host(*d_, size_t(n)); std::fill(norm[t], norm[t] + n, float(1 / m.interactions[t].neighbours)); if (m.interactions[t].density) layer_[t].dDensity.resize(E); }
 #pragma omp parallel for schedule(static)
     for (int i = 0; i < n; ++i) {
       double sum[kMaxLayers] = {};
@@ -140,25 +175,28 @@ class OnCard : public Evaluator {
           for (int k = 0; k < nb; ++k) { q += w[k] * b[k]; dq += w[k] * db[k]; }
           const double th = std::tanh(q * q);
           sum[t] += th * f;
-          dDensity[t][e] = (1 - th * th) * 2 * q * dq * f + th * df;
+          layer_[t].dDensity[e] = (1 - th * th) * 2 * q * dq * f + th * df;
         }
+        pairD[e] = 0;
         if (m.zbl) { double v; repulsion(m, zi, zj, r[e], v, pairD[e]); pairE[size_t(i)] += v; }
       }
-      for (size_t t = 0; t < nl; ++t) if (m.interactions[t].density) norm[t][size_t(i)] = float(1 / (1 + sum[t]));
+      for (size_t t = 0; t < nl; ++t) if (m.interactions[t].density) norm[t][i] = float(1 / (1 + sum[t]));
     }
+    lap("harmonics, basis");
 
     // To the card.
     MlArgs c{};
-    c.species = species_.put(*d_, el); c.from = from_.put(*d_, from);
-    c.groupEdge = groupEdge_.put(*d_, groupEdge); c.firstGroup = firstGroup_.put(*d_, firstGroup); c.groupSpecies = groupSpecies_.put(*d_, groupSpecies);
-    c.tileEdge = tileEdge_.put(*d_, tileEdge); c.tileCount = tileCount_.put(*d_, tileCount); c.tileAtom = tileAtom_.put(*d_, tileAtom);
-    const int* groupOfEdge = groupOf_.put(*d_, groupOf);
-    c.Y = Y_.put(*d_, Y);
-    const float *b = basis_.put(*d_, basis), *db = dBasis_.put(*d_, dBasis);
-    c.cut = cut.empty() ? nullptr : cut_.put(*d_, cut); c.dCut = cut.empty() ? nullptr : dCut_.put(*d_, dCut);
+    c.species = species_.put(*d_, el); c.from = from_.send();
+    c.groupEdge = groupEdge_.send(); c.firstGroup = firstGroup_.send(); c.groupSpecies = groupSpecies_.send();
+    c.tileEdge = tileEdge_.send(); c.tileCount = tileCount_.send(); c.tileAtom = tileAtom_.send();
+    const int* groupOfEdge = groupOf_.send();
+    c.Y = Y_.send();
+    const float *b = basis_.send(), *db = dBasis_.send();
+    c.cut = nCut ? cut_.send() : nullptr; c.dCut = nCut ? dCut_.send() : nullptr;
     c.nEdges = ne; c.nTiles = tiles;
     const size_t N = size_t(n) * size_t(C);
-    std::vector<Batch> of(used_.size());
+    std::vector<Batch>& of = of_;
+    of.resize(used_.size());
     for (size_t k = 0; k < of.size(); ++k) {
       std::vector<int> v;
       for (int i = 0; i < n; ++i) if (el[size_t(i)] == int(k)) v.push_back(i);
@@ -179,20 +217,22 @@ class OnCard : public Evaluator {
 
     Result res;
     res.atomEnergy.assign(size_t(n), 0.0);
-    std::vector<Fv> dRead(nl);
-    std::vector<Buffer<float>> feats(nl + 1);
-    {
+    std::vector<Buffer<float>>& feats = feats_;
+    feats.resize(nl + 1);
+    if (el != sameSpecies_) {
       Fv x(N), f(used_.size() * size_t(C));
       for (int i = 0; i < n; ++i) { const auto v = m.embedding.col(m.elementOf(s.z[size_t(i)])); std::copy(v.data(), v.data() + C, &x[size_t(i) * size_t(C)]); }
       for (const auto& u : used_) { const Vec v = m.interactions[0].up[0] * m.embedding.col(m.elementOf(u.first)); std::copy(v.data(), v.data() + C, &f[size_t(u.second) * size_t(C)]); }
       feats[0].put(*d_, x); fixed_.put(*d_, f);
+      sameSpecies_ = el;
     }
+    lap("sending");
     for (size_t t = 0; t < nl; ++t) {
       const Interaction& I = m.interactions[t];
       const Product& P = m.products[t];
       Layer& L = layer_[t];
       const int K = L.a.K, nIn = L.a.nIn, nOut = L.a.nOut, cols = L.a.columns;
-      L.norm.put(*d_, norm[t]);
+      L.norm.send();
       L.message.need(*d_, N * size_t(nlm)); A_.need(*d_, N * size_t(cols)); B_.need(*d_, N * size_t(nlm));
       radial(L, args(t), b, db, ne, nb);
       MlArgs a = args(t);
@@ -222,16 +262,19 @@ class OnCard : public Evaluator {
       for (int l = 0; l <= P.lOut; ++l) mul(0, 0, L.out[size_t(l)].get(), C, C, C, B_.get() + l * l * C, C, nOut, out + l * l * C, C, nOut, 2 * l + 1, n);
       if (I.residual) bySpecies(of, [&](size_t k) { for (int l = 0; l <= std::min(P.lOut, I.lSkip); ++l) mul(0, 1, L.skip[size_t(l)][k].get(), C, C, C, feats[t].get() + l * l * C, C, nIn, out + l * l * C, C, nOut, 2 * l + 1, of[k].n, of[k].list.get()); });
       // The readout needs the scalars only.
-      Fv scalars(N);
-      if (nOut == 1) d_->download(scalars.data(), out, N * 4);
-      else { const float* one = identity(C); mul(0, 0, one, C, C, C, out, C, nOut, scalars_.need(*d_, N), C, 1, 1, n); d_->download(scalars.data(), scalars_.get(), N * 4); }
-      dRead[t].resize(N);
+      lap("forward, start");
+      float* scalars = back_.host(*d_, N);
+      if (nOut == 1) d_->download(scalars, out, N * 4);
+      else { const float* one = identity(C); mul(0, 0, one, C, C, C, out, C, nOut, scalars_.need(*d_, N), C, 1, 1, n); d_->download(scalars, scalars_.get(), N * 4); }
+      lap("forward, waiting");
+      float* dRead = layer_[t].dRead.host(*d_, N);
 #pragma omp parallel for schedule(static)
       for (int i = 0; i < n; ++i) {
         Vec g;
         res.atomEnergy[size_t(i)] += readout(m.readouts[t], Eigen::Map<const Eigen::VectorXf>(&scalars[size_t(i) * size_t(C)], C).cast<double>(), gradient ? &g : nullptr);
-        if (gradient) for (int k = 0; k < C; ++k) dRead[t][size_t(i) * size_t(C) + size_t(k)] = float(g[k]);
+        if (gradient) for (int k = 0; k < C; ++k) dRead[size_t(i) * size_t(C) + size_t(k)] = float(g[k]);
       }
+      lap("readout");
     }
     for (int i = 0; i < n; ++i) {
       double& e = res.atomEnergy[size_t(i)];
@@ -243,16 +286,15 @@ class OnCard : public Evaluator {
 
     dY_.need(*d_, E * size_t(nlm) + 1); radial_.need(*d_, E + 1); dDens_.need(*d_, size_t(n));
     d_->zero(dY_.get(), E * size_t(nlm) * 4); d_->zero(radial_.get(), E * 4);
-    std::vector<double> along(pairD);
-    Buffer<float> dOut, dIn;
+    std::vector<double>& along = pairD;
+    Buffer<float>&dOut = dOut_, &dIn = dIn_;
     for (size_t t = nl; t-- > 0;) {
       const Interaction& I = m.interactions[t];
       const Product& P = m.products[t];
       Layer& L = layer_[t];
       const int K = L.a.K, nIn = L.a.nIn, nOut = L.a.nOut, cols = L.a.columns;
       if (t + 1 == nl) { dOut.need(*d_, N * size_t(nOut)); d_->zero(dOut.get(), N * size_t(nOut) * 4); }
-      scalars_.put(*d_, dRead[t]);
-      mul(0, 1, identity(C), C, C, C, scalars_.get(), C, 1, dOut.get(), C, nOut, 1, n);
+      mul(0, 1, identity(C), C, C, C, L.dRead.send(), C, 1, dOut.get(), C, nOut, 1, n);
       if (t > 0) {
         dIn.need(*d_, N * size_t(nIn)); d_->zero(dIn.get(), N * size_t(nIn) * 4);
         if (I.residual) bySpecies(of, [&](size_t k) { for (int l = 0; l <= std::min(P.lOut, I.lSkip); ++l) mul(1, 1, L.skip[size_t(l)][k].get(), C, C, C, dOut.get() + l * l * C, C, nOut, dIn.get() + l * l * C, C, nIn, 2 * l + 1, of[k].n, of[k].list.get()); });
@@ -265,9 +307,14 @@ class OnCard : public Evaluator {
       d_->launch(k_ml_contract, n, C, a);
       d_->launch(k_ml_scale, n, C, a);
       if (I.density) {
-        Fv v(static_cast<size_t>(n));
-        d_->download(v.data(), dDens_.get(), v.size() * 4);
-        for (size_t e = 0; e < E; ++e) along[e] += double(v[size_t(edges[e].to)]) * dDensity[t][e];
+        lap("back, start");
+        const std::vector<double>& dDensity = L.dDensity;
+        float* v = back_.host(*d_, size_t(n));
+        d_->download(v, dDens_.get(), size_t(n) * 4);
+        lap("back, waiting");
+#pragma omp parallel for schedule(static)
+        for (int e = 0; e < ne; ++e) along[size_t(e)] += double(v[edges[size_t(e)].to]) * dDensity[size_t(e)];
+        lap("density");
       }
       if (!I.residual) {
         bySpecies(of, [&](size_t k) { for (int l = 0; l <= m.lMax; ++l) mul(1, 0, L.skip[size_t(l)][k].get(), C, C, C, dMsg + l * l * C, C, nlm, B_.get() + l * l * C, C, nlm, 2 * l + 1, of[k].n, of[k].list.get()); });
@@ -290,28 +337,40 @@ class OnCard : public Evaluator {
         std::swap(dOut, dIn);
       }
     }
-    Fv dy(E * size_t(nlm)), dr(E);
-    d_->download(dy.data(), dY_.get(), dy.size() * 4);
-    d_->download(dr.data(), radial_.get(), dr.size() * 4);
+    lap("back, start");
+    float *dy = back_.host(*d_, E * size_t(nlm)), *dr = backR_.host(*d_, E);
+    d_->download(dr, radial_.get(), E * 4);
+    lap("back, waiting");
+    d_->download(dy, dY_.get(), E * size_t(nlm) * 4);
+    lap("download");
     // dE/dr of every edge, added in double precision: the forces sum to zero.
-    std::vector<std::array<double, 3>> pull(E);
     double virial[9] = {};
-#pragma omp parallel for schedule(static) reduction(+ : virial[:9])
-    for (int e = 0; e < ne; ++e) {
-      double y[kNumLm], grad[kNumLm][3];
-      const Edge& g = edges[size_t(e)];
-      harmonics(m.lMax, g.r, y, grad);
-      const double d = (along[size_t(e)] + dr[size_t(e)]) / r[size_t(e)];
-      auto& q = pull[size_t(e)];
-      for (size_t k = 0; k < 3; ++k) q[k] = d * g.r[k];
-      for (int i = 0; i < nlm; ++i) for (size_t k = 0; k < 3; ++k) q[k] += double(dy[size_t(e) * size_t(nlm) + size_t(i)]) * grad[i][k];
-      for (size_t k = 0; k < 9; ++k) virial[k] += g.r[k / 3] * q[k % 3];
+    std::vector<double> force(3 * size_t(n), 0.0);
+#pragma omp parallel
+    {
+      std::vector<double> F(force.size(), 0.0);  // on the heap: the stack of a thread is small
+      double w[9] = {};
+#pragma omp for schedule(static)
+      for (int i = 0; i < n; ++i)
+        for (size_t e = size_t(first[size_t(i)]); e < size_t(first[size_t(i) + 1]); ++e) {
+          double y[kNumLm], grad[kNumLm][3], q[3];
+          const Edge& g = edges[e];
+          harmonics(m.lMax, g.r, y, grad);
+          const double d = (along[e] + dr[e]) / r[e];
+          for (size_t k = 0; k < 3; ++k) q[k] = d * g.r[k];
+          for (int j = 0; j < nlm; ++j) for (size_t k = 0; k < 3; ++k) q[k] += double(dy[e * size_t(nlm) + size_t(j)]) * grad[j][k];
+          for (size_t k = 0; k < 9; ++k) w[k] += g.r[k / 3] * q[k % 3];
+          for (size_t k = 0; k < 3; ++k) { F[3 * size_t(i) + k] -= q[k]; F[3 * size_t(g.from) + k] += q[k]; }
+        }
+#pragma omp critical(ecceml_card_forces)
+      {
+        for (size_t k = 0; k < F.size(); ++k) force[k] += F[k];
+        for (size_t k = 0; k < 9; ++k) virial[k] += w[k];
+      }
     }
-    res.forces.assign(size_t(n), {{0, 0, 0}});
-    for (size_t e = 0; e < E; ++e) for (size_t k = 0; k < 3; ++k) {
-      res.forces[size_t(edges[e].to)][k] -= m.scale * pull[e][k];
-      res.forces[size_t(edges[e].from)][k] += m.scale * pull[e][k];
-    }
+    res.forces.resize(size_t(n));
+    for (size_t i = 0; i < size_t(n); ++i) for (size_t k = 0; k < 3; ++k) res.forces[i][k] = m.scale * force[3 * i + k];
+    lap("forces");
     if (s.periodic[0] && s.periodic[1] && s.periodic[2]) {
       const auto& h = s.cell;
       const double vol = std::abs(h[0][0] * (h[1][1] * h[2][2] - h[1][2] * h[2][1]) + h[0][1] * (h[1][2] * h[2][0] - h[1][0] * h[2][2]) + h[0][2] * (h[1][0] * h[2][1] - h[1][1] * h[2][0]));
@@ -377,8 +436,25 @@ class OnCard : public Evaluator {
   std::string name_;
   std::vector<Layer> layer_;
   std::map<int, int> used_;
-  Buffer<int> species_, from_, groupEdge_, firstGroup_, groupSpecies_, tileEdge_, tileCount_, tileAtom_, groupOf_;
-  Buffer<float> Y_, basis_, dBasis_, cut_, dCut_, fixed_, A_, B_, S_, V_, dMsg_, dG_, dY_, radial_, dDens_, dSent_, scalars_, one_, hidden_[2], dHidden_[2];
+  NeighbourList list_;
+  std::vector<double> r_, pairD_;
+  std::vector<int> sameSpecies_;  // of the features on the card
+  std::vector<Batch> of_;
+  std::vector<Buffer<float>> feats_;
+  eccegpu::Sent<int> species_, from_, groupEdge_, firstGroup_, groupSpecies_, tileEdge_, tileCount_, tileAtom_, groupOf_;
+  eccegpu::Sent<float> Y_, basis_, dBasis_, cut_, dCut_, back_, backR_;
+  Buffer<float> fixed_, A_, B_, S_, V_, dMsg_, dG_, dY_, radial_, dDens_, dSent_, scalars_, one_, hidden_[2], dHidden_[2], dOut_, dIn_;
+  // ECCE_GPU_PARTS=1: where a call spends its time, for developers.
+  void lap(const char* part) {
+    if (!parts_) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (std::strcmp(part, "begin")) spent_[part] += std::chrono::duration<double>(now - lap_).count(); else ++calls_;
+    lap_ = now;
+  }
+  const bool parts_ = std::getenv("ECCE_GPU_PARTS") != nullptr;
+  std::chrono::steady_clock::time_point lap_;
+  std::map<std::string, double> spent_;
+  int calls_ = 0;
 };
 }  // namespace
 

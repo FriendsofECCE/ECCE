@@ -37,6 +37,9 @@ constexpr int kJitErrorLog = 5, kJitErrorLogSize = 6;  // CU_JIT_ERROR_LOG_BUFFE
   X(MemGetInfo, "cuMemGetInfo_v2", (size_t*, size_t*)) \
   X(MemcpyHtoD, "cuMemcpyHtoD_v2", (CUdeviceptr, const void*, size_t)) \
   X(MemcpyDtoH, "cuMemcpyDtoH_v2", (void*, CUdeviceptr, size_t)) \
+  X(MemAllocHost, "cuMemAllocHost_v2", (void**, size_t)) \
+  X(MemFreeHost, "cuMemFreeHost", (void*)) \
+  X(MemcpyHtoDAsync, "cuMemcpyHtoDAsync_v2", (CUdeviceptr, const void*, size_t, CUstream)) \
   X(MemsetD32, "cuMemsetD32_v2", (CUdeviceptr, unsigned, size_t)) \
   X(GetErrorString, "cuGetErrorString", (CUresult, const char**)) \
   X(LaunchKernel, "cuLaunchKernel", (CUfunction, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, CUstream, void**, void**))

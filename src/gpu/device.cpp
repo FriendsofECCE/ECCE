@@ -93,6 +93,14 @@ class Card : public Device {
   }
   void release(void* p) noexcept override { d_.CtxSetCurrent(ctx_); d_.MemFree(at(p)); }
   void upload(void* to, const void* from, size_t n) override { if (n) { here(); check(d_.MemcpyHtoD(at(to), from, n), "take the data"); } }
+  void* allocateHost(size_t n) override {
+    void* p = nullptr;
+    here();
+    check(d_.MemAllocHost(&p, std::max<size_t>(n, 4)), "get memory for the transfer");
+    return p;
+  }
+  void releaseHost(void* p) noexcept override { d_.CtxSetCurrent(ctx_); d_.MemFreeHost(p); }
+  void send(void* to, const void* from, size_t n) override { if (n) { here(); check(d_.MemcpyHtoDAsync(at(to), from, n, nullptr), "take the data"); } }
   void download(void* to, const void* from, size_t n) override { if (n) { here(); check(d_.MemcpyDtoH(to, at(from), n), "give the results"); } }
   void zero(void* p, size_t n) override { if (n) { here(); check(d_.MemsetD32(at(p), 0, n / 4), "clear its memory"); } }
   void wait() override { here(); check(d_.CtxSynchronize(), "finish the calculation"); }
@@ -137,6 +145,9 @@ class Host : public Device {
   void* allocate(size_t n) override { void* p = std::malloc(std::max<size_t>(n, 4)); if (!p) throw Error("Not enough memory."); return p; }
   void release(void* p) noexcept override { std::free(p); }
   void upload(void* to, const void* from, size_t n) override { if (n) std::memcpy(to, from, n); }
+  void* allocateHost(size_t n) override { return allocate(n); }
+  void releaseHost(void* p) noexcept override { std::free(p); }
+  void send(void* to, const void* from, size_t n) override { upload(to, from, n); }
   void download(void* to, const void* from, size_t n) override { if (n) std::memcpy(to, from, n); }
   void zero(void* p, size_t n) override { if (n) std::memset(p, 0, n); }
   void wait() override {}
