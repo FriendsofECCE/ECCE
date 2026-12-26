@@ -95,6 +95,12 @@ Everything corrected in 9.7.2 and 9.7.3 is in 9.8.0 too. The first four lines ar
 - **Don't open new kinds of calculation in 9.7:** LAMMPS, ECCE-MD and ECCE-PW calculations can't be opened there, and saving an NEB run changes its run type.
 - **To get a corrected example** that you have changed: rename yours and open the set again.
 
+## Known faults, corrected in the final 9.8.0
+- **Transition-state searches between two structures** (QST2, QST3, NEB): when reactant and product are numbered differently, hydrogens can be assigned to the wrong carbon. Compare the atoms of both structures in the input before you launch (#1541).
+- **Point group:** after a molecule is changed, the old point group can remain in the Symmetry panel, and the Calculation Editor then shows a wrong formula and number of electrons. Type C1 in the Symmetry panel, and check charge and multiplicity in the input (#1541).
+- **Find Irreduc. Frag.** in the Symmetry panel: after a save, only the fragment is calculated. Choose **Gen. Molecule** before you save (#1542).
+- **The mouse wheel** can change a list in the Calculation Editor, for example the theory, while you scroll.
+
 ## Missing or experimental
 - Submitting many jobs to a cluster takes several seconds for each (#1504). **Run all windows** avoids it for umbrella sampling, but runs the windows one after the other.
 - Membranes are of lipids only: no proteins or polymers with Martini yet. Beads can't be edited in the Builder (#1201, #1202).
