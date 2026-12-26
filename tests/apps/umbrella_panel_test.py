@@ -76,12 +76,18 @@ class Organizer:
                                      start_new_session=True)
 
     def ask(self, line, timeout=240):
+        #  The same line may be asked twice: only what is written from here on
+        #  can be its answer.
+        begin = os.path.getsize(self.log)
         with open(self.cmds, "a") as h:
             h.write(line + "\n")
         key = "ECCE_TEST_ORGANIZER: " + line + ": "
         end = time.time() + timeout
         while time.time() < end and self.proc.poll() is None:
-            for l in open(self.log, errors="replace").read().splitlines():
+            with open(self.log, "rb") as h:
+                h.seek(begin)
+                new = h.read().decode(errors="replace")
+            for l in new[:new.rfind("\n") + 1].splitlines():
                 if l.startswith("ECCE_TEST_ORGANIZER: " + line.split()[0] + ": ") \
                         and key[:60] in l or l.startswith(key):
                     return l.split(": ", 2)[2]
