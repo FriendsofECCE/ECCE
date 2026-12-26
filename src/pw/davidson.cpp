@@ -65,7 +65,8 @@ DavidsonResult solve(const Hamiltonian& h, Eigen::Index bands, Eigen::Index occu
     r.applications += static_cast<int>(w.cols());
     const Eigen::Index now = at + w.cols();
     sub.block(0, at, now, w.cols()) = overlaps<R>(basis, now, hw).template cast<cplx>();
-    sub.block(at, 0, w.cols(), now) = sub.block(0, at, now, w.cols()).adjoint();
+    for (Eigen::Index j = at; j < now; ++j)
+      for (Eigen::Index i = 0; i < j; ++i) sub(j, i) = std::conj(sub(i, j));
     return now;
   };
   m = append(v, 0);
