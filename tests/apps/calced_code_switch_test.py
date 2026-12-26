@@ -84,9 +84,18 @@ def main():
         os.environ["ECCE_TEST_DIALOG_CLOSE"] = "1"
         os.environ["ECCE_TEST_DIALOG_ANSWER"] = "yes"
         restore = fixture.settleUpgradeNotices()
+        chosen = saved = None
         try:
             resources = codeResources()
             codes = list(CODES) + sorted(set(resources) - set(CODES)) + ["xTB", "ECCE-QM"]
+            # A pack's code has no button until its program is registered or it
+            # is ticked in Preferences > Codes: tick them all.
+            chosen = os.path.join(fixture.stateHome(), ".ECCE", "EcceGlobal")
+            saved = open(chosen).read() if os.path.exists(chosen) else None
+            with open(chosen, "w") as handle:
+                handle.write("".join(l for l in (saved or "").splitlines(True)
+                                     if not l.startswith("Codes.Shown")))
+                handle.write("Codes.Shown:\t\\ chosen %s\n" % " ".join(dict.fromkeys(codes)))
             steps = ["wait 9000"]
             for code in codes:
                 steps += ["code " + code, "wait 5000", "code-state",
@@ -119,6 +128,11 @@ def main():
             sym.check("ECCE_CALCED_SCRIPT: quit" in log,
                       "editor exits normally", run_tests._tail(log, 30))
         finally:
+            if saved is not None:
+                with open(chosen, "w") as handle:
+                    handle.write(saved)
+            elif chosen and os.path.exists(chosen):
+                os.remove(chosen)
             restore()
             for key in ("ECCE_LOCAL_DATA", "ECCE_TEST_DIALOG_CLOSE", "ECCE_TEST_DIALOG_ANSWER"):
                 os.environ.pop(key, None)
