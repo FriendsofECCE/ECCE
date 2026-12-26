@@ -687,6 +687,9 @@ void WxLauncherGUI::CreateControls()
     itemBoxSizer4->Add(itemWxFeedback130, 1, wxGROW, 3);
 
 ////@end WxLauncherGUI content construction
+
+    //  Nothing below the settings needs the room but the messages (#1537).
+    itemWxFeedback130->growWithWindow();
 }
 
 /*!

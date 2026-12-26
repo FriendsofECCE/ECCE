@@ -69,6 +69,9 @@ public:
     /// Creates the controls and sizers
     void CreateControls();
 
+    /// On a scaled display the messages hold one line; this lets them grow (#1537).
+    void growWithWindow();
+
 ////@begin WxFeedbackGUI event handler declarations
     /// wxEVT_CONTEXT_MENU event handler for ID_PANEL_FEEDBACK
     virtual    void OnContextMenu( wxContextMenuEvent& event );
