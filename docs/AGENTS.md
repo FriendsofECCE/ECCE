@@ -635,7 +635,9 @@ test `tests/apps/viewer_lab_test.py line flat`.
 GROMACS Verify, "Also check with GROMACS on MACHINE" (#371): `RemoteInputCheck`
 (wx-free; `RemoteCheckRow` is its row in the window) runs the scripts of the launch
 check (`gromacs.launchpp`, `gensub -k gromacs.remotecheck`) in a temporary folder
-`ecce-verify-*` on the machine, off the GUI thread, and removes it. Limit
+`ecce-verify-*` on the machine, off the GUI thread, and removes it; one left by a lost
+connection goes at the first check there after a day. The login is the one Launch fills in
+for the task. Limit
 `ECCE_REMOTE_CHECK_TIMEOUT` (30 s). It never asks for a password. Test
 `gromacs_verify_remote`.
 

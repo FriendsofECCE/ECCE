@@ -1,22 +1,24 @@
 // RemoteInputCheck with this computer's sh as the machine; run by
-// verify_remote_test.py: DIR INPUT PARSERS GENSUB [cancel|nologin].
+// verify_remote_test.py: DIR INPUT PARSERS GENSUB [cancel|nologin|drop|gone].
 #include <cstdio>
 #include <filesystem>
 #include <glob.h>
+#include <unistd.h>
 #include "util/Spawn.H"
 #include "wxgui/RemoteInputCheck.H"
 
 using std::string;
 
 struct Here : RemoteInputCheck::Machine {
-  bool login = true;
+  bool login = true, drop = false, gone = false, lost = false;
   std::atomic<bool> *cancelAt = nullptr;
   bool open(string& why) override
   {
     if (!login) why = "Permission denied";
+    lost = false;
     return login;
   }
-  bool put(const std::vector<string>& files, const string& folder, string&) override
+  bool put(const std::vector<string>& files, const string& folder, string& why) override
   {
     for (const string& f : files) {     // as RCommand::shellput
       glob_t found;
@@ -28,10 +30,20 @@ struct Here : RemoteInputCheck::Machine {
       if (none) return false;
     }
     if (cancelAt) *cancelAt = true;
+    if (gone) _exit(0);                 // the editor ends here
+    if (drop) {
+      lost = true;
+      why = "Connection reset";
+      return false;
+    }
     return true;
   }
   bool run(const string& script, string& out, int seconds, string& why) override
   {
+    if (lost) {
+      why = "Not connected";
+      return false;
+    }
     Spawn::Options o;
     o.noInput = true;
     o.err = Spawn::WITH_OUTPUT;
@@ -59,6 +71,8 @@ int main(int argc, char **argv)
   std::atomic<bool> cancelled{false};
   Here here;
   here.login = mode != "nologin";
+  here.drop = mode == "drop";
+  here.gone = mode == "gone";
   if (mode == "cancel") here.cancelAt = &cancelled;
   printf("%s\n", RemoteInputCheck::run(job, here, cancelled).c_str());
   return 0;

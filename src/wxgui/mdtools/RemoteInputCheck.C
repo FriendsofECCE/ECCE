@@ -40,6 +40,37 @@ string quoted(const string& s)
   return q + "'";
 }
 
+// Names a folder that can be made there, and removes what a check left there
+// more than a day ago (its connection or ECCE ended): only our own folders,
+// with a name as made here.  A relative $TMPDIR would depend on the login.
+const char *const FIND_FOLDER = R"sh(umask 077; use=
+nl='
+'
+for d in "${TMPDIR:-/tmp}" /tmp "$HOME"; do
+  case $d in *"$nl"*) continue;; /*) ;; *) continue;; esac
+  for f in "$d"/ecce-verify-*; do
+    expr "${f##*/}" : 'ecce-verify-[0-9][0-9]*-[0-9][0-9]*$' >/dev/null || continue
+    old=$(find "$f" -prune -type d -user "$(id -u)" -mtime +0 2>/dev/null)
+    [ -z "$old" ] || rm -rf "$f"
+  done
+  [ -z "$use" ] || continue
+  f=$d/ecce-verify-$$-$(date +%s)
+  mkdir "$f" 2>/dev/null && rmdir "$f" && use=$f
+done
+[ -z "$use" ] || echo "FOLDER $use")sh";
+
+// The answer to FIND_FOLDER; "" unless absolute and with a name as made there.
+string folderIn(string out)
+{
+  out.erase(std::remove(out.begin(), out.end(), '\r'), out.end());
+  const size_t at = out.find("FOLDER /"), end = at == string::npos ? at : out.find('\n', at);
+  if (at == string::npos) return "";
+  const string path = out.substr(at + 7, end == string::npos ? end : end - at - 7);
+  const string name = path.substr(path.rfind('/') + 1), ours = "ecce-verify-";
+  return name.compare(0, ours.size(), ours) == 0 && name.size() > ours.size() &&
+         name.find_first_not_of("0123456789-", ours.size()) == string::npos ? path : "";
+}
+
 struct Folder {           // of this computer; gone however the check ends
   const string path;
   ~Folder() { std::error_code e; fs::remove_all(fs::u8path(path), e); }
@@ -75,30 +106,31 @@ string check(const RemoteInputCheck::Job& job, RemoteInputCheck::Machine& on,
     return notRun + trimmed(why) + "\nIf " + job.machine +
            " wants a password, log in to it from Launch first, then check again.";
   if (cancelled) return "";
-  if (!on.run("umask 077; for d in \"${TMPDIR:-/tmp}\" /tmp \"$HOME\"; do\n"
-              "  f=$d/ecce-verify-$$-`date +%s`; mkdir \"$f\" 2>/dev/null && { echo \"FOLDER $f\"; break; }\n"
-              "done", out, 30, why))
-    return notRun + trimmed(why);
-  out.erase(std::remove(out.begin(), out.end(), '\r'), out.end());
-  const size_t at = out.find("FOLDER /");
-  if (at == string::npos) return notRun + "no temporary folder could be made there.";
-  const string folder = out.substr(at + 7, out.find('\n', at) - at - 7);
-  const string remove = "cd /; rm -rf " + quoted(folder);
-  auto leave = [&](const string& text) {
-    string o, w;
-    if (!on.run(remove, o, 30, w))
-      return text + (text.empty() ? "" : "\n") + "The folder " + folder + " on " +
-             job.machine + " could not be removed: " + trimmed(w);
-    return text;
-  };
-
-  if (cancelled) return leave("");
+  if (!on.run(FIND_FOLDER, out, 30, why)) return notRun + trimmed(why);
+  const string folder = folderIn(out), noFolder = "no temporary folder could be made there.";
+  if (folder.empty()) return notRun + noFolder;
   r = local(job.gensub, {"-Q", "sh", "-H", job.machine, "-c", job.code, "-r", folder,
                          "-i", job.input, "-o", "ecce-check.log", "-S", "check", "-C", "check",
                          "-f", job.dir + "/ecce-check.job", "-k", job.checkScript}, job.dir);
   const string script = job.dir + "/ecce-check.sh";
   if (!fs::exists(fs::u8path(script)))
-    return leave(notRun + "\n" + trimmed(r.out + "\n" + r.problem));
+    return notRun + "\n" + trimmed(r.out + "\n" + r.problem);
+  if (cancelled) return "";
+
+  // The folder exists from here on only: every return below removes it.
+  const string remove = "cd /; rm -rf " + quoted(folder);
+  auto leave = [&](const string& text) {
+    string o, w;
+    // Again on a new login when the connection was lost.
+    if (!on.run(remove, o, 30, w) && !(on.open(w) && on.run(remove, o, 30, w)))
+      return text + (text.empty() ? "" : "\n") + "The folder " + folder + " on " + job.machine +
+             " could not be removed: " + trimmed(w) +
+             "\nA check there on a later day removes it.";
+    return text;
+  };
+  if (!on.run("umask 077; mkdir " + quoted(folder) + " && echo FOLDER-MADE", out, 30, why))
+    return leave(notRun + trimmed(why));
+  if (out.find("FOLDER-MADE") == string::npos) return notRun + noFolder;
   files.push_back("ecce-check.sh");
   // They travel under plain names, as a name can have wildcards too.
   string names;
