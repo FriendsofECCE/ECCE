@@ -69,9 +69,8 @@ def builder(display, url, work, png):
                     ready = work / (tag+".ready")
                     if ready.exists():
                         time.sleep(0.5)
-                        subprocess.run(["import", "-display", display.name,
-                                        "-window", "root", str(png / (work.name+"-"+tag+".png"))],
-                                       check=True)
+                        ImageGrab.grab(xdisplay=display.name).save(
+                            str(png / (work.name+"-"+tag+".png")))
                         ready.unlink()
                         (work / (tag+".go")).touch()
                 time.sleep(0.2)
@@ -96,7 +95,7 @@ def gui(work, png):
     import isolate
     import orca_mo_test as base
     import xdisplay
-    from PIL import Image, ImageChops
+    from PIL import Image, ImageChops, ImageGrab
 
     os.environ["XDG_CACHE_HOME"] = str(work / "cache")
     settings = isolate.apply(apps.INSTALL)
