@@ -14,9 +14,10 @@ struct Energies {  // hartree
   double anisotropic = 0; // Eq. 25
   double anisotropicXC = 0;  // Eq. 31
   double dispersion = 0;  // Eq. 32, two- and three-body
+  double solvation = 0;   // of the surface charges, solvent.hpp
   double repulsion = 0;   // Eq. 9
   double electronic() const {
-    return hueckel + entropy + isotropic + anisotropic + anisotropicXC + dispersion;
+    return hueckel + entropy + isotropic + anisotropic + anisotropicXC + dispersion + solvation;
   }
   double total() const { return electronic() + repulsion; }
 };
@@ -26,6 +27,10 @@ struct Options {
   int maxIterations = 250;
   double tolerance = 1e-9;   // largest change of a charge or moment
   bool multipoles = true, dispersion = true;
+  double epsilon = 0;        // dielectric constant of the solvent; up to 1: none
+  std::string solvent;       // its name for the output, "epsilon" for a number
+  double cavityScale = 1.2;  // of the van der Waals radii
+  int cavityPoints = 110;    // Lebedev points on each sphere
   bool gradient = false;
 };
 

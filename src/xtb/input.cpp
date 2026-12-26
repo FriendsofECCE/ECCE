@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: ECL-2.0
 #include "input.hpp"
+#include "../qm/cavity.hpp"
 
 #include "../qm/molecule.hpp"
 
@@ -105,6 +106,18 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
       if ((run.search.seed = whole(value)) < 0) stop("conf_seed is 0 or more");
     } else if (key == "scf_maxcycles") {
       if ((opt.maxIterations = whole(value)) < 1) stop("scf_maxcycles is 1 or more");
+    } else if (key == "solvent" || key == "epsilon") {
+      if (seen.count("solvent") && seen.count("epsilon")) stop("give solvent or epsilon, not both");
+      if (key == "epsilon") {
+        if (!((opt.epsilon = real(value)) >= 1)) stop("epsilon is 1 or more");
+        opt.solvent = key;
+      } else if (value != "none") {
+        if (!qm::solvent_epsilon(value, opt.epsilon))
+          stop("the solvent is none, " + qm::solvent_names() + "; for another one give epsilon and its dielectric constant");
+        opt.solvent = value;
+      }
+    } else if (key == "cavity_scale") {
+      if (!((opt.cavityScale = real(value)) >= 0.5 && opt.cavityScale <= 3)) stop("cavity_scale is from 0.5 to 3");
     } else if (key == "electronic_temperature") {
       if (!((opt.temperature = real(value)) > 0)) stop("the temperature is above 0 K");
     } else {

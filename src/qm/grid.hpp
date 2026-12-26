@@ -4,6 +4,7 @@
 #include <array>
 #include <vector>
 #include <Eigen/Dense>
+#include "lebedev.hpp"
 #include "molecule.hpp"
 
 namespace qm {
@@ -45,9 +46,5 @@ class BeckePartition {
 // thinned close to the nucleus, where the density is nearly spherical; the
 // full nang points are kept from half a Bragg radius outwards.
 Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune = true);
-std::vector<int> lebedev_sizes();
-// Rows {x, y, z, weight} of the npts-point Lebedev rule on the unit sphere
-// (weights sum to 1).
-std::vector<std::array<double, 4>> lebedev_rule(int npts);
 
 }  // namespace qm

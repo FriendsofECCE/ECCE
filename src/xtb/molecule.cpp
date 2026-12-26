@@ -25,4 +25,18 @@ Molecule readXyz(const std::string& path) {
   }
   return m;
 }
+
+qm::Molecule toQm(const Molecule& m) {
+  qm::Molecule out;
+  out.charge = m.charge;
+  out.multiplicity = 1 + m.unpaired;
+  for (int a = 0; a < m.size(); ++a) {
+    qm::Atom atom;
+    atom.Z = m.z[a];
+    for (int k = 0; k < 3; ++k) atom.x[k] = m.xyz(k, a);
+    out.atoms.push_back(atom);
+  }
+  return out;
+}
+
 }  // namespace eccextb
