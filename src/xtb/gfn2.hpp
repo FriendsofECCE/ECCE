@@ -30,7 +30,7 @@ struct Options {
   double epsilon = 0;        // dielectric constant of the solvent; up to 1: none
   std::string solvent;       // its name for the output, "epsilon" for a number
   double cavityScale = 1.2;  // of the van der Waals radii
-  int cavityPoints = 110;    // Lebedev points on each sphere
+  int cavityPoints = 50;    // of the surface on a carbon atom, others in proportion
   bool gradient = false;
 };
 

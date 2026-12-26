@@ -116,6 +116,8 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
           stop("the solvent is none, " + qm::solvent_names() + "; for another one give epsilon and its dielectric constant");
         opt.solvent = value;
       }
+    } else if (key == "cavity_points") {
+      if ((opt.cavityPoints = whole(value)) < 26 || opt.cavityPoints > 590) stop("cavity_points is from 26 to 590");
     } else if (key == "cavity_scale") {
       if (!((opt.cavityScale = real(value)) >= 0.5 && opt.cavityScale <= 3)) stop("cavity_scale is from 0.5 to 3");
     } else if (key == "electronic_temperature") {

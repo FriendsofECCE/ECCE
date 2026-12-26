@@ -40,7 +40,9 @@ void writeResult(std::ostream& os, const Molecule& mol, const Options& opt, cons
     if (name == "epsilon") name = "\xCE\xB5 = " + eps.str();
     else name[0] = char(std::toupper(static_cast<unsigned char>(name[0])));
     if (opt.solvent == "dmso") name = "DMSO";
-    os << "solvent " << opt.solvent << "\nsolvent_epsilon " << opt.epsilon << "\nsolvation_energy " << r.e.solvation
+    std::ostringstream full;
+    full << opt.epsilon;
+    os << "solvent " << opt.solvent << "\nsolvent_epsilon " << full.str() << "\nsolvation_energy " << r.e.solvation
        << "\nsolvation_energy_kjmol " << r.e.solvation * 2625.4996394799 << "\nsolvent_model CPCM, " << name << "\n";
   }
   os << "dipole_debye";

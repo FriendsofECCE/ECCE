@@ -26,12 +26,18 @@ std::string solvent_names();  // "water, methanol, ..."
 // ORCA).  Throws for elements without a value.
 double cavity_radius(int Z);
 
+// Lebedev points for each atom that cover all spheres about as densely as
+// carbon_points cover that of carbon.
+std::vector<int> even_points(const Molecule& mol, int carbon_points);
+
 // The surface charges of a molecule in a dielectric.
 class Cpcm {
  public:
   // Spheres of cavity_radius(Z) * radius_scale on every atom, nang Lebedev
   // points on each.
   Cpcm(const Molecule& mol, double eps, double radius_scale = 1.2, int nang = 302);
+  // A number of points for each atom, all of them sizes with positive weights.
+  Cpcm(const Molecule& mol, double eps, double radius_scale, const std::vector<int>& nang);
 
   int size() const { return static_cast<int>(pos_.size()); }
   const std::vector<std::array<double, 3>>& points() const { return pos_; }  // bohr
@@ -63,8 +69,9 @@ class Cpcm {
   std::vector<double> R_;
   std::vector<std::array<double, 3>> pos_;
   std::vector<double> zeta_, F_;
-  // Of F^1/2 A F^1/2, which stays finite as a point is switched off (F -> 0).
-  Eigen::LLT<Mat> llt_;
+  // Cholesky factor of F^1/2 A F^1/2, which stays finite as a point is switched
+  // off (F -> 0).
+  Mat L_;
 };
 
 }  // namespace qm

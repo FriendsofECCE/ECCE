@@ -99,6 +99,34 @@ void coulomb_gauss(double z, double r, double& S, double& S1, double& S2) {
   S2 = -2.0 * z * z * g - 2.0 * g / (r * r) + 2.0 * e / (r * r * r);
 }
 
+// The Cholesky factor in place, in the lower triangle, on all threads (Eigen's
+// own uses one); false if M is not positive definite.
+bool cholesky(Mat& M) {
+  const int n = static_cast<int>(M.rows()), size = 96;
+  for (int at = 0; at < n; at += size) {
+    const int b = std::min(size, n - at), below = at + b, left = (n - below + size - 1) / size;
+    const Eigen::LLT<Mat> head(M.block(at, at, b, b));
+    if (head.info() != Eigen::Success) return false;
+    M.block(at, at, b, b) = head.matrixL();
+#pragma omp parallel
+    {
+#pragma omp for schedule(static)
+      for (int i = 0; i < left; ++i) {
+        const int row = below + i * size, rows = std::min(size, n - row);
+        Mat part = M.block(row, at, rows, b).transpose();
+        head.matrixL().solveInPlace(part);
+        M.block(row, at, rows, b) = part.transpose();
+      }
+#pragma omp for schedule(dynamic, 1)
+      for (int j = 0; j < left; ++j) {
+        const int col = below + j * size, cols = std::min(size, n - col);
+        M.block(col, col, n - col, cols).noalias() -= M.block(col, at, n - col, b) * M.block(col, at, cols, b).transpose();
+      }
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 bool solvent_epsilon(const std::string& name, double& eps) {
@@ -135,16 +163,32 @@ double cavity_radius(int Z) {
   throw Error(std::string("no solvent cavity radius for element ") + element_symbol(Z));
 }
 
-Cpcm::Cpcm(const Molecule& mol, double eps, double radius_scale, int nang) {
+std::vector<int> even_points(const Molecule& mol, int carbon_points) {
+  std::vector<int> out;
+  for (const Atom& a : mol.atoms) {
+    const double r = cavity_radius(a.Z) / cavity_radius(6), wanted = carbon_points * r * r;
+    int best = 0;
+    for (const LebEntry& e : lebedev_table()) {
+      if (e.npts == 74 || e.npts == 230 || e.npts == 266) continue;  // some weights are negative
+      if (!best || std::fabs(std::log(e.npts / wanted)) < std::fabs(std::log(best / wanted))) best = e.npts;
+    }
+    out.push_back(best);
+  }
+  return out;
+}
+
+Cpcm::Cpcm(const Molecule& mol, double eps, double radius_scale, int nang)
+    : Cpcm(mol, eps, radius_scale, std::vector<int>(mol.atoms.size(), nang)) {}
+
+Cpcm::Cpcm(const Molecule& mol, double eps, double radius_scale, const std::vector<int>& nang) {
   if (eps < 1.0) throw Error("the dielectric constant must be at least 1");
   f_ = (eps - 1.0) / eps;  // CPCM; (eps-1)/(eps+1/2) is COSMO's, no better here
-  const auto rule = lebedev_rule(nang);
   const int na = static_cast<int>(mol.atoms.size());
   std::vector<double> R(na);
   for (int i = 0; i < na; ++i) R[i] = radius_scale * cavity_radius(mol.atoms[i].Z) * kAngstromToBohr;
   R_ = R;
   for (int i = 0; i < na; ++i)
-    for (const auto& q : rule) {
+    for (const auto& q : lebedev_rule(nang[i])) {
       std::array<double, 3> p;
       for (int c = 0; c < 3; ++c) p[c] = mol.atoms[i].x[c] + R[i] * q[c];
       const double area = 4.0 * kPi * R[i] * R[i] * q[3];
@@ -178,8 +222,8 @@ Cpcm::Cpcm(const Molecule& mol, double eps, double radius_scale, int nang) {
       M(k, l) = (x > kErfIsOne ? 1.0 : std::erf(x)) / r * std::sqrt(F_[k] * F_[l]);
     }
   }
-  llt_.compute(M);
-  if (llt_.info() != Eigen::Success) throw Error("the solvent cavity has no surface charges: two atoms coincide");
+  if (!cholesky(M)) throw Error("the solvent cavity has no surface charges: two atoms coincide");
+  L_ = std::move(M);
 }
 
 Vec Cpcm::nuclear_potential(const Molecule& mol) const {
@@ -249,7 +293,10 @@ void Cpcm::add_surface_gradient(const Molecule& mol, const Vec& q, std::vector<d
 
 Mat Cpcm::solve(const Mat& Y) const {
   const Vec s = Eigen::Map<const Vec>(F_.data(), size()).cwiseSqrt();
-  return s.asDiagonal() * llt_.solve(s.asDiagonal() * Y);
+  Mat Z = s.asDiagonal() * Y;
+  L_.triangularView<Eigen::Lower>().solveInPlace(Z);
+  L_.transpose().triangularView<Eigen::Upper>().solveInPlace(Z);
+  return s.asDiagonal() * Z;
 }
 
 // E_pol = q.V/2 with A q = -f V; at fixed electrons its second derivative is

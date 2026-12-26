@@ -17,7 +17,7 @@ Vector3d from(const qm::Molecule& mol, int atom, const std::array<double, 3>& p)
 }  // namespace
 
 ReactionField::ReactionField(const Molecule& mol, double eps, double scale, int points, bool multipoles)
-    : mol_(toQm(mol)), cavity_(mol_, eps, scale, points), multipoles_(multipoles) {
+    : mol_(toQm(mol)), cavity_(mol_, eps, scale, qm::even_points(mol_, points)), multipoles_(multipoles) {
   const int n = cavity_.size(), na = mol.size();
   t_ = Eigen::MatrixXd::Zero(n, 10 * na);
 #pragma omp parallel for schedule(static)

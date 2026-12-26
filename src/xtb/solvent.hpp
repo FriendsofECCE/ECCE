@@ -11,7 +11,7 @@ namespace eccextb {
 
 class ReactionField {
  public:
-  // points: Lebedev points on each atom's sphere. Without multipoles only the
+  // points: of the surface on carbon, others in proportion. Without multipoles only the
   // atomic charges act on the medium.
   ReactionField(const Molecule& mol, double eps, double scale, int points, bool multipoles);
   // m: charge, dipole (3) and raw quadrupole (xx yy zz xy xz yz) of every atom.
