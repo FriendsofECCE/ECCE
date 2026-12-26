@@ -147,6 +147,11 @@ class Remote(object):
             "launch": "launchselected %s/new" % url,
             "launcher": "setup launch go",
             "quit": "close"}[name], 15 if name == "quit" else 2)
+        if name == "status":    # its questions go on; the next action waits for them
+            count, end = -1, time.monotonic() + 90
+            while count != self.asked() and time.monotonic() < end:
+                count = self.asked()
+                time.sleep(max(DELAY, SILENT) + 2)
         if name == "quit":      # a pause that the program's end cut off
             still = re.findall(r"([\d.]+) s\tstill", open(org.path("stalls")).read()[at:])
             org.table.append([name, max([float(s) for s in still] or [0]), []])
