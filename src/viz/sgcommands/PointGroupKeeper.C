@@ -8,7 +8,6 @@
 #include "util/EventDispatcher.H"
 
 #include "tdat/Fragment.H"
-#include "tdat/SymmetryOps.H"
 #include "tdat/TAtm.H"
 
 #include "viz/AssignSymmetryCmd.H"
@@ -86,11 +85,7 @@ bool PointGroupKeeper::isSymmetryUnique(const Before& before)
          part.addAtom(before.symbols[i], &before.xyz[3*i]);
       part.pointGroup(before.group.name);
       Fragment full(part);
-      if (!full.generateFullMolecule() || full.numAtoms() <= part.numAtoms())
-         return false;
-      // A whole molecule that is not in the standard orientation gets images
-      // too, but has the group by itself.
-      return SymmetryOps::find(part, 0.01) != before.group.name;
+      return full.generateFullMolecule() && full.numAtoms() > part.numAtoms();
    } catch (EcceException&) {
       return false;
    }

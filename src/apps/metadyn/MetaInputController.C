@@ -197,7 +197,6 @@ bool MetaEd::write_setup(const string& output_file)
     Fragment* frag = p_iCalc->fragment();
     if (frag != (Fragment*)0) {
       os << "Charge: " << frag->charge() << endl;
-      os << "Symmetry: " << frag->pointGroup() << endl;
       if (frag->useSymmetry()) {
         // Need to temporarily chdir back to bin directory to call genmol
         string binDir = Ecce::ecceHome();
@@ -209,6 +208,7 @@ bool MetaEd::write_setup(const string& output_file)
         frag->generateFullMolecule();
         changeWD(currDir);
       }
+      os << "Symmetry: " << frag->pointGroup() << endl;
       os << "NumElectrons: " << frag->numElectrons() << endl;
 
       int numElectrons, spin, numFrozenOrbs;

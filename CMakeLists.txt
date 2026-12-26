@@ -3228,6 +3228,24 @@ else()
 endif()
 set_tests_properties(mvm_precision PROPERTIES
   ENVIRONMENT "ECCE_HOME=${_mvmp_home};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-home")
+# tests/pointgroup (#1541): only the symmetry-unique part of a molecule is
+# expanded; a whole one gets no atoms wherever it lies.
+add_executable(expansion_test tests/pointgroup/expansion_test.C)
+target_link_libraries(expansion_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
+add_dependencies(expansion_test autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp)
+if(WIN32)
+  set(_expansion_home ${CMAKE_SOURCE_DIR})
+else()
+  set(_expansion_home ${CMAKE_BINARY_DIR}/expansion-ecce)
+  file(MAKE_DIRECTORY ${_expansion_home}/bin)
+  file(CREATE_LINK ${CMAKE_SOURCE_DIR}/data ${_expansion_home}/data SYMBOLIC)
+  foreach(_h autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp)
+    file(CREATE_LINK ${CMAKE_BINARY_DIR}/${_h} ${_expansion_home}/bin/${_h} SYMBOLIC)
+  endforeach()
+endif()
+add_test(NAME pointgroup_expansion COMMAND expansion_test)
+set_tests_properties(pointgroup_expansion PROPERTIES TIMEOUT 60
+  ENVIRONMENT "ECCE_HOME=${_expansion_home};ECCE_REALUSER=expansion;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/expansion-home")
 # The same through the Fortran helpers, still selectable (#1458).
 add_test(NAME mvm_precision_fortran COMMAND mvm_precision_test)
 set_tests_properties(mvm_precision_fortran PROPERTIES

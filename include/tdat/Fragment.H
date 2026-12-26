@@ -137,8 +137,10 @@ class Fragment
       virtual void generateShapes(void);
       virtual bool generateShape(TAtm *atm);
       virtual void generateBondOrders(void);
-      // false if genmol failed; the fragment is then left unchanged
-      bool generateFullMolecule(void);
+      // false if genmol failed; the fragment is then left unchanged.  Only the
+      // symmetry-unique part of a molecule gets atoms.  A whole molecule stays
+      // as it is, and becomes C1, with a warning, when it lacks the group.
+      bool generateFullMolecule(string* warning = 0);
       void generateIrreducibleFragment(void);
 
       virtual void setLattice(LatticeDef *lattice);

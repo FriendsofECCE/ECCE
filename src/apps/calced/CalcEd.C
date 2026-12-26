@@ -977,11 +977,7 @@ void CalcEd::doSetContext(const string& codeName)
     p_ESPCnstrnt = new ESPConstraintModel(*p_frag);
     p_fullFrag = new Fragment(*p_frag);
     if (p_frag->useSymmetry()) {
-      if (!p_fullFrag->generateFullMolecule())
-        p_feedback->setMessage("The full molecule could not be generated from "
-                "its symmetry-unique atoms (point group " +
-                p_fullFrag->pointGroup() + "); see the terminal for why.",
-                WxFeedback::WARNING);
+      expandFragment();
     }
 
     // initialize spin multiplicities list and selection
@@ -1176,6 +1172,7 @@ void CalcEd::freeContext()
     delete p_fullFrag;
     p_fullFrag = 0;
   }
+  p_lostGroupTold = false;
 
   if (p_GUIValues) {
     delete p_GUIValues;
@@ -2301,17 +2298,32 @@ void CalcEd::OnComboboxCalcedSpinMultEnter( wxCommandEvent& event )
 }
 
 
+/**
+ * The whole molecule from its symmetry-unique atoms, for the formula and the
+ * electron count.  A structure that lost its point group is said once.
+ */
+void CalcEd::expandFragment()
+{
+  string warning;
+  if (!p_fullFrag->generateFullMolecule(&warning))
+    warning = "The full molecule could not be generated from its "
+              "symmetry-unique atoms (point group " +
+              p_fullFrag->pointGroup() + "); see the terminal for why.";
+  else if (!warning.empty()) {
+    if (p_lostGroupTold) return;
+    p_lostGroupTold = true;
+  }
+  if (!warning.empty()) p_feedback->setMessage(warning, WxFeedback::WARNING);
+}
+
+
 void CalcEd::OnCheckboxCalcedIrreducibleClick( wxCommandEvent& event )
 {
   if (p_frag) {
     if (p_fullFrag) delete p_fullFrag;
     p_fullFrag = new Fragment(*p_frag);
     if (event.IsChecked()) {
-      if (!p_fullFrag->generateFullMolecule())
-        p_feedback->setMessage("The full molecule could not be generated from "
-                "its symmetry-unique atoms (point group " +
-                p_fullFrag->pointGroup() + "); see the terminal for why.",
-                WxFeedback::WARNING);
+      expandFragment();
     }
     p_frag->useSymmetry(event.IsChecked());
 
@@ -3549,6 +3561,7 @@ void CalcEd::subjectMCB(wxCommandEvent& event)
     delete p_fullFrag;
     p_fullFrag = 0;
   }
+  p_lostGroupTold = false;
 
   // I believe the only correct action here can be to blow the models away
   clearESPModel();
@@ -3559,11 +3572,7 @@ void CalcEd::subjectMCB(wxCommandEvent& event)
 
     p_fullFrag = new Fragment(*p_frag);
     if (p_frag->useSymmetry()) {
-      if (!p_fullFrag->generateFullMolecule())
-        p_feedback->setMessage("The full molecule could not be generated from "
-                "its symmetry-unique atoms (point group " +
-                p_fullFrag->pointGroup() + "); see the terminal for why.",
-                WxFeedback::WARNING);
+      expandFragment();
     }
   }
   refreshConstraintCount();

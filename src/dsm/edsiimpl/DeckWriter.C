@@ -322,7 +322,6 @@ bool writeParams(ICalculation *calc, const string& file,
   Fragment *frag = calc->fragment();
   if (frag) {
     os << "Charge: " << frag->charge() << endl;
-    os << "Symmetry: " << frag->pointGroup() << endl;
     Fragment *full = frag;
     if (frag->useSymmetry()) {
       // The editor expands this one in place before NumElectrons.
@@ -330,6 +329,8 @@ bool writeParams(ICalculation *calc, const string& file,
       full = fullFragment(frag, w);
       if (!w.empty()) fullWarning = w;
     }
+    // C1 where the structure no longer has the stored group.
+    os << "Symmetry: " << full->pointGroup() << endl;
     os << "NumElectrons: " << full->numElectrons() << endl;
 
     // Orbital counts, as the editor's getOrbitalParams: the full molecule's
