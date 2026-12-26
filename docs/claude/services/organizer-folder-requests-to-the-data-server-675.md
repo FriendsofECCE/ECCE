@@ -2,7 +2,7 @@
 type: pitfall
 title: "A folder on a data server: one listing for all its calculations, not requests per calculation (#675)"
 area: services
-paths: ["src/dsm/edsiimpl/Resource.C", "src/dsm/edsiimpl/TaskJob.C", "src/dsm/edsiimpl/PropertyTask.C", "src/dsm/xml/VDoc.C", "src/dsm/dav/DavEDSI.C", "src/dsm/xml/BasicDOMParser.C", "include/dsm/EDSI.H", "tests/apps/organizer_server_requests_test.py"]
+paths: ["src/dsm/edsiimpl/Resource.C", "src/dsm/edsiimpl/TaskJob.C", "src/dsm/edsiimpl/PropertyTask.C", "src/dsm/xml/VDoc.C", "src/dsm/dav/DavEDSI.C", "src/dsm/xml/BasicDOMParser.C", "include/dsm/EDSI.H", "src/apps/organizer/ProjectContextPanel.C", "tests/apps/organizer_server_requests_test.py"]
 issues: [675]
 ---
 Each calculation of an opened folder cost six requests: its properties, the
@@ -29,4 +29,10 @@ PROPFIND of depth infinity) and hands each calculation its part
   document that is written again: it keeps the encoding of its text.
 - Walk a property list with `getNextSibling()`; `DOMNodeList::item(i)` counts
   from the first node each time.
-- The energy is still one GET for each calculation.
+- The energy is still one GET for each calculation, so the table does not wait
+  for it: `ProjectContextPanel::energyTick` reads them after the table is
+  shown, 50 ms at a time. A read can wait for a login and the table be rebuilt
+  meanwhile (`p_tableBuilds`); it does nothing while an event loop yields.
+- Energies in memory are filled in at once, so a refresh neither asks again
+  nor blinks. Code that reads the column as a whole calls `readEnergies(-1)`.
+- `ECCE_TEST_ORGANIZER_TIMING` prints the requests sent before the table shows.

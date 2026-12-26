@@ -17,6 +17,8 @@
 #include "util/InvalidException.H"
 #include "util/EcceURL.H"
 
+#include <set>
+#include "wx/timer.h"
 #include "wxgui/WxGridView.H"
 
 #include "ProjectContextPanelGUI.H"
@@ -79,7 +81,12 @@ class ProjectContextPanel : public ProjectContextPanelGUI
     string rowAt(int row);
 
     void loseFocus();
-    void nodeDeleted() { p_project = 0; }
+    void nodeDeleted()
+    {
+      p_project = 0;
+      p_energyTimer.Stop();
+      p_energyPending.clear();
+    }
 
   protected:
     vector<string> columnCells(int type);
@@ -95,7 +102,14 @@ class ProjectContextPanel : public ProjectContextPanelGUI
             long style=wxSUNKEN_BORDER|wxTAB_TRAVERSAL);
 
     void initialize();
+    void rebuild(bool reread);
     void saveSelections();
+
+    // On a data server each energy is a round trip: the table is shown
+    // first and its energies follow in short slices.
+    void readEnergies(long milliseconds);
+    void energyTick(wxTimerEvent& event);
+    void writeSnapshot();
 
     void gridCellLeftDClick(wxGridEvent& event);
     void gridCellRightClick(wxGridEvent& event);
@@ -114,6 +128,9 @@ class ProjectContextPanel : public ProjectContextPanelGUI
 
     CalcMgr *p_calcMgr;  /**< Pointer to CalcMgr window */
     int p_progressSets = 0;
+    wxTimer p_energyTimer;
+    std::set<Resource*> p_energyPending;  /**< rows whose energy is not read yet */
+    int p_tableBuilds = 0;                /**< tells a slice its rows are gone */
 
     WxResourceTreeItemData 
       *p_project;        /**< A project tree item.  Property data for the 

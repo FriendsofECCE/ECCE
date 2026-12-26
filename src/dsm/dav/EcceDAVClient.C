@@ -1,3 +1,4 @@
+#include <atomic>
 #include <stdio.h> // sprintf
 
 #include <iostream>
@@ -200,6 +201,13 @@ void EcceDAVClient::removeProgressEventListener(ProgressEventListener *l)
 // sendRequest()
 //   Send header and request.  Log output.
 ////////////////////////////////////////////////////////////////////////////////
+static std::atomic<unsigned long> requestsSent(0);
+
+unsigned long EcceDAVClient::requests()
+{
+  return requestsSent;
+}
+
 bool EcceDAVClient::sendRequest(const CDAVRequest& request, const CDAVHeader& header)
 {
   bool ret;
@@ -211,6 +219,7 @@ bool EcceDAVClient::sendRequest(const CDAVRequest& request, const CDAVHeader& he
     debug.startTimer();
   }
 
+  ++requestsSent;
   ret = p_client.sendRequest(request, header);
 
   if (gdebug) {

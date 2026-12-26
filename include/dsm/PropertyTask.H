@@ -44,6 +44,12 @@ class PropertyTask : public ChemistryTask,
       /// Names of the stored and the already loaded properties, by one listing.
       /// Unlike propertyNames() it neither loads a property nor opens results.h5.
       std::set<string> storedPropertyNames();
+      /// The property is in memory: getProperty() costs no read.
+      bool isLoaded(const string& name) const
+      {
+        const auto found = p_properties.find(name);
+        return found != p_properties.end() && found->second != 0;
+      }
       virtual void updateProps();
       virtual void adoptListing(const ResourceMetaDataResult& own,
                         const vector<const ResourceMetaDataResult*>& below);
