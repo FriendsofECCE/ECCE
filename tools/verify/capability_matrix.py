@@ -32,10 +32,23 @@ import xml.etree.ElementTree as ET
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
-PARSERS = os.path.join(REPO, 'scripts', 'parsers')
+PACKS = os.path.join(REPO, 'packs')
+HOMES = {'parsers': 'scripts/parsers', 'codereg': 'scripts/codereg',
+         'cap': 'data/client/cap'}
+
+
+def find(kind, name):
+    """A code's file: in the common folder, or in the pack that brings it."""
+    common = os.path.join(REPO, HOMES[kind], name)
+    for path in [common] + [os.path.join(PACKS, d, kind, name)
+                            for d in sorted(os.listdir(PACKS))]:
+        if os.path.isfile(path):
+            return path
+    return common
+
 CODES = ['ECCE-QM', 'ORCA', 'Gaussian-16', 'NWChem', 'MOPAC', 'xTB',
          'GROMACS', 'QuantumESPRESSO', 'CP2K', 'LAMMPS', 'ECCE-MD', 'ECCE-PW',
-         'MLP']
+         'MLP', 'Psi4']
 
 # What a run type is for: (name pattern, any one of these keys is the result).
 RUNTYPES = [
@@ -143,14 +156,14 @@ def with_modules(names):
         if name in seen:
             continue
         seen.add(name)
-        text = text_of(os.path.join(PARSERS, name))
+        text = text_of(find('parsers', name))
         out.append(text)
         for line in re.findall(r'^\s*(?:from|import)\s+([^\n#]*)', text, re.M):
             todo += [w + '.py' for w in WORD.findall(line)
-                     if os.path.exists(os.path.join(PARSERS, w + '.py'))]
+                     if os.path.exists(find('parsers', w + '.py'))]
         # a script that starts another one names it in full
         todo += [w for w in re.findall(r'''["'/]([a-z][\w-]*\.\w+)["']''', text)
-                 if os.path.isfile(os.path.join(PARSERS, w))]
+                 if os.path.isfile(find('parsers', w))]
     return '\n'.join(out)
 
 
@@ -167,9 +180,8 @@ class Repo:
     def __init__(self):
         config = os.path.join(REPO, 'data', 'client', 'config')
         # A code pack may bring keys and panels of its own (packs/*/properties).
-        packs = os.path.join(REPO, 'packs')
-        homes = [os.path.join(packs, d, 'properties')
-                 for d in sorted(os.listdir(packs))]
+        homes = [os.path.join(PACKS, d, 'properties')
+                 for d in sorted(os.listdir(PACKS))]
         self.registry = {}                     # key: (class, storage type)
         for line in '\n'.join(text_of(os.path.join(d, 'properties'))
                               for d in [config] + homes).splitlines():
@@ -195,8 +207,11 @@ class Repo:
             self.tree('scripts', None, skip=('parsers', 'codereg'))
         self.quoted = set(re.findall(r'"([A-Z][A-Z0-9_]+)"', self.programs))
         self.names = names_in(self.programs)
-        self.settable = {n for n in self.names | names_in(self.tree(
-            os.path.join('scripts', 'codereg'), None)) if n.startswith('ES.')}
+        dialogs = [os.path.join('scripts', 'codereg')] + \
+            [os.path.join('packs', d, 'codereg')
+             for d in sorted(os.listdir(PACKS))]
+        self.settable = {n for n in self.names | names_in('\n'.join(
+            self.tree(d, None) for d in dialogs)) if n.startswith('ES.')}
 
     @staticmethod
     def tree(top, endings, skip=()):
@@ -229,7 +244,7 @@ class Repo:
 class Code:
     def __init__(self, name, repo):
         self.name, self.repo = name, repo
-        edml = text_of(os.path.join(REPO, 'data/client/cap', name + '.edml'))
+        edml = text_of(find('cap', name + '.edml'))
         edml = re.sub(r'<!--.*?-->', '', edml, flags=re.S)
 
         def tag(t):
@@ -238,9 +253,9 @@ class Code:
         self.runtypes = sorted(set(tag('runtype')))
         self.fields = {}
         for d in re.findall(r'(?:theory|runtype)dialog="([^"]+)"', edml):
-            base = os.path.join(REPO, 'scripts/codereg', os.path.splitext(d)[0])
+            dialog = find('codereg', os.path.splitext(d)[0] + '.dlg')
             for m in re.finditer(r'^\s*(?!#)(\w+) name=(ES\.[\w.]+)(.*)$',
-                                 text_of(base + '.dlg'), re.M):
+                                 text_of(dialog), re.M):
                 self.fields.setdefault(m[2], m[3])
         # gensub and the launch steps read the set-up too
         writers = tag('InputGenerator') + tag('Template') + \
@@ -249,25 +264,24 @@ class Code:
         self.gensub = no_comments(text_of(os.path.join(REPO,
                                                        'scripts/gensub')))
         self.own = no_comments('\n'.join(
-            text_of(os.path.join(PARSERS, w)) for w in writers))
+            text_of(find('parsers', w)) for w in writers))
         # ai_common.py holds functions for several codes; a key named only
         # there may belong to another one.
-        shared = names_in(no_comments(text_of(os.path.join(PARSERS,
-                                                           'ai_common.py'))))
+        shared = names_in(no_comments(text_of(find('parsers', 'ai_common.py'))))
         own = names_in(self.own)
         self.names = names_in(self.writer + self.gensub)
         self.shared = shared - own - names_in(self.gensub)
         self.beginnings = set(re.findall(r'''["']([\w.]{4,})["'%{]''',
                                          self.writer))
         self.descs = [d for d in tag('ParseSpecification') if d]
-        desc = '\n'.join(no_comments(text_of(os.path.join(PARSERS, d)))
+        desc = '\n'.join(no_comments(text_of(find('parsers', d)))
                          for d in self.descs)
         self.labels, scripts = set(), set()
         for head, body in re.findall(r'^(\[(?!END)[^\n]*\])\s*\n(.*?)^\[END\]',
                                      desc, re.M | re.S):
             script = re.search(r'^Script=\s*(\S+)', body, re.M)
             # a section without its script reads nothing
-            if script and os.path.exists(os.path.join(PARSERS, script[1])):
+            if script and os.path.exists(find('parsers', script[1])):
                 scripts.add(script[1])
                 self.labels |= set(re.findall(r'\[(\w+)\]', head))
         reader = no_comments(with_modules(sorted(scripts)))
