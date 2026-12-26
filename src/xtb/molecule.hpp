@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: ECL-2.0
 #pragma once
+#include "../qm/molecule.hpp"
+
 #include <Eigen/Dense>
 #include <string>
 #include <vector>
@@ -20,4 +22,5 @@ struct Molecule {
 };
 
 Molecule readXyz(const std::string& path);  // throws std::runtime_error
+qm::Molecule toQm(const Molecule& m);      // for the parts shared with ecce-qm
 }  // namespace eccextb

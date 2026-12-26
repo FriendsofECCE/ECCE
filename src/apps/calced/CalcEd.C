@@ -65,6 +65,7 @@
 #include "dsm/OrbitalGuess.H"
 #include "dsm/OrcaRIFitting.H"
 #include "dsm/ResourceTool.H"
+#include "dsm/SolventCarry.H"
 #include "dsm/ResourceType.H"
 #include "dsm/SummaryIterator.H"
 #include "dsm/CodeFactory.H"
@@ -1018,6 +1019,13 @@ void CalcEd::doSetContext(const string& codeName)
     }
 
     p_GUIValues = new GUIValues();
+    // The solvent is the user's choice of the system, as in New Calculation
+    // in Another Code.
+    if (const std::unique_ptr<GUIValues> had{p_iCalc->guiparams()}) {
+      const string said = SolventCarry::carry(currApp->name(), *had,
+                                              p_code->name(), *p_GUIValues);
+      if (!said.empty()) p_feedback->setMessage(said, WxFeedback::INFO);
+    }
     if (raman) {
       GUIValue *entry = new GUIValue();
       entry->m_key = to;

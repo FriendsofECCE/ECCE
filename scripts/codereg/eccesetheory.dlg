@@ -4,3 +4,9 @@ dialog title="ECCE-SE Editor: Theory Details"
 
 box label="SCF"
 float name=ES.Theory.SCF.ElectronicTemperature label="Electronic temperature:" unit=K default=300.0 hard="(0..)" soft="[100..5000]" export=1
+
+# The names and wording of ecceqmtheory.dlg.
+box label="Solvent"
+combo name=ES.Theory.ECCESE.Solvent label="Solvent:" choices="None|Water|Methanol|Ethanol|Acetonitrile|DMSO|Chloroform|Toluene|Hexane|Custom" default=None export=1
+float name=ES.Theory.ECCESE.Epsilon label="Dielectric constant (Custom):" default=78.4 hard="[1..)" soft="[1.5..110]" export=1 enable_if="ES.Theory.ECCESE.Solvent==Custom"
+note label="None is the gas phase. Not available with d- and f-block elements."

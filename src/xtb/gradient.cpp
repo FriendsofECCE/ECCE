@@ -110,6 +110,7 @@ Matrix3Xd totalGradient(const Model& m, const Density& d) {
   addIsotropic(m, d.x, g);
   if (m.opt.multipoles) addAnisotropic(m, d.x, dEdCn, g);
   if (m.opt.dispersion) m.disp.addGradient(m.atomCharges(d.x), g);
+  if (m.field) m.field->addGradient(m.multipoleVector(d.x, m.atomCharges(d.x)), g);
   addCoordination(m, dEdCn, g);
   // The orbitals stay orthonormal: the energy-weighted density.
   const MatrixXd moment = addPotential(m, d.p, v, ps);

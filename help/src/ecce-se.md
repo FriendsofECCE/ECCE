@@ -46,6 +46,7 @@ the same run type, which then requires fewer steps.
 | Where | Setting | Meaning |
 |---|---|---|
 | **Theory Details...** | **Electronic temperature:** | 300 K. A higher value can improve the convergence of the charges, in particular for metal complexes |
+| **Theory Details...** | **Solvent:** | `None` (gas phase), one of eight solvents, or `Custom` with a **Dielectric constant** |
 | **Runtype Details...** | **Convergence:** | `Normal`, or `Tight` before a frequency calculation of a flexible molecule |
 | **Runtype Details...** | **Maximum steps:** | 200 |
 
@@ -54,6 +55,48 @@ the same run type, which then requires fewer steps.
 
 The run types are `Energy`, `Geometry`, `Vibration`, `GeoVib` and
 `Conformer Search`.
+
+## Solvent
+
+With a **Solvent:** the molecule is placed in a cavity in a medium with the
+dielectric constant of the solvent. The model is the conductor-like polarisable
+continuum (CPCM) of ECCE-QM. The charges, dipoles and quadrupoles of the atoms
+polarise the medium, and the medium acts on the electrons until both agree. All
+run types can be used with a solvent.
+
+A solvent is important for ions and zwitterions. Glycine is an example: in the gas
+phase a proton moves from the NH₃⁺ group to the oxygen during the optimisation,
+and in water the zwitterion is a stable structure.
+
+**Total Energy** includes the polarisation energy of the medium, which the output
+also gives as `solvation_energy`. The solvation energy of a molecule is the
+difference between its total energies with and without solvent.
+
+- The model contains the electrostatic part only. The energies of forming the
+  cavity and of dispersion between solute and solvent are not included, and
+  hydrocarbons are therefore described as slightly soluble in water.
+- For 16 neutral molecules the calculated energies differ from the measured
+  hydration free energies [3] by about 7 kJ/mol on average. Molecules that GFN2-xTB
+  makes too polar are described as too soluble. The table compares the solvation
+  energy with that of ECCE-QM (B3LYP, CPCM) at the same geometry:
+
+  | Molecule | Measured [3], kJ/mol | ECCE-SE, kJ/mol | ECCE-QM, kJ/mol | Dipole moment, ECCE-SE / ECCE-QM, D |
+  | --- | --- | --- | --- | --- |
+  | Nitromethane | −16.8 | −38.2 | −25.9 | 4.1 / 3.4 |
+  | Bromobenzene | −6.1 | −24.8 | −11.0 | 3.6 / 1.6 |
+  | Acetic acid | −28.0 | −31.8 | −26.5 | 1.9 / 1.6 |
+  | Methane | 8.4 | −3.9 | −1.2 | 0 / 0 |
+
+  The basis set of ECCE-QM is 6-31G\*, and def2-SVP for bromobenzene. The dipole
+  moments are those of the gas phase.
+- Hydration energies of ions are not described quantitatively. Use them only to
+  compare similar ions.
+- The cavity has 50 surface points on a carbon atom. More points change the energy
+  of caffeine by about 2 kJ/mol; `cavity_points 194` in the input file gives a
+  finer surface and a longer calculation.
+- With a solvent, an energy of a molecule with 50 atoms takes about three times
+  as long as in the gas phase.
+- A solvent is not available for molecules with d- or f-block elements.
 
 ## Conformer search
 
@@ -132,7 +175,7 @@ Flexible molecules require more steps than rigid ones of the same size.
 
 ## Limits
 
-- Implicit solvation, constraints, transition-state searches and molecular
+- Constraints, transition-state searches and molecular
   dynamics are not available.
 - Frequencies are available for the elements hydrogen to krypton.
 - The output contains no orbitals.
@@ -159,7 +202,8 @@ programs agree within 10⁻⁸ Hartree for the 33 cases tested.
 |---|---|---|
 | Installation | Included in ECCE | Separate |
 | Methods | GFN2-xTB | Also GFN1-xTB and GFN-FF |
-| Implicit solvent, molecular dynamics, orbitals | No | Yes |
+| Implicit solvent | Electrostatic part (CPCM) | Several models |
+| Molecular dynamics, orbitals | No | Yes |
 
 ## The input file
 
@@ -181,7 +225,8 @@ end
 ```
 
 `runtype` is `energy`, `optimize`, `frequency` or `optfreq`; coordinates are in
-Å. `scf_maxcycles` sets how many cycles the charges may take (250). In a
+Å. `solvent water` or `epsilon 78.4` selects a solvent, and `cavity_scale` (1.2)
+multiplies the radii of the cavity. `scf_maxcycles` sets how many cycles the charges may take (250). In a
 terminal, `ecce-se FILE.sein > FILE.seout` runs it, and
 **File > Import Calculation from Output File...** reads the output.
 
@@ -191,5 +236,7 @@ terminal, `ecce-se FILE.sein > FILE.seout` runs it, and
    1652–1671, [doi:10.1021/acs.jctc.8b01176](https://doi.org/10.1021/acs.jctc.8b01176)
 2. E. Caldeweyher et al., *J. Chem. Phys.* **2019**, *150*, 154122,
    [doi:10.1063/1.5090222](https://doi.org/10.1063/1.5090222)
+3. D. L. Mobley, J. P. Guthrie, *J. Comput.-Aided Mol. Des.* **2014**, *28*, 711–720
+   (the FreeSolv database), [doi:10.1007/s10822-014-9747-x](https://doi.org/10.1007/s10822-014-9747-x)
 
 [How to cite ECCE](citing-ecce.md) has the reference for ECCE itself.

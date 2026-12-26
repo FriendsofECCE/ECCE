@@ -12,9 +12,11 @@
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/ResourceType.H"
 #include "dsm/Series.H"
+#include "dsm/SolventCarry.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/TaskJob.H"
 #include "dsm/VDoc.H"
+#include "tdat/GUIValues.H"
 #include "tdat/Fragment.H"
 #include "tdat/Fukui.H"
 #include "tdat/GeomConstraintModel.H"
@@ -464,6 +466,19 @@ Series::Outcome Series::first(const string& typeName, const EcceURL& folder,
     return o;
   }
   delete frag;
+  // The method is the user's to choose in the other code; the medium is not
+  // a matter of the code.  A source that is a file has none.
+  Resource *sres = EDSIFactory::getResource(EcceURL(source));
+  TaskJob *sjob = dynamic_cast<TaskJob*>(sres), *job = dynamic_cast<TaskJob*>(r);
+  ICalculation *scalc = dynamic_cast<ICalculation*>(sres);
+  if (sjob && job && scalc && sjob->application() && job->application()) {
+    std::unique_ptr<GUIValues> had(scalc->guiparams()), g(calc->guiparams());
+    if (!g) g.reset(new GUIValues());
+    if (had)
+      o.note = SolventCarry::carry(sjob->application()->name(), *had,
+                                   job->application()->name(), *g);
+    if (!g->empty()) calc->guiparams(g.get());
+  }
   o.ok = true;
   o.url = r->getURL().toString();
   return o;

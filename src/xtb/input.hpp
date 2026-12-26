@@ -10,6 +10,10 @@
 //     conf_starts 200                 (most start structures)
 //     conf_seed 1                     (of the random selection)
 //     electronic_temperature 300      (K)
+//     solvent water                   (none, or a name that ecce-qm knows)
+//     epsilon 78.4                    (instead of solvent: a dielectric constant)
+//     cavity_scale 1.2                (of the van der Waals radii)
+//     cavity_points 50                (of the surface on a carbon atom)
 //     geometry                        (angstrom)
 //       O  0.0 0.0 0.0
 //     end

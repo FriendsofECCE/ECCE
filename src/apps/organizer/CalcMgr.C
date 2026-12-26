@@ -8261,6 +8261,7 @@ void CalcMgr::startAnotherCode(const string& typeName, const string& suffix,
   if (!p_anotherRest.empty())
     report += "; " + std::to_string(p_anotherRest.size()) +
               " more to make from its setup";
+  if (!o.note.empty()) report += ".\n" + o.note;
   if (outcome) *outcome = report + "\nurl=" + o.url;
   if (p_anotherRest.empty()) {
     p_anotherFirst.clear();

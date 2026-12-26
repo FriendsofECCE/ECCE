@@ -3,7 +3,7 @@ type: map
 title: "ECCE-QM implicit solvent (CPCM): model, keywords, what is and is not supported, how it was validated"
 area: codereg
 section: "How a property gets from disk into the Properties menu"
-paths: ["src/qm/solvent.cpp", "src/qm/solvent.hpp", "src/qm/scf.cpp", "src/qm/input.cpp", "src/qm/output.cpp", "scripts/parsers/ai.ecceqm", "scripts/parsers/ecceqm.parse", "scripts/parsers/ecceqm.desc", "scripts/codereg/ecceqmtheory.py", "scripts/codereg/ecceqmtheory.dlg", "tests/qm/solvent_test.py", "tests/qm/unit_test.cpp"]
+paths: ["src/qm/cavity.cpp", "src/qm/cavity.hpp", "src/qm/solvent.cpp", "src/qm/solvent.hpp", "src/qm/scf.cpp", "src/qm/input.cpp", "src/qm/output.cpp", "scripts/parsers/ai.ecceqm", "scripts/parsers/ecceqm.parse", "scripts/parsers/ecceqm.desc", "scripts/codereg/ecceqmtheory.py", "scripts/codereg/ecceqmtheory.dlg", "tests/qm/solvent_test.py", "tests/qm/unit_test.cpp"]
 issues: []
 ---
 Keywords: `solvent <water|methanol|ethanol|acetonitrile|dmso|chloroform|toluene|hexane|none>`,
@@ -31,8 +31,8 @@ table value for 302 points was taken from memory. The solute potential at a
 point is the point-charge potential (not Gaussian-smeared), nuclei plus
 `int1e_rinv` electrons; q is rebuilt from the current density every SCF cycle
 (Fock term -sum q_k <mu|1/r_k|nu>, energy + q.V/2). Elements without a radius
-(d block, beyond Kr) are an error. `Cpcm::charges` solves
-M p = -f V with M_kl = S_kl F_l and q = F p (well conditioned as F -> 0).
+(d and f block) are an error. `Cpcm::solve` factorises
+F^1/2 A F^1/2 by Cholesky (well conditioned as F -> 0).
 
 Output: `solvation_energy` (Eh) and `solvation_energy_kjmol` are **q.V/2, the
 polarisation energy of the medium, already inside `energy_total`**. It equals

@@ -6,8 +6,10 @@
 #include "data.hpp"
 #include "gfn2.hpp"
 #include "integrals.hpp"
+#include "solvent.hpp"
 
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 
 namespace eccextb {
@@ -33,6 +35,7 @@ struct Model {
   VectorXd third, n0, cn, level;
   VectorXd r0, dr0;  // radii of Eq. 29 and their derivative by the coordination number
   Dispersion disp;
+  std::optional<ReactionField> field;  // of the solvent
 
   Model(const Molecule& m, const Options& o)
       : mol(m), opt(o), shells(makeShells(m)), ints(computeIntegrals(m, shells)), disp(m) {
@@ -43,6 +46,7 @@ struct Model {
         shellOf.push_back(s);
         atomOf.push_back(shells[s].atom);
       }
+    if (opt.epsilon > 1) field.emplace(mol, opt.epsilon, opt.cavityScale, opt.cavityPoints, opt.multipoles);
     coordination();
     hamiltonian();
     gamma.resize(ns, ns);
@@ -173,7 +177,24 @@ struct Model {
     isotropic(x, e, v);
     if (opt.multipoles) anisotropic(x, q, e, v, vq);
     if (opt.dispersion) e.dispersion = disp.pairEnergy(q, &vq) + disp.threeBodyEnergy();
+    if (field) solvation(x, q, e, v, vq);
     for (int s = 0; s < ns; ++s) v[s] += vq[shells[s].atom];
+  }
+
+  VectorXd multipoleVector(const VectorXd& x, const VectorXd& q) const {  // as in ReactionField
+    const int ns = int(shells.size()), n = mol.size();
+    VectorXd m(10 * n);
+    for (int a = 0; a < n; ++a) m.segment<10>(10 * a) << q[a], x.segment<9>(ns + 9 * a);
+    return m;
+  }
+
+  void solvation(const VectorXd& x, const VectorXd& q, Energies& e, VectorXd& v, VectorXd& vq) const {
+    const VectorXd m = multipoleVector(x, q), r = field->potential(m);
+    e.solvation = 0.5 * m.dot(r);
+    for (int a = 0; a < mol.size(); ++a) {
+      vq[a] += r[10 * a];
+      v.segment<9>(shells.size() + 9 * a) += r.segment<9>(10 * a + 1);
+    }
   }
 
   void isotropic(const VectorXd& x, Energies& e, VectorXd& v) const {
