@@ -4886,8 +4886,10 @@ for the user) and prints `BUILDER: energyunit PANEL | UNIT | AXIS | HIGHEST` per
 plot.
 
 Fixed units: PMF, pull force, MD energies, Thermochemistry, Reaction Overview,
-Key data, rates in kJ/mol; Ensemble and docking tables, NWChem metadynamics in
-kcal/mol; Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.
+Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
+metadynamics in kcal/mol; the MLP site screen in eV. The Conformers panel and
+its relatives follow the setting; `gtencsv FILE [kcal|hartree]` writes kJ/mol
+unless a unit is named (column `energy_kJ_per_mol`); Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.
 
 - Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
   more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a
