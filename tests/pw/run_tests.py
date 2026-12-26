@@ -981,6 +981,81 @@ def spin_reference(exe, pseudo, *names):
     return good
 
 
+def read_vibrations(text):
+    """Frequencies (cm-1), modes [mode][atom][xyz], the translations before the sum rule."""
+    block = text.split("\nVibrations (cm-1)")[1].split("End of vibrations")[0]
+    modes = [[[float(x) for x in l.split()[2:5]] for l in part.splitlines()[1:]] for part in block.split("\nMode ")[1:]]
+    rule = re.search(r"translations had (\S+), (\S+), (\S+) cm-1", text).groups()
+    return [float(x) for x in re.findall(r"^Mode +\d+ +(\S+)", block, re.M)], modes, [float(x) for x in rule]
+
+
+def vibrations(exe, pseudo):
+    """Against the curvature of the energy along a mode, and with symmetry against without."""
+    good = True
+    sic = [["Si", 0, 0, 0], ["C", 0.25, 0.25, 0.25]]
+    third = 1 / 3
+    cases = {"Si": (crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (3, 3, 3)), 28.0855, 28.0855, 2),
+             "SiC": (crystal(FCC(8.24), sic, 40, 5, (2, 2, 2)), 28.0855, 12.0107, 2),
+             # hexagonal: a screw axis, and the modes along the axis differ from those across it
+             "BN-like": (crystal([[4.74, 0, 0], [-2.37, 4.74 * 0.75 ** 0.5, 0], [0, 0, 9]],
+                                 [["C", third, 2 * third, 0.5], ["C", 2 * third, third, 0.5]], 40, 5, (3, 3, 1)), 12.0107, 12.0107, None)}
+    for name, (c, m1, m2, runs) in cases.items():
+        w, modes, rule = read_vibrations(scf(exe, scf_input(c, pseudo, "vibrations yes\n"))["text"])
+        r = scf(exe, scf_input(c, pseudo, "vibrations yes\nsymmetry no\n"))
+        plain = read_vibrations(r["text"])[0]
+        apart = max(abs(a - b) for a, b in zip(w, plain))
+        found = int(re.search(r"(\d+) displaced structures", r["text"]).group(1))
+        # The highest mode: the atoms against each other along its own direction.
+        d = modes[-1]
+        size = 0.02
+        cell = c["lattice"]
+        det = lambda m: sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3))
+        e = []
+        for sign in (-1, 0, 1):
+            atoms = [list(a) for a in c["atoms"]]
+            for a, u in zip(atoms, d):
+                for j in range(3):
+                    a[1 + j] += sign * size * det([u if i == j else cell[i] for i in range(3)]) / det(cell)
+            e.append(scf(exe, scf_input(dict(c, atoms=atoms), pseudo))["energy"]["TOTAL ENERGY"])
+        mass = 1822.888486209 * sum(m * sum(x * x for x in u) for m, u in zip((m1, m2), d))
+        curved = ((e[0] - 2 * e[1] + e[2]) / size ** 2 / mass) ** 0.5 * 219474.6313632
+        ok = apart < 0.5 and abs(curved - w[-1]) < 2 and found == 12 and w[:3] == [0, 0, 0]
+        print("%-8s %s cm-1; without symmetry %.3f apart; from the energy %.2f; sum rule %.2f%s" % (
+            name, " ".join("%.2f" % x for x in w[3:]), apart, curved, max(map(abs, rule)), "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def charge(exe, pseudo):
+    """Forces of a charged cell against the energy; H3+ in two boxes with the first Makov-Payne term; what is refused."""
+    good, side = True, 1.65
+    def ion(box, push=0.0, extra=""):
+        places = [[push, 0, 0], [side, 0, 0], [side / 2, side * 0.75 ** 0.5, 0]]
+        c = crystal([[box if i == j else 0 for j in range(3)] for i in range(3)], [["H"] + [x / box for x in p] for p in places], 30, 2, (1, 1, 1))
+        return scf(exe, scf_input(c, pseudo, "charge 1\n" + extra))
+    f, net = read_forces(ion(10, 0.05, "forces yes\n"))
+    step = 1e-3
+    want = -(ion(10, 0.05 + step)["energy"]["TOTAL ENERGY"] - ion(10, 0.05 - step)["energy"]["TOTAL ENERGY"]) / (2 * step)
+    got = f[0][0] + net[0] / 3
+    good &= check(abs(got - want) < 2e-5, "H3+: force %+.7f, difference of the energy %+.7f Hartree/bohr" % (got, want))
+    raw, corrected = [], []
+    for box in (12, 18):
+        r = ion(box)
+        raw.append(r["energy"]["TOTAL ENERGY"])
+        corrected.append(raw[-1] + float(re.search(r"add about (\S+) Hartree", r["text"]).group(1)))
+    good &= check(abs(corrected[1] - corrected[0]) < 0.1 * abs(raw[1] - raw[0]),
+                  "H3+: boxes of 12 and 18 bohr differ by %.5f Hartree, with the correction by %.5f" % (raw[1] - raw[0], corrected[1] - corrected[0]))
+    c = crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (2, 2, 2))
+    for extra in ("stress yes\n", "relax cell\n"):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as out:
+                out.write(scf_input(c, pseudo, "charge 2\n" + extra))
+            bad = run(exe, path)
+        good &= check(bad.returncode == 1 and "uniform background" in bad.stderr, "refused with a charge: " + extra.strip())
+    return good
+
+
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors, "symmetry": symmetry, "symmetry_dos_relax": symmetry_dos_relax,
@@ -988,7 +1063,7 @@ if __name__ == "__main__":
             
              "bands": bands, "bands_reference": bands_reference,
              "dos": dos, "dos_reference": dos_reference,
-             "spin": spin, "spin_reference": spin_reference}
+             "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

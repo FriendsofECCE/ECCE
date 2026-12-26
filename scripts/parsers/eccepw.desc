@@ -181,7 +181,7 @@ Progress=opt converged=no
 
 [PROGRESS]
 Begin=^Displacement (\d+) of (\d+):
-Progress=displacement $1 of $2
+Progress=freq kind=numerical point=$1/$2
 [END]
 
 # Frequencies and modes; the three translations stand first with frequency 0.

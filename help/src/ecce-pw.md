@@ -18,9 +18,9 @@ CP2K: the same structure can be given to them.
 |---|---|
 | PBE and LDA (LDA for silicon only), the dispersion correction D3(BJ) for PBE | hybrid functionals |
 | 28 elements: H, Li, C, N, O, F, Na, Mg, Al, Si, P, S, Cl, Ar, K, Ca, Ti, Fe, Ni, Cu, Zn, Ga, Ge, As, Ag, Cs, Au, Po | any other element |
-| neutral cells | charged cells |
+| neutral cells, and charged cells with a uniform background | the stress, or relaxation of the cell, with a charge |
 | collinear spin polarisation (spin up and down), non-magnetic calculations when it is off | spin-orbit coupling, non-collinear moments |
-| energy, forces, stress and pressure | vibrations, molecular dynamics |
+| energy, forces, stress and pressure, vibrations with the period of the cell | molecular dynamics, infrared intensities |
 | bands along a path, density of states, relaxation of the atoms, or of atoms and cell at a given pressure | elastic constants, phonon bands |
 
 The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
@@ -93,6 +93,37 @@ holds only metal atoms.
 2. Displace one atom a little in the Builder first, or the atoms are already
    in their places and the first step ends the run.
 3. Launch. The steps of the relaxation are the trace in the Viewer.
+
+### Vibrations
+
+The run type **Vibration** calculates the frequencies and the modes with the
+period of the cell (the Gamma point of the phonons). **GeoVib** relaxes the
+structure first. The atoms are displaced by 0.01 Angstrom, and the change of
+the forces gives the second derivatives of the energy. The space group decides
+which atoms are displaced and in which directions.
+
+1. Relax the structure with the same functional, cutoff and k-points, or
+   choose **GeoVib**. Away from the minimum some frequencies can be imaginary,
+   and the output has a warning.
+2. Launch. The modes are in the Viewer under **Properties**, as for a molecule.
+
+- The first three modes are translations of the whole crystal, with frequency
+  0. The output gives the frequencies they had before the acoustic sum rule
+  was applied, as an estimate of the numerical error.
+- Infrared intensities are not calculated: they need the Born charges.
+- In a polar crystal such as NaCl the frequencies are those of the transverse
+  modes. The splitting into longitudinal and transverse modes (LO-TO) is not
+  included.
+- Vibrations with a longer period need a larger cell.
+
+### Charged cells
+
+The charge of the structure is the charge of one cell. A uniform background
+makes the crystal neutral. The energy then depends on the size of the cell and
+is not that of an isolated ion or defect. The output gives the first correction
+of Makov and Payne for a molecule in vacuum; compare cells of several sizes.
+The stress and the relaxation of the cell are refused: the energy of the
+background changes with the volume.
 
 ### Dispersion: graphite
 

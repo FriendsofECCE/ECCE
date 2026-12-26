@@ -96,6 +96,9 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `relax_steps N` | most geometries calculated | 100 |
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
 | `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z`, and `fixed` after them for an atom that `relax` may not move | required |
+| `charge Q` | charge of the cell, with a uniform background; no stress, no `relax cell` | 0 |
+| `vibrations yes` | Gamma-point frequencies from finite differences of the forces, after `relax` if that is given | no |
+| `vibration_step X bohr` | displacement of the atoms, at most 0.2 bohr | 0.02 bohr |
 
 ### Metals
 

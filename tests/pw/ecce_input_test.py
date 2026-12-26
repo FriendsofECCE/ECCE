@@ -185,7 +185,6 @@ def checker(top):
         ('a pressure without cell relaxation', si + 'pressure 10 gpa\n', 'the cell is not relaxed'),
         ('a charge with the stress', si.replace('stress no', 'stress yes') + 'charge 2\n', 'gives no stress and does not relax'),
         ('an odd charge', si + 'charge 1\n', '7 valence electrons'),
-        ('a charge', si + 'charge 2\n', 'uniform background'),
         ('a step without vibrations', si + 'vibration_step 0.01 angstrom\n', 'without "vibrations yes"'),
         ('dispersion with LDA', si.replace('functional pbe', 'functional lda\ndispersion d3bj'), 'none for LDA'),
         ('no k-points', re.sub(r'^kpoints .*\n', '', si, flags=re.M), 'There are no k-points'),
