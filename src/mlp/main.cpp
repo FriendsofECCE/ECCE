@@ -148,7 +148,7 @@ class Native {
     if (!single_) return say("Graphics card: it computes in single precision only, and double precision is selected. The processor computes.");
     try {
       card_ = eccml::createOnCard(ml_.model, test_);
-      const double onCard = fastest(*card_, s, 3, 0.4);  // a card at rest needs a moment to reach its clock rate
+      const double onCard = fastest(*card_, s, 3, test_ ? 0 : 0.4);  // a card at rest needs a moment to reach its clock rate
       if (device == "card") return;
       const double here = fastest(*ml_.evaluator, s, 2, 0);
       say("Time per energy and forces: graphics card %.4f s, processor %.4f s. The %s computes.", onCard, here, onCard < here ? "graphics card" : "processor");
@@ -389,7 +389,11 @@ int main(int argc, char** argv) {
   say("Licence:      %s", licence.c_str());
   if (licence == "ASL")
     say("Notice:       This model is under the Academic Software License (no commercial use).");
-  say("Precision:    %s", opt("dtype", "float32").c_str());
+  std::string precision = opt("dtype", "float32");
+#ifdef ECCE_MLP_WITH_ML
+  if (engine && engine->onCard() && runtype == "Geometry" && oo.fmax < Native::kSingleLimit) precision += ", the last steps in float64";
+#endif
+  say("Precision:    %s", precision.c_str());
 #ifdef ECCE_MLP_WITH_ML
   if (engine) say("Computed on:  %s", engine->place().c_str());
 #endif

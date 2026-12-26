@@ -91,6 +91,50 @@ with tempfile.TemporaryDirectory() as d:
     check("an own model needs its functional", "needs functional=pbe" in text and "terminated normally" not in text)
     text = run([], base + "dispersion=on functional=b3lyp runtype=Energy", silicon, env)
     check("a functional without parameters", "must be pbe or r2scan" in text and "terminated normally" not in text)
+    # device=: the card's kernels on the processor stand in for a card.
+    eight = os.path.join(folder, "eight.model")
+    shutil.copy(os.path.join(data, "scalar.model"), eight)
+    base32 = "engine=ecce-ml model=" + eight + " "
+    host = dict(env, ECCE_ML_CARD_ON_PROCESSOR="1")
+    place = "the processor in place of a graphics card"
+    final = lambda t: numbers(t, "ECCE-MLP-FINAL\nenergy:", "\n")
+    ended = lambda t: "ecce-mlp terminated normally" in t
+    # Everything the last structure has: energy, positions, forces, stress.
+    result = lambda t: numbers(t + "\nEND", "ECCE-MLP-FINAL\n", "(?:ecce-mlp terminated|END)")
+    for more in ("", " dispersion=on functional=pbe"):
+        for options in ("runtype=Energy", "runtype=Geometry relax=atoms fmax=1e-5 steps=200", "runtype=Geometry relax=cell fmax=1e-3 steps=8",
+                        "runtype=MD ensemble=NVE temperature=300 timestep=0.5 mdsteps=30 every=10 seed=3"):
+            if more:  # with D3 this made-up model lets the atoms fall together
+                options = options.replace("steps=200", "steps=8")
+            cpu = run([], base32 + options + more + " device=cpu", silicon, env)
+            card = run([], base32 + options + more + " device=card", silicon, host)
+            one, two = result(cpu), result(card)
+            check("on the card as on the processor: " + options + more, ended(cpu) and ended(card) and "Computed on:  " + place in card and
+                  "Computed on:  the processor\n" in cpu and len(one) > 6 and largest(one, two) < 2e-3 and largest(final(cpu), final(card)) < 1e-5)
+            if "steps=200" in options:
+                check("finished in double precision", "float32, the last steps in float64" in card and "finishes in double precision" in card and
+                      "Optimisation converged" in card and "double precision" in card.split("ECCE-MLP-FINAL")[-1])
+    check("one structure stays on the processor by itself", "Computed on:  the processor\n" in run([], base32 + "runtype=Energy device=auto", silicon, host))
+    md = base32 + "runtype=MD ensemble=NVE temperature=300 timestep=0.5 mdsteps=30 every=10 seed=3 "
+    cpu = run([], md + "device=cpu", silicon, env)
+    text = run([], md + "device=auto", silicon, host)
+    check("automatic compares both", ended(text) and len(re.findall(r"graphics card \d+\.\d+ s, processor \d+\.\d+ s\. The (?:graphics card|processor) computes\.", text)) == 1)
+    text = run([], md + "device=card dtype=float64", silicon, host)
+    check("double precision stays on the processor", ended(text) and text.count("Graphics card: ") == 1 and "single precision only" in text)
+    # A card that is missing, too small, or fails in the middle.
+    for name, extra, sentence in (("missing", dict(env, CUDA_VISIBLE_DEVICES=""), r"no driver for|No NVIDIA graphics card"),
+                                  ("too little memory", dict(host, ECCE_GPU_HOST_MEMORY="20000"), "not enough free memory"),
+                                  ("failure in the middle", dict(host, ECCE_GPU_HOST_FAILS="400"), "simulated failure")):
+        text = run([], md + "device=card", silicon, extra)
+        lines = [q for q in text.splitlines() if q.startswith("Graphics card: ")]
+        check("card with " + name, ended(text) and len(lines) == 1 and re.search(sentence, lines[0]) and lines[0].endswith("The processor computes.") and
+              largest(final(cpu), final(text)) < 1e-5)
+        if name == "failure in the middle":
+            check("both places are named", "on " + place in text and "on the processor, single" in text)
+    text = run([], md + "device=auto", silicon, dict(env, CUDA_VISIBLE_DEVICES=""))
+    check("automatic is silent without a card", ended(text) and "raphics card" not in text)
+    text = run([], md + "device=gpu", silicon, env)
+    check("another word is refused", "device must be auto, cpu or card" in text and not ended(text))
     # --check knows it too, before a launch.
     for options, code in (("dispersion=on", 1), ("dispersion=on functional=r2scan", 0), ("dispersion=perhaps", 1), ("dispersion=off", 0)):
         deck = os.path.join(d, "d3.mlpin")
