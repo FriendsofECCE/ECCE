@@ -128,7 +128,7 @@ Conformers panel in the Builder then has two more columns for every
 conformer:
 
 - **E int**: the conformer's energy minus those of the relaxed host and
-  guest, in kcal/mol. Negative means bound. Each part is relaxed from its
+  guest, in the energy unit of the panel. Negative means bound. Each part is relaxed from its
   shape in the best conformer, which is not necessarily the lowest conformer
   of the free host.
 - **Guest**: *inside* or *outside* the host, with the depth in Å: how far
@@ -180,12 +180,14 @@ ensemble for the solvation shell; each is lowest first.
 In the Builder, the ensemble is a Properties panel named for the run type:
 **Conformers** (conformer search), **Protonation Sites**, **Tautomers** or
 **Clusters** (solvation shell). It lists one row per structure, lowest first:
-the rank, the energy relative to the lowest in kcal/mol, the Boltzmann
+the rank, the energy relative to the lowest, the Boltzmann
 population in percent at 298.15 K, and, for an ensemble around an ion, the
 coordination pattern (the donor atoms in the first shell). Click a column
 heading to sort, and a row to show that structure in the 3-D view. Below the
 table, a plot of the energy against the rank (lowest first) marks the chosen
-structure; clicking a point selects its row. **Export .csv** saves the table.
+structure; clicking a point selects its row. **Energy unit** sets kJ/mol (the
+default), kcal/mol or Hartree for all energy plots and tables, and is
+remembered. **Export .csv** saves the table and names the unit in its heading.
 
 Select several rows with Ctrl or Shift and choose **New Calculation from
 Selected...** to set up one calculation per structure: it asks once for the
@@ -200,7 +202,7 @@ selects the distinct members, lowest energy first, with the rules of
 lower selected member is below the threshold is merged into it, and members
 with a moved proton are never merged. It asks for the RMSD threshold (Å,
 default 0.5; the last value is remembered), an optional maximum number and an
-optional energy window (kcal/mol from the lowest member); leave the last two
+optional energy window (from the lowest member, in the energy unit of the panel); leave the last two
 empty for no limit. The line under the table then says how many were kept,
 for example "8 distinct of 21; 13 merged within 0.50 Å". The result is an
 ordinary selection: the superposition and **New Calculation from

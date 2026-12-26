@@ -155,6 +155,9 @@ class LaunchPanel : public WxLauncherGUI,
         string hookGet(const string& what);
         bool confirmMpiLauncher(const string& code);
         bool confirmQmSize();
+        // The text of the size warning, "" when the run is small.
+        static string qmSizeWarning(const string& runType, bool dft, size_t atoms, int nbf,
+                                    bool raman, bool fitted);
         bool confirmLaunchWarning(const string& text);
         // A launch step runs off the GUI thread; its login window must not.
         bool getAuthorization(AuthEvent& event);

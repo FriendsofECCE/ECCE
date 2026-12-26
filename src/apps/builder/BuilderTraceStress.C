@@ -152,8 +152,10 @@ string Builder::ensembleCommand(const vector<string>& w)
               (int)rows.size());
       for (size_t i = 0; i < rows.size(); i++)
         fprintf(stderr, "GTSTRESS: enrow %s\n", rows[i].c_str());
-    } else if (c == "gtencsv" && w.size() == 2) {
-      fprintf(stderr, "GTSTRESS: encsv %s\n", en->exportCsv(w[1]) ? "ok" : "failed");
+    } else if (c == "gtencsv" && (w.size() == 2 || w.size() == 3)) {
+      // kJ/mol unless the script names kcal or hartree, whatever the setting.
+      fprintf(stderr, "GTSTRESS: encsv %s\n", en->exportCsv(w[1],
+              EnergyUnitChoice::fromWord(w.size() == 3 ? w[2] : "")) ? "ok" : "failed");
     } else if (c == "gtenpng" && w.size() == 2) {
       if (!en->exportPng(w[1])) return ("gtenpng: render or write failed");
       fprintf(stderr, "GTSTRESS: enpng ok\n");

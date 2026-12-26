@@ -83,6 +83,9 @@ def run(display):
             append("start CalculationEditor " + url, 30)
             append("setup launch", 6)
             append("tabs", 2)
+            # The relabelled button must be drawn at its new width.
+            append("setup launch get testwarning", 2)
+            append("setup launch get launchdrawn", 1)
             # Runs the launch: the lines below are answered during it.
             append("setup launch go", 3)
             # A size warning takes a second press ("Launch anyway").
@@ -116,6 +119,12 @@ def run(display):
                           inspect=inspect)
         log = result.log or ""
         lines = log.splitlines()
+
+        drawn = (pb.answers(log, "setup launch get launchdrawn") or [""])[-1]
+        width = re.search(r"(\d+) of (\d+)", drawn)
+        check(width and int(width.group(1)) >= int(width.group(2)),
+              "after a warning the button is drawn as wide as Launch anyway needs",
+              drawn)
 
         def at(prefix):
             return [i for i, l in enumerate(lines)

@@ -36,11 +36,12 @@ namespace DeckWriter {
     /// Preview (#983 Set-up tab): the deck goes to Result::deck and the
     /// calculation is never written.  The fields below, when set, replace
     /// the stored settings in the generator's parameter file (an editor's
-    /// unsaved choices); structure and basis stay the stored ones.
+    /// unsaved choices); the structure stays the stored one.
     bool dryRun = false;
     const GUIValues *gui = 0;
     std::string category, theory, runtype;
     int spin = -1;
+    TGBSConfig *basis = 0;
     Options() : useExpCoeff(false), keepFiles(false), openShells(-1) {}
   };
 

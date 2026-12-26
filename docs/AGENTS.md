@@ -4711,7 +4711,9 @@ The script logs `NMR: ok=0|1`; export is refused without a reference. Put
 The stand-alone Launcher asks **Large ECCE-QM calculation** in a wx modal
 dialog. Its `ECCE_LAUNCHER_SCRIPT` hook accepts `answer yes` after
 `launch` (or `sizecheck`) to choose **Launch anyway**; `answer cancel`
-keeps the calculation Ready. `answer ok` and `answer no` handle other
+keeps the calculation Ready. The memory part of the warning counts the fitted
+integrals when Density fitting is on (from about 300 functions);
+`sizetext ATOMS FUNCTIONS fitted|full` prints it. `answer ok` and `answer no` handle other
 wx modal dialogs. Commands run in order, including while a dialog is open.
 `layout` FAILs for every pair of visible sibling controls that overlap and
 every control outside its parent's client area, after idle layout (#1438).
@@ -4884,8 +4886,10 @@ for the user) and prints `BUILDER: energyunit PANEL | UNIT | AXIS | HIGHEST` per
 plot.
 
 Fixed units: PMF, pull force, MD energies, Thermochemistry, Reaction Overview,
-Key data, rates in kJ/mol; Ensemble and docking tables, NWChem metadynamics in
-kcal/mol; Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.
+Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
+metadynamics in kcal/mol; the MLP site screen in eV. The Conformers panel and
+its relatives follow the setting; `gtencsv FILE [kcal|hartree]` writes kJ/mol
+unless a unit is named (column `energy_kJ_per_mol`); Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.
 
 - Geometry Step Plots derives cell lengths, angles and volume from LATTICEVEC when it has
   more than one step (`src/apps/builder/CellStepSeries.H`, keys `cell:a` ...), and shows a

@@ -11,6 +11,7 @@ Trace panel must list the same three rows.
 """
 import json
 import csv
+import math
 import os
 import re
 import shutil
@@ -30,6 +31,11 @@ BASE = os.path.join(HERE, "fixtures", "crest-butane-ensemble")
 FRAMES = (("6_0", 1.2), ("5_1", 0.4), ("4_2", 2.1), ("6_0", 0.0), ("5_1", 0.9), ("4_2", 1.5))
 WANT = {"6_0": "Na: 6×O(H2O)", "5_1": "Na: 5×O(H2O)", "4_2": "Na: 4×O(H2O)"}
 fails = []
+
+
+def pop0(log, rank):
+    m = re.search(r"GTSTRESS: enrow %d \| \S+ \| (\S+)" % rank, log)
+    return float(m.group(1)) if m else 1.0
 
 
 def check(name, ok, detail=""):
@@ -201,8 +207,13 @@ def panel(tmp, proton=False):
                 check("ranks 1..n in order", [r[0] for r in rows] ==
                       [str(i) for i in range(1, len(FRAMES) + 1)], rows)
                 de = [float(r[1]) for r in rows]
-                check("lowest energy first", de == sorted(de) and
-                      de == sorted(r for _t, r in FRAMES), de)
+                # The shared energy unit, kJ/mol for a user who never chose.
+                check("lowest energy first, in kJ/mol", de == sorted(de) and
+                      all(abs(a - 4.184 * b) < 1e-3 for a, b in
+                          zip(de, sorted(r for _t, r in FRAMES))), de)
+                check("populations are those of the stored energies",
+                      abs(math.log(pop0(log, 1) / pop0(log, 2)) - 0.4 / (0.0019872041 * 298.15)) < 0.02,
+                      rows)
                 pop = [float(r[2]) for r in rows]
                 check("populations sum to 100 percent", abs(sum(pop) - 100) < 0.3 and
                       pop == sorted(pop, reverse=True), pop)
@@ -240,6 +251,9 @@ def panel(tmp, proton=False):
                     lines = open(csvout).read().splitlines()
                     check("CSV has a header and %d rows" % len(FRAMES),
                           len(lines) == len(FRAMES) + 1 and lines[0].startswith("rank,"), lines)
+                    check("the CSV names kJ/mol and holds it",
+                          lines[0].startswith("rank,energy_kJ_per_mol,") and
+                          abs(float(lines[-1].split(",")[1]) - 4.184 * 2.1) < 1e-3, lines)
                 else:
                     check("CSV written", False, log[-3000:])
                 stored_superposition(tmp, display, state)
@@ -400,7 +414,8 @@ def stored_builder_script(tmp, display, state):
     script = os.path.join(tmp, "bscript")
     with open(script, "w") as f:
         f.write("wait 3000\nbackground 1 1 1\ngtenselect 1 3\ngtenfit\n"
-                "gtenbogus\nquit\n")
+                "gtenbogus\ngtenrows\nenergyunit kcal/mol\ngtenrows\n"
+                "energyunit kJ/mol\nquit\n")
     args = ("-context", "file://" + src + "/")
     if os.path.realpath(state) != os.path.realpath(os.path.expanduser("~")):
         auth = fx.authFile(os.path.join(state, ".ECCE", "auth.pipe"), user=fx.USER)
@@ -415,6 +430,15 @@ def stored_builder_script(tmp, display, state):
     fit = re.findall(r"GTSTRESS: enfit (\d+) \| ([0-9.]+) \| (#[0-9A-Fa-f]{6})", log)
     check("builder script: gtenfit lists the two selected members",
           "GTSTRESS: enfit members=2 visible=1" in log and len(fit) == 2, fit)
+    units = re.findall(r"BUILDER: energyunit [^|]* \| (\S+) \| (ΔE.*?) \| (\S+)", log)
+    check("the panel's Energy unit changes the plot and its axis title",
+          [u[:2] for u in units] == [("kcal/mol", "ΔE (kcal mol⁻¹)"), ("kJ/mol", "ΔE (kJ mol⁻¹)")] and
+          abs(float(units[1][2]) - 4.184 * float(units[0][2])) < 1e-3, units)
+    rows = [r.split(" | ") for r in re.findall(r"GTSTRESS: enrow (.*)$", log, re.M)]
+    half = len(rows) // 2
+    check("the energies follow the unit and the populations do not",
+          half and all(abs(float(a[1]) - 4.184 * float(b[1])) < 3e-3 and a[2] == b[2]
+                       for a, b in zip(rows[:half], rows[half:])), rows)
     check("builder script: an unknown gten command is refused",
           "gtenbogus: " in log and "gtenbogus: ok" not in log)
 

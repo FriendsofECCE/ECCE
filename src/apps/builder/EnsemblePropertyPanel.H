@@ -9,6 +9,7 @@
 #include <wx/bitmap.h>
 #include <wx/timer.h>
 #include "dock/DockSplit.H"
+#include "util/EnergyUnitChoice.H"
 #include "inv/SbLinear.H"
 #include "dock/ResidueContacts.H"
 
@@ -101,7 +102,8 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::vector<std::string> newCalcsFromRanks(const std::vector<int>& ranks,
                                                const std::string& typeName,
                                                std::string& why);
-    bool exportCsv(const std::string& path) const;
+    // The energies in unit where the panel has the choice, else as stored.
+    bool exportCsv(const std::string& path, EnergyUnitChoice::Unit unit) const;
     // Select Distinct (#1039): select the members `ecce-ensemble pick` keeps
     // (heavy-atom RMSD threshold in Angstrom; n <= 0 and window < 0 mean no
     // limit) and say how many in the note under the table.  False with the
@@ -215,6 +217,18 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
 
     std::vector<Member> p_members;   // as shown (sorted by the user's column)
     std::string p_deName;            // energy column header
+    // Conformer energies follow the shared energy unit (#520); scores,
+    // docking energies and the site screen keep their own.
+    bool p_unitChoice = false;
+    EnergyUnitChoice::Unit p_unit = EnergyUnitChoice::KCAL;
+    wxChoice *p_unitCtrl = nullptr;
+    double inUnit(double kcal) const
+    {
+      return p_unitChoice ? EnergyUnitChoice::convert(kcal, EnergyUnitChoice::KCAL, p_unit) : kcal;
+    }
+    int decimals() const { return p_unitChoice ? EnergyUnitChoice::decimals(p_unit) : 3; }
+    void nameEnergies();
+    void unitChanged();
     bool p_hasPatterns;
     bool p_isSites = false;         // MLP site screen: eV, environment column
     bool p_inSelect;

@@ -177,6 +177,14 @@ def main():
                               white(name, args) + ["quit"],
                               args.shots, structure=None)
 
+        # The error of a refused SMILES leaves the status bar at the next success.
+        text = eb.runBuilder(s, env, wrappers, "stale-error",
+                             ["wait 3000", "smiles C(", "smiles CO", "quit"],
+                             args.shots, structure=None)
+        bar = re.findall(r"BUILDER: statusbar: ?(.*)", text)
+        check(len(bar) == 2 and "Error" in bar[0] and not bar[1].strip(),
+              "the status bar drops the error once a SMILES was added (%s)" % bar)
+
         # A flat molecule in an empty Builder is seen from its face (#564);
         # only the camera turns.  Not one with depth, nor beside other atoms.
         for name, smi, start, turns in (

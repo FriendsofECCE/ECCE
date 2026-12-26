@@ -1,6 +1,7 @@
 #include <algorithm>
 #include "dock/ResidueContacts.H"
 #include "wxgui/ExportFileDialog.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "tdat/Fragment.H"
 #include "tdat/Residue.H"
 #include "tdat/TAtm.H"
@@ -309,7 +310,9 @@ void EnsemblePropertyPanel::load()
   p_deName = vina ? "Vina score (kcal mol⁻¹)"
            : p_isSites ? "E − E(host) (eV)"
            : ScanPoint::ensembleIsPoses(task)
-                 ? "Interaction energy (kcal mol⁻¹)" : "ΔE (kcal mol⁻¹)";
+                 ? "Interaction energy (kcal mol⁻¹)" : "";
+  p_unitChoice = p_deName.empty();
+  nameEnergies();
 
   vector<ScanPoint::Pattern> pats;
   string why;
@@ -345,6 +348,42 @@ void EnsemblePropertyPanel::load()
     p_members.push_back(m);
   }
   for (size_t i = 0; i < p_members.size(); i++) p_members[i].pop *= 100.0 / z;
+}
+
+
+namespace {
+const char *axisUnit(EnergyUnitChoice::Unit u)
+{
+  return u == EnergyUnitChoice::HARTREE ? "Hartree"
+       : u == EnergyUnitChoice::KCAL ? "kcal mol⁻¹" : "kJ mol⁻¹";
+}
+}
+
+
+void EnsemblePropertyPanel::nameEnergies()
+{
+  if (!p_unitChoice) return;
+  p_unit = EnergyUnitPref::get();
+  p_deName = string("ΔE (") + axisUnit(p_unit) + ")";
+}
+
+
+// The unit was changed here or in another panel.
+void EnsemblePropertyPanel::unitChanged()
+{
+  if (!p_unitChoice || !p_table) return;
+  nameEnergies();
+  if (p_unitCtrl) EnergyUnitPref::select(p_unitCtrl);
+  auto rename = [this](int col, const string& name) {
+    wxListItem item;
+    item.SetMask(wxLIST_MASK_TEXT);
+    item.SetText(wxString::FromUTF8(name.c_str()));
+    p_table->SetColumn(col, item);
+  };
+  rename(2, p_deName);
+  if (p_hostGuestCol >= 0) rename(p_hostGuestCol, string("E int (") + axisUnit(p_unit) + ")");
+  fillTable();
+  fillPlot();
 }
 
 
@@ -433,7 +472,8 @@ void EnsemblePropertyPanel::initialize()
   p_hostGuestCol = -1;
   if (!p_members.empty() && !std::isnan(p_members[0].eint)) {
     p_hostGuestCol = p_table->GetColumnCount();
-    p_table->AppendColumn(wxString::FromUTF8("E int (kcal mol⁻¹)"), wxLIST_FORMAT_RIGHT, 130);
+    p_table->AppendColumn(wxString::FromUTF8(
+        (string("E int (") + axisUnit(p_unit) + ")").c_str()), wxLIST_FORMAT_RIGHT, 130);
     p_table->AppendColumn("Guest", wxLIST_FORMAT_LEFT, 150);
   }
   if (isVina(getCalculation())) {
@@ -503,6 +543,21 @@ void EnsemblePropertyPanel::initialize()
   p_newCalcs->Bind(wxEVT_BUTTON, &EnsemblePropertyPanel::OnNewCalcs, this);
   //  Wraps: four buttons and a checkbox in one row are wider than the dock.
   wxWrapSizer *buttons = new wxWrapSizer(wxHORIZONTAL);
+  if (p_unitChoice) {
+    wxBoxSizer *unitRow = new wxBoxSizer(wxHORIZONTAL);
+    unitRow->Add(new wxStaticText(this, wxID_ANY, "Energy unit:"), 0,
+                 wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+    p_unitCtrl = new wxChoice(this, wxID_ANY);
+    EnergyUnitPref::fill(p_unitCtrl);
+    p_unitCtrl->SetToolTip("The unit of the energies in every energy plot and table; "
+                           "the choice is remembered.");
+    p_unitCtrl->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+      EnergyUnitPref::set(EnergyUnitPref::selected(p_unitCtrl));
+    });
+    unitRow->Add(p_unitCtrl, 0, wxALIGN_CENTER_VERTICAL);
+    buttons->Add(unitRow, 0, wxALL, 4);
+    EnergyUnitPref::follow(this, [this] { unitChanged(); });
+  }
   buttons->Add(p_export, 0, wxALL, 4);
   buttons->Add(p_newCalcs, 0, wxALL, 4);
   if (offersDistinct()) {
@@ -567,14 +622,14 @@ void EnsemblePropertyPanel::fillTable()
     const auto image = p_imageIndex.find(m.rank);
     long row = p_table->InsertItem((long)i, "", image == p_imageIndex.end() ? -1 : image->second);
     p_table->SetItem(row, 1, wxString::Format("%d", m.rank));
-    p_table->SetItem(row, 2, wxString::Format("%.3f", m.de));
+    p_table->SetItem(row, 2, wxString::Format("%.*f", decimals(), inUnit(m.de)));
     if (p_population)
       p_table->SetItem(row, 3, wxString::Format("%.1f", m.pop));
     if (p_hasPatterns)
       p_table->SetItem(row, p_population ? 4 : 3, wxString::FromUTF8(m.pattern.c_str()));
     if (p_hostGuestCol >= 0) {
       p_table->SetItem(row, p_hostGuestCol, std::isnan(m.eint) ? wxString()
-                       : wxString::Format("%.2f", m.eint));
+                       : wxString::Format("%.*f", std::max(2, decimals() - 1), inUnit(m.eint)));
       p_table->SetItem(row, p_hostGuestCol + 1, std::isnan(m.depth) ? wxString()
                        : wxString::Format(wxString::FromUTF8("%s (%.1f Å)"),
                                           m.depth > 0 ? "inside" : "outside", m.depth));
@@ -604,16 +659,18 @@ void EnsemblePropertyPanel::fillPlot()
             [](const Member& a, const Member& b) { return a.rank < b.rank; });
   for (size_t i = 0; i < byRank.size(); i++) {
     x.push_back(byRank[i].rank);
-    y.push_back(byRank[i].de);
+    y.push_back(inUnit(byRank[i].de));
   }
   p_plotCtrl->setShowKey(false);
   p_plotCtrl->setIntegerX(true);
   const int curve = p_plotCtrl->addCurve(x, y);
   for (size_t i = 0; i < byRank.size(); i++)
     p_plotCtrl->setPointLabel(curve, (int)i, p_population
-        ? wxString::Format(p_isSites ? "%s %d: %.3f eV, %.1f %%" : "%s %d: %.3f kcal/mol, %.1f %%",
+        ? wxString::Format("%s %d: %.*f %s, %.1f %%",
               wxString::FromUTF8(noun(kind()).c_str()), byRank[i].rank,
-              byRank[i].de, byRank[i].pop)
+              decimals(), inUnit(byRank[i].de), p_isSites ? "eV" :
+              EnergyUnitChoice::name(p_unitChoice ? p_unit : EnergyUnitChoice::KCAL),
+              byRank[i].pop)
         : wxString::Format("%s %d: %.3f kcal/mol",
               wxString::FromUTF8(noun(kind()).c_str()), byRank[i].rank,
               byRank[i].de));
@@ -767,7 +824,7 @@ vector<string> EnsemblePropertyPanel::tableRows() const
     const Member& m = p_members[i];
     char buf[96];
     if (p_population)
-      snprintf(buf, sizeof buf, "%d | %.3f | %.1f", m.rank, m.de, m.pop);
+      snprintf(buf, sizeof buf, "%d | %.*f | %.1f", m.rank, decimals(), inUnit(m.de), m.pop);
     else
       snprintf(buf, sizeof buf, "%d | %.3f", m.rank, m.de);
     rows.push_back(string(buf) + (p_hasPatterns ? " | " + m.pattern : string()));
@@ -776,13 +833,18 @@ vector<string> EnsemblePropertyPanel::tableRows() const
 }
 
 
-bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
+bool EnsemblePropertyPanel::exportCsv(const std::string& path,
+                                      EnergyUnitChoice::Unit unit) const
 {
+  const EnergyUnitChoice::Unit u = p_unitChoice ? unit : EnergyUnitChoice::KCAL;
+  const char *energies = p_isSites ? "energy_eV,population_percent"
+      : u == EnergyUnitChoice::HARTREE ? "energy_hartree,population_percent"
+      : u == EnergyUnitChoice::KJ ? "energy_kJ_per_mol,population_percent"
+                                  : "energy_kcal_per_mol,population_percent";
   FILE *out = fopen(path.c_str(), "wb");
   if (!out) return false;
   fprintf(out, "rank,%s%s%s",
-          p_population ? (p_isSites ? "energy_eV,population_percent" : "energy_kcal_per_mol,population_percent")
-                       : "vina_score_kcal_per_mol",
+          p_population ? energies : "vina_score_kcal_per_mol",
           p_hasPatterns ? (p_isSites ? ",environment" : ",pattern") : "", p_fits.empty() ? "" :
           ",reference_rank,heavy_atom_rmsd_angstrom,colour");
   // The status travels with the number so a spreadsheet cannot lose the caveat.
@@ -793,7 +855,8 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
   fprintf(out, "\n");
   for (size_t i = 0; i < p_members.size(); i++) {
     const Member& m = p_members[i];
-    if (p_population) fprintf(out, "%d,%.3f,%.2f", m.rank, m.de, m.pop);
+    if (p_population) fprintf(out, "%d,%.*f,%.2f", m.rank, EnergyUnitChoice::decimals(u),
+        EnergyUnitChoice::convert(m.de, EnergyUnitChoice::KCAL, u), m.pop);
     else fprintf(out, "%d,%.3f", m.rank, m.de);
     if (p_hasPatterns) fprintf(out, ",\"%s\"", m.pattern.c_str());
     if (!p_fits.empty()) {
@@ -831,7 +894,7 @@ void EnsemblePropertyPanel::OnExport(wxCommandEvent&)
   ExportFileDialog dlg(this, "Export ensemble table", exportCalculation(), "ensemble",
                        "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
-  if (!exportCsv(std::string(dlg.GetPath().utf8_str())))
+  if (!exportCsv(std::string(dlg.GetPath().utf8_str()), p_unit))
     wxMessageBox("The file could not be written.", "Export ensemble table",
                  wxOK | wxICON_ERROR, this);
 }
@@ -1125,7 +1188,8 @@ bool EnsemblePropertyPanel::selectDistinct(double rmsd, int n, double window,
            (int)ranks.size(), (int)p_members.size(), merged, rmsd);
   std::string text = note;
   if (window >= 0) {
-    snprintf(note, sizeof note, "; window %.2f kcal/mol", window);
+    snprintf(note, sizeof note, "; window %.*f %s", std::max(2, decimals() - 1), inUnit(window),
+             EnergyUnitChoice::name(p_unitChoice ? p_unit : EnergyUnitChoice::KCAL));
     text += note;
   }
   if (n > 0) text += "; at most " + std::to_string(n);
@@ -1163,7 +1227,8 @@ void EnsemblePropertyPanel::OnDistinct(wxCommandEvent&)
       "below this are merged into it. Members with a moved proton are never merged.");
   wxTextCtrl *most = field("Maximum number:", "",
       "Keep at most this many distinct members, lowest energy first; empty for no limit.");
-  wxTextCtrl *win = field("Energy window (kcal/mol):", "",
+  wxTextCtrl *win = field(wxString::Format("Energy window (%s):",
+      EnergyUnitChoice::name(p_unitChoice ? p_unit : EnergyUnitChoice::KCAL)), "",
       "Keep only members within this energy of the lowest; empty for no window.");
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
   top->Add(grid, 0, wxALL | wxEXPAND, 10);
@@ -1180,6 +1245,8 @@ void EnsemblePropertyPanel::OnDistinct(wxCommandEvent&)
                  "Select Distinct", wxOK | wxICON_ERROR, this);
     return;
   }
+  if (window >= 0 && p_unitChoice)
+    window = EnergyUnitChoice::convert(window, p_unit, EnergyUnitChoice::KCAL);
   config->Write("Ensemble/DistinctRmsd", rmsd);
   config->Flush();
   std::string why;
@@ -1606,7 +1673,7 @@ bool EnsemblePropertyPanel::exportPng(const string& path)
     dc.DrawLine(0, y, width, y);
     dc.DrawBitmap(p_thumbnails.at(m.rank), 5, y + 3);
     vector<wxString> text = {"", wxString::Format("%d", m.rank),
-        wxString::Format("%.3f", m.de)};
+        wxString::Format("%.*f", decimals(), inUnit(m.de))};
     if (p_population) text.push_back(wxString::Format("%.1f", m.pop));
     text.push_back(wxString::FromUTF8(m.pattern.c_str()));
     x = widths[0];

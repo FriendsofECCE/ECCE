@@ -27,6 +27,8 @@
  *                          machine; logs "go" or "cancel"
  *    sizecheck             Launch's ECCE-QM size warning for the calculation
  *                          the Launcher was opened on; logs "go" or "cancel"
+ *    sizetext ATOMS FUNCTIONS fitted|full
+ *                          the text of that warning for a DFT geometry run
  *    launchwarn TEXT       Launch's dialog for a launch-check problem with this
  *                          text (a literal \n is a newline; a line
  *                          ECCE-ORIGINAL-MESSAGE starts the closed details
