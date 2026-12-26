@@ -345,6 +345,7 @@ class CalcEd: public CalcEdGUI,
     void applyNoSymmetryRule();
     string tsMappingText();
     void matchTsStructures(bool neb);
+    void tsKeepChanged(bool keep);
     TsLevel tsOwnLevel() const;
     bool tsLevelsDiffer() const;
     vector<string> tsWarnings() const;
@@ -607,6 +608,8 @@ class CalcEd: public CalcEdGUI,
     bool   p_noSymKnown = false;
     bool   p_noSymWas = false;
     string p_tsPick[3];
+    /** "Keep my numbering": the matching never changes the atom order. */
+    bool   p_tsKeepOrder = false;
     /** Levels of the picked reactant/product calculations and the straight
      *  path check (#468); recomputed when a pick changes. */
     TsLevel p_tsPickLevel[2];
@@ -616,6 +619,7 @@ class CalcEd: public CalcEdGUI,
     wxButton       *p_tsSearchBtn = 0;
     wxChoice       *p_tsChoice[3] = {0, 0, 0};
     wxPanel        *p_tsPanel = 0;
+    wxCheckBox     *p_tsKeep = 0;
     wxStaticText   *p_tsLine = 0;
     wxStaticText   *p_tsNote = 0;
 

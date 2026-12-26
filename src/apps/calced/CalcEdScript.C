@@ -24,6 +24,7 @@
 //    wmcommand ID             (Windows) the message a menu item click sends
 //    ts-source other          click the TS Search button (FAIL if hidden or off)
 //    ts-pick reactant|product|guess NAME / ts-state   pick a calculation; print what is shown
+//    ts-keep on|off|show                 the "Keep my numbering" box; prints keep=on or keep=off
 //    notes                    the Notes row: shown or not, and its text
 //    notetext TEXT            add TEXT to the Notes row (none: remove it)
 //    width N                  make the window (in a tab: the editor's pane) N pixels wide
@@ -283,6 +284,20 @@ void CalcEd::runCalcEdScript(const string& file)
         } else {
           p_tsChoice[role]->SetSelection(sel);
           tsPicked(role, sel);
+        }
+      } else if (w[0] == "ts-keep" && w.size() == 2) {
+        // the "Keep my numbering" box, as clicked; "show" only reports it
+        if (!p_tsKeep || !p_tsKeep->IsShownOnScreen() || !p_tsKeep->IsEnabled()) {
+          outcome = "FAIL: Keep my numbering is not available";
+        } else {
+          if (w[1] != "show") {
+            p_tsKeep->SetValue(w[1] == "on");
+            wxCommandEvent ev(wxEVT_CHECKBOX, p_tsKeep->GetId());
+            ev.SetEventObject(p_tsKeep);
+            ev.SetInt(p_tsKeep->GetValue());
+            p_tsKeep->GetEventHandler()->ProcessEvent(ev);
+          }
+          outcome = p_tsKeep->GetValue() ? "keep=on" : "keep=off";
         }
       } else if (w[0] == "ts-state") {
         // what a user sees of the structure source

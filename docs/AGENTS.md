@@ -2198,9 +2198,12 @@ ECCE-QM TS search from reactant and product (#1480): run type `Transition State
 (Two Ends)`, frequencies included. The calculation's own structure is the reactant;
 `ES.Runtype.NEB.Reactant`, `.Product` and the optional `.Guess` hold the URLs of the
 picked calculations. ECCE renumbers product and guess onto the reactant's atom order
-(an equal element order is kept unless another numbering changes fewer bonds, as it
-does for a transfer between equal places; read the warning, `The atoms were renumbered`
-or `The match is not certain`, before the launch; there is no switch to keep an order)
+(an equal element order is kept unless another numbering changes fewer bonds; it is
+also kept when the other changes none and it changes at most six itself, a reaction
+between equal places; read the warning, `The atoms were renumbered`
+or `The match is not certain`, before the launch; `ES.Runtype.KeepNumbering` = `true`, the box
+`Keep my numbering` or `ts-keep on` in a CalcEd script, keeps the order in every TS search
+and only compares the elements)
 and stages `neb_product.xyz` and `neb_guess.xyz`. In a CalcEd script: `ts-source other`,
 then `ts-pick reactant|product|guess NAME`, on a calculation without a structure; in a
 workflow, a join of the two calculations with ECCE-QM (code packs: `<TwoEndsRunType>`

@@ -476,6 +476,23 @@ static bool sameAtoms(const vector<string>& refEl, const vector<double>& ref,
    return true;
 }
 
+// False, with the first atom that differs, unless the elements agree in order.
+static bool sameOrder(const vector<string>& refEl, const vector<string>& movEl,
+                      string& error)
+{
+   for (size_t i = 0; i < refEl.size(); i++) {
+      if (refEl[i] == movEl[i]) continue;
+      std::ostringstream s;
+      s << "Atom " << i + 1 << " is " << refEl[i] << " in this calculation and "
+        << movEl[i] << " in the picked structure. \"Keep my numbering\" needs "
+           "the same elements in the same order: renumber the structure, or "
+           "clear the box.";
+      error = s.str();
+      return false;
+   }
+   return true;
+}
+
 // ---- fewest changed bonds first, distances second (#1541) ----
 
 namespace {
@@ -1189,9 +1206,13 @@ string bondList(const vector<string>& el, const vector< pair<int,int> >& bonds)
 
 // The map to use: `geo` is the best by distances alone, `given` the order of
 // the files when the elements allow it (else empty).  The given order gives
-// way only to one that changes fewer bonds.
+// way only to one that changes fewer bonds.  In a reaction between equal places
+// that one changes none, and no reaction would be left.
+static const int EQUAL_PLACES = 6;   // more changes: numbered differently
+
 static vector<int> chooseByBonds(const Problem& P, const vector<int>& geo,
-                                 const vector<int>& given, AtomMapResult& res)
+                                 const vector<int>& given, bool reaction,
+                                 AtomMapResult& res)
 {
    const vector<string>& el = *P.refEl;
    BondMatcher B(P);
@@ -1205,8 +1226,14 @@ static vector<int> chooseByBonds(const Problem& P, const vector<int>& geo,
    };
    Candidate g;
    if (!given.empty()) g = B.rate(given);
-   const bool kept = !given.empty() && g.changes <= use.changes;
-   if (kept ? !B.isFewest() : B.wasCut() || !B.isFewest())
+   const bool none = reaction && use.changes == 0;
+   const bool equal = none && !given.empty() && g.changes > 0 &&
+                      g.changes <= EQUAL_PLACES;
+   const bool kept = equal || (!given.empty() && g.changes <= use.changes);
+   if (equal)
+      note << "The numbering was kept: " << bonds(given) << ". With other numbers no "
+              "bond changes, and reactant and product are the same molecule. ";
+   else if (kept ? !B.isFewest() : B.wasCut() || !B.isFewest())
       note << "The match is not certain: the structures are too large or too "
               "different to try every match of the atoms. ";
    if (kept) {
@@ -1219,7 +1246,7 @@ static vector<int> chooseByBonds(const Problem& P, const vector<int>& geo,
             if (++count > 8) { note << ", ..."; break; }
             note << (count > 1 ? ", " : "") << atomName(el, (int)i);
          }
-         note << ".";
+         note << ". ";
       }
       use = g;
    }
@@ -1237,7 +1264,16 @@ static vector<int> chooseByBonds(const Problem& P, const vector<int>& geo,
               << bonds(use.map) << ". The other: " << bonds(all[i].map) << ". ";
          break;
       }
+      if (none)
+         note << "No bond changes with these numbers: that is right for a change "
+                 "of shape, but a reaction between equal places needs your own "
+                 "numbering. ";
    }
+   if (note.tellp() > 0)
+      note << (given.empty() ? "To use your own order, list the atoms in the same "
+                               "order in both structures and tick"
+                             : "To use the order of the file as it is, tick")
+           << " \"Keep my numbering\".";
    res.warning = note.str();
    while (!res.warning.empty() && res.warning.back() == ' ') res.warning.pop_back();
    return use.map;
@@ -1266,7 +1302,11 @@ AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& re
 
    vector<int> best;
    const bool ordered = (refEl == movEl);
-   if (ordered) {
+   if (opt.keepOrder) {
+      if (!sameOrder(refEl, movEl, res.error)) return res;
+      best = ident;
+   }
+   else if (ordered) {
       const AtomAlignment al = align(ref, mov, ident);
       vector<double> placed(mov);
       apply(al, placed);
@@ -1287,7 +1327,8 @@ AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& re
          const double c = sumSq(ref, placedBy(P, m), m);
          if (c < bestCost - 1e-9) { bestCost = c; best = m; }
       }
-      best = chooseByBonds(P, best, ordered ? ident : vector<int>(), res);
+      best = chooseByBonds(P, best, ordered ? ident : vector<int>(),
+                           opt.reaction, res);
    }
    else {
       const BondMatcher B(P);
@@ -1345,6 +1386,7 @@ AtomMapResult AtomMap::mapPeriodic(const vector<string>& refEl, const vector<dou
 {
    AtomMapResult res;
    if (!sameAtoms(refEl, ref, movEl, mov, res.error)) return res;
+   if (opt.keepOrder && !sameOrder(refEl, movEl, res.error)) return res;
 
    double inv[9];   // rows: b x c, c x a, a x b, over the volume
    for (int i = 0; i < 3; i++) {
@@ -1387,7 +1429,8 @@ AtomMapResult AtomMap::mapPeriodic(const vector<string>& refEl, const vector<dou
    for (int i = 0; i < n; i++) ident[i] = i;
    // One atom that hops to a far site is cheaper as a chain of short moves of
    // its neighbours: the given order stays unless fewer atoms move without it.
-   if (refEl == movEl) {
+   if (opt.keepOrder) best = ident;
+   else if (refEl == movEl) {
       const double lim = opt.farThreshold*opt.farThreshold;
       int given = 0, other = 0;
       for (int i = 0; i < n; i++) {
