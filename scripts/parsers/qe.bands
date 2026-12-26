@@ -385,8 +385,9 @@ def dos(lines):
             for by_spin in shares.values():
                 sums, full = [0.0] * size, [0.0] * (size + 1)
                 for levels, weights in zip(filled, by_spin[spin]):
-                    for (low, values, whole), weight in zip(levels, weights):
-                        if weight:
+                    for at, weight in zip(levels, weights):
+                        if at and weight:       # a k-point given twice is in no tetrahedron
+                            low, values, whole = at
                             for i, v in enumerate(values, low):
                                 sums[i] += weight * v
                             full[min(low + len(values), size)] += weight * whole
