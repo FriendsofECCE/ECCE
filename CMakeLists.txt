@@ -7834,6 +7834,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/qe_bands_gensub_test.py)
 
+  # #182: a Quantum ESPRESSO path is run by the neb.x beside pw.x.
+  add_test(NAME qe_neb_gensub
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/qe_neb_gensub_test.py)
+
   # #1449: a node count of 0 is named, not a division by zero.
   add_test(NAME gensub_zero_nodes
            COMMAND ${PYTHON3_EXECUTABLE}

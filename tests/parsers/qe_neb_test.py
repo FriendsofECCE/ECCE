@@ -122,7 +122,7 @@ def verify(text):
 
 good = open(STORED).read()
 found, err = verify(good)
-check('the checker accepts the input', ['GOOD', '48-53', 'path'] in [f[:3] for f in found] and
+check('the checker accepts the input', ['GOOD', '46-51', 'path'] in [f[:3] for f in found] and
       not [f for f in found if f[0] == 'BAD' or f[0] == 'UNSURE' and f[2] == 'keywords'] and not err, ([f for f in found if f[0] != 'GOOD'], err))
 last = good.index('LAST_IMAGE')
 for name, text, words in (
