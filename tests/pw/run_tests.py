@@ -894,6 +894,43 @@ def dos_parts(exe, pseudo):
     held, spilled = read_parts(scf(exe, scf_input(o2, pseudo, "spin yes\ntotal_moment 2\ndos yes\ndos_grid 1 1 1\ndos_projected yes\ndos_width 0.2 ev\n"))["text"])[4:]
     check("O2 with a fixed moment: p of each atom %.3f up, %.3f down, spilling %.2f %%" % (*held[0][1]["p"], spilled),
           abs(held[0][1]["p"][0] - held[0][1]["p"][1] - 1) < 0.1 and spilled < 3)
+    # Four unpaired electrons: a filled level of spin up lies above an empty one of spin down, each spin has its own gap.
+    text = scf(exe, scf_input(o2, pseudo, "spin yes\ntotal_moment 4\ndos yes\ndos_grid 1 1 1\ndos_projected yes\ndos_width 0.05 ev\n"))["text"]
+    held, spilled = read_parts(text)[4:]
+    both = [sum(v[s] for _, shells in held for v in shells.values()) for s in (0, 1)]
+    check("O2 with four unpaired electrons: %.3f up and %.3f down in the orbitals, spilling %.2f %%" % (*both, spilled),
+          # The eighth level is a diffuse one, which the orbitals of the atoms hold in part only.
+          both[0] > 6.5 and abs(both[1] - 4) < 0.1 and abs(sum(both) - 12 * (1 - spilled / 100)) < 1e-3)
+    return good
+
+
+def dos_electrons(exe, pseudo):
+    """The integral of each spin up to its Fermi level on the grid is its number of electrons."""
+    good = True
+    cold = dict(smearing="cold", width=0.02)
+    iron = crystal(BCC(5.42), [["Fe", 0, 0, 0]], 60, 14, (4, 4, 4), **cold)
+    cases = (("Al", crystal(FCC(7.63), [["Al", 0, 0, 0]], 20, 8, (4, 4, 4), **cold), "", [3]),
+             ("Si", crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", .25, .25, .25]], 20, 6, (3, 3, 3)), "", [8]),
+             ("Fe, free moment", iron, "spin yes\nstart_moment Fe 3\n", [16]),
+             ("Fe, moment 1.5", iron, "spin yes\ntotal_moment 1.5\n", [8.75, 7.25]))
+    for name, c, extra, wanted in cases:
+        for method in ("", "dos_width 0.1 ev\n"):
+            text = scf(exe, scf_input(c, pseudo, extra + "dos yes\ndos_projected yes\ndos_grid 6 6 6\ndos_step 0.01 ev\n" + method))["text"]
+            total, spins, _, parts, held, spilled = read_parts(text)
+            line = re.search(r"Fermi levels? on this grid +(\S+) eV(?: \(up\), (\S+) eV)?", text)
+            gap = re.search(r"highest filled level on this grid (\S+) eV, lowest empty level (\S+) eV", text)
+            levels = [0.5 * (float(gap[1]) + float(gap[2]))] if gap else [float(x) for x in line.groups() if x]
+            found = []
+            for level, rows in zip(levels, spins if len(wanted) == 2 else [total]):
+                above = next(i for i, r in enumerate(rows) if r[0] > level)
+                (a, _, n), (b, _, m) = rows[above - 1:above + 1]
+                found.append(n + (m - n) * (level - a) / (b - a))
+            ok = len(found) == len(wanted) and all(abs(x - y) < 0.01 for x, y in zip(found, wanted))
+            if spins:
+                ok = ok and all(abs(u[2] + d[2] - t[2]) < 3e-6 for t, u, d in zip(total, *spins))
+            print("%-90s %s" % ("%s, %s: %s of %s electrons below the Fermi level, spilling %.2f %%" % (name, "Gaussians" if method else "tetrahedra",
+                  " and ".join("%.4f" % x for x in found), " and ".join("%g" % x for x in wanted), spilled), "ok" if ok else "FAIL"))
+            good &= ok
     return good
 
 
@@ -1268,7 +1305,7 @@ if __name__ == "__main__":
              "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "relax": relax, "relax_cell": relax_cell, "relax_reference": relax_reference,
             
              "bands": bands, "bands_reference": bands_reference,
-             "dos": dos, "dos_parts": dos_parts, "dos_reference": dos_reference,
+             "dos": dos, "dos_parts": dos_parts, "dos_electrons": dos_electrons, "dos_reference": dos_reference,
              "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge, "card": card, "tight": tight, "compute_on": compute_on}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")

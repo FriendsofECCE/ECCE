@@ -17,6 +17,27 @@ std::vector<Shell> shells(const Crystal& crystal) {
   return out;
 }
 
+void meanOfDegenerate(const Eigen::VectorXd& energies, Eigen::MatrixXd& share) {
+  // Divided at the widest gap until each set is narrow: a row of close levels in a large
+  // cell is not one set, and no degenerate set is divided before its neighbours are.
+  std::vector<std::array<Eigen::Index, 2>> sets{{0, share.cols()}};
+  while (!sets.empty()) {
+    const auto [b, end] = sets.back();
+    sets.pop_back();
+    if (end - b < 2) continue;
+    if (energies[end - 1] - energies[b] < 1e-5) {
+      const Eigen::VectorXd mean = share.middleCols(b, end - b).rowwise().mean();
+      share.middleCols(b, end - b).colwise() = mean;
+      continue;
+    }
+    Eigen::Index cut = b + 1;
+    for (Eigen::Index i = b + 2; i < end; ++i)
+      if (energies[i] - energies[i - 1] > energies[cut] - energies[cut - 1]) cut = i;
+    sets.push_back({b, cut});
+    sets.push_back({cut, end});
+  }
+}
+
 Eigen::MatrixXd shares(const PlaneWaveSystem& system, const Hamiltonian& h, const std::vector<Shell>& shells,
                        const Eigen::MatrixXcd& psi, const Eigen::VectorXd& energies, int bands) {
   const Crystal& crystal = system.crystal();
@@ -45,11 +66,7 @@ Eigen::MatrixXd shares(const PlaneWaveSystem& system, const Hamiltonian& h, cons
   Eigen::MatrixXd all = Eigen::MatrixXd::Zero(static_cast<Eigen::Index>(shells.size()), psi.cols());
   for (Eigen::Index b = 0; b < psi.cols(); ++b)
     for (std::size_t i = 0; i < row.size(); ++i) all(row[i], b) += std::norm(onto(static_cast<Eigen::Index>(i), b));
-  for (Eigen::Index b = 0, end; b < psi.cols(); b = end) {
-    for (end = b + 1; end < psi.cols() && energies[end] - energies[end - 1] < 1e-5; ++end) {}
-    const Eigen::VectorXd mean = all.middleCols(b, end - b).rowwise().mean();
-    all.middleCols(b, end - b).colwise() = mean;
-  }
+  meanOfDegenerate(energies, all);
   return all.leftCols(bands);
 }
 

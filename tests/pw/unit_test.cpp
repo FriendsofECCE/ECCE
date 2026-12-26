@@ -7,6 +7,7 @@
 #include <string>
 
 #include "formfactor.hpp"
+#include "projection.hpp"
 #include "radial.hpp"
 
 using namespace pw;
@@ -188,7 +189,25 @@ static void refused(const std::string& what, const std::string& text, const std:
   truth("refused: " + what + ": " + message.substr(0, 110), ok);
 }
 
+static void degenerateSets() {
+  const auto means = [](const std::vector<double>& e) {
+    Eigen::MatrixXd share(1, static_cast<Eigen::Index>(e.size()));
+    for (Eigen::Index i = 0; i < share.cols(); ++i) share(0, i) = static_cast<double>(1 << i);
+    meanOfDegenerate(Eigen::Map<const Eigen::VectorXd>(e.data(), share.cols()), share);
+    return share;
+  };
+  const auto same = [](const Eigen::MatrixXd& a, const std::vector<double>& b) {
+    double worst = 0;
+    for (std::size_t i = 0; i < b.size(); ++i) worst = std::max(worst, std::fabs(a(0, static_cast<Eigen::Index>(i)) - b[i]));
+    return worst;
+  };
+  check("a pair and a triple of one energy get their means", same(means({0, 1e-9, .1, .1, .1 + 1e-9}), {1.5, 1.5, 28. / 3, 28. / 3, 28. / 3}), 1e-14);
+  // Each within 1e-5 of the next, but 28e-6 from the first to the last.
+  check("a row of close levels is not one set, and a pair stays together", same(means({0, 9e-6, 9e-6 + 1e-10, 18.5e-6, 27.7e-6}), {7. / 3, 7. / 3, 7. / 3, 12, 12}), 1e-14);
+}
+
 int main(int argc, char** argv) {
+  degenerateSets();
   double e = 0;
   for (int l = 0; l < 4; ++l)
     for (double x : {0.0, 1e-4, 0.3, l + 0.999, l + 1.001, 7.7, 40.0}) e = std::max(e, std::fabs(sphericalBessel(l, x) - bessel(l, x)));

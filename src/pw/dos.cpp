@@ -81,7 +81,7 @@ Dos densityOfStates(const PlaneWaveSystem& system, const ScfResult& scf, const D
       r.complete = std::min(r.complete, x[bands - 1]);
     }
   }
-  std::array<double, 2> zero;                // of each spin: with a fixed moment they have levels of their own
+  std::array<double, 2> zero{};              // of each spin: with a fixed moment they have levels of their own
   if (system.metal()) {
     const auto level = [&](double wanted, const std::function<double(double)>& count) {
       double low = lowest - 10 * o.width, high = highest + 10 * o.width;
@@ -103,13 +103,19 @@ Dos densityOfStates(const PlaneWaveSystem& system, const ScfResult& scf, const D
   } else {
     r.top = -1e300;
     r.bottom = 1e300;
-    for (int s = 0; s < spins; ++s)          // a spin can be without electrons
+    for (int s = 0; s < spins; ++s) {
+      const int filled = system.occupied(s);   // a spin can be without electrons
+      double top = lowest - 1, bottom = 1e300;
       for (const Eigen::VectorXd& x : levels[s].bands) {
-        if (system.occupied(s)) r.top = std::max(r.top, x[system.occupied(s) - 1]);
-        r.bottom = std::min(r.bottom, x[system.occupied(s)]);
+        if (filled) top = std::max(top, x[filled - 1]);
+        bottom = std::min(bottom, x[filled]);
       }
-    zero = {0.5 * (r.top + r.bottom), 0.5 * (r.top + r.bottom)};
-    r.atZero = states(zero[0]);
+      // The gap of this spin: with a fixed moment a filled level of one can lie above an empty one of the other.
+      zero[s] = 0.5 * (top + bottom);
+      if (filled) r.top = std::max(r.top, top);
+      r.bottom = std::min(r.bottom, bottom);
+      r.atZero += statesOf(s, zero[s]);
+    }
   }
   const double origin = system.metal() ? scf.fermi : r.top;
   const double margin = std::max(1 / kHartreeEv, 4 * o.width);

@@ -17,6 +17,9 @@ std::vector<Shell> shells(const Crystal& crystal);
 Eigen::MatrixXd shares(const PlaneWaveSystem& system, const Hamiltonian& h, const std::vector<Shell>& shells,
                        const Eigen::MatrixXcd& psi, const Eigen::VectorXd& energies, int bands);
 
+// Gives the columns (bands, energies in order) of one energy, within 1e-5 Hartree in all, their mean.
+void meanOfDegenerate(const Eigen::VectorXd& energies, Eigen::MatrixXd& share);
+
 // The mean over the operations: that over the star of an irreducible k-point.
 Eigen::MatrixXd overStar(const std::vector<SymmetryOperation>& operations, const std::vector<Shell>& shells, const Eigen::MatrixXd& share);
 
