@@ -26,6 +26,19 @@ class PBCCmd : public FragCloneCmd
       virtual bool shouldAutoReplicate() const;
       virtual bool shouldAutoReplicateOnUndo() const;
 
+      /** The command runs on the plain cell of a view of na x nb x nc cells:
+       *  undo shows that view again, with shownPick selected.  cellPick is
+       *  the same selection in the plain cell, for redo. */
+      void setView(int na, int nb, int nc, const std::vector<int>& shownPick,
+                   const std::vector<int>& cellPick);
+      bool hasView() const { return p_hasView; }
+      const std::vector<int>& cellPick() const { return p_cellPick; }
 
+   private:
+      bool p_undoIsCell;   // p_undoFrag holds one cell, whatever its factors say
+      bool p_hasView;
+      int p_view[3];
+      std::vector<int> p_shownPick;
+      std::vector<int> p_cellPick;
 };
 #endif

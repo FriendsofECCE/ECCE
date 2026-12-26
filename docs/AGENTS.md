@@ -672,7 +672,8 @@ cluster around the selected atoms. Builder script:
 `cutcluster R [center N] [whole none|molecules|units] [cap none|H|OH]` (R in
 Angstrom, N from 1; without `center` the selection is the centre). It prints one
 `BUILDER: clusteratom EL X Y Z` line per atom and `BUILDER: cluster atoms=N
-caps=M`; undo restores the periodic structure. The geometry is in the wx-free
+caps=M`; undo restores the periodic structure, with the repeated cells and the
+selection that were shown in the Periodic Builder. The geometry is in the wx-free
 `tdat/ClusterCut.H`; test `tests/apps/builder_cut_cluster_test.py`.
 
 Build > Rotamers (#643) turns the OH, SH, NH2, OMe, CHO, COOH and similar end

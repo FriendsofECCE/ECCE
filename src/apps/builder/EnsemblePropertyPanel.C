@@ -1520,8 +1520,8 @@ void EnsemblePropertyPanel::updateSelection()
     dc.Clear();
     dc.SelectObject(wxNullBitmap);
     const int image = p_key->GetImageList(wxIMAGE_LIST_SMALL)->Add(swatch);
-    long row = p_key->InsertItem(m, wxString::Format("%d", rank), image);
-    p_key->SetItem(row, 1, hex);
+    long row = p_key->InsertItem(m, wxString::Format("%d", rank), -1);
+    p_key->SetItem(row, 1, "", image);
     p_key->SetItem(row, 2, wxString::Format("%.4f", m == 0 ? 0.0 : fit.rmsdAfter));
   }
   p_savedCS = sg.getcsSwitch()->whichChild.getValue();

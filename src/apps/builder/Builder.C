@@ -3502,7 +3502,11 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 
    try {
       Command *redone = getCM()->redoCommand();
-      p_groupKeeper.redo(*getCM(), *getSG());
+      auto again = [this]() { p_groupKeeper.redo(*getCM(), *getSG()); };
+      PBC *pbc = dynamic_cast<PBC*>(p_mgr.GetPane(NAME_TOOL_PBC).window);
+      PBCCmd *cellCmd = dynamic_cast<PBCCmd*>(redone);
+      if (pbc && cellCmd) pbc->redo(cellCmd, again);
+      else again();
       if (redone && redone->changesStructure()) markModified();
       refreshSelectionPolyhedra();
       // Make camera view all after execute.
