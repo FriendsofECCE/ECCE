@@ -29,7 +29,8 @@ ORCA = os.path.join(FIX, "calc-orca-water-ccpvdz")
 WHOLE = [("O", 0.0, 0.0, 0.0), ("H", 0.922641, 0.0, 0.652406),
          ("H", -0.922641, 0.0, 0.652406)]
 WATER = [WHOLE[0], WHOLE[2]]
-BENZENE = [("C", 1.395, 0.0, 0.0), ("H", 2.482, 0.0, 0.0)]
+# On a mirror plane of D6h as genmol sets it, 15 degrees from x.
+BENZENE = [("C", 1.347467, 0.361053, 0.0), ("H", 2.397428, 0.642389, 0.0)]
 NUMBER = {"H": 1, "C": 6, "O": 8}
 # label, stored calculation, code to switch to, atoms, point group, ready
 CASES = [
