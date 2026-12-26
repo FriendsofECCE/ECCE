@@ -15,18 +15,23 @@ include(FetchContent)
 set(ECCE_DEPS_WITHOUT_XC ON)  # OpenMP and Eigen only
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
 
-# The layer for graphics cards (docs/ml/gpu.md); the evaluator does not use it yet.
+# The layer for graphics cards (docs/ml/gpu.md).
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gpu ${CMAKE_CURRENT_BINARY_DIR}/gpu)
 
-add_library(ecceml STATIC torchfile.cpp so3.cpp model.cpp evaluator.cpp kernels_base.cpp published.cpp sha256.cpp)
+add_library(ecceml STATIC torchfile.cpp so3.cpp model.cpp evaluator.cpp kernels_base.cpp published.cpp sha256.cpp
+  gpu_evaluator.cpp gpu_kernels.c)
 # util/Filesystem.H, and ghc::filesystem for it below macOS 10.15.
 target_include_directories(ecceml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/../../include ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party)
-target_link_libraries(ecceml PUBLIC Eigen3::Eigen)
+target_link_libraries(ecceml PUBLIC Eigen3::Eigen eccegpu)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(ecceml PUBLIC OpenMP::OpenMP_CXX)
 endif()
 target_compile_options(ecceml PRIVATE -O3)
+# The C file's sums over several blocks are "omp atomic".
+if(OpenMP_CXX_FLAGS)
+  set_source_files_properties(gpu_kernels.c PROPERTIES COMPILE_OPTIONS "${OpenMP_CXX_FLAGS}")
+endif()
 # The inner loops a second time for AVX2 + FMA, used when the processor has
 # them (kernels.hpp); everything else keeps the platform's baseline, so one
 # package runs on every machine.  As in src/qm.
@@ -75,6 +80,10 @@ foreach(_m density scalar tensor)
   add_test(NAME ml_${_m}_base COMMAND ml_test ${_ml_data}/${_m}.model ${_ml_data}/${_m}.txt)
   set_tests_properties(ml_${_m}_base PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=2;ECCE_ML_SIMD=base" PROCESSORS 2)
 endforeach()
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME ml_ptx_current COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../gpu/ptx_checksum.py --check ${CMAKE_CURRENT_SOURCE_DIR}/gpu_kernels.c)
+endif()
 add_test(NAME ml_kernels COMMAND ml_test kernels -)
 add_test(NAME ml_program COMMAND ecce-ml ${_ml_data}/density.model ${_ml_data}/silicon.xyz --threads 2)
 add_test(NAME ml_program_not_a_model COMMAND ecce-ml ${_ml_data}/silicon.xyz ${_ml_data}/silicon.xyz)

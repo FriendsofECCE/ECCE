@@ -6,6 +6,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace eccegpu {
@@ -56,6 +57,7 @@ class Buffer {
   Buffer(const Buffer&) = delete;
   Buffer& operator=(const Buffer&) = delete;
   Buffer(Buffer&& o) noexcept : d_(o.d_), p_(o.p_), room_(o.room_) { o.p_ = nullptr; o.room_ = 0; }
+  Buffer& operator=(Buffer&& o) noexcept { std::swap(d_, o.d_); std::swap(p_, o.p_); std::swap(room_, o.room_); return *this; }
   ~Buffer() { if (p_) d_->release(p_); }
   T* need(Device& d, size_t n) {
     if (n > room_) {

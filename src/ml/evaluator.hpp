@@ -41,6 +41,12 @@ class Evaluator {
   static std::unique_ptr<Evaluator> create(std::shared_ptr<const Model> m, bool single, bool baseline = false);
 };
 
+// On an NVIDIA graphics card, in single precision with the energy, forces and
+// stress summed in double.  Throws eccegpu::Error with a sentence for the user
+// when there is no card, or when the model is not one the card can take.
+// host: the same kernels on the processor, for the tests.
+std::unique_ptr<Evaluator> createOnCard(std::shared_ptr<const Model> m, bool host = false);
+
 // Radial basis of one distance and its derivative.
 void radialBasis(const Model& m, int zi, int zj, double r, double* b, double* db);
 

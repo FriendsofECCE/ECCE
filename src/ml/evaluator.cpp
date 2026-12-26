@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "kernels.hpp"
+#include "parts.hpp"
 #include "published.hpp"
 #include "so3.hpp"
 #ifdef _OPENMP
@@ -14,7 +15,6 @@
 #endif
 
 namespace eccml {
-namespace {
 
 // 1 at 0, 0 with two derivatives at the cutoff.
 void envelope(double r, double rc, double p, double& f, double& df) {
@@ -22,12 +22,6 @@ void envelope(double r, double rc, double p, double& f, double& df) {
   const double x = r / rc, a = (p + 1) * (p + 2) / 2, b = p * (p + 2), c = p * (p + 1) / 2, xp = std::pow(x, p - 1);
   f = 1 - xp * x * (a - x * (b - c * x));
   df = -xp * (a * p - x * (b * (p + 1) - c * (p + 2) * x)) / rc;
-}
-
-double dot(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-
-std::array<double, 3> cross(const std::array<double, 3>& a, const std::array<double, 3>& b) {
-  return {{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
 }
 
 // Half of the ZBL energy of a pair, as the model counts every pair twice.
@@ -40,6 +34,22 @@ void repulsion(const Model& m, int zi, int zj, double r, double& e, double& de) 
   const double q = 0.5 * 14.3996 * zi * zj / r;
   e = q * phi * f;
   de = q * (dphi * f + phi * df - phi * f / r);
+}
+
+double readout(const Readout& R, const Vec& x, Vec* grad) {
+  if (R.linear.size() > 0) { if (grad) *grad = R.linear; return R.linear.dot(x); }
+  const Vec y = R.hidden * x;
+  const Eigen::ArrayXd g = 1 / (1 + (-y.array()).exp());
+  if (grad) *grad = R.hidden.transpose() * (R.out.array() * R.gain * g * (1 + y.array() * (1 - g))).matrix();
+  return R.out.dot((R.gain * y.array() * g).matrix());
+}
+
+namespace {
+
+double dot(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+std::array<double, 3> cross(const std::array<double, 3>& a, const std::array<double, 3>& b) {
+  return {{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
 }
 
 template <class Real>
@@ -497,14 +507,6 @@ class Engine : public Evaluator {
     for (int k = 0; k < I.copies[size_t(l)]; ++k)
       add(0, L.linear[size_t(l)].middleCols(k * C, C), A.middleCols(L.offset[size_t(l)] + k * w, w), r);
     return r;
-  }
-
-  static double readout(const Readout& R, const Vec& x, Vec* grad) {
-    if (R.linear.size() > 0) { if (grad) *grad = R.linear; return R.linear.dot(x); }
-    const Vec y = R.hidden * x;
-    const Eigen::ArrayXd g = 1 / (1 + (-y.array()).exp());
-    if (grad) *grad = R.hidden.transpose() * (R.out.array() * R.gain * g * (1 + y.array() * (1 - g))).matrix();
-    return R.out.dot((R.gain * y.array() * g).matrix());
   }
 
   std::shared_ptr<const Model> m_;
