@@ -46,6 +46,8 @@ static int report(const char* name, const Xyz& ref, const Xyz& mov,
       printf("%-4d %-3s -> %-4d %9.3f%s\n", (int)a + 1, ref.el[a].c_str(),
              i + 1, r.displacement[i], r.displacement[i] > 1.0 ? "  FAR" : "");
    }
+   printf("bonds broken %d, formed %d\n", (int)r.broken.size(), (int)r.formed.size());
+   if (!r.warning.empty()) printf("WARNING: %s\n", r.warning.c_str());
    printf("%d pair(s) flagged far (> 1.0 A)\n", (int)r.far.size());
    if (!writePath.empty()) {
       vector<double> c = mov.c;

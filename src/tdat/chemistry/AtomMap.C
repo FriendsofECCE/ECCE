@@ -475,6 +475,751 @@ static bool sameAtoms(const vector<string>& refEl, const vector<double>& ref,
    return true;
 }
 
+// ---- fewest changed bonds first, distances second (#1541) ----
+
+namespace {
+
+bool isH(const string& el) { return el == "H" || el == "D" || el == "T"; }
+
+// Squared distances and the penalty (A^2) of a centre whose substituents
+// would have to pass through each other: more than any sum a rotation saves.
+const double HANDED = 25.0;
+
+struct Candidate {
+   vector<int> map;       // moving -> reference, all atoms
+   int changes;           // broken + formed bonds
+   int handed;            // centres of the opposite handedness
+   double sumSq;          // after superposition
+   double score() const { return sumSq + HANDED*handed; }
+};
+
+class BondMatcher {
+ public:
+   BondMatcher(const Problem& P) : P(P), n((int)P.refEl->size()), work(0), full(false)
+   {
+      hostR = hosts(*P.refEl, P.refNb, *P.ref);
+      hostM = hosts(*P.movEl, P.movNb, *P.mov);
+      hR.assign(n, 0); hM.assign(n, 0);
+      for (int i = 0; i < n; i++) {
+         if (hostR[i] >= 0) hR[hostR[i]]++;
+         if (hostM[i] >= 0) hM[hostM[i]]++;
+      }
+      skeleton(*P.refEl, P.refNb, skR);
+      skeleton(*P.movEl, P.movNb, skM);
+      colR = colours(*P.refEl, P.refNb, *P.movEl, P.movNb);
+      searchOrder();
+   }
+
+   // Every heavy-atom map with the fewest changes, up to a number that the
+   // size allows, completed with the hydrogens; best first.  `geo` places the
+   // moving structure, only to say which candidate is tried first.
+   vector<Candidate> solve(const vector<int>& geo, bool& proven)
+   {
+      vector<double> placed = place(geo);
+      vector<int> upper;
+      int limit = -1;
+      proven = false;
+      // The number of changes is fixed first, deepening one bond at a time.
+      const int lower = bound();
+      search(placed, 1000000, 1);
+      if (!found.empty()) { upper = found[0]; limit = polish(upper); }
+      const long budget = 30000000;
+      work = 0;
+      vector< vector<int> > maps;
+      for (int k = lower; k <= limit; k++) {
+         search(placed, k, 4000, budget);
+         if (!found.empty()) { maps = found; proven = true; break; }
+         if (full) break;
+      }
+      if (maps.empty() && !upper.empty()) {
+         maps.push_back(upper);
+         proven = limit == lower;
+      }
+      if (maps.empty()) {   // no heavy atoms, or too many for one try
+         maps.push_back(geo);
+         for (int i = 0; i < n; i++) if (isH((*P.movEl)[i])) maps[0][i] = -1;
+         proven = order.empty();
+      }
+      vector<Candidate> out = complete(maps, geo);
+      // More equivalent maps than were listed: search again from the best
+      // superposition so far, nearest atoms first.
+      for (int again = 0; again < 4 && maps.size() >= 4000; again++) {
+         work = 0;
+         search(place(out[0].map), out[0].changes, 200, budget/4);
+         if (found.empty()) break;
+         vector<Candidate> more = complete(found, out[0].map);
+         const bool better = more[0].changes <= out[0].changes &&
+                             more[0].score() < out[0].score() - 1e-6;
+         out.insert(out.end(), more.begin(), more.end());
+         sort(out);
+         if (!better) break;
+      }
+      return out;
+   }
+
+   Candidate rate(const vector<int>& m) const
+   {
+      Candidate c;
+      c.map = m;
+      vector< pair<int,int> > broken, formed;
+      changed(m, broken, formed);
+      c.changes = (int)(broken.size() + formed.size());
+      const vector<int> inv = inverse(m);
+      c.handed = 0;
+      for (int i = 0; i < n; i++) c.handed += handedAt(i, m, inv);
+      c.sumSq = sumSq(*P.ref, place(m), m);
+      return c;
+   }
+
+   // Bonds of one structure only, in the reference numbering.
+   void changed(const vector<int>& m, vector< pair<int,int> >& broken,
+                vector< pair<int,int> >& formed) const
+   {
+      set< pair<int,int> > r, q;
+      for (int i = 0; i < n; i++) {
+         for (int j : P.refNb[i]) if (i < j) r.insert(pair<int,int>(i, j));
+         for (int j : P.movNb[i])
+            if (i < j) q.insert(pair<int,int>(std::min(m[i], m[j]), std::max(m[i], m[j])));
+      }
+      broken.clear(); formed.clear();
+      for (const pair<int,int>& b : r) if (!q.count(b)) broken.push_back(b);
+      for (const pair<int,int>& b : q) if (!r.count(b)) formed.push_back(b);
+   }
+
+   // The changed bonds by the kind of atom, not by its number: equal for two
+   // maps that only differ by the symmetry of the reactant.
+   vector< vector<int> > kindOfChange(const vector<int>& m) const
+   {
+      vector< pair<int,int> > b[2];
+      changed(m, b[0], b[1]);
+      vector< vector<int> > out;
+      for (int k = 0; k < 2; k++)
+         for (const pair<int,int>& x : b[k]) {
+            const int a = colR[x.first], c = colR[x.second];
+            out.push_back(vector<int>{k, std::min(a, c), std::max(a, c)});
+         }
+      std::sort(out.begin(), out.end());
+      return out;
+   }
+
+   static void sort(vector<Candidate>& c)
+   {
+      std::stable_sort(c.begin(), c.end(), [](const Candidate& a, const Candidate& b) {
+         if (a.changes != b.changes) return a.changes < b.changes;
+         return a.score() < b.score() - 1e-9;
+      });
+   }
+
+   // The two maps differ only in which hydrogen of one four-bonded atom of
+   // either structure is which: a methyl group turned, or another of its
+   // hydrogens leaving.
+   bool onlyTurned(const vector<int>& a, const vector<int>& b) const
+   {
+      const vector<int> ib = inverse(b);
+      for (int i = 0; i < n; i++) {
+         if (a[i] == b[i]) continue;
+         const int h = hostR[a[i]], g = hostM[i];
+         if (!(h >= 0 && h == hostR[b[i]] && P.refNb[h].size() == 4) &&
+             !(g >= 0 && g == hostM[ib[a[i]]] && P.movNb[g].size() == 4)) return false;
+      }
+      return true;
+   }
+
+ private:
+   const Problem& P;
+   const int n;
+   vector<int> hostR, hostM;          // heavy atom a hydrogen sits on, or -1
+   vector<int> hR, hM;                // hydrogens on each heavy atom
+   vector< vector<int> > skR, skM;    // bonds between heavy atoms
+   vector<int> colR, colM;            // kind of atom, by its surroundings
+   vector<int> order;                 // heavy atoms of the moving structure
+   // search state
+   vector< vector<int> > found;
+   vector<int> cur, inv;
+   map<string,int> typeId;
+   vector<int> elR, elM;              // element numbers
+   int nEl;
+   vector<int> restBonds, restH;      // reference minus moving, still open
+   long work, stopAt;
+   bool full;
+   size_t most;
+
+   static vector<int> hosts(const vector<string>& el, const vector< vector<int> >& nb,
+                            const vector<double>& c)
+   {
+      vector<int> h(el.size(), -1);
+      for (size_t i = 0; i < el.size(); i++) {
+         if (!isH(el[i])) continue;
+         double best = 1e300;
+         for (int j : nb[i]) {
+            const double d = dist2(c, (int)i, c, j);
+            if (!isH(el[j]) && d < best) { best = d; h[i] = j; }
+         }
+      }
+      return h;
+   }
+
+   static void skeleton(const vector<string>& el, const vector< vector<int> >& nb,
+                        vector< vector<int> >& sk)
+   {
+      sk.assign(el.size(), vector<int>());
+      for (size_t i = 0; i < el.size(); i++)
+         if (!isH(el[i])) for (int j : nb[i]) if (!isH(el[j])) sk[i].push_back(j);
+   }
+
+   // Kinds of atoms by colour refinement over four bonds, common to both
+   // structures; fills colM, returns those of the reference.
+   vector<int> colours(const vector<string>& er, const vector< vector<int> >& nr,
+                       const vector<string>& em, const vector< vector<int> >& nm)
+   {
+      vector<string> a(er), b(em);
+      vector<int> ca(n), cb(n);
+      for (int round = 0; round < 5; round++) {
+         map<string,int> id;
+         for (const string& x : a) id.insert(std::make_pair(x, (int)id.size()));
+         for (const string& x : b) id.insert(std::make_pair(x, (int)id.size()));
+         for (int i = 0; i < n; i++) { ca[i] = id[a[i]]; cb[i] = id[b[i]]; }
+         for (int s = 0; s < 2; s++) {
+            const vector<int>& c = s ? cb : ca;
+            for (int i = 0; i < n; i++) {
+               vector<int> k;
+               for (int j : (s ? nm : nr)[i]) k.push_back(c[j]);
+               std::sort(k.begin(), k.end());
+               std::ostringstream o;
+               o << c[i];
+               for (int x : k) o << ' ' << x;
+               (s ? b : a)[i] = o.str();
+            }
+         }
+      }
+      colM = cb;
+      return ca;
+   }
+
+   // Along the bonds, from the atom with the fewest partners of its kind.
+   void searchOrder()
+   {
+      map<string,int> el;
+      for (int i = 0; i < n; i++) el.insert(std::make_pair((*P.refEl)[i], (int)el.size()));
+      nEl = (int)el.size();
+      elR.resize(n); elM.resize(n);
+      map<int,int> kind;
+      for (int i = 0; i < n; i++) {
+         elR[i] = el[(*P.refEl)[i]];
+         elM[i] = el[(*P.movEl)[i]];
+         kind[colR[i]]++;
+      }
+      vector<char> done(n, 0);
+      for (;;) {
+         int start = -1;
+         double least = 1e300;
+         for (int i = 0; i < n; i++) {
+            if (done[i] || isH((*P.movEl)[i])) continue;
+            const double k = kind.count(colM[i]) ? kind[colM[i]] : 1e6;
+            if (k < least) { least = k; start = i; }
+         }
+         if (start < 0) break;
+         size_t at = order.size();
+         order.push_back(start);
+         done[start] = 1;
+         for (; at < order.size(); at++)
+            for (int j : skM[order[at]])
+               if (!done[j]) { done[j] = 1; order.push_back(j); }
+      }
+   }
+
+   int bondType(int a, int b) const { return a < b ? a*nEl + b : b*nEl + a; }
+
+   void openCounts()
+   {
+      restBonds.assign(nEl*nEl, 0);
+      restH.assign(nEl*8, 0);
+      for (int i = 0; i < n; i++) {
+         for (int j : skR[i]) if (i < j) restBonds[bondType(elR[i], elR[j])]++;
+         for (int j : skM[i]) if (i < j) restBonds[bondType(elM[i], elM[j])]--;
+         if (!isH((*P.refEl)[i])) countH(elR[i], hR[i], 1);
+         if (!isH((*P.movEl)[i])) countH(elM[i], hM[i], -1);
+      }
+   }
+   void countH(int el, int h, int sign)
+   {
+      for (int k = 0; k < h && k < 8; k++) restH[8*el + k] += sign;
+   }
+   // The atoms still open need at least this many changes.
+   int bound() const
+   {
+      int s = 0;
+      for (int x : restBonds) s += x < 0 ? -x : x;
+      for (int x : restH) s += x < 0 ? -x : x;
+      return s;
+   }
+   int bound() { openCounts(); return static_cast<const BondMatcher*>(this)->bound(); }
+
+   // Taking the pair a (moving), b (reference) out of the open counts, or back.
+   void close(int a, int b, int sign)
+   {
+      for (int j : skR[b]) if (inv[j] >= 0) restBonds[bondType(elR[b], elR[j])] -= sign;
+      for (int j : skM[a]) if (cur[j] >= 0) restBonds[bondType(elM[a], elM[j])] += sign;
+      countH(elR[b], hR[b], -sign);
+      countH(elM[a], hM[a], sign);
+   }
+
+   int step(int a, int b) const
+   {
+      int c = abs(hR[b] - hM[a]);
+      for (int j : skM[a])
+         if (cur[j] >= 0 &&
+             std::find(skR[b].begin(), skR[b].end(), cur[j]) == skR[b].end()) c++;
+      for (int j : skR[b])
+         if (inv[j] >= 0 &&
+             std::find(skM[a].begin(), skM[a].end(), inv[j]) == skM[a].end()) c++;
+      return c;
+   }
+
+   void search(const vector<double>& placed, int k, size_t count, long budget = 30000000)
+   {
+      found.clear();
+      cur.assign(n, -1);
+      inv.assign(n, -1);
+      most = count;
+      full = false;
+      stopAt = budget;
+      openCounts();
+      if (!order.empty()) descend(placed, 0, k);
+   }
+
+   void descend(const vector<double>& placed, size_t at, int left)
+   {
+      if (at == order.size()) {
+         found.push_back(cur);
+         if (found.size() >= most) full = true;
+         return;
+      }
+      const int a = order[at];
+      struct Try { int cost; bool other; double d; int b; };
+      vector<Try> tries;
+      for (int b = 0; b < n; b++) {
+         if (inv[b] >= 0 || elR[b] != elM[a]) continue;
+         work++;
+         const int c = step(a, b);
+         if (c > left) continue;
+         tries.push_back(Try{c, colR[b] != colM[a], dist2(placed, a, *P.ref, b), b});
+      }
+      std::sort(tries.begin(), tries.end(), [](const Try& x, const Try& y) {
+         if (x.cost != y.cost) return x.cost < y.cost;
+         if (x.other != y.other) return !x.other;
+         if (x.d != y.d) return x.d < y.d;
+         return x.b < y.b;
+      });
+      for (const Try& t : tries) {
+         if (work > stopAt) full = true;
+         if (full) return;
+         close(a, t.b, 1);
+         cur[a] = t.b; inv[t.b] = a;
+         if (t.cost + static_cast<const BondMatcher*>(this)->bound() <= left)
+            descend(placed, at + 1, left - t.cost);
+         cur[a] = -1; inv[t.b] = -1;
+         close(a, t.b, -1);
+      }
+   }
+
+   int heavyChanges(const vector<int>& m) const
+   {
+      int c = 0;
+      for (int a : order) {
+         c += 2*abs(hR[m[a]] - hM[a]);
+         int common = 0;
+         for (int j : skM[a])
+            common += std::find(skR[m[a]].begin(), skR[m[a]].end(), m[j]) != skR[m[a]].end();
+         c += (int)skM[a].size() + (int)skR[m[a]].size() - 2*common;
+      }
+      return c/2;
+   }
+
+   // Exchanges two atoms as long as that saves bonds.
+   int polish(vector<int>& m) const
+   {
+      int best = heavyChanges(m);
+      if (order.size() > 400) return best;
+      for (int round = 0; round < 20; round++) {
+         const int before = best;
+         for (size_t i = 0; i < order.size() && best > 0; i++)
+            for (size_t j = i + 1; j < order.size(); j++) {
+               const int a = order[i], b = order[j];
+               if (elM[a] != elM[b]) continue;
+               const int was = around(m, a, b);
+               std::swap(m[a], m[b]);
+               const int now = around(m, a, b);
+               if (now < was) best = heavyChanges(m);
+               else std::swap(m[a], m[b]);
+            }
+         if (best == before) break;
+      }
+      return best;
+   }
+   // Changes that touch the places of a and b.
+   int around(const vector<int>& m, int a, int b) const
+   {
+      int c = 0;
+      const int two[2] = {a, b};
+      for (int x : two) {
+         c += abs(hR[m[x]] - hM[x]);
+         int common = 0;
+         for (int j : skM[x])
+            common += std::find(skR[m[x]].begin(), skR[m[x]].end(), m[j]) != skR[m[x]].end();
+         c += (int)skM[x].size() + (int)skR[m[x]].size() - 2*common;
+      }
+      return c;
+   }
+
+   vector<int> inverse(const vector<int>& m) const
+   {
+      vector<int> i(n, -1);
+      for (int a = 0; a < n; a++) if (m[a] >= 0) i[m[a]] = a;
+      return i;
+   }
+
+   vector<double> place(const vector<int>& m) const
+   {
+      vector<double> c(*P.mov);
+      AtomMap::apply(AtomMap::align(*P.ref, *P.mov, m), c);
+      return c;
+   }
+
+   // Cosine between the normal of the plane i j k and the way to p.
+   static double side(const vector<double>& c, int i, int j, int k, int p)
+   {
+      double u[3], v[3], w[3], nn = 0, ww = 0, s = 0;
+      for (int x = 0; x < 3; x++) {
+         u[x] = c[3*j+x] - c[3*i+x];
+         v[x] = c[3*k+x] - c[3*i+x];
+         w[x] = c[3*p+x] - (c[3*i+x] + c[3*j+x] + c[3*k+x])/3.0;
+      }
+      for (int x = 0; x < 3; x++) {
+         const double q = u[(x+1)%3]*v[(x+2)%3] - u[(x+2)%3]*v[(x+1)%3];
+         nn += q*q; ww += w[x]*w[x]; s += q*w[x];
+      }
+      return nn*ww > 1e-12 ? s/sqrt(nn*ww) : 0.0;
+   }
+
+   // Substituents of reference atom c that sit the other way round, seen from
+   // the fourth one: a kept neighbour, or the one that arrives or leaves, so
+   // that the attack from behind of a substitution counts as right.
+   int handedAt(int c, const vector<int>& m, const vector<int>& inv) const
+   {
+      vector<int> keep, extra;
+      const vector<int>& r = P.refNb[c];
+      if (r.size() + P.movNb[inv[c]].size() < 7) return 0;
+      for (int j : r) extra.push_back(j);
+      for (int a : P.movNb[inv[c]]) {
+         const int j = m[a];
+         vector<int>::iterator f = std::find(extra.begin(), extra.end(), j);
+         if (f == extra.end()) extra.push_back(j);
+         else { keep.push_back(j); extra.erase(f); }
+      }
+      if (keep.size() == 4) { extra.assign(1, keep[3]); keep.pop_back(); }
+      if (keep.size() != 3) return 0;
+      int wrong = 0;
+      for (int p : extra) {
+         const double x = side(*P.ref, keep[0], keep[1], keep[2], p);
+         const double y = side(*P.mov, inv[keep[0]], inv[keep[1]], inv[keep[2]], inv[p]);
+         if (fabs(x) > 0.2 && fabs(y) > 0.2 && x*y < 0) wrong = 1;
+      }
+      return wrong;
+   }
+
+   // Hydrogens of a placed structure: on the partner of their own heavy atom
+   // as far as there is room, then the nearest, then the right way round.
+   void hydrogens(const vector<double>& placed, const vector<int>& hs, vector<int>& m) const
+   {
+      vector<int> hr;
+      for (int i = 0; i < n; i++) if (isH((*P.refEl)[i])) hr.push_back(i);
+      const int k = (int)hs.size();
+      if (!k) return;
+      // Hydrogens of a heavy atom that keeps its number are matched among
+      // themselves; only the others need the full table.
+      const double wrongHost = 1e5, wrongKind = 1e9;
+      vector<double> cost;
+      vector<char> taken(n, 0);
+      vector<int> openM, openR;
+      for (int h : hs) {
+         const int a = hostM[h];
+         if (a < 0 || hM[a] != hR[m[a]]) { openM.push_back(h); continue; }
+         if (taken[a]) continue;
+         taken[a] = 1;
+         vector<int> x, y;
+         for (int j : hs) if (hostM[j] == a) x.push_back(j);
+         for (int j : hr) if (hostR[j] == m[a]) y.push_back(j);
+         match(placed, x, y, m, wrongHost, wrongKind);
+      }
+      vector<char> used(n, 0);
+      for (int h : hs) if (hostM[h] >= 0 && taken[hostM[h]]) used[m[h]] = 1;
+      for (int j : hr) if (!used[j]) openR.push_back(j);
+      match(placed, openM, openR, m, wrongHost, wrongKind);
+
+      vector<int> inv = inverse(m);
+      for (int round = 0; round < 10; round++) {
+         bool better = false;
+         for (int i = 0; i < k; i++)
+            for (int j = i + 1; j < k; j++) {
+               const int a = hs[i], b = hs[j];
+               if ((*P.movEl)[a] != (*P.movEl)[b]) continue;
+               const bool one = hostM[a] >= 0 && hostM[a] == hostM[b];
+               const bool two = hostR[m[a]] >= 0 && hostR[m[a]] == hostR[m[b]];
+               if (!one && !two) continue;
+               set<int> centres;
+               const int host[4] = {hostM[a] < 0 ? -1 : m[hostM[a]],
+                                    hostM[b] < 0 ? -1 : m[hostM[b]],
+                                    hostR[m[a]], hostR[m[b]]};
+               for (int h : host) if (h >= 0) centres.insert(h);
+               double was = 0, now = 0;
+               for (int c : centres) was += HANDED*handedAt(c, m, inv);
+               was += dist2(placed, a, *P.ref, m[a]) + dist2(placed, b, *P.ref, m[b]);
+               std::swap(m[a], m[b]); std::swap(inv[m[a]], inv[m[b]]);
+               for (int c : centres) now += HANDED*handedAt(c, m, inv);
+               now += dist2(placed, a, *P.ref, m[a]) + dist2(placed, b, *P.ref, m[b]);
+               if (now < was - 1e-9) better = true;
+               else { std::swap(m[a], m[b]); std::swap(inv[m[a]], inv[m[b]]); }
+            }
+         if (!better) break;
+      }
+   }
+
+   void match(const vector<double>& placed, const vector<int>& x, const vector<int>& y,
+              vector<int>& m, double wrongHost, double wrongKind) const
+   {
+      const int k = (int)x.size();
+      if (!k) return;
+      vector<double> cost((size_t)k*k);
+      for (int i = 0; i < k; i++)
+         for (int j = 0; j < k; j++) {
+            double c = dist2(placed, x[i], *P.ref, y[j]);
+            const int a = hostM[x[i]];
+            if ((a < 0 ? -1 : m[a]) != hostR[y[j]]) c += wrongHost;
+            if ((*P.movEl)[x[i]] != (*P.refEl)[y[j]]) c += wrongKind;
+            cost[(size_t)i*k + j] = c;
+         }
+      const vector<int> s = AtomMap::assign(cost, k);
+      for (int i = 0; i < k; i++) m[x[i]] = y[s[i]];
+   }
+
+   // The placements the hydrogens of one heavy-atom map are tried from.  Two
+   // atoms or a straight line leave a rotation free, which is then sampled.
+   void placements(const vector<int>& m, const vector<int>& geo,
+                   vector< vector<double> >& out) const
+   {
+      vector<double> w(n, 0.0);
+      vector<int> all(m);
+      double heavy = 0;
+      for (int i = 0; i < n; i++) {
+         if (m[i] >= 0) { w[i] = 1.0; heavy++; }
+         else all[i] = 0;
+      }
+      if (heavy < 2) {
+         out.push_back(place(geo));
+         if (heavy < 1) return;
+      }
+      vector<double> c(*P.mov);
+      AtomMap::apply(alignWeighted(*P.ref, *P.mov, all, w), c);
+      out.push_back(c);
+      double ctr[3], ax[3][3], wide = 0;
+      vector<double> hv;
+      for (int i = 0; i < n; i++) if (m[i] >= 0)
+         for (int k = 0; k < 3; k++) hv.push_back((*P.ref)[3*m[i]+k]);
+      principalFrame(hv, ctr, ax);
+      for (size_t i = 0; i < hv.size(); i += 3)
+         for (int a = 1; a < 3; a++) {
+            double x = 0;
+            for (int k = 0; k < 3; k++) x += (hv[i+k] - ctr[k])*ax[a][k];
+            wide += x*x;
+         }
+      if (wide > 0.1) return;
+      const int turns = 12, axes = heavy < 2 ? 3 : 1;
+      for (int a = 0; a < axes; a++)
+         for (int t = 1; t < turns; t++) {
+            const double an = 2*M_PI*t/turns, co = cos(an), si = sin(an);
+            const double* u = ax[a];
+            vector<double> d(c);
+            for (int i = 0; i < n; i++) {
+               double x[3], dot = 0;
+               for (int k = 0; k < 3; k++) { x[k] = c[3*i+k] - ctr[k]; dot += x[k]*u[k]; }
+               for (int k = 0; k < 3; k++) {
+                  const double cr = u[(k+1)%3]*x[(k+2)%3] - u[(k+2)%3]*x[(k+1)%3];
+                  d[3*i+k] = ctr[k] + x[k]*co + cr*si + u[k]*dot*(1 - co);
+               }
+            }
+            out.push_back(d);
+         }
+   }
+
+   vector<Candidate> complete(vector< vector<int> > maps, const vector<int>& geo) const
+   {
+      vector<int> hs;
+      for (int i = 0; i < n; i++) if (isH((*P.movEl)[i])) hs.push_back(i);
+      // Too many to try with hydrogens: those whose heavy atoms fit best.
+      const size_t tries = std::max((size_t)20, std::min((size_t)4000, (size_t)(4e6/((double)n*n + 1))));
+      if (maps.size() > tries) {
+         vector< pair<double,size_t> > rank;
+         for (size_t i = 0; i < maps.size(); i++) {
+            vector<double> r, q;
+            vector<int> one;
+            for (int a : order) {
+               one.push_back((int)one.size());
+               for (int k = 0; k < 3; k++) {
+                  r.push_back((*P.ref)[3*maps[i][a]+k]);
+                  q.push_back((*P.mov)[3*a+k]);
+               }
+            }
+            rank.push_back(std::make_pair(AtomMap::align(r, q, one).rmsdAfter, i));
+         }
+         std::sort(rank.begin(), rank.end());
+         vector< vector<int> > few;
+         for (size_t i = 0; i < tries; i++) few.push_back(maps[rank[i].second]);
+         maps.swap(few);
+      }
+      vector<Candidate> out;
+      for (const vector<int>& heavy : maps) {
+         vector< vector<double> > from;
+         placements(heavy, geo, from);
+         Candidate best;
+         best.changes = -1;
+         for (vector<double>& placed : from) {
+            vector<int> m = heavy;
+            for (int it = 0; it < 12; it++) {
+               vector<int> next = heavy;
+               hydrogens(placed, hs, next);
+               if (next == m) break;
+               m = next;
+               if (hs.empty()) break;
+               placed = place(m);
+            }
+            const Candidate c = rate(m);
+            if (best.changes < 0 || c.changes < best.changes ||
+                (c.changes == best.changes && c.score() < best.score() - 1e-9)) best = c;
+         }
+         out.push_back(best);
+      }
+      sort(out);
+      return out;
+   }
+};
+
+string atomName(const vector<string>& el, int i)
+{
+   std::ostringstream s;
+   s << el[i] << i + 1;
+   return s.str();
+}
+
+// "H7 moves from C3 to O1" for every hydrogen that changes its heavy atom.
+string movedHydrogens(const vector<string>& el, const vector< pair<int,int> >& broken,
+                      const vector< pair<int,int> >& formed)
+{
+   string out;
+   int count = 0;
+   for (const pair<int,int>& f : formed) {
+      if (isH(el[f.first]) == isH(el[f.second])) continue;
+      const int h = isH(el[f.first]) ? f.first : f.second;
+      const int to = f.first + f.second - h;
+      int from = -1;
+      for (const pair<int,int>& b : broken)
+         if ((b.first == h || b.second == h) && !isH(el[b.first + b.second - h]))
+            from = b.first + b.second - h;
+      if (++count > 6) { out += ", ..."; break; }
+      if (!out.empty()) out += ", ";
+      out += atomName(el, h) + " moves ";
+      if (from >= 0) out += "from " + atomName(el, from) + " ";
+      out += "to " + atomName(el, to);
+   }
+   return out;
+}
+
+string bondList(const vector<string>& el, const vector< pair<int,int> >& bonds)
+{
+   string out;
+   for (size_t i = 0; i < bonds.size(); i++) {
+      if (i == 6) { out += ", ..."; break; }
+      out += (i ? ", " : "") + atomName(el, bonds[i].first) + "-" +
+             atomName(el, bonds[i].second);
+   }
+   return out.empty() ? "none" : out;
+}
+
+} // namespace
+
+static vector<double> placedBy(const Problem& P, const vector<int>& m)
+{
+   vector<double> c(*P.mov);
+   AtomMap::apply(AtomMap::align(*P.ref, *P.mov, m), c);
+   return c;
+}
+
+// The map to use: `geo` is the best by distances alone, `given` the order of
+// the files when the elements allow it (else empty).
+static vector<int> chooseByBonds(const Problem& P, const vector<int>& geo,
+                                 const vector<int>& given, AtomMapResult& res)
+{
+   const vector<string>& el = *P.refEl;
+   BondMatcher B(P);
+   bool proven = false;
+   const vector<Candidate> all = B.solve(geo, proven);
+   Candidate use = all[0];
+   std::ostringstream note;
+   bool kept = false;
+   if (!given.empty()) {
+      const Candidate g = B.rate(given);
+      double far = 0.0;
+      const vector<double> placed = placedBy(P, given);
+      for (size_t i = 0; i < given.size(); i++)
+         far = std::max(far, sqrt(dist2(placed, (int)i, *P.ref, (int)i)));
+      const bool near = g.score() <= 1.1*use.score() + 1e-6;
+      if (g.changes <= use.changes)
+         kept = near || (g.handed <= use.handed && B.onlyTurned(given, use.map));
+      else {
+         // A relay of protons, or a shift between equal places: more bonds
+         // change than need to, on purpose.  A wrong number moves two atoms
+         // to each other's place, which changes four bonds and is a long way.
+         kept = (near || use.changes == 0) &&
+                (g.changes - use.changes <= 2 || far <= 1.3);
+         if (kept) {
+            vector< pair<int,int> > b, f;
+            B.changed(given, b, f);
+            const string h = movedHydrogens(el, b, f);
+            note << "The numbering was kept, but another one changes fewer bonds ("
+                 << use.changes << " instead of " << g.changes << "). As numbered now, "
+                 << (h.empty() ? "bonds broken: " + bondList(el, b) +
+                                 "; formed: " + bondList(el, f) : h)
+                 << ". Check that this is the reaction you mean.";
+         }
+      }
+      if (kept) use = g;
+   }
+   B.changed(use.map, res.broken, res.formed);
+   if (!kept) {
+      if (!proven)
+         note << "The structures are too large or too different to try every "
+                 "match of the atoms; the match may not be the best one. ";
+      const vector< vector<int> > kind = B.kindOfChange(use.map);
+      for (size_t i = 1; i < all.size(); i++) {
+         if (all[i].changes != use.changes || all[i].score() > 1.25*use.score() + 0.1) break;
+         if (B.kindOfChange(all[i].map) == kind) continue;
+         vector< pair<int,int> > b, f;
+         B.changed(all[i].map, b, f);
+         note << "Two matches of the atoms are about equally good. Used: broken "
+              << bondList(el, res.broken) << ", formed " << bondList(el, res.formed)
+              << ". The other: broken " << bondList(el, b) << ", formed "
+              << bondList(el, f) << ". ";
+         break;
+      }
+      const string h = movedHydrogens(el, res.broken, res.formed);
+      if (!h.empty())
+         note << "As matched, " << h << ". Check that this is the reaction you mean.";
+   }
+   res.warning = note.str();
+   while (!res.warning.empty() && res.warning.back() == ' ') res.warning.pop_back();
+   return use.map;
+}
+
 AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& ref,
                            const vector<string>& movEl, const vector<double>& mov,
                            const AtomMapOptions& opt)
@@ -498,7 +1243,6 @@ AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& re
 
    vector<int> best;
    const bool ordered = (refEl == movEl);
-   double identCost = 1e300;
    if (ordered) {
       const AtomAlignment al = align(ref, mov, ident);
       vector<double> placed(mov);
@@ -506,7 +1250,6 @@ AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& re
       double mx = 0.0;
       for (size_t i = 0; i < n; i++)
          mx = std::max(mx, sqrt(dist2(placed, (int)i, ref, (int)i)));
-      identCost = sumSq(ref, placed, ident);
       if (mx <= opt.identityMaxDisp) best = ident;
    }
    if (best.empty()) {
@@ -518,16 +1261,14 @@ AtomMapResult AtomMap::map(const vector<string>& refEl, const vector<double>& re
       double bestCost = 1e300;
       for (size_t s = 0; s < starts.size(); s++) {
          const vector<int> m = refine(P, starts[s]);
-         const AtomAlignment al = align(ref, mov, m);
-         vector<double> placed(mov);
-         apply(al, placed);
-         // Starts are ranked by squared displacement alone, so the
-         // tie-breakers never outvote geometry.
-         const double c = sumSq(ref, placed, m);
+         const double c = sumSq(ref, placedBy(P, m), m);
          if (c < bestCost - 1e-9) { bestCost = c; best = m; }
       }
-      // The given order stays unless a permutation is clearly better.
-      if (ordered && identCost <= 1.1*bestCost) best = ident;
+      best = chooseByBonds(P, best, ordered ? ident : vector<int>(), res);
+   }
+   else {
+      const BondMatcher B(P);
+      B.changed(best, res.broken, res.formed);
    }
 
    res.map = best;

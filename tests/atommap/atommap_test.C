@@ -7,8 +7,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
+#include <map>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "tdat/AtomMap.H"
@@ -17,6 +20,8 @@
 static int failures = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; \
    printf("FAIL %s:%d  ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void fail(const std::string& what) { CHECK(false, "%s", what.c_str()); }
 
 static std::mt19937 rng(20261021);
 
@@ -364,6 +369,150 @@ static void testCrystal()
    CHECK(!AtomMap::mapPeriodic(el, ref, el, moved, flat).ok, "a flat cell is refused");
 }
 
+// Real reactions, both ends with the same numbering in the file (#1541).  The
+// product shuffled at random must come back to it; only the hydrogens of one
+// sp3 carbon may turn (never two of them exchanged on a centre that stays).
+struct Groups {
+   std::vector<int> of, nb;         // atom an H sits on; number of neighbours
+   explicit Groups(const Xyz& s) : of(s.el.size(), -1), nb(s.el.size(), 0)
+   {
+      const int n = (int)s.el.size();
+      for (int i = 0; i < n; i++)
+         for (int j = 0; j < n; j++) {
+            const bool h = s.el[i] == "H" || s.el[j] == "H";
+            if (i == j || dist(s.c, i, s.c, j) > (h ? 1.25 : 1.9)) continue;
+            nb[i]++;
+            if (s.el[i] == "H") of[i] = j;
+         }
+   }
+   bool same(int i, int j) const { return of[i] >= 0 && of[i] == of[j] && nb[of[i]] == 4; }
+};
+
+static bool backInPlace(const Xyz& ref, const Xyz& prod, const std::vector<int>& order,
+                        const AtomMapResult& r, std::string& what)
+{
+   const int n = (int)order.size();
+   std::vector<int> to(n);          // file number of the product -> reactant
+   for (int i = 0; i < n; i++) to[order[i]] = r.map[i];
+   const Groups gr(ref), gp(prod);
+   std::map<int,int> moved;
+   for (int i = 0; i < n; i++) {
+      if (to[i] == i) continue;
+      if (!gr.same(i, to[i]) && !gp.same(i, to[i])) {
+         what = ref.el[i] + std::to_string(i+1) + " taken for " + std::to_string(to[i]+1);
+         return false;
+      }
+      if (gr.same(i, to[i]) && gp.same(i, to[i])) moved[gr.of[i]]++;
+   }
+   for (const std::pair<const int,int>& m : moved) {
+      bool leaving = false;
+      for (const std::pair<int,int>& b : r.broken) leaving |= b.first == m.first || b.second == m.first;
+      for (const std::pair<int,int>& b : r.formed) leaving |= b.first == m.first || b.second == m.first;
+      if (m.second == 2 && !leaving) { what = "two H exchanged"; return false; }
+   }
+   return true;
+}
+
+static void testReactions(const std::string& root)
+{
+   struct { const char* r; const char* p; int broken, formed; } set[] = {
+      {"diels-alder-r", "diels-alder-p", 0, 2}, {"diels-alder-p", "diels-alder-r", 2, 0},
+      {"sn2-r", "sn2-p", 1, 1}, {"sn2-p", "sn2-r", 1, 1}, {"e2-r", "e2-p", 2, 1},
+      {"keto-enol-r", "keto-enol-p", 1, 1}, {"keto-enol-p", "keto-enol-r", 1, 1},
+      {"h-shift-r", "h-shift-p", 1, 1}, {"h-shift-p", "h-shift-r", 1, 1},
+      {"aspirin-a", "aspirin-b", 0, 0}, {"aspirin-a", "aspirin-c", 0, 0},
+      {"aspirin-b", "aspirin-c", 0, 0}};
+   const std::string dir = root + "/tests/atommap/reactions/";
+   for (const auto& t : set) {
+      Xyz a, b;
+      if (!readXyz(dir + t.r + ".xyz", a) || !readXyz(dir + t.p + ".xyz", b)) {
+         fail(std::string("cannot read ") + t.r);
+         continue;
+      }
+      const std::string name = std::string(t.r) + " -> " + t.p;
+      const AtomMapResult id = AtomMap::map(a.el, a.c, b.el, b.c);
+      if (!id.ok || !id.identity) fail(name + ": the given order was changed");
+      std::vector<int> order(a.el.size());
+      for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+      int wrong = 0;
+      std::string first;
+      for (int trial = 0; trial < 50; trial++) {
+         std::shuffle(order.begin(), order.end(), rng);
+         const Xyz m = scramble(b, order, true);
+         const AtomMapResult r = AtomMap::map(a.el, a.c, m.el, m.c);
+         std::string what;
+         bool good = r.ok && backInPlace(a, b, order, r, what);
+         if ((int)r.broken.size() != t.broken || (int)r.formed.size() != t.formed) {
+            good = false;
+            what += " number of changed bonds";
+         }
+         if (!good && !wrong++) first = what;
+      }
+      if (wrong) fail(name + ": " + std::to_string(wrong) + " of 50 wrong, " + first);
+   }
+
+   // Equal places: no bond has to change, yet the numbering says one does.
+   Xyz a, b;
+   if (readXyz(dir + "h-shift-degenerate-r.xyz", a) && readXyz(dir + "h-shift-degenerate-p.xyz", b)) {
+      const AtomMapResult r = AtomMap::map(a.el, a.c, b.el, b.c);
+      if (!r.identity) fail("the shift between equal places was renumbered");
+      if (r.warning.find("H6 moves from C5 to C1") == std::string::npos)
+         fail("the shift between equal places is not named: " + r.warning);
+   }
+   else fail("cannot read the 1,5-hydrogen shift");
+
+   // Two hydrogens on the wrong carbons in the given order are put right.
+   if (readXyz(dir + "diels-alder-r.xyz", a) && readXyz(dir + "diels-alder-p.xyz", b)) {
+      std::vector<int> order(a.el.size());
+      for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+      std::swap(order[6], order[15]);
+      std::string what;
+      const Xyz m = scramble(b, order, false);
+      const AtomMapResult r = AtomMap::map(a.el, a.c, m.el, m.c);
+      if (!backInPlace(a, b, order, r, what)) fail("exchanged hydrogens stay: " + what);
+   }
+}
+
+// 260 atoms in a chain of rings: right, and within the limit of work.
+static void testLarge(const std::string& root)
+{
+   Xyz a, b;
+   const std::string dir = root + "/tests/atommap/reactions/";
+   if (!readXyz(dir + "diels-alder-r.xyz", a) || !readXyz(dir + "diels-alder-p.xyz", b)) {
+      fail("cannot read the Diels-Alder pair");
+      return;
+   }
+   Xyz s, u, big[2];
+   if (!readXyz(dir + "aspirin-a.xyz", s) || !readXyz(dir + "aspirin-c.xyz", u)) {
+      fail("cannot read aspirin");
+      return;
+   }
+   for (int k = 0; k < 2; k++) {
+      big[k] = k ? b : a;
+      const Xyz& more = k ? u : s;
+      for (int c = 1; c <= 12; c++)
+         for (size_t i = 0; i < more.el.size(); i++) {
+            big[k].el.push_back(more.el[i]);
+            big[k].c.push_back(more.c[3*i] + 14.0*(c % 4));
+            big[k].c.push_back(more.c[3*i+1] + 14.0*(c / 4));
+            big[k].c.push_back(more.c[3*i+2]);
+         }
+   }
+   std::vector<int> order(big[0].el.size());
+   for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+   std::shuffle(order.begin(), order.end(), rng);
+   const Xyz m = scramble(big[1], order, true);
+   const std::clock_t t0 = std::clock();
+   const AtomMapResult r = AtomMap::map(big[0].el, big[0].c, m.el, m.c);
+   const double sec = double(std::clock() - t0)/CLOCKS_PER_SEC;
+   printf("%d atoms: %.1f s, %d broken, %d formed\n", (int)order.size(), sec,
+          (int)r.broken.size(), (int)r.formed.size());
+   if (r.broken.size() != 0 || r.formed.size() != 2) fail("large case: wrong bonds");
+   std::string what;
+   if (!backInPlace(big[0], big[1], order, r, what)) fail("large case: " + what);
+   if (sec > 60) fail("large case: too slow");
+}
+
 int main(int argc, char** argv)
 {
    const std::string root = argc > 1 ? argv[1] : ".";
@@ -374,6 +523,8 @@ int main(int argc, char** argv)
    testHeavyAlignment(root);
    testErrors(root);
    testCrystal();
+   testReactions(root);
+   testLarge(root);
    printf(failures ? "%d FAILURES\n" : "all atommap tests passed\n", failures);
    return failures ? 1 : 0;
 }
