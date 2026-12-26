@@ -16,6 +16,7 @@ combo name=ES.Theory.MLP.Program label="Program:" choices="ECCE-ML (included)|Py
 
 box label="Model" cols=1
 combo name=ES.Theory.MLP.Model label="MACE model:" choices="medium-mpa-0|medium-0b3|small|medium|large|medium-omat-0 (ASL)|small-omat-0 (ASL)|mace-matpes-pbe-0 (ASL)|mace-matpes-r2scan-0 (ASL)" default=medium-mpa-0 export=1
+note label="ECCE-ML reads the model file from the folder .cache/mace in the home folder.\nThe help page on MLP (MACE) lists the files and their download pages." show_if="ES.Theory.MLP.Program not in @PYTHON"
 note label="This model is under the Academic Software License:\nno commercial use." show_if="ES.Theory.MLP.Model in @ASL"
 combo name=ES.Theory.MLP.Precision label="Precision:" choices="float32|float64" default=float32 export=1
 check name=ES.Theory.MLP.Dispersion label=" D3 dispersion (needs torch-dftd)" default=0 export=1 enable_if="ES.Theory.MLP.Program in @PYTHON"

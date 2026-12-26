@@ -888,7 +888,9 @@ void CalcEd::doSetContext(const string& codeName)
   // initialize the feedback area
   p_feedback->clearMessage();
   p_feedback->setContextURL(p_context);
-  if (!p_iCalc->messages().empty()) {
+  // The resource is shared with the Builder, whose look for a structure not
+  // saved yet leaves a message that is no fault of the calculation.
+  if (!p_iCalc->messages().empty() && p_iCalc->hasFragment()) {
     // if the calculation contains messages, something is wrong
     p_feedback->setContextLabel("");
     p_feedback->setMessage(p_iCalc->messages(), WxFeedback::ERROR);
@@ -3530,6 +3532,9 @@ void CalcEd::stateMCB(wxCommandEvent& event)
 
 void CalcEd::subjectMCB(wxCommandEvent& event)
 {
+  // Without a code nothing below can be filled in (setup stopped early).
+  if (!p_iCalc || !p_code) return;
+
   // reinitialize fragment(s)
   if (p_frag) {
     delete p_frag;
