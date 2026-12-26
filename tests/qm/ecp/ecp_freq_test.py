@@ -96,8 +96,8 @@ def main():
     # A diatomic turns without changing its Raman intensity.
     act = []
     for geom in ("H 0 0 0\nI 0 0 1.6124515", "H 0 0 0\nI 0 0.8 1.4"):
-        r = rows(run("HI", "hf", "def2-SVP", "frequency", "raman\n", molecule=(0, 1, geom)), "vibrations")
-        act.append(float(r[-1][3]) if r and len(r[-1]) > 3 else 0.0)
+        r = rows(run("HI", "hf", "def2-SVP", "frequency", "raman true\n", molecule=(0, 1, geom)), "raman")
+        act.append(float(r[-1][1]) if r else 0.0)
     check(act[0] > 1 and abs(act[0] - act[1]) < 0.01 * act[0], "Raman activity of HI: %.2f, turned %.2f" % tuple(act))
 
     print("%d failed" % len(bad))
