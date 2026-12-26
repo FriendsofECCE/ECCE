@@ -7,6 +7,7 @@
 #include <vector>
 #include "wx/panel.h"
 #include "wx/timer.h"
+#include "dsm/TaskJob.H"
 #include "wxgui/RemoteInputCheck.H"
 
 class wxButton;
@@ -19,10 +20,10 @@ class wxTextCtrl;
 class RemoteCheckRow : public wxPanel
 {
   public:
-    /// prepare puts the inputs into a new folder and fills in the job; an
-    /// exception's text is shown.  machine: the task's own, or empty.
+    /// prepare fills in the job on the GUI thread, without waiting for a
+    /// file or a server; an exception's text is shown.  launch: the task's machine and login.
     RemoteCheckRow(wxWindow *parent, wxTextCtrl *text, const std::string& code,
-                   const std::string& machine,
+                   const Launchdata& launch,
                    std::function<void(RemoteInputCheck::Job&)> prepare);
     ~RemoteCheckRow() override;
 
@@ -38,6 +39,7 @@ class RemoteCheckRow : public wxPanel
 
     wxTextCtrl *p_text;
     const std::string p_code;
+    const Launchdata p_launch;
     std::vector<std::string> p_machines;
     std::function<void(RemoteInputCheck::Job&)> p_prepare;
     wxButton *p_check, *p_cancel;

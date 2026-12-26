@@ -110,7 +110,8 @@ bool JobCatchUp::loginFor(const TaskJob* calc, RCommandLogin& login, string& why
 
 //  The login of a machine registered in ECCE (the user's entry for it), the
 //  one the Launch panel would use; false if there is none.
-bool JobCatchUp::loginForMachine(const string& machine, RCommandLogin& login, string& why)
+bool JobCatchUp::loginForMachine(const string& machine, RCommandLogin& login, string& why,
+                                 const Launchdata* saved)
 {
   MachinePreferences* prefs = MachinePreferences::lookup(machine);
   RefMachine* m = prefs ? prefs->getRegisteredMachine() : 0;
@@ -131,6 +132,12 @@ bool JobCatchUp::loginForMachine(const string& machine, RCommandLogin& login, st
   login.shellPath = m->shellPath();
   login.libPath = m->libPath();
   login.sourceFile = m->sourceFile();
+  //  As the Launch panel fills itself in for this task (updateControls).
+  if (saved && saved->machine == machine) {
+    if (!saved->remoteShell.empty())
+      login.remShell = RefMachine::sshFamilyName(saved->remoteShell);
+    if (!saved->user.empty() && prefs->isOptionSupported("UN")) login.user = saved->user;
+  }
   return true;
 }
 

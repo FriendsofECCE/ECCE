@@ -2,6 +2,7 @@
 #define REMOTEINPUTCHECK_H
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -13,8 +14,21 @@
 class RemoteInputCheck
 {
   public:
+    /// The files the checks of the window were made on, in a folder of this
+    /// computer that goes with the last one who holds this.
+    struct Staged {
+      std::string dir;
+      std::vector<std::string> files;   // names in it: without what a check wrote
+      void list();
+      Staged() = default;
+      Staged(const Staged&) = delete;
+      Staged& operator=(const Staged&) = delete;
+      ~Staged();
+    };
+
     struct Job {
-      std::string dir;           // the staged inputs; run() removes it
+      std::shared_ptr<const Staged> inputs;   // run() copies them to dir
+      std::string dir;           // an empty folder to work in; run() removes it
       std::string input;         // the run-control file in it
       std::string code;          // as in the .edml file
       std::string machine;       // its ECCE name

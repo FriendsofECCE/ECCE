@@ -22,6 +22,7 @@
 #include "comm/RCommand.H"
 
 class TaskJob;
+struct Launchdata;
 
 namespace JobCatchUp {
 
@@ -34,8 +35,10 @@ using LoginFn = std::function<bool(const RCommandLogin&, RCommand*& login,
 // What opens the login of the calculation's machine; false if unregistered.
 bool loginFor(const TaskJob* calc, RCommandLogin& login, std::string& why);
 
-// The same for a machine registered in ECCE, by name.
-bool loginForMachine(const std::string& machine, RCommandLogin& login, std::string& why);
+// The same for a machine registered in ECCE, by name.  saved: the launch data
+// of a task not launched yet; its user and remote shell come first there.
+bool loginForMachine(const std::string& machine, RCommandLogin& login, std::string& why,
+                     const Launchdata* saved = nullptr);
 
 // Runs the remote work after the login (copying the job monitor, its
 // commands); the Organizer runs it off its GUI thread. work owns what it
