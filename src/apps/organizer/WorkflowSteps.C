@@ -2056,6 +2056,8 @@ string WorkflowSteps::resultLine(Resource *step, const string& progress)
     string e = number("%.3f", hartree);
     if (e[0] == '-') e = "\xe2\x88\x92" + e.substr(1);
     line = (fe.ts ? "TS E " : "E ") + e + " Eh";
+  } else if (!fe.none.empty()) {
+    line = "no barrier found";
   }
   PropVector *vf = dynamic_cast<PropVector*>(task->getProperty("VIBFREQ"));
   if (vf && !vf->values().empty()) {

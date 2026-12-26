@@ -789,7 +789,7 @@ protected:
   string moveIntoWorkflow(Resource *calc, Session *wf, const string& name,
                           EcceURL *wfUrl);
   void showInWorkflow(const EcceURL& wfUrl, const EcceURL& step);
-  void makeWorkflowFromSelection(Session *into);
+  void makeWorkflowFrom(const EcceURL& url, Session *into);
   // Make Workflow from Selected... / Move Selected into Workflow > (#874).
   struct WorkflowLinkSpec { EcceURL from, to; string name; };
   string severalWorkflowRefusal(const vector<EcceURL>& calcs, Session *into,

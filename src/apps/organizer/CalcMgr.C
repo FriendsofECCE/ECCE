@@ -861,6 +861,19 @@ static string testContextMenuLabels(wxMenu& menu, const string& prefix = "",
   return labels;
 }
 
+// The enabled item with that path ("Run>Launch..."), 0 if none.
+static wxMenuItem *testMenuItem(wxMenu& menu, const string& path, const string& prefix = "")
+{
+  for (wxMenuItem *item : menu.GetMenuItems()) {
+    if (item->IsSeparator() || !item->IsEnabled()) continue;
+    const string here = prefix + string(item->GetItemLabelText().ToUTF8());
+    if (here == path) return item;
+    wxMenuItem *in = item->GetSubMenu() ? testMenuItem(*item->GetSubMenu(), path, here + ">") : 0;
+    if (in) return in;
+  }
+  return 0;
+}
+
 static string newWorkflowName(const vector<Resource*>& calcs,
     const vector<WorkflowSteps::ProposedLink>& links);
 
@@ -4037,6 +4050,40 @@ void CalcMgr::runTestCommand(const string& line)
         if (!it->IsSeparator())
           outcome += "|" + string(it->GetItemLabelText().ToUTF8());
       }
+    } else if (command == "tablecontextclick") {
+      // "tablecontextclick URL PATH": opens that row's menu as
+      // tablecontextmenu does and chooses the item ("Run>Launch...");
+      // a dialog it opens is answered with OK.
+      const size_t gap = calcName.find(' ');
+      const EcceURL url(calcName.substr(0, gap));
+      const string path = gap == string::npos ? "" : calcName.substr(gap + 1);
+      WxResourceTreeItemData *parent = findNode(url.getParent(), true, true);
+      if (parent) {
+        p_treeCtrl->SelectItem(parent->GetId());
+        for (int i = 0; i < 40; i++) { wxYield(); wxMilliSleep(50); }
+      }
+      if (p_contextPanel) p_contextPanel->selectResources(vector<EcceURL>(1, url));
+      menuSource(dynamic_cast<wxWindow*>(p_contextPanel));
+      wxMenu menu;
+      getContextMenu(menu);
+      p_popupOnTree = false;
+      wxMenuItem *item = testMenuItem(menu, path);
+      outcome = item ? "ok" : "no such item";
+      if (item) {
+        wxTimer answer;
+        answer.Bind(wxEVT_TIMER, [](wxTimerEvent&) {
+          for (wxWindowList::compatibility_iterator n =
+                 wxTopLevelWindows.GetFirst(); n; n = n->GetNext()) {
+            wxDialog *d = dynamic_cast<wxDialog*>(n->GetData());
+            if (d && d->IsModal()) d->EndModal(wxID_OK);
+          }
+        });
+        answer.Start(1000);
+        wxCommandEvent chosen(wxEVT_MENU, item->GetId());
+        if (!menu.SafelyProcessEvent(chosen)) GetEventHandler()->ProcessEvent(chosen);
+        for (int i = 0; i < 60; i++) { wxYield(); wxMilliSleep(50); }
+        answer.Stop();
+      }
     } else if (command == "tablecontextmenu") {
       // "tablecontextmenu URL...": selects the URLs' rows in the project
       // table, as a right click on a row does, and lists that menu as
@@ -6776,6 +6823,13 @@ void CalcMgr::OnDuplicate2Click( wxCommandEvent& event )
     // single selection
     WxResourceTreeItemData * sel = findNode(p_currentSelection[0], false, true);
     if (dynamic_cast<TaskJob*>(sel->getResource())) {
+      const string noTs = bandWithoutTs(dynamic_cast<PropertyTask*>(sel->getResource()));
+      if (!noTs.empty()) {
+        p_feedback->clearMessage();
+        setMessage("Nothing was copied: " + noTs + ".", WxFeedback::WARNING);
+        stopDisabler();
+        return;
+      }
       // it is a calculation, so duplicate it and select it in tree
       WxResourceTreeItemData *dup = 0;
       dup = duplicate(sel, true);
@@ -7049,13 +7103,17 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
       PropertyTask *calc = dynamic_cast<PropertyTask*>(task);
       PropTSVecTable *trace = calc && calc->fragment() ?
           (PropTSVecTable*)calc->getProperty("GEOMTRACE") : 0;
-      if (!trace || trace->tables() < 1) {
+      const string noTs = bandWithoutTs(calc);
+      if (!noTs.empty()) { no(noTs + ": nothing copied"); continue; }
+      const bool found = tsSearchEnded(calc);
+      const bool images = found && calc->fragment() &&
+          tsImagesOnly(calc->getProp(VDoc::getEcceNamespace() + ":runtype"));
+      if (!images && (!trace || trace->tables() < 1)) {
         no("no stored geometry yet (no geometry trace): nothing copied");
         continue;
       }
       // The copy would be another run type, which nobody asked to start.
-      if (launch && state == ResourceDescriptor::STATE_COMPLETED &&
-          tsEndsOf(calc->getProp(VDoc::getEcceNamespace() + ":runtype")) != TS_ENDS_NONE) {
+      if (launch && found) {
         no("the transition state is found: use --last-geometry without launch, then "
            "choose the run type");
         continue;
@@ -8632,6 +8690,9 @@ void CalcMgr::OnDuplicate3Click( wxCommandEvent& event )
     } else if (!OrbitalGuess::available(source, why)) {
       p_feedback->clearMessage();
       setMessage(why, WxFeedback::WARNING);
+    } else if (!(why = bandWithoutTs(dynamic_cast<PropertyTask*>(source))).empty()) {
+      p_feedback->clearMessage();
+      setMessage("Nothing was copied: " + why + ".", WxFeedback::WARNING);
     } else {
       WxResourceTreeItemData *dup = duplicate(sel, true);
       if (dup) {
@@ -12217,10 +12278,11 @@ void CalcMgr::showInWorkflow(const EcceURL& wfUrl, const EcceURL& step)
 }
 
 
-//  Make Workflow... / Move into Workflow > on the selected calculation.
-void CalcMgr::makeWorkflowFromSelection(Session *into)
+//  Make Workflow... / Move into Workflow > on the calculation the menu was
+//  opened for: for a row of the table the tree's selection is its folder.
+void CalcMgr::makeWorkflowFrom(const EcceURL& url, Session *into)
 {
-  WxResourceTreeItemData *node = p_treeCtrl->getSelection();
+  WxResourceTreeItemData *node = findNode(url, false, true);
   Resource *calc = node ? node->getResource() : 0;
   if (!calc) return;
   string why = workflowMoveRefusal(calc);
@@ -13115,8 +13177,9 @@ void CalcMgr::getContextMenu(wxMenu & menu)
                                        "workflow as its first step"))
                           : wxString(refusal));
       mk->Enable(refusal.empty());
-      menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
-        CallAfter([this]() { makeWorkflowFromSelection(0); });
+      const EcceURL calcUrl = itemData->getUrl();
+      menu.Bind(wxEVT_MENU, [this, calcUrl](wxCommandEvent&) {
+        CallAfter([this, calcUrl]() { makeWorkflowFrom(calcUrl, 0); });
       }, id);
       wxMenu *into = new wxMenu();
       vector<Session*> flows;
@@ -13134,9 +13197,9 @@ void CalcMgr::getContextMenu(wxMenu & menu)
         int fid = wxWindow::NewControlId();
         into->Append(fid, wxString(s->getName()));
         const EcceURL url = s->getURL();
-        menu.Bind(wxEVT_MENU, [this, url](wxCommandEvent&) {
-          CallAfter([this, url]() {
-            makeWorkflowFromSelection(
+        menu.Bind(wxEVT_MENU, [this, calcUrl, url](wxCommandEvent&) {
+          CallAfter([this, calcUrl, url]() {
+            makeWorkflowFrom(calcUrl,
                 dynamic_cast<Session*>(EDSIFactory::getResource(url)));
           });
         }, fid);
@@ -16143,17 +16206,15 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     PropTSVecTable *geotrace = (PropTSVecTable*)calc->getProperty("GEOMTRACE");
     // A finished search from two ends: the copy goes on from the transition
     // state.  NEB and NEB-CI leave images only: the highest between the ends.
-    const ResourceDescriptor::RUNSTATE ran = calc->getState();
     const string rt = calc->getProp(VDoc::getEcceNamespace() + ":runtype");
-    bool fromTs = tsEndsOf(rt) != TS_ENDS_NONE &&
-                  (ran == ResourceDescriptor::STATE_COMPLETED ||
-                   ran == ResourceDescriptor::STATE_LOADED);
-    if (fromTs && tsImagesOnly(rt)) {
-      string why;
-      const int top = ScanPoint::frame(calc, "max", why);
-      const PropVector *path = dynamic_cast<PropVector*>(calc->getProperty("IRCENERGY"));
-      Fragment *image = top > 0 && path && top + 1 < (int)path->values().size()
-                            ? ScanPoint::fragment(calc, "max", why) : 0;
+    bool fromTs = tsSearchEnded(calc);
+    const bool fromImages = fromTs && tsImagesOnly(rt);
+    string noTs;
+    if (fromImages) {
+      // The callers refuse such a band before they copy; no other structure
+      // stands in for the transition state here either.
+      noTs = bandWithoutTs(calc);
+      Fragment *image = noTs.empty() ? ScanPoint::fragment(calc, "max", noTs) : 0;
       fromTs = image != 0;
       if (image) {
         delete frag;
@@ -16163,8 +16224,13 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     } else if (!geotrace) {
       fromTs = false;
     }
-    if (fromTs && tsImagesOnly(rt)) {
-      // The structure is set.
+    if (fromImages) {
+      if (!fromTs) {
+        tostate = ResourceDescriptor::STATE_ILLEGAL;
+        p_feedback->clearMessage();
+        setMessage("The copy keeps the starting structure: " + noTs + ".",
+                   WxFeedback::WARNING);
+      }
     } else if (geotrace) {
 
       // Reset the Fragment coords with the last step (ensemble: the lowest)

@@ -53,6 +53,15 @@ inline bool tsImagesOnly(const std::string& runtype)
           runtype.find("NEB-TS") == std::string::npos;
 }
 
+/** True for a run that has ended with its results: Completed, or Loaded from
+ *  an output file.  A search from two ends has then found what it can. */
+bool tsSearchEnded(PropertyTask* calc);
+
+/** Why an ended band (tsImagesOnly()) has no transition state to go on from:
+ *  the highest point is an end, or its images are not stored.  "" when the
+ *  highest interior image can be taken, and for every other calculation. */
+std::string bandWithoutTs(PropertyTask* calc);
+
 /** Makes calc, whose structure is now the transition state, an ordinary
  *  calculation: no reactant, product, guess or images, and the run type of
  *  runTypeAfterTs().  Returns that run type, "" when calc was left alone. */
