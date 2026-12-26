@@ -502,6 +502,10 @@ common materials.
   a sheared cell of Si becomes cubic
 - `pw_relax_reference`: relaxed atoms and cells against pw.x, within 3e-3 bohr and
   1e-5 Hartree; skipped until `make_relax_reference.py` has made `relax_reference.json`
+- `pw_vibration_unit`: the orbitals carried from the k-points of a crystal with symmetry to
+  those of a displaced one solve its Hamiltonian (diamond, wurtzite, iron with spin)
+- `pw_vibrations`: frequencies with symmetry and without within 0.3 cm-1, the highest mode
+  against the curvature of the energy within 2 cm-1: Si, SiC, a layer, iron with spin
 - `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
   until `make_forces_reference.py` has made `forces_reference.json`.
 - `pw_stress`: strained Si (all six components), NaCl (xx, yz) and Al (4 atoms, cold

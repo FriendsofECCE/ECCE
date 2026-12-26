@@ -76,7 +76,8 @@ std::vector<Direction> directions(const std::vector<const SymmetryOperation*>& s
   return out;
 }
 
-// The orbitals of a finished run at the k-points of a system with less symmetry.
+}  // namespace
+
 std::vector<Eigen::MatrixXcd> orbitalsAt(const PlaneWaveSystem& from, const ScfResult& r, const PlaneWaveSystem& to) {
   const std::vector<KPoint>&source = from.kpoints(), &target = to.kpoints();
   const Cell& cell = from.crystal().cell;
@@ -119,8 +120,6 @@ std::vector<Eigen::MatrixXcd> orbitalsAt(const PlaneWaveSystem& from, const ScfR
   }
   return out;
 }
-
-}  // namespace
 
 double atomicMass(const std::string& element) {
   // Standard atomic weights: those of the natural mixture of isotopes, as in a measured crystal.
@@ -230,7 +229,15 @@ Vibrations vibrations(const PlaneWaveSystem& system, const ScfResult& scf, const
   }
   const Vector3d left = Eigen::SelfAdjointEigenSolver<Matrix3d>(Matrix3d(shift.transpose() * second * shift / whole)).eigenvalues();
   for (int d = 0; d < 3; ++d) out.acoustic[d] = wavenumber(left[d]);
-  // The sum rule by the smallest change of the matrix that fulfils it on both sides.
+  // The sum rule. An atom that moves alone moves past the points of the grid, which the exchange-correlation energy
+  // feels: that error is in its force on itself, so this block is taken from the others.
+  for (int a = 0; a < n; ++a) {
+    Matrix3d others = Matrix3d::Zero();
+    for (int b = 0; b < n; ++b)
+      if (b != a) others -= second.block<3, 3>(3 * b, 3 * a);
+    second.block<3, 3>(3 * a, 3 * a) = (others + others.transpose()) / 2;
+  }
+  // What is left, by the smallest change that fulfils it on both sides.
   const Eigen::MatrixXd rest = Eigen::MatrixXd::Identity(3 * n, 3 * n) - shift * shift.transpose() / n;
   second = (rest * second * rest).eval();
 

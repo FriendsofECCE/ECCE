@@ -990,7 +990,7 @@ def read_vibrations(text):
 
 
 def vibrations(exe, pseudo):
-    """Against the curvature of the energy along a mode, and with symmetry against without."""
+    """Against the curvature of the energy along a mode, and with symmetry against without; the error of the grid."""
     good = True
     sic = [["Si", 0, 0, 0], ["C", 0.25, 0.25, 0.25]]
     third = 1 / 3
@@ -998,10 +998,14 @@ def vibrations(exe, pseudo):
              "SiC": (crystal(FCC(8.24), sic, 40, 5, (2, 2, 2)), 28.0855, 12.0107),
              # one layer: the modes along the axis differ from those across it
              "SiC layer": (crystal([[5.85, 0, 0], [-2.925, 5.85 * 0.75 ** 0.5, 0], [0, 0, 10]],
-                                   [["Si", third, 2 * third, 0.5], ["C", 2 * third, third, 0.5]], 40, 5, (3, 3, 1)), 28.0855, 12.0107)}
+                                   [["Si", third, 2 * third, 0.5], ["C", 2 * third, third, 0.5]], 30, 5, (2, 2, 1)), 28.0855, 12.0107),
+             # spin, and a translation of half the cell; the H point of bcc iron
+             "Fe, spin": (crystal([[5.36 if i == j else 0 for j in range(3)] for i in range(3)], [["Fe", 0, 0, 0], ["Fe", 0.5, 0.5, 0.5]], 40, 24,
+                                  (2, 2, 2), smearing="gaussian", width=0.02), 55.845, 55.845)}
     for name, (c, m1, m2) in cases.items():
-        w, modes, rule = read_vibrations(scf(exe, scf_input(c, pseudo, "vibrations yes\n"))["text"])
-        r = scf(exe, scf_input(c, pseudo, "vibrations yes\nsymmetry no\n"))
+        spin = "spin yes\nstart_moment Fe 3\n" if "spin" in name else ""
+        w, modes, rule = read_vibrations(scf(exe, scf_input(c, pseudo, spin + "vibrations yes\n"))["text"])
+        r = scf(exe, scf_input(c, pseudo, spin + "vibrations yes\nsymmetry no\n"))
         plain = read_vibrations(r["text"])[0]
         apart = max(abs(a - b) for a, b in zip(w, plain))
         found = int(re.search(r"(\d+) displaced structures", r["text"]).group(1))
@@ -1016,13 +1020,18 @@ def vibrations(exe, pseudo):
             for a, u in zip(atoms, d):
                 for j in range(3):
                     a[1 + j] += sign * size * det([u if i == j else cell[i] for i in range(3)]) / det(cell)
-            e.append(scf(exe, scf_input(dict(c, atoms=atoms), pseudo))["energy"]["TOTAL ENERGY"])
+            e.append(scf(exe, scf_input(dict(c, atoms=atoms), pseudo, spin))["energy"]["TOTAL ENERGY"])
         mass = 1822.888486209 * sum(m * sum(x * x for x in u) for m, u in zip((m1, m2), d))
         curved = ((e[0] - 2 * e[1] + e[2]) / size ** 2 / mass) ** 0.5 * 219474.6313632
-        ok = apart < 0.5 and abs(curved - w[-1]) < 2 and found == 12 and w[:3] == [0, 0, 0]
+        ok = apart < 0.3 and abs(curved - w[-1]) < 2 and found == 12 and w[:3] == [0, 0, 0]
         print("%-9s %s cm-1; without symmetry %.3f apart; from the energy %.2f; sum rule %.2f%s" % (
             name, " ".join("%.2f" % x for x in w[3:]), apart, curved, max(map(abs, rule)), "" if ok else "  FAIL"))
         good &= ok
+    # The grid of the exchange-correlation energy holds the atoms back; the sum rule must take that out.
+    salt = crystal(FCC(10.66), [["Na", 0, 0, 0], ["Cl", 0.5, 0.5, 0.5]], 60, 9, (2, 2, 2))
+    coarse, fine = (read_vibrations(scf(exe, scf_input(salt, pseudo, "vibrations yes\n" + grid))["text"]) for grid in ("", "fft_grid 72 72 72\n"))
+    good &= check(abs(coarse[0][3] - fine[0][3]) < 1 and coarse[2][0] > 5 * abs(fine[2][0]), "NaCl: %.2f cm-1, on a finer grid %.2f; sum rule %.2f and %.2f" % (
+        coarse[0][3], fine[0][3], coarse[2][0], fine[2][0]))
     return good
 
 

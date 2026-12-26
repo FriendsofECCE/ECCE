@@ -220,7 +220,7 @@ void writeVibrations(std::ostream& os, const PlaneWaveSystem& system, const Vibr
   }
   os << "End of vibrations\n";
   print(os, "Acoustic sum rule: before it the three translations had %.2f, %.2f, %.2f cm-1 (exact: 0)\n", v.acoustic[0], v.acoustic[1], v.acoustic[2]);
-  os << "  An estimate of the numerical error of low frequencies; one of w cm-1 is changed by about a^2/2w.\n"
+  os << "  It comes from the grid of the exchange-correlation energy; the sum rule takes it from the force of an atom on itself.\n"
         "No infrared intensities, and no splitting of longitudinal and transverse modes in polar crystals: the frequencies\n"
         "  are the transverse ones.\n";
   print(os, "Time for the vibrations %.2f s, %d displaced structures\n", v.seconds, v.displacements);

@@ -27,6 +27,10 @@ struct Vibrations {
   double seconds = 0;
 };
 
+// The orbitals of a finished run at the k-points of a system with less symmetry: turned with
+// (w^-1)^T, a phase for the translation, the complex conjugate where only -k is a point of the run.
+std::vector<Eigen::MatrixXcd> orbitalsAt(const PlaneWaveSystem& from, const ScfResult& r, const PlaneWaveSystem& to);
+
 double atomicMass(const std::string& element);   // u
 
 // scf must be converged; the symmetry of the system decides which atoms move.
