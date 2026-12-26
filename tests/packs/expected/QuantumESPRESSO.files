@@ -20,6 +20,7 @@ parsers/qe.hubbard
 parsers/qe.latvec
 parsers/qe.launchpp
 parsers/qe.mdstep
+parsers/qe.nebpath
 parsers/qe.scfhist
 parsers/qe.sitemag
 parsers/qe.stress
@@ -29,5 +30,6 @@ parsers/qe.version
 parsers/qe_check.py
 parsers/qe_functional.py
 parsers/qe_parse.py
+parsers/qe_path.py
 parsers/qe_sssp.py
 pixmaps/calcqe.xpm

@@ -52,7 +52,10 @@ struct AtomMapResult
    AtomAlignment alignment;   // moving onto reference, over the mapping
    vector<double> displacement;   // per moving atom, after alignment (A)
    vector<int> far;           // moving atoms over farThreshold
-   AtomMapResult() : ok(false), identity(false), nChanged(0) {}
+   // mapPeriodic only:
+   vector<int> crossed;       // moving atoms replaced by another periodic image
+   double shift[3];           // median displacement: the ends moved as a whole
+   AtomMapResult() : ok(false), identity(false), nChanged(0), shift{0,0,0} {}
 };
 
 class AtomMap
@@ -66,6 +69,17 @@ class AtomMap
                             const vector<string>& movElements,
                             const vector<double>& movCoords,
                             const AtomMapOptions& options = AtomMapOptions());
+
+   /** The same for two structures of one crystal; cell holds the three
+    *  lattice vectors as rows.  A rotation would take the atoms off their
+    *  sites, so the alignment stays the identity.  movCoords is changed: each
+    *  atom goes to the periodic image nearest to its partner. */
+   static AtomMapResult mapPeriodic(const vector<string>& refElements,
+                                    const vector<double>& refCoords,
+                                    const vector<string>& movElements,
+                                    vector<double>& movCoords,
+                                    const double cell[9],
+                                    const AtomMapOptions& options = AtomMapOptions());
 
    /** Kabsch superposition of moving onto reference over the pairs
     *  moving i <-> reference map[i] (Horn's quaternion form: never a

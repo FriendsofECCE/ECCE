@@ -243,6 +243,13 @@ fi
 (exit "$qeStatus")
 """
 
+# A nudged elastic band (#182): pw becomes the neb.x of the same installation.
+QE_NEB = r"""pw=$(printf '%s\n' "$pw" | sed 's|pw\([^/]*\)$|neb\1|')
+if ! command -v "$pw" >/dev/null 2>&1; then
+  echo "neb.x was not found beside pw.x: $pw" >&2
+fi
+"""
+
 # ai.qe puts the inputs of a band structure and of a density of states behind
 # the SCF input (#153); each begins with its mark.
 QE_MARK = re.compile('^! ecce-(bands|dos)', re.M)
@@ -3075,11 +3082,17 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         retval += 'qeInput='+self.shWord(self.v['inFile'])+'\n'
         retval += QE_RESTART
         try:
-            kinds = QE_MARK.findall(read(self.v['inFile']))
+            deck = read(self.v['inFile'])
         except OSError:
-            kinds = []
+            deck = ''
+        kinds = QE_MARK.findall(deck)
+        path = re.search(r'^BEGIN_PATH_INPUT', deck, re.M)
         if kinds:
             return retval+self.qeLevels(cmd, kinds)
+        if path:
+            # neb.x stands beside pw.x; "-in" is the same option there.
+            cmd = re.sub(r'\bpw(\.x\b)', r'neb\1', cmd)
+            retval += QE_NEB
         if cmd != '':
             retval += cmd+'\n'
         elif number(pstr(self.v['totalprocs'])) <= 1:

@@ -1,0 +1,59 @@
+BEGIN
+BEGIN_PATH_INPUT
+&PATH
+  string_method = 'neb'
+  restart_mode = 'from_scratch'
+  nstep_path = 100
+  num_of_images = 7
+  opt_scheme = 'broyden'
+  CI_scheme = 'auto'
+  first_last_opt = .false.
+  path_thr = 0.05
+  k_max = 0.1
+  k_min = 0.1
+/
+END_PATH_INPUT
+BEGIN_ENGINE_INPUT
+&CONTROL
+  calculation = 'scf'
+  prefix = 'h3'
+  outdir = './qe.scratch'
+  pseudo_dir = 'PSEUDO'
+  tprnfor = .true.
+  tstress = .false.
+/
+&SYSTEM
+  ibrav = 0
+  nat = 3
+  ntyp = 1
+  ecutwfc = 20
+  ecutrho = 160
+  occupations = 'smearing'
+  smearing = 'gaussian'
+  degauss = 0.01
+/
+&ELECTRONS
+  conv_thr = 1.0e-6
+  mixing_beta = 0.7
+/
+ATOMIC_SPECIES
+  H       1.0079  H.pbe-rrkjus.UPF
+CELL_PARAMETERS angstrom
+      6.5000000000     0.0000000000     0.0000000000
+      0.0000000000     5.0000000000     0.0000000000
+      0.0000000000     0.0000000000     5.0000000000
+BEGIN_POSITIONS
+FIRST_IMAGE
+ATOMIC_POSITIONS angstrom
+  H       0.0000000000     0.0000000000     0.0000000000
+  H       1.6000000000     0.0000000000     0.0000000000
+  H       2.3500000000     0.0000000000     0.0000000000
+LAST_IMAGE
+ATOMIC_POSITIONS angstrom
+  H       0.0000000000     0.0000000000     0.0000000000
+  H       0.7500000000     0.0000000000     0.0000000000
+  H       2.3500000000     0.0000000000     0.0000000000
+END_POSITIONS
+K_POINTS gamma
+END_ENGINE_INPUT
+END

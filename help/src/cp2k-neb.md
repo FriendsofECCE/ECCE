@@ -9,7 +9,8 @@ highest image climb to the saddle point, so its top is the transition state.
 2. In a new calculation of the reactant, choose the run type NEB or NEB-CI.
 3. In the **Calculation Editor**, pick the product (and, if you have one, a
    guess for a structure in between). The editor matches the atoms and warns
-   if they do not fit.
+   if they do not fit. The product is not rotated or shifted in the cell; an
+   atom that crosses the cell boundary is replaced by its nearest periodic image.
 4. In **Runtype Details** set:
    - **Images between the ends**: how many structures CP2K puts between the
      two ends. The ends are extra, so 5 gives 7 points on the path.

@@ -4495,6 +4495,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_qe_bands
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_bands_test.py)
+  # #182: neb.x input, its checks, and the path of a real run.
+  add_test(NAME parsers_qe_neb
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_neb_test.py)
   add_test(NAME parsers_qe_dos
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_dos_test.py)
@@ -7836,6 +7840,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME qe_bands_gensub
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/qe_bands_gensub_test.py)
+
+  # #182: a Quantum ESPRESSO path is run by the neb.x beside pw.x.
+  add_test(NAME qe_neb_gensub
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/qe_neb_gensub_test.py)
 
   # #1449: a node count of 0 is named, not a division by zero.
   add_test(NAME gensub_zero_nodes

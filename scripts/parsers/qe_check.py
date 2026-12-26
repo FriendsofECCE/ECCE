@@ -429,7 +429,83 @@ def part(lines, base, finding):
             "pw.x stops without it.".format(calc))
 
 
+PATH = {'string_method': 's', 'restart_mode': 's', 'nstep_path': 'i', 'num_of_images': 'i', 'opt_scheme': 's',
+        'ci_scheme': 's', 'first_last_opt': 'l', 'minimum_image': 'l', 'temp_req': 'r', 'ds': 'r', 'k_max': 'r',
+        'k_min': 'r', 'path_thr': 'r', 'use_masses': 'l', 'use_freezing': 'l', 'lfcp': 'l', 'fcp_mu': 'r',
+        'fcp_thr': 'r', 'fcp_scheme': 's'}
+CHOICES = {'string_method': ('neb', 'smd'), 'restart_mode': ('from_scratch', 'restart'),
+           'opt_scheme': ('quick-min', 'broyden', 'broyden2', 'sd', 'langevin'), 'ci_scheme': ('no-ci', 'auto', 'manual')}
+
+
+def neb(lines, finding):
+    """The neb.x parts of the file.  Returns the pw.x input in it, on the same line
+    numbers, with the positions of the first image only."""
+    clean = [re.sub(r'[!#].*', '', x) for x in lines]
+    engine, images, values = [''] * len(lines), [], {}
+    section, bad = None, False
+    for i, line in enumerate(clean):
+        word = (line.split() or [''])[0].upper()
+        if word in ('BEGIN', 'END', 'BEGIN_PATH_INPUT', 'END_PATH_INPUT', 'END_ENGINE_INPUT'):
+            section = 'path' if word == 'BEGIN_PATH_INPUT' else None
+        elif word in ('BEGIN_ENGINE_INPUT', 'END_POSITIONS'):
+            section = 'engine'
+        elif word == 'BEGIN_POSITIONS':
+            section = 'positions'
+        elif word in ('FIRST_IMAGE', 'INTERMEDIATE_IMAGE', 'LAST_IMAGE'):
+            images.append(dict(name=word, line=i + 1, rows=[]))
+            section = 'image'
+        elif section == 'engine':
+            engine[i] = lines[i]
+        elif section == 'image':
+            if len(images) == 1:
+                engine[i] = lines[i]
+            if word != 'ATOMIC_POSITIONS' and len(line.split()) >= 4:
+                images[-1]['rows'].append(line.split())
+        elif section == 'path':
+            for key, value in re.findall(r"([A-Za-z_]\w*)\s*=\s*('[^']*'|\"[^\"]*\"|[^,\s/]+)", line):
+                low = key.lower()
+                values[low] = (bare(value), i + 1)
+                if low not in PATH:
+                    finding('UNSURE', i + 1, 'keywords', '"{}" is not a keyword of &PATH that this check knows; '
+                            'neb.x stops on an unknown keyword.'.format(key))
+                elif not valueOk(PATH[low], value):
+                    bad = True
+                    finding('BAD', i + 1, 'values', '{} must be {}, not {}.'.format(key, KINDS[PATH[low]], value))
+                elif low in CHOICES and bare(value).lower() not in CHOICES[low]:
+                    bad = True
+                    finding('BAD', i + 1, 'values', '{} must be one of {}.'.format(key, ', '.join(CHOICES[low])))
+                else:
+                    finding('GOOD', i + 1, 'keywords', 'Known neb.x keyword with a valid value.')
+    names = [image['name'] for image in images]
+    if names[:1] != ['FIRST_IMAGE'] or names[-1:] != ['LAST_IMAGE'] or len(names) < 2:
+        finding('BAD', images[0]['line'] if images else 0, 'path', 'A path needs a FIRST_IMAGE and a LAST_IMAGE block, in this order.')
+        return engine
+    symbols = [[re.match(r'[A-Za-z]{0,2}', row[0])[0].capitalize() for row in image['rows']] for image in images]
+    for image, own in zip(images[1:], symbols[1:]):
+        if own != symbols[0]:
+            finding('BAD', image['line'], 'path', '{} does not have the atoms of FIRST_IMAGE: every image needs the same '
+                    'atoms in the same order.'.format(image['name']))
+            return engine
+    ends = [[[number(x) for x in row[1:4]] for row in image['rows']] for image in (images[0], images[-1])]
+    if ends[0] == ends[1]:
+        finding('BAD', images[-1]['line'], 'path', 'The first and the last image are the same structure.')
+        return engine
+    if bad:
+        return engine
+    count = values.get('num_of_images')
+    if not count or int(count[0]) < max(3, len(images)):
+        finding('BAD', count[1] if count else 0, 'path', 'num_of_images counts both ends and must be at least {}.'.format(max(3, len(images))))
+    low, high = (number(values.get(key, ('0.1', 0))[0]) for key in ('k_min', 'k_max'))
+    if low is not None and high is not None and low > high:
+        finding('BAD', values['k_min' if 'k_min' in values else 'k_max'][1], 'path', 'k_min is larger than k_max.')
+    finding('GOOD', '{}-{}'.format(images[0]['line'], images[-1]['line']), 'path',
+            '{} structures given, each with the same {} atoms.'.format(len(images), len(symbols[0])))
+    return engine
+
+
 def check(lines, told, finding):
     """LINES of the whole file; every pw.x input in it is checked on its own."""
+    if any(re.match(r'\s*BEGIN_(?:PATH|ENGINE)_INPUT\b', x, re.I) for x in lines):
+        lines = neb(lines, finding)
     for base, chunk in split(lines):
         part(chunk, base, finding)

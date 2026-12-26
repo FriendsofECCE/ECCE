@@ -131,6 +131,8 @@
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
     <runtype>Dynamics</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
   </Theory>
 
   <TheorySummary>
@@ -153,6 +155,10 @@
     <item key="ES.Runtype.PW.MDSteps" label="Steps"></item>
     <item key="ES.Runtype.PW.MDTimeStep" label="Time Step"></item>
     <item key="ES.Runtype.PW.IonThermostat" label="Temperature"></item>
+  </RuntypeSummary>
+  <RuntypeSummary topLabel="NEB-">
+    <item key="ES.Runtype.NEB.Images" label="Images"></item>
+    <item key="ES.Runtype.PW.NebPathThr" label="Path threshold"></item>
   </RuntypeSummary>
   <RuntypeSummary topLabel="Properties-">
     <item key="ES.Runtype.PW.PrintForces" label="Forces"></item>
@@ -182,9 +188,12 @@
 <DataFiles>
   <Input  type="primary" mimetype="chemical/x-qe-input" comment="true" commentstring="!">qe.pwin</Input>
   <Output type="primary" mimetype="chemical/x-qe-output">qe.pwout</Output>
-  <Output type="parse" verifypattern="Program PWSCF" mimetype="chemical/x-qe-output">qe.pwout</Output>
+  <Output type="parse" verifypattern="Program (PWSCF|NEB)" mimetype="chemical/x-qe-output">qe.pwout</Output>
   <Output type="auxiliary" mimetype="chemical/x-qe-save">qe.qesave</Output>
   <Input type="auxiliary" mimetype="chemical/x-qe-guess">guess.qesavein</Input>
+  <!-- NEB: written by CalcEd and copied to the run directory with the deck. -->
+  <Input type="auxiliary" mimetype="chemical/x-qe-neb">neb_product.xyz</Input>
+  <Input type="auxiliary" mimetype="chemical/x-qe-neb">neb_guess.xyz</Input>
 </DataFiles>
 <RetainOutputFile>qe.qesave</RetainOutputFile>
 

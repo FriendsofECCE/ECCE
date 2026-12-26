@@ -45,7 +45,7 @@
 # Frequency=first: pw.x prints this banner once, at the top.
 [VERSION]
 Script=qe.version
-Begin=Program PWSCF
+Begin=Program (?:PWSCF|NEB)
 Frequency=first
 Skip=0
 Lines=1
@@ -130,7 +130,7 @@ End=Total force =
 # ...) and an unanchored /CPU.*WALL/ would match dozens of them.
 [CPUSEC][ETIME]
 Script=qe.time
-Begin=^\s*PWSCF\s*:
+Begin=^\s*(?:PWSCF|NEB)\s*:
 Frequency=all
 Skip=0
 Lines=1
@@ -395,4 +395,17 @@ Progress=md point=$1/{nstep}
 [PROGRESS]
 Begin=^\s+Computing kpt #:\s*(\d+)\s+of\s+(\d+)
 Progress=path point=$1/$2
+[END]
+
+# neb.x (#182): energies and positions of the images are in <prefix>.path, so
+# the whole output starts the script at the end.
+[IRCCOORD][IRCENERGY][IRCGEOM]
+Script=qe.nebpath
+File=qe.pwout
+Begin=qe.pwout
+[END]
+
+[PROGRESS]
+Begin=^\s+-+ iteration\s+(\d+) -+\s*$
+Progress=neb iter=$1
 [END]

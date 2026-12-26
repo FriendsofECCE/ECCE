@@ -10,3 +10,4 @@
 ##QEHubbard##
 ##QEBands##
 ##QEDos##
+##QEPathEnd##

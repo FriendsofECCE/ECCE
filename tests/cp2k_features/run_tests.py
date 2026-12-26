@@ -423,6 +423,7 @@ def neb_tests():
               and "NUMBER_OF_REPLICA 7" in text and "K_SPRING 0.03" in text
               and "OPTIMIZE_END_POINTS T" in text and text.count("&REPLICA") == 2
               and ("&CI_NEB" in text) == (kind == "CI-NEB"), rt + " writes a band with both ends")
+        check("ROTATE_FRAMES F" in text and "ALIGN_FRAMES F" in text, "  the replicas are not turned inside the cell")
         check(cp2k_check(text) in (True, None), "  cp2k --check accepts it")
     both = dict(ends, **{"neb_guess.xyz": xyz(NH3["atoms"], -0.4)})
     text, err, rc = deck(NH3, "Transition State (NEB)", p, files=both)
@@ -435,6 +436,10 @@ def neb_tests():
     check(rc != 0 and "product structure" in err, "no product structure is refused")
     text, err, rc = deck(NH3, "Transition State (NEB)", p, files={"neb_product.xyz": xyz(NH3["atoms"][:3], 0.1)})
     check(rc != 0 and "same atoms" in err, "ends with different atoms are refused")
+    for a, fine in (("8.00000000", True), ("8.20000000", False)):
+        product = ends["neb_product.xyz"].replace("end\n", 'Lattice="%s 0 0 0 8 0 0 0 8" end\n' % a, 1)
+        text, err, rc = deck(NH3, "Transition State (NEB)", p, files={"neb_product.xyz": product})
+        check((rc == 0) == fine and (fine or "unit cell" in err), "a product with a = %s A is %s" % (a, "accepted" if fine else "refused"))
 
 
 # ---------------------------------------------------------------- real runs
