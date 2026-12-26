@@ -23,6 +23,9 @@ target_link_libraries(cell_overlap_test PRIVATE
   ${XercesC_LIBRARIES} Threads::Threads)
 add_test(NAME resultsh5_cell_overlap COMMAND cell_overlap_test)
 
+add_test(NAME resultsh5_mopac_calc
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/resultsh5/mopac_calc_test.py $<TARGET_FILE:ecce-results>)
+
 # results.h5 written from parsed calculations (#690).
 add_executable(results_calc_test tests/resultsh5/results_calc_test.C)
 target_include_directories(results_calc_test PRIVATE ${XercesC_INCLUDE_DIRS})

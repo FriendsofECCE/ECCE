@@ -994,7 +994,8 @@ void addProperties(IPropCalculation *calc, Model& m)
 {
   const size_t N = m.natoms();
   PropValue *te = dynamic_cast<PropValue*>(calc->getProperty("TE"));
-  if (te != 0 && m.nframes() == 1) m.geomEnergy.push_back(te->value());
+  const double ef = te != 0 ? toHartree(te->units()) : 0;      // MOPAC's is in kcal/mol
+  if (ef != 0 && m.nframes() == 1) m.geomEnergy.push_back(te->value()*ef);
 
   static const char *const schemes[][2] = {
     {"MULLIKEN", "mulliken"}, {"LOEWDIN", "loewdin"}, {"HIRSHFELD", "hirshfeld"},
