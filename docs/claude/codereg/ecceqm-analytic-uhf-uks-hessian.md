@@ -27,10 +27,8 @@ special case written separately would drift.
 * ROHF/ROKS keep finite differences: their orbitals diagonalise a composite
   Fock operator, not one Fock matrix per spin, so W = D F D and the per-spin
   canonical CPHF denominators do not hold; it needs its own response theory.
-* As for RKS, the grid is held fixed and the finite-difference oracle moves it;
-  OH PBE/6-31G* is the worst case at the default 99/590 (max |dH| 9.5e-5,
-  1.2e-5 at 150/974), frequencies still within 0.02 cm-1. Judge on a fine grid.
-* Reference numbers (99/590 pruned, step 0.002 bohr; OH, CH3, NH2, O2
+* As for RKS, the grid moves with the atoms (#1539).
+* Reference numbers with the grid still held fixed (99/590 pruned, step 0.002 bohr; OH, CH3, NH2, O2
   triplet, H2O+ x UHF/SVWN/PBE/B3LYP x 6-31G*/def2-SVP): max |dH| 8e-7 to
   9.5e-5, frequencies within 0.12 cm-1, dipole derivatives within 3.5e-5 au,
   IR within 0.002 km/mol. Phenyl radical UB3LYP/6-31G* frequency run

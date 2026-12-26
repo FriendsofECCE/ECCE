@@ -147,6 +147,10 @@ if(QM_PYTHON3)
   add_test(NAME qm_linear_hessian COMMAND ${QM_PYTHON3} ${_qm_tests}/linear_hessian_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_linear_hessian PROPERTIES TIMEOUT 1200)
+  # Weak bonds and heavy atoms: the grid moves with the atoms in the analytic Hessian too.
+  add_test(NAME qm_weak_hessian COMMAND ${QM_PYTHON3} ${_qm_tests}/weak_hessian_test.py
+           $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
+  set_tests_properties(qm_weak_hessian PROPERTIES TIMEOUT 900)
   add_test(NAME qm_ghost COMMAND ${QM_PYTHON3} ${_qm_tests}/ghost_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_ghost PROPERTIES TIMEOUT 600)

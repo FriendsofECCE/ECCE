@@ -18,8 +18,8 @@ namespace qm {
 bool analytic_hessian_available(const ScfOptions& opt, const ScfResult& r);
 
 // Hessian (hartree/bohr^2, 3N x 3N) and dipole derivatives (a.u., 3 x 3N) at
-// the geometry r was converged for.  For DFT the XC terms are integrated on the
-// SCF's grid held fixed (no grid-weight derivatives).  Needs the two-electron integrals in
+// the geometry r was converged for.  For DFT the grid moves with the atoms,
+// as in the gradient, so this is the gradient's derivative.  Needs the two-electron integrals in
 // core (throws qm::Error when they do not fit).  dalpha is left empty.
 // on_progress(done, total, pass, assembling): the CPHF solves all total
 // perturbations together, so done counts those already converged and pass is

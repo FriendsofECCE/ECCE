@@ -219,7 +219,53 @@ void missing_potential(const std::string& work) {
   rmdir(dir.c_str());
 }
 
+// Second derivatives of the Becke shares against differences of the first ones.
+static void check_partition() {
+  Molecule m;
+  const int Zs[4] = {35, 9, 1, 6};
+  const double x[4][3] = {{0, 0, 0}, {3.2, 0.3, -0.2}, {-1.0, 2.6, 0.4}, {0.5, -1.4, 3.1}};
+  for (int a = 0; a < 4; ++a) {
+    Atom at;
+    at.Z = Zs[a];
+    for (int k = 0; k < 3; ++k) at.x[k] = x[a][k];
+    m.atoms.push_back(at);
+  }
+  double worst = 0, largest = 0;
+  const double off[3][3] = {{0.9, 0.5, 0.3}, {-0.4, 1.3, 0.8}, {1.5, -0.2, 0.7}};
+  for (int A = 0; A < 4; ++A)
+    for (const auto& o : off) {
+      auto first = [&](const Molecule& mm, double* g, Mat* H) {  // of the share itself
+        double p[3];
+        for (int k = 0; k < 3; ++k) p[k] = mm.atoms[A].x[k] + o[k];
+        BeckePartition b(mm);
+        const double s = b.share(A, p);
+        std::fill(g, g + 12, 0.0);
+        b.add_log_gradient(A, p, s, g);
+        if (!H) return;
+        double l[12];
+        *H = Mat::Zero(12, 12);
+        b.add_hessian(A, p, s, l, H->data());
+        for (int i = 0; i < 12; ++i) worst = std::max(worst, std::fabs(s * l[i] - g[i]));
+      };
+      Mat H;
+      double g[12], gp[12], gm[12];
+      first(m, g, &H);
+      largest = std::max(largest, H.cwiseAbs().maxCoeff());
+      for (int q = 0; q < 12; ++q) {
+        const double h = 1e-4;
+        Molecule mm = m;
+        mm.atoms[q / 3].x[q % 3] += h;
+        first(mm, gp, nullptr);
+        mm.atoms[q / 3].x[q % 3] -= 2 * h;
+        first(mm, gm, nullptr);
+        for (int i = 0; i < 12; ++i) worst = std::max(worst, std::fabs((gp[i] - gm[i]) / (2 * h) - H(i, q)));
+      }
+    }
+  check(largest > 0.1 && worst < 1e-6, "second derivatives of the grid weights", worst);
+}
+
 int main(int argc, char** argv) {
+  check_partition();
   check_kernels(kernels_base);
 #ifdef ECCE_QM_AVX2
   __builtin_cpu_init();

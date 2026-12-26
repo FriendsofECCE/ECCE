@@ -94,8 +94,9 @@ void add_second(Mat& H, const Mat& w, const MatV& ii, const MatV& ij, const std:
 }
 
 // hartree/bohr^2: what moving or turning the whole molecule may leave in the
-// Hessian.  A DFT grid and a solvent cavity do neither fully, hence the wide limit.
-constexpr double kInvarianceLimit = 1e-5, kInvarianceLimitGrid = 2e-2;
+// Hessian.  A DFT grid and a solvent cavity move with it but do not turn, and
+// the finite differences share that error, hence the wide limit for turning.
+constexpr double kInvarianceLimit = 1e-5, kInvarianceLimitGridTurn = 2e-2;
 
 // The largest element of the sum over atoms of m[3 a + k].
 double translation_error(const MatV& m) {
@@ -372,7 +373,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   }
 
   // ---- exchange-correlation: skeleton second derivatives and Vxc derivatives
-  // at fixed density; the grid is that of the SCF and does not move.  A closed
+  // at fixed density, on the SCF's grid, which moves with the atoms.  A closed
   // shell goes through libxc unpolarised with the total density. ----
   std::unique_ptr<XcIntegrator> xc;
   const std::vector<Mat> Pxc = nch == 2 ? std::vector<Mat>{r.D_a, r.D_b} : std::vector<Mat>{Dt};
@@ -491,9 +492,11 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   std::unique_ptr<DfResponse> response;
   if (df) response.reset(new DfResponse(*df, Cxc, exx));
   // The response of Vxc on a smaller grid than everything else: it moves
-  // frequencies by less than 0.1 cm-1 and is most of the CPHF time.
+  // frequencies by less than 0.1 cm-1 and is most of the CPHF time.  Beyond
+  // argon the angular part must be finer: CuH is 1 cm-1 off with 194 points.
   std::unique_ptr<XcIntegrator> xc_response;
-  constexpr int response_radial = 50, response_angular = 194;
+  const bool heavy = std::any_of(mol.atoms.begin(), mol.atoms.end(), [](const Atom& a) { return a.basis_Z() > 18; });
+  const int response_radial = 50, response_angular = heavy ? 302 : 194;
   if (xc && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular > 2 * response_radial * response_angular)
     xc_response.reset(new XcIntegrator(basis, fs, make_grid(mol, response_radial, response_angular, true)));
   auto gmat = [&](const std::vector<MatV>& Ws) {
@@ -678,10 +681,10 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
 
   {
     // A move leaves the gradient g as it is, a turn turns it: H (e x r) = e x g.
-    const double limit = xc || pcm ? kInvarianceLimitGrid : kInvarianceLimit;
+    const double turn_limit = xc || pcm ? kInvarianceLimitGridTurn : kInvarianceLimit;
     MatV rows;
     for (int p = 0; p < P; ++p) rows.push_back(H.row(p));
-    check_invariance(translation_error(rows), limit, "moves");
+    check_invariance(translation_error(rows), kInvarianceLimit, "moves");
     const std::vector<double> g = scf_gradient(basis, mol, opt, r);
     double size = 1, worst = 0;
     for (const Atom& a : mol.atoms)
@@ -698,7 +701,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
       const double v = (H * turn - dg).cwiseAbs().maxCoeff() / size;
       if (!(v <= worst)) worst = v;
     }
-    check_invariance(worst, limit, "turns");
+    check_invariance(worst, turn_limit, "turns");
   }
 
   Derivatives d;
