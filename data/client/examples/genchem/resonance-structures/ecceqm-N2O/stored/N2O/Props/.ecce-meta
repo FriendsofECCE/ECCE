@@ -14,6 +14,7 @@ EXCHANGE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 EXCORR	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 EZEROPT	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 GEOMTRACE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+HESSIAN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 LOCMO	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 LOCMOENG	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 LOCMOLABEL	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
