@@ -67,6 +67,9 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked
   const Eigen::Index n = static_cast<Eigen::Index>(start.atoms.size()), all = 3 * n + (o.cell ? 9 : 0);
   auto fixed = [&](Eigen::Index a) { return !o.fixed.empty() && o.fixed[static_cast<std::size_t>(a)]; };
 
+  const auto count = std::count(o.fixed.begin(), o.fixed.end(), true);
+  const bool held = count > 0 && count < n;
+
   // Variables: the atoms in the starting cell, and the symmetric matrix D of
   // a -> a D, r -> D^T r less one, times a length that makes both alike.
   const double length = 2 * std::cbrt(start.cell.volume);
@@ -100,7 +103,7 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked
       if (number == 1) { best.system = std::move(system); best.scf = std::move(r); }
       return best;
     }
-    Forces f = forces(*system, r);
+    Forces f = forces(*system, r, held);
     std::optional<Stress> s;
     if (o.cell) s = stress(*system, r);
 
@@ -152,7 +155,7 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked
         best.trouble = "the self-consistent field with fresh plane waves did not converge";
         return best;
       }
-      best.forces = forces(*best.system, best.scf);
+      best.forces = forces(*best.system, best.scf, held);
       best.stress = stress(*best.system, best.scf);
     }
     if (best.converged) return best;

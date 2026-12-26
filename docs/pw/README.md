@@ -192,7 +192,10 @@ SCF all the same.
 The forces do not quite add up to zero, because the exchange-correlation energy
 changes slightly when all atoms move against the FFT grid (3.5e-6 Ry/bohr in NaCl
 at 88 Ry). The same share of this net force is taken off every atom, as Quantum
-ESPRESSO does, and `Net force removed` states it. Forces add 2 to 5 % to the time.
+ESPRESSO does, and `Net force removed` states it. In a relaxation with some atoms
+held fixed it is not taken off (`Net force kept`): the free atoms then move against
+the grid, and only the full force is the slope of the energy that is being minimised.
+Forces add 2 to 5 % to the time.
 
 ### Stress
 
