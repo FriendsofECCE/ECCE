@@ -30,6 +30,15 @@ struct FinalEnergy
  */
 bool calcNameLess(const std::string& a, const std::string& b);
 
+/**
+ * The point of a stored path whose energy is the calculation's: an IRC's at
+ * coordinate 0 (the TS), of an NEB's images the highest (their coordinate is
+ * the image number, so 0 is the reactant).  -1 for NEB-TS, whose optimised
+ * transition state is none of the images: its total energy counts.
+ */
+int pathResultPoint(const std::string& runtype, const std::vector<double>& coord,
+                    const std::vector<double>& energy);
+
 /** The energy the summary names the final energy; found=false if none. */
 FinalEnergy finalEnergyOf(PropertyTask *task);
 

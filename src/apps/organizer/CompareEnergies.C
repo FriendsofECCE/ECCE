@@ -1,12 +1,25 @@
 #include "CompareEnergies.H"
 
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 
 #include "tdat/EnergyFormat.H"
 
 using std::string;
 using std::vector;
+
+int pathResultPoint(const std::string& runtype, const std::vector<double>& coord,
+                    const std::vector<double>& energy)
+{
+  if (energy.empty() || energy.size() != coord.size() ||
+      runtype.find("NEB-TS") != std::string::npos) return -1;
+  const bool images = runtype.find("NEB") != std::string::npos;
+  size_t at = 0;
+  for (size_t i = 1; i < energy.size(); i++)
+    if (images ? energy[i] > energy[at] : std::fabs(coord[i]) < std::fabs(coord[at])) at = i;
+  return (int)at;
+}
 
 bool finalEnergyHartree(const FinalEnergy& e, double *h)
 {
