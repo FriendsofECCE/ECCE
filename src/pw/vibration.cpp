@@ -121,6 +121,52 @@ std::vector<Eigen::MatrixXcd> orbitalsAt(const PlaneWaveSystem& from, const ScfR
   return out;
 }
 
+std::vector<Vector3d> freeMolecule(const Crystal& crystal) {
+  // Atoms of one molecule are linked by less than kLink; atoms of its images are farther than kGap, which no layer,
+  // chain or molecular crystal is (there librations are vibrations of the crystal).
+  constexpr double kLink = 3.0 / 0.529177210903, kGap = 4.5 / 0.529177210903;
+  const std::size_t n = crystal.atoms.size();
+  std::vector<Vector3d> images;   // the first is the cell itself
+  images.push_back(Vector3d::Zero());
+  for (int i = -2; i <= 2; ++i)
+    for (int j = -2; j <= 2; ++j)
+      for (int k = -2; k <= 2; ++k)
+        if (i || j || k) images.push_back(crystal.cell.cartesian(Vector3d(i, j, k)));
+  std::vector<Vector3d> at(n);
+  std::vector<bool> placed(n, false);
+  std::vector<std::size_t> chain;
+  const auto inCell = [&](std::size_t a) {
+    const Vector3d f = crystal.cell.fractional(crystal.atoms[a].r);
+    return crystal.cell.cartesian(f - Vector3d(f.array().floor()));
+  };
+  if (n < 2) return {};
+  at[0] = inCell(0);
+  placed[0] = true;
+  chain.push_back(0);
+  for (std::size_t c = 0; c < chain.size(); ++c) {
+    const Vector3d from = at[chain[c]];   // may lie outside the cell: the vector to the next atom is wrapped, not the atom
+    for (std::size_t b = 0; b < n; ++b) {
+      if (placed[b]) continue;
+      Vector3d f = crystal.cell.fractional(crystal.atoms[b].r - from);
+      f -= Vector3d(f.array().round());
+      for (const Vector3d& t : images) {
+        const Vector3d d = crystal.cell.cartesian(f) + t;
+        if (d.norm() > kLink) continue;
+        at[b] = from + d;
+        placed[b] = true;
+        chain.push_back(b);
+        break;
+      }
+    }
+  }
+  if (chain.size() < n) return {};
+  for (std::size_t a = 0; a < n; ++a)
+    for (std::size_t b = 0; b < n; ++b)
+      for (std::size_t t = 1; t < images.size(); ++t)
+        if ((at[a] - at[b] - images[t]).norm() < kGap) return {};
+  return at;
+}
+
 double atomicMass(const std::string& element) {
   // Standard atomic weights: those of the natural mixture of isotopes, as in a measured crystal.
   static const std::map<std::string, double> masses{
@@ -242,17 +288,35 @@ Vibrations vibrations(const PlaneWaveSystem& system, const ScfResult& scf, const
   second = (rest * second * rest).eval();
 
   const Eigen::MatrixXd dynamical = root.cwiseInverse().asDiagonal() * second * root.cwiseInverse().asDiagonal();
-  // The three translations are taken out, and stand first in the list.
+  // The translations, and the rotations of a molecule in vacuum, are taken out and stand first in the list.
   Eigen::MatrixXd t = root.asDiagonal() * shift / std::sqrt(whole);
+  const std::vector<Vector3d> molecule = freeMolecule(crystal);
+  if (!molecule.empty()) {
+    Vector3d centre = Vector3d::Zero();
+    for (int a = 0; a < n; ++a) centre += root[3 * a] * root[3 * a] / whole * molecule[a];
+    Eigen::MatrixXd turn(3 * n, 3);
+    for (int a = 0; a < n; ++a)
+      for (int d = 0; d < 3; ++d) turn.block<3, 1>(3 * a, d) = root[3 * a] * Vector3d::Unit(d).cross(molecule[a] - centre);
+    // The axis of a linear molecule turns nothing.
+    const Eigen::SelfAdjointEigenSolver<Matrix3d> inertia(Matrix3d(turn.transpose() * turn));
+    const int axes = static_cast<int>((inertia.eigenvalues().array() > 1e-4 * inertia.eigenvalues()[2]).count());
+    const Eigen::MatrixXd turns = turn * inertia.eigenvectors().rightCols(axes) *
+                                  inertia.eigenvalues().tail(axes).cwiseSqrt().cwiseInverse().asDiagonal();
+    const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> held(Eigen::MatrixXd(turns.transpose() * dynamical * turns));
+    out.rotations = held.eigenvalues().unaryExpr([](double x) { return wavenumber(x); });
+    t.conservativeResize(Eigen::NoChange, 3 + axes);
+    t.rightCols(axes) = turns * held.eigenvectors();
+  }
+  const int still = static_cast<int>(t.cols());
   const Eigen::MatrixXd basis = Eigen::HouseholderQR<Eigen::MatrixXd>(t).householderQ();
-  const Eigen::MatrixXd inner = basis.rightCols(3 * n - 3);
+  const Eigen::MatrixXd inner = basis.rightCols(3 * n - still);
   out.frequencies = Eigen::VectorXd::Zero(3 * n);
   out.modes = Eigen::MatrixXd::Zero(3 * n, 3 * n);
-  out.modes.leftCols(3) = t;
-  if (n > 1) {
+  out.modes.leftCols(still) = t;
+  if (3 * n > still) {
     const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es(Eigen::MatrixXd(inner.transpose() * dynamical * inner));
-    for (int i = 0; i < 3 * n - 3; ++i) out.frequencies[3 + i] = wavenumber(es.eigenvalues()[i]);
-    out.modes.rightCols(3 * n - 3) = inner * es.eigenvectors();
+    for (int i = 0; i < 3 * n - still; ++i) out.frequencies[still + i] = wavenumber(es.eigenvalues()[i]);
+    out.modes.rightCols(3 * n - still) = inner * es.eigenvectors();
   }
   out.modes = (root.cwiseInverse().asDiagonal() * out.modes).eval();
   out.modes.colwise().normalize();

@@ -49,7 +49,9 @@ class Line {
     if (v < least) fail("'" + word(i) + "' must be at least " + std::to_string(least));
     return static_cast<int>(v);
   }
-  void noMore(std::size_t used) const { if (w_.size() > used) fail("'" + w_[used] + "' is not understood here"); }
+  void noMore(std::size_t used, const std::string& hint = "") const {
+    if (w_.size() > used) fail("'" + w_[used] + "' is not understood here" + hint);
+  }
   // A cutoff with its unit; without one it would be a guess by a factor of two.
   double energy(std::size_t i) const {
     const double v = positive(i);
@@ -276,7 +278,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
       else if (v == "cold" || v == "marzari-vanderbilt") o.smearing = Smearing::Cold;
       else if (v == "methfessel-paxton") o.smearing = Smearing::MethfesselPaxton;
       else if (v != "none") l.fail("the smearing must be gaussian, cold (or marzari-vanderbilt), methfessel-paxton or none");
-      l.noMore(2);
+      l.noMore(2, "; the width is a line of its own, such as 'smearing_width 0.02 ry'");
     } else if (key == "forces" || key == "stress") {
       const std::string v = lower(l.word(1));
       if (v != "yes" && v != "no") l.fail(key + " is yes or no");

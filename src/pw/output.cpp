@@ -211,17 +211,23 @@ void writeDisplacement(std::ostream& os, const PlaneWaveSystem& system, const Di
 void writeVibrations(std::ostream& os, const PlaneWaveSystem& system, const Vibrations& v) {
   const Crystal& c = system.crystal();
   const int n = static_cast<int>(c.atoms.size());
+  const int still = 3 + static_cast<int>(v.rotations.size());
   print(os, "\nVibrations (cm-1), %d modes of %d atoms, with the period of the cell\n", 3 * n, n);
   for (int i = 0; i < 3 * n; ++i) {
-    print(os, "Mode %5d %12.3f%s\n", i + 1, v.frequencies[i], i < 3 ? "  translation" : v.frequencies[i] < 0 ? "  imaginary" : "");
+    print(os, "Mode %5d %12.3f%s\n", i + 1, v.frequencies[i], i < 3 ? "  translation" : i < still ? "  rotation" : v.frequencies[i] < 0 ? "  imaginary" : "");
     for (int a = 0; a < n; ++a)
       print(os, "  %5d %-4s %11.7f %11.7f %11.7f\n", a + 1, c.species[c.atoms[a].species].name.c_str(), v.modes(3 * a, i), v.modes(3 * a + 1, i),
             v.modes(3 * a + 2, i));
   }
   os << "End of vibrations\n";
   print(os, "Acoustic sum rule: before it the three translations had %.2f, %.2f, %.2f cm-1 (exact: 0)\n", v.acoustic[0], v.acoustic[1], v.acoustic[2]);
-  os << "  It comes from the grid of the exchange-correlation energy; the sum rule takes it from the force of an atom on itself.\n"
-        "No infrared intensities, and no splitting of longitudinal and transverse modes in polar crystals: the frequencies\n"
+  os << "  It comes from the grid of the exchange-correlation energy; the sum rule takes it from the force of an atom on itself.\n";
+  if (v.rotations.size()) {
+    os << "A single molecule in vacuum: its rotations are not vibrations and are given as 0. In this cell they had";
+    for (Eigen::Index i = 0; i < v.rotations.size(); ++i) print(os, "%s %.2f", i ? "," : "", v.rotations[i]);
+    os << " cm-1,\n  from the grid and from the images of the molecule; a larger cell and a finer grid bring them closer to 0.\n";
+  }
+  os << "No infrared intensities, and no splitting of longitudinal and transverse modes in polar crystals: the frequencies\n"
         "  are the transverse ones.\n";
   print(os, "Time for the vibrations %.2f s, %d displaced structures\n", v.seconds, v.displacements);
 }
