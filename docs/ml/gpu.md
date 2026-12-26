@@ -1,6 +1,6 @@
 # ECCE-ML on an NVIDIA graphics card
 
-Status: the evaluator runs on a card (`ecce-ml --card`, `src/ml/gpu_evaluator.cpp`, `gpu_kernels.c`) and is several times faster than the processor of an ordinary computer. `ecce-mlp-driver` uses it (`device=auto|cpu|card` in the deck). Not made yet: the choice in the panel, `ai.mlp`, the input checker, the help page, `docs/AGENTS.md`, and tests of the kernels, the evaluator, the neighbour list and `device=`.
+Status: the evaluator runs on a card (`ecce-ml --card`, `src/ml/gpu_evaluator.cpp`, `gpu_kernels.c`) and is several times faster than the processor of an ordinary computer. `ecce-mlp-driver` uses it (`device=auto|cpu|card` in the deck, "Compute on" in Theory Details). Tests: `ml_neighbours`, `ml_kept_*`, `ml_card_host_*` (the kernels on the processor), `ml_card_*` (skipped without a card), `ml_driver`. Not compiled or tried: Windows.
 
 ## Rules
 - Without a card everything runs as before. No CUDA toolkit to build or run, nothing of NVIDIA's in the package: `src/gpu/device.cpp` opens the library of the graphics driver (`libcuda.so.1`, `nvcuda.dll`) at run time.
@@ -81,13 +81,13 @@ The kernels run on the processor (`--card-on-processor`) give errors of the same
 
 Dynamics at constant energy, 8 atoms of MgO, 600 K at the start, 20 ps with steps of 2 fs; drift of the total energy in eV per atom and ps: card 3.6e-8, processor single 4.4e-8, processor double 5.3e-8. Single precision adds no visible drift. Not measured for a larger or a molecular system.
 
-Vibrations by finite differences (0.01 Angstrom), 64 atoms of MgO, 192 frequencies, card against the processor in double precision: largest difference 0.011 cm-1, mean 0.002. Not measured for a molecule, where low frequencies are more sensitive.
+Vibrations by finite differences (0.01 Angstrom), 64 atoms of MgO, 192 frequencies, card against the processor in double precision: largest difference 0.011 cm-1, mean 0.002. Water: 0.01 cm-1. Ethanol: 0.02 cm-1, the lowest at 60.89 and 60.91. The output has two decimals. So `auto` may use the card for vibrations.
 
 Optimisation in single precision (processor, BFGS, MgO 64): converges to thresholds of 1e-4, 1e-5 and 3e-6 eV/Angstrom, not to 1e-6 within 60 steps.
 
 ## The setting of ecce-mlp-driver
 - `device=cpu`: never the card. `device=card`: the card, whatever its speed. `device=auto` (also without the keyword): for dynamics, optimisation and vibrations the driver times the card and the processor on the structure and takes the faster one; a single energy and `dtype=float64` stay on the processor.
 - An optimisation on the card with a threshold below 2e-4 eV/Angstrom runs to 2e-4 there and is finished on the processor in double precision. 2e-4 is 30 times the largest rounding error measured, so it is on the safe side.
-- A card that is missing, refuses the model, has too little memory or fails during the run: one sentence, then the processor. Only the missing driver was tried. With `auto` a missing driver is not mentioned.
-- The output names the place (`Computed on:`) and at the end the time per structure, the place and the precision. When an optimisation ends in double precision, the line `Precision:` in the head still says float32.
-- `ECCE_ML_CARD_ON_PROCESSOR=1` puts the card's kernels on the processor, for tests of the driver; not tried yet.
+- A card that is missing, refuses the model, has too little memory or fails during the run: one sentence, then the processor. The last two were tried with simulated failures only (`ECCE_GPU_HOST_MEMORY`, bytes, and `ECCE_GPU_HOST_FAILS`, the number of the launch that fails). With `auto` a missing driver is not mentioned.
+- The output names the place (`Computed on:`) and at the end the time per structure, the place and the precision. When an optimisation is to end in double precision, the line `Precision:` in the head says so. D3 is added on the processor.
+- `ECCE_ML_CARD_ON_PROCESSOR=1` puts the card's kernels on the processor, for tests of the driver.
