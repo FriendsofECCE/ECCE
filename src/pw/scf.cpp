@@ -188,8 +188,9 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   t = seconds();
   Potential vin = potential(in, inMoment);
   r.times.potential += seconds() - t;
-  // ECCE_PW_DOUBLE=1: double precision throughout, for tests.
-  static const bool kSingle = !std::getenv("ECCE_PW_DOUBLE");
+  // ECCE_PW_SINGLE=1: early iterations in single precision. Not the default:
+  // with it a relaxation of the cell now and then ends in the wrong place.
+  static const bool kSingle = std::getenv("ECCE_PW_SINGLE");
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
