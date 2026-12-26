@@ -55,16 +55,24 @@ surfmesh m30b
 """
 
 # #1075: a hook rotation followed at once by saveimage (no paint between)
-# must be lit by the headlight at the new camera, as a mouse turn is.
+# must be lit by the headlight at the new camera, as a mouse turn is. Half
+# turns: the flat molecule shows the same atoms and bonds from behind, so only
+# the light can change the brightness (edge-on, red oxygen hides the white H).
+# Edge-on, the molecule is deeper than before the turn: the picture made before
+# a paint must be the one made after it, with no atom cut by an old near plane.
 LIGHT_SCENE = """windowsize 900 700
 background 0 0 0
 viewall
 hold 2
 saveimage {out}/r0.png 1
-rotatex 90
-saveimage {out}/r90.png 1
-rotate 90
+rotatex 180
+saveimage {out}/rx.png 1
+rotate 180
 saveimage {out}/ry.png 1
+rotate 90
+saveimage {out}/edge.png 1
+hold 2
+saveimage {out}/edgepaint.png 1
 """
 def litMean(path):
     """Mean luminance of the drawn (non-background) pixels on black."""
@@ -238,12 +246,19 @@ def checkLight(out, log):
     p = []
     try:
         ref, n0 = litMean(os.path.join(out, "r0.png"))
-        for n in ("r90", "ry"):
+        for n in ("rx", "ry"):
             m, k = litMean(os.path.join(out, n + ".png"))
             print("      %s: mean %.1f over %d px (before the turn %.1f over %d)"
                   % (n, m, k, ref, n0))
             if k < 200 or abs(m - ref) > 0.15 * ref:
                 p.append("%s mean brightness %.1f, %.1f before the turn" % (n, m, ref))
+        from PIL import Image, ImageChops
+        first, painted = (Image.open(os.path.join(out, n + ".png")).convert("L")
+                          for n in ("edge", "edgepaint"))
+        differ = sum(ImageChops.difference(first, painted).histogram()[17:])
+        print("      edge: %d px differ after a paint" % differ)
+        if differ > 50:
+            p.append("edge-on, %d px differ from the picture after a paint" % differ)
     except OSError as e:
         p.append("missing image: %s" % e)
     if "FAIL" in log:
