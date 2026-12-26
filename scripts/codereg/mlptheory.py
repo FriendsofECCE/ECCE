@@ -51,6 +51,10 @@ class MlpTheoryPanel(EccePanel):
                                   label="MACE model:",
                                   export=1)
         modelSizer.AddWidget(self.model)
+        self.modelNote = wx.StaticText(self,
+            label="ECCE-ML reads the model file from the folder .cache/mace in the home folder.\n"
+                  "The help page on MLP (MACE) lists the files and their download pages.")
+        modelSizer.AddWidget(self.modelNote)
         self.aslNote = wx.StaticText(self,
             label="This model is under the Academic Software License:\n"
                   "no commercial use.")
@@ -80,6 +84,7 @@ class MlpTheoryPanel(EccePanel):
         python = self.program.GetValue() == PROGRAMS[1]
         self.dispersion.Enable(python)
         self.dispersionNote.Show(not python)
+        self.modelNote.Show(not python)
         self.Layout()
 
 
