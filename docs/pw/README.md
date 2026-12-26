@@ -84,6 +84,7 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `total_moment M` | the moment of the cell held at M; without it the smearing has one Fermi level for both spins and the moment is a result | free |
 | `convergence E UNIT` | largest estimated error of the total energy | 1e-10 hartree |
 | `max_iterations N` | of the SCF | 60 |
+| `compute_on automatic`, `processor` or `card` | where the early iterations run; `automatic`: on an NVIDIA graphics card when the calculation is large enough to gain ([gpu.md](gpu.md)) | `processor` |
 | `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
 | `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0; with smearing 0.8 |
 | `forces yes` or `no` | forces on the atoms, see below | `no` |

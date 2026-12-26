@@ -12,6 +12,7 @@
 
 #include "dispersion.hpp"
 #include "ewald.hpp"
+#include "gpu_scf.hpp"
 
 namespace pw {
 namespace {
@@ -139,26 +140,24 @@ Eigen::MatrixXcd PlaneWaveSystem::startingBands(const Hamiltonian& h, int bands)
   return start;
 }
 
-PlaneWaveSystem::Potential PlaneWaveSystem::potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation) const {
+PlaneWaveSystem::Potential PlaneWaveSystem::potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation, bool energiesOnly) const {
   Potential p;
   const Eigen::VectorXcd all = rho + rhoCore_;
-  XcResult xc = opt_.spin ? exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all, magnetisation)
-                          : exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all);
+  XcResult xc = opt_.spin ? exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all, magnetisation, nullptr, energiesOnly)
+                          : exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all, nullptr, energiesOnly);
   p.xc = xc.energy;
-  Eigen::VectorXcd hartree = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(fft_.size())), local = hartree;
-  for (Eigen::Index i = 0; i < rho.size(); ++i) {
-    const Eigen::Index at = static_cast<Eigen::Index>(g_.grid[i]);
-    local[at] = vlocal_[i];
-    if (i) hartree[at] = 4 * kPi / g_.q2[i] * rho[i];   // G = 0 cancels against the ions
-  }
   p.hartree = electrostaticNorm(crystal_.cell, g_, rho);
-  fft_.toReal(hartree.data(), &g_.reach);
-  fft_.toReal(local.data(), &g_.reach);
-  p.vhxc = hartree.real() + xc.v;
-  p.v = p.vhxc + local.real();
+  if (energiesOnly) return p;
+  // The Hartree potential as the real part, that of the ions as the imaginary part.
+  Eigen::VectorXcd both = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(fft_.size()));
+  for (Eigen::Index i = 0; i < rho.size(); ++i)   // G = 0 cancels against the ions
+    both[static_cast<Eigen::Index>(g_.grid[i])] = (i ? 4 * kPi / g_.q2[i] * rho[i] : cplx(0)) + cplx(0, 1) * vlocal_[i];
+  fft_.toReal(both.data(), &g_.reach);
+  p.vhxc = both.real() + xc.v;
+  p.v = p.vhxc + both.imag();
   if (opt_.spin) {
-    p.vhxcDown = hartree.real() + xc.vDown;
-    p.vDown = p.vhxcDown + local.real();
+    p.vhxcDown = both.real() + xc.vDown;
+    p.vDown = p.vhxcDown + both.imag();
   }
   return p;
 }
@@ -198,6 +197,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   // Early iterations run in single precision; ECCE_PW_SINGLE=0 keeps all of them in double, for tests.
   static const char* const kAsked = std::getenv("ECCE_PW_SINGLE");
   static const bool kSingle = !kAsked || std::string(kAsked) != "0";
+  std::unique_ptr<CardScf> card = opt_.maxIterations > 5 ? CardScf::start(h, opt_.bands, opt_.device) : nullptr;
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
@@ -205,17 +205,25 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     // Never in the last iteration (see the test for convergence): its bands are the result.
     const bool single = kSingle && accuracy >= 1e-10 && accuracy * electrons > opt_.tolerance;
     std::vector<double> work(nk, 0);
-    std::vector<std::string> failure(nk);
+    std::vector<char> solved(nk, 1);
+    for (int k = 0; k < nk; ++k) h[k]->setPotential(spinOf(k) ? vin.vDown : vin.v);
+    const auto onProcessor = [&] {
+      std::vector<std::string> failure(nk);
 #pragma omp parallel for schedule(dynamic) if (overK)
-    for (int k = 0; k < nk; ++k) try {
-      h[k]->setPotential(spinOf(k) ? vin.vDown : vin.v);
-      work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single).applications;
-    } catch (const std::exception& e) { failure[k] = e.what(); }
-    for (const std::string& f : failure) if (!f.empty()) throw Error(f);
+      for (int k = 0; k < nk; ++k) try {
+        const DavidsonResult d = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single);
+        work[k] = d.applications;
+        solved[k] = d.converged;
+      } catch (const std::exception& e) { failure[k] = e.what(); }
+      for (const std::string& f : failure) if (!f.empty()) throw Error(f);
+    };
+    bool onCard = card && card->solve(opt_.bands, filled, accuracy, r.psi, r.bands, work);
+    if (!onCard) { card.reset(); onProcessor(); }
     r.times.bands += seconds() - start;
 
     t = seconds();
-    bool enough = true;   // every band that holds electrons was solved accurately
+    // Every band that holds electrons was solved accurately. Bands that start far away (after a card failed) may take a second iteration.
+    bool enough = std::find(solved.begin(), solved.end(), 0) == solved.end();
     // Bands in the density: all that hold any charge. Leaving out those with little would
     // lose electrons, and the energy would jump as a band passes the limit.
     std::vector<int> holding = filled;
@@ -246,9 +254,18 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     const Eigen::Index n = static_cast<Eigen::Index>(fft_.size());
     Eigen::VectorXd rho = Eigen::VectorXd::Zero(n), rhoDown = Eigen::VectorXd::Zero(opt_.spin ? n : 0);
     std::vector<double> kinetic(nk), nonlocal(nk);
+    const auto weights = [&](int k) { return Eigen::VectorXd(2 * kpoints_[k].weight * r.occupations[k].head(holding[k])); };
+    for (int k = 0; k < nk && onCard; ++k) onCard = card->density(k, weights(k), spinOf(k) ? rhoDown : rho, kinetic[k], nonlocal[k]);
+    if (onCard) onCard = card->plausible((rho.sum() + rhoDown.sum()) * crystal_.cell.volume / static_cast<double>(n), electrons);
+    if (card && !onCard) {
+      // It failed after the bands. The occupations came from its bands: the processor does the whole iteration again.
+      card.reset();
+      --it;
+      continue;
+    }
 #pragma omp parallel for schedule(static, 1) ordered if (overK)
-    for (int k = 0; k < nk; ++k) {
-      const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(holding[k]);
+    for (int k = 0; k < (onCard ? 0 : nk); ++k) {
+      const Eigen::VectorXd w = weights(k);
       const Eigen::MatrixXcd psi = r.psi[k].leftCols(holding[k]);
       Eigen::VectorXd mine = Eigen::VectorXd::Zero(n);
       h[k]->addDensity(psi, w, mine);
@@ -280,7 +297,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     r.times.density += seconds() - t;
 
     t = seconds();
-    Potential vout = potential(out, outMoment);
+    const Potential vout = potential(out, outMoment, true);
     r.times.potential += seconds() - t;
     Energies e;
     double bandSum = 0;
@@ -313,6 +330,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
       r.absoluteMoment = volume / static_cast<double>(n) * onGrid(outMoment).cwiseAbs().sum();
     }
     r.iterations = it;
+    if (onCard) { r.card = card->name(); ++r.cardIterations; }
 
     Iteration info;
     info.number = it;
@@ -326,9 +344,13 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     info.seconds = seconds() - start;
     if (report) report(info);
     // A small change of a density from rough bands proves nothing.
-    if (enough && info.error < opt_.tolerance && accuracy * electrons <= opt_.tolerance) { r.converged = true; break; }
+    if (!onCard && enough && info.error < opt_.tolerance && accuracy * electrons <= std::max(opt_.tolerance, finest * electrons)) { r.converged = true; break; }
     // Coarser bands put noise into the density that the mixing cannot tell from its own steps.
     accuracy = std::max(finest, std::min(accuracy, 0.01 * info.error / electrons));
+    if (onCard && (!card->goesOn(info.error, electrons, opt_.tolerance) || it + 3 > opt_.maxIterations)) {
+      card->finish(r.psi);
+      card.reset();
+    }
     if (opt_.spin) {
       Eigen::VectorXcd both(2 * in.size()), bothOut(2 * in.size());
       both << in, inMoment;
