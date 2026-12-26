@@ -91,8 +91,8 @@ add a line by copying the site's lines and adding to them.
 
 1. Select the machine and open the **Job script** tab.
 2. In the block **Request lines for Slurm** (the name follows the queue
-   manager set on the **Queues** tab), click **Copy site setting**. The
-   site's lines appear in the **User setting** box.
+   manager set on the **Queues** tab), click **Copy**. The site's lines
+   appear in the **User setting** box.
 3. Click at the end of the last line and add a new line:
    `#SBATCH --qos=normal`
 4. Click **Save**.
@@ -110,7 +110,7 @@ to the site's. When the entry for Slurm has no `--partition`, `--time` or
 the same before it submits. When **Allocation accounts used** is ticked and
 the entry for another queue manager has no `$account`, the warning names
 that instead. These are warnings only: **Launch anyway** goes ahead. Use
-**Copy site setting** as above to keep the site's lines and add to them.
+**Copy** as above to keep the site's lines and add to them.
 
 ## A module is missing on some nodes
 

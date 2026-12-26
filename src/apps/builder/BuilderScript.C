@@ -4138,8 +4138,14 @@ void Builder::OnUpdateSelectResidueItem(wxUpdateUIEvent& event)
   SGFragment *frag = sg ? sg->getFragment() : NULL;
   const bool has = frag && frag->numResidues() > 0;
   event.Enable(has);
-  const bool ligand = event.GetId() == ID_SELECT_LIGAND;
-  event.SetText(has ? (ligand ? _("Select Ligand") : _("Select Protein"))
-                    : (ligand ? _("Select Ligand (no residue information)")
-                              : _("Select Protein (no residue information)")));
+  const int id = event.GetId();
+  if (id == ID_SELECT_LIGAND)
+    event.SetText(has ? _("Select Ligand")
+                      : _("Select Ligand (no residue information)"));
+  else if (id == ID_SELECT_HETERO)
+    event.SetText(has ? _("Select Heteroatoms (not protein)")
+                      : _("Select Heteroatoms (no residue information)"));
+  else
+    event.SetText(has ? _("Select Protein")
+                      : _("Select Protein (no residue information)"));
 }

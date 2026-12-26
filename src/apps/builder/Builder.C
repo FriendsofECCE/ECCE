@@ -6206,8 +6206,18 @@ void Builder::OnAddSmiles(wxCommandEvent& event)
   wxCheckBox *ext = new wxCheckBox(&dlg, wxID_ANY,
       "Fully extended start (chain torsions at 180 degrees)");
   top->Add(ext, 0, wxALL, 6);
+  // Room for the message is kept from the start, so nothing jumps.
+  wxStaticText *note = new wxStaticText(&dlg, wxID_ANY, " ");
+  top->Add(note, 0, wxLEFT | wxRIGHT | wxEXPAND, 6);
   top->Add(dlg.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxALL | wxEXPAND, 6);
   dlg.SetSizerAndFit(top);
+  dlg.Bind(wxEVT_BUTTON, [text, note](wxCommandEvent& e) {
+    wxString smiles = text->GetValue();
+    if (!smiles.Trim().Trim(false).empty()) { e.Skip(); return; }
+    note->SetLabel(_("Type a SMILES string first, e.g. CCO for ethanol."));
+    text->SetFocus();
+  }, wxID_OK);
+  text->SetFocus();
   if (dlg.ShowModal() != wxID_OK) return;
   const string err = addFromSmiles(string(text->GetValue().ToUTF8()),
                                    ext->GetValue());
