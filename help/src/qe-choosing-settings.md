@@ -40,11 +40,14 @@ moving while the difference you want has settled.
 ## Wavefunction cutoff
 
 - Leave **Recommended for these elements** ticked. ECCE then takes the highest
-  of the cutoffs recommended for the elements in the structure, and shows the
-  number and where it comes from. For the pseudopotentials of the SSSP library
+  of the cutoffs recommended for the elements in the structure. For the pseudopotentials of the SSSP library
   (version 1.3, efficiency) these are the values tested by its authors: 30 Ry
   for silicon, 60 Ry for hydrogen, 90 Ry for iron and copper, for example. For
   any other pseudopotential file ECCE takes the value written in the file.
+- When the number in the field is not the recommended one, a line in grey gives
+  the recommendation, for example `Recommended: 60 Ry (H)`, and where it comes
+  from. With the box ticked ECCE uses that value; a number you typed is never
+  changed.
 - If a file suggests no cutoff, ECCE uses at least 30 Ry and says that this is
   a guess. Look the value up, or compare with a higher cutoff.
 - To use a cutoff of your own, untick the box and type it. A calculation made
@@ -70,8 +73,9 @@ covers more of the crystal.
   repeat in any meaningful way, and the Gamma point is the fastest choice.
 - **Crystal:** leave `Automatic (from the cell)`. ECCE makes each grid number
   times the distance between the lattice planes at least 20 Å for an insulator
-  or semiconductor, and at least 36 Å for a metal. It shows the grid it
-  recommends. In a rectangular cell the distance between the planes is the cell
+  or semiconductor, and at least 36 Å for a metal. When the grid in the
+  fields is another one, a line in grey gives the recommended grid. After a
+  change of the cell it is worked out again when the calculation is saved. In a rectangular cell the distance between the planes is the cell
   length; in a skewed cell it is shorter:
 
   | Distance between planes | Insulator (20 Å) | Metal (36 Å) |

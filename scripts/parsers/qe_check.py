@@ -9,7 +9,7 @@ import math
 import os
 import re
 
-from pw_grid import INSULATOR, METAL
+from pw_grid import EMPTY, INSULATOR, METAL
 from qe_sssp import CUTOFFS
 
 DECK = ''          # path of the deck, set by verifyinput, to find pseudo_dir
@@ -395,7 +395,7 @@ def part(lines, base, finding):
     # 2016, 3, 160080); 8 A leaves room for a molecule in a box of 10 A.
     axes = geometry(cell, cards['ATOMIC_POSITIONS']) if cell and 'ATOMIC_POSITIONS' in cards else None
     if axes:
-        near = ['{} ({:.1f} \u00c5)'.format('abc'[i], x[1]) for i, x in enumerate(axes) if 4.5 < x[1] < 8]
+        near = ['{} ({:.1f} \u00c5)'.format('abc'[i], x[1]) for i, x in enumerate(axes) if EMPTY < x[1] < 8]
         if near and 'assume_isolated' not in system:
             say('UNSURE', cell['line'], 'vacuum', 'The empty space along {} is less than 8 \u00c5: if it is meant as vacuum '
                 'round a molecule or a slab, the copies still feel each other.  About 10 \u00c5 is enough.'.format(
@@ -414,7 +414,7 @@ def part(lines, base, finding):
             # npj Comput. Mater. 2026, 12, 272.  Warned only well below the recommendation.
             least = 21.0 if metal else 12.5
             coarse = ['{} ({} x {:.1f} \u00c5)'.format('abc'[i], n, x[0]) for i, (n, x) in enumerate(zip(grid, axes))
-                      if x[1] <= 4.5 and n * x[0] < least]
+                      if x[1] <= EMPTY and n * x[0] < least]
             if coarse:
                 say('UNSURE', where, 'k-points', 'Few k-points for this cell along {}: points times cell length should '
                     'be about {:.0f} \u00c5 ({}).  Compare with a finer grid.'.format(', '.join(coarse), target,

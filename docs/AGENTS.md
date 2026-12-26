@@ -1939,11 +1939,14 @@ in angstrom or bohr). The band-structure part after `! ecce-bands` is checked as
 
 Recommended k-points and cutoff (#349; Quantum ESPRESSO, k-points also ECCE-PW): new calculations have
 `ES.Theory.PW.KPointScheme` = `Automatic (from the cell)` (else `Monkhorst-Pack grid`, `Gamma point only`): grid number
-times distance between lattice planes at least 20 Å, 50 Å with smearing or tetrahedra, 1 across empty space, Gamma for a
+times distance between lattice planes at least 20 Å, 36 Å with smearing or tetrahedra, 1 across empty space, Gamma for a
 molecule in a box (`scripts/parsers/pw_grid.py`). `ES.Theory.PW.RecommendedCutoff` = 1 (Quantum ESPRESSO only) takes the
 highest cutoff recommended for the elements. Numbers set by a script win: with either switch on, `KPointsNk1..3` other
 than 4 4 4, an offset other than 0, or `EcutWfc` other than 30 are used as given. To get exactly 4 4 4 or 30 Ry, set
-the scheme to `Monkhorst-Pack grid` or `RecommendedCutoff` to 0. The dialog shows both recommendations.
+the scheme to `Monkhorst-Pack grid` or `RecommendedCutoff` to 0. The Quantum ESPRESSO
+dialog shows a recommendation in grey only while the number in the field is another one; it never changes a typed number.
+The hints describe the last generated input: after a change of the cell they follow the next save. For another code:
+`ai.<code> hint [KEY]: text` and `hint [KEY-value]: numbers`, and `compare=` of a `filenote` (`docs/claude/codereg/dlg-grammar.md`).
 
 NWChem: `verifyinput -c NWChem` reports BAD `ecp` ("wrong effective core potential from an older ECCE") for a deck
 whose ECP is a library potential stored one l too high (LANL2TZ, LANL08, modified LANL2DZ, def2-*-ecp up to 9.7.0,

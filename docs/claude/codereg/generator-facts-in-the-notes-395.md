@@ -12,6 +12,7 @@ Four kinds of line on the generator's stderr, all parsed in `DeckWriter::generat
 - `ai.<code> hint [key]: text` goes to the details dialogs (#349): kept in the `inputhints`
   property, written by `CalcEd::writeHints` to each dialog's `hints` file, shown by
   `filenote file=hints key=<key>`. A hint is display only: the dialog never sets a value from it.
+  `hint [key-value]: numbers` is what `compare=` of the `filenote` hides the hint by (dlg-grammar.md).
 
 Facts are kept in the `inputfacts` property, the code's name on the first line, so that they are
 hidden when another code is chosen. They describe the last input file, not unsaved changes.

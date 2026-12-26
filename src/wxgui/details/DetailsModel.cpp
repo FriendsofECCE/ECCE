@@ -367,16 +367,22 @@ bool Model::readSideFiles()
     std::ifstream f(par_.restoreFile + "." + it.file);
     string line;
     if (it.kind == "filenote") {
-      string text;
+      string text, advised;
       if (it.key.empty()) {
         if (f && std::getline(f, line)) text = trim(line);
       } else {
-        while (text.empty() && f && std::getline(f, line))
-          if (line.compare(0, it.key.size() + 1, it.key + "\t") == 0)
-            text = trim(line.substr(it.key.size() + 1));
+        // The lines of "kpoints-why" are compared by the numbers of "kpoints".
+        const string value = it.target + "-value\t", own = it.key + "\t";
+        while (f && std::getline(f, line)) {
+          if (text.empty() && line.compare(0, own.size(), own) == 0)
+            text = trim(line.substr(own.size()));
+          else if (line.compare(0, value.size(), value) == 0)
+            advised = trim(line.substr(value.size()));
+        }
       }
-      if (text == it.label) continue;
+      if (text == it.label && advised == it.advised) continue;
       it.label = text;
+      it.advised = advised;
     } else {
       // label TAB atom range per line; the list ends with the "other" entry
       Strings labels, ranges;
@@ -402,6 +408,32 @@ bool Model::readSideFiles()
     touch((int)i);
   }
   return any;
+}
+
+// Whether the settings of a hint are what the side file recommends.  Unknown
+// (no numbers in the file, another count) is no: the hint is then shown.
+bool Model::asAdvised(const Item& it)
+{
+  std::istringstream advised(it.advised);
+  Strings want;
+  for (string w; advised >> w; ) want.push_back(w);
+  if (want.empty()) return false;
+  for (const string& clause : split(it.compare, ';')) {
+    const size_t arrow = clause.find("=>");
+    if (arrow != string::npos && !eval(clause.substr(0, arrow), true)) continue;
+    std::istringstream words(arrow == string::npos ? clause
+                                                   : clause.substr(arrow + 2));
+    size_t n = 0;
+    for (string w; words >> w; n++) {
+      string v;
+      if (!lookupAny(w, v)) v = w;
+      double have, best;
+      if (n >= want.size() || !toNumber(v, have) || !toNumber(want[n], best)
+          || std::fabs(have - best) > 1e-6 * std::fabs(best)) return false;
+    }
+    return n == want.size();
+  }
+  return false;
 }
 
 // An empty target takes the first candidate, once.  Values-only runs set it
@@ -453,8 +485,9 @@ void Model::checkDependency()
     Step& st = steps_[s];
     if (st.type == Step::ItemRule) {
       Item& it = items_[st.item];
-      if (!it.showIf.empty()) {
-        bool on = eval(it.showIf, true);
+      if (!it.showIf.empty() || !it.compare.empty()) {
+        bool on = (it.showIf.empty() || eval(it.showIf, true))
+               && (it.compare.empty() || (!it.label.empty() && !asAdvised(it)));
         if (on != it.shown) { it.shown = on; touch(st.item); }
       }
       if (!it.enableIf.empty() && it.isSetting())
@@ -802,6 +835,8 @@ bool Model::build(string& error)
       it.target = L.get("target");
       it.file = L.get("file");
       it.key = L.get("key");
+      it.compare = L.get("compare");
+      if (c == "filenote" && it.target.empty()) it.target = it.key;
       if (c == "ligandpick") {
         it.first = L.get("other", "Other");
         it.choices.assign(1, it.first);
@@ -881,7 +916,7 @@ bool Model::build(string& error)
       save(it);
       items_.push_back(it);
       entries_.push_back({'I', (int)items_.size() - 1});
-      if (!it.enableIf.empty() || !it.showIf.empty()) {
+      if (!it.enableIf.empty() || !it.showIf.empty() || !it.compare.empty()) {
         Step st;
         st.type = Step::ItemRule;
         st.item = (int)items_.size() - 1;

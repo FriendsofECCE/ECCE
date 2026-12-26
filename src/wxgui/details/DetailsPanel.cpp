@@ -145,6 +145,8 @@ void DetailsPanel::build()
     const string& k = it.kind;
     if (k == "note" || k == "filenote") {
       wxStaticText *t = new wxStaticText(this, wxID_ANY, wxString::FromUTF8(it.label));
+      if (!it.compare.empty())   // a hint: quieter than the settings
+        t->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
       w.w = t;
       grid->Add(t, 0, fl, 3);
     } else if (k == "check") {

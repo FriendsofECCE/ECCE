@@ -18,7 +18,7 @@ from pw_lattice import det
 
 INSULATOR = 20.0
 METAL = 36.0
-# Layers of a crystal are closer than this (angstrom); qe_check.py uses the same.
+# Layers of a crystal are closer than this (angstrom).
 EMPTY = 4.5
 
 
