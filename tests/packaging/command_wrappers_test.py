@@ -14,6 +14,7 @@ import tempfile
 
 # Startup, service and dialog plumbing is called by ECCE, never by users.
 INTERNAL = {
+    "ecce_report.py",   # ecce-diagnose runs it
     "ecce-dialog", "ecce-find-mosquitto", "ecce-first-start",
     "ecce-broker-win", "ecce-prewarm", "ecce-splash",
     "ecce-session-lib.sh", "ecce-apparmor-mosquitto", "ecce-broker-run",
