@@ -1,6 +1,6 @@
 # ECCE-ML on an NVIDIA graphics card
 
-Status: the layer `src/gpu` and its self-test exist. The kernels of the MACE evaluator, the setting and the panel do not exist yet; this page is their design.
+Status: the layer `src/gpu` and its self-test exist, and the self-test passes on a card. The kernels of the MACE evaluator, the setting and the panel do not exist yet; this page is their design.
 
 ## Rules
 - Without a card everything runs as before. No CUDA toolkit to build or run, nothing of NVIDIA's in the package: `src/gpu/device.cpp` opens the library of the graphics driver (`libcuda.so.1`, `nvcuda.dll`) at run time.
@@ -31,9 +31,13 @@ The path weights must be distinct per path, or `gatherBack` needs an atomic sum;
 ## Memory
 Kept for all atoms: hidden radial layers with derivative (about 1 kB per edge), geometry (0.4 kB per edge), features and messages (about 22 kB per atom): some 0.16 MB per atom at 100 neighbours, so about 25 000 atoms in 4.5 GB. The radial weights and their gradient (about 10 kB per edge) exist for one batch of atoms only, at most 32 000 edges (0.3 GB). The last layer goes forward and back in the same batch, so its weights are made once.
 
-## Expected gain (an estimate, not measured)
-At 2000 atoms an evaluation has roughly 130 billion operations, nearly all in `gpu_gemm`, and moves about 7 GB through the card's memory. A card with 6.8 TFlop/s and 168 GB/s needs 40 ms at half its peak and 45 ms for the memory: 60 to 90 ms, against 210 ms with 16 threads and 1.7 s with one. Below about 100 atoms the launches and copies cost as much as they save.
-To check next: the hidden layer has 64 functions of the distance alone. If their rank is near 20 at single precision, a smaller basis cuts the main cost to a third, on the processor too.
+## Expected gain
+Measured with `gpu-selftest card` on a GeForce RTX 3050 (6 GB): the product 1280 x 64 x 4096, the shape of the largest radial weights, runs at 970 GFlop/s, transposed at 750; the peak of the card is about 6800. A third of that time is the memory traffic of the result.
+
+Estimated from this: at 2000 atoms the products have about 115 billion operations, so 0.12 to 0.15 s, and with the other kernels and copies about 0.2 s. The processor needs 1.7 s with one thread, 0.27 s with 8 and 0.21 s with 16. **So this design as it stands gives little on this card against a desktop processor with 16 threads**; it frees the processor and helps a computer with few cores. A gain needs less work in the radial weights, before the other kernels are written:
+- Make the weights of a path and sum them over the neighbours in one kernel, without writing the 5 kB per edge. This removes the memory traffic of the forward pass.
+- First layer: the sender's features depend on its element only. Summing (hidden functions x harmonics) over the neighbours of one element first, and multiplying by the weights once per atom, removes most of its products (a quarter of all). It speeds up the processor as well.
+- Tried, no use: 8 x 8 numbers per thread in place of 4 x 4 (760 GFlop/s). Fewer hidden functions: the singular values of the weights over all distances fall only to 1 % at 20 and 0.1 % at 40 of 64, so nothing can be left out at single precision.
 
 ## Precision
 Single precision in the kernels, double for energy and forces (above). To be stated here once the kernels exist: the largest error of energy per atom and of a force against the double-precision evaluator. Setting: Auto, CPU, Graphics card. Auto takes the card for dynamics and for optimisations above a size to be measured; the last steps go to the processor in double precision when the asked convergence is below ten times that error.

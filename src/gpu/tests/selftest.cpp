@@ -50,9 +50,11 @@ int main(int argc, char** argv) try {
     Buffer<int> l;
     const GemmArgs q{a.put(*d, A), x.put(*d, X), y.put(*d, Y), l.put(*d, list), mm, k, w, n, lda, k, mm, sx, sy, trans, 1};
     const int blocks = (mm + 31) / 32 * ((n * w + 63) / 64);
+    d->maxBlocks = 100;
     d->launch(1, blocks, GEMM_THREADS, q);
     d->download(Y.data(), y.get(), Y.size() * 4);
     d->wait();
+    d->maxBlocks = 1 << 16;  // whole for the timing, in pieces for the check
     const auto t0 = std::chrono::steady_clock::now();
     if (d->isCard()) for (int r = 0; r < 10; ++r) d->launch(1, blocks, GEMM_THREADS, q);
     d->wait();
