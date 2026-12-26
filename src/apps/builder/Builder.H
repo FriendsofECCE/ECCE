@@ -28,6 +28,7 @@ namespace PocketFinder { struct Result; }
 
 #include "util/CancelException.H"
 #include "util/CommandManager.H"
+#include "viz/PointGroupKeeper.H"
 #include "util/Event.H"
   using ecce::Event;
 #include "util/JMSMessage.H"
@@ -1105,6 +1106,9 @@ class Builder: public BuilderGUI,
       // after execute(), so they go with the Builder (#1136).
       set<Command*> p_spentCommands;
       CommandManager *p_commandManager;
+
+      /** Runs, undoes and redoes the commands of every context. */
+      PointGroupKeeper p_groupKeeper;
       map<string, bool> p_dirty;
       map<string, bool> p_fragmentsDefined;   // counterpoise fragments not yet stored
       map<string, bool> p_import;

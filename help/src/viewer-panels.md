@@ -39,6 +39,8 @@ type, drag the slider or use the arrows.
 axes of that group. It also finds I and Ih (C₆₀, B₁₂H₁₂²⁻) and groups with a
 seven- to tenfold axis, such as D7h (cycloheptatrienyl cation), D8h and D8d
 (uranocene) and D10h. **Clean** moves the atoms onto the exact symmetry.
+An edit that breaks the symmetry sets the group to C1, and **Undo** brings it
+back; moving or turning the whole molecule keeps it. Use **Find** after an edit.
 
 Some groups cannot be used everywhere:
 

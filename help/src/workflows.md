@@ -306,8 +306,15 @@ takes them from several steps at once.
 Double-click the join to open its Calculation Editor. Its **TS Search** box shows the
 structures taken from the sources; they are matched atom by atom and renumbered
 as for any other TS Search,
-so sources that list their atoms in different orders are handled there. The
-join takes over the method of its reactant (or of another source of the same
+so sources that list their atoms in different orders are handled there.
+
+The atoms of the product are matched to those of the reactant so that the
+fewest bonds are broken and formed; between equal matches the handedness of the
+centres and then the shortest distances decide. A warning under the structures
+names the atoms when hydrogens change place or when the match is not certain.
+Compare the numbering of these atoms in both structures before the launch.
+
+The join takes over the method of its reactant (or of another source of the same
 code); the window names it, and a tick box turns it off.
 
 A join can start when its reactant and product are Complete. The guess for the
