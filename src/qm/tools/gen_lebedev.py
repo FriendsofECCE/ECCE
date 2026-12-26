@@ -22,7 +22,7 @@ for npts in sorted(seen):
     for k in range(npts):
         print("{%.17g,%.17g,%.17g,%.17g}," % (x[0, k], x[1, k], x[2, k], w[k]))
     print("};")
-print("struct LebEntry { int npts; int degree; const double (*data)[4]; };")
+# struct LebEntry is in lebedev.hpp
 print("static const LebEntry leb_registry[] = {")
 for npts in sorted(seen):
     print(f"  {{{npts}, {seen[npts][0]}, leb_{npts}}},")

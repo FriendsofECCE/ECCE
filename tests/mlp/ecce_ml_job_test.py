@@ -82,7 +82,12 @@ try:
     native = deck(work, key + "ECCE-ML (included)\nES.Theory.MLP.Dispersion:\t1\n")
     check(deck(work, "").splitlines()[0] == old, "no setting: the line of an earlier calculation")
     check(deck(work, key + "Python environment\n").splitlines()[0] == old, "Python environment")
-    check(native.splitlines()[0] == old + " engine=ecce-ml", "ECCE-ML: " + native.splitlines()[0])
+    check(native.splitlines()[0] == old.replace("dispersion=off", "dispersion=on") + " engine=ecce-ml", "ECCE-ML: " + native.splitlines()[0])
+
+    for choice, word in (("Automatic", "auto"), ("Processor", "cpu"), ("Graphics card (NVIDIA)", "card")):
+        value = "ES.Theory.MLP.Device:\t" + choice + "\n"
+        check(deck(work, key + "ECCE-ML (included)\n" + value).splitlines()[0] == old + " engine=ecce-ml device=" + word, "Compute on: " + choice)
+        check(deck(work, key + "Python environment\n" + value).splitlines()[0] == old, "not for the Python environment: " + choice)
 
     d, env, rc, said, job = script(work, deck(work, ""))
     check(rc != 0 and "ML Potential Python not found" in said, "the Python environment needs its registration")
@@ -96,10 +101,10 @@ try:
         models = os.path.join(work, "models")
         os.mkdir(models)
         shutil.copy(os.path.join(DATA, "density.model"), os.path.join(models, "own.model"))
-        own = native.replace("model=medium-mpa-0", "model=" + os.path.join(models, "own.model"))
+        own = native.replace("model=medium-mpa-0", "model=" + os.path.join(models, "own.model") + " functional=pbe")
         d, env, rc, said, job = script(work, own, "ecce-mlp-driver: " + os.path.abspath(args.driver) + "\n")
         out = run(d, dict(env, ECCE_ML_MODELS=models))
-        check("ECCE-ML 1.0" in out and "ecce-mlp terminated normally" in out, "the job runs")
+        check("ECCE-ML 1.0" in out and "parameters of PBE" in out and "ecce-mlp terminated normally" in out, "the job runs, with D3")
         d, env, rc, said, job = script(work, native, "ecce-mlp-driver: " + os.path.abspath(args.driver) + "\n")
         out = run(d, dict(env, XDG_CACHE_HOME=models + "/none"))
         check("mace-mpa-0-medium.model" in out and "releases/tag/mace_mpa_0" in out, "a missing model is named with its page")

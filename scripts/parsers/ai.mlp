@@ -36,9 +36,12 @@ class Mlp(Generator):
         run = self.value('RunType')
         if run not in (b'Energy', b'Geometry', b'Vibration', b'Molecular Dynamics'):
             self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration and Molecular Dynamics only)")
-        kw = [b'mlp', b'runtype=' + (b'MD' if run == b'Molecular Dynamics' else run), b'model=' + self.Model(), b'dtype=' + self.Precision(), b'dispersion=' + (b'on' if self.flag('ES.Theory.MLP.Dispersion') and not self.EcceMl() else b'off')]
+        kw = [b'mlp', b'runtype=' + (b'MD' if run == b'Molecular Dynamics' else run), b'model=' + self.Model(), b'dtype=' + self.Precision(), b'dispersion=' + (b'on' if self.flag('ES.Theory.MLP.Dispersion') else b'off')]
         if self.EcceMl():
             kw.append(b'engine=ecce-ml')
+            device = self.value('ES.Theory.MLP.Device')
+            if device:  # none: a calculation from before the choice
+                kw.append(b'device=' + (b'cpu' if device == b'Processor' else b'card' if device.startswith(b'Graphics card') else b'auto'))
         if run == b'Geometry':
             cell = self.flag('ES.Runtype.GeomOpt.RelaxCell')
             if cell and not self.cell:

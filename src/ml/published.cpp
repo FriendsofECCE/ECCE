@@ -26,7 +26,10 @@ constexpr int kElements = int(sizeof kSymbols / sizeof *kSymbols);
 // are as mace-torch names them in its cache: letters, digits and "_" only.
 // SHA-256: of the files on their pages, downloaded in December 2026.  The pages
 // themselves give a value for small-omat-0 only; it is the same.
-struct Entry { const char *name, *release, *file, *licence, *sha256; };
+// functional: of the training data, none of which has a dispersion correction:
+// MPtrj, sAlex and OMat24 are PBE (with U for some oxides), MatPES is PBE or r2SCAN
+// (arXiv:2401.00096, arXiv:2410.12771, arXiv:2503.04070).
+struct Entry { const char *name, *release, *file, *licence, *sha256, *functional = "pbe"; };
 const Entry kPublished[] = {
     {"medium-mpa-0", "mace-mp/releases/tag/mace_mpa_0", "mace-mpa-0-medium.model", "MIT",
      "75428afe3a1d7d8062e19bcaabd5c433623cabf308242ec9fb493e38604fb638"},
@@ -45,7 +48,7 @@ const Entry kPublished[] = {
     {"mace-matpes-pbe-0", "mace-foundations/releases/tag/mace_matpes_0", "MACE-matpes-pbe-omat-ft.model", "ASL",
      "e618ad582b84239905b9c3b77ce6e9ce111b0ecd1533223a1a6aac7a696b8aa0"},
     {"mace-matpes-r2scan-0", "mace-foundations/releases/tag/mace_matpes_0", "MACE-matpes-r2scan-omat-ft.model", "ASL",
-     "8f147ecffa1d06a696e5648b13b81abda9c96fda9d0fb3faba3cd3fb27d9bba9"}};
+     "8f147ecffa1d06a696e5648b13b81abda9c96fda9d0fb3faba3cd3fb27d9bba9", "r2scan"}};
 
 std::string cacheName(const std::string& file) {
   std::string s;
@@ -133,8 +136,8 @@ void checkPublished(const Entry& p, const fs::path& file) {
 // A path, not the name of a published model.
 bool isPath(const std::string& name) { return name.find_first_of("/\\") != std::string::npos; }
 
-std::unique_ptr<Evaluator> evaluatorOf(const fs::path& file, const std::string& name, bool single, const std::vector<int>& elements) {
-  std::shared_ptr<const Model> m;
+void open(Published& out, const fs::path& file, const std::string& name, bool single, const std::vector<int>& elements) {
+  std::shared_ptr<const Model>& m = out.model;
   try {
     m = std::make_shared<const Model>(file.u8string());
   } catch (const std::exception& x) {
@@ -142,7 +145,7 @@ std::unique_ptr<Evaluator> evaluatorOf(const fs::path& file, const std::string& 
   }
   for (int z : elements)
     if (m->elementOf(z) < 0) throw std::runtime_error("The model " + name + " has no parameters for the element " + symbolOf(z) + ".");
-  return Evaluator::create(m, single);
+  out.evaluator = Evaluator::create(m, single);
 }
 
 }  // namespace
@@ -153,6 +156,12 @@ int atomicNumber(const std::string& symbol) {
 }
 
 const char* symbolOf(int z) { return z > 0 && z < kElements ? kSymbols[z] : kSymbols[0]; }
+
+std::string functionalOf(const std::string& name) {
+  for (const Entry& p : kPublished)
+    if (name == p.name) return p.functional;
+  return "";
+}
 
 std::string missingModel(const std::string& name) {
   std::error_code ec;
@@ -177,7 +186,7 @@ Published openPublished(const std::string& name, bool single, const std::vector<
     out.own = true;
     out.licence = "that of the model file";
     out.folder = file.parent_path().u8string();
-    out.evaluator = evaluatorOf(file, name, single, elements);
+    open(out, file, name, single, elements);
     return out;
   }
   for (const Entry& p : kPublished) {
@@ -185,8 +194,9 @@ Published openPublished(const std::string& name, bool single, const std::vector<
     const fs::path file = findModel(p);
     checkPublished(p, file);
     out.licence = p.licence;
+    out.functional = p.functional;
     out.folder = file.parent_path().u8string();
-    out.evaluator = evaluatorOf(file, name, single, elements);
+    open(out, file, name, single, elements);
     return out;
   }
   throw std::runtime_error("ECCE-ML does not know the model " + name + ". Select \"Python environment\" as the program for this model.");

@@ -5,25 +5,8 @@
 #include <cmath>
 #include "common.hpp"
 #include "timing.hpp"
-#include "lebedev_data.inc"
 
 namespace qm {
-
-std::vector<int> lebedev_sizes() {
-  std::vector<int> v;
-  for (const auto& e : leb_registry) v.push_back(e.npts);
-  return v;
-}
-
-std::vector<std::array<double, 4>> lebedev_rule(int npts) {
-  for (const auto& e : leb_registry)
-    if (e.npts == npts) {
-      std::vector<std::array<double, 4>> v(npts);
-      for (int i = 0; i < npts; ++i) for (int c = 0; c < 4; ++c) v[i][c] = e.data[i][c];
-      return v;
-    }
-  throw Error("no Lebedev grid with " + std::to_string(npts) + " points");
-}
 
 namespace {
 
@@ -263,7 +246,7 @@ void BeckePartition::add_hessian(int A, int n, const double* xyz, const double* 
 Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
   Timed tm("grid construction");
   const LebEntry* leb = nullptr;
-  for (const auto& e : leb_registry)
+  for (const auto& e : lebedev_table())
     if (e.npts == nang) leb = &e;
   if (!leb) throw Error("no Lebedev grid with " + std::to_string(nang) + " points");
   const int na = static_cast<int>(mol.atoms.size());
@@ -280,7 +263,7 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
     double frac = 1.0;
     for (const Region& g : regions)
       if (r < g.rmax * rbragg) { frac = g.frac; break; }
-    for (const auto& e : leb_registry)
+    for (const auto& e : lebedev_table())
       if (e.npts >= frac * nang) return &e;
     return leb;
   };

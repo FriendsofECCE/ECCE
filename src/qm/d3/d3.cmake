@@ -1,4 +1,4 @@
-# ecce_d3: the D3(BJ) dispersion correction, for ecce-qm and ecce-pw.  Its
+# ecce_d3: the D3(BJ) dispersion correction, for ecce-qm, ecce-pw and ecce-ml.  Its
 # reference data are converted at build time from the unchanged
 # simple-dftd3/mctc-lib files (third_party/simple-dftd3-data).
 if(NOT TARGET ecce_d3)
@@ -13,5 +13,8 @@ if(NOT TARGET ecce_d3)
   add_library(ecce_d3 STATIC ${CMAKE_CURRENT_LIST_DIR}/d3_core.cpp ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
   target_include_directories(ecce_d3 PUBLIC ${CMAKE_CURRENT_LIST_DIR} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
   target_compile_features(ecce_d3 PUBLIC cxx_std_17)
+  if(TARGET OpenMP::OpenMP_CXX)
+    target_link_libraries(ecce_d3 PUBLIC OpenMP::OpenMP_CXX)
+  endif()
   set_target_properties(ecce_d3 PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()

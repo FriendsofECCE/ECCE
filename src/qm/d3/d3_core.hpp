@@ -1,5 +1,6 @@
 // D3(BJ) for atoms given by element and position, in a molecule or a crystal:
-// what ECCE-QM (d3.hpp) and ECCE-PW (src/pw/dispersion.hpp) have in common.
+// what ECCE-QM (d3.hpp), ECCE-PW (src/pw/dispersion.hpp) and ECCE-ML
+// (src/ml/dispersion.hpp) have in common.
 #pragma once
 #include <string>
 #include <vector>
@@ -22,6 +23,9 @@ struct Lattice {
   double a[3][3];
   double pair_cutoff = 94.86832980505138;   // sqrt(9000)
   double cn_cutoff = 40.0;
+  // Over this distance before each cutoff a pair fades out; 0: it stops at the
+  // cutoff, a jump of the energy when atoms or the cell move.
+  double switch_width = 0;
 };
 
 struct Derivatives {
