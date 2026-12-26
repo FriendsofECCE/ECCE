@@ -3915,6 +3915,9 @@ UNCOVERED = {
     #  gaussian-16: alternate output FORMS. Each has a sibling entry that
     #  fires on the form our fixtures actually contain, so these are only
     #  reachable with different Gaussian input options.
+    ('orca.desc', 'GEOMTRACE][CONFREL][TE'):
+        "A GOAT ensemble, which gensub appends to the output; "
+        "orca_goat_test.py runs this entry on a real one.",
     ('gaussian-16.desc', 'ORBOCC2][ORBOCCBETA'):
         "Reads 'Molecular Orbital Coefficients', which Gaussian prints only "
         "under pop=full. [ORBOCC1] covers the default output.",
