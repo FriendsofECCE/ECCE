@@ -209,7 +209,8 @@ The first kind can also be a crystal, which is built molecule by molecule:
   random, as in real ice, with a total dipole of zero.
 - **NaCl crystal** and **KCl crystal** are cubes or blocks of the solid salt.
   **Water on each side** is the thickness of water round it. With 0 there is
-  no water, and the crystal goes on without end in all directions.
+  no water, and the crystal goes on without end in all directions. Water molecules
+  that `gmx solvate` places between the ions are removed; the output says how many.
 
 **Water model.** Ice sets the water model to *TIP4P/Ice*, which was made for ice
 and melts near 270 K, close to the real 273 K. Most other models melt lower:
