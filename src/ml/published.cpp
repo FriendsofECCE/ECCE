@@ -133,8 +133,8 @@ void checkPublished(const Entry& p, const fs::path& file) {
 // A path, not the name of a published model.
 bool isPath(const std::string& name) { return name.find_first_of("/\\") != std::string::npos; }
 
-std::unique_ptr<Evaluator> evaluatorOf(const fs::path& file, const std::string& name, bool single, const std::vector<int>& elements) {
-  std::shared_ptr<const Model> m;
+void open(Published& out, const fs::path& file, const std::string& name, bool single, const std::vector<int>& elements) {
+  std::shared_ptr<const Model>& m = out.model;
   try {
     m = std::make_shared<const Model>(file.u8string());
   } catch (const std::exception& x) {
@@ -142,7 +142,7 @@ std::unique_ptr<Evaluator> evaluatorOf(const fs::path& file, const std::string& 
   }
   for (int z : elements)
     if (m->elementOf(z) < 0) throw std::runtime_error("The model " + name + " has no parameters for the element " + symbolOf(z) + ".");
-  return Evaluator::create(m, single);
+  out.evaluator = Evaluator::create(m, single);
 }
 
 }  // namespace
@@ -177,7 +177,7 @@ Published openPublished(const std::string& name, bool single, const std::vector<
     out.own = true;
     out.licence = "that of the model file";
     out.folder = file.parent_path().u8string();
-    out.evaluator = evaluatorOf(file, name, single, elements);
+    open(out, file, name, single, elements);
     return out;
   }
   for (const Entry& p : kPublished) {
@@ -186,7 +186,7 @@ Published openPublished(const std::string& name, bool single, const std::vector<
     checkPublished(p, file);
     out.licence = p.licence;
     out.folder = file.parent_path().u8string();
-    out.evaluator = evaluatorOf(file, name, single, elements);
+    open(out, file, name, single, elements);
     return out;
   }
   throw std::runtime_error("ECCE-ML does not know the model " + name + ". Select \"Python environment\" as the program for this model.");

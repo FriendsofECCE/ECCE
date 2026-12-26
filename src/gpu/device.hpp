@@ -13,7 +13,10 @@
 namespace eccegpu {
 
 // what() is a sentence for the user.
-struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
+struct Error : std::runtime_error {
+  using std::runtime_error::runtime_error;
+  bool absent = false;  // the computer has no card or no driver
+};
 
 struct Kernel {
   const char* name;

@@ -1,6 +1,6 @@
 # ECCE-ML on an NVIDIA graphics card
 
-Status: the whole evaluator runs on a card (`ecce-ml --card`, `src/ml/gpu_evaluator.cpp`, `gpu_kernels.c`), with correct numbers but no useful gain yet on the small card it was measured on. `ecce-mlp-driver` does not use it: the setting, the log line and the panel do not exist.
+Status: the evaluator runs on a card (`ecce-ml --card`, `src/ml/gpu_evaluator.cpp`, `gpu_kernels.c`) and is several times faster than the processor of an ordinary computer. `ecce-mlp-driver` uses it (`device=auto|cpu|card` in the deck). Not made yet: the choice in the panel, `ai.mlp`, the input checker, the help page, `docs/AGENTS.md`, and tests of the kernels, the evaluator, the neighbour list and `device=`.
 
 ## Rules
 - Without a card everything runs as before. No CUDA toolkit to build or run, nothing of NVIDIA's in the package: `src/gpu/device.cpp` opens the library of the graphics driver (`libcuda.so.1`, `nvcuda.dll`) at run time.
@@ -47,23 +47,25 @@ Added to Y instead of written, the first shape is about a quarter slower. What l
 The self-test, which adds to Y and takes scattered columns, now gives 1350 GFlop/s for the first shape (1150 transposed). The version with 4 x 4 numbers per thread gave 970 (750 transposed) in that test, but timed on a card that had not yet reached its clock rate and not repeated since: the gain between the two is not a clean comparison.
 
 ## Speed of the evaluator
-Magnesium oxide, medium-mpa-0, energy and forces, single precision. The two columns come from two computers: the card sits in one with a slower processor of 8 threads, which does the processor's part; the processor columns are from one with 20 threads that also did other work.
+Magnesium oxide, medium-mpa-0, seconds for energy and forces. Card and processor are in the same computer: GeForce RTX 3050 (6 GB), 4 cores with 8 threads.
 
-| Atoms | 8 threads before / after the change to the first layer | 16 threads before / after | Card |
+| Atoms | Card | Processor, single precision, 8 threads | Processor, double, 8 threads |
 |---|---|---|---|
-| 64 | 0.013 / 0.011 s | 0.017 / 0.010 s | 0.013 s (4 threads), 0.044 s (8 threads) |
-| 512 | 0.094 / 0.078 s | 0.101 / 0.081 s | 0.074 s (4 threads, earlier kernels), 0.093 s (8 threads) |
-| 2000 | 0.37 / 0.29 s | 0.31 / 0.28 s | 0.24 to 0.27 s |
-| 5000 | - / 0.72 s | - / 0.62 s | 0.56 s |
+| 64 | 0.0095 | 0.096 (0.041 with 4 threads) | 0.123 |
+| 512 | 0.051 | 0.313 | 0.545 |
+| 1728 | 0.166 | 0.837 | 1.538 |
 
-Steps of molecular dynamics were not measured; the inverse of these times is their upper limit (about 4 per second for 2000 atoms, on the card and on the processor alike).
+The processor columns were measured on another occasion, before the neighbour list was kept between steps; the card's are medians of 20 calls with moving atoms while three other programs computed. A processor with 20 cores is about as fast as this card.
 
-Kernels at 2000 atoms, each timed alone (`ECCE_GPU_TIMES=1`), ms: ml_gather_back 67, gpu_gemm 29, ml_gather 27, ml_contract 16, ml_activate 9, ml_sums_back 3, ml_couple 2.5, others 3; together 157. The remaining 0.1 s are the processor's part and the copies, not yet divided further.
+What the last changes brought at equal conditions (4 threads, both programs run one after the other): 0.0109 to 0.0095, 0.056 to 0.051 and 0.186 to 0.164 s. The rest of the difference to the earlier 0.025, 0.107 and 0.224 s comes from using one thread per core: with 8 threads on 4 cores the parts of the processor wait for each other, and beside other programs the new version is then slower than the old one (0.14 s for 512 atoms). `OMP_NUM_THREADS`, when set, is obeyed.
 
-Next steps, in this order:
-1. The 0.1 s outside the kernels: time it by parts. Suspects are the copies from ordinary memory, the harmonics made twice, the single-threaded sum of forces and lists, and vectors made anew at every call.
-2. `ml_gather_back`: three times `ml_gather` for twice the products. Suspects are the atomic sums into the senders (2800 per edge) and too few threads in flight because of its shared memory and registers. Not measured yet.
-3. `gpu_gemm`: products of 128 x 128 for many atoms, limited by reading and writing the features.
+Parts of a call at 1728 atoms (`ECCE_GPU_PARTS=1`), ms: waiting for the card 54 forward and 76 back; on the processor harmonics and radial basis 25, forces 6, neighbour list 3, readout 3, download 1.6, other 2. The card stands still during the processor's part.
+
+Molecular dynamics, 64 atoms: 100 steps per second (2000 steps, 0.0099 s per step). 8 atoms: 0.0046 s per step.
+
+Next steps for speed:
+1. `ml_gather_back` (67 ms of 157 in the kernels at 2000 atoms), untouched. By counting, not by measurement: an edge reads 11 kB of senders' features and adds 11 kB to them atomically, and two products of 1280 x 64 are made per edge. To try first: the kernel without the atomic sums, and without the second product, to see the share of each.
+2. Harmonics and radial basis: sines and cosines of the radial functions one by one; a loop the compiler can vectorise.
 
 ## Precision
 Medium-mpa-0, card against the double-precision evaluator (disturbed structures):
@@ -75,6 +77,17 @@ Medium-mpa-0, card against the double-precision evaluator (disturbed structures)
 | water, 192 | 9.7e-8 eV | 5.8e-6 | 1.7e-8 |
 | MgO, 64 | 4.9e-8 eV | 1.9e-6 | 1.3e-8 |
 
-The kernels run on the processor (`--card-on-processor`) give errors of the same size. Tests that remain to be written: these comparisons as ctests with the small models of `src/ml/tests/data`, and one per kernel.
+The kernels run on the processor (`--card-on-processor`) give errors of the same size.
 
-Planned setting: Auto, CPU, Graphics card. Auto should take the card only where a measurement shows a gain.
+Dynamics at constant energy, 8 atoms of MgO, 600 K at the start, 20 ps with steps of 2 fs; drift of the total energy in eV per atom and ps: card 3.6e-8, processor single 4.4e-8, processor double 5.3e-8. Single precision adds no visible drift. Not measured for a larger or a molecular system.
+
+Vibrations by finite differences (0.01 Angstrom), 64 atoms of MgO, 192 frequencies, card against the processor in double precision: largest difference 0.011 cm-1, mean 0.002. Not measured for a molecule, where low frequencies are more sensitive.
+
+Optimisation in single precision (processor, BFGS, MgO 64): converges to thresholds of 1e-4, 1e-5 and 3e-6 eV/Angstrom, not to 1e-6 within 60 steps.
+
+## The setting of ecce-mlp-driver
+- `device=cpu`: never the card. `device=card`: the card, whatever its speed. `device=auto` (also without the keyword): for dynamics, optimisation and vibrations the driver times the card and the processor on the structure and takes the faster one; a single energy and `dtype=float64` stay on the processor.
+- An optimisation on the card with a threshold below 2e-4 eV/Angstrom runs to 2e-4 there and is finished on the processor in double precision. 2e-4 is 30 times the largest rounding error measured, so it is on the safe side.
+- A card that is missing, refuses the model, has too little memory or fails during the run: one sentence, then the processor. Only the missing driver was tried. With `auto` a missing driver is not mentioned.
+- The output names the place (`Computed on:`) and at the end the time per structure, the place and the precision. When an optimisation ends in double precision, the line `Precision:` in the head still says float32.
+- `ECCE_ML_CARD_ON_PROCESSOR=1` puts the card's kernels on the processor, for tests of the driver; not tried yet.

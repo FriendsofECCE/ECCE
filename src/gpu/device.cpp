@@ -30,7 +30,11 @@ const Driver& driver() {
     void* lib = dlopen("libcuda.so.1", RTLD_NOW | RTLD_LOCAL);
     const auto find = [&](const char* s) { return dlsym(lib, s); };
 #endif
-    if (!lib) throw Error("This computer has no driver for an NVIDIA graphics card.");
+    if (!lib) {
+      Error e("This computer has no driver for an NVIDIA graphics card.");
+      e.absent = true;
+      throw e;
+    }
     void* p;
 #define X(name, symbol, args) \
     if (!(p = find(symbol))) throw Error("The driver of the graphics card is too old: it has no " symbol ". Install a newer driver."); \
