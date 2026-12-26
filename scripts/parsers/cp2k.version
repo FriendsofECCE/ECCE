@@ -22,7 +22,7 @@ if match:
                             match[1] + b"\nEND\n")
     sys.stdout.buffer.flush()
 # A new run starts new series of cells and pressures (cp2k.latvec, cp2k.pressure).
-for name in ("cp2kCell.start", "cp2kPressure.start"):
+for name in ("cp2kCell.start", "cp2kPressure.start", "cp2kGeom.start"):
     try:
         os.remove(os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", name))
     except OSError:

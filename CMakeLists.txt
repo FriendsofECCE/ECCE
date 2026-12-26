@@ -4575,6 +4575,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_port_test.py)
   set_tests_properties(parsers_cp2k_port PROPERTIES TIMEOUT 300)
 
+  add_test(NAME parsers_cp2k_start_frame
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_start_frame_test.py)
+  set_tests_properties(parsers_cp2k_start_frame PROPERTIES TIMEOUT 60)
+
   add_test(NAME parsers_cp2k_neb
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_neb_test.py)

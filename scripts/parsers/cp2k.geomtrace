@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import io
+import os
 import re
 import sys
 
@@ -14,11 +15,37 @@ for name in ("stdin", "stdout"):
 
 # One frame carries its own energy so the geometry and energy steps align.
 energy = None
+step = 0
 coords, labels = [], []
+
+
+def frame(coords, labels, energy):
+    print("key: GEOMTRACE\nsize:\n1 {} 3\nrowlabels:\n {}\ncolumnlabels:\nX Y Z".format(
+        len(coords), " ".join(labels)))
+    print("values:\n" + "\n".join(coords) + "\nunits:\nAngstrom\nEND")
+    print("key: TEVEC\nsize:\n1\nvalues:\n{}\nunits:\nHartree\nEND".format(energy), flush=True)
+
+
+def start(labels):
+    """The starting structure and its energy, which CP2K prints as no frame:
+    kept by cp2k.startgeom and cp2k.energy; None unless of these atoms."""
+    try:
+        with open(os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "cp2kGeom.start")) as f:
+            rows = f.read().splitlines()
+    except OSError:
+        return None
+    if len(rows) != len(labels) + 1 or not rows[0]:
+        return None
+    parts = [r.split() for r in rows[1:]]
+    if [p[0] for p in parts] != labels:
+        return None
+    return [" " + " ".join(p[1:]) for p in parts], rows[0]
+
+
 for line in sys.stdin:
-    match = re.search(r"^\s*i =\s+\d+,\s+E =\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
+    match = re.search(r"^\s*i =\s+(\d+),\s+E =\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
     if match:
-        energy = match[1]
+        step, energy = int(match[1]), match[2]
     elif energy is not None:
         match = re.search(r"^\s*([A-Za-z][A-Za-z]?)\d*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$",
                           line, re.ASCII)
@@ -26,7 +53,7 @@ for line in sys.stdin:
             coords.append(" " + " ".join(match.groups()[1:]))
             labels.append("{}-{}".format(len(labels) + 1, match[1]))
 if energy is not None and coords:
-    print("key: GEOMTRACE\nsize:\n1 {} 3\nrowlabels:\n {}\ncolumnlabels:\nX Y Z".format(
-        len(coords), " ".join(labels)))
-    print("values:\n" + "\n".join(coords) + "\nunits:\nAngstrom\nEND")
-    print("key: TEVEC\nsize:\n1\nvalues:\n{}\nunits:\nHartree\nEND".format(energy), flush=True)
+    first = start(labels) if step == 1 else None
+    if first:
+        frame(first[0], labels, first[1])
+    frame(coords, labels, energy)
