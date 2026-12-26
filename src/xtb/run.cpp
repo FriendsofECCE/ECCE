@@ -131,6 +131,14 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
                                     : run.frequencies ? "frequency" : "energy") << "\n";
   os << "method GFN2-xTB\ncharge " << mol.charge << "\nmultiplicity " << mol.unpaired + 1 << "\n";
 
+  if (run.frequencies)  // before the hours of an optimisation and the displacements
+    for (int z : mol.z) {
+      try { qm::isotope_mass(z); } catch (const std::exception&) {
+        throw std::runtime_error("no frequencies for a molecule with " + std::string(qm::element_symbol(z)) +
+                                 ": the program has isotope masses up to krypton (Kr) only");
+      }
+    }
+
   Eigen::VectorXd state;
   bool converged = true;
   std::vector<Conformer> conformers;
