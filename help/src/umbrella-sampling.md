@@ -100,7 +100,8 @@ reason when it failed. It follows the job while it runs.
   the machine is still there. When all are finished, ECCE says so and makes
   nothing.
 - With other settings (the number of steps, for example), all windows are run
-  from the beginning, in a new calculation. To compute the same windows once
+  from the beginning, in a new calculation; the results of the earlier one are
+  kept, and ECCE names it. To compute the same windows once
   more, use **Duplicate for Rerun**.
 - **Reconnect** keeps the finished windows too.
 - When a file of a finished window does not arrive whole, ECCE does not store

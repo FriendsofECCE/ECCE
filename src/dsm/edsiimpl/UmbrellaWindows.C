@@ -576,9 +576,11 @@ bool UmbrellaWindows::createAll(MdTask *pull, const vector<Window>& windows,
       if (row.state != "done") e.open++;
     }
     size_t i = 0;
+    bool same = false;
     for (const auto& w : now.windows) {     // in the order of `windows`
       for (const auto& o : was.windows) {
         if (o.second != w.second) continue;
+        same = true;
         const string s = state[o.first];
         if (s == "done") best[i] = "done";
         else if (isActive(job->getState()) && (s == "waiting" || s == "running")) {
@@ -588,6 +590,8 @@ bool UmbrellaWindows::createAll(MdTask *pull, const vector<Window>& windows,
       }
       i++;
     }
+    //  The same settings with other distances or structures: say so as well.
+    if (!same) others = name;
     if (!isActive(job->getState())) earlier.push_back(e);
   }
   vector<Window> todo;
@@ -623,7 +627,7 @@ bool UmbrellaWindows::createAll(MdTask *pull, const vector<Window>& windows,
   }
   if (done + away == 0 && !others.empty())
     *said = "The settings or the start structures are not those of " + others +
-            ", so all windows are run from the beginning.";
+            ", so all windows are run from the beginning. The results of " + others + " are kept.";
   if (todo.size() < windows.size() && !pack(todo)) return false;
 
   vector<string> names;
