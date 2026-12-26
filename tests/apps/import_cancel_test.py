@@ -46,7 +46,7 @@ def readers():
     listed = subprocess.run(["ps", "-eo", "args"], stdout=subprocess.PIPE, text=True,
                             errors="replace").stdout
     return [line for line in listed.splitlines()
-            if NAME in line and ("grep" in line or "import" in line.lower())
+            if NAME in line and ("grep" in line or ".expt" in line)
             and "import_cancel_test" not in line]
 
 
