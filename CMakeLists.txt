@@ -8824,7 +8824,8 @@ if(PYTHON3_EXECUTABLE)
   # Exported, so that Xerces calls the test's counting function.
   set_target_properties(packMergeTest PROPERTIES ENABLE_EXPORTS ON)
   target_link_libraries(packMergeTest PRIVATE
-    eccexml eccetdat ecceutil ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
   add_test(NAME packs_merge
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/pack_merge_test.py
