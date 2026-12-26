@@ -8818,6 +8818,17 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/list_order_test.py
                    --program $<TARGET_FILE:listOrderTest>)
+  # Merging the packs' blocks gives the document it always gave, without
+  # searching all of it again for each block (#628).
+  add_executable(packMergeTest tests/packs/pack_merge.C)
+  # Exported, so that Xerces calls the test's counting function.
+  set_target_properties(packMergeTest PROPERTIES ENABLE_EXPORTS ON)
+  target_link_libraries(packMergeTest PRIVATE
+    eccexml eccetdat ecceutil ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
+  add_test(NAME packs_merge
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/pack_merge_test.py
+                   --program $<TARGET_FILE:packMergeTest>)
   # What those lists say about a code, from its <CodeEntry> (#475).
   add_executable(codeEntryTest tests/packs/code_entry.C)
   target_include_directories(codeEntryTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

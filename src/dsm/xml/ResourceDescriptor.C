@@ -792,15 +792,55 @@ static string attributeOf(DOMElement* element, const char* name)
   return ret;
 }
 
+// Lists a resource in the <Contains> of its holder, unless it stands there
+// (a holder from the same fragment, GROMACS's study, lists it itself).
+static void listInHolder(DOMDocument* doc, DOMElement* holder, const string& name)
+{
+  XMLCh* containsTag = XMLString::transcode("Contains");
+  DOMNodeList* lists = holder->getElementsByTagName(containsTag);
+  delete [] containsTag;
+  if (lists->getLength() == 0) return;
+  XMLCh* entryTag = XMLString::transcode("ContainsResource");
+  DOMNodeList* entries = ((DOMElement*) lists->item(0))->getElementsByTagName(entryTag);
+  bool listed = false;
+  for (XMLSize_t n = 0; n < entries->getLength() && !listed; n++)
+    listed = attributeOf((DOMElement*) entries->item(n), "name") == name;
+  if (!listed) {
+    XMLCh* nameKey = XMLString::transcode("name");
+    XMLCh* nameValue = XMLString::transcode(name.c_str());
+    DOMElement* entry = doc->createElement(entryTag);
+    entry->setAttribute(nameKey, nameValue);
+    lists->item(0)->appendChild(entry);
+    delete [] nameKey;
+    delete [] nameValue;
+  }
+  delete [] entryTag;
+}
+
 // Adds the <ResourceType> blocks of installed code packs (#475) to the
 // descriptor, and lists each in the <Contains> of every resource its
 // <ContainedByResource> names, so a block alone is enough. A block whose
 // name is already there is ignored, and a fragment that cannot be parsed
 // is skipped: a bad pack must not stop ECCE from starting.
-static void mergeCodeFragments(DOMDocument* doc)
+void ResourceDescriptor::mergeCodeFragments(DOMDocument* doc, const vector<string>& files)
 {
   DOMElement* root = doc->getDocumentElement();
-  for (const string& file : Ecce::codeFragments()) {
+  XMLCh* typeTag = XMLString::transcode("ResourceType");
+
+  // The first type of each name, kept beside the document: a list of the
+  // document walks all of it again after every change, which took seconds
+  // of each program start (#628).
+  map<string, DOMElement*> types;
+  auto note = [&types](DOMNodeList* list) {
+    const XMLSize_t count = list->getLength();
+    for (XMLSize_t i = 0; i < count; i++) {
+      DOMElement* type = (DOMElement*) list->item(i);
+      types.insert(make_pair(attributeOf(type, "name"), type));
+    }
+  };
+  note(doc->getElementsByTagName(typeTag));
+
+  for (const string& file : files) {
     DOMDocument* fragment = 0;
     try {
       BasicDOMParser parser;
@@ -810,55 +850,25 @@ static void mergeCodeFragments(DOMDocument* doc)
       continue;
     }
     if (fragment == 0) continue;
-    XMLCh* typeTag = XMLString::transcode("ResourceType");
     DOMNodeList* blocks = fragment->getElementsByTagName(typeTag);
     for (XMLSize_t i = 0; i < blocks->getLength(); i++) {
       DOMElement* block = (DOMElement*) blocks->item(i);
       string name = attributeOf(block, "name");
-      DOMNodeList* have = doc->getElementsByTagName(typeTag);
-      bool known = false;
-      for (XMLSize_t k = 0; k < have->getLength() && !known; k++)
-        known = attributeOf((DOMElement*) have->item(k), "name") == name;
-      if (known) continue;
-      root->appendChild(doc->importNode(block, true));
+      if (types.count(name)) continue;
+      DOMElement* added = (DOMElement*) root->appendChild(doc->importNode(block, true));
+      types[name] = added;
+      note(added->getElementsByTagName(typeTag));   // blocks inside a block
 
       XMLCh* byTag = XMLString::transcode("ContainedByResource");
       DOMNodeList* parents = block->getElementsByTagName(byTag);
       delete [] byTag;
       for (XMLSize_t k = 0; k < parents->getLength(); k++) {
-        string parent = attributeOf((DOMElement*) parents->item(k), "name");
-        DOMNodeList* all = doc->getElementsByTagName(typeTag);
-        for (XMLSize_t m = 0; m < all->getLength(); m++) {
-          DOMElement* holder = (DOMElement*) all->item(m);
-          if (attributeOf(holder, "name") != parent) continue;
-          XMLCh* containsTag = XMLString::transcode("Contains");
-          DOMNodeList* lists = holder->getElementsByTagName(containsTag);
-          delete [] containsTag;
-          if (lists->getLength() == 0) break;
-          XMLCh* entryTag = XMLString::transcode("ContainsResource");
-          // A holder from the same fragment (GROMACS's study) lists it itself.
-          DOMNodeList* entries = ((DOMElement*) lists->item(0))->getElementsByTagName(entryTag);
-          bool listed = false;
-          for (XMLSize_t n = 0; n < entries->getLength() && !listed; n++)
-            listed = attributeOf((DOMElement*) entries->item(n), "name") == name;
-          if (listed) {
-            delete [] entryTag;
-            break;
-          }
-          XMLCh* nameKey = XMLString::transcode("name");
-          XMLCh* nameValue = XMLString::transcode(name.c_str());
-          DOMElement* entry = doc->createElement(entryTag);
-          entry->setAttribute(nameKey, nameValue);
-          lists->item(0)->appendChild(entry);
-          delete [] entryTag;
-          delete [] nameKey;
-          delete [] nameValue;
-          break;
-        }
+        auto holder = types.find(attributeOf((DOMElement*) parents->item(k), "name"));
+        if (holder != types.end()) listInHolder(doc, holder->second, name);
       }
     }
-    delete [] typeTag;
   }
+  delete [] typeTag;
 }
 
 /**
@@ -879,7 +889,7 @@ void ResourceDescriptor::parseResourceDescriptorFile()
 
   BasicDOMParser parser;
   p_doc = parser.parse(SFile(file));
-  mergeCodeFragments(p_doc);
+  mergeCodeFragments(p_doc, Ecce::codeFragments());
 }
 
 
