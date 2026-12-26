@@ -84,6 +84,8 @@ def run(display):
             add(name, WATER)
         items = [("endhigh", LAST), ("noimages", LAST), ("good", LAST), ("qst", LAST),
                  ("water", "New from This>Duplicate"), ("water", LAST),
+                 ("water", "New from This>Continue in Another Code..."),
+                 ("water", "New from This>Create Fukui Calculations"),
                  ("water", "Rename"), ("water", "Copy"), ("water", "Paste"),
                  ("cut", "Cut"), ("gone", "Delete"), ("wf", "Make Workflow..."),
                  ("again", "Run>Re-Parse Outputs"), ("again", "Run>Reset for Rerun"),
@@ -92,9 +94,8 @@ def run(display):
         with open(cmds, "w") as h:
             h.write("tablecontextmenu file://%s/water\n" % project)
             for name, item in items:
-                h.write("message x\ntablecontextclick file://%s/%s %s\n" % (project, name, item))
-                h.write("message x\n")
-        result = apps.run(display, "organizer", windowTimeout=60, settle=170,
+                h.write("tablecontextclick file://%s/%s %s\n" % (project, name, item))
+        result = apps.run(display, "organizer", windowTimeout=60, settle=200,
                           env={"ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_ORGANIZER_OPEN": "file://" + project,
                                "ECCE_LOCAL_DATA": data})
@@ -115,7 +116,7 @@ def run(display):
         for name, why in (("endhigh", "highest point of the band is its end"),
                           ("noimages", "images of the band are not stored")):
             check(not copies(name), name + ": nothing copied", copies(name))
-            check(re.search("Nothing was copied: .*" + why, log) is not None, name + ": the reason is given")
+            check(re.search(r"/%s [^\n]*Nothing was copied: .*%s" % (name, why), log) is not None, name + ": the reason is given")
         check(len(copies("good")) == 1, "good band: one copy", sorted(there))
         if copies("good"):
             new = os.path.join(project, copies("good")[0])
@@ -132,6 +133,7 @@ def run(display):
                   "good band: the structure is its highest image", (got, want))
         check(len(copies("qst")) == 1, "a finished QST search is copied", sorted(there))
         check(len(copies("water")) >= 3, "Duplicate, Continue and Paste made copies of the row", sorted(there))
+        check(len(copies("water")) >= 5, "Fukui made two calculations of the row", copies("water"))
         check("gone" not in there, "Delete removed the row's calculation")
         check(os.path.isdir(project) and "cut" in there, "Cut alone removes nothing")
         check(not os.path.isdir(os.path.join(project, "again", "Props", "TEVEC")) and

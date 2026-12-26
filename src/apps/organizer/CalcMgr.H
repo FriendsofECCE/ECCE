@@ -206,6 +206,7 @@ public:
                        const string& answer);
   // "yes" or "cancel" stands in for the reset/terminate confirm dialog.
   string p_dlgAnswer;
+  string p_lastMessage;   // for tests: the message area has no getter
   int askOrAnswer(wxDialog& dlg);
   int askWhichStructure(const std::string& name);
 
