@@ -114,7 +114,7 @@ def check(report):
 
     # (c) every menu-registered code must actually be wired up
     byDescriptorFile = {}
-    for code in CODES.allCodes():
+    for code in CODES.allCodes() + CODES.packCodes():
         byDescriptorFile[os.path.basename(code.edml)] = code
     for descriptor in live:
         for name in descriptor.menuCodes():
@@ -128,7 +128,7 @@ def check(report):
             if code is None:
                 report(descriptor.name,
                        "%s names <DescriptorFile>%s</DescriptorFile>, which "
-                       "is not in data/client/cap" % (name, edml))
+                       "is not in data/client/cap or a pack's cap folder" % (name, edml))
                 continue
             missing = []
             if not code.generator:

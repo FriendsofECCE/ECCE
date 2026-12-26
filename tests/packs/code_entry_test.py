@@ -41,6 +41,8 @@ WANT = {
     # New with the element: LAMMPS had neither; ECCE-MD and -PW have no old place in Preferences.
     'lammps_es': ('LAMMPS #c2185b', 'LAMMPS|Classical and reactive molecular dynamics and '
                   'minimisation with many force fields.|experimental', 'LAMMPS'),
+    'psi4_es': ('Psi4 #2f6f5e', 'Psi4|Interaction energies split into their parts (SAPT); HF, DFT and MP2.|',
+                'Psi4'),
     'eccemd_es': ('ECCE-MD #0b7285', 'ECCE-MD|Built-in molecular dynamics for teaching: noble gases, '
                   'water, salt, small molecules; nothing to install.|', 'ECCE-MD'),
     'eccese_es': ('ECCE-SE #8a4b08', 'ECCE-SE|Built-in GFN2-xTB: fast energies, geometries and frequencies '

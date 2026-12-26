@@ -165,7 +165,7 @@ class Env:
 
 #  Codes that are offered only while their pack is installed (#475); a flag-ON
 #  build runs the tests with its packs in ECCE_PACK_DIRS.
-PACK_CODES = {"LAMMPS": "LAMMPS"}
+PACK_CODES = {"LAMMPS": "LAMMPS", "Psi4": "Psi4"}
 
 
 def withPackCodes(script):
