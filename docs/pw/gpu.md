@@ -50,7 +50,7 @@ Wall time of the SCF in s, 4 threads on a desktop processor shared with other pr
 | Al slab, 8 atoms | 3.56 | 2.65 | 2.49 | 1.78 |
 | water | 3.18 | 2.37 | 2.59 | 2.01 |
 
-The threads add their parts of the density in a fixed order, so that a run repeats to the last digit. That costs no time that can be measured (Si8 1.51 s before and 1.43 after, slab 2.44 and 2.49).
+The threads add their parts of the density in a fixed order, so that a run repeats to the last digit. That costs no time that can be measured (Si8 1.51 s before and 1.43 after, slab 2.44 and 2.49; with 8 threads 1.41 and 1.43, slab 2.34 and 2.35).
 
 ## Estimate for the card (not measured)
 Assumed for an RTX 3050 in single precision: matrix products 1 to 2 TFlop/s (measured for real numbers in `docs/ml/gpu.md`; the processor reaches 45 to 55 GFlop/s in double and 90 to 115 in single for complex ones), and FFTs limited by memory, about 0.1 ms for 45^3 there and back. The single-precision iterations would then be some 6 times faster than in double on the processor. With a fifth of the band work left in double on the processor, 8 atoms gain about 2.7 times over AVX2 in double, hence about 1.8 times over the processor as it is now. For 64 atoms perhaps 3 times, a guess without a profile. Double precision on this card (about 0.1 TFlop/s) gains nothing for matrix products. A card with full double precision could do the last iterations too.
