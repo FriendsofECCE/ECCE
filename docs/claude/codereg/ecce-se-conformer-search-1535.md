@@ -21,7 +21,8 @@ ideas; never read CREST, xtb or RDKit source for it.
   atoms (`matchRmsd`): three atoms place one structure on the other, the rest
   follows. Without the exchanges each turned methyl or phenyl is a new conformer.
 * **Mirror images are one conformer** and `mirror_images 2` gives the pair its
-  weight. With a stereocentre the mirror image is another molecule: 1.
+  weight; a chiral molecule has 1. A stereocentre alone does not decide it: meso
+  compounds have them and still get 2 (`chiral()` compares the molecule with its image).
 * **CONFREL is kcal/mol** as for CREST (`ecce_ensemble.py` counts on it); the input,
   the dialog and the table are kJ/mol.
 * The bonds are read from the relaxed structure, not the drawn one: a zwitterion

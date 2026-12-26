@@ -38,6 +38,7 @@ struct Parser
   std::map<std::string, double> typeMass;
   std::string section;
   int depth = 0;
+  bool between = false;   // bonds between molecules, in atoms of the whole system
 
   explicit Parser(MdTopology& t) : top(t) {}
 
@@ -63,6 +64,7 @@ struct Parser
       if (line[0] == '[') {
         size_t e = line.find(']');
         section = trim(line.substr(1, e == std::string::npos ? std::string::npos : e - 1));
+        between = between || section == "intermolecular_interactions";
         continue;
       }
       std::istringstream ls(line);
@@ -88,6 +90,17 @@ struct Parser
         if (f.size() >= 8 && isNumber(f[7])) a.mass = atof(f[7].c_str());
         else if (typeMass.count(f[1])) a.mass = typeMass[f[1]];
         top.types.back().atoms.push_back(a);
+      } else if (!between && !top.types.empty() && f.size() >= 3 &&
+                 (section == "bonds" || section == "constraints")) {
+        //  Not the harmonic and distance restraints (6, 10) nor constraints
+        //  without a chemical bond (2): they reach across the molecule.
+        const int kind = atoi(f[2].c_str());
+        if (section == "bonds" ? kind != 6 && kind != 10 : kind != 2)
+          top.types.back().bonds.push_back({atoi(f[0].c_str()) - 1, atoi(f[1].c_str()) - 1});
+      } else if (!between && !top.types.empty() && section == "settles") {
+        const int o = atoi(f[0].c_str()) - 1;
+        top.types.back().bonds.push_back({o, o + 1});
+        top.types.back().bonds.push_back({o, o + 2});
       } else if (section == "molecules" && f.size() >= 2) {
         MdTopology::Entry e;
         e.type = f[0];
@@ -100,6 +113,35 @@ struct Parser
 };
 
 }  // namespace
+
+std::vector<std::pair<int, int>> MdTopology::MolType::walk() const
+{
+  const int n = (int)atoms.size();
+  std::vector<std::vector<int>> next(n);
+  for (const std::pair<int, int>& b : bonds) {
+    if (std::min(b.first, b.second) < 0 || std::max(b.first, b.second) >= n) continue;
+    next[b.first].push_back(b.second);
+    next[b.second].push_back(b.first);
+  }
+  std::vector<std::pair<int, int>> steps;
+  std::vector<bool> seen(n, false);
+  for (int start = 0; start < n; start++) {
+    if (seen[start]) continue;
+    seen[start] = true;
+    if (start) steps.push_back({start - 1, start});
+    std::vector<int> queue(1, start);
+    for (size_t q = 0; q < queue.size(); q++) {
+      const int at = queue[q];   // a copy: the loop appends to queue
+      for (int to : next[at]) {
+        if (seen[to]) continue;
+        seen[to] = true;
+        steps.push_back({at, to});
+        queue.push_back(to);
+      }
+    }
+  }
+  return steps;
+}
 
 int MdTopology::atomCount() const
 {
