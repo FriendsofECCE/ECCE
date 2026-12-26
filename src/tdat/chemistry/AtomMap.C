@@ -535,15 +535,13 @@ class BondMatcher {
    vector<Candidate> solve(const vector<int>& geo, const vector<int>& given)
    {
       const vector<double> placed = placedBy(P, geo);
-      vector<int> upper;
-      int limit = -1;
       work = 0;
       search(placed, 1000000, 1, BUDGET);
-      if (!found.empty()) { upper = found[0]; limit = polish(upper); }
-      if (!given.empty() && (limit < 0 || heavyChanges(given) < limit)) {
+      vector<int> upper = found.empty() ? geo : found[0];
+      int limit = polish(upper);
+      if (!given.empty() && heavyChanges(given) < limit) {
          upper = given;
-         for (int i = 0; i < n; i++) if (isH((*P.movEl)[i])) upper[i] = -1;
-         limit = heavyChanges(upper);
+         limit = heavyChanges(given);
       }
       // The number of changes is fixed first, deepening one bond at a time.
       openCounts();
@@ -555,11 +553,9 @@ class BondMatcher {
          if (!found.empty()) { maps = found; break; }
          if (full) { fewest = k == limit; break; }
       }
-      if (maps.empty() && !upper.empty()) maps.push_back(upper);
       if (maps.empty()) {   // no heavy atoms, or too many for one try
-         maps.push_back(geo);
-         for (int i = 0; i < n; i++) if (isH((*P.movEl)[i])) maps[0][i] = -1;
-         if (!order.empty()) { fewest = false; cut = true; }
+         for (int i = 0; i < n; i++) if (isH((*P.movEl)[i])) upper[i] = -1;
+         maps.push_back(upper);
       }
       vector<Candidate> out = complete(maps, geo);
       // More equivalent maps than were listed: search again from the best
@@ -1202,6 +1198,11 @@ static vector<int> chooseByBonds(const Problem& P, const vector<int>& geo,
    const vector<Candidate> all = B.solve(geo, given);
    Candidate use = all[0];
    std::ostringstream note;
+   auto bonds = [&](const vector<int>& m) {
+      vector< pair<int,int> > b, f;
+      B.changed(m, b, f);
+      return "broken " + bondList(el, b) + ", formed " + bondList(el, f);
+   };
    Candidate g;
    if (!given.empty()) g = B.rate(given);
    const bool kept = !given.empty() && g.changes <= use.changes;
@@ -1224,24 +1225,16 @@ static vector<int> chooseByBonds(const Problem& P, const vector<int>& geo,
    }
    B.changed(use.map, res.broken, res.formed);
    if (!kept) {
-      if (!given.empty()) {
-         vector< pair<int,int> > b, f;
-         B.changed(given, b, f);
+      if (!given.empty())
          note << "The atoms were renumbered, because this changes fewer bonds ("
               << use.changes << " instead of " << g.changes
-              << "). In the order of the file: broken " << bondList(el, b)
-              << ", formed " << bondList(el, f) << ". ";
-      }
+              << "). In the order of the file: " << bonds(given) << ". ";
       const vector< vector<int> > kind = B.kindOfChange(use.map);
       for (size_t i = 1; i < all.size(); i++) {
          if (all[i].changes != use.changes || all[i].score() > 1.25*use.score() + 0.1) break;
          if (B.kindOfChange(all[i].map) == kind) continue;
-         vector< pair<int,int> > b, f;
-         B.changed(all[i].map, b, f);
-         note << "Two matches of the atoms are about equally good. Used: broken "
-              << bondList(el, res.broken) << ", formed " << bondList(el, res.formed)
-              << ". The other: broken " << bondList(el, b) << ", formed "
-              << bondList(el, f) << ". ";
+         note << "Two matches of the atoms are about equally good. Used: "
+              << bonds(use.map) << ". The other: " << bonds(all[i].map) << ". ";
          break;
       }
    }
