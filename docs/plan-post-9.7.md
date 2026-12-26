@@ -2,7 +2,7 @@
 
 **D** = decided by Andy, **G** = my guess. Estimates are deliberately tight
 (mine have run ~3x high). Compute rule (D): every ORCA/Gaussian/QM/MD run of
-the project goes to **Kebnekaise, allocation hpc2ncourses2026-002, through
+the project goes to **Kebnekaise, through
 ECCE**; local hosts (nerdegg, niobium, beryllium by the desk schedule) only
 build and run test suites.
 
