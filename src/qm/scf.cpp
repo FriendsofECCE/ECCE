@@ -18,6 +18,61 @@ namespace qm {
 
 namespace {
 
+// ADIIS (Hu and Yang, J. Chem. Phys. 132, 054109 (2010)): the mixture of the
+// densities kept, weights not negative, with the lowest energy to second order.
+// Far from convergence, where Pulay's error vectors say little about the energy.
+class Adiis {
+ public:
+  void push(const Mat& f, const Mat& d) {
+    F_.push_back(f);
+    D_.push_back(d);
+    if (F_.size() > 8) { F_.erase(F_.begin()); D_.erase(D_.begin()); }
+  }
+  // The mixed Fock matrix, with the orbitals of the mixed density lowered by
+  // `shift`: a full step to new orbitals often overshoots.
+  Mat mixture(const Mat& S, double shift) const {
+    const int n = static_cast<int>(F_.size());
+    Vec b(n);
+    Mat A(n, n);
+    for (int i = 0; i < n; ++i) {
+      const Mat d = D_[i] - D_.back();
+      b(i) = 2 * d.cwiseProduct(F_.back()).sum();
+      for (int j = 0; j < n; ++j) A(i, j) = d.cwiseProduct(F_[j] - F_.back()).sum();
+    }
+    A = (0.5 * (A + A.transpose())).eval();
+    // Pairs of weights exchange until none gains: 8 of them at most.
+    Vec c = Vec::Zero(n), best;
+    double low = INFINITY;
+    for (int start = 0; start < n; ++start) {
+      c.setZero();
+      c(start) = 1;
+      for (int round = 0; round < 200; ++round) {
+        double gain = 0;
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < i; ++j) {
+            // c_i + t, c_j - t
+            const Vec Ac = A * c;
+            const double g = b(i) - b(j) + 2 * (Ac(i) - Ac(j)), h = A(i, i) + A(j, j) - 2 * A(i, j);
+            double t = h > 0 ? -g / (2 * h) : (g + h * (c(j) - c(i)) > 0 ? -c(i) : c(j));
+            t = std::max(-c(i), std::min(c(j), t));
+            const double df = t * (g + h * t);
+            if (df < -1e-12) { c(i) += t; c(j) -= t; gain -= df; }
+          }
+        if (gain < 1e-10) break;
+      }
+      const double f = b.dot(c) + c.dot(A * c);
+      if (f < low) { low = f; best = c; }
+    }
+    Mat f = Mat::Zero(F_[0].rows(), F_[0].cols()), d = f;
+    for (int i = 0; i < n; ++i) { f += best(i) * F_[i]; d += best(i) * D_[i]; }
+    const Eigen::Index m = S.rows();
+    for (Eigen::Index c = 0; c < f.cols(); c += m) f.middleCols(c, m) -= shift * S * d.middleCols(c, m) * S;
+    return f;
+  }
+ private:
+  std::vector<Mat> F_, D_;
+};
+
 // Pulay DIIS on a stack of matrices.
 class Diis {
  public:
@@ -760,6 +815,11 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     if (atom) mom_reorder(S, D, nothing, nocc, nocc, C, e);
   };
   Diis diis;
+  // Beyond Ar, Pulay's method alone wandered for 60 cycles, tens of hartree up
+  // and down (ferrocene).
+  constexpr double kAdiisUntil = 0.1;
+  Adiis adiis;
+  bool metal = !light && !atom && !settled && ref != Reference::RestrictedOpen;
   // ROHF: aufbau occupations, and the maximum overlap method only when aufbau
   // is still moving whole orbitals between the doubly, singly occupied and
   // virtual spaces after aufbau_window cycles (an unevenly filled degenerate
@@ -1006,7 +1066,22 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     if (!first || ref != Reference::RestrictedOpen) diis.push(F, err);
     const bool first_pass = first;
     first = false;
-    Mat Fx = diis.empty() ? F : diis.extrapolate();
+    Mat Fx;
+    if (metal) {
+      if (gmax < kAdiisUntil) metal = false;
+      else {
+        Mat D(n, F.cols());
+        if (closed) D = Da; else D << Da, Db;
+        // The starting density comes from no set of orbitals, and its energy
+        // can be below that of every one that does.
+        if (first_pass) Fx = F;
+        else {
+          adiis.push(F, D);
+          Fx = adiis.mixture(S, 0.5);
+        }
+      }
+    }
+    if (!metal) Fx = diis.empty() ? F : diis.extrapolate();
     if (closed) {
       solve(Fx, X, eps_a, Ca);
       keep_occupied(Da, na, eps_a, Ca);
