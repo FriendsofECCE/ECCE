@@ -11,10 +11,9 @@
 
 namespace qm {
 
-namespace {
 // Cartesian -> spherical matrix (ncart x nsph, column-major as libcint
 // returns it) taken from libcint so both agree on order, sign and scale.
-const Mat& c2s(int l) {
+const Mat& cart_to_spherical(int l) {
   static std::map<int, Mat> cache;
   static std::mutex mu;
   std::lock_guard<std::mutex> lk(mu);
@@ -26,7 +25,6 @@ const Mat& c2s(int l) {
   CINTc2s_ket_sph1(out.data(), id.data(), nc, nc, l);
   return cache.emplace(l, out).first->second;
 }
-}  // namespace
 
 int ao_d3_index(int i, int j, int k) {
   if (i > j) std::swap(i, j);
@@ -138,7 +136,7 @@ void eval_block(const Basis& b, const double* xyz, int n, int g0, int deriv, Mat
     const double fac = l == 0 ? 0.282094791773878143 : (l == 1 ? 0.488602511902919921 : 1.0);
     K.radial(nv, np, s.exps.data(), s.coefs.data(), e.data(), fac, r2, s.extent * s.extent, deriv, R);
     const ShellTerms& st = shell_terms(l);
-    const Mat* T = (b.spherical() && l >= 2) ? &c2s(l) : nullptr;
+    const Mat* T = (b.spherical() && l >= 2) ? &cart_to_spherical(l) : nullptr;
     auto axis = [&](int c, int p) { return p ? &pw[c][(p - 1) * static_cast<size_t>(N)] : one; };
     if (T) cart.assign(static_cast<size_t>(nc) * N, 0.0);
     for (int d = 0; d < nd; ++d) {
