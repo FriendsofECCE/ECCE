@@ -3169,6 +3169,8 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
   By hand: `engine=ecce-ml` in line 1 of the `.mlpin`, then
   `$ECCE_HOME/bin/ecce-mlp-driver FILE.mlpin > FILE.mlpout`.
+  `ecce-mlp-driver --check DECK` names a missing model file (exit status 1) and
+  runs nothing; Launch on localhost and the Input Checker use it.
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so
   both must be installed.
 

@@ -24,3 +24,10 @@ Fix in `ToolTabs.C` `allocateChildren`: on idle (and after layout/select),
 `gtk_widget_size_allocate` each shown direct child of the body whose GTK
 allocation is still 1x1, at its wx rectangle (what wxGTK itself does within
 a size-allocate).
+
+The same holds for rows only moved: the Launch panel shows and hides whole
+blocks per machine inside a scroller whose size stays, and GTK drew rows (and
+took clicks) at their old places. `LaunchPanel::refit` and the Set-up area's
+resize callback call `ToolTabs::allocate` after the layout, once more on idle.
+`ToolTabs::drawnElsewhere` lists such widgets (hook `setup launch get
+misdrawn`, test `apps_launch_rows`).

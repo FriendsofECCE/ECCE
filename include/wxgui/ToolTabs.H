@@ -71,6 +71,9 @@ public:
   static void allocate(wxWindow *w);
   // The width the toolkit draws at, which can lag behind GetSize on GTK.
   static int drawnWidth(wxWindow *w);
+  // Shown windows below w that the toolkit draws elsewhere than wx has laid
+  // them out, one per line; empty when all agree (always so outside GTK).
+  static wxString drawnElsewhere(wxWindow *w);
   static void addCommand(const wxString& name, CommandFn fn);
   // The tool's menu bar: in a tab it is on the main window, so the frame's
   // own GetMenuBar() is null; a tool's GetMenuBar() returns this.  Only

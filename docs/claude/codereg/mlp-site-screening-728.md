@@ -37,7 +37,7 @@ issues: [728]
   2x2x2 supercell (192/48/192/48/16 = C(32,2)).
 - **One code path for GUI and CLI**: `SiteScreen` (src/dsm/edsiimpl,
   include/dsm) runs ecce-sites and Series::make; `ecce-site-screen make|results`
-  and the Organizer ("New from This" > Screen Sites with MLP..., Site Screening
+  and the Organizer ("New from This" > Screen Sites with MLP (MACE)..., Site Screening
   Results; hooks `sitescreen`, `sitescreenresults`) both call it. Calcs are
   named host and site-NN because Series names them after the xyz files.
 - **The site description is the calculation's Annotation** (`screen=...

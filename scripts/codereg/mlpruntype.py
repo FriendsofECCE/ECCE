@@ -1,3 +1,5 @@
+import os
+
 from templates import *
 
 
@@ -23,7 +25,7 @@ class MlpRunTypePanel(EccePanel):
             # The cell is relaxed as by ASE's FrechetCellFilter; a structure
             # without a cell is refused by ai.mlp.
             self.relaxCell = EcceCheckBox(self,
-                                          label=" Relax the cell as well as the atoms",
+                                          label=" Optimize the cell",
                                           name="ES.Runtype.GeomOpt.RelaxCell",
                                           default=False,
                                           export=1)
@@ -136,7 +138,9 @@ class MlpRunTypePanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
-        pass
+        if EcceGlobals.RunType == "Geometry":
+            self.pressure.Enable(os.environ.get("ECCE_CELL", "1") == "1" and
+                                 self.relaxCell.GetValue())
 
 
 frame = MlpRunTypeFrame(None,

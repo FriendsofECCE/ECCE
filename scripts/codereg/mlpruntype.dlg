@@ -6,8 +6,8 @@ list MD = Molecular Dynamics
 
 box label="Geometry Optimization" when="runtype==Geometry"
 combo name=ES.Runtype.GeomOpt.Optimizer label="Optimizer:" choices="FIRE|BFGS" default=FIRE export=1
-check name=ES.Runtype.GeomOpt.RelaxCell label=" Relax the cell as well as the atoms" default=0 export=1
-float name=ES.Runtype.GeomOpt.Pressure label="External pressure:" unit=GPa default=0.0 soft="[-10..100]" export=1
+check name=ES.Runtype.GeomOpt.RelaxCell label=" Optimize the cell" default=0 export=1
+float name=ES.Runtype.GeomOpt.Pressure label="External pressure:" unit=GPa default=0.0 soft="[-10..100]" export=1 enable_if="cell==1 && ES.Runtype.GeomOpt.RelaxCell"
 float name=ES.Runtype.GeomOpt.Fmax label="Force limit:" unit=eV/A default=0.05 hard="(0..)" soft="[0.001..1]" export=1
 int name=ES.Runtype.GeomOpt.MaxSteps label="Maximum steps:" default=200 hard="[1..)" soft="[1..10000]" export=1
 float name=ES.Runtype.GeomOpt.TimeLimit label="Time limit (0 = none):" unit=minutes default=0.0 hard="[0..)" soft="[0..1440]" export=1

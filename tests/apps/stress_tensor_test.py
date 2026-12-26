@@ -112,11 +112,11 @@ def gui(work, png):
             # The existing QE example has a tensile final cell (P=-4.84 kbar).
             url = base.makeCalc(str(data), "qe-tension", source=str(source))
             text = builder(display, url, work / "qe", png)
-            require("Pressure p = -tr(sigma)/3: -0.4840 GPa (-4.8400 kbar)" in text,
+            require("Pressure p = \u2212(\u03c3xx + \u03c3yy + \u03c3zz)/3: -0.4840 GPa (-4.8400 kbar)" in text,
                     "QE pressure matches the stored PRESSURE")
             require(text.count("+0.4840 GPa (+4.8400 kbar)")==3,
                     "QE principal values are tensile")
-            require("shrink along a and b and c" in text, "QE relaxation sense")
+            require("contract along a and b and c" in text, "QE relaxation sense")
             # A known mixed-sign tensor on the same periodic fixture exercises
             # inward arrows, off-axis directions and unequal lengths.
             url = base.makeCalc(str(data), "mixed", source=str(source))

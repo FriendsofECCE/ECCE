@@ -1969,6 +1969,38 @@ static bool usesOwnProgram(TaskJob *job, const string& code)
       value->getValueAsString() == setting.substr(eq + 1);
 }
 
+//  What ECCE's own program for this code says this computer lacks for the
+//  job, such as a model file; "" when nothing, or when it has no such check.
+static string ownProgramWarning(TaskJob *job, const string& code)
+{
+  string setting, program;
+  const string option = RefMachine::ownProgramCheck(code);
+  ICalculation *calc = dynamic_cast<ICalculation*>(job);
+  if (option.empty() || calc == 0 ||
+      !RefMachine::ownProgramWhen(code, setting, program)) return "";
+  string path = string(Ecce::ecceHome()) + "/bin/" + program;
+#ifdef _WIN32
+  path += ".exe";
+#endif
+  if (!SFile(path).exists()) return "";
+  std::unique_ptr<std::istream> deck(calc->getDataFile(JCode::PRIMARY_INPUT));
+  std::unique_ptr<SFile> copy(deck ? TempStorage::getTempFile("ECCEcheck") : 0);
+  if (!copy) return "";
+  {
+    ofstream os(copy->path().c_str(), ios::out | ios::trunc | ios::binary);
+    os << deck->rdbuf();
+  }
+  RCommand local;
+  string said;
+  //  False for exit status 1, which is how the program reports something.
+  const bool fine = local.execout(RCommand::quotePath(path) + " " + option + " " +
+                                  RCommand::quotePath(copy->path()), said);
+  copy->remove();
+  if (fine) return "";
+  said.erase(std::remove(said.begin(), said.end(), '\r'), said.end());
+  return said.substr(0, said.find_last_not_of("\n ") + 1);
+}
+
 //  A job submitted to a machine where the code is not installed is accepted
 //  by the queue and fails there, with nothing said before the submit (#1422).
 //  The program registered for this machine is therefore looked for on it.
@@ -1984,8 +2016,12 @@ bool Launch::validateCodeProgram(void)
     return true;
   //  ECCE's own program travels with ECCE.
   const bool own = usesOwnProgram(p_taskjob, code);
-  if (own && RefMachine::bundledCode(code, machine))
+  if (own && RefMachine::bundledCode(code, machine)) {
+    const string w = ownProgramWarning(p_taskjob, code);
+    if (!w.empty())
+      p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
     return true;
+  }
 
   //  A module puts the program on the machine only when the job script loads
   //  it, so there is nothing to look for now.

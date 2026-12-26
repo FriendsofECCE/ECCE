@@ -26,7 +26,7 @@
 <!-- ECCE-ML comes with ECCE and runs on localhost unregistered
      (RefMachine::bundledCode); "when" is the setting that chooses it, as the
      code can also run a registered program. -->
-<BuiltInProgram when="ES.Theory.MLP.Program=ECCE-ML (included)">ecce-mlp-driver</BuiltInProgram>
+<BuiltInProgram when="ES.Theory.MLP.Program=ECCE-ML (included)" check="--check">ecce-mlp-driver</BuiltInProgram>
 
 <SupportsConstraints>false</SupportsConstraints>
 <ConstraintKinds>none</ConstraintKinds>
@@ -48,14 +48,14 @@
   <TheorySummary>
     <item key="ES.Theory.MLP.Precision" label="Precision"></item>
   </TheorySummary>
-  <TheorySummary>
+  <TheorySummary toggleSet="true">
     <item key="ES.Theory.MLP.Dispersion" label="D3 Dispersion"></item>
   </TheorySummary>
   <RuntypeSummary>
     <item key="ES.Runtype.GeomOpt.Optimizer" label="Optimizer"></item>
   </RuntypeSummary>
-  <RuntypeSummary>
-    <item key="ES.Runtype.GeomOpt.RelaxCell" label="Relax the Cell"></item>
+  <RuntypeSummary toggleSet="true">
+    <item key="ES.Runtype.GeomOpt.RelaxCell" label="Cell optimized"></item>
   </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.GeomOpt.Fmax" label="Force Limit"></item>

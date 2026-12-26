@@ -33,7 +33,7 @@ int main() {
   double cell[3][3]={{2,2,0},{0,0,5},{3,-3,0}};
   check(near(StressTensor::normal(r,cell[0]),3));
   check(StressTensor::cellWords(r,cell)==
-        "The cell wants to shrink along a and c, expand along b.");
+        "At zero external pressure the cell would contract along a and c and expand along b.");
   double hydro[]={100,0,0,0,100,0,0,0,100};
   check(StressTensor::analyse(hydro,r));
   check(near(r.pressure,10) && near(r.vonMises,0) && near(r.maxShear,0));

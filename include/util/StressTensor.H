@@ -60,9 +60,9 @@ inline std::string cellWords(const Result& r, const double cell[3][3])
     if (!group.empty()) group += " and ";
     group += char('a'+i);
   }
-  std::string text = "The cell wants to ";
-  if (!shrink.empty()) text += "shrink along " + shrink;
-  if (!expand.empty()) text += (shrink.empty() ? "" : ", ") +
+  std::string text = "At zero external pressure the cell would ";
+  if (!shrink.empty()) text += "contract along " + shrink;
+  if (!expand.empty()) text += (shrink.empty() ? "" : " and ") +
                                std::string("expand along ") + expand;
   if (shrink.empty() && expand.empty()) text = "No resolved normal stress";
   if (!neutral.empty()) text += "; near zero along " + neutral;

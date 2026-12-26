@@ -735,11 +735,23 @@ bool RefMachine::ownProgramWhen(const string& code, string& setting, string& pro
   const string::size_type at = line.find(mark);
   if (at == string::npos) return false;
   const string::size_type from = at + mark.size(), quote = line.find('"', from);
+  const string::size_type close = line.find('>', quote);
   const string::size_type end = line.find('<', from);
-  if (quote == string::npos || end == string::npos || end < quote + 2) return false;
+  if (quote == string::npos || close == string::npos || end == string::npos ||
+      end < close + 1) return false;
   setting = line.substr(from, quote - from);
-  program = line.substr(quote + 2, end - quote - 2);
+  program = line.substr(close + 1, end - close - 1);
   return true;
+}
+
+string RefMachine::ownProgramCheck(const string& code)
+{
+  const string line = builtInElement(code);
+  const string mark = " check=\"";
+  const string::size_type at = line.find(mark);
+  if (at == string::npos) return "";
+  const string::size_type from = at + mark.size();
+  return line.substr(from, line.find('"', from) - from);
 }
 
 bool RefMachine::offersCode(const string& code) const

@@ -120,6 +120,9 @@ public:
     /// chooses ECCE's own ("KEY=VALUE") and its name in $ECCE_HOME/bin.  False
     /// for the other codes.
     static bool ownProgramWhen(const string& code, string& setting, string& program);
+    /// The option with which that program, given the input file, says what this
+    /// machine lacks for the run (exit status 1); "" for a code without one.
+    static string ownProgramCheck(const string& code);
 
     static RefMachine* refLookup(const string& refname);
     static RefMachine* fullLookup(const string& fullname);

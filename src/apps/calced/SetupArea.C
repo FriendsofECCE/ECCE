@@ -334,7 +334,19 @@ bool SetupArea::showLaunch()
   p_input->Hide();
   p_launch.reset(LaunchEmbed::maker()(p_body, p_ed->getContext(),
       [this]() { CallAfter([this]() { showDefault(); }); },
-      [this]() { if (p_launch) { Layout(); p_body->Layout(); fitBody(); } },
+      [this]() {
+        if (!p_launch) return;
+        Layout();
+        p_body->Layout();
+        fitBody();
+        ToolTabs::allocate(p_body);
+        // Again once the scroll position has followed the new height.
+        CallAfter([this]() {
+          if (!p_launch) return;
+          fitBody();
+          ToolTabs::allocate(p_body);
+        });
+      },
       [this](const string& text, int sev) {
         WxFeedback *fb = p_ed->getFeedback();
         if (!fb) return;

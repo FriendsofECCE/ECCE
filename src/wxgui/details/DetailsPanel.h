@@ -14,6 +14,9 @@ class wxIPV4address;
 
 namespace details {
 
+// A unit as the user reads it ("eV/A" as eV/Å); the stored unit stays.
+wxString shownUnit(const std::string& unit);
+
 // UDP datagrams to 127.0.0.1:port, as the Python dialogs send them.
 class UdpTransport : public Transport {
 public:

@@ -957,6 +957,10 @@ bool makeParams(const std::vector<std::string>& a, Params& p, long& port)
   // How many fragments the structure defines (set by the Calculation Editor).
   const char *f = getenv("ECCE_FRAGMENTS");
   p.vars["fragments"] = f && *f ? f : "0";
+  // Whether the structure has a unit cell; a caller that does not say so
+  // greys nothing.
+  const char *cell = getenv("ECCE_CELL");
+  p.vars["cell"] = cell && *cell ? cell : "1";
   const char *c = getenv("ECCE_QST_CANDIDATES");
   p.candidatesFile = c ? c : "";
   return true;

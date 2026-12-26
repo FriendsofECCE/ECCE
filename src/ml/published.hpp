@@ -21,4 +21,8 @@ struct Published {
 // its address and the folders searched.
 Published openPublished(const std::string& name, bool single, const std::vector<int>& elements);
 
+// What openPublished would say when the file is absent; "" when it is there.
+// Looks for the file only, without reading it.
+std::string missingModel(const std::string& name);
+
 }  // namespace eccml

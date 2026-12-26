@@ -42,7 +42,7 @@ class Mlp(Generator):
         if run == b'Geometry':
             cell = self.flag('ES.Runtype.GeomOpt.RelaxCell')
             if cell and not self.cell:
-                self.error(b'this structure has no unit cell, so the cell cannot be relaxed.\n  Untick "Relax the cell" or create a lattice in the Builder\'s Periodic Builder.')
+                self.error(b'this structure has no unit cell, so the cell cannot be relaxed.\n  Clear "Optimize the cell" or create a lattice in the Builder\'s Periodic Builder.')
             kw.append(b'relax=' + (b'cell' if cell else b'atoms'))
             p = self.Number('ES.Runtype.GeomOpt.Pressure', 0)
             if cell and p:
