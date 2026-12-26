@@ -149,6 +149,9 @@ if(QM_PYTHON3)
   add_test(NAME qm_ecp COMMAND ${QM_PYTHON3} ${_qm_tests}/ecp/ecp_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_ecp PROPERTIES TIMEOUT 900)
+  add_test(NAME qm_ecp_freq COMMAND ${QM_PYTHON3} ${_qm_tests}/ecp/ecp_freq_test.py
+           $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
+  set_tests_properties(qm_ecp_freq PROPERTIES TIMEOUT 900)
   add_test(NAME qm_charges COMMAND ${QM_PYTHON3} ${_qm_tests}/charges_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_scf_trace COMMAND ${QM_PYTHON3} ${_qm_tests}/scf_trace_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_scf_trace_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/scf_trace_deck_test.py)

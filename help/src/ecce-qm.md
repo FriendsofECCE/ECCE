@@ -5,8 +5,8 @@ Hartree-Fock and density functional calculations on small molecules, on the
 computer you are sitting at, with nothing to install and nothing to register:
 choose **File > New > ECCE-QM Calculation...** in the Organizer, build or import a
 molecule, and launch. It is meant for teaching and for quick looks at molecules
-of up to a few tens of atoms. For larger systems, other basis sets, effective
-core potentials, correlated methods or anything that must run for hours, use
+of up to a few tens of atoms. For larger systems, other basis sets,
+correlated methods or anything that must run for hours, use
 one of the other codes ECCE sets up (ORCA, Gaussian, NWChem, MOPAC).
 
 ECCE-QM is part of ECCE and is maintained with it, so a problem with it is a
@@ -47,9 +47,10 @@ Elements beyond krypton need a basis set with an effective core potential
 (ECP), for example def2-SVP or def2-TZVP: a formula takes the place of the
 inner electrons (28 of the 53 in iodine), and only the outer ones are
 calculated. The potential comes with the basis set and is written into the
-input. With a core potential ECCE-QM does energies, geometry optimisations and
-scans; it refuses frequencies, transition states, reaction paths and Raman
-intensities. A total energy with a core potential cannot be compared with one
+input. All run types work with core potentials: energies, geometry
+optimisations, scans, frequencies with thermochemistry, transition states,
+reaction paths and Raman intensities. Frequencies use analytic second
+derivatives, as for lighter elements. A total energy with a core potential cannot be compared with one
 where all electrons are calculated.
 
 ## Run types
