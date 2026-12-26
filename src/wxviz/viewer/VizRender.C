@@ -354,6 +354,9 @@ bool VizRender::image(SGViewer *viewer, const string& pngPath, int width,
   SbColor bg = white ? SbColor(1, 1, 1) : viewer->getBackgroundColor();
   const bool hadText = viewer->textLabelsShown();
   viewer->showTextLabels(false);
+  //  A script may have turned the view since the last paint; the planes of
+  //  the old view would cut the nearest atoms open.
+  viewer->fitClippingPlanes();
   bool ok = image(viewer->getTopNode(), pngPath, width, height,
                   bg[0], bg[1], bg[2], factor);
   viewer->showTextLabels(hadText);

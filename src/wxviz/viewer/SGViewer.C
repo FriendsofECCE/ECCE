@@ -1216,6 +1216,12 @@ void SGViewer::zoomCamera(float delta)
 }
 
 
+void SGViewer::fitClippingPlanes()
+{
+  if (isAutoClipping() && !isStereoViewing()) adjustCameraClippingPlanes();
+}
+
+
 void SGViewer::showTextLabels(bool show)
 {
    p_showText = show;
