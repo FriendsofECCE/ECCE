@@ -1,0 +1,22 @@
+title test
+functional pbe
+dispersion d3bj
+# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job
+pseudo C C.upf
+cutoff 82 ry
+kpoints 4 4 2
+relax cell
+relax_force 0.001 ry/bohr
+relax_steps 50
+pressure 0 gpa
+lattice angstrom
+  2.45950000 0.00000000 0.00000000
+  -1.22975000 2.13000000 0.00000000
+  0.00000000 0.00000000 6.70000000
+end
+atoms angstrom
+  C 0.00000000 0.00000000 1.67500000
+  C 0.00000000 0.00000000 5.02500000
+  C 0.00000000 1.42000000 1.67500000
+  C 1.23000000 0.71000000 5.02500000
+end

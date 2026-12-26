@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 
+#include "dispersion.hpp"
 #include "ewald.hpp"
 
 namespace pw {
@@ -111,9 +112,15 @@ Stress stress(const PlaneWaveSystem& system, const ScfResult& scf) {
   EwaldDerivatives ewald;
   ewaldEnergy(crystal.cell, r, z, 0, &ewald);
   out.ewald = ewald.strain;
+  out.dispersion.setZero();
+  if (system.options().dispersion) {
+    DispersionDerivatives dispersion;
+    dispersionEnergy(crystal, system.options().functional, &dispersion);
+    out.dispersion = dispersion.strain;
+  }
 
   out.total.setZero();
-  for (Matrix3d* t : {&out.kinetic, &out.hartree, &out.xc, &out.local, &out.nonlocal, &out.core, &out.ewald, &out.scf}) {
+  for (Matrix3d* t : {&out.kinetic, &out.hartree, &out.xc, &out.local, &out.nonlocal, &out.core, &out.ewald, &out.dispersion, &out.scf}) {
     *t /= -volume;
     symmetrise(system.operations(), crystal.cell, *t);
     out.total += *t;

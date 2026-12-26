@@ -15,8 +15,9 @@ int threads();     // OpenMP threads, 1 without OpenMP
 
 struct Energies {   // Hartree per cell
   double kinetic = 0, local = 0, nonlocal = 0, hartree = 0, xc = 0, ewald = 0;
+  double dispersion = 0;  // D3(BJ); 0 without it
   double smearing = 0;   // -TS and its likes; 0 without smearing
-  double total() const { return kinetic + local + nonlocal + hartree + xc + ewald + smearing; }
+  double total() const { return kinetic + local + nonlocal + hartree + xc + ewald + dispersion + smearing; }
 };
 
 constexpr double kKerkerMetal = 0.8;         // 1/bohr, about the screening of simple metals
@@ -24,6 +25,7 @@ constexpr double kWidth = 0.01;              // Hartree
 
 struct ScfOptions {
   Functional functional = Functional::PBE;
+  bool dispersion = false;                   // D3(BJ), PBE only
   double cutoff = 0, densityCutoff = 0;      // Hartree; densityCutoff 0 = 4 cutoff
   std::array<int, 3> grid{};                 // 0 = from the cutoff
   std::optional<Cell> waveCell;              // the cell the plane waves and the grid are chosen in, if not the crystal's:
@@ -129,7 +131,7 @@ class PlaneWaveSystem {
   std::array<int, 2> occupied_{};
   std::vector<SpeciesTables> tables_;
   Eigen::VectorXcd vlocal_, rhoCore_, rhoStart_, magnetisationStart_;
-  double ewald_ = 0, setupSeconds_ = 0;
+  double ewald_ = 0, dispersion_ = 0, setupSeconds_ = 0;
 };
 
 }  // namespace pw

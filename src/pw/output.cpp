@@ -1,4 +1,5 @@
 #include "output.hpp"
+#include "dispersion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,11 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
        << "  " << s.file << "\n";
   const char* xc = o.functional == Functional::PBE ? "PBE" : o.functional == Functional::LDA_PW ? "LDA (Perdew-Wang)" : "LDA (Perdew-Zunger)";
   print(os, "\nFunctional           %s\n", xc);
+  if (o.dispersion) {
+    const DispersionSetup d = dispersionSetup(o.functional);
+    print(os, "Dispersion           D3(BJ), two-body term: s6 %.4f, s8 %.4f, a1 %.4f, a2 %.4f bohr\n", d.s6, d.s8, d.a1, d.a2);
+    print(os, "                     pairs of atoms up to %.2f bohr, coordination numbers up to %.2f bohr\n", d.pairCutoff, d.coordinationCutoff);
+  }
   print(os, "Cutoff, waves        %.4f Ry (%.4f Hartree)\n", 2 * o.cutoff, o.cutoff);
   print(os, "Cutoff, density      %.4f Ry (%.4f Hartree)\n", 2 * o.densityCutoff, o.densityCutoff);
   print(os, "FFT grid             %d x %d x %d, %zu plane waves for the density\n", o.grid[0], o.grid[1], o.grid[2], system.density().size());
@@ -142,6 +148,7 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
   term("Hartree", e.hartree);
   term("exchange-correlation", e.xc);
   term("Ewald", e.ewald);
+  if (system.options().dispersion) term("dispersion D3(BJ)", e.dispersion);
   if (system.metal()) term("smearing", e.smearing);
   term("TOTAL ENERGY", e.total());
   if (system.metal()) term("without smearing", r.zeroWidth);

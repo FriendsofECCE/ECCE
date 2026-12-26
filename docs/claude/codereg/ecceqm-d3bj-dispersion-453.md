@@ -3,10 +3,11 @@ type: map
 title: "ECCE-QM D3(BJ): C++ code, upstream data converted at build time, where it is wired"
 area: codereg
 section: "ECCE-QM"
-paths: ["src/qm/d3.cpp", "src/qm/d3.hpp", "src/qm/tools/d3_data_gen.cpp", "third_party/simple-dftd3-data", "src/qm/scf.cpp", "src/qm/gradient.cpp", "src/qm/hessian.cpp", "scripts/codereg/ecceqmtheory.py", "scripts/codereg/ecceqmtheory.dlg", "scripts/parsers/ai.ecceqm", "scripts/parsers/ecceqm.desc", "tests/qm/d3_test.cpp", "tests/qm/gen_d3bj_fixture.py"]
+paths: ["src/qm/d3/d3_core.cpp", "src/qm/d3/d3.cmake", "src/qm/d3.cpp", "src/qm/d3.hpp", "src/qm/tools/d3_data_gen.cpp", "third_party/simple-dftd3-data", "src/qm/scf.cpp", "src/qm/gradient.cpp", "src/qm/hessian.cpp", "scripts/codereg/ecceqmtheory.py", "scripts/codereg/ecceqmtheory.dlg", "scripts/parsers/ai.ecceqm", "scripts/parsers/ecceqm.desc", "tests/qm/d3_test.cpp", "tests/qm/gen_d3bj_fixture.py"]
 issues: [453]
 ---
-D3(BJ) is ECCE's own C++ (`src/qm/d3.cpp`); no Fortran. The reference data
+D3(BJ) is ECCE's own C++ (`src/qm/d3/d3_core.cpp`, target `ecce_d3`, shared with
+ECCE-PW; `src/qm/d3.cpp` hands it the atoms of a molecule); no Fortran. The reference data
 (C6 table, reference CNs, r4/r2, covalent radii) are upstream simple-dftd3 /
 mctc-lib files kept byte-identical in `third_party/simple-dftd3-data`;
 `qm_d3_data_gen` (`src/qm/tools/d3_data_gen.cpp`) pulls the array literals

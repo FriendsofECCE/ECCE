@@ -1,0 +1,86 @@
+ecce-pw: plane-wave density functional theory with norm-conserving pseudopotentials
+Program version      9.8.0-dev
+test
+
+Lattice vectors (bohr)
+      0.00000000     5.16462150     5.16462150
+      5.16462150     0.00000000     5.16462150
+      5.16462150     5.16462150     0.00000000
+Cell volume 275.515154 bohr^3 = 40.827134 Angstrom^3
+
+Atoms (fractional; cartesian, bohr)
+  Si     0.00000000   0.00000000   0.00000000       0.000000     0.000000     0.000000
+  Si     0.25000000   0.25000000   0.25000000       2.582311     2.582311     2.582311
+
+Pseudopotentials
+  Si  4 electrons, core correction  Si.upf
+
+Functional           PBE
+Dispersion           D3(BJ), two-body term: s6 1.0000, s8 0.7875, a1 0.4289, a2 4.4407 bohr
+                     pairs of atoms up to 94.87 bohr, coordination numbers up to 40.00 bohr
+Cutoff, waves        36.0000 Ry (18.0000 Hartree)
+Cutoff, density      144.0000 Ry (72.0000 Hartree)
+FFT grid             27 x 27 x 27, 7991 plane waves for the density
+k-points             4 x 4 x 4 grid, shift 0 0 0: 36 points (k and -k count as one), 8 calculated
+Symmetry             48 operations, 24 used: the others do not fit the FFT grid or the k-points
+Electrons            8 in 4 filled bands, 5 bands calculated
+Mixing               0.7, kerker 0 1/bohr
+SCF limit            1.0e-10 Hartree for the error
+Threads              2
+
+Self-consistent field; error: electrostatic energy of the change of the density
+ iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
+    1         -8.4756741985            3.031e-02            3.9       0.06
+    2         -8.4783473968            1.253e-03            2.6       0.04
+    3         -8.4784426805            1.697e-05            3.0       0.05
+    4         -8.4784451282            1.836e-07            3.1       0.05
+    5         -8.4784451928            1.643e-08            3.1       0.06
+    6         -8.4784451953            1.369e-09            2.7       0.04
+    7         -8.4784451954            1.578e-11            2.5       0.04
+converged in 7 iterations
+
+Band energies (eV); k in units of the reciprocal lattice vectors
+k     1    0.000000   0.000000   0.000000   weight 0.01562500
+   -5.76881    6.07064    6.07064    6.07064    8.60074
+k     2    0.000000   0.000000   0.250000   weight 0.12500000
+   -4.98273    2.16831    5.31815    5.31815    8.01442
+k     3    0.000000   0.000000   0.500000   weight 0.06250000
+   -3.48480   -0.82202    4.88258    4.88258    7.52365
+k     4    0.000000   0.250000   0.250000   weight 0.09375000
+   -4.70476    2.54302    4.20676    4.20676    7.20012
+k     5    0.000000   0.250000   0.500000   weight 0.37500000
+   -3.09989   -0.27049    2.58690    3.89464    7.59170
+k     6    0.000000   0.250000  -0.250000   weight 0.18750000
+   -3.76123    0.61592    2.37833    4.75724    8.48775
+k     7    0.000000   0.500000   0.500000   weight 0.04687500
+   -1.69361   -1.69361    3.25726    3.25726    6.80074
+k     8    0.250000   0.500000  -0.250000   weight 0.09375000
+   -1.53770   -1.53770    2.28516    2.28516   10.33474
+Highest filled band  6.07064 eV
+Lowest empty band    6.80074 eV
+Gap at these k       0.73010 eV
+
+Energy per cell                 Hartree              Ry
+  kinetic                    3.0667985568       6.1335971137
+  local potential           -1.8053452221      -3.6106904442
+  nonlocal potential         1.1452822868       2.2905645735
+  Hartree                    0.5680981613       1.1361963225
+  exchange-correlation      -3.0864709591      -6.1729419183
+  Ewald                     -8.3441515249     -16.6883030498
+  dispersion D3(BJ)         -0.0226564941      -0.0453129883
+  TOTAL ENERGY              -8.4784451954     -16.9568903908
+  per atom                  -4.2392225977      -8.4784451954
+Same from the band energies (Harris-Foulkes): -8.4784451954 Hartree
+
+Time (s): setup 0.03, bands 0.26, density 0.04, potential 0.06
+
+Forces (Hartree/bohr)
+      1 Si     -0.0000000000    0.0000000000   -0.0000000000
+      2 Si      0.0000000000   -0.0000000000    0.0000000000
+End of forces
+Largest force        0.000000 Hartree/bohr = 0.000000 eV/Angstrom
+Net force removed    0.0000000000 -0.0000000000 -0.0000000000 Hartree/bohr
+Largest correction for the density not fully converged: 3.27e-34 Hartree/bohr
+Time for the forces 0.02 s
+Wall time 0.42 s
+ecce-pw finished normally

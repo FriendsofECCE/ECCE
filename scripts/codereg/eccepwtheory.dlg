@@ -5,12 +5,18 @@ list MP = Monkhorst-Pack grid
 list AUTO = Automatic (from the cell)
 list SMEAR = Smearing (metal)
 list OWN = Own value
+list PBE = PBE
+list LDA = LDA
 
 dialog title="ECCE-PW Editor: Theory Details"
 
 box label="Functional"
 combo name=ES.Theory.ECCEPW.Functional label="Functional:" choices="PBE|LDA" default="PBE" export=1
 note label="LDA is there for silicon only."
+# The choice has the words of the Quantum ESPRESSO editor, so it is kept when the code changes.
+combo name=ES.Theory.PW.Dispersion label="Dispersion:" choices="None|Grimme D3 (Becke-Johnson damping)" default=None enable_if="ES.Theory.ECCEPW.Functional in @PBE" export=1
+onedit name=ES.Theory.ECCEPW.Functional set=ES.Theory.PW.Dispersion value=None when="ES.Theory.ECCEPW.Functional in @LDA"
+note label="D3(BJ), for PBE: the attraction between layers and molecules, which PBE lacks."
 
 box label="Plane-Wave Basis"
 combo name=ES.Theory.ECCEPW.CutoffLevel label="Wavefunction cutoff:" choices="Low|Normal|High|Own value" default="Normal" export=1

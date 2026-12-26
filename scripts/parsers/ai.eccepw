@@ -22,6 +22,7 @@ LEVELS = {'Low': 1, 'Normal': 2, 'High': 3}
 # Bohr magnetons per atom to start from when the dialog does not say; 0 means "per element".
 START = {'Fe': 3.0, 'Co': 2.0, 'Ni': 1.0, 'Mn': 4.0, 'Cr': 3.0, 'O': 1.0}
 OTHER_START = 0.5
+DISPERSION = {'None': '', 'Grimme D3 (Becke-Johnson damping)': 'd3bj'}   # the words of the Quantum ESPRESSO editor
 SMEARINGS = {'Marzari-Vanderbilt (cold)': 'cold', 'Gaussian': 'gaussian', 'Methfessel-Paxton': 'methfessel-paxton'}
 
 
@@ -78,6 +79,10 @@ class EccePw(Generator):
         self.atoms = [(s.decode('latin-1').capitalize(), [numeric(c) for c in xyz]) for s, xyz in self.atoms]
         self.kinds = list(dict.fromkeys(s for s, _ in self.atoms))
         self.functional = self.choice('ES.Theory.ECCEPW.Functional', 'PBE', tuple(TABLES))
+        self.dispersion = DISPERSION[self.choice('ES.Theory.PW.Dispersion', 'None', tuple(DISPERSION))]
+        if self.dispersion and self.functional != 'PBE':
+            self.refuse('the dispersion correction D3(BJ) has parameters for PBE and none for %s. Choose the functional '
+                        'PBE, or None under Dispersion, in Theory Details' % self.functional)
         table = TABLES[self.functional]
         missing = [k for k in self.kinds if k not in table]
         if missing:
@@ -163,8 +168,10 @@ class EccePw(Generator):
         return self.put(['title ' + (title or 'ECCE-PW')])
 
     def Theory(self, *args):
-        lines = ['functional ' + self.functional.lower(),
-                 '# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job']
+        lines = ['functional ' + self.functional.lower()]
+        if self.dispersion:
+            lines.append('dispersion ' + self.dispersion)
+        lines.append('# PseudoDojo 0.4 (CC BY 4.0), copied next to this file by the job')
         lines += ['pseudo %s %s.upf' % (k, k) for k in self.kinds]
         magnetic = [k for k in self.kinds if k in ('Fe', 'Ni')]
         if magnetic and not self.spin:

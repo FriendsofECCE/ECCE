@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 
+#include "dispersion.hpp"
 #include "ewald.hpp"
 
 namespace pw {
@@ -92,12 +93,16 @@ Forces forces(const PlaneWaveSystem& system, const ScfResult& scf) {
   EwaldDerivatives ewald;
   ewaldEnergy(crystal.cell, r, z, 0, &ewald);
   out.ewald = ewald.forces;
+  DispersionDerivatives dispersion;
+  if (system.options().dispersion) dispersionEnergy(crystal, system.options().functional, &dispersion);
+  else dispersion.forces.assign(n, Vector3d::Zero());
+  out.dispersion = dispersion.forces;
 
   // The irreducible k-points alone give the nonlocal part of one member of each star.
-  for (std::vector<Vector3d>* part : {&out.local, &out.nonlocal, &out.core, &out.ewald, &out.scf})
+  for (std::vector<Vector3d>* part : {&out.local, &out.nonlocal, &out.core, &out.ewald, &out.dispersion, &out.scf})
     symmetrise(system.operations(), crystal.cell, *part);
   for (std::size_t a = 0; a < n; ++a) {
-    out.total.push_back(out.local[a] + out.nonlocal[a] + out.core[a] + out.ewald[a] + out.scf[a]);
+    out.total.push_back(out.local[a] + out.nonlocal[a] + out.core[a] + out.ewald[a] + out.dispersion[a] + out.scf[a]);
     out.net += out.total.back();
   }
   for (Vector3d& f : out.total) f -= out.net / static_cast<double>(n);

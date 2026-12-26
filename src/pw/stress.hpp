@@ -8,7 +8,7 @@
 namespace pw {
 
 struct Stress {                                     // Hartree/bohr^3, cartesian
-  Eigen::Matrix3d kinetic, hartree, xc, local, nonlocal, core, ewald;
+  Eigen::Matrix3d kinetic, hartree, xc, local, nonlocal, core, ewald, dispersion;
   Eigen::Matrix3d scf;                              // for a density not fully converged, as Forces::scf
   Eigen::Matrix3d total;                            // the sum of the above, made symmetric
   double seconds = 0;

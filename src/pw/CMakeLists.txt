@@ -14,14 +14,16 @@ endif()
 
 include(FetchContent)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
+# D3(BJ), shared with ecce-qm.
+include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/d3/d3.cmake)
 
 add_library(eccepw STATIC xml.cpp upf.cpp radial.cpp formfactor.cpp
-  cell.cpp fft.cpp basis.cpp ewald.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp forces.cpp stress.cpp relax.cpp bandpath.cpp dos.cpp symmetry.cpp
+  cell.cpp fft.cpp basis.cpp ewald.cpp dispersion.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp forces.cpp stress.cpp relax.cpp bandpath.cpp dos.cpp symmetry.cpp
   input.cpp output.cpp)
 target_include_directories(eccepw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # System headers: no warnings of ours from them.
 target_include_directories(eccepw SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/pocketfft)
-target_link_libraries(eccepw PUBLIC Eigen3::Eigen PRIVATE qm_xc)
+target_link_libraries(eccepw PUBLIC Eigen3::Eigen PRIVATE ecce_d3 qm_xc)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccepw PUBLIC OpenMP::OpenMP_CXX)
 endif()
@@ -54,6 +56,9 @@ add_executable(pw_stress_test ${_pw_root}/tests/pw/stress_test.cpp)
 target_link_libraries(pw_stress_test PRIVATE eccepw)
 add_test(NAME pw_stress COMMAND pw_stress_test ${_pw_pseudo})
 set_tests_properties(pw_stress PROPERTIES TIMEOUT 600 ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
+add_executable(pw_dispersion_test ${_pw_root}/tests/pw/dispersion_test.cpp)
+target_link_libraries(pw_dispersion_test PRIVATE eccepw ecce_d3)
+add_test(NAME pw_dispersion COMMAND pw_dispersion_test ${_pw_pseudo} ${_pw_root}/tests/pw/d3bj_qe.txt ${_pw_root}/tests/qm/d3bj_orca.txt)
 add_executable(pw_relax_test ${_pw_root}/tests/pw/relax_test.cpp)
 target_link_libraries(pw_relax_test PRIVATE eccepw)
 add_test(NAME pw_relax_unit COMMAND pw_relax_test ${_pw_pseudo})
