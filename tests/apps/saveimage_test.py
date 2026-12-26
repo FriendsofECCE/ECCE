@@ -69,6 +69,7 @@ rotatex 180
 saveimage {out}/rx.png 1
 rotate 180
 saveimage {out}/ry.png 1
+rotatex 90
 rotate 90
 saveimage {out}/edge.png 1
 hold 2
