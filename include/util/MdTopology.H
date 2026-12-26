@@ -2,6 +2,7 @@
 #define MDTOPOLOGY__H
 
 #include <string>
+#include <utility>
 #include <vector>
 
 /**
@@ -14,7 +15,16 @@
 struct MdTopology
 {
    struct Atom { std::string name, type; double mass = 0; };
-   struct MolType { std::string name; std::vector<Atom> atoms; };
+   struct MolType
+   {
+      std::string name;
+      std::vector<Atom> atoms;
+      std::vector<std::pair<int, int>> bonds;   ///< atoms counted from 0; may be empty
+
+      /** Every atom but the first, each with one placed before it: along the
+          bonds, and from the atom before it in the list where no bond leads. */
+      std::vector<std::pair<int, int>> walk() const;   ///< (placed, new)
+   };
    struct Entry { std::string type; int count = 0; };
 
    std::vector<MolType> types;
