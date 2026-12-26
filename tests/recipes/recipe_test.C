@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "CompareEnergies.H"
@@ -219,6 +221,30 @@ int main(int argc, char **argv)
   check(near(sn[0].term.state.gibbs, -3071.918268, 1e-6) &&
         near(sn[1].term.state.gibbs, -3071.922962, 1e-6) &&
         near(sn[2].term.state.gibbs, -3071.908499, 1e-6), "stored free energies read back");
+  // A band whose first image is its highest: the IRC example, which starts at
+  // the top and runs down, stored as an NEB.  No TS energy, and no TE instead.
+  {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::absolute("recipe-test-neb");
+    fs::remove_all(dir);
+    fs::copy(root + "/data/client/examples/workflows/sn2-cl-ch3br/g16-irc/stored/sn2_irc", dir,
+             fs::copy_options::recursive);
+    std::ifstream in(dir / ".ecce-meta");
+    std::stringstream buf;
+    buf << in.rdbuf();
+    in.close();
+    std::string meta = buf.str();
+    const std::string key = "ecce:runtype\t\tIRC";
+    const size_t at = meta.find(key);
+    check(at != std::string::npos, "the example is an IRC");
+    if (at != std::string::npos) meta.replace(at, key.size(), "ecce:runtype\t\tTransition State (NEB)");
+    fs::permissions(dir / ".ecce-meta", fs::perms::owner_write, fs::perm_options::add);
+    std::ofstream(dir / ".ecce-meta") << meta;
+    const EnergyTerm band = gatherEnergyTerm("file://" + dir.string(), 1);
+    printf("band: %s\n", band.state.problem.c_str());
+    check(has(band.state.problem, "no barrier was found"), "a band highest at its end has no TS energy");
+    fs::remove_all(dir);
+  }
   k = keyData(sn);
   printf("level: %s\n", k.level.c_str());
   check(k.shown && has(k.level, "B3LYP") && has(k.level, "6-31+G") && has(k.level, "Gaussian"), "SN2: one code and level, shown");

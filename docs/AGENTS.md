@@ -4850,7 +4850,10 @@ ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1
 for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types
 `Transition State (NEB)` and `(NEB-CI)` beside `(NEB-TS)`; the final PATH SUMMARY
 (`orca.nebpath`) and `orca.orcain_MEP_trj.xyz` (`orca.nebgeom`) fill IRCCOORD,
-IRCENERGY and IRCGEOM, so the IRC Path panel shows the path.
+IRCENERGY and IRCGEOM, so the IRC Path panel shows the path. The energy of an NEB
+or NEB-CI calculation (any code) is that of its highest image between the ends. If
+an end is as high as every image, there is no TS energy: "the highest point of the
+band is its end: no barrier was found".
 
 CP2K (#591): the same two run types, `Transition State (NEB)` (IT-NEB) and
 `(NEB-CI)` (CI-NEB), with the same keys: `ES.Runtype.NEB.Images` (between the ends;

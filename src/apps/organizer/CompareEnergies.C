@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "dsm/BandTop.H"
 #include "tdat/EnergyFormat.H"
 
 using std::string;
@@ -14,10 +15,13 @@ int pathResultPoint(const std::string& runtype, const std::vector<double>& coord
 {
   if (energy.empty() || energy.size() != coord.size() ||
       runtype.find("NEB-TS") != std::string::npos) return -1;
-  const bool images = runtype.find("NEB") != std::string::npos;
+  if (runtype.find("NEB") != std::string::npos) {
+    const int top = bandTopImage(energy);
+    return top < 0 ? PATH_NO_BARRIER : top;
+  }
   size_t at = 0;
   for (size_t i = 1; i < energy.size(); i++)
-    if (images ? energy[i] > energy[at] : std::fabs(coord[i]) < std::fabs(coord[at])) at = i;
+    if (std::fabs(coord[i]) < std::fabs(coord[at])) at = i;
   return (int)at;
 }
 
