@@ -201,10 +201,11 @@ void write_thermo_head(std::ostream& os, const System& s, Ensemble e) {
       "lj", "coulomb");
   if (s.periodic) put(os, " %14s", "pressure");
   if (e != Ensemble::NVE) put(os, " %16s", "conserved");
-  if (e == Ensemble::NPT) put(os, " %14s %12s", "volume", "density");
+  if (e == Ensemble::NPT) put(os, " %14s", "volume");
+  if (e == Ensemble::NPT && !s.reduced) put(os, " %12s", "density");
   if (flexible(s)) put(os, " %16s", "bonded");
-  // Last, and whole: a reader knows by it that the row is in reduced units.
-  if (s.reduced) put(os, " %8s", "beads");
+  // The number is last, and whole: a reader knows by it that the row is in reduced units.
+  if (s.reduced) put(os, " %12s %8s", "density", "beads");
   os << "\n";
 }
 
@@ -213,9 +214,10 @@ void write_thermo(std::ostream& os, const Thermo& t, const System& s, Ensemble e
       t.kinetic, t.total, t.lj, t.coulomb);
   if (s.periodic) put(os, " %14.4f", t.pressure);
   if (e != Ensemble::NVE) put(os, " %16.6f", t.conserved);
-  if (e == Ensemble::NPT) put(os, " %14.6f %12.6f", t.volume, t.density);
+  if (e == Ensemble::NPT) put(os, " %14.6f", t.volume);
+  if (e == Ensemble::NPT && !s.reduced) put(os, " %12.6f", t.density);
   if (flexible(s)) put(os, " %16.6f", t.bonded);
-  if (s.reduced) put(os, " %8d", static_cast<int>(s.size()));
+  if (s.reduced) put(os, " %12.6f %8d", t.density, static_cast<int>(s.size()));
   os << "\n";
   os.flush();                      // a running job is watched
 }

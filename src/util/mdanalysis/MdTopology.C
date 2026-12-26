@@ -184,10 +184,11 @@ double mdpReferenceTemperature(const std::string& path)
 }
 
 bool readEcceMd(const std::string& input, const std::string& gro, MdTopology& top,
-                double& refT, double& production, std::string& error)
+                double& refT, double& production, bool& reduced, std::string& error)
 {
   top = MdTopology();
   refT = production = 0;
+  reduced = false;
   std::ifstream in(input.c_str());
   if (!in) { error = "cannot open " + input; return false; }
   std::map<std::string, double> mass;
@@ -206,6 +207,9 @@ bool readEcceMd(const std::string& input, const std::string& gro, MdTopology& to
     else if (a == "#" && b == "ecce-type") {
       double m = 0;
       if (ls >> c >> m) mass[c.substr(0, 5)] = m;
+    } else if (a == "#" && b == "ecce-beads" && ls >> c) {
+      reduced = true;
+      kinds[c.substr(0, 5)] = c;
     } else if (a == "#" && b == "ecce-atom" && ls >> a >> c) kinds[c.substr(0, 5)] = c;
   }
   if (runtype == "minimize") { error = input + " is a minimisation: it has no dynamics"; return false; }

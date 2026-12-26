@@ -13,7 +13,7 @@ Lines=1
 
 # A row of a run of beads, in reduced units: the number of beads, a whole number,
 # is last. These keys carry no unit, and the energies are per bead.
-[LJTEVEC][LJPEVEC][LJTEMPVEC][LJPRESSVEC]
+[LJTEVEC][LJPEVEC][LJTEMPVEC][LJPRESSVEC][LJDENSVEC]
 Script=eccemd.thermo
 Batch=yes
 Begin=^\s*\d+\s+-?\d+\.\d{4}\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}(?:\s+-?\d+\.\d+)*\s+\d+\s*$

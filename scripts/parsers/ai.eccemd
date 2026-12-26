@@ -193,6 +193,8 @@ class EcceMd(Generator):
     def bead_molecules(self):
         out = ['# the molecules and the beads of each, by which ECCE reads the trajectory',
                '# ecce-beads %s %d %d' % (self.molecule, self.number, self.length)]
+        # MD Analysis takes the masses from these lines; X is no element.
+        out += ['# ecce-type %s 1 X' % t for t in (('head', 'tail') if self.molecule == 'lipid' else ('bead',))]
         if not self.placed:
             return out + ['scatter %s %d' % (self.molecule, self.number)]
         return out + ['atoms ' + self.molecule] + ['%s %.4f %.4f %.4f' % ((k,) + tuple(r)) for k, r in self.placed] + ['end']

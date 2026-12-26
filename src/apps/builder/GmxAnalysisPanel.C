@@ -142,10 +142,8 @@ bool GmxAnalysisPanel::isRelevant(IPropCalculation *propCalc) const
 {
   MdTask *md = dynamic_cast<MdTask*>(propCalc);
   MdAnalysisRun::Offer offer;
-  if (md && md->getApplicationType() == ResourceDescriptor::AT_GROMACS) return true;
-  if (!offerOf(propCalc, offer)) return false;
-  // Of ECCE-MD's runs in reduced units mdanalysis has no reading.
-  return offer.code != "ECCE-MD" || !propCalc->getProperty("LJTEVEC");
+  return (md && md->getApplicationType() == ResourceDescriptor::AT_GROMACS) ||
+         offerOf(propCalc, offer);
 }
 
 void GmxAnalysisPanel::build()
@@ -1154,7 +1152,8 @@ void GmxAnalysisPanel::redraw()
 
   std::string text;
   if (p_result.get("averages_from").type() == MiniJson::Number && num(p_result.get("averages_from")) > 0)
-    text += "Averages from " + fmt(num(p_result.get("averages_from"))) + " ps\n";
+    text += "Averages from " + fmt(num(p_result.get("averages_from"))) + " " +
+            p_result.get("x").get("unit").str() + "\n";
   for (const MiniJson& s : p_result.get("summary").items()) {
     const std::string unit = s.get("unit").str();
     if (s.get("value").type() == MiniJson::Number)

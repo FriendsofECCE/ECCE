@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """ECCE-MD's beads as ECCE runs them (#1519).
 
-    tests/md/ecce_beads_test.py [--program ecce-md]
+    tests/md/ecce_beads_test.py [--program ecce-md] [--analysis mdanalysis]
 
 The input of both models, what is refused, the structure made at launch, and
 the readers: the rows and the frames keep reduced units under keys of their own.
+MD Analysis reads such a run in reduced units, chains longer than half the box included.
 """
 import argparse
+import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -26,6 +29,7 @@ inputs.check = check
 KEYS = ('Chains', 'ChainLength', 'BeadDensity', 'Lipids', 'LipidBoxEdge', 'LipidBoxHeight', 'LipidStart')
 ROW = ('       400       2.0000       1.1000     -400.000000       50.000000     -350.000000      '
        '580.000000         0.000000         5.4533     4049.665142      3248.979544')
+BEADS = '     0.850000      200'
 
 
 def deck(folder, theory, runtype='Molecular Dynamics', **settings):
@@ -53,6 +57,62 @@ def thermo(row):
     return {k: float(v) for k, v in re.findall(r'key: (\S+)\nsize:\n1\nvalues:\n(\S+)', out)}, out
 
 
+def centres(gro, length):
+    """(time, centres of the chains) of each frame, unwrapped by the image counts."""
+    lines, at = gro.splitlines(), 0
+    while at < len(lines):
+        count, time = int(lines[at + 1]), float(lines[at].split('t=')[1])
+        box = [float(w) for w in lines[at + 2 + count].split()]
+        sites = [([float(l[20 + 9 * k:29 + 9 * k]) for k in range(3)], [int(w) for w in l.split()[-3:]])
+                 for l in lines[at + 2:at + 2 + count]]
+        path = [[x + n * b for x, n, b in zip(r, image, box)] for r, image in sites]
+        yield time, [[sum(c) / length for c in zip(*path[m:m + length])] for m in range(0, count, length)]
+        at += count + 3
+
+
+def analysed(folder, program, analysis, *options):
+    script = HERE.parent.parent / 'scripts' / 'ecce_gmxanalysis.py'
+    done = subprocess.run([sys.executable, str(script), str(folder), analysis, '--json'] + list(options),
+                          env=dict(os.environ, ECCE_MDANALYSIS=program), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return json.loads(done.stdout.decode('utf-8') or '{}'), done.stderr.decode('utf-8')
+
+
+def analysis_of_a_melt(work, ecce_md, program):
+    """Chains of 30 in a box of 5.2 sigma: many are longer than half of it."""
+    folder = work / 'long'
+    text, err = deck(folder, 'KremerGrest', Chains=4, ChainLength=30, Steps=5000, FrameEvery=100)
+    with open(str(folder / 'eccemd.mdout'), 'w') as out:
+        subprocess.run([ecce_md, 'eccemd.mdin'], cwd=str(folder), stdout=out, check=True)
+
+    def said(name):
+        done = subprocess.run([program, '--eccemd', name, '--traj', 'eccemd.gro', '--out', 'p.txt'], cwd=str(folder),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        return done.stdout
+    out = said('eccemd.mdin')
+    check('sigma2/tau (reduced)' in out and 'msd polymer 4 ' in out and not (folder / 'p.txt').exists() and
+          not re.search(r'm/s| nm| ps| K\b', out), 'MD Analysis: speeds and displacements in reduced units', out)
+    # The same run without its mark has records with the values.
+    (folder / 'plain.mdin').write_text(text.replace('# ecce-beads', '#'))
+    said('plain.mdin')
+    fields = re.search(r'^ECCE-MDMSD [^;]*;4;([^;]*);([^;\n]*)', (folder / 'p.txt').read_text(), re.M)
+    frames = [f for f in centres((folder / 'eccemd.gro').read_text(), 30) if f[0] >= 5 - 1e-6]
+    for lag, value in list(zip(*[[float(w) for w in g.split(',')] for g in fields.groups()]))[:5]:
+        step = round(lag / (frames[1][0] - frames[0][0]))
+        moved = [math.dist(a, b) ** 2 for f, g in zip(frames, frames[step:]) for a, b in zip(f[1], g[1])]
+        right = sum(moved) / len(moved)
+        check(abs(value - right) < 1e-3 * right, 'MD Analysis: displacement of long chains after %g' % lag, (value, right))
+    res, err = analysed(folder, program, 'groups')
+    check(res.get('units') == dict(length='\u03c3', time='\u03c4'), 'MD Analysis: the units of the panel', err)
+    res, err = analysed(folder, program, 'rdf', '--ref', 'element:X', '--sel', 'element:X', '--rmax', '2')
+    peak = res['summary'][0] if res.get('summary') else {}
+    check(peak.get('unit') == '\u03c3' and 0.9 < peak['value'] < 1.05, 'MD Analysis: g(r) peaks at a bond, in sigma', (peak, err))
+    res, err = analysed(folder, program, 'energy', '--terms', 'Potential,Density')
+    rows = [r.split() for r in (folder / 'eccemd.mdout').read_text().splitlines() if re.match(r'\s*\d+\s+\d+\.\d{4}\s', r)]
+    series = res.get('series') or [{}, {}]
+    check(series[0].get('unit') == '\u03b5' and abs(series[0]['values'][-1] - float(rows[-1][3]) / 120) < 1e-6 and
+          set(series[1]['values']) == {0.85} and res['x']['unit'] == '\u03c4', 'MD Analysis: energies per bead', err)
+
+
 def patterns():
     """(keys or curve, pattern) of each entry of eccemd.desc."""
     for part in (PARSERS / 'eccemd.desc').read_text().split('[END]'):
@@ -63,8 +123,9 @@ def patterns():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--program')
-    program = parser.parse_args().program
-    program = program and shutil.which(program)
+    parser.add_argument('--analysis')
+    options = parser.parse_args()
+    program = options.program and shutil.which(options.program)
     work = Path(tempfile.mkdtemp(prefix='eccemd-beads-'))
     try:
         cases = {'melt': ('KremerGrest', dict(Chains=20, ChainLength=10), 20, 10),
@@ -102,12 +163,15 @@ def main():
                                        ('no minimisation', 'KremerGrest', dict(runtype='Geometry'))):
             text, err = deck(work / what, theory, **settings)
             check(text is None and err.strip(), what + ' is refused', err)
-        values, out = thermo(ROW + '      200')
-        check(values == dict(LJTEVEC=-1.75, LJPEVEC=-2.0, LJTEMPVEC=1.1, LJPRESSVEC=5.4533) and 'units' not in out,
+        if program and options.analysis:
+            analysis_of_a_melt(work, program, options.analysis)
+        values, out = thermo(ROW + BEADS)
+        check(values == dict(LJTEVEC=-1.75, LJPEVEC=-2.0, LJTEMPVEC=1.1, LJPRESSVEC=5.4533, LJDENSVEC=0.85) and
+              'units' not in out,
               'a row of beads: energies per bead, no physical unit', out)
         check('TEMPVEC' in thermo(ROW)[0] and 'LJTEVEC' not in thermo(ROW)[0], 'a row of atoms is read as before')
         for part, begin in patterns():
-            hit, atoms = bool(re.search(begin, ROW + '      200')), bool(re.search(begin, ROW))
+            hit, atoms = bool(re.search(begin, ROW + BEADS)), bool(re.search(begin, ROW))
             if '[LJTEVEC]' in part:
                 check(hit and not atoms, 'eccemd.desc: rows of beads go to the reduced keys')
             elif '[TEMPVEC]' in part or 'Progress=gmx-' in part and atoms:

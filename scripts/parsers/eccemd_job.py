@@ -23,12 +23,12 @@ fi
 # The speeds and displacements of the Speed Distribution and Displacement panels.
 # mdanalysis is ECCE's own: a host without it logs a line, and ECCE makes the file
 # from the trajectory it fetches. Nothing here changes the status of the job.
-ANALYSIS = """if [ "$mdStatus" -eq 0 ] && [ -s eccemd.gro ] && ! grep -qE '^runtype *minimize|^# ecce-beads' @inFile@; then
+ANALYSIS = """if [ "$mdStatus" -eq 0 ] && [ -s eccemd.gro ] && ! grep -q '^runtype *minimize' @inFile@; then
   [ -x "$mda" ] || mda=$(command -v ecce-mdanalysis 2>/dev/null)
   if [ -z "$mda" ] || [ ! -x "$mda" ]; then
     echo "MD analysis skipped: ECCE's mdanalysis is not installed on this host" >> @logfile@
   elif "$mda" --eccemd @inFile@ --traj eccemd.gro --out ecce-parse-md.txt > ecce_md.out 2>&1; then
-    echo "MD analysis: ecce-parse-md.txt written" >> @logfile@
+    [ ! -s ecce-parse-md.txt ] || echo "MD analysis: ecce-parse-md.txt written" >> @logfile@
   else
     echo "MD analysis failed: $(tail -n 1 ecce_md.out)" >> @logfile@
     rm -f ecce-parse-md.txt
