@@ -2324,6 +2324,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         fprintf(stderr, "BUILDER: %s: %s charge=%g\n", w[0].c_str(),
                 err.empty() ? "done" : ("refused: " + err).c_str(),
                 frag ? frag->getTotalCharge() : 0.0);
+        if (GetStatusBar())
+          fprintf(stderr, "BUILDER: statusbar: %s\n",
+                  (const char*)GetStatusBar()->GetStatusText(1).utf8_str());
       } else if (w[0] == "replacegrouplib") {
         //  "replacegrouplib [N]": Replace Group > From the Structure
         //  Library, with library atom N (a hydrogen) as the join.

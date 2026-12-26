@@ -3155,6 +3155,7 @@ void Builder::showMessage(const string& msg, bool error )
 {
   if (getenv("ECCE_BUILDER_SCRIPT"))      // test hook: the log panel on stderr
     fprintf(stderr, "BUILDER: message: %s\n", msg.c_str());
+  p_errorShown = error;
   if (error) {
     wxLogError("%s", msg.c_str());
   } else {
@@ -3256,7 +3257,15 @@ bool Builder::execute(Command *cmd, bool batch)
             didit = true;
             // An edit marks the document modified whether or not the
             // command publishes a change event (#1305).
-            if (cmd->changesStructure()) markModified();
+            if (cmd->changesStructure()) {
+               markModified();
+               // The error of an earlier attempt would read as this one's.
+               if (p_errorShown && GetStatusBar()) {
+                  GetStatusBar()->SetStatusText("", 1);
+                  GetStatusBar()->SetToolTip("");
+               }
+               p_errorShown = false;
+            }
             getCM()->append(cmd);
             p_spentCommands.erase(cmd);
             updateUndoMenus();

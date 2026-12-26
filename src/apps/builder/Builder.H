@@ -1010,6 +1010,7 @@ class Builder: public BuilderGUI,
       ewxButton  * p_viewerButton;
   
       bool p_homeStored = false;       // by the user, with Set home view
+      bool p_errorShown = false;       // the status bar holds an error
       bool p_lineTurned = false;       // startView() laid a line across
       SbRotation p_viewBeforeLine = SbRotation::identity();
       SbRotation p_lineView = SbRotation::identity();
