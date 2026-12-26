@@ -246,7 +246,7 @@ def main():
             found = qe_bands_test.properties(os.path.join(REPO, "tests", "parsers", "fixtures", "qe", "pdos", name + ".pwout"))
             made = []
             for key in ["DOS", "DOSELEMENT"] + (["DOSALPHA", "DOSBETA", "DOSELEMENTALPHA", "DOSELEMENTBETA"] if spins else []):
-                columns = ["Energy"] + parts if "ELEMENT" in key else ["Energy", "Density", "Integral"]
+                columns = ["Energy"] + (["Fe1", "Fe2"] if name == "fe" else parts) if "ELEMENT" in key else ["Energy", "Density", "Integral"]
                 values = [float(v) for v in found[key][-1][0]]
                 rows = [values[i:i + 3] for i in range(0, len(values), 3)]
                 made.append(key)
