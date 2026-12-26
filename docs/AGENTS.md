@@ -3155,6 +3155,18 @@ standard. `--csv` feeds `ecce-qsar`, `--json` a script.
     ecce-dock-compare proj/candidates
     ecce-dock-compare --window 2 --csv proj/candidates > series.csv
 
+The Organizer shows the same rows: select the folder of the series (or one of
+its calculations) and **Tools > Compare Docking...** opens one window per
+folder with the table in a grid, the shared box and the caveat beside it. A
+heading sorts by its column, the same heading again reverses it, and a ligand
+with no score stays at the foot either way; the spin control changes the
+window the "within" column counts and re-reads the series, keeping the order
+chosen. The marks the command prints become a Note column (`a different box`,
+`ligand guessed`, why contacts could not be read, or the state of a member
+that has not finished), and a row that carries one of them is tinted rather
+than listed as if it were comparable. Copy table and Save as CSV... give the
+table as shown.
+
 ### ecce-qsar
 
     ecce-qsar table <folder|calc>... [--groups G,...] [--no-qm] [--csv FILE] [--json]

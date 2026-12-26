@@ -117,6 +117,7 @@ static std::string s_registerMessage;
 static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "dsm/SmilesBatch.H"
 #include <wx/choicdlg.h>
+#include "DockCompareWindow.H"
 #include "QsarWindow.H"
 #include "BatchSmilesDialog.H"
 #include "dsm/SiteScreen.H"
@@ -820,6 +821,7 @@ static const int ID_SI_EXPORT = wxNewId();
 static const int ID_ALLOCATIONS = wxNewId();
 static const int ID_BATCH_SMILES = wxNewId();
 static const int ID_QSAR = wxNewId();
+static const int ID_DOCK_COMPARE = wxNewId();
 static vector<std::pair<string, string> > folderCalculations(Resource *folder);
 
 // Include submenu paths so tests can check the action and its enabled state.
@@ -3075,6 +3077,33 @@ void CalcMgr::runTestCommand(const string& line)
         outcome += " | " + referenceResult + " | reference=" + dlg.selectedReference();
         for (const string& name : dlg.referenceChoices()) outcome += " | choice=" + name;
       }
+    } else if (command == "dockcompare") {
+      // "dockcompare <out.csv> <url> [window] [sortcolumn] [newwindow]": the
+      // Compare Docking window's own table written as CSV, its lines around
+      // the table as <out.csv>.text (#1373). The sort is driven through the
+      // same call a heading click makes.
+      std::istringstream args(calcName);
+      string out, url;
+      double window = 1.0, again = 0;
+      int sortColumn = -1;
+      args >> out >> url;
+      if (!(args >> window) || window <= 0) window = 1.0;
+      args >> sortColumn >> again;
+      DockCompareWindow *d = new DockCompareWindow(this, EcceURL(url), window);
+      string why;
+      if (!d->ok(why)) outcome = "failed: " + why;
+      else {
+        if (sortColumn >= 0) d->sortBy(sortColumn);
+        if (again > 0 && !d->setWindow(again, why)) outcome = "failed: " + why;
+        if (outcome.empty()) {
+          std::ofstream(out) << d->csv();
+          std::ofstream(out + ".text") << d->headline();
+          d->Show();
+          for (int i = 0; i < 5; ++i) wxYield();
+          outcome = "ok";
+        }
+      }
+      d->Destroy();
     } else if (command == "qsartable" || command == "qsarpca" || command == "qsarpls") {
       // "qsartable <out.csv> <url>,<url>... [groups] [png]", "qsarpca <outdir>
       // <url>,... [scaling] [components] [png]", "qsarpls <outdir> <url>,... <y>
@@ -12739,6 +12768,8 @@ void CalcMgr::addGlobalTools(wxMenu & menu)
   addItem(ID_BATCH_SMILES, _("Batch Add from SMILES..."), p_batchSmilesWired,
           &CalcMgr::OnBatchSmiles);
   addItem(ID_QSAR, _("QSAR..."), p_qsarWired, &CalcMgr::OnQsar);
+  addItem(ID_DOCK_COMPARE, _("Compare Docking..."), p_dockCompareWired,
+          &CalcMgr::OnDockCompare);
   menu.AppendSeparator();
 }
 
@@ -12826,6 +12857,39 @@ void CalcMgr::OnQsar(wxCommandEvent&)
   }
   w->Show();
 }
+
+// Tools > Compare Docking (#1373): one row per ligand of the docking series
+// in the selected folder. A calculation names its folder, so either selection
+// opens the same window; one window per folder.
+void CalcMgr::OnDockCompare(wxCommandEvent&)
+{
+  getSelection();
+  const vector<EcceURL> sel = launchSelection();
+  if (sel.empty()) {
+    wxMessageBox(_("Select the folder of the docking series (or one of its "
+                   "calculations) first."),
+                 _("Compare Docking"), wxOK | wxICON_INFORMATION, this);
+    return;
+  }
+  DockCompareWindow *w = new DockCompareWindow(this, sel.front());
+  string why;
+  if (!w->ok(why)) {
+    wxMessageBox(wxString::FromUTF8(why.c_str()), _("Compare Docking"),
+                 wxOK | wxICON_INFORMATION, this);
+    w->Destroy();
+    return;
+  }
+  for (wxWindow *c : GetChildren()) {
+    DockCompareWindow *o = dynamic_cast<DockCompareWindow *>(c);
+    if (o && o != w && o->folderKey() == w->folderKey()) {
+      w->Destroy();
+      o->Raise();
+      return;
+    }
+  }
+  w->Show();
+}
+
 
 void CalcMgr::OnAllocations(wxCommandEvent&)
 {

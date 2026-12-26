@@ -709,6 +709,9 @@ protected:
   // Tools > QSAR (#996): one window per folder.
   void OnQsar(wxCommandEvent& event);
   bool p_qsarWired = false;
+  // Tools > Compare Docking (#1373): one window per folder.
+  void OnDockCompare(wxCommandEvent& event);
+  bool p_dockCompareWired = false;
   // Ids already wired to OnGlobalTool, so rebuilding the menu does not
   // stack duplicate handlers.
   std::set<int> p_globalToolIds;
