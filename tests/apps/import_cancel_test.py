@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cancel while a large output is imported (#628), in the Organizer and in the
 Builder: nothing half-made stays in the project, the window answers, the work
-that ends later touches nothing, and the same file can be imported again.
+that ends later touches nothing, and a file of the same name can be imported again.
 
 import_cancel_test.py organizer|builder"""
 import gzip
@@ -19,7 +19,7 @@ import apps       # noqa: E402
 import checks     # noqa: E402
 import organizer_stalls_test as stalls   # noqa: E402
 
-check = checks.Checks(8, "import cancelled")
+check = checks.Checks(20, "import cancelled")
 SCAN = os.path.join(HERE, "..", "..", "data", "client", "examples", "computational",
                     "h2-dissociation", "orca-h2_ccsd_scan", "h2_ccsd_scan.out.gz")
 NAME = "cancelled_scan.out"
@@ -39,6 +39,14 @@ def until(condition, seconds):
 def children(project):
     return sorted(n for n in os.listdir(project)
                   if not n.startswith(".") and os.path.isdir(os.path.join(project, n)))
+
+
+def text(path):
+    try:
+        with open(path) as h:
+            return h.read()
+    except OSError:
+        return ""
 
 
 def readers():
@@ -90,7 +98,9 @@ class BuilderWay(object):
     """The script stands still at each `shot`, so the test sets the pace."""
     SCRIPT = ("shot go1\nimportcalc %(f)s\nshot cancel1\ncancelwait\nimportend\nshot end1\n"
               "shot go2\nimportcalc %(f)s\nshot cancel2\ncancelwait\nimportend\nshot end2\n"
-              "shot go3\nimportcalc %(f)s\nimportend\nshot end3\nshot leave\nquit\n")
+              "shot go3\nimportcalc %(f)s\nimportend\nshot end3\n"
+              # A shot waits 90 s at most, and leaving deletes an unsaved import.
+              + "".join("shot leave%d\n" % i for i in range(5)) + "quit\n")
 
     def __init__(self, org, output):
         self.org, self.round = org, 0
@@ -135,8 +145,10 @@ def run(display, data, work):
     folder = os.path.join(work, "out")
     os.makedirs(folder)
     output = os.path.join(folder, NAME)
-    with gzip.open(SCAN) as src, open(output, "wb") as dst:
-        dst.write(src.read() * COPIES)
+    with gzip.open(SCAN) as src:
+        scan = src.read()
+    with open(output, "wb") as dst:
+        dst.write(scan * COPIES)
     org = stalls.Organizer(work)
     open(org.path("commands"), "w").close()
     way = (OrganizerWay(org, project, output) if program == "organizer"
@@ -144,6 +156,11 @@ def run(display, data, work):
     ended = []
 
     def inspect(_display):
+        # The pauses of the program's own start end with its first answer.
+        if program == "organizer":
+            way.answers()
+        else:
+            way.reached("go1")
         org.collect("start")
         before = children(project)
         folders = jobFolders()
@@ -154,11 +171,18 @@ def run(display, data, work):
                 check(until(there, 60), "the import's script reads", str(readers()))
             check(way.cancel(), "the window of the import has a Cancel (%s)" % stage)
             busy = bool(readers())
+            if there:
+                check(bool(there()), "it was cancelled while that script ran", str(readers()))
             answer = way.end()
             check("cancel" in answer.lower(), "the import says so (%s)" % stage, answer)
             check(children(project) == before,
                   "nothing half-made stays in the project (%s)" % stage,
                   str(children(project)))
+            if program == "builder":
+                said = re.findall(r"BUILDER: import ended, \S*cancelled_scan ([a-z ]+),",
+                                  _display.appLog())
+                check(said[-1:] == ["not remembered"],
+                      "the program does not remember it (%s)" % stage, str(said))
             if program == "organizer":
                 check(way.answers() != "no answer", "the window answers (%s)" % stage)
             print("  the reading went on after Cancel: %s" % busy)
@@ -169,16 +193,23 @@ def run(display, data, work):
                       "its folder is removed", str(jobFolders()))
                 check(children(project) == before,
                       "the reading that ended later made nothing", str(children(project)))
-        # The third begins while the second's reading goes on.
+        # The third begins while the second's reading goes on, with one scan
+        # under the same name: storing four takes minutes.
+        with open(output + ".new", "wb") as dst:
+            dst.write(scan)
+        os.replace(output + ".new", output)
         way.begin()
         answer = way.end()
         made = [n for n in children(project) if n not in before]
-        check(answer == "done" and len(made) == 1, "the same file is imported afterwards",
+        check(answer == "done" and len(made) == 1, "a file of the same name is imported afterwards",
               "%s %s" % (answer, made))
+        # A number behind it would mean a cancelled one is still remembered.
+        check(len(made) == 1 and re.fullmatch(r"cancelled_scan(\.out)?", made[0]),
+              "under its own name", str(made))
         if made:
             meta = os.path.join(project, made[0], ".ecce-meta")
-            check(until(lambda: re.search(r"ecce:state\t+Loaded", open(meta).read()), 300),
-                  "its results are stored", open(meta).read()[-600:])
+            check(until(lambda: re.search(r"ecce:state\t+Loaded", text(meta)), 300),
+                  "its results are stored", "%s %s" % (children(project), text(meta)[-600:]))
         check(until(lambda: not readers(), 120), "no reading is left", str(readers()))
         check([n for n in children(project) if n not in before] == made,
               "and nothing else came", str(children(project)))
@@ -186,7 +217,8 @@ def run(display, data, work):
         check(org.worst("imports") <= LIMIT, "the window never stood still over %.1f s" % LIMIT,
               "%.2f s" % org.worst("imports"))
         if program == "builder":
-            way.go("leave")
+            for i in range(5):
+                open(org.path("leave%d.go" % i), "w").close()
             time.sleep(3)
         ended.append(True)
 
