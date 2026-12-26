@@ -390,12 +390,56 @@ case("gromacs prepare (Trp-cage, 2025.2)", "gromacs.desc",
                   "charge0": "1.000000", "charge1": "0", "box": "dodecahedron",
                   "a": "4.392", "alpha": "60.00", "gamma": "90.00"}})
 
+# Psi4 (a pack, #1052).  The outputs are those of its own test.
+PSI4 = "packs/Psi4/parsers/psi4.desc"
+
+
+def psi4(name):
+    return os.path.join(ROOT, "tests", "packs", "psi4", name + ".psi4out")
+
+
+case("psi4 optimisation (B3LYP)", PSI4, psi4("water_b3lyp_opt"),
+     {"scf": {"cycle": "6", "energy": has("-76.420645"), "dE": has("-4.97380e-13/1.00e-08"),
+              "grad": has("3.54909e-09/1.00e-08"), "converged": "yes"},
+      "opt": {"step": "3", "energy": "-76.42064537", "maxgrad": "1.03e-04/4.50e-04",
+              "rmsgrad": "1.01e-04/3.00e-04", "maxstep": "5.62e-04/1.80e-03",
+              "rmsstep": "3.52e-04/1.20e-03", "converged": "yes"},
+      "!SAPT0": {}, "!freq": {}},
+     {"opt": (3, 3), "scf": (6, 6)})
+running("psi4 optimisation, in the second SCF", PSI4, psi4("water_b3lyp_opt"),
+        r"@DF-RKS iter   4:.*e-08",
+        {"scf": {"cycle": "4", "converged": None},
+         "opt": {"step": "1", "maxgrad": "9.96e-03/4.50e-04",
+                 "converged": None}},
+        {"opt": (1, 1), "scf": (4, 4)})
+running("psi4, the first SCF guess", PSI4, psi4("water_hf"), r"iter SAD:", {"!scf": {}, "!opt": {}})
+case("psi4 SCF not converged", PSI4, psi4("unconverged"),
+     {"scf": {"cycle": "3", "converged": "no"}, "!opt": {}})
+case("psi4 stopped after the first SCF", PSI4, psi4("stopped"),
+     {"scf": {"cycle": "8", "converged": "yes"}, "!opt": {}})
+case("psi4 UHF", PSI4, psi4("hydroxyl_uhf"), {"scf": {"cycle": "9", "converged": "yes"}})
+case("psi4 MP2", PSI4, psi4("ammonia_mp2"), {"scf": {"cycle": "10", "converged": "yes"}})
+case("psi4 SAPT0", PSI4, psi4("water_dimer_sapt0"),
+     {"SAPT0": {"point": "7/7", "part": "dispersion", "done": "yes"}, "!opt": {}})
+for until, nth, point, part in (
+        (r"@DF-RHF iter   3:", 1, "1/7", "dimer"),
+        (r"@DF-RHF iter   3:", 2, "2/7", "monomer-A"),
+        (r"@DF-RHF iter   3:", 3, "3/7", "monomer-B"),
+        (r"NVIR B", 1, "4/7", "electrostatics"),
+        (r"Elst10,r  ", 1, "5/7", "exchange"),
+        (r"CHF Iterations converged", 1, "6/7", "induction"),
+        (r"Disp20  ", 1, "7/7", "dispersion")):
+    running("psi4 SAPT0, " + part, PSI4, psi4("water_dimer_sapt0"), until,
+            {"SAPT0": {"point": point, "part": part, "done": None}}, nth=nth)
+
 
 def run_case(name, desc, out, want, hist, out2, until, before):
     with tempfile.TemporaryDirectory(prefix="ecce-progress-cut-") as work:
         if until:
             out = cut(out, until, before, work)
-        n, stages, text = replay(os.path.join(PARSERS, desc), out, "ALL", out2)
+        # a pack's descriptor is named with its folder
+        path = os.path.join(ROOT if desc.startswith("packs/") else PARSERS, desc)
+        n, stages, text = replay(path, out, "ALL", out2)
     # A case that only forbids stages may rightly produce no snapshot.
     absent_only = all(st.startswith("!") for st in want) and not hist
     check(n is not None and (n >= 1 or absent_only),
@@ -410,7 +454,9 @@ def run_case(name, desc, out, want, hist, out2, until, before):
         check(stage in stages, "%s: stage %s present" % (name, stage))
         for key, expect in keys.items():
             v = got.get(key)
-            ok = v is not None and (expect(v) if callable(expect) else v == expect)
+            # None: the key must not be there yet
+            ok = v is None if expect is None else v is not None and (
+                expect(v) if callable(expect) else v == expect)
             check(ok, "%s: %s %s = %s" % (name, stage, key, v))
     for stage, (lo, hi) in hist.items():
         n = hist_len(stages, stage)

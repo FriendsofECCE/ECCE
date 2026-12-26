@@ -598,6 +598,22 @@ int main()
     check(has(g.summary(false), "2 of 4 umbrella windows done"), "windows: summary");
   }
 
+  // A run of named parts (Psi4's SAPT0): the title is the stage's own name.
+  {
+    JobProgress g;
+    g.parse("SAPT0 point=6/7 part=induction eta=9\n");
+    vector<JobProgress::Block> b = g.running(0);
+    check(b.size() == 1 && b[0].title == "SAPT0" && b[0].bar &&
+          std::fabs(b[0].fraction - 5.0 / 7) < 1e-9 && !b[0].lines.empty() &&
+          b[0].lines[0] == "step 6 of 7 \xc2\xb7 induction",
+          "parts: the one under way, and no time left");
+    g.parse("SAPT0 point=7/7 part=dispersion done=yes\n");
+    b = g.running(0);
+    check(b.size() == 1 && b[0].fraction == 1.0 && !b[0].lines.empty() &&
+          b[0].lines[0] == "step 7 of 7 \xc2\xb7 done", "parts: done");
+    check(has(g.summary(true), "SAPT0: 7 of 7 steps"), "parts: summary");
+  }
+
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;
 }
