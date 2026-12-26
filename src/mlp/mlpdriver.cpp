@@ -1,6 +1,7 @@
 #include "mlpdriver.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
@@ -154,6 +155,26 @@ std::vector<double> parse_numbers(const std::string& line) {
   return out;
 }
 
+// The value of key="..." in the comment line, false when there is none.  A
+// cell written in another way is an error, not a molecule.
+bool quoted(const std::string& line, const std::string& key, std::string& value) {
+  const auto lower = [](std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+  };
+  const std::string low = lower(line), name = lower(key);
+  for (size_t at = low.find(name); at != std::string::npos; at = low.find(name, at + 1)) {
+    const size_t next = low.find_first_not_of(" \t", at + name.size());
+    if ((at > 0 && std::isalnum(static_cast<unsigned char>(low[at - 1]))) || next == std::string::npos || low[next] != '=') continue;
+    const size_t from = at + key.size() + 2;
+    const size_t to = line.compare(at, key.size() + 2, key + "=\"") == 0 ? line.find('"', from) : std::string::npos;
+    if (to == std::string::npos) throw std::runtime_error(key + "= cannot be read: its value must be in quotation marks");
+    value = line.substr(from, to - from);
+    return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 double Structure::volume() const { return std::fabs(det(cell)); }
@@ -175,13 +196,32 @@ Structure read_extxyz(const std::string& text) {
   std::string comment;
   std::getline(in, comment);
   Structure s;
-  size_t lat = comment.find("Lattice=\"");
-  if (lat != std::string::npos) {
-    size_t a = lat + 9, b = comment.find('"', a);
-    std::vector<double> v = parse_numbers(comment.substr(a, b - a));
+  std::string lattice, pbc;
+  const bool has_cell = quoted(comment, "Lattice", lattice), has_pbc = quoted(comment, "pbc", pbc);
+  if (has_cell) {
+    std::vector<double> v = parse_numbers(lattice);
     if (v.size() != 9) throw std::runtime_error("Lattice= needs 9 numbers");
     std::copy(v.begin(), v.end(), s.cell.begin());
     s.periodic = true;
+  }
+  if (has_pbc) {
+    std::istringstream words(pbc);
+    std::string w;
+    int count = 0, yes = 0;
+    for (; words >> w; ++count) {
+      if (w == "T" || w == "True" || w == "1") ++yes;
+      else if (w != "F" && w != "False" && w != "0") count = 9;
+    }
+    if (count != 3) throw std::runtime_error("pbc= needs three letters T or F");
+    if (yes > 0 && !has_cell) throw std::runtime_error("the structure has pbc= but no Lattice=");
+    if (yes == 1 || yes == 2)
+      throw std::runtime_error("the cell repeats in " + std::to_string(yes) + " direction" + (yes > 1 ? "s" : "") +
+                               " only (pbc=\"" + pbc + "\"); here it must repeat in all three. For a surface, use pbc=\"T T T\" and a cell with vacuum");
+    s.periodic = yes == 3;
+  }
+  if (s.periodic) {
+    for (double v : s.cell) if (!std::isfinite(v)) throw std::runtime_error("the cell has a value that is not a number");
+    if (!(s.volume() > 1e-6)) throw std::runtime_error("the cell vectors are not independent: the cell has no volume");
   }
   size_t prop = comment.find("Properties=");
   if (prop != std::string::npos &&
@@ -199,6 +239,28 @@ Structure read_extxyz(const std::string& text) {
     s.pos.insert(s.pos.end(), {x, y, z});
   }
   return s;
+}
+
+void check_apart(const Structure& s) {
+  const int n = s.natoms();
+  const Mat3 inv = s.periodic ? inverse(s.cell) : identity();
+  for (int a = 0; a < n; ++a)
+    for (int b = 0; b < a; ++b) {
+      double d[3], f[3], r2 = 0;
+      for (int k = 0; k < 3; ++k) d[k] = s.pos[3 * a + k] - s.pos[3 * b + k];
+      if (s.periodic) {
+        for (int k = 0; k < 3; ++k) {
+          f[k] = d[0] * inv[k] + d[1] * inv[3 + k] + d[2] * inv[6 + k];
+          f[k] -= std::round(f[k]);
+        }
+        for (int k = 0; k < 3; ++k) d[k] = f[0] * s.cell[k] + f[1] * s.cell[3 + k] + f[2] * s.cell[6 + k];
+      }
+      for (double q : d) r2 += q * q;
+      if (r2 >= 1e-4) continue;
+      const auto atom = [&](int i) { return std::to_string(i + 1) + " (" + s.symbols[i] + ")"; };
+      throw std::runtime_error("atoms " + atom(b) + " and " + atom(a) + " are at the same place" +
+                               (s.periodic ? ", or one is a periodic image of the other" : "") + "; remove one of them");
+    }
 }
 
 std::string extxyz_frame(const Structure& s, double energy, const std::string& extra) {
@@ -362,10 +424,27 @@ Result Worker::evaluate(const Structure& s) {
 }
 #endif
 
+Evaluator checked(Evaluator eval) {
+  return [eval](const Structure& s) {
+    const auto finite = [](double v) { return std::isfinite(v); };
+    if (!std::all_of(s.pos.begin(), s.pos.end(), finite) || !std::all_of(s.cell.begin(), s.cell.end(), finite))
+      throw std::runtime_error("a position or the cell is no longer a number; the calculation stopped");
+    Result r = eval(s);
+    if (!finite(r.energy) || !std::all_of(r.forces.begin(), r.forces.end(), finite) ||
+        (r.has_stress && !std::all_of(r.stress.begin(), r.stress.end(), finite)))
+      throw std::runtime_error("the potential gave an energy, a force or a stress that is not a number; check the distances between the atoms");
+    return r;
+  };
+}
+
+// Not std::max: it would drop a NaN, and forces of 0 mean "converged".
 double max_row_norm(const std::vector<double>& v) {
   double m = 0;
-  for (size_t i = 0; i + 2 < v.size(); i += 3)
-    m = std::max(m, std::sqrt(v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2]));
+  for (size_t i = 0; i + 2 < v.size(); i += 3) {
+    const double x = std::sqrt(v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2]);
+    if (std::isnan(x)) return x;
+    m = std::max(m, x);
+  }
   return m;
 }
 
@@ -450,6 +529,7 @@ OptOutcome optimize(Structure s, const OptOptions& opt, const Evaluator& eval,
     Result r = eval(t);
     std::vector<double> g = forces(q, t, r, F);
     double fm = max_row_norm(g);
+    if (!std::isfinite(fm)) throw std::runtime_error("the forces are not numbers any more; the optimisation stopped");
     on_step(k, t, r, fm);
     out.s = t, out.r = r, out.steps = k;
     if (fm < opt.fmax) {
@@ -503,7 +583,7 @@ OptOutcome optimize(Structure s, const OptOptions& opt, const Evaluator& eval,
             a += s1[i] * y[i];
           }
           for (size_t i = 0; i < m; ++i) b += s1[i] * Hs[i];
-          for (size_t i = 0; i < m; ++i)
+          if (a != 0 && b != 0) for (size_t i = 0; i < m; ++i)
             for (size_t j = 0; j < m; ++j) H[m * i + j] -= y[i] * y[j] / a + Hs[i] * Hs[j] / b;
         }
       }
@@ -582,7 +662,8 @@ MDOutcome molecular_dynamics(Structure s, const MDOptions& md, const Evaluator& 
     for (int i = 0; i < 3 * n; ++i) s.pos[i] += dt * v[i];
     r = eval(s);
     for (int i = 0; i < 3 * n; ++i) v[i] += 0.5 * dt * r.forces[i] / m[i / 3];
-    if (md.ensemble == "NVT") {
+    // Atoms at rest (temperature 0) have no velocities to scale.
+    if (md.ensemble == "NVT" && kinetic(v) > 0) {
       // Bussi, Donadio and Parrinello, J. Chem. Phys. 126, 014101 (2007):
       // the kinetic energy drawn from its canonical distribution.
       double K = kinetic(v), Kt = 0.5 * ndf * kB * md.temperature;
@@ -597,6 +678,8 @@ MDOutcome molecular_dynamics(Structure s, const MDOptions& md, const Evaluator& 
     }
     MDFrame f = frame(step);
     double etot = f.epot + f.ekin;
+    if (!std::isfinite(etot) || !std::isfinite(f.temperature)) throw std::runtime_error("the velocities are not numbers any more at step " + std::to_string(step) + "; the simulation stopped");
+    out.highest_temperature = std::max(out.highest_temperature, f.temperature);
     tsum += f.temperature, ++count;
     st += f.time_ps, se += etot, stt += f.time_ps * f.time_ps, ste += f.time_ps * etot;
     bool last = step == md.steps;
