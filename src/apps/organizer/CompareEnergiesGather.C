@@ -3,6 +3,7 @@
 
 
 #include "dsm/BandTop.H"
+#include "dsm/CodeFactory.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
 #include "dsm/PropertyTask.H"
@@ -131,7 +132,7 @@ EnergyTerm gatherEnergyTerm(const string& url, int coeff)
     return s;
   }
   s.state.name = t->getName();
-  s.code = t->getProp(VDoc::getEcceNamespace() + ":application");
+  s.code = CodeFactory::displayName(t->getProp(VDoc::getEcceNamespace() + ":application"));
   const FinalEnergy fe = finalEnergyOf(t);
   if (!fe.none.empty()) s.state.problem = fe.none + ".";
   else if (!fe.found) s.state.problem = "it has no final energy.";

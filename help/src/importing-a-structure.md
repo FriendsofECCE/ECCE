@@ -423,7 +423,8 @@ severed, along the direction of that bond. An atom outside the radius that is bo
 to two or more cluster atoms is taken into the cluster first, so each cap
 replaces a different atom; the cluster can therefore reach about two bonds
 past the radius. The result replaces the structure,
-without a lattice, and **Edit > Undo** brings the periodic structure back.
+without a lattice, and **Edit > Undo** brings the periodic structure back,
+with the repeated cells if the Periodic Builder showed them.
 
 ## Fill a box with solvent
 

@@ -14,6 +14,7 @@
 #include "util/ResourceUtils.H"
 #include "util/NullPointerException.H"
 
+#include "dsm/CodeFactory.H"
 #include "dsm/TaskJob.H"
 #include "dsm/VDoc.H"
 
@@ -117,7 +118,7 @@ void MDTaskPanel::createControls()
   // set the name of the code/application to display
   string codeName;
   codeName = taskjob->getProp(VDoc::getEcceNamespace() + ":application");
-  p_code->SetLabel(codeName);
+  p_code->SetLabel(CodeFactory::displayName(codeName));
 
   // adjust the sizer for this task panel dynamically
   p_topSizer->Layout();

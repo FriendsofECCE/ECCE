@@ -297,6 +297,17 @@ int main()
     check(db.size() == 1 && db[0].fraction == 1.0, "a finished Prepare's bar is full");
   }
 
+  // The samples of a conformer search and the best of them, optimised again.
+  {
+    JobProgress cs;
+    cs.parse("# seq=1\nsamples point=104/104\n# seq=2\nrefine point=20/20\n");
+    string all;
+    for (const string& l : cs.summary(true)) all += l + "\n";
+    check(all.find("Conformers: 104 of 104 samples") != string::npos &&
+          all.find("Best conformers optimised again: 20 of 20\n") != string::npos,
+          "conformers: samples and second optimisation apart: " + all);
+  }
+
   // Rounds that start again (ORCA's GOAT): the round and the count, no time.
   {
     JobProgress gr;

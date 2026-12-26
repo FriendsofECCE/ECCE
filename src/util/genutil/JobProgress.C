@@ -162,6 +162,7 @@ string JobProgress::title(const string& stage)
   if (stage == "energy") return "Energy";
   if (stage == "load") return "Loading the model";
   if (stage == "samples") return "Conformers";
+  if (stage == "refine") return "Best conformers optimised again";
   if (stage == "prepare") return "Prepare";
   if (stage == "windows") return "Umbrella windows";
   if (stage == "crest") return "CREST";
@@ -921,7 +922,8 @@ vector<string> JobProgress::summary(bool completed) const
       line = title(st.name) + ": " + fmt("%.0f", k) +
              (hasN ? fmt(" of %.0f", n) : string()) +
              (st.name == "path" || st.name == "irc" ? " points" :
-              st.name == "samples" ? " samples" : " steps");
+              st.name == "samples" ? " samples" :
+              st.name == "refine" ? "" : " steps");
     out.push_back(line);
   }
   // Checks of a transition state found from its two ends (#1480).
