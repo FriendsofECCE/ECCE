@@ -1,23 +1,57 @@
 #include "wxgui/WheelScrolls.H"
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include "wx/wx.h"
 #include "wx/combobox.h"
+#include "wx/combo.h"
 #include "wx/eventfilter.h"
 #include "wx/scrolwin.h"
 #include "wx/slider.h"
 #include "wx/spinctrl.h"
+#ifdef __WXMSW__
+#include "wx/msw/wrapwin.h"
+#endif
 #ifdef __WXGTK__
 #include <gtk/gtk.h>
 #endif
 
 namespace {
 
-bool isValueField(wxObject *o)
+std::set<const wxObject*> g_dials;    // see wheelTurnsField
+
+bool isNumber(wxObject *o)
 {
-  return dynamic_cast<wxSpinCtrl*>(o) || dynamic_cast<wxSpinCtrlDouble*>(o) ||
-         dynamic_cast<wxChoice*>(o) || dynamic_cast<wxComboBox*>(o) ||
-         dynamic_cast<wxSlider*>(o);
+  return dynamic_cast<wxSpinCtrl*>(o) || dynamic_cast<wxSpinCtrlDouble*>(o);
+}
+
+bool isList(wxObject *o)
+{
+  return dynamic_cast<wxChoice*>(o) || dynamic_cast<wxComboBox*>(o) ||
+         dynamic_cast<wxComboCtrl*>(o);
+}
+
+// The number field, list or slider that would take the wheel, or null.  Some
+// systems send the event to the text part inside the field.
+wxWindow *valueField(wxObject *o)
+{
+  wxWindow *w = dynamic_cast<wxWindow*>(o);
+  if (!w) return nullptr;
+  if (isNumber(w) || isList(w) || dynamic_cast<wxSlider*>(w)) return w;
+  wxWindow *up = w->IsTopLevel() ? nullptr : w->GetParent();
+  return up && (isNumber(up) || isList(up)) ? up : nullptr;
+}
+
+bool isDroppedDown(wxWindow *field)
+{
+  if (wxComboCtrl *c = dynamic_cast<wxComboCtrl*>(field)) return c->IsPopupShown();
+#ifdef __WXMSW__
+  // Windows sends the wheel of the open list to the field itself.
+  return isList(field) &&
+         ::SendMessage((HWND)field->GetHWND(), CB_GETDROPPEDSTATE, 0, 0) != 0;
+#else
+  return false;                      // the open list is a window of its own
+#endif
 }
 
 class WheelFilter : public wxEventFilter
@@ -25,10 +59,10 @@ class WheelFilter : public wxEventFilter
   public:
     int FilterEvent(wxEvent& ev) override
     {
-      if (ev.GetEventType() != wxEVT_MOUSEWHEEL || !isValueField(ev.GetEventObject()))
-        return Event_Skip;
+      if (ev.GetEventType() != wxEVT_MOUSEWHEEL) return Event_Skip;
+      wxWindow *field = valueField(ev.GetEventObject());
+      if (!field || isDroppedDown(field)) return Event_Skip;
       const wxMouseEvent& e = static_cast<wxMouseEvent&>(ev);
-      wxWindow *field = static_cast<wxWindow*>(ev.GetEventObject());
       if (e.GetWheelAxis() != wxMOUSE_WHEEL_VERTICAL || e.GetWheelDelta() == 0)
         return Event_Skip;
       // An inner scroller with nothing to scroll passes the wheel on, but
@@ -52,7 +86,9 @@ class WheelFilter : public wxEventFilter
         sh->Scroll(-1, std::max(0, sh->GetViewStart().y + units));
         break;
       }
-      return inPanel ? Event_Processed : Event_Skip;
+      // Outside a panel a slider (a frame, a level) and a dial are turned.
+      const bool keeps = isList(field) || (isNumber(field) && !g_dials.count(field));
+      return inPanel || keeps ? Event_Processed : Event_Skip;
     }
 
   private:
@@ -74,7 +110,7 @@ gboolean onScroll(GtkWidget *field, GdkEvent *event, gpointer)
     g_signal_emit_by_name(w, "scroll-event", event, &done);
     return TRUE;
   }
-  return FALSE;
+  return GTK_IS_COMBO_BOX(field);
 }
 
 gboolean onMap(GSignalInvocationHint *, guint, const GValue *values, gpointer)
@@ -101,4 +137,13 @@ void wheelScrollsPanels()
   g_type_class_ref(GTK_TYPE_WIDGET);
   g_signal_add_emission_hook(g_signal_lookup("map", GTK_TYPE_WIDGET), 0, onMap, NULL, NULL);
 #endif
+}
+
+void wheelTurnsField(wxWindow *field)
+{
+  g_dials.insert(field);
+  field->Bind(wxEVT_DESTROY, [field](wxWindowDestroyEvent& ev) {
+    if (ev.GetEventObject() == field) g_dials.erase(field);
+    ev.Skip();
+  });
 }

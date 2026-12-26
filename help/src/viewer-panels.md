@@ -33,6 +33,10 @@ The mouse wheel scrolls the panel, also when the pointer is over a number, a
 list or a slider. The value there does not change. To change it, click it and
 type, drag the slider or use the arrows.
 
+Lists and number fields in the other windows keep their values too, for example
+**Theory** and **Runtype** in the Calculation Editor. An open list scrolls. Only
+the Rotation fields below the 3-D view turn with the wheel.
+
 ## Symmetry
 
 **Find** names the point group of the molecule and turns the molecule to the

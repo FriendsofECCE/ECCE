@@ -37,6 +37,7 @@
 #include "wxgui/ewxModalGuard.H"
 #include "wxgui/ewxReportProblem.H"
 #include "wxgui/ewxStallLog.H"
+#include "wxgui/WheelScrolls.H"
 #include "wxgui/ewxBitmap.H"
 
 #ifdef __WXMAC__
@@ -232,6 +233,7 @@ bool ewxApp::OnInit()
 
    applyBackdropStyle();
    ewxModalGuard::install();
+   wheelScrollsPanels();
 
    wxInitAllImageHandlers();
 

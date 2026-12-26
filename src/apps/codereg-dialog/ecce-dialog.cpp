@@ -9,6 +9,7 @@
 //   ecce-dialog --inventory <file.dlg> <the 17 argv fields>   (JSON, no GUI)
 
 #include "DetailsPanel.h"
+#include "wxgui/WheelScrolls.H"
 
 #include <wx/display.h>
 #include <algorithm>
@@ -88,6 +89,7 @@ private:
       fprintf(stderr, "ecce-dialog: %s\n", err.c_str());
       exit(2);
     }
+    wheelScrollsPanels();
     wxFrame *f = DetailsPanel::newFrame();
     DetailsPanel *p = new DetailsPanel(f, *model_);
     model_->attach(udp_, p);

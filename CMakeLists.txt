@@ -1013,7 +1013,7 @@ ecce_tool_objects(machregister-objs src/apps/machregister EXCLUDE WxMachineRegis
 ecce_app(machregister src/apps/machregister WX MAIN WxMachineRegisterApp.C OBJECTS machregister-objs
   LINK ${ECCE_MACHREGISTER_LINK})
 # The MD editors also open in the Organizer's process (#983).
-set(ECCE_MDED_LINK eccewxguimd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
+set(ECCE_MDED_LINK eccewxguimd eccewxgui eccewxplotctrl eccewxthings eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 foreach(_md mddynamics:MDDynamicsApp mdenergy:MDEnergyApp mdoptimize:MDOptimizeApp gmxprepare:GmxPrepareApp)
   string(REPLACE ":" ";" _md "${_md}")
   list(GET _md 0 _md_dir)
@@ -1070,8 +1070,10 @@ target_compile_definitions(ecce-details-wx PUBLIC ${wxWidgets_DEFINITIONS})
 target_include_directories(ecce-details-wx PUBLIC ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(ecce-details-wx PUBLIC ecce-details-core
                       ${wxWidgets_LIBRARIES})
-add_executable(ecce-dialog src/apps/codereg-dialog/ecce-dialog.cpp)
-target_link_libraries(ecce-dialog PRIVATE ecce-details-wx)
+add_executable(ecce-dialog src/apps/codereg-dialog/ecce-dialog.cpp
+  src/wxgui/ewxClasses/WheelScrolls.C)
+target_include_directories(ecce-dialog PRIVATE ${CMAKE_SOURCE_DIR}/include ${GTK3_INCLUDE_DIRS})
+target_link_libraries(ecce-dialog PRIVATE ecce-details-wx ${GTK3_LIBRARIES})
 if(WIN32)
   set_target_properties(ecce-dialog PROPERTIES WIN32_EXECUTABLE ON)
 endif()
@@ -4030,6 +4032,17 @@ add_test(NAME gromacs_remote_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/remote_check_test.py)
 set_tests_properties(gromacs_remote_check PROPERTIES TIMEOUT 120)
+# The same check from Verify, on a stand-in machine with a stand-in gmx.
+add_executable(remote_input_check_test tests/gromacs_md/remote_input_check_test.C
+  src/wxgui/mdtools/RemoteInputCheck.C)
+target_include_directories(remote_input_check_test PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(remote_input_check_test PRIVATE ecceutil ${XercesC_LIBRARIES})
+if(NOT WIN32)
+  add_test(NAME gromacs_verify_remote
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/gromacs_md/verify_remote_test.py
+                   $<TARGET_FILE:remote_input_check_test>)
+  set_tests_properties(gromacs_verify_remote PROPERTIES TIMEOUT 120)
+endif()
 # #543: boxes of atoms, water, ions and small molecules, packed and run.
 add_test(NAME gromacs_box_of_molecules
          COMMAND ${PYTHON3_EXECUTABLE}

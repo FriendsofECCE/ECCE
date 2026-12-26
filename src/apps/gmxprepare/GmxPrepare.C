@@ -585,6 +585,8 @@ wxDialog *GmxPrepare::makeVerifyDialog()
    checks->SetName("verify-checks");
    checks->SetInsertionPoint(0);
    col->Add(checks, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 8);
+   if (wxWindow *row = makeRemoteCheck(dlg, checks))
+      col->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 8);
    const wxFont mono(wxFontInfo().Family(wxFONTFAMILY_TELETYPE));
    const long style = wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP;
    col->Add(new wxStaticText(dlg, wxID_ANY,

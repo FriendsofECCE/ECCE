@@ -618,7 +618,6 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
         const wxString& caption, const wxPoint& pos, const wxSize& size,
         long style )
 {
-  wheelScrollsPanels();
   if (!BuilderGUI::Create(parent, id, caption, pos, size, style)) {
     wxFAIL_MSG( wxT("Builder creation failed") );
     return false;
@@ -1257,6 +1256,7 @@ void Builder::createRotators(wxWindow *parent)
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
   p_xrot->SetMinSize(rotatorSize(p_xrot));
+  wheelTurnsField(p_xrot);
   p_rotSizer->Add(p_xrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->Add(new wxStaticText(parent, -1, "Y"), 0,
                   wxALIGN_CENTER|wxLEFT, 5);
@@ -1264,6 +1264,7 @@ void Builder::createRotators(wxWindow *parent)
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
   p_yrot->SetMinSize(rotatorSize(p_yrot));
+  wheelTurnsField(p_yrot);
   p_rotSizer->Add(p_yrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->Add(new wxStaticText(parent, -1, "Z"), 0,
                    wxALIGN_CENTER|wxLEFT, 5);
@@ -1271,6 +1272,7 @@ void Builder::createRotators(wxWindow *parent)
                            wxSize(ewxBitmap::scaled(50), -1), wxSP_WRAP|wxSP_ARROW_KEYS,
                            -179, 180, 0);
   p_zrot->SetMinSize(rotatorSize(p_zrot));
+  wheelTurnsField(p_zrot);
   p_rotSizer->Add(p_zrot, 0, wxALIGN_CENTER|wxALL, 0);
   p_rotSizer->AddStretchSpacer(1);
 

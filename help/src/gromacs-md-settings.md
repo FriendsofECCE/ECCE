@@ -203,6 +203,14 @@ here, otherwise on the compute machine, before the job is submitted. In
 GROMACS Prepare the same button checks the structure against the box and shows
 what will run.
 
+**Also check with GROMACS on** *machine* asks GROMACS itself, on a computer where
+it is set up; choose the computer beside the button. ECCE copies the inputs to a
+temporary folder there, runs `grompp` (for a protein Prepare, `pdb2gmx`) and
+removes the folder. No job starts. The answer appears below the other checks, and
+names the setting where ECCE knows it. You can go on reading meanwhile, or click
+**Cancel check**. ECCE uses the login that is open or the stored password and does
+not ask for one; if the machine refuses, log in to it from Launch first.
+
 **Launch...** makes the same checks and asks if it should go on. You can
 always launch anyway.
 
