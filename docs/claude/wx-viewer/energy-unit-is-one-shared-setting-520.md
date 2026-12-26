@@ -14,4 +14,7 @@ as well draws twice. The list is per process: with `ECCE_ONE_PROCESS=0` other
 programs see the change when they next start.
 A script command passes its unit through `EnergyUnitChoice::fromWord`, never
 through the setting, so its output does not depend on the user.
+A panel keeps the values in the unit they come in and converts when it shows
+them (`textFromKJ`, `decimalsFor`), so a change needs no new run of a program;
+an exported table goes through `csvFromKJ`, which renames `*_kJ_mol` columns.
 Items of a wxChoice that is refilled need `SetMinSize(GetBestSize())` again.

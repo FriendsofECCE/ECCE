@@ -58,11 +58,13 @@ class ThermoPanel : public PropertyPanel
 
    protected:
       void fill();
+      /** The contributions, energies in the shared unit; nothing is recomputed. */
+      void fillContributions();
       void rewrap();
       void OnChange(wxCommandEvent& event);
 
    private:
-      wxChoice *p_treatment, *p_state, *p_rotor;
+      wxChoice *p_treatment, *p_state, *p_rotor, *p_unit;
       wxTextCtrl *p_temp, *p_sigma;
       wxStaticText *p_text;
       wxString p_note;

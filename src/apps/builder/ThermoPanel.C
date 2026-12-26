@@ -15,6 +15,7 @@
 #include "util/Ecce.H"
 
 #include "ThermoPanel.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "wxgui/GridSelection.H"
 #include "wxgui/GibbsTreatmentPref.H"
 
@@ -106,7 +107,21 @@ bool ThermoPanel::Create(IPropCalculation *calculation,
   p_rotor->Append("Linear");
   p_rotor->Append("Non-linear");
   p_rotor->SetSelection(0);
-  bar->Add(p_rotor, 0, wxBOTTOM, 0);
+  bar->Add(p_rotor, 0, wxRIGHT | wxBOTTOM, 12);
+  bar->Add(new wxStaticText(p_body, wxID_ANY, "Energy unit:"), 0,
+           wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  p_unit = new wxChoice(p_body, wxID_ANY);
+  EnergyUnitPref::fill(p_unit);
+  p_unit->SetToolTip("The unit of the energies in every energy plot and table; the choice is "
+                     "remembered. H and G, total energies, stay in Hartree.");
+  p_unit->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    EnergyUnitPref::set(EnergyUnitPref::selected(p_unit));
+  });
+  EnergyUnitPref::follow(this, [this] {
+    EnergyUnitPref::select(p_unit);
+    fillContributions();
+  });
+  bar->Add(p_unit, 0, wxBOTTOM, 0);
   p_body->GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
 
   p_text = new wxStaticText(p_body, wxID_ANY, wxEmptyString);
@@ -212,15 +227,21 @@ void ThermoPanel::fill()
   for (int row = 0; row < p_grid->GetNumberRows(); ++row)
     height += p_grid->GetRowSize(row);
   p_grid->SetMinSize(wxSize(1, height));
+  fillContributions();
+}
 
+void ThermoPanel::fillContributions()
+{
   // Contributions (#1044): U without and with ZPE, S, Cv; Cp only as a total.
   static const char *const rows[5] = {"Translational", "Rotational", "Vibrational",
                                       "Electronic", "Total"};
-  static const char *const cols[5] = {
-      "U (kJ/mol)", "U + ZPE (kJ/mol)", "S (J K\xE2\x81\xBB\xC2\xB9 mol\xE2\x81\xBB\xC2\xB9)",
+  const EnergyUnitChoice::Unit unit = EnergyUnitPref::get();
+  const std::string in = std::string(" (") + EnergyUnitChoice::name(unit) + ")";
+  const std::string cols[5] = {
+      "U" + in, "U + ZPE" + in, "S (J K\xE2\x81\xBB\xC2\xB9 mol\xE2\x81\xBB\xC2\xB9)",
       "C_V (J K\xE2\x81\xBB\xC2\xB9 mol\xE2\x81\xBB\xC2\xB9)",
       "C_P (J K\xE2\x81\xBB\xC2\xB9 mol\xE2\x81\xBB\xC2\xB9)"};
-  for (int c = 0; c < 5; c++) p_contrib->SetColLabelValue(c, wxString::FromUTF8(cols[c]));
+  for (int c = 0; c < 5; c++) p_contrib->SetColLabelValue(c, wxString::FromUTF8(cols[c].c_str()));
   const bool hc = p_have && p_value.haveContrib;
   for (int row = 0; row < 5; row++) {
     p_contrib->SetRowLabelValue(row, rows[row]);
@@ -232,8 +253,8 @@ void ThermoPanel::fill()
       s = p_value.S; cv = p_value.cv;
     }
     const double uz = u + (row == 2 || row == 4 ? p_value.zpe : 0.0);
-    p_contrib->SetCellValue(row, 0, hc ? wxString::Format("%.3f", u) : wxString("-"));
-    p_contrib->SetCellValue(row, 1, hc ? wxString::Format("%.3f", uz) : wxString("-"));
+    p_contrib->SetCellValue(row, 0, hc ? wxString(EnergyUnitChoice::textFromKJ(u, unit, 3)) : wxString("-"));
+    p_contrib->SetCellValue(row, 1, hc ? wxString(EnergyUnitChoice::textFromKJ(uz, unit, 3)) : wxString("-"));
     p_contrib->SetCellValue(row, 2, hc ? wxString::Format("%.3f", s) : wxString("-"));
     p_contrib->SetCellValue(row, 3, hc ? wxString::Format("%.3f", cv) : wxString("-"));
     p_contrib->SetCellValue(row, 4, hc && row == 4 ? wxString::Format("%.3f", p_value.cp)
@@ -253,7 +274,10 @@ void ThermoPanel::fill()
 
 std::string ThermoPanel::contribText() const
 {
-  std::string t;
+  std::string t = "columns";
+  for (int c = 0; p_contrib && c < p_contrib->GetNumberCols(); c++)
+    t += "|" + std::string(p_contrib->GetColLabelValue(c).utf8_str());
+  t += "\n";
   for (int row = 0; p_contrib && row < p_contrib->GetNumberRows(); row++) {
     t += std::string(p_contrib->GetRowLabelValue(row).utf8_str());
     for (int c = 0; c < p_contrib->GetNumberCols(); c++)

@@ -124,7 +124,12 @@ def main():
             want[(t, T, molar)] = cli(cenv, url, *extra)[t]
             cmds.append("thermo %s %.2f %s" % (t, T, "1M" if molar else "1atm"))
         # The 1 M note is the long one: picture how it wraps (#908).
-        cmds.extend(["shot panel1m", "thermolayout", "quit"])
+        cmds.extend(["shot panel1m", "thermolayout"])
+        # The energy unit (#520): other unit in the open panel, then the first treatment again.
+        units = (("kcal/mol", 1 / 4.184, 3), ("Hartree", 1 / 2625.4996394799, 6))
+        for name, _, _ in units:
+            cmds.extend(["energyunit " + name, "thermo %s 298.15 1atm" % TREATMENTS[0], "shot unit" + name[:2]])
+        cmds.append("quit")
         audit = os.path.join(png, "clip.tsv")
         open(audit, "w").close()
         text, shots = bo.runScript(
@@ -156,7 +161,7 @@ def main():
         check(not findings, "Thermochemistry controls pass the clipping audit", "".join(findings))
         check("segmentation" not in text.lower(), "no crash")
         got = re.findall(r"BUILDER: thermo (\S+) H=(\S+) S=(\S+) G=(\S+) (ok|failed.*)", text)
-        check(len(got) == len(cases), "every thermo command answered", text[-1500:])
+        check(len(got) == len(cases) + 2, "every thermo command answered", text[-1500:])
         for (t, T, molar), g in zip(cases, got):
             w = want[(t, T, molar)]
             ok = (g[0] == t and g[4] == "ok" and abs(float(g[1]) - w["H"]) < 2e-6 and
@@ -165,6 +170,19 @@ def main():
                 t, T, ", 1 M" if molar else ""), str(g))
         # Contributions table (#1044): each case prints five rows after its thermo line.
         contrib = re.findall(r"BUILDER: thermocontrib (\w+)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|\n]*)", text)
+        contrib = [c for c in contrib if c[0] != "columns"]
+        heads = re.findall(r"BUILDER: thermocontrib columns\|([^|]*)\|([^|]*)\|", text)
+        extra = contrib[5 * len(cases):]
+        contrib = contrib[:5 * len(cases)]
+        check(heads[:1] == [("U (kJ/mol)", "U + ZPE (kJ/mol)")], "a new user sees kJ/mol", str(heads[:1]))
+        for k, (name, factor, dec) in enumerate(units):
+            now = {r[0]: r[1:] for r in extra[5 * k:5 * k + 5]}
+            w = want[(TREATMENTS[0], 298.15, False)]
+            check(heads[len(cases) + k:len(cases) + k + 1] == [("U (%s)" % name, "U + ZPE (%s)" % name)],
+                  name + ": the columns name the unit", str(heads))
+            check("Vibrational" in now and now["Vibrational"][1] == "%.*f" % (dec, (w["U_vib"] + w["ZPE"]) * factor)
+                  and abs(float(now["Vibrational"][2]) - w["S_vib"]) < 2e-3,
+                  name + ": energies converted, entropy not", str(now))
         check(len(contrib) == 5 * len(cases), "every thermo command printed the contributions table",
               str(len(contrib)))
         R = 8.314462618
