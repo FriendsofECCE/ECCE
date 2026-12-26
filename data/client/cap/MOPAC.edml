@@ -228,6 +228,7 @@
   <Output type="primary" mimetype="chemical/x-mopac-output">mopac.mopout</Output>
   <Output type="parse" verifypattern="MOPAC v" mimetype="chemical/x-mopac-output">mopac.mopout</Output>
   <Output type="auxiliary" mimetype="chemical/x-mopac-density">mopac.den</Output>
+  <Output type="auxiliary" mimetype="chemical/x-mopac-aux">mopac.aux</Output>
   <Input type="auxiliary" mimetype="chemical/x-mopac-guess">guess.denin</Input>
 </DataFiles>
 
@@ -245,7 +246,7 @@
   <Importer>MOPAC.expt</Importer>
   <ParseSpecification>mopac.desc</ParseSpecification>
   <LaunchPreprocessor>mopac.launchpp</LaunchPreprocessor>
-  <RetainOutputFile>mopac.den</RetainOutputFile>
+  <RetainOutputFile>mopac.den mopac.aux</RetainOutputFile>
 </IntegrationFiles>
 
 <!-- What Register Machines searches for and shows (CodePrograms.C). -->

@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
+#include <sstream>
 
 #include "tdat/PropTSVecTable.H"
 #include "tdat/PropVector.H"
@@ -1060,6 +1061,13 @@ void addProperties(IPropCalculation *calc, Model& m)
 
 string check(Model& m)
 {
+  if (m.basis.orthonormal && !m.mos.empty()) {       // S = 1
+    const resultsh5::Invariants r = resultsh5::check(m);
+    const string numbers = "orthonormal functions, max |C'C-1| " + num("%.1e", r.orthoErr) + ", " +
+                           std::to_string(m.basis.nao()) + " AOs";
+    m.checks = (r.ok ? "ok: " : "failed: ") + numbers;
+    return string("checks ") + (r.ok ? "passed: " : "FAILED: ") + numbers;
+  }
   vector<EspBasisFunction> aos;
   string err;
   if (m.mos.empty() || !resultsh5::buildAos(m, 0, aos, err)) {
@@ -1159,6 +1167,56 @@ bool geometryOnly(IPropCalculation *calc, Model& m)
   return true;
 }
 
+//  What a semiempirical code's kept .aux file adds to the parsed properties:
+//  basis, orbitals, force constants, masses.  Nothing of it is taken unless
+//  it passes its own checks; the properties stay as they are.
+bool addAuxFile(IPropCalculation *calc, Model& g, string& line)
+{
+  ICalculation *ic = dynamic_cast<ICalculation*>(calc);
+  string names;
+  if (ic == 0 || ic->application() == 0 ||
+      !ic->application()->get_string("RetainOutputFile", names)) return false;
+  std::istringstream list(names);
+  string name;
+  while (list >> name)
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".aux") == 0) break;
+    else name.clear();
+  if (name.empty()) return false;
+  const string path = scratchFile();
+  Model q;
+  string err;
+  const bool have = calc->fetchStoredFile(name, path);
+  bool ok = have && resultsh5::readMopacAux(path, q, err);
+  std::remove(path.c_str());
+  if (!have) return false;
+  if (ok && (q.atomicNumber != g.atomicNumber || !resultsh5::reorient(q, g.coord, err))) {
+    ok = false;
+    err = "its structure is not the calculation's";
+  }
+  if (ok && !q.mos.empty()) {
+    const string l = check(q);
+    if (q.checks.compare(0, 3, "ok:") != 0) { ok = false; err = l; }
+  }
+  if (!ok) { line = name + " not used: " + err; return false; }
+  g.basis = q.basis;
+  g.mos = q.mos;
+  g.mass = q.mass;
+  g.hessian = q.hessian;
+  g.nuclearCharge = q.nuclearCharge;
+  std::copy(q.nelectron, q.nelectron + 2, g.nelectron);
+  if (g.geomEnergy.empty()) g.geomEnergy = q.geomEnergy;
+  else q.provenance.erase("energy");
+  if (g.charges.empty()) g.charges = q.charges;
+  if (g.multipoles.empty()) g.multipoles = q.multipoles;
+  if (g.gradient.empty()) g.gradient = q.gradient;
+  if (g.vib.empty()) g.vib = q.vib;
+  q.provenance["source_file"] = name;
+  for (const auto& p : q.provenance) g.provenance[p.first] = p.second;
+  g.checks = q.mos.empty() ? "ok: no orbitals (" + q.provenance["orbitals"] + ")" : q.checks;
+  line = "from " + name + ": " + (q.mos.empty() ? "orbitals " + q.provenance["orbitals"] : q.checks);
+  return true;
+}
+
 }  // namespace
 
 
@@ -1169,11 +1227,14 @@ bool build(IPropCalculation *calc, Model& m, string& line, string& why)
     Model g;
     if (!geometryOnly(calc, g)) return false;
     addProperties(calc, g);
+    string aux;
+    if (addAuxFile(calc, g, aux)) { m = g; line = aux; return true; }
     const bool bands = g.bands.nk > 0 || g.bandsScf.nk > 0 || !g.dos.energy.empty();
     if (g.vib.empty() && g.trace.empty() && !bands) return false;
     g.checks = "ok: no orbitals (" + why + ")";
     m = g;
     line = "no orbitals (" + why + "): atoms, " + (bands ? "bands, " : "") + "vibrations and traces only";
+    if (!aux.empty()) line += "; " + aux;
     return true;
   }
   addProperties(calc, m);
@@ -1293,7 +1354,8 @@ std::shared_ptr<const Model> stored(IPropCalculation *calc)
 {
   if (calc == 0 || calc->orbitalPoint() != -1) return std::shared_ptr<const Model>();
   std::shared_ptr<const Model> m = storedAny(calc);
-  return m && !m->mos.empty() ? m : std::shared_ptr<const Model>();
+  //  The views would take Slater functions with S = 1 for overlapping ones.
+  return m && !m->mos.empty() && !m->basis.orthonormal ? m : std::shared_ptr<const Model>();
 }
 
 
