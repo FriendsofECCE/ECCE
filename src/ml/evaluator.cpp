@@ -204,6 +204,31 @@ class Engine : public Evaluator {
         for (int k = 0; k < I.copies[size_t(l)]; ++k)
           add(1, L.linear[size_t(l)].middleCols(k * C, C), d, w.dA.middleCols(L.offset[size_t(l)] + k * (2 * l + 1), 2 * l + 1));
       }
+      const auto toEdge = [&](int e, double d, const Real* dy) {
+        if (I.density) d += dDens * T.dDensity[size_t(e)];
+        d /= r[size_t(e)];
+        const double *q = edges[size_t(e)].r, *grad = &dY[size_t(e) * size_t(nlm) * 3];
+        double g[3] = {d * q[0], d * q[1], d * q[2]};
+        for (int a = 0; a < nlm; ++a) for (int b = 0; b < 3; ++b) g[b] += double(dy[a]) * grad[3 * a + b];
+        along(w, e, g);
+      };
+      if (t == 0 && I.lIn == 0) {
+        bySpecies(edges, el, e0, deg, [&](const std::vector<int>& list) {
+          const int k = int(list.size());
+          const Real* f = &T.features(0, edges[size_t(list[0])].from);
+          M Q = M::Zero(L.net.w.back().cols(), nlm), H(Q.rows(), k), dH(Q.rows(), k), G = M::Zero(nlm, k), dG = G;
+          for (const auto& p : L.paths) {
+            M u = M::Zero(C, 2 * p.l2 + 1);
+            for (int a = 0; a < p.nTerms; ++a) u.col(p.terms[a].m2) += p.terms[a].c * w.dA.col(p.column + p.terms[a].m3).cwiseProduct(Eigen::Map<const V>(f, C));
+            add(1, L.net.w.back().middleRows(p.weight * C, C), u, Q.middleCols(p.l2 * p.l2, 2 * p.l2 + 1));
+          }
+          for (int a = 0; a < k; ++a) { H.col(a) = T.hidden.col(list[size_t(a)]); dH.col(a) = T.dHidden.col(list[size_t(a)]); }
+          add(1, Q, H, G);
+          add(1, Q, dH, dG);
+          for (int a = 0; a < k; ++a) toEdge(list[size_t(a)], dG.col(a).dot(Y.col(list[size_t(a)])), &G(0, a));
+        });
+        return;
+      }
       w.dR.setZero(R.rows(), deg);
       std::vector<std::array<Real, kNumLm>> dy(static_cast<size_t>(deg));
       for (int k = 0; k < deg; ++k) {
@@ -213,16 +238,7 @@ class Engine : public Evaluator {
       }
       w.dH.setZero(L.net.w.back().cols(), deg);
       add(1, L.net.w.back(), w.dR, w.dH);
-      for (int k = 0; k < deg; ++k) {
-        const int e = e0 + k;
-        double d = w.dH.col(k).dot(T.dHidden.col(e));
-        if (I.density) d += dDens * T.dDensity[size_t(e)];
-        d /= r[size_t(e)];
-        const double *q = edges[size_t(e)].r, *grad = &dY[size_t(e) * size_t(nlm) * 3];
-        double g[3] = {d * q[0], d * q[1], d * q[2]};
-        for (int a = 0; a < nlm; ++a) for (int b = 0; b < 3; ++b) g[b] += double(dy[size_t(k)][size_t(a)]) * grad[3 * a + b];
-        along(w, e, g);
-      }
+      for (int k = 0; k < deg; ++k) toEdge(e0 + k, w.dH.col(k).dot(T.dHidden.col(e0 + k)), dy[size_t(k)].data());
     };
     // Sum over the threads, and through the linear layer on the features.
     const auto collect = [&](size_t t, M& dIn) {
@@ -285,8 +301,10 @@ class Engine : public Evaluator {
         for (int i = 0; i < n; ++i) {
           const int e0 = first[size_t(i)], deg = first[size_t(i) + 1] - e0;
           A.setZero();
-          weights(L, T, e0, deg, R);
-          for (int k = 0; k < deg; ++k) k_.gather(C, int(L.paths.size()), L.paths.data(), &T.features(0, Eigen::Index(edges[size_t(e0 + k)].from) * nIn), &Y(0, e0 + k), &R(0, k), A.data());
+          const bool sums = t == 0 && I.lIn == 0;
+          if (sums) gatherSums(L, T, Y, edges, el, e0, deg, A);
+          else weights(L, T, e0, deg, R);
+          if (!sums) for (int k = 0; k < deg; ++k) k_.gather(C, int(L.paths.size()), L.paths.data(), &T.features(0, Eigen::Index(edges[size_t(e0 + k)].from) * nIn), &Y(0, e0 + k), &R(0, k), A.data());
           for (int l = 0; l <= m.lMax; ++l) {
             auto msg = T.message.middleCols(Eigen::Index(i) * nlm + l * l, 2 * l + 1);
             const M x = mix(L, I, l, A) * T.norm[size_t(i)];
@@ -335,7 +353,7 @@ class Engine : public Evaluator {
 #pragma omp for schedule(static)
         for (int i = 0; i < n; ++i) {
           const int e0 = first[size_t(i)], deg = first[size_t(i) + 1] - e0;
-          weights(layer_[t], tape[t], e0, deg, R);
+          if (t > 0 || m.interactions[t].lIn > 0) weights(layer_[t], tape[t], e0, deg, R);
           dOut = dIn.middleCols(Eigen::Index(i) * nOut, nOut);
           dOut.col(0) += dRead[t].col(i);
           back(t, i, dOut, R, before, w);
@@ -378,6 +396,35 @@ class Engine : public Evaluator {
   void weights(const Layer& L, const Tape& T, int e0, int deg, M& R) const {
     R.setZero(L.net.w.back().rows(), deg);
     if (deg > 0) add(0, L.net.w.back(), T.hidden.middleCols(e0, deg), R);
+  }
+
+  // f(edges of one atom that come from the same species), for every species.
+  template <class F> static void bySpecies(const std::vector<Edge>& edges, const std::vector<int>& el, int e0, int deg, const F& f) {
+    std::vector<std::vector<int>> list;
+    for (int e = e0; e < e0 + deg; ++e) {
+      const size_t sp = size_t(el[size_t(edges[size_t(e)].from)]);
+      if (sp >= list.size()) list.resize(sp + 1);
+      list[sp].push_back(e);
+    }
+    for (const auto& v : list) if (!v.empty()) f(v);
+  }
+
+  // The first layer's product.  All senders of a species have the same
+  // features, so hidden functions x harmonics are summed over them first, and
+  // the radial weights applied once per species instead of once per edge.
+  void gatherSums(const Layer& L, const Tape& T, const M& Y, const std::vector<Edge>& edges, const std::vector<int>& el, int e0, int deg, M& A) const {
+    const int C = m_->channels, nlm = int(Y.rows());
+    bySpecies(edges, el, e0, deg, [&](const std::vector<int>& list) {
+      M H(T.hidden.rows(), Eigen::Index(list.size())), y(Eigen::Index(list.size()), nlm), sum = M::Zero(H.rows(), nlm);
+      for (size_t k = 0; k < list.size(); ++k) { H.col(Eigen::Index(k)) = T.hidden.col(list[k]); y.row(Eigen::Index(k)) = Y.col(list[k]).transpose(); }
+      add(0, H, y, sum);
+      const auto f = T.features.col(edges[size_t(list[0])].from);
+      for (const auto& p : L.paths) {
+        M v = M::Zero(C, 2 * p.l2 + 1);
+        add(0, L.net.w.back().middleRows(p.weight * C, C), sum.middleCols(p.l2 * p.l2, 2 * p.l2 + 1), v);
+        for (int a = 0; a < p.nTerms; ++a) A.col(p.column + p.terms[a].m3) += p.terms[a].c * v.col(p.terms[a].m2).cwiseProduct(f);
+      }
+    });
   }
 
   // The species of an atomic number; its matrices are made at first use.
