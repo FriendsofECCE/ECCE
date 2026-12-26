@@ -142,6 +142,36 @@ static void bands(const Crystal& c) {
   check("SCF, energy from bands", r.harris, r.energy.total(), 1e-9);
 }
 
+// The SCF waits until every k-point says "converged": at the finest accuracy that must come
+// for any number of bands, also when the last one is cut from a degenerate set or no wave is left over.
+static void bandsAlwaysConverge(const Crystal& c) {
+  for (const double cutoff : {1.5, 5.0}) for (const bool free : {false, true}) {
+    ScfOptions o;
+    o.cutoff = cutoff;
+    o.kpoints = monkhorstPack({1, 1, 1}, Vector3d::Zero());
+    const PlaneWaveSystem system(c, o);
+    Hamiltonian h = system.hamiltonian(Vector3d::Zero());
+    const ScfResult r = system.run(nullptr);
+    const Eigen::VectorXd potential = (free ? 1e-9 : 1.0) * r.potential;   // free: nearly degenerate shells
+    h.setPotential(potential);
+    const Eigen::Index n = h.kinetic().size();
+    int most = 0, never = 0, tried = 0;
+    std::mt19937 random(3);
+    for (Eigen::Index b = 1; b <= n; b += b < 24 || b + 4 > n ? 1 : 29) for (const bool single : {false, true}) {
+      Eigen::MatrixXcd psi(n, b);
+      for (Eigen::Index i = 0; i < psi.size(); ++i) psi.data()[i] = cplx(random() / 4294967296.0 - .5, random() / 4294967296.0 - .5);
+      Eigen::VectorXd e;
+      int calls = 1;   // as the iterations of the SCF: each goes on from the bands before
+      while (calls < 6 && !davidson(h, b, b, 1e-14, 40, psi, e, single).converged) ++calls;
+      never += calls == 6;
+      most = std::max(most, calls);
+      ++tried;
+    }
+    std::printf("cutoff %g Hartree, %d waves, %d cases: at most %d calls of 40 iterations\n", cutoff, static_cast<int>(n), tried, most);
+    check(free ? "bands of nearly free electrons converge" : "bands of silicon converge", never, 0, 0);
+  }
+}
+
 // The functions of x must belong together, and to their stated order.
 static void smearing() {
   for (const Smearing s : {Smearing::Gaussian, Smearing::Cold, Smearing::MethfesselPaxton}) {
@@ -225,6 +255,7 @@ int main(int argc, char** argv) {
   const Crystal c = silicon(argv[1]);
   functionalDerivative(c);
   bands(c);
+  bandsAlwaysConverge(c);
   earlyForces(c);
   std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures != 0;
