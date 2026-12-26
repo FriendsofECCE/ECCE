@@ -1,4 +1,5 @@
 
+#include <iostream>
 #include "util/MqttLink.H"
 #include "wx/timer.h"
 
@@ -67,6 +68,8 @@ bool CalcEdApp::OnInit()
   if (!context.empty() || !started) {
     //  Without -pipe no ecce_invoke follows.
     p_msgs->showEditor();
+    if (getenv("ECCE_DIAG"))
+      std::cerr << "CALCED: shown at start" << std::endl;
   } else {
     //  Started by the gateway, the calculation arrives in ecce_invoke after
     //  notifyReady(); shown before it, the empty editor is resized to the
@@ -74,7 +77,10 @@ bool CalcEdApp::OnInit()
     wxTimer *timer = new wxTimer();   // lives until the process exits
     CalcEdMessages *msgs = p_msgs;
     timer->Bind(wxEVT_TIMER, [msgs](wxTimerEvent&) {
-      if (!msgs->shown()) msgs->showEditor();
+      if (msgs->shown()) return;
+      msgs->showEditor();
+      if (getenv("ECCE_DIAG"))
+        std::cerr << "CALCED: shown without an invoke" << std::endl;
     });
     timer->StartOnce(5000);
   }

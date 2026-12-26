@@ -128,6 +128,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A host that accepts TCP but never sends the ssh banner: bounded connect, no libssh retry after a timeout, Organizer connects off the GUI thread with a working Cancel](silent-host-connect.md)
 - [Where the window stops answering: ECCE_STALL_LOG, the table of pauses found, Terminate and Check Job off the GUI thread (#628)](window-pauses-628.md)
 - [A live Xerces node list walks the whole document again after each change; the slow part of every program start (#628)](program-start-descriptor-628.md)
+- [What the Calculation Editor does until its window shows](calced-start-628.md) - `-pipe`, the 5 s, the settings dialogs, and what `apps_calced_start` counts (#628)
 - [A failed SSH connect remade every added root](server-roots-remade-during-a-login-wait-780.md) - items held across a login wait were freed (#780)
 - [The window can be gone after every wait](window-gone-after-a-wait-780.md) - `CalcMgr::waitFor`; callers check a weak reference before they go on (#780, #628)
 - [The 25 s portal wait is wxWidgets' colour-scheme question; an empty GTK_THEME turns off only that (#372)](portal-wait-is-wxwidgets-gtk-theme-372.md)

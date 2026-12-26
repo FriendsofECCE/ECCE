@@ -5480,6 +5480,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_nosym PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # What the editor waits for and starts until its window shows (#628).
+  add_test(NAME apps_calced_start
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_start_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_start PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Save asks before regenerating an input that was edited by hand (#622).
   add_test(NAME apps_calced_hand_edit
            COMMAND ${PYTHON3_EXECUTABLE}
