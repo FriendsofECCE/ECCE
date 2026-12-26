@@ -119,6 +119,11 @@ int main(int argc, char **argv)
     std::cerr << USAGE;
     return 2;
   }
+  const char *home = getenv("ECCE_HOME");
+  if (!home || !*home) {
+    std::cerr << "ecce-periodic: ECCE_HOME is not set. Use the ecce-periodic on PATH, which sets it.\n";
+    return 2;
+  }
   try {
     EDSIServerCentral central;
     if (what == "dos") return dos(calculation(calcs[0]), by == "site" ? SITE : by == "shell" ? SHELL : ELEMENT, element, format);
