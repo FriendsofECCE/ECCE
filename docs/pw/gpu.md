@@ -24,6 +24,16 @@ Si64 did not finish within 58 s, so it has no profile.
 | Al slab | 14.89 | 9.68 | 6.77 |
 | water | 5.92 | 4.69 | 4.22 |
 
+That table is from the first version, which compiled Eigen and pocketfft for AVX2. The kernels are now plain loops of our own, so that no AVX2 copy of a shared function reaches an older processor. Inputs of the same kind but not the same, the better of two runs, on a busy machine:
+
+| System | Baseline, double | AVX2, double |
+|---|---|---|
+| Si2 | 1.19 | 0.57 |
+| Si8 | 3.55 | 2.04 |
+| MgO | 4.45 | 2.14 |
+| Al slab | 4.22 | 2.39 |
+| water | 5.88 | 4.46 |
+
 Total energies agree to all printed digits (1e-10 Ry), the number of iterations is the same, and forces of the last two columns differ by at most 5e-8 Ry/bohr.
 
 Rule: single precision only while the wanted |residual|^2 is 1e-10 or more, and never in an iteration that could be the last. Density, energies, forces and stress are always in double precision. `ECCE_PW_BASELINE=1` switches AVX2 off, for tests.
@@ -36,5 +46,5 @@ Assumed for an RTX 3050 in single precision: matrix products 1 to 2 TFlop/s (mea
 ## Next
 0. The open fault of single precision above. The gain on a card depends on it too.
 1. Run `pw_fft` in host mode against `Fft::toReal`, then on the card against the processor's single-precision FFT (0.11, 0.49 and 2.1 ms for 36^3, 60^3 and 90^3). Stop if it is not at least 5 times faster.
-2. Before the card, on the processor: the potential of water (half the time; two FFTs run on one thread, and the local part is transformed again each time), and large complex products written as real ones (1.3 to 1.6 times faster at 8000 x 256 x 128 in double).
+2. Before the card, on the processor: the potential of water (half the time; two FFTs run on one thread, and the local part is transformed again each time).
 3. `solve<float>` in `davidson.cpp` is the part to move to the card as a whole.
