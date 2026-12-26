@@ -3623,7 +3623,7 @@ has a workflow button and a row in Preferences > Codes; like other codes it is
 then hidden until ticked or registered on a machine. Test: `packs_code_entry`.
 
 **MOPAC and `results.h5`:** new MOPAC inputs carry `AUX(PRECISION=9,MOS=99999,XP,XS)`
-(`MOS=0` without Print MOs or above 2000 functions). `mopac.aux` is stored with the
+(`MOS=0` without Print molecular orbitals or above 2000 functions). `mopac.aux` is stored with the
 outputs and supplies the Slater basis, orbitals, Hessian and masses of `results.h5`.
 `basis/orthonormal` = 1 means S = 1: do not compute an overlap for these coefficients.
 The energy is the heat of formation. The run log states when a `mopac.aux` was not

@@ -82,7 +82,7 @@ The input of a new MOPAC calculation contains the keyword
 `AUX(PRECISION=9,MOS=99999,XP,XS)`. MOPAC then writes `mopac.aux`, which ECCE
 stores with the output and reads when it makes `results.h5`. The file
 supplies the Slater basis, the orbitals, the force constants and the atomic
-masses. Without **Print MOs**, or above 2000 basis functions, the keyword is
+masses. Without **Print molecular orbitals**, or above 2000 basis functions, the keyword is
 `MOS=0` and `mopac.aux` contains no orbitals.
 
 - The energy is the heat of formation, not a total energy. The attribute
