@@ -3862,8 +3862,8 @@ registration (a build with `-DECCE_OFFER_PW=OFF` leaves it out). Dispersion: `ES
 stress and relaxation include it. No three-body term, which pw.x adds by default. Collinear spin:
 `ES.Theory.ECCEPW.Spin` (0/1), `.StartMoment` (Bohr magnetons for Fe, Co, Ni, Mn, Cr, O; 0: Fe 3, Co 2,
 Ni 1, Mn 4, Cr 3, O 1, others 0.5), `.FixMoment` and `.TotalMoment`. A multiplicity above 1 switches spin on with
-total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin is
-refused when the input is made; the Input Checker finds a start moment for an absent element and a total moment
+total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin
+stores `DOS` (the sum), `DOSALPHA` and `DOSBETA`; the Input Checker finds a start moment for an absent element and a total moment
 of the wrong parity.
 Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations`, `Smearing`, `Degauss`,
@@ -3918,7 +3918,9 @@ little below `DOS` (states outside the atomic orbitals). A failure of `projwfc.x
 `bandcsv` adds the columns `<label> per eV` (with spin also `<label> spin up per eV`, `<label> spin down per eV`).
 CP2K, run type Energy: `ES.Runtype.GPW.Dos: 1`, `.DosNLumo` (empty orbitals, -1: all) and `.DosWidth` (eV) write `&PDOS` with one `&LDOS`
 per site; the same properties come from the `.pdos` files, also those of a deck written by hand (by kind). CP2K splits every orbital
-completely, so the parts add up to the total. ECCE-PW stores no split yet, although its potential files hold atomic orbitals (`PP_PSWFC`).
+completely, so the parts add up to the total. ECCE-PW: `ES.Runtype.ECCEPW.DosByElement: 1` (with `.Dos: 1`; input `dos_projected yes`, `dos_sites NAME...` one name per atom)
+stores the same properties with every shell; the output has the last column `none` (what no orbital holds, not stored), the states of each atom and
+shell below the Fermi level or in the filled bands, and `spilling`, the share of the filled states that no atomic orbital (`PP_PSWFC`) holds.
 `ecce-periodic dos CALC [--by element|site|shell] [--element X] [--csv|--json]` prints the curves on the stored energies.
 `ecce-periodic charges A B [--scheme hirshfeld|mulliken] [--tolerance 0.8] [--csv|--json]` prints B - A per atom, per element and per
 site label. It first finds the common shift of the origin of B that pairs the most atoms, then pairs the atoms of each element with the

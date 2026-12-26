@@ -55,7 +55,8 @@ string heldWords(double share)
 {
   if (share < 0 || share >= 0.99) return "";
   char line[160];
-  snprintf(line, sizeof line, "The atomic orbitals hold %.0f %% of the filled states; the rest belongs to no atom.", 100 * share);
+  snprintf(line, sizeof line, "The atomic orbitals hold %.0f %% of the filled states; the other %.0f %% are in the total only.",
+           floor(100 * share + 0.5), 100 - floor(100 * share + 0.5));
   return line;
 }
 
