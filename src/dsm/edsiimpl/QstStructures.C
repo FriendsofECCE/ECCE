@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 #include "dsm/EDSIFactory.H"
@@ -62,6 +63,49 @@ std::string qstPickPoint(const std::string& pick)
 std::string qstMakePick(const std::string& url, const std::string& point)
 {
    return point.empty() ? url : url + kPointTag + point;
+}
+
+std::string qstResolvePick(const ICalculation* self, const std::string& pick)
+{
+   if (!self || pick.empty()) return pick;
+   const EcceURL url(qstPickUrl(pick).c_str());
+   const EcceURL folder = self->getURL().getParent();
+   if (url.getParent().toString() == folder.toString()) return pick;
+   Resource* parent = EDSIFactory::getResource(folder);
+   std::vector<Resource*>* kids = parent ? parent->getChildren() : 0;
+   for (size_t i = 0; kids && i < kids->size(); i++) {
+      ICalculation* c = dynamic_cast<ICalculation*>((*kids)[i]);
+      if (c && c->getURL().toString() != self->getURL().toString() &&
+          c->getURL().getFilePathTail() == url.getFilePathTail())
+         return qstMakePick(c->getURL().toString(), qstPickPoint(pick));
+   }
+   return pick;
+}
+
+std::string qstContinueFromTs(ICalculation* calc)
+{
+   if (!calc) return "";
+   const std::string was = calc->runtype().name();
+   if (tsEndsOf(was) == TS_ENDS_NONE) return "";
+   const JCode* code = calc->application();
+   std::unique_ptr<TTheory> theory(calc->theory());
+   if (!code || !theory) return "";
+   std::unique_ptr<std::vector<TRunType> > types(code->runTypes(theory.get()));
+   std::vector<std::string> offered;
+   if (types)
+      for (const TRunType& t : *types) offered.push_back(t.name());
+   const std::string next = runTypeAfterTs(was, offered);
+   if (next.empty()) return "";
+   std::unique_ptr<GUIValues> g(calc->guiparams());
+   if (g) {
+      g->deletePrefix("ES.Runtype.NEB.");
+      g->deletePrefix("ES.Runtype.GeomOpt.QST");
+      calc->guiparams(g.get());
+   }
+   TRunType runtype;
+   runtype.name(next);
+   calc->runtype(runtype);
+   return next;
 }
 
 bool qstPickStructure(const std::string& pick, std::vector<std::string>& el,
@@ -241,9 +285,9 @@ static bool qstMatch(ICalculation* self, const std::string& base,
    if (pathWarning) pathWarning->clear();
    GUIValues* g = picks ? 0 : self->guiparams();
    const std::string urls[3] = {
-      picks ? picks[0] : value(g, "ES.Runtype.GeomOpt.QSTReactant"),
-      picks ? picks[1] : value(g, "ES.Runtype.GeomOpt.QSTProduct"),
-      picks ? picks[2] : value(g, "ES.Runtype.GeomOpt.QSTGuess") };
+      picks ? picks[0] : qstResolvePick(self, value(g, "ES.Runtype.GeomOpt.QSTReactant")),
+      picks ? picks[1] : qstResolvePick(self, value(g, "ES.Runtype.GeomOpt.QSTProduct")),
+      picks ? picks[2] : qstResolvePick(self, value(g, "ES.Runtype.GeomOpt.QSTGuess")) };
    const bool guess = !urls[2].empty();
    if (urls[0].empty() || urls[1].empty()) {
       warning = "Transition State (QST): pick the reactant and product "
@@ -375,8 +419,8 @@ static bool nebMatch(ICalculation* self, std::string& status,
    if (tsEndsOf(kind) != TS_ENDS_XYZ) kind = "Transition State";
    GUIValues* g = picks ? 0 : self->guiparams();
    const std::string urls[2] = {
-      picks ? picks[1] : value(g, "ES.Runtype.NEB.Product"),
-      picks ? picks[2] : value(g, "ES.Runtype.NEB.Guess") };
+      picks ? picks[1] : qstResolvePick(self, value(g, "ES.Runtype.NEB.Product")),
+      picks ? picks[2] : qstResolvePick(self, value(g, "ES.Runtype.NEB.Guess")) };
    if (urls[0].empty()) {
       warning = kind + ": pick the product calculation in the Calculation "
                 "Editor.";

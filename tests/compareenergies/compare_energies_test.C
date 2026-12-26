@@ -55,6 +55,14 @@ static void freq(EnergyTerm& t, double zpe, double h, double g, double T = 298.1
 
 int main()
 {
+  // Which energy of a stored path is the calculation's
+  {
+    const std::vector<double> image = {0, 1, 2, 3}, e = {-5.0, -4.2, -4.1, -4.9};
+    check(pathResultPoint("Transition State (NEB-TS) + Frequencies", image, e) == -1,
+          "NEB-TS: the total energy, not an image");
+    check(pathResultPoint("Transition State (NEB-CI)", image, e) == 2, "NEB-CI: the highest image");
+    check(pathResultPoint("IRC", {-1, 0, 1}, {-5, -4, -6}) == 1, "IRC: coordinate 0");
+  }
   // Diels-Alder: butadiene + ethene -> cyclohexene
   Side a = {term("butadiene", -155.9, "C4H6"), term("ethene", -78.5, "C2H4")};
   Side b = {term("cyclohexene", -234.5, "C6H10")};

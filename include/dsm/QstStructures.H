@@ -30,6 +30,34 @@ inline TsEnds tsEndsOf(const std::string& runtype)
    return TS_ENDS_NONE;
 }
 
+/** The run type of a calculation that goes on from the transition state the run
+ *  type `was` found, out of those its code offers: an IRC when the frequencies
+ *  are known, else the frequencies.  "" when nothing is offered. */
+inline std::string runTypeAfterTs(const std::string& was,
+                                  const std::vector<std::string>& offered)
+{
+   const bool freq = was.find("Frequencies") != std::string::npos;
+   for (const char* want : {freq ? "IRC" : "Vibration", "Vibration", "Energy"})
+      for (const std::string& o : offered)
+         if (o == want) return o;
+   for (const std::string& o : offered)
+      if (tsEndsOf(o) == TS_ENDS_NONE) return o;
+   return "";
+}
+
+/** True for a run that leaves only the images of a path, no optimised
+ *  transition state: NEB and NEB-CI, not NEB-TS. */
+inline bool tsImagesOnly(const std::string& runtype)
+{
+   return runtype.find("(NEB") != std::string::npos &&
+          runtype.find("NEB-TS") == std::string::npos;
+}
+
+/** Makes calc, whose structure is now the transition state, an ordinary
+ *  calculation: no reactant, product, guess or images, and the run type of
+ *  runTypeAfterTs().  Returns that run type, "" when calc was left alone. */
+std::string qstContinueFromTs(ICalculation* calc);
+
 struct QstEntry
 {
    std::string name;
@@ -49,6 +77,12 @@ bool qstFinalStructure(PropertyTask* calc, std::vector<std::string>& elements,
 std::string qstPickUrl(const std::string& pick);
 std::string qstPickPoint(const std::string& pick);
 std::string qstMakePick(const std::string& url, const std::string& point);
+
+/** A stored pick holds a full URL, and self's project may have been copied, moved
+ *  or renamed since.  Picks are always made within the project, so one from
+ *  another folder stands for the calculation of that name beside self; it is
+ *  returned as it is when there is none. */
+std::string qstResolvePick(const ICalculation* self, const std::string& pick);
 
 /** The structure a pick stands for.  title, when given, is the calculation's
  *  name (plus the point); why gets the reason on failure. */
