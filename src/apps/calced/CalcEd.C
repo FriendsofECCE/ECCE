@@ -2672,7 +2672,7 @@ void CalcEd::updateNotes()
     note += string(note.empty() ? "" : "\n") + w;
   if (p_codeName == "MLP") {
     note += string(note.empty() ? "" : "\n") +
-        "MLP energies are for screening, not for reporting.";
+        "MLP (MACE) energies are for screening, not for reporting.";
     //  Only for a setting of the user: an odd electron count makes a doublet
     //  by itself.
     const int charge = p_frag != NULL ? (int)p_frag->charge() : 0;
@@ -3561,6 +3561,8 @@ void CalcEd::subjectMCB(wxCommandEvent& event)
   // Without a code nothing below can be filled in (setup stopped early).
   if (!p_iCalc || !p_code) return;
 
+  const bool hadCell = p_frag && p_frag->getLattice();
+
   // reinitialize fragment(s)
   if (p_frag) {
     delete p_frag;
@@ -3594,6 +3596,9 @@ void CalcEd::subjectMCB(wxCommandEvent& event)
   // make them consistent with the new chemical system
   populateRuntypes();           
   setRuntype(p_lastRuntype);
+
+  // Open details were told at their start whether there is a cell (ECCE_CELL).
+  if (hadCell != (p_frag && p_frag->getLattice())) resetMinorDetails();
 
   updateAllFields();
 

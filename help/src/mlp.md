@@ -202,8 +202,8 @@ downloaded beforehand.
 
 ## In the Calculation Editor
 
-The Notes row under the controls says that **MLP energies are for screening,
-not for reporting**. When a charge or a multiplicity above the lowest possible
+The Notes row under the controls says that **MLP (MACE) energies are for
+screening, not for reporting**. When a charge or a multiplicity above the lowest possible
 one is set, it also says **The MACE potentials contain no charge or spin: these
 settings do not affect the energy**.
 The calculation can still be run: the potential sees a neutral closed-shell
