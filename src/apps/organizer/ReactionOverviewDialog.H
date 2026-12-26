@@ -9,6 +9,7 @@
 
 #include "util/RateRun.H"
 #include "EnergyProfile.H"
+#include "util/EnergyUnitChoice.H"
 
 class wxChoice;
 class wxStaticText;

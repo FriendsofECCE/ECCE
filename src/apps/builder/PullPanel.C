@@ -23,6 +23,7 @@
 
 #include "tdat/PropVector.H"
 #include "wxgui/ExportFileDialog.H"
+#include "wxgui/EnergyUnitPref.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/GromacsMDModel.H"
 #include "dsm/MdTask.H"
@@ -57,12 +58,6 @@ wxString U8(const std::string& s) { return wxString::FromUTF8(s.c_str()); }
 double numOf(const MiniJson& v) { return v.isNull() ? std::nan("") : atof(v.str().c_str()); }
 
 //  " +- 0.50", or nothing where no error is known
-wxString errorOf(const MiniJson& v)
-{
-  const double e = numOf(v.get("error"));
-  return std::isfinite(e) ? U8(" \u00b1 ") + wxString::Format("%.2f", e) : wxString();
-}
-
 const std::vector<double> *valuesOf(IPropCalculation *calc, const char *key)
 {
   PropVector *v = calc ? dynamic_cast<PropVector*>(calc->getProperty(key)) : 0;
@@ -182,13 +177,15 @@ bool PullPanel::Create(IPropCalculation *calculation,
                    const char *after = 0) {
     //  label and field wrap together
     wxBoxSizer *pair = new wxBoxSizer(wxHORIZONTAL);
-    pair->Add(new wxStaticText(u, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+    wxStaticText *name = new wxStaticText(u, wxID_ANY, label);
+    pair->Add(name, 0, wxALIGN_CENTER_VERTICAL);
     *out = new wxTextCtrl(u, wxID_ANY, value);
     (*out)->SetMinSize(wxSize((*out)->GetTextExtent("0000000").x + 20, -1));
     pair->Add(*out, 0, wxLEFT, 3);
     if (after)
       pair->Add(new wxStaticText(u, wxID_ANY, after), 0, wxLEFT | wxALIGN_CENTER_VERTICAL, 3);
     row->Add(pair, 0, wxRIGHT | wxBOTTOM, 10);
+    return name;
   };
   field("Spacing (nm)", "0.1", &p_spacing);
   field("From (nm)", "", &p_from);
@@ -196,13 +193,26 @@ bool PullPanel::Create(IPropCalculation *calculation,
   field("Equilibration steps", "50000", &p_eq);
   field("Production steps", "250000", &p_prod);
   //  empty = kT at the run temperature; the hint says so
-  field("Noise (kJ/mol)", "", &p_noise);
+  p_unit = EnergyUnitPref::get();
+  p_noiseLabel = field((std::string("Noise (") + EnergyUnitChoice::name(p_unit) + ")").c_str(), "", &p_noise);
   p_noise->SetHint("kT");
   p_noise->SetToolTip("Minima and maxima that differ from their neighbour by less than "
                       "this are not listed (empty: kT, 2.5 kJ/mol at 300 K)");
   field("Leave out the first", "0", &p_begin, "ps of each window");
   p_begin->SetToolTip("Run WHAM without the beginning of each production run, where the "
                       "distance may still be settling (0: everything is used)");
+  wxBoxSizer *units = new wxBoxSizer(wxHORIZONTAL);
+  units->Add(new wxStaticText(u, wxID_ANY, "Energy unit:"), 0, wxALIGN_CENTER_VERTICAL);
+  p_unitChoice = new wxChoice(u, wxID_ANY);
+  EnergyUnitPref::fill(p_unitChoice);
+  p_unitChoice->SetToolTip("The unit of the energies in every energy plot and table; the choice "
+                           "is remembered. Forces stay in kJ/mol/nm, the unit of the input.");
+  p_unitChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+    EnergyUnitPref::set(EnergyUnitPref::selected(p_unitChoice));
+  });
+  EnergyUnitPref::follow(this, [this] { unitChanged(); });
+  units->Add(p_unitChoice, 0, wxLEFT, 3);
+  row->Add(units, 0, wxRIGHT | wxBOTTOM, 10);
   us->Add(row, 0, wxEXPAND | wxALL, 4);
   wxWrapSizer *b1 = new wxWrapSizer(wxHORIZONTAL);
   b1->Add(new wxButton(u, ID_FIND, "Find windows"), 0, wxRIGHT | wxBOTTOM, 6);
@@ -234,7 +244,7 @@ bool PullPanel::Create(IPropCalculation *calculation,
   p_pmf = new XYPlotCanvas(u);
   p_pmf->SetMinSize(wxSize(260, 220));
   p_pmf->setXAxisLabel("COM distance (nm)");
-  p_pmf->setYAxisLabel("PMF (kJ/mol)");
+  p_pmf->setYAxisLabel(wxString::Format("PMF (%s)", EnergyUnitChoice::name(p_unit)));
   us->Add(p_pmf, 2, wxEXPAND);
   p_hist = new XYPlotCanvas(u);
   p_hist->SetMinSize(wxSize(260, 150));
@@ -276,7 +286,27 @@ double PullPanel::noiseValue() const
 {
   double v = 0;
   if (!p_noise || !p_noise->GetValue().Trim().ToDouble(&v) || v < 0) return 0;
-  return v;
+  return EnergyUnitChoice::convert(v, p_unit, EnergyUnitChoice::KJ);
+}
+
+void PullPanel::setNoise(const std::string& kj)
+{
+  if (!p_noise) return;
+  p_noise->SetValue(kj.empty() ? wxString() : wxString(EnergyUnitChoice::textFromKJ(
+      atof(kj.c_str()), p_unit, 3)));
+}
+
+//  Here or in another panel: the last result is drawn again, not computed again.
+void PullPanel::unitChanged()
+{
+  const double noise = noiseValue();
+  p_unit = EnergyUnitPref::get();
+  EnergyUnitPref::select(p_unitChoice);
+  p_noiseLabel->SetLabel(wxString::Format("Noise (%s)", EnergyUnitChoice::name(p_unit)));
+  if (noise > 0) p_noise->SetValue(EnergyUnitChoice::textFromKJ(noise, p_unit, 3));
+  p_pmf->setYAxisLabel(wxString::Format("PMF (%s)", EnergyUnitChoice::name(p_unit)));
+  if (p_haveWham) drawUmbrella();
+  p_noiseLabel->GetParent()->Layout();
 }
 
 bool PullPanel::beginValue(double *ps)
@@ -484,6 +514,36 @@ bool PullPanel::umbrellaWham(bool jacobian)
   }
   p_wham = j;
   p_haveWham = true;
+  p_whamTemp = temp;
+  p_whamUsed = used;
+  p_whamJacobian = jacobian;
+  p_whamAbout = wxString::Format("%d windows of the pull run ", used) +
+                  U8(t->getName()) + wxString::Format(", %g K.", temp);
+  p_whamLeftOut = begin > 0
+      ? wxString::Format("\nThe first %g ps of each window are left out.", begin) : wxString();
+  p_whamAbout += p_whamLeftOut;
+  if (!missing.empty()) {
+    p_whamAbout += wxString::Format("\nNot used, because not finished: ");
+    for (size_t i = 0; i < missing.size(); i++) p_whamAbout += (i ? ", " : "") + U8(missing[i]);
+    p_whamAbout += ".";
+  }
+  p_whamText.clear();
+  drawUmbrella();
+  return true;
+}
+
+void PullPanel::drawUmbrella()
+{
+  const MiniJson& j = p_wham;
+  const char *unit = EnergyUnitChoice::name(p_unit);
+  auto en = [this](const MiniJson& v) {
+    const double e = numOf(v);
+    return std::isfinite(e) ? wxString(EnergyUnitChoice::textFromKJ(e, p_unit, 2)) : wxString("nan");
+  };
+  auto errorOf = [&](const MiniJson& v) {
+    return std::isfinite(numOf(v.get("error"))) ? U8(" \u00b1 ") + en(v.get("error")) : wxString();
+  };
+  auto note = [this](const MiniJson& v) { return U8(EnergyUnitChoice::noteFromKJ(v.str(), p_unit)); };
   p_pmf->clearCurves();
   p_hist->clearCurves();
   auto column = [](const MiniJson& a) {
@@ -492,7 +552,9 @@ bool PullPanel::umbrellaWham(bool jacobian)
     return v;
   };
   const MiniJson& pmf = j.get("pmf");
-  const std::vector<double> y = column(pmf.get("pmf")), err = column(pmf.get("error"));
+  std::vector<double> y = column(pmf.get("pmf")), err = column(pmf.get("error"));
+  for (std::vector<double> *v : {&y, &err})
+    for (double& e : *v) e = EnergyUnitChoice::convert(e, EnergyUnitChoice::KJ, p_unit);
   const int curve = p_pmf->addCurve(column(pmf.get("distance")), y, "PMF");
   if (err.size() == y.size()) {
     //  a bar at every bin would hide the curve
@@ -506,57 +568,48 @@ bool PullPanel::umbrellaWham(bool jacobian)
     p_hist->addCurve(hx, column(c), wxString::Format("%d", ++w));
   //  The panel says only what a student reads off: the deepest minimum, the
   //  extrema above the noise, the barriers. Everything else is in Details.
-  wxString text = wxString::Format("%d windows of the pull run ", used) +
-                  U8(t->getName()) + wxString::Format(", %g K.", temp);
-  const wxString leftOut = begin > 0
-      ? wxString::Format("\nThe first %g ps of each window are left out.", begin) : wxString();
-  text += leftOut;
-  if (!missing.empty()) {
-    text += wxString::Format("\nNot used, because not finished: ");
-    for (size_t i = 0; i < missing.size(); i++) text += (i ? ", " : "") + U8(missing[i]);
-    text += ".";
-  }
+  wxString text = p_whamAbout;
   const double gmin = j.get("global_minimum").isNull() ? 0
                     : numOf(j.get("global_minimum").get("distance"));
   for (const MiniJson& m : j.get("minima").items())
-    text += wxString::Format("\nminimum %.3f nm  %.2f%s kJ/mol%s",
-                             numOf(m.get("distance")), numOf(m.get("pmf")), errorOf(m),
+    text += wxString::Format("\nminimum %.3f nm  %s%s %s%s",
+                             numOf(m.get("distance")), en(m.get("pmf")), errorOf(m), unit,
                              numOf(m.get("distance")) == gmin ? "  (deepest)" : "");
   for (const MiniJson& m : j.get("barriers").items())
-    text += wxString::Format("\nmaximum %.3f nm  %.2f kJ/mol: barrier %.2f%s kJ/mol "
+    text += wxString::Format("\nmaximum %.3f nm  %s %s: barrier %s%s %s "
                              "above the deepest minimum", numOf(m.get("distance")),
-                             numOf(m.get("pmf")), numOf(m.get("height")), errorOf(m));
+                             en(m.get("pmf")), unit, en(m.get("height")), errorOf(m), unit);
   if (!j.get("depth").isNull())
-    text += wxString::Format("\nhighest - lowest: %.2f kJ/mol", numOf(j.get("depth")));
+    text += wxString::Format("\nhighest - lowest: %s %s", en(j.get("depth")), unit);
   const int nwarn = (int)j.get("warnings").items().size();
   if (nwarn)
     text += wxString::Format("\n%d gap%s between windows: see Details...", nwarn,
                              nwarn == 1 ? "" : "s");
   const wxString moving = U8(j.get("moving").str());
   if (!moving.empty()) text += "\n" + moving + ".";
-  for (const MiniJson& m : j.get("notes").items()) text += "\n" + U8(m.str()) + ".";
+  for (const MiniJson& m : j.get("notes").items()) text += "\n" + note(m) + ".";
 
   wxString d = wxString::Format("PMF from %d windows at %g K%s.\nProfile shown from %.3f "
       "to %.3f nm (the ends without histogram data are cut).\nExtrema are significant "
-      "when they differ from their neighbour by more than %.2f kJ/mol.\n\n"
-      "Every minimum and maximum (* significant):", used, temp,
-      p_jacobian->GetValue() ? ", with the 2RT ln r term" : "",
+      "when they differ from their neighbour by more than %s %s.\n\n"
+      "Every minimum and maximum (* significant):", p_whamUsed, p_whamTemp,
+      p_whamJacobian ? ", with the 2RT ln r term" : "",
       numOf(j.get("supported").get("from")), numOf(j.get("supported").get("to")),
-      numOf(j.get("noise")));
+      en(j.get("noise")), unit);
   for (const MiniJson& m : j.get("extrema").items())
-    d += wxString::Format("\n%s %s %.3f nm  %8.2f kJ/mol",
+    d += wxString::Format("\n%s %s %.3f nm  %8s %s",
                           m.get("significant").boolean() ? "*" : " ",
                           U8(m.get("kind").str()), numOf(m.get("distance")),
-                          numOf(m.get("pmf")));
+                          en(m.get("pmf")), unit);
   d += "\n\nOverlap of neighbouring windows (by mean distance):";
   for (const MiniJson& o : j.get("overlap").items())
     d += wxString::Format("\nwindows %2s and %2s near %.3f nm: %5.1f %%",
                           U8(o.get("from").str()), U8(o.get("to").str()),
                           numOf(o.get("at")), 100 * numOf(o.get("overlap")));
-  for (const MiniJson& m : j.get("warnings").items()) d += "\nwarning: " + U8(m.str());
-  for (const MiniJson& m : j.get("notes").items()) d += "\n" + U8(m.str()) + ".";
-  if (!j.get("error_text").str().empty()) d += "\n\n" + U8(j.get("error_text").str()) + ".";
-  d += "\n" + leftOut;
+  for (const MiniJson& m : j.get("warnings").items()) d += "\nwarning: " + note(m);
+  for (const MiniJson& m : j.get("notes").items()) d += "\n" + note(m) + ".";
+  if (!j.get("error_text").str().empty()) d += "\n\n" + note(j.get("error_text")) + ".";
+  d += "\n" + p_whamLeftOut;
   d += "\nWindows: mean distance, its spread, and how far the mean moves from the\n"
        "first half of the run to the second (nm):";
   size_t wn = 0;
@@ -579,11 +632,14 @@ bool PullPanel::umbrellaWham(bool jacobian)
   for (const MiniJson& c : j.get("commands").items()) d += "\n" + U8(c.str());
   p_details = d;
   if (p_detailsDlg) { p_detailsText->SetValue(p_details); p_detailsText->ShowPosition(0); }
-  umbrellaSay(text);
-  return true;
+  //  A message that came after the result stays when only the unit changes.
+  if (p_whamText.empty() || p_info->GetValue() == p_whamText) {
+    umbrellaSay(text);
+    p_whamText = p_info->GetValue();
+  }
 }
 
-bool PullPanel::umbrellaExport(const wxString& path)
+bool PullPanel::umbrellaExport(const wxString& path, EnergyUnitChoice::Unit unit)
 {
   MdTask *t = pullTask(getCalculation());
   if (!t) return false;
@@ -600,6 +656,7 @@ bool PullPanel::umbrellaExport(const wxString& path)
     umbrellaSay(U8(why));
     return false;
   }
+  text = EnergyUnitChoice::csvFromKJ(text, unit);
   FILE *out = fopen(path.utf8_str(), "wb");
   if (!out) return false;
   const bool ok = fwrite(text.data(), 1, text.size(), out) == text.size();
@@ -776,7 +833,7 @@ void PullPanel::OnUmbrellaExport(wxCommandEvent&)
   ExportFileDialog dlg(this, "Export the PMF", exportCalculation(), "pmf",
                        "CSV files (*.csv)|*.csv");
   if (dlg.ShowModal() != wxID_OK) return;
-  if (!umbrellaExport(dlg.GetPath())) umbrellaSay("The PMF could not be exported.");
+  if (!umbrellaExport(dlg.GetPath(), p_unit)) umbrellaSay("The PMF could not be exported.");
 }
 
 bool PullPanel::exportCsv(const wxString& path)

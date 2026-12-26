@@ -2879,7 +2879,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
       } else if (w[0].compare(0, 8, "umbrella") == 0) {
         //  umbrellafind <spacing> [from to]; umbrellacreate <eq> <prod>;
         //  umbrellarunall <eq> <prod> [open] (one job for all, open: with the Launcher); umbrellaruns;
-        //  umbrellawham [jacobian] [noise=<kJ/mol>] [begin=<ps>]; umbrellaexport <path>; umbrellashot
+        //  umbrellawham [jacobian] [noise=<kJ/mol>] [begin=<ps>]; umbrellaexport <path> [kcal|hartree]; umbrellashot
         //  <png> [w h]; umbrellastate; umbrelladetails [close]; umbrellaclip (Pull Force panel > Umbrella sampling).
         PullPanel *pp = 0;
         if (p_calculation)
@@ -2918,7 +2918,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                   pp->umbrellaState().utf8_str().data());
         } else if (w[0] == "umbrellaexport" && w.size() >= 2) {
           fprintf(stderr, "BUILDER: umbrellaexport %s\n",
-                  pp->umbrellaExport(wxString::FromUTF8(w[1].c_str())) ? "ok" : "failed");
+                  pp->umbrellaExport(wxString::FromUTF8(w[1].c_str()),
+                      EnergyUnitChoice::fromWord(w.size() > 2 ? w[2] : "")) ? "ok" : "failed");
         } else if (w[0] == "umbrellashot" && w.size() >= 2) {
           fprintf(stderr, "BUILDER: umbrellashot %s\n",
                   pp->umbrellaShot(wxString::FromUTF8(w[1].c_str()),

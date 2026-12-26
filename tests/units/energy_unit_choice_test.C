@@ -34,5 +34,8 @@ int main()
   assert(csvFromKJ(csv, KJ) == csv);
   assert(csvFromKJ(csv, KCAL) == "# note, 1\nr,dG_kcal_mol,dS_J_mol_K,F_kJ/mol/nm\n\"a, b\",10.000,41.840,41.840\nc,,1,2\n\nr,Gcorr_kJ_mol\na,41.84\n");
   assert(csvFromKJ("x,pmf_kJ_per_mol\n1,2625.500", HARTREE) == "x,pmf_hartree\n1,1.000000");
+  assert(noteFromKJ("up to 4.18 kJ/mol (8.37 kJ/mol), k = 1000 kJ/mol/nm", KCAL) ==
+         "up to 1.00 kcal/mol (2.00 kcal/mol), k = 1000 kJ/mol/nm");
+  assert(noteFromKJ("in kJ/mol", HARTREE) == "in kJ/mol");
   puts("ok");
 }

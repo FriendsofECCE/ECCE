@@ -3,6 +3,8 @@
 #ifndef ENERGYUNITCHOICE_HH
 #define ENERGYUNITCHOICE_HH
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -69,6 +71,29 @@ inline std::string textFromKJ(double e, Unit u, int kj)
   return b;
 }
 
+// A program's sentence with every "<number> kJ/mol" in unit u; a force
+// (kJ/mol/nm) is left as it is.
+inline std::string noteFromKJ(const std::string& note, Unit u)
+{
+  const std::string kj = " kJ/mol";
+  std::string out = note;
+  if (u == KJ) return out;
+  for (size_t at = 0; (at = out.find(kj, at)) != std::string::npos; ) {
+    const size_t end = at + kj.size();
+    size_t from = at;
+    while (from > 0 && (isdigit((unsigned char)out[from - 1]) || out[from - 1] == '.')) from--;
+    if (from > 0 && from < at && out[from - 1] == '-') from--;
+    if (from == at || (end < out.size() && out[end] == '/')) { at = end; continue; }
+    const std::string number = out.substr(from, at - from);
+    const size_t dot = number.find('.');
+    const std::string now = textFromKJ(atof(number.c_str()), u,
+        dot == std::string::npos ? 1 : (int)(number.size() - dot - 1)) + " " + name(u);
+    out.replace(from, end - from, now);
+    at = from + now.size();
+  }
+  return out;
+}
+
 // Name of a unit at the end of a column name of an exported table.
 inline const char *columnName(Unit u, bool per)
 {
@@ -117,7 +142,7 @@ inline std::string csvFromKJ(const std::string& csv, Unit u)
         const double v = strtod(f[i].c_str(), &stop);
         if (stop == f[i].c_str() || *stop) continue;   // empty, or a word
         const size_t dot = f[i].find('.');
-        f[i] = textFromKJ(v, u, dot == std::string::npos ? 0 : (int)(f[i].size() - dot - 1));
+        f[i] = textFromKJ(v, u, dot == std::string::npos ? 3 : std::max(3, (int)(f[i].size() - dot - 1)));
       }
     }
     head = false;

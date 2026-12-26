@@ -4937,7 +4937,16 @@ Organizer test command `reactionoverview FILE TREATMENT PNG CSV T SHOT
 writes the CSV in the named unit (`dG_kcal_mol`, `dG_hartree`), its `reaction`
 lines always in kJ/mol.
 
-Fixed units: PMF, pull force, MD energies, Thermochemistry, Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
+Thermochemistry: the contributions table (U, U + ZPE) follows the setting, H and
+G stay in Hartree; the `thermo` command prints the column names with their units
+in a `thermocontrib columns|...` line.
+
+Umbrella sampling: the PMF plot, its text, Details and the Noise field follow the
+setting; `umbrellawham noise=` is always kJ/mol, and `umbrellaexport PATH
+[kcal|hartree]` writes `pmf_kJ_per_mol` unless a unit is named. WHAM itself runs
+in kJ/mol; `ecce-umbrella` has no unit option.
+
+Fixed units: pull force and force constants (kJ/mol/nm), MD energies, Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
 metadynamics in kcal/mol; the MLP site screen in eV. The Conformers panel and
 its relatives follow the setting; `gtencsv FILE [kcal|hartree]` writes kJ/mol
 unless a unit is named (column `energy_kJ_per_mol`); Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.
