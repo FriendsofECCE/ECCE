@@ -116,7 +116,8 @@ def compositeMethod(display, folder):
               ["Own basis set of HF-3c", "Own basis set of r2SCAN-3c",
                "Own basis set of B97-3c"],
               "the Basis Set box names the method's own basis set: %s" % names)
-    sym.check("def2-SVP is not used" in log, "it says that the chosen set is not used",
+    # The library may write the name in lower case.
+    sym.check("b97-3c uses its own basis set; def2-svp is not used" in log.lower(), "it says that the chosen set is not used",
               run_tests._tail(log, 25))
 
 
