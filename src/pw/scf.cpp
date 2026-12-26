@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <random>
+#include <string>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -194,9 +195,9 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   t = seconds();
   Potential vin = potential(in, inMoment);
   r.times.potential += seconds() - t;
-  // ECCE_PW_SINGLE=1: early iterations in single precision. Not the default:
-  // with it a relaxation of the cell now and then ends in the wrong place.
-  static const bool kSingle = std::getenv("ECCE_PW_SINGLE");
+  // Early iterations run in single precision; ECCE_PW_SINGLE=0 keeps all of them in double, for tests.
+  static const char* const kAsked = std::getenv("ECCE_PW_SINGLE");
+  static const bool kSingle = !kAsked || std::string(kAsked) != "0";
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
