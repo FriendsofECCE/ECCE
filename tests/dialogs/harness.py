@@ -265,8 +265,28 @@ def buildArgv(**overrides):
     return [values.get(field, "") for field in ARGV_FIELDS]
 
 
+#  What GTK and wx say when no X server answered them.  The same dialog started
+#  again tells a busy machine from a fault (#474).
+NO_DISPLAY = ("initialize GTK", "Unable to access the X Display",
+              "without a display connection")
+
+
 def runDialog(display, script, restore=None, timeout=90, environ=None,
               **overrides):
+    """_runDialog(), started up to three times when it found no X server."""
+    for attempt in range(1, 4):
+        try:
+            return _runDialog(display, script, restore, timeout, environ,
+                              **overrides)
+        except DialogError as exc:
+            if attempt == 3 or not any(m in str(exc) for m in NO_DISPLAY):
+                raise
+            print("start %d of %s: no X display"
+                  % (attempt, os.path.basename(script)))
+
+
+def _runDialog(display, script, restore=None, timeout=90, environ=None,
+               **overrides):
     """Run one codereg dialog headlessly and return what it built.
 
     ``script`` is a bare name (``ged16theory.py``) or a path.  ``restore`` is
