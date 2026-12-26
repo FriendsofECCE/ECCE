@@ -33,10 +33,15 @@ struct Result {
 };
 
 using Evaluator = std::function<Result(const Structure&)>;
+// The same, but a structure or a result that is not finite throws
+// std::runtime_error: a NaN would pass every later comparison.
+Evaluator checked(Evaluator eval);
 
 // The deck's structure: extended xyz, species and pos columns; a Lattice=
 // entry makes it periodic.  Throws std::runtime_error.
 Structure read_extxyz(const std::string& text);
+// Throws, with the two atoms named, when two are within 0.01 Angstrom.
+void check_apart(const Structure& s);
 std::string extxyz_frame(const Structure& s, double energy, const std::string& extra = "");
 double mass_of(const std::string& symbol);  // ASE's table; throws if unknown
 
@@ -110,6 +115,7 @@ struct MDOutcome {
   int steps = 0;
   Structure s;
   Result r;
+  double highest_temperature = 0;
   double mean_temperature = 0;  // over all steps after the first
   double drift_ev_atom_ps = 0;  // slope of Etot, least squares
 };

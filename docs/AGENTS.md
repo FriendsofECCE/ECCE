@@ -3171,6 +3171,12 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   `$ECCE_HOME/bin/ecce-mlp-driver FILE.mlpin > FILE.mlpout`.
   `ecce-mlp-driver --check DECK` names a missing model file (exit status 1) and
   runs nothing; Launch on localhost and the Input Checker use it.
+  A damaged model file ends the run with an error that names the file: download
+  it again. Two atoms within 0.01 Å, a cell that repeats in one or two
+  directions only (`pbc="T T F"`; give a surface a cell with vacuum and
+  `pbc="T T T"`) and a result that is not a number are errors too, with either
+  program. `WARNING: the temperature reached ...` after an MD run: do not use
+  the results.
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so
   both must be installed.
 
@@ -4554,7 +4560,7 @@ launcher, without command wrappers for these tools.
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
 | `ecce-mlp` | Run an ML potential job from its input file (Python environment) |
-| `ecce-ml` | Energy, forces and stress of an XYZ file from a MACE model file: `ecce-ml MODEL FILE.xyz [--single] [--threads N] [--energy]`; `ECCE_ML_SIMD=base` uses the inner loops without AVX2 (same results, two to three times slower) |
+| `ecce-ml` | Energy, forces and stress of an XYZ file from a MACE model file: `ecce-ml MODEL FILE.xyz [--single] [--threads N] [--energy]`; `ECCE_ML_SIMD=base` uses the inner loops without AVX2 (same results, two to three times slower). The cell is `Lattice="..."` in the second line, with quotation marks. Exit status 1 and one sentence for a damaged model or an impossible structure |
 | `ecce-fetch-structure` | Find and download structures from the PDB and the COD |
 | `ecce-confsearch` | Run a simple conformer search from its input file |
 | `ecce-qm` | Run the bundled quantum chemistry program, when built |

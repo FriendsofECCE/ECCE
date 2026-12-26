@@ -4,11 +4,17 @@
 // nothing in it is ever called, so an untrusted file cannot run code.
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace eccml {
+
+// The file is damaged; what() is the reason alone, for the caller's sentence.
+struct Damaged : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 
 struct Tensor {
   std::vector<int64_t> shape;
@@ -20,6 +26,11 @@ struct Node;
 using Ref = std::shared_ptr<Node>;
 
 struct Node {
+  Node() = default;
+  Node(const Node&) = delete;
+  Node& operator=(const Node&) = delete;
+  ~Node();  // without recursion: a damaged file can nest without end
+
   enum Kind { None, Bool, Int, Float, Str, Tuple, List, Dict, Global, Object, TensorK, Mark };
   Kind kind = None;
   int64_t i = 0;
@@ -32,6 +43,7 @@ struct Node {
 
   bool isObject(const std::string& cls) const { return kind == Object && s == cls; }
   double number() const;
+  int integer(int lo, int hi) const;  // a whole number in lo..hi, or Damaged
   // The members of a tuple-like object (namedtuple or tuple subclass).
   const std::vector<Ref>& fields() const;
   Ref get(const std::string& key) const;  // Dict lookup, null when missing
@@ -43,7 +55,7 @@ struct Node {
   int children() const;  // length of a ModuleList
 };
 
-// Throws std::runtime_error with a sentence for the user.
+// Throws Damaged, or std::runtime_error with a sentence for the user.
 Ref readTorchFile(const std::string& path);
 
 }  // namespace eccml

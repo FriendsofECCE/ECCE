@@ -36,3 +36,11 @@ issues: [955, 728]
   `src/qm`. The AVX2 file must include no header with inline functions: the
   linker may keep the AVX2 copy for everybody, and an older processor crashes.
   `ECCE_ML_SIMD=base` takes the plain loops; `ml_*_base` tests them on any machine.
+- **The evaluator trusts the model.** Every size and number is checked once, in
+  `Model::check()` (`model.cpp`); a new field of the model needs its line there,
+  and a new array in the evaluator its limit. Sizes read from the pickle go
+  through `Node::integer(lo, hi)`, never a bare cast. `ml_damaged` makes the
+  damaged copies; `damaged_test.py ... random N` is for a build with
+  `-fsanitize=address,undefined`.
+- **NaN passes comparisons**: `fmax < limit` and `std::max` once reported
+  "converged" for it. `mlp::checked()` wraps every potential of the driver.

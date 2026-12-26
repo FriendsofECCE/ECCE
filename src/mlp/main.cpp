@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -116,6 +117,12 @@ mlp::Result native(eccml::Evaluator& e, const mlp::Structure& s) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // An exception inside a parallel loop of the model ends here, and it is the memory.
+  std::set_terminate([] {
+    std::printf("ecce-mlp: ERROR: the calculation stopped; there is probably not enough memory for this structure\n");
+    std::fflush(stdout);
+    std::_Exit(2);
+  });
   // --check DECK, for ECCE before a launch: says on standard output what is
   // missing on this machine, and runs nothing.
   const bool check = argc == 3 && std::string(argv[1]) == "--check";
@@ -179,6 +186,7 @@ int main(int argc, char** argv) {
   mlp::Structure s;
   try {
     s = mlp::read_extxyz(body);
+    mlp::check_apart(s);
   } catch (const std::exception& e) {
     fail(std::string("cannot read the structure in the deck: ") + e.what());
   }
@@ -241,6 +249,8 @@ int main(int argc, char** argv) {
     weights = worker->weights;
 #endif
   }
+
+  eval = mlp::checked(eval);
 
   say("ecce-mlp 1.0");
   if (in_process) {
@@ -370,6 +380,9 @@ int main(int argc, char** argv) {
       say("%s", "");
       say("MD finished: %d steps, mean temperature %.2f K, total energy drift %.3e eV/atom/ps",
           o.steps, o.mean_temperature, o.drift_ev_atom_ps);
+      if (o.highest_temperature > std::max(10000.0, 10 * mo.temperature))
+        say("WARNING: the temperature reached %.3g K. The results are not usable: atoms were too close at the "
+            "start (optimise the geometry first) or the time step of %g fs is too long.", o.highest_temperature, mo.dt_fs);
     }
   } catch (const std::exception& e) {
     fail(e.what());

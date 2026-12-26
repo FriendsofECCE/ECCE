@@ -75,11 +75,17 @@ endforeach()
 add_test(NAME ml_kernels COMMAND ml_test kernels -)
 add_test(NAME ml_program COMMAND ecce-ml ${_ml_data}/density.model ${_ml_data}/silicon.xyz --threads 2)
 add_test(NAME ml_program_not_a_model COMMAND ecce-ml ${_ml_data}/silicon.xyz ${_ml_data}/silicon.xyz)
-set_tests_properties(ml_program_not_a_model PROPERTIES PASS_REGULAR_EXPRESSION "ecce-ml: The model file cannot be read")
+set_tests_properties(ml_program_not_a_model PROPERTIES PASS_REGULAR_EXPRESSION "ecce-ml: The model file .* cannot be read.*download it again")
 set_tests_properties(ml_program PROPERTIES PASS_REGULAR_EXPRESSION "energy 1[.]6470832[0-9]* eV")
+# Damaged models and impossible structures are refused.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME ml_damaged COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/damaged_test.py
+           $<TARGET_FILE:ecce-ml> ${_ml_data})
+  set_tests_properties(ml_damaged PROPERTIES TIMEOUT 300)
+endif()
 # Optimisation, dynamics and vibrations: linked into ecce-mlp-driver (src/mlp).
 if(TARGET ecce-mlp-driver)
-  find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
     add_test(NAME ml_driver COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/driver_test.py
              $<TARGET_FILE:ecce-mlp-driver> $<TARGET_FILE:ecce-ml> ${_ml_data})

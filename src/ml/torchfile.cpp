@@ -1,6 +1,8 @@
 #include "torchfile.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstring>
 #include "util/Filesystem.H"
 #include <fstream>
@@ -11,7 +13,38 @@ namespace eccml {
 namespace {
 
 [[noreturn]] void bad(const std::string& why) {
-  throw std::runtime_error("The model file cannot be read: " + why);
+  throw Damaged(why);
+}
+
+// Far above every published model (the largest have some 100 MB), and low
+// enough that a damaged file cannot fill the memory.
+constexpr uint64_t kMaxBytes = uint64_t(1) << 30;   // of the file, and unpacked
+constexpr uint64_t kMaxPickle = uint64_t(1) << 24;
+constexpr uint64_t kMaxNumbers = uint64_t(1) << 27; // in all tensors together
+constexpr uint64_t kMaxNodes = 2000000;             // objects, and references copied
+constexpr uint64_t kMaxEntries = 65535;
+
+// The checksum of zip, eight bytes at a time.
+uint32_t crc32(const char* p, uint64_t n) {
+  static const auto table = [] {
+    std::array<std::array<uint32_t, 256>, 8> t{};
+    for (uint32_t k = 0; k < 256; ++k) {
+      uint32_t c = k;
+      for (int b = 0; b < 8; ++b) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1;
+      t[0][k] = c;
+    }
+    for (size_t s = 1; s < 8; ++s) for (size_t k = 0; k < 256; ++k) t[s][k] = (t[s - 1][k] >> 8) ^ t[0][t[s - 1][k] & 255];
+    return t;
+  }();
+  const auto* q = reinterpret_cast<const unsigned char*>(p);
+  uint32_t c = 0xffffffffu;
+  for (; n >= 8; n -= 8, q += 8) {
+    c ^= uint32_t(q[0]) | uint32_t(q[1]) << 8 | uint32_t(q[2]) << 16 | uint32_t(q[3]) << 24;
+    c = table[7][c & 255] ^ table[6][(c >> 8) & 255] ^ table[5][(c >> 16) & 255] ^ table[4][c >> 24] ^
+        table[3][q[4]] ^ table[2][q[5]] ^ table[1][q[6]] ^ table[0][q[7]];
+  }
+  for (; n > 0; --n) c = (c >> 8) ^ table[0][(c ^ *q++) & 255];
+  return ~c;
 }
 
 struct Entry { uint64_t offset, size; };
@@ -144,7 +177,10 @@ std::map<std::string, Entry> zipEntries(std::string& b) {
     const uint64_t z = le<uint64_t>(b, end - 20 + 8);
     if (le<uint32_t>(b, z) == 0x06064b50) { n = le<uint64_t>(b, z + 32); at = le<uint64_t>(b, z + 48); }
   }
-  std::map<std::string, Entry> out;
+  if (n > kMaxEntries) bad("its zip directory is damaged.");
+  struct Part { uint64_t begin, end, size; uint32_t crc; bool packed; std::string name; };
+  std::vector<Part> parts;
+  uint64_t total = 0;
   for (uint64_t k = 0; k < n; ++k) {
     if (le<uint32_t>(b, at) != 0x02014b50) bad("its zip directory is damaged.");
     const uint16_t method = le<uint16_t>(b, at + 10);
@@ -164,16 +200,28 @@ std::map<std::string, Entry> zipEntries(std::string& b) {
       x += 4 + len;
     }
     if (method != 0 && method != 8) bad("it is compressed in a way ECCE does not know.");
+    if (le<uint32_t>(b, local) != 0x04034b50) bad("its zip directory is damaged.");
     const uint64_t start = local + 30 + le<uint16_t>(b, local + 26) + le<uint16_t>(b, local + 28);
     if (method == 0) packed = size;
     if (start > b.size() || packed > b.size() - start) bad("it ends too early.");
-    out[name] = {start, size};
-    if (method == 8) {
-      const std::string plain = Inflate(b, start, start + packed, size).run();
-      out[name].offset = b.size();
+    if (size > kMaxBytes || (total += size) > kMaxBytes) bad("its contents are larger than any model.");
+    parts.push_back({local, start + packed, size, le<uint32_t>(b, at + 16), method == 8, name});
+    at += 46 + nl + xl + cl;
+  }
+  // Everything is known to be apart and of bearable size before it is unpacked.
+  std::sort(parts.begin(), parts.end(), [](const Part& x, const Part& y) { return x.begin < y.begin; });
+  for (size_t k = 1; k < parts.size(); ++k)
+    if (parts[k].begin < parts[k - 1].end) bad("two of its parts overlap.");
+  std::map<std::string, Entry> out;
+  for (const Part& p : parts) {
+    Entry e{p.begin + 30 + le<uint16_t>(b, p.begin + 26) + le<uint16_t>(b, p.begin + 28), p.size};
+    if (p.packed) {
+      const std::string plain = Inflate(b, e.offset, p.end, p.size).run();
+      e.offset = b.size();
       b += plain;
     }
-    at += 46 + nl + xl + cl;
+    if (crc32(b.data() + e.offset, e.size) != p.crc) bad("the checksum of its part " + p.name + " is wrong.");
+    if (!out.emplace(p.name, e).second) bad("two of its parts have the same name.");
   }
   return out;
 }
@@ -185,11 +233,13 @@ class Unpickler {
   Unpickler(const std::string& file, const std::map<std::string, Entry>& zip, std::string root)
       : b_(file), zip_(zip), root_(std::move(root)) {
     const Entry e = zip_.at(root_ + "data.pkl");
+    if (e.size > kMaxPickle) bad("its contents are larger than any model.");
     p_ = e.offset; end_ = e.offset + e.size;
   }
 
   Ref run() {
     for (;;) {
+      spend(1);
       const unsigned char op = u<uint8_t>();
       switch (op) {
         case 0x80: u<uint8_t>(); break;                                  // PROTO
@@ -236,8 +286,8 @@ class Unpickler {
         case 'e': case 0x90: { auto v = popMark(); auto& d = top()->items; d.insert(d.end(), v.begin(), v.end()); break; }
         case 's': { Ref v = pop(), k = pop(); top()->dict.emplace_back(k, v); break; }
         case 'u': { auto v = popMark(); for (size_t k = 0; k + 1 < v.size(); k += 2) top()->dict.emplace_back(v[k], v[k + 1]); break; }
-        case 'c': { auto r = make(Node::Global); const std::string m = line(); r->s = m + "." + line(); st_.push_back(r); break; }
-        case 0x93: { Ref n = pop(), m = pop(); auto r = make(Node::Global); r->s = m->s + "." + n->s; st_.push_back(r); break; }
+        case 'c': { auto r = make(Node::Global); const std::string m = line(); r->s = name(m, line()); st_.push_back(r); break; }
+        case 0x93: { Ref n = pop(), m = pop(); auto r = make(Node::Global); r->s = name(m->s, n->s); st_.push_back(r); break; }
         case 'R': case 0x81: { Ref a = pop(), f = pop(); st_.push_back(build(f, a)); break; }
         case 'b': { Ref s = pop(); top()->state = s; break; }
         case 'Q': st_.push_back(pop()); break;  // the storage tuple itself
@@ -253,6 +303,12 @@ class Unpickler {
   }
 
  private:
+  // Short instructions can copy long lists and tensors again and again.
+  void spend(uint64_t n) { if ((spent_ += n) > kMaxNodes) bad("its contents are larger than any model."); }
+  static std::string name(const std::string& module, const std::string& n) {
+    if (module.size() + n.size() > 1000) bad("its pickle is damaged.");
+    return module + "." + n;
+  }
   template <class T> T u() {
     if (p_ + sizeof(T) > end_) bad("it ends too early.");
     const T v = le<T>(b_, p_); p_ += sizeof(T); return v;
@@ -285,13 +341,15 @@ class Unpickler {
     if (f->s.rfind("torch._utils._rebuild_parameter", 0) == 0 && !a->items.empty()) return a->items[0];
     if (f->s == "collections.OrderedDict") return make(Node::Dict);
     auto r = make(Node::Object);
-    r->s = f->s; r->items = a->items;
+    spend(a->items.size());
+    r->s = name("", f->s).substr(1); r->items = a->items;
     return r;
   }
 
   Ref tensor(const Ref& a) {
     if (a->items.size() < 4 || a->items[0]->items.size() < 5) bad("a tensor has an unknown form.");
     const auto& st = a->items[0]->items;
+    if (st[1]->s.size() + st[2]->s.size() > 1000 || a->items[2]->items.size() > 16) bad("a tensor has an unknown form.");
     const std::string type = st[1]->s, key = st[2]->s;
     auto it = zip_.find(root_ + "data/" + key);
     if (it == zip_.end()) bad("tensor " + key + " is missing.");
@@ -309,12 +367,23 @@ class Unpickler {
     for (auto& x : a->items[3]->items) stride.push_back(x->i);
     if (stride.size() != r->t.shape.size()) bad("a tensor has an unknown form.");
     if (n > static_cast<int64_t>(it->second.size)) bad("tensor " + key + " is too short.");
-    r->t.data.resize(static_cast<size_t>(n));
+    if ((numbers_ += uint64_t(n)) > kMaxNumbers) bad("its contents are larger than any model.");
     std::vector<int64_t> ix(stride.size(), 0);
     const int64_t have = static_cast<int64_t>(it->second.size) / width;
     int64_t at = a->items[1]->i;
+    if (n > 0) {
+      int64_t left = have - 1 - at;  // elements behind the first one
+      bool ok = at >= 0 && at < have;
+      for (size_t d = 0; ok && d < stride.size(); ++d) {
+        const int64_t steps = r->t.shape[d] - 1;
+        if (steps == 0) { stride[d] = 0; continue; }
+        ok = stride[d] >= 0 && stride[d] <= left / steps;
+        if (ok) left -= stride[d] * steps;
+      }
+      if (!ok) bad("tensor " + key + " is too short.");
+    }
+    r->t.data.resize(static_cast<size_t>(n));
     for (int64_t k = 0; k < n; ++k) {
-      if (at < 0 || at >= have) bad("tensor " + key + " is too short.");
       const uint64_t q = it->second.offset + static_cast<uint64_t>(at) * width;
       double v;
       if (what == 'f' && width == 8) { const uint64_t w = le<uint64_t>(b_, q); std::memcpy(&v, &w, 8); }
@@ -335,7 +404,7 @@ class Unpickler {
   const std::string& b_;
   const std::map<std::string, Entry>& zip_;
   std::string root_;
-  uint64_t p_ = 0, end_ = 0;
+  uint64_t p_ = 0, end_ = 0, spent_ = 0, numbers_ = 0;
   std::vector<Ref> st_;
   std::map<uint32_t, Ref> memo_;
 };
@@ -348,11 +417,34 @@ const std::vector<std::pair<Ref, Ref>>* stateDict(const Node& n) {
 
 }  // namespace
 
+Node::~Node() {
+  std::vector<Ref> todo;
+  const auto take = [&](Node& n) {
+    for (Ref& r : n.items) if (r) todo.push_back(std::move(r));
+    for (auto& r : n.dict) { if (r.first) todo.push_back(std::move(r.first)); if (r.second) todo.push_back(std::move(r.second)); }
+    if (n.state) todo.push_back(std::move(n.state));
+    n.items.clear();
+    n.dict.clear();
+  };
+  take(*this);
+  while (!todo.empty()) {
+    const Ref r = std::move(todo.back());
+    todo.pop_back();
+    if (r.use_count() == 1) take(*r);
+  }
+}
+
+int Node::integer(int lo, int hi) const {
+  const double v = number();
+  if (!(v >= lo && v <= hi) || v != std::floor(v)) bad("a size in it is impossible.");
+  return static_cast<int>(v);
+}
+
 double Node::number() const {
   if (kind == Float) return f;
   if (kind == Int || kind == Bool) return static_cast<double>(i);
   if (kind == TensorK && t.size() == 1) return t.data[0];
-  throw std::runtime_error("The model file has something else where a number belongs.");
+  bad("it has something else where a number belongs.");
 }
 
 const std::vector<Ref>& Node::fields() const {
@@ -404,14 +496,20 @@ int Node::children() const {
 Ref readTorchFile(const std::string& path) {
   std::ifstream in(ecce::fs::u8path(path), std::ios::binary);
   if (!in) throw std::runtime_error("The model file cannot be opened: " + path);
-  std::string b((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.seekg(0, std::ios::end);
+  const auto length = in.tellg();
+  if (length < 0) throw std::runtime_error("The model file cannot be opened: " + path);
+  if (uint64_t(length) > kMaxBytes) bad("it is larger than any model.");
+  std::string b(size_t(length), '\0');
+  in.seekg(0);
+  if (!in.read(&b[0], length)) bad("it ends too early.");
   const auto zip = zipEntries(b);
   std::string root;
   bool found = false;
   for (const auto& e : zip) {
     const std::string& n = e.first;
     if (n.size() >= 8 && n.compare(n.size() - 8, 8, "data.pkl") == 0) { root = n.substr(0, n.size() - 8); found = true; }
-    if (n.size() >= 13 && n.compare(n.size() - 13, 13, "constants.pkl") == 0) bad("it is a compiled TorchScript model; give the original model file.");
+    if (n.size() >= 13 && n.compare(n.size() - 13, 13, "constants.pkl") == 0) throw std::runtime_error("The model file " + path + " is a compiled TorchScript model; give the original model file.");
   }
   if (!found) bad("it has no data.pkl.");
   return Unpickler(b, zip, root).run();

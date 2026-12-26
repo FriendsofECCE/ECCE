@@ -12,6 +12,9 @@ namespace eccml {
 using Mat = Eigen::MatrixXd;  // rows: channels
 using Vec = Eigen::VectorXd;
 
+constexpr int kMaxBasis = 64;     // radial functions
+constexpr int kMaxLayers = 16;
+
 // A network of r alone: no bias, scaled weights, act(x) = gain * silu(x).
 struct RadialNet {
   std::vector<Mat> w;  // out x in, scaling included
@@ -63,6 +66,7 @@ struct Readout {
 };
 
 struct Model {
+  // Throws std::runtime_error with a sentence for the user.
   explicit Model(const std::string& path);
 
   int channels = 0, lMax = 0, numBasis = 0;
@@ -83,6 +87,12 @@ struct Model {
   std::vector<Product> products;
   std::vector<Readout> readouts;
   double scale = 1, shift = 0;
+
+ private:
+  void read(const std::string& path);
+  // Every size the evaluator relies on, and every number finite: the inner
+  // loops trust the model.  Throws Damaged.
+  void check() const;
 };
 
 }  // namespace eccml
