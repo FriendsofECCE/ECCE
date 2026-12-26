@@ -96,7 +96,7 @@ def exchanged(tensors, share=()):
             size, whole = 1, lambda v: b"\x8a\x08" + struct.pack("<q", v)
             strides = []
             for n in reversed(shape):
-                strides.insert(0, size)
+                strides.insert(0, min(size, 2**62))
                 size *= n
             part = "ones%d" % len(new)
             code = (b"0ctorch._utils\n_rebuild_tensor_v2\n((" + text(b"storage") + b"ctorch\nBoolStorage\n" + text(part.encode()) +
@@ -198,6 +198,11 @@ def damaged(d):
     for what, first in (("other covalent radii", 7.0), ("radius that is not a number", nan)):
         refused(what, d, values("covalent_radii", first), "two different values for the covalent radii")
     refused("another cutoff radius", d, values("r_max", 4.0), "two different values for the cutoff radius")
+
+    # Numbers that overflow; seen with -fsanitize=undefined only.
+    offset = after("bessel_weights", lambda o: o[0] == "BINPERSID") + 1
+    refused("offset of -2^63", d, pickled(offset, b"\x8a\x08" + struct.pack("<q", -2**63)), "too short")
+    refused("no rows of 2^63 - 1 numbers", d, exchanged({("U_matrix_1", 0): (0, 2**63 - 1)}), "impossible size")
 
     refused("two atoms at one place", d, MODEL, "Atoms 1 (Si) and 2 (Si)", "2\n\nSi 0 0 0\nSi 0 0 0.000001\n")
     refused("an atom and its image", d, MODEL, "Atoms 1 (Si) and 2 (Si)", crystal("2.7 2.7 0"))
