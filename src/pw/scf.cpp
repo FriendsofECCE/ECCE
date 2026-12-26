@@ -215,6 +215,9 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
 
     t = seconds();
     bool enough = true;   // every band that holds electrons was solved accurately
+    // Bands in the density: all that hold any charge. Leaving out those with little would
+    // lose electrons, and the energy would jump as a band passes the limit.
+    std::vector<int> holding = filled;
     double smearingSum = 0;
     if (metal()) {
       if (opt_.totalMoment) {
@@ -226,10 +229,13 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
       } else r.fermi = r.fermiDown = fermiLevel(opt_.smearing, opt_.width, r.bands, kpoints_, electrons);
       for (int k = 0; k < nk; ++k) {
         int last = 1;
+        holding[k] = 1;
         for (int b = 0; b < opt_.bands; ++b) {
           const double x = ((spinOf(k) ? r.fermiDown : r.fermi) - r.bands[k][b]) / opt_.width;
           r.occupations[k][b] = occupation(opt_.smearing, x);
           smearingSum += 2 * kpoints_[k].weight * opt_.width * smearingEnergy(opt_.smearing, x);
+          if (std::fabs(r.occupations[k][b]) < 1e-15) r.occupations[k][b] = 0;
+          else holding[k] = b + 1;
           if (std::fabs(r.occupations[k][b]) > 1e-6) last = b + 1;
         }
         enough = enough && last <= filled[k];
@@ -241,8 +247,8 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     std::vector<double> kinetic(nk), nonlocal(nk);
 #pragma omp parallel for schedule(static, 1) ordered if (overK)
     for (int k = 0; k < nk; ++k) {
-      const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(filled[k]);
-      const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
+      const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(holding[k]);
+      const Eigen::MatrixXcd psi = r.psi[k].leftCols(holding[k]);
       Eigen::VectorXd mine = Eigen::VectorXd::Zero(n);
       h[k]->addDensity(psi, w, mine);
       kinetic[k] = h[k]->kineticEnergy(psi, w);
