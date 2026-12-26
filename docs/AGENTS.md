@@ -2142,6 +2142,11 @@ complex energies; where one differs from SCANENERGY by more than 0.1 kJ/mol, or
 the job failed, the panel shows a warning and `scan cpcolumn` prints it as
 `note ...`. Test: `tests/launch/counterpoise_nacl_scan_test.py`.
 
+Point group stored with a structure (#1541): an edit in the Builder that breaks it (atoms added,
+deleted, changed, or moved relative to each other) sets it to C1; moving or turning the whole
+molecule keeps it, and Undo and Redo restore it. Run Find again after an edit to use the
+symmetry. An edit of the symmetry-unique part (Find Irreducible) and periodic structures keep theirs.
+
 Matching of the atoms in QST2/QST3, NEB and two-ended searches of molecules (#1541): the product gets
 the order with the fewest broken and formed bonds, then the right handedness and the
 shortest distances. The given order stays when it is as good, or when its extra changes

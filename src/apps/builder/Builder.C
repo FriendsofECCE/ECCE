@@ -3256,7 +3256,7 @@ bool Builder::execute(Command *cmd, bool batch)
 
       if (handleCommandsIfLattice(cmd)) {
 
-         if (cmd->execute() && cmd->isUndoable()) {
+         if (p_groupKeeper.execute(cmd, *getSG()) && cmd->isUndoable()) {
             didit = true;
             // An edit marks the document modified whether or not the
             // command publishes a change event (#1305).
@@ -3461,7 +3461,7 @@ void Builder::quitMenuItemClickCB( wxCommandEvent& event )
 void Builder::OnUndoClick( wxCommandEvent& event )
 {
    Command *undone = getCM()->undoCommand();
-   getCM()->undo();
+   p_groupKeeper.undo(*getCM(), *getSG());
    if (undone && undone->changesStructure()) markModified();
    // Undoing a selection command restores the selection without an event.
    refreshSelectionPolyhedra();
@@ -3486,7 +3486,7 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 
    try {
       Command *redone = getCM()->redoCommand();
-      getCM()->redo();
+      p_groupKeeper.redo(*getCM(), *getSG());
       if (redone && redone->changesStructure()) markModified();
       refreshSelectionPolyhedra();
       // Make camera view all after execute.
@@ -10527,6 +10527,7 @@ void Builder::moveStartCB(void *userData, SoDragger *dragger)
   FragAssignCmd * cmd = new FragAssignCmd("Move Atoms",
                                           &(fw->getSceneGraph()));
   fw->execute(cmd);
+  fw->p_groupKeeper.begin(fw->getSceneGraph());
 }
 
 
@@ -10538,7 +10539,9 @@ void Builder::moveStartCB(void *userData, SoDragger *dragger)
  */
 void Builder::moveEndCB(void *userData, SoDragger *dragger)
 {
-  PublishingBuilderMark publishing(static_cast<Builder*>(userData));
+  Builder *fw = static_cast<Builder*>(userData);
+  PublishingBuilderMark publishing(fw);
+  fw->p_groupKeeper.end(fw->getSceneGraph());
   EventDispatcher::getDispatcher().publish(Event("GeomChange"));
 }
 
@@ -10618,6 +10621,7 @@ void Builder::rotateStartCB(void *userData, SoDragger *dragger)
   FragAssignCmd * cmd = new FragAssignCmd("Rotate Atoms",
                                           &(fw->getSceneGraph()));
   fw->execute(cmd);
+  fw->p_groupKeeper.begin(fw->getSceneGraph());
 }
 
 
@@ -10629,7 +10633,9 @@ void Builder::rotateStartCB(void *userData, SoDragger *dragger)
  */
 void Builder::rotateEndCB(void *userData, SoDragger *dragger)
 {
-  PublishingBuilderMark publishing(static_cast<Builder*>(userData));
+  Builder *fw = static_cast<Builder*>(userData);
+  PublishingBuilderMark publishing(fw);
+  fw->p_groupKeeper.end(fw->getSceneGraph());
   EventDispatcher::getDispatcher().publish(Event("GeomChange"));
 }
 

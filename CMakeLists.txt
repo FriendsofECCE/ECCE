@@ -7376,6 +7376,34 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME beads_commands COMMAND beads_commands_test)
   set_tests_properties(beads_commands PROPERTIES TIMEOUT 60
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=beads;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/beads-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/beads-cache")
+  # tests/pointgroup (#1541): the stored point group through edits, Undo, Redo.
+  add_executable(pointgroup_commands_test tests/pointgroup/pointgroup_commands_test.C)
+  target_compile_definitions(pointgroup_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(pointgroup_commands_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(pointgroup_commands_test PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(pointgroup_commands_test PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  # The symmetry programs are looked up in $ECCE_HOME/bin.
+  add_dependencies(pointgroup_commands_test autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp)
+  if(WIN32)
+    set(_pg_home ${CMAKE_SOURCE_DIR})
+  else()
+    set(_pg_home ${CMAKE_BINARY_DIR}/pointgroup-ecce)
+    file(MAKE_DIRECTORY ${_pg_home}/bin)
+    file(CREATE_LINK ${CMAKE_SOURCE_DIR}/data ${_pg_home}/data SYMBOLIC)
+    foreach(_h autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp)
+      file(CREATE_LINK ${CMAKE_BINARY_DIR}/${_h} ${_pg_home}/bin/${_h} SYMBOLIC)
+    endforeach()
+  endif()
+  add_test(NAME pointgroup_commands COMMAND pointgroup_commands_test)
+  set_tests_properties(pointgroup_commands PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${_pg_home};ECCE_REALUSER=pointgroup;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/pointgroup-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/pointgroup-cache")
   foreach(_reader basis properties trajectory text)
     add_test(NAME long_lines_${_reader} COMMAND ${PYTHON3_EXECUTABLE}
       ${CMAKE_SOURCE_DIR}/tests/long_lines/run_test.py
