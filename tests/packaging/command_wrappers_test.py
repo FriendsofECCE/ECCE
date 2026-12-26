@@ -22,6 +22,9 @@ INTERNAL = {
     # Helpers other commands run or import: ecce-mlp runs ecce-mlp-driver,
     # the site screen runs ecce-sites, ecce-spectrum imports jcampdx.py.
     "ecce-mlp-driver", "ecce-sites", "jcampdx.py",
+    # ecce-contacts is a compiled program (#693); ecce-ensemble and
+    # ecce-si-export import this module.
+    "ecce_contacts.py",
     # ecce-dataserver-start runs it for the deprecation notice (#1455).
     "ecce-dataserver-notice",
     # Job programs: the launch and the job scripts run them, not users.
