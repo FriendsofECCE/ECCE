@@ -75,6 +75,32 @@ with tempfile.TemporaryDirectory() as d:
     for options in ("runtype=Geometry relax=cell steps=3", "runtype=MD mdsteps=5 every=1", "runtype=Vibration"):
         text = run([], options + " engine=ecce-ml model=" + own + " dtype=float64", silicon, env)
         check(options, "ecce-mlp terminated normally" in text)
+    # D3(BJ) in the driver: what it adds is the same in every run type.
+    base = "engine=ecce-ml model=" + own + " dtype=float64 "
+    d3 = base + "dispersion=on functional=pbe "
+    text = run([], d3 + "runtype=Energy", silicon, env)
+    c = numbers(text, "ECCE-MLP-FINAL\nenergy:", "\n")
+    check("D3 lowers the energy", c and -5 < c[0] - b[0] < -0.1)
+    check("D3 named with its parameters", "Dispersion:   on, D3(BJ), parameters of PBE" in text and "132, 154104" in text)
+    text = run([], d3 + "runtype=MD ensemble=NVE temperature=300 timestep=0.5 mdsteps=40 every=1", silicon, env)
+    first = numbers(text, "ECCE-MLP-FRAME 1 2\nenergy:", "\n")
+    check("the first step of the dynamics has it", first and abs(first[0] - c[0]) < 1e-8)
+    total = [float(v) for v in re.findall(r"Etot (-?\d+\.\d+) eV", text)]
+    check("the dynamics keeps its energy with D3", len(total) >= 40 and max(total) - min(total) < 1e-5)
+    text = run([], base + "dispersion=on runtype=Energy", silicon, env)
+    check("an own model needs its functional", "needs functional=pbe" in text and "terminated normally" not in text)
+    text = run([], base + "dispersion=on functional=b3lyp runtype=Energy", silicon, env)
+    check("a functional without parameters", "must be pbe or r2scan" in text and "terminated normally" not in text)
+    # --check knows it too, before a launch.
+    for options, code in (("dispersion=on", 1), ("dispersion=on functional=r2scan", 0), ("dispersion=perhaps", 1), ("dispersion=off", 0)):
+        deck = os.path.join(d, "d3.mlpin")
+        with open(deck, "w") as f:
+            f.write("mlp " + base + "runtype=Energy " + options + "\n" + silicon)
+        r = subprocess.run([driver, "--check", deck], env=dict(os.environ, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        check("--check with " + options, r.returncode == code and (code == 0 or b"dispersion" in r.stdout))
+    for options in ("runtype=Geometry relax=cell steps=3", "runtype=Vibration"):
+        with_d3, without = (numbers(run([], o + options, silicon, env), "ECCE-MLP-FINAL\nenergy:", "\n") for o in (d3, base))
+        check("D3 in " + options, with_d3 and without and with_d3[0] < without[0] - 0.1)
     # What must stop, not end normally.
     lattice = 'Lattice="0 2.75 2.75 2.75 0 2.75 2.75 2.75 0"'
     crystal = "2\n%s\nSi 0 0 0\nSi %s\n"

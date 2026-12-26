@@ -67,13 +67,13 @@ class MlpTheoryPanel(EccePanel):
                                       export=1)
         modelSizer.AddWidget(self.precision)
         self.dispersion = EcceCheckBox(self,
-                                       label=" D3 dispersion (needs torch-dftd)",
+                                       label=" D3 dispersion",
                                        name="ES.Theory.MLP.Dispersion",
                                        default=False,
                                        export=1)
         modelSizer.AddWidget(self.dispersion)
         self.dispersionNote = wx.StaticText(self,
-            label="D3 dispersion is available with the Python environment only.")
+            label="With the Python environment, D3 needs its package torch-dftd.")
         modelSizer.AddWidget(self.dispersionNote)
         self.panelSizer.Add(modelSizer)
 
@@ -82,8 +82,7 @@ class MlpTheoryPanel(EccePanel):
     def CheckDependency(self):
         self.aslNote.Show("ASL" in self.model.GetValue())
         python = self.program.GetValue() == PROGRAMS[1]
-        self.dispersion.Enable(python)
-        self.dispersionNote.Show(not python)
+        self.dispersionNote.Show(python and self.dispersion.GetValue())
         self.modelNote.Show(not python)
         self.Layout()
 

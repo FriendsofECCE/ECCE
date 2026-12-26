@@ -26,7 +26,10 @@ constexpr int kElements = int(sizeof kSymbols / sizeof *kSymbols);
 // are as mace-torch names them in its cache: letters, digits and "_" only.
 // SHA-256: of the files on their pages, downloaded in December 2026.  The pages
 // themselves give a value for small-omat-0 only; it is the same.
-struct Entry { const char *name, *release, *file, *licence, *sha256; };
+// functional: of the training data, none of which has a dispersion correction:
+// MPtrj, sAlex and OMat24 are PBE (with U for some oxides), MatPES is PBE or r2SCAN
+// (arXiv:2401.00096, arXiv:2410.12771, arXiv:2503.04070).
+struct Entry { const char *name, *release, *file, *licence, *sha256, *functional = "pbe"; };
 const Entry kPublished[] = {
     {"medium-mpa-0", "mace-mp/releases/tag/mace_mpa_0", "mace-mpa-0-medium.model", "MIT",
      "75428afe3a1d7d8062e19bcaabd5c433623cabf308242ec9fb493e38604fb638"},
@@ -45,7 +48,7 @@ const Entry kPublished[] = {
     {"mace-matpes-pbe-0", "mace-foundations/releases/tag/mace_matpes_0", "MACE-matpes-pbe-omat-ft.model", "ASL",
      "e618ad582b84239905b9c3b77ce6e9ce111b0ecd1533223a1a6aac7a696b8aa0"},
     {"mace-matpes-r2scan-0", "mace-foundations/releases/tag/mace_matpes_0", "MACE-matpes-r2scan-omat-ft.model", "ASL",
-     "8f147ecffa1d06a696e5648b13b81abda9c96fda9d0fb3faba3cd3fb27d9bba9"}};
+     "8f147ecffa1d06a696e5648b13b81abda9c96fda9d0fb3faba3cd3fb27d9bba9", "r2scan"}};
 
 std::string cacheName(const std::string& file) {
   std::string s;
@@ -154,6 +157,12 @@ int atomicNumber(const std::string& symbol) {
 
 const char* symbolOf(int z) { return z > 0 && z < kElements ? kSymbols[z] : kSymbols[0]; }
 
+std::string functionalOf(const std::string& name) {
+  for (const Entry& p : kPublished)
+    if (name == p.name) return p.functional;
+  return "";
+}
+
 std::string missingModel(const std::string& name) {
   std::error_code ec;
   if (isPath(name) && !fs::is_regular_file(fs::u8path(name), ec)) return "The model file " + name + " is not on this machine.";
@@ -185,6 +194,7 @@ Published openPublished(const std::string& name, bool single, const std::vector<
     const fs::path file = findModel(p);
     checkPublished(p, file);
     out.licence = p.licence;
+    out.functional = p.functional;
     out.folder = file.parent_path().u8string();
     out.evaluator = evaluatorOf(file, name, single, elements);
     return out;

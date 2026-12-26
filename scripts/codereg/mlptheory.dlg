@@ -19,5 +19,5 @@ combo name=ES.Theory.MLP.Model label="MACE model:" choices="medium-mpa-0|medium-
 note label="ECCE-ML reads the model file from the folder .cache/mace in the home folder.\nThe help page on MLP (MACE) lists the files and their download pages." show_if="ES.Theory.MLP.Program not in @PYTHON"
 note label="This model is under the Academic Software License:\nno commercial use." show_if="ES.Theory.MLP.Model in @ASL"
 combo name=ES.Theory.MLP.Precision label="Precision:" choices="float32|float64" default=float32 export=1
-check name=ES.Theory.MLP.Dispersion label=" D3 dispersion (needs torch-dftd)" default=0 export=1 enable_if="ES.Theory.MLP.Program in @PYTHON"
-note label="D3 dispersion is available with the Python environment only." show_if="ES.Theory.MLP.Program not in @PYTHON"
+check name=ES.Theory.MLP.Dispersion label=" D3 dispersion" default=0 export=1
+note label="With the Python environment, D3 needs its package torch-dftd." show_if="ES.Theory.MLP.Program in @PYTHON && ES.Theory.MLP.Dispersion"

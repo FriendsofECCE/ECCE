@@ -21,6 +21,7 @@
 
 #include "mlpdriver.hpp"
 #ifdef ECCE_MLP_WITH_ML
+#include "dispersion.hpp"
 #include "published.hpp"
 #endif
 
@@ -78,11 +79,23 @@ void frame_block(int index, const mlp::Structure& s, double energy, double time_
 }
 
 #ifdef ECCE_MLP_WITH_ML
+// The functional whose D3 parameters the deck needs, "" without dispersion;
+// published is that of a published model, "" for a file of one's own, which
+// does not say what it was trained on.
+std::string d3_functional(const std::string& published) {
+  const std::string disp = opt("dispersion", "off");
+  if (disp == "off") return "";
+  if (disp != "on") throw std::runtime_error("dispersion must be on or off");
+  const std::string functional = published.empty() ? opt("functional", "") : published;
+  if (functional.empty())
+    throw std::runtime_error("dispersion=on with a model file of your own needs functional=pbe or functional=r2scan in line 1 of the input: "
+                             "the functional of the training data. Leave D3 off when these data contain dispersion.");
+  return functional;
+}
+
 // The published model of the deck; "s" gives the elements and whether the
-// structure is a crystal.
-eccml::Published open_native(const mlp::Structure& s) {
-  if (opt("dispersion", "off") == "on")
-    throw std::runtime_error("ECCE-ML has no D3 dispersion. Clear that setting, or select \"Python environment\" as the program.");
+// structure is a crystal.  d3 is set when the deck asks for dispersion.
+eccml::Published open_native(const mlp::Structure& s, std::unique_ptr<eccml::Dispersion>& d3) {
   const std::string precision = opt("dtype", "float32");
   if (precision != "float32" && precision != "float64") throw std::runtime_error("dtype must be float32 or float64");
   std::vector<int> z;
@@ -90,10 +103,13 @@ eccml::Published open_native(const mlp::Structure& s) {
     z.push_back(eccml::atomicNumber(symbol));
     if (!z.back()) throw std::runtime_error("unknown element: " + symbol);
   }
-  return eccml::openPublished(opt("model", "medium-mpa-0"), precision == "float32", z);
+  eccml::Published p = eccml::openPublished(opt("model", "medium-mpa-0"), precision == "float32", z);
+  const std::string functional = d3_functional(p.functional);
+  if (!functional.empty()) d3.reset(new eccml::Dispersion(functional, z));
+  return p;
 }
 
-mlp::Result native(eccml::Evaluator& e, const mlp::Structure& s) {
+mlp::Result native(eccml::Evaluator& e, const eccml::Dispersion* d3, const mlp::Structure& s) {
   eccml::Structure t;
   for (int a = 0; a < s.natoms(); ++a) {
     t.z.push_back(eccml::atomicNumber(s.symbols[a]));
@@ -103,7 +119,8 @@ mlp::Result native(eccml::Evaluator& e, const mlp::Structure& s) {
     t.periodic = {{true, true, true}};
     for (int i = 0; i < 9; ++i) t.cell[i / 3][i % 3] = s.cell[i];
   }
-  const eccml::Result q = e.compute(t, true);
+  eccml::Result q = e.compute(t, true);
+  if (d3) d3->add(t, q);
   mlp::Result r;
   r.energy = q.energy;
   for (const auto& f : q.forces) r.forces.insert(r.forces.end(), f.begin(), f.end());
@@ -146,7 +163,13 @@ int main(int argc, char** argv) {
   if (check) {
 #ifdef ECCE_MLP_WITH_ML
     if (opt("engine", "ecce") == "ecce-ml") {
-      const std::string missing = eccml::missingModel(opt("model", "medium-mpa-0"));
+      const std::string model = opt("model", "medium-mpa-0");
+      std::string missing = eccml::missingModel(model);
+      try {
+        if (missing.empty()) d3_functional(eccml::functionalOf(model));
+      } catch (const std::exception& e) {
+        missing = e.what();
+      }
       if (!missing.empty()) {
         say("%s", missing.c_str());
         return 1;
@@ -204,10 +227,12 @@ int main(int argc, char** argv) {
 #endif
 #ifdef ECCE_MLP_WITH_ML
   eccml::Published ml;
+  std::unique_ptr<eccml::Dispersion> d3;
 #endif
   const bool in_process = opt("engine", "ecce") == "ecce-ml";
   mlp::Evaluator eval;
   std::string name, version, licence, weights = "-";
+  std::string dispersion = opt("dispersion", "off");
   if (mock && std::string(mock) == "lj") {
     eval = [](const mlp::Structure& t) { return mlp::lennard_jones(t); };
     name = "mock (Lennard-Jones, built in)";
@@ -217,13 +242,14 @@ int main(int argc, char** argv) {
 #ifdef ECCE_MLP_WITH_ML
     say("Loading the model %s", opt("model", "medium-mpa-0").c_str());
     try {
-      ml = open_native(s);
+      ml = open_native(s, d3);
     } catch (const std::exception& e) {
       fail(e.what());
     }
-    eval = [&](const mlp::Structure& t) { return native(*ml.evaluator, t); };
+    eval = [&](const mlp::Structure& t) { return native(*ml.evaluator, d3.get(), t); };
     name = "MACE " + opt("model", "medium-mpa-0") + (ml.own ? " (own model file, not a published model)" : ""), version = "ECCE-ML 1.0", licence = ml.licence,
     weights = ml.folder;
+    if (d3) dispersion = "on, " + d3->describe();
 #else
     fail("this ecce-mlp-driver was built without ECCE-ML (engine=ecce-ml). It is part of an ECCE "
          "installation on the machine that runs the calculation; the driver that ecce-mlp-setup builds "
@@ -257,6 +283,12 @@ int main(int argc, char** argv) {
     say("ECCE-ML uses the MACE potentials [1]; the MACE-MP models are described in [2].");
     say("  [1] I. Batatia, D. P. Kovacs, G. N. C. Simm, C. Ortner, G. Csanyi, Adv. Neural Inf. Process. Syst. 35 (2022).");
     say("  [2] I. Batatia et al., arXiv:2401.00096.");
+    if (dispersion != "off") {
+      say("D3(BJ) dispersion is described in [3] and [4], the parameters of r2SCAN in [5].");
+      say("  [3] S. Grimme, J. Antony, S. Ehrlich, H. Krieg, J. Chem. Phys. 132, 154104 (2010).");
+      say("  [4] S. Grimme, S. Ehrlich, L. Goerigk, J. Comput. Chem. 32, 1456 (2011).");
+      say("  [5] S. Ehlert et al., J. Chem. Phys. 154, 061101 (2021).");
+    }
   }
   say("Model:        %s", name.c_str());
   say("Version:      %s", version.c_str());
@@ -264,7 +296,7 @@ int main(int argc, char** argv) {
   if (licence == "ASL")
     say("Notice:       This model is under the Academic Software License (no commercial use).");
   say("Precision:    %s", opt("dtype", "float32").c_str());
-  say("Dispersion:   %s", opt("dispersion", "off").c_str());
+  say("Dispersion:   %s", dispersion.c_str());
   say("Engine:       ECCE (ecce-mlp-driver)");
   say("Run type:     %s", runtype.c_str());
   say("Atoms:        %d   periodic: %s", s.natoms(), s.periodic ? "yes" : "no");
