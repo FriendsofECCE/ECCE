@@ -443,10 +443,18 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
   if (!theory && !opt.theory.empty())
     theory.reset(new TTheory(opt.category, opt.theory));
   std::unique_ptr<Fragment> structure(calc->fragment());
+  string reduced;
+  if (structure && structure->useSymmetry()) {
+    std::unique_ptr<Fragment> full(fullFragment(structure.get(),
+                                                r.fullMoleculeWarning));
+    reduced = refusesReduced(codecap, structure.get(), full.get());
+  }
   if (codecap == (JCode*)0)
     message = "Input files could not be generated--code does not exist";
   else if (!refusesBeads(codecap, structure.get()).empty())
     message = refusesBeads(codecap, structure.get());
+  else if (!reduced.empty())
+    message = "The input was not written: " + reduced;
   else if (!theory)
     message = "Input files could not be generated--no theory yet";
   else if (!localconn.isOpen())
@@ -716,6 +724,28 @@ string DeckWriter::refusesBeads(const JCode *code, const Fragment *frag)
     return "";
   return "The structure is made of beads, which " +
          (code ? code->name() : string("this code")) + " cannot take.";
+}
+
+
+string DeckWriter::refusesReduced(const JCode *code, const Fragment *frag,
+                                  const Fragment *full)
+{
+  // A code that declares it can take the symmetry-unique atoms gets them.
+  if (!frag || !full || !frag->useSymmetry() || frag->getLattice() ||
+      (code && code->getIrreducibleFragmentSupported())) return "";
+  auto atoms = [](const Fragment *f) {
+    int n = 0;
+    for (size_t i = 0; i < f->numAtoms(); i++)
+      if (f->atomRef(i)->atomicNumber() > 0) n++;   // no ghost atoms
+    return n;
+  };
+  const int part = atoms(frag), whole = atoms(full);
+  if (whole <= part) return "";
+  return "only " + std::to_string(part) + " of the " + std::to_string(whole) +
+         " atoms of the molecule are drawn (its symmetry-unique part, point "
+         "group " + frag->pointGroup() + "). In the Builder's Symmetry panel, "
+         "press Gen. Molecule to get the others, or Find if the drawn atoms "
+         "are the whole molecule.";
 }
 
 
