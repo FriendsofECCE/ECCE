@@ -15,7 +15,7 @@ Whole runs with forces and stress, convergence 1e-11 Hartree, wall time in s, RT
 | MgO, 8 atoms, 80 Ry, 2x2x2 | 12.2 | 3.5 |
 | Al slab, 8 atoms, 24 Ry | 2.5 | 1.0 |
 | water, 8 Angstrom box, 80 Ry | 4.9 | 3.3 |
-| Si64, 24 Ry | more than 58 (stopped) | 34 |
+| Si64, 24 Ry | more than 58 (stopped) | 26 |
 
 All energies agree to 1e-10 Hartree. Si64 on another computer with 3 threads: 130 s before the products used all threads, 74 s after.
 
@@ -64,6 +64,6 @@ Rule: single precision only while the wanted |residual|^2 is 1e-10 or more, and 
 Open fault: with single precision `pw_relax_unit` failed in 2 of 8 counted runs ("the cell relaxes", "its energy is that of a run from scratch"). In double it failed in none of 28 runs with the new code and none of 12 with the old. The cause is not known. The runs differ from each other although the input is the same; find out first why.
 
 ## Next
-1. Si64: the last three iterations in double precision take 19 of 34 s. At the Gamma point real wavefunctions would halve them.
+1. Si64: the last two iterations in double precision take about half of the time. At the Gamma point real wavefunctions would halve them.
 2. The open fault of single precision on the processor above. Relaxations with the card agree with the processor in the tests.
 3. The projectors of all k-points are held twice on the card, with and without D; D could act on the small matrix instead.
