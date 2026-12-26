@@ -173,6 +173,9 @@ KNOWN_UNMAPPED = {
     ('MLP', 'ES.Theory.MLP.Program'): {
         'Python environment': "The input names an engine for ECCE-ML only: calculations from before "
                               "the choice have no value and ran with Python."},
+    ('MLP', 'ES.Theory.MLP.Device'): {
+        'Automatic': _FALLBACK,
+    },
     ('MLP', 'ES.Theory.MLP.Precision'): {
         'float32': _FALLBACK,
     },
