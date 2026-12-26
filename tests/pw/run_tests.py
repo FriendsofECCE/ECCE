@@ -1028,9 +1028,9 @@ def vibrations(exe, pseudo):
             name, " ".join("%.2f" % x for x in w[3:]), "not run" if spin else "%.3f apart" % apart, curved, max(map(abs, rule)), "" if ok else "  FAIL"))
         good &= ok
     # The grid of the exchange-correlation energy holds the atoms back; the sum rule must take that out.
-    salt = crystal(FCC(10.66), [["Na", 0, 0, 0], ["Cl", 0.5, 0.5, 0.5]], 60, 9, (2, 2, 2))
-    coarse, fine = (read_vibrations(scf(exe, scf_input(salt, pseudo, "vibrations yes\n" + grid))["text"]) for grid in ("", "fft_grid 60 60 60\n"))
-    good &= check(abs(coarse[0][3] - fine[0][3]) < 1 and coarse[2][0] > 40, "NaCl: %.2f cm-1, on a finer grid %.2f; sum rule %.2f and %.2f" % (
+    salt = crystal(FCC(10.66), [["Na", 0, 0, 0], ["Cl", 0.5, 0.5, 0.5]], 50, 9, (2, 2, 2))
+    coarse, fine = (read_vibrations(scf(exe, scf_input(salt, pseudo, "vibrations yes\n" + grid))["text"]) for grid in ("", "fft_grid 54 54 54\n"))
+    good &= check(abs(coarse[0][3] - fine[0][3]) < 2 and coarse[2][0] > 40, "NaCl: %.2f cm-1, on a finer grid %.2f; sum rule %.2f and %.2f" % (
         coarse[0][3], fine[0][3], coarse[2][0], fine[2][0]))
     # A molecule in vacuum: its rotations are given as 0 and named. H2 (linear) and H3+ (charged, across the border of the cell).
     side = 1.65

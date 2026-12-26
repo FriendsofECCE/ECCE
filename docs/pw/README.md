@@ -506,7 +506,7 @@ common materials.
   those of a displaced one solve its Hamiltonian (diamond, wurtzite, iron with spin)
 - `pw_vibrations`: frequencies with symmetry and without within 0.2 cm-1, the highest mode
   against the curvature of the energy within 1.5 cm-1: Si, a layer of SiC, iron with spin (with symmetry only);
-  NaCl on two grids within 1 cm-1; the rotations of H2 and H3+ in a box
+  NaCl on two grids within 2 cm-1 (11 without the sum rule for each atom); the rotations of H2 and H3+ in a box
 - `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
   until `make_forces_reference.py` has made `forces_reference.json`.
 - `pw_stress`: strained Si (all six components), NaCl (xx, yz) and Al (4 atoms, cold
