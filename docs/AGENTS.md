@@ -3746,7 +3746,7 @@ Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
-`.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra) and Geometry (`ES.Runtype.PW.OptimizeCell`,
+`.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; `.DosByElement`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
 `ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, neutral cells.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
@@ -3780,6 +3780,11 @@ and `BANDFILLBETA`; `DOS` stays the sum and `DOSALPHA`/`DOSBETA` (same columns) 
 `ai.qe` writes ` moment N` on the `! ecce-` line, as pw.x does not print it, so that the filled bands per spin are known.
 The panel draws spin down dashed and the DOS as two curves with a key; `EFERMI` is the one pw.x prints (spin up of two).
 The names follow the `*BETA` keys of the open-shell codes, so ECCE-PW can use them later.
+`ES.Runtype.PW.DosByElement: 1` (with `.Dos: 1`) also runs `projwfc.x`, which must stand beside `pw.x` (#704). It stores `DOSELEMENT`,
+with spin also `DOSELEMENTALPHA` and `DOSELEMENTBETA`: the rows of `DOS`; columns `Energy` (eV), then one per species label of the
+input (`Mg`, `O`, or `Fe1`, `Fe2` when atoms of one element start with different moments), in states per eV and cell. Their sum is a
+little below `DOS` (states outside the atomic orbitals). A failure of `projwfc.x` is one line in `ecce.submit.log`; the job does not fail.
+`bandcsv` adds the columns `<label> per eV` (with spin also `<label> spin up per eV`, `<label> spin down per eV`).
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1031)**, the pack `packs/ECCE-MD` that comes with ECCE, runs on

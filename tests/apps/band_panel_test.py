@@ -239,6 +239,35 @@ def main():
         check(os.path.exists(only) and len(open(only).read().splitlines()) == ndos + 2, "its CSV holds every row")
         say("screenshot: %s" % shots.get("panel"))
 
+        # By element (#704): MgO and antiferromagnetic Fe from pw.x and projwfc.x, as qe.bands reads them.
+        sys.path.insert(0, os.path.join(REPO, "tests", "parsers"))
+        import qe_bands_test
+        for name, parts, spins in (("mgo", ["Mg", "O"], ""), ("fe", ["Fe1", "Fe2"], "both")):
+            found = qe_bands_test.properties(os.path.join(REPO, "tests", "parsers", "fixtures", "qe", "pdos", name + ".pwout"))
+            made = []
+            for key in ["DOS", "DOSELEMENT"] + (["DOSALPHA", "DOSBETA", "DOSELEMENTALPHA", "DOSELEMENTBETA"] if spins else []):
+                columns = ["Energy"] + parts if "ELEMENT" in key else ["Energy", "Density", "Integral"]
+                values = [float(v) for v in found[key][-1][0]]
+                rows = [values[i:i + 3] for i in range(0, len(values), 3)]
+                made.append(key)
+                with open(os.path.join(props, key), "w") as f:
+                    f.write(table(key, "eV", ["-"] * len(rows), columns, rows, "Component"))
+            only, picture = os.path.join(s.state, name + ".csv"), os.path.join(png, "dos-element-%s.png" % name)
+            text, shots = bo.runScript(
+                s, display, env, wrappers, ["-context", "file://" + calc + "/"],
+                ["wait 6000", "shot panel", "bandcsv %s" % only, "bandpng %s" % picture, "quit"],
+                png, "element-" + name, {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Band Structure"})
+            check("shares of " + ", ".join(parts) in text, name + ": the panel names the elements")
+            heads = open(only).read().splitlines()[1].split(",") if os.path.exists(only) else []
+            check(all(p + " per eV" in heads for p in parts) and ("Fe1 spin down per eV" in heads) == bool(spins),
+                  name + ": the CSV has a column for each (%s)" % heads)
+            last = [l.split(",") for l in open(only).read().splitlines()[2:]] if heads else []
+            check(len(last) == len(rows) and all(len(l) == len(heads) for l in last), name + ": and all rows of them")
+            check(os.path.exists(picture) and os.path.getsize(picture) > 5000, name + ": the plot is exported")
+            say("screenshots: %s %s" % (shots.get("panel"), picture))
+            for key in made:
+                os.unlink(os.path.join(props, key))
+
         # The stored examples, on a small screen.
         display.__exit__(None, None, None)
         display = None

@@ -51,6 +51,14 @@ mkdir -p "$SAVE"
 echo rho > "$SAVE/charge-density.dat"
 echo first > "$SAVE/data-file-schema.xml"
 """
+# projwfc.x -in <input>; the stored file is that of projwfc.x 6.7 for MgO, 3 k-points and 8 bands.
+PROJWFC = r"""#!/bin/sh
+echo "projwfc $(grep -c "prefix = '" "$2")" >> "$CALLS"
+[ "$FAKE" = noproj ] && exit 2
+cp "$STORED_PROJ" qe.scratch/ecce.projwfc_up
+echo '   JOB DONE.'
+"""
+STORED_PROJ = os.path.join(REPO, "tests", "parsers", "fixtures", "qe", "pdos", "mgo_222.projwfc_up")
 MPIRUN = r"""#!/bin/sh
 # mpirun -np N program ...
 echo "mpirun $2" >> "$CALLS"
@@ -102,7 +110,7 @@ class Bench:
         self.g = g
         self.bin = os.path.join(g.tmp, "bin")
         os.makedirs(self.bin)
-        for name, text in (("pw.x", PWX), ("mpirun", MPIRUN), ("runpw", PWX)):
+        for name, text in (("pw.x", PWX), ("projwfc.x", PROJWFC), ("mpirun", MPIRUN), ("runpw", PWX)):
             write(os.path.join(self.bin, name), text, 0o755)
         lines = open(STORED, errors="replace").read().splitlines(True)
         cut = next(i for i, l in enumerate(lines) if l.startswith("ECCE band structure:"))
@@ -125,7 +133,7 @@ class Bench:
         calls = os.path.join(self.g.tmp, "calls%d" % self.count)
         open(calls, "w").close()
         env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], CALLS=calls, FAKE=fake,
-                   STORED_SCF=self.scf, STORED_BANDS=self.second,
+                   STORED_SCF=self.scf, STORED_BANDS=self.second, STORED_PROJ=STORED_PROJ,
                    SAVE=os.path.join(run, "qe.scratch", self.prefix(deck) + ".save"))
         done = subprocess.run(["sh", path], cwd=run, env=env, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -179,6 +187,26 @@ def main():
                 status, calls, output, log, run = bench.run(both, config=config)
                 check(status == 0 and calls == ["scf 1"] + [n + " 1" for n in names] and header in output and
                       (HEADER in output) == ("bands" in names), "SCF, %s (%s, %s)" % (", ".join(names), status, calls))
+        # By element (#704): projwfc.x beside pw.x, its projections summed per species.
+        pdos = deck.replace("! ecce-bands L 1 G 11 X 21 W 31 K 41 G 51", "! ecce-pdos 4 4 4 0").replace("'bands'", "'nscf'")
+        rows = open(STORED_PROJ).read().splitlines()
+        first = float(rows[14].split()[2]) + sum(
+            float(rows[i + 1].split()[2]) for i, l in enumerate(rows) if len(l.split()) == 7 and l.split()[2:4] == ["Mg", "2P"])
+        command = 'QuantumESPRESSOCommand: "$pw" -in $inFile > $outFile 2>&1\n'
+        for config, procs in (("", 1), ("", 4), (command, 1)):
+            status, calls, output, log, run = bench.run(pdos, procs=procs, config=config)
+            mpi = ["mpirun 4"] if procs > 1 else []
+            check(status == 0 and calls == mpi + ["scf 1"] + mpi + ["dos 1"] + mpi + ["projwfc 1"],
+                  "by element: SCF, levels, projwfc.x (%s, %s)" % (status, calls))
+            tail = output[output.find("ECCE projections"):].splitlines()
+            heads = [l for l in tail if l.startswith("ECCE")]
+            check(heads == ["ECCE projections up Mg 3 8", "ECCE projections up O 3 8", "ECCE projections end"],
+                  "by element: one block per element, then the end (%s)" % heads)
+            check(abs(float(tail[1].split()[0]) - first) < 1e-5, "by element: the orbitals of Mg are summed (%s, %s)" % (tail[1][:8], first))
+            check("ECCE projected density of states: 4 4 4 0" in output and "ECCE density of states" not in output, "by element: the header")
+        status, calls, output, log, run = bench.run(pdos, "noproj")
+        check(status == 0 and "projwfc.x failed" in log and output.rstrip().endswith("ECCE projections end") and
+              "ECCE projections up" not in output, "projwfc.x fails: the job does not, and the log says so (%s)" % status)
         status, calls, output, log, run = bench.run(deck.rstrip("\n") + "\n" + DOS, "bandcrash")
         check(status == 3 and calls == good and "no density of states" in log, "failed bands: no density of states, the job fails")
 

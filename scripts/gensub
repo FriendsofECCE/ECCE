@@ -252,8 +252,8 @@ fi
 
 # ai.qe puts the inputs of a band structure and of a density of states behind
 # the SCF input (#153); each begins with its mark.
-QE_MARK = re.compile('^! ecce-(bands|dos)', re.M)
-QE_TITLES = {'bands': 'band structure', 'dos': 'density of states'}
+QE_MARK = re.compile('^! ecce-(bands|p?dos)', re.M)
+QE_TITLES = {'bands': 'band structure', 'dos': 'density of states', 'pdos': 'projected density of states'}
 # The header line gives the parser what pw.x does not print: labels, or grid and width.
 QE_LEVELS = r"""
 qeStatus=$?
@@ -268,8 +268,44 @@ else
     echo "The @title@ calculation did not end normally" >> @logfile@
     qeStatus=1
   fi
-fi
+@after@fi
 (exit "$qeStatus")
+"""
+# Projections on atoms (#704), summed per species: projwfc.x writes one line per
+# orbital, k-point and band; spin down counts its k-points on from spin up.  A failure costs only these, not the job.
+QE_PROJECT = r"""  if [ "$qeStatus" -eq 0 ]; then
+    cat > qe.projwfc.in << EOF
+&PROJWFC
+  prefix = $(sed -n "s/^ *prefix *= *//p" qe.pdos.in)
+  outdir = './qe.scratch'
+  filproj = './qe.scratch/ecce'
+  filpdos = './qe.scratch/ecce'
+/
+EOF
+    (
+pw=$(printf '%s\n' "$pw" | sed 's|pw\([^/]*\)$|projwfc\1|')
+rm -f qe.scratch/ecce.projwfc_*
+@run@    ) || true
+    if grep -q 'JOB DONE' qe.projwfc.out 2>/dev/null; then
+      for spin in up down; do
+        [ -f "qe.scratch/ecce.projwfc_$spin" ] || continue
+        awk -v spin="$spin" '
+          !on && /^ *[TF] +[TF] *$/ {on = 1; split(last, n, " "); next}
+          !on {last = $0; next}
+          NF > 3 {l = $3; if (!(l in seen)) {seen[l] = 1; name[++m] = l}; next}
+          {v[l, $1, $2] += $3; if (!first || $1 < first) first = $1; if ($1 > end) end = $1}
+          END {for (i = 1; i <= m; i++) {
+            print "ECCE projections", spin, name[i], end - first + 1, n[3]
+            for (k = first; k <= end; k++) for (b = 1; b <= n[3]; b++)
+              printf "%.5f%s", v[name[i], k, b], (b % 10 == 0 || b == n[3]) ? "\n" : " "}}' \
+          "qe.scratch/ecce.projwfc_$spin" >> @outFile@
+      done
+    else
+      echo "projwfc.x failed: no density of states by element (see qe.projwfc.out)" >> @logfile@
+    fi
+    rm -f qe.scratch/ecce.projwfc_* qe.scratch/ecce.pdos_*
+    echo 'ECCE projections end' >> @outFile@
+  fi
 """
 
 # Counterpoise points of a scan: the scan's orbitals come in one guess file,
@@ -3105,22 +3141,22 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
     def qeLevels(self, cmd, kinds):
         # Runs of pw.x with one outdir; the density is kept before the
         # second run overwrites the k-points in the save folder.
-        def run(deck, out, more=''):
+        def run(deck, out, more='', cmd=cmd, target=self.v['outFile']):
             if cmd != '':
                 # $inFile and $outFile are still variables here (provideVariables
                 # comes later); a file name typed out counts as well.
                 def swap(text, key, name):
                     return re.subn(r'\$%s\b|%s' % (key, re.escape(self.v[key])), lambda m: name, text, flags=re.I | re.ASCII)
                 text, decks = swap(cmd, 'inFile', deck)
-                text, outs = swap(text, 'outFile', self.v['outFile'] if out == '>' else more)
+                text, outs = swap(text, 'outFile', target if out == '>' else more)
                 if not decks or not outs:
                     self.fail('A '+QE_TITLES[kinds[0]]+' needs $inFile and $outFile in the QuantumESPRESSOCommand of this machine', 2800)
                 if out == '>>':
                     text = '(\n'+text+'\n)\nqeStatus=$?\ncat '+more+' >> '+self.v['outFile']+'\n(exit "$qeStatus")'
                 return text+'\n'
             if number(pstr(self.v['totalprocs'])) <= 1:
-                return self.t('"$pw" -in @deck@ @out@ @outFile@ 2>&1\n', deck=deck, out=out)
-            return self.t('mpirun -np @totalprocs@ "$pw" -in @deck@ @out@ @outFile@ 2>&1 < /dev/null\n', deck=deck, out=out)
+                return self.t('"$pw" -in @deck@ @out@ @target@ 2>&1\n', deck=deck, out=out, target=target)
+            return self.t('mpirun -np @totalprocs@ "$pw" -in @deck@ @out@ @target@ 2>&1 < /dev/null\n', deck=deck, out=out, target=target)
         text = '\nsed \'/^! ecce-%s/,$d\' "$qeInput" > qe.scf.in\n' % kinds[0]
         for i, kind in enumerate(kinds):
             text += 'sed \'1,/^! ecce-%s/d\' "$qeInput" %s> qe.%s.in\n' % (
@@ -3130,6 +3166,9 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             head, tail = QE_LEVELS.split('@run@')
             words = {'kind': kind, 'title': QE_TITLES[kind], 'runs': str(i+2),
                      'before': 'The '+(QE_TITLES[kinds[i-1]] if i else 'SCF')+' calculation'}
+            # projwfc.x stands beside pw.x, as neb.x does.
+            words['after'] = self.t(QE_PROJECT, run=run('qe.projwfc.in', '>', cmd=re.sub(r'\bpw(\.x\b)', r'projwfc\1', cmd),
+                                                        target='qe.projwfc.out')) if kind == 'pdos' else ''
             text += self.t(head, **words)+run('qe.%s.in' % kind, '>>', 'qe.%s.out' % kind)+self.t(tail, **words)
         return text
 

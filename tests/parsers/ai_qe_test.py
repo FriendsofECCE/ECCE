@@ -128,6 +128,10 @@ def bands_checks(script, cases):
     if rc or '! ecce-dos 6 6 4 0.15\n' not in deck or not deck.rstrip().endswith('K_POINTS automatic\n  6 6 4 0 0 0') or \
             not 0 < deck.find('! ecce-bands') < deck.find('! ecce-dos'):
         problems.append('dos with a grid: rc %d %s' % (rc, err))
+    rc, deck, err = run(dos + 'ES.Runtype.PW.DosGrid: 6 6 4\nES.Runtype.PW.DosByElement: 1\n')
+    expect('dos by element', rc == 0 and '! ecce-pdos 6 6 4 0\n' in deck and '! ecce-dos' not in deck, 'rc %d %s' % (rc, err[:200]))
+    rc, deck, err = run('ES.Runtype.PW.DosByElement: 1\n')
+    expect('by element without a dos', rc == 0 and 'ecce-pdos' not in deck, 'rc %d %s' % (rc, err[:200]))
     for bad in ('ES.Runtype.PW.DosGrid: 6 6\n', 'ES.Runtype.PW.DosGrid: 6 0 6\n', 'ES.Runtype.PW.DosWidth: -1\n'):
         rc, deck, err = run(dos + bad)
         if not rc or not err:

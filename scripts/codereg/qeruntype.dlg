@@ -26,6 +26,7 @@ box label="Density of States" when="runtype==Energy"
 check name=ES.Runtype.PW.Dos label=" Density of states" default=0 export=1
 text name=ES.Runtype.PW.DosGrid label="k-point grid (empty: twice the SCF's):" enable_if="ES.Runtype.PW.Dos" export=1
 float name=ES.Runtype.PW.DosWidth label="Gaussian width (0: tetrahedra):" unit=eV default=0.0 hard="[0..)" soft="[0..1]" enable_if="ES.Runtype.PW.Dos" export=1
+check name=ES.Runtype.PW.DosByElement label=" By element (runs projwfc.x)" default=0 enable_if="ES.Runtype.PW.Dos" export=1
 
 # At the step limit pw.x stops unconverged but still writes a final geometry.
 box label="Convergence" when="runtype==Geometry"

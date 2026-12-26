@@ -155,6 +155,26 @@ Details** tick **Density of states**.
 - **Show it:** open **Band Structure** in the Properties list. The curve stands
   beside the bands, or alone if you asked for no bands.
 
+### By element
+
+**By element (runs projwfc.x)** divides the density of states among the
+elements. After the calculation of the levels, the job runs `projwfc.x`, which
+is installed beside `pw.x`, and projects every state on the atomic orbitals of
+the pseudopotentials. The **Band Structure** panel then draws one curve for each
+element beside the total.
+
+- Atoms of one element that have different starting magnetizations are separate
+  species in the input (Fe1 and Fe2, for example), and each has its own curve.
+- In a spin-polarised run every curve is given for both spins.
+- The curves use the same k-points, energies and broadening as the total.
+- The sum of the curves is slightly lower than the total, because the atomic
+  orbitals do not describe the states completely. The difference is largest for
+  empty states far above the band gap. The shares depend on the
+  pseudopotentials, so only calculations with the same pseudopotentials should
+  be compared.
+- If `projwfc.x` is missing or fails, the job log contains a message and the
+  total density of states is stored as usual.
+
 ## The number of valence electrons
 
 pw.x treats only the valence electrons; the pseudopotential file of each

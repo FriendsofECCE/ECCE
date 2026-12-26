@@ -18,6 +18,10 @@ The zero of energy is the Fermi level when the calculation stored one, otherwise
 
 When the calculation also stored a density of states (the ECCE plane-wave code or Quantum ESPRESSO, **Density of states** ticked in Runtype Details), it is drawn to the right of the bands on the same energy axis, with the states per eV and cell along its horizontal axis, so a band edge lines up with the step or peak it makes. It has the same two colours: blue for the filled states, orange for the empty ones. A calculation that has only a density of states opens the panel with that plot alone; its zero is the Fermi level if one was stored, otherwise the energies as stored. The window, **All** and the exports apply to both plots.
 
+A Quantum ESPRESSO calculation with **By element** ticked in Runtype Details also stores the share of each element, or of each site label such as Fe1 and Fe2. The panel then draws the total as a broad grey line and each share in the colour of its element, with a key. A second label of the same element has a darker shade. Spin down is dashed. The shares are given in states per eV and cell. The .csv export has one column for each share, and two further columns for the spins of a spin-polarised calculation.
+
+In magnesium oxide, for example, the band below the gap holds six electrons, and about five of them are on oxygen: this band consists mainly of oxygen 2p orbitals.
+
 ## Controls
 
 - **From** and **To** (eV): the energy window, relative to the zero. Press Enter to apply. It opens on the valence bands and some empty bands, without deep semicore levels; for most crystals that is -15 to 10 eV, so that two of them can be compared side by side.

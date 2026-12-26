@@ -126,6 +126,12 @@ class QeRunTypePanel(EccePanel):
                                            label="Gaussian width (0: tetrahedra):",
                                            export=1)
             dosSizer.AddWidget(self.dosWidth)
+            self.dosByElement = EcceCheckBox(self,
+                                             label=" By element (runs projwfc.x)",
+                                             name="ES.Runtype.PW.DosByElement",
+                                             default=False,
+                                             export=1)
+            dosSizer.AddWidget(self.dosByElement)
             self.panelSizer.Add(dosSizer)
 
         elif EcceGlobals.RunType == "Geometry":
@@ -322,6 +328,7 @@ class QeRunTypePanel(EccePanel):
             self.bandSteps.Enable(self.bands.GetValue())
             self.dosGrid.Enable(self.dos.GetValue())
             self.dosWidth.Enable(self.dos.GetValue())
+            self.dosByElement.Enable(self.dos.GetValue())
         if EcceGlobals.RunType == "Geometry":
             cell = self.optimizeCell.GetValue()
             self.pressureConv.Enable(cell)
