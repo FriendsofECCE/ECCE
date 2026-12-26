@@ -24,7 +24,11 @@ after the levels and appends the projections, summed per species by awk, as `ECC
 - Column labels are `Element/Site/shell`, taken apart by `periodicparts::column` (`include/util/PeriodicParts.H`); older runs have the
   species alone. `ai.qe` writes the site of each atom as `! ecce-sites`, behind the `! ecce-pdos` line that gensub starts the file with.
 - CP2K: `cp2k.pdos` reads the files beside the output through `cp2k.wholeout`. The site names are comments in the deck (`! ecce-site`):
-  neither the output nor the header of a list file has them. The names of the
-  files of an unrestricted run (`PROJECT-ALPHA_k1-1.pdos`) are an assumption: no run and no source has confirmed them.
-- `src/pw/upf.cpp` reads `PP_PSWFC` and all files in `third_party/pseudodojo` have it, so ECCE-PW could project its states too
-  (`Hamiltonian::atomicOrbitals`); these orbitals are not orthogonal, so the overlap matrix must be inverted first.
+  neither the output nor the header of a list file has them. An unrestricted run
+  (2023.1) writes `PROJECT-ALPHA_k1-1.pdos`, `PROJECT-BETA_list2-1.pdos` and so on. `E(Fermi)` in their headers is the highest filled
+  level of that spin when the occupations are whole numbers, one common level with smearing.
+- ECCE-PW (`src/pw/projection.cpp`) projects on the orbitals in `PP_PSWFC`, all brought to norm 1 and made orthogonal after Loewdin.
+  The share of one band of a degenerate set is arbitrary and the corner weights of a tetrahedron differ within the set, so `shares`
+  gives each band the mean of its set; `davidson` finds two more bands than wanted, which completes the last set.
+  Atoms that only a translation exchanges are equal to rounding only: the FFT grid can lack that operation.
+  The output has a last column `none` (what no orbital holds) that `eccepw.parse` leaves out.
