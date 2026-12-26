@@ -1,0 +1,162 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+                         Git: Rev {} zzzzzzz
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Friday, 25 December 2026 09:51PM
+
+    Process ID: 1000
+    Host:       node
+    PSIDATADIR: /opt/psi4/share/psi4
+    Memory:     500.0 MiB
+    Threads:    2
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶p̶p̶e̶, d̶d̶x̶,
+                d̶f̶t̶d̶3̶, d̶f̶t̶d̶4̶, dkh, ecpint, einsums, f̶o̶r̶t̶e̶, gauxc, g̶c̶p̶,
+                g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶, i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶,
+                i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶, ooo,
+                o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, pcmsolver, p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶,
+                p̶y̶e̶i̶n̶s̶u̶m̶s̶, r̶e̶s̶p̶, s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶,
+                v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+# test
+memory 2 GB
+
+molecule {
+0 1
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
+units angstrom
+no_com
+no_reorient
+}
+
+##Basis##
+set {
+basis cc-pvdx
+reference rhf
+scf_type df
+maxiter 100
+}
+
+E, wfn = energy('scf', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
+--------------------------------------------------------------------------
+
+  Memory set to   1.863 GiB by Python driver.
+
+Scratch directory: /scratch/job/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on node
+*** at Fri Dec 25 21:51:36 2026
+
+
+Traceback (most recent call last):
+  File "/opt/psi4/bin/psi4", line 375, in <module>
+    exec(content)
+    ~~~~^^^^^^^^^
+  File "<string>", line 30, in <module>
+  File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/driver.py", line 533, in energy
+    wfn = procedures['energy'][lowername](lowername, molecule=molecule, **kwargs)
+  File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/procrouting/proc.py", line 2760, in run_scf
+    scf_wfn = scf_helper(name, post_scf=False, **kwargs)
+  File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/procrouting/proc.py", line 1934, in scf_helper
+    base_wfn = core.Wavefunction.build(scf_molecule, core.get_global_option('BASIS'))
+  File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/p4util/python_helpers.py", line 229, in _core_wavefunction_build
+    basis = core.BasisSet.build(mol, "ORBITAL", basis, quiet=quiet)
+  File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/p4util/python_helpers.py", line 169, in _pybuild_basis
+    bs, basisdict = qcdb.BasisSet.pyconstruct(mol.to_dict(quiet=True),
+                    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+                                              key,
+                                              ^^^^
+    ...<3 lines>...
+                                              return_dict=True,
+                                              ^^^^^^^^^^^^^^^^^
+                                              return_atomlist=return_atomlist)
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/qcdb/libmintsbasisset.py", line 722, in pyconstruct
+    bs, msg, ecp = BasisSet.construct(parser, mol,
+                   ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+                                      'BASIS' if fitrole == 'ORBITAL' else fitrole,
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+                                      return_atomlist=return_atomlist,
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                      verbose=verbose)
+                                      ^^^^^^^^^^^^^^^^
+  File "/opt/psi4/lib/python3.14/site-packages/psi4/driver/qcdb/libmintsbasisset.py", line 976, in construct
+    raise BasisSetNotFound(f'BasisSet::construct: Unable to find a basis set for atom {at + 1} for key {key} among:\n{text2}')
+
+psi4.driver.qcdb.exceptions.BasisSetNotFound: BasisSet::construct: Unable to find a basis set for atom 1 for key BASIS among:
+  Shell Entries: ['O']
+  Basis Sets: [('CC-PVDX', 'CC-PVDX', None)]
+  File Path: /scratch/job, /scratch/job, /opt/psi4/share/psi4/basis
+  Input Blocks:
+
+
+
+Printing out the relevant lines from the Psithon --> Python processed input file:
+    core.IO.set_default_namespace("")
+    core.set_global_option("BASIS", "cc-pvdx")
+    core.set_global_option("REFERENCE", "rhf")
+    core.set_global_option("SCF_TYPE", "df")
+    core.set_global_option("MAXITER", 100)
+--> E, wfn = energy('scf', return_wfn=True)
+    oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+    psi4.core.print_out('\nECCE total energy = %.10f\n' % E)
+
+!----------------------------------------------------------------------------------!
+!                                                                                  !
+!  BasisSet::construct: Unable to find a basis set for atom 1 for key BASIS among: !
+!   Shell Entries: ['O']                                                           !
+!   Basis Sets: [('CC-PVDX', 'CC-PVDX', None)]                                     !
+!   File Path: /scratch/job, /home/me/ecce-               !
+!     offload/tmp/psi4fix, /opt/psi4/share/psi4/basis                    !
+!   Input Blocks:                                                                  !
+!                                                                                  !
+!----------------------------------------------------------------------------------!
+
+    Psi4 stopped on: Friday, 25 December 2026 09:51PM
+    Psi4 wall time for execution: 0:00:00.12
+
+*** Psi4 encountered an error. Buy a developer more coffee!
+*** Resources and help at github.com/psi4/psi4.

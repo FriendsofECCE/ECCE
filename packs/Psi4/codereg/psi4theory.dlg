@@ -1,0 +1,21 @@
+# Psi4 Theory Details.  Memory is for the whole job, in GB: Psi4 shares it
+# between its threads.  The functional names are those of ai.psi4.
+dialog title="ECCE Psi4 Editor: Theory Details" minwidth=380
+
+box label="DFT Functional" cols=1 when="category==DFT"
+combo name=ES.Theory.DFT.XCFunctionals label="Functional:" choices="B3LYP|BLYP|BP86|CAM-B3LYP|M06-2X|PBE|PBE0|TPSS|wB97X-V" default=B3LYP export=1
+
+box label="SAPT" cols=1 when="category==SAPT"
+combo name=ES.Theory.SAPT.Basis label="Basis set:" choices="jun-cc-pVDZ|aug-cc-pVDZ|jun-cc-pVTZ|aug-cc-pVTZ" default=jun-cc-pVDZ export=1
+note label="The two molecules are the structure's two fragments (Tools > Fragments)."
+
+list CORRELATED = MP2|SAPT
+box label="Correlation" cols=1 when="category in @CORRELATED"
+check name=ES.Theory.SCF.FreezeCore label=" Leave the core electrons uncorrelated" default=1 export=1
+
+box label="SCF Convergence" cols=2
+int name=ES.Theory.SCF.ConvergenceIterations label="Max. Iterations:" default=100 hard="[1..)" export=1
+combo name=ES.Theory.SCF.ConvergenceTolerance label="Convergence:" choices="Normal|Tight" default=Normal export=1
+
+box label="Memory" cols=1
+int name=ES.Theory.SCF.Memory label="Memory, whole job:" default=2 hard="[1..4096]" unit=Gigabytes export=1

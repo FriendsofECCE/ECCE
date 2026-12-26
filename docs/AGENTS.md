@@ -4938,3 +4938,13 @@ A calculation stored before `HESSIAN` existed has none until its output is read
 again. Builder hooks for scripts and tests: `ECCE_NMODE_COMPOSITION_GRID`
 (adds a `note` line with that sentence), `ECCE_NMODE_TABLE_DUMP`,
 `ECCE_NMODE_HIGHLIGHT`; `tests/apps/nmode_ped_test.py` runs them.
+
+## Psi4 (code pack `Psi4`)
+
+Theories `SCF:RHF`, `SCF:UHF`, `DFT:RDFT`, `DFT:UDFT`, `MP2:RMP2`, `MP2:UMP2` (Energy, Geometry) and
+`SAPT:SAPT0` (Energy). SAPT0 needs a structure with exactly two fragments (Tools > Fragments), every atom in
+one of them, closed shells; otherwise the input is not written and the message says why. Its basis set is
+the setting `ES.Theory.SAPT.Basis` (default jun-cc-pVDZ), not ECCE's basis set. Memory
+(`ES.Theory.SCF.Memory`) is in GB for the whole job. Results: `SAPTELST`, `SAPTEXCH`, `SAPTIND`, `SAPTDISP`
+and the sum `SAPTTOT`; a SAPT0 run has no total energy `TE`. There are no orbitals or frequencies.
+The program is the one registered for the machine, or `ECCE_PSI4`. Help: `psi4.md`.

@@ -1,0 +1,57 @@
+# Psi4: what holds two molecules together
+
+Psi4 is a free quantum chemistry program. Use it in ECCE to split the interaction
+energy of two molecules into its parts with **SAPT0** (symmetry-adapted
+perturbation theory). It also does energies and geometries with HF, DFT and MP2.
+It gives no orbitals or frequencies in ECCE yet.
+
+| Part | What it is |
+|---|---|
+| Electrostatics | the attraction or repulsion of the unchanged charge clouds |
+| Exchange | the repulsion of electrons that come too close (Pauli repulsion) |
+| Induction | each molecule is polarised by the other |
+| Dispersion | the correlated motion of the electrons in the two molecules |
+
+## Example: the water dimer
+
+1. Build two water molecules, with one O–H pointing to the other oxygen (O···O about 2.9 Å).
+2. In the Builder, open **Tools > Fragments** and make each molecule a fragment.
+3. Make a new Psi4 calculation, choose **SAPT0** and **Energy**, and launch it.
+   The basis set, jun-cc-pVDZ, is chosen in **Theory Details**. The run takes seconds.
+4. Open **SAPT Interaction Energy** among the properties.
+
+For the dimer in Psi4's own examples the result is:
+
+| Part | kJ/mol |
+|---|---|
+| Electrostatics | −37.0 |
+| Exchange | +29.8 |
+| Induction | −8.8 |
+| Dispersion | −5.3 |
+| Sum | −21.3 |
+
+Electrostatics is the largest attraction: this is a hydrogen bond. Between two argon atoms
+it is dispersion.
+
+SAPT0 needs exactly two fragments, with every atom in one of them, and closed shells in both.
+
+## Install Psi4
+
+Psi4 does not come with ECCE. Install it where the jobs run (about 2 GB):
+
+    micromamba create -p ~/psi4/env -c conda-forge psi4
+
+Then name the program, `~/psi4/env/bin/psi4` with its full path, in **Register Machines**.
+
+## Good to know
+
+- The memory is in GB for the whole job.
+- Dipole moment and charges are those of the HF or DFT density. For an MP2 energy this is the HF density.
+- A basis set Psi4 does not have in its library is written into the input. One with
+  effective core potentials must be a def2 set.
+- The total energy of an output made outside ECCE is not read; the SAPT parts are.
+
+## Cite
+
+D. G. A. Smith et al., *J. Chem. Phys.* **152**, 184108 (2020). SAPT0: T. M. Parker et al.,
+*J. Chem. Phys.* **140**, 094106 (2014).

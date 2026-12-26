@@ -8788,6 +8788,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/example_foo_test.py)
     set_tests_properties(packs_example_foo PROPERTIES TIMEOUT 300 LABELS packs)
+    add_test(NAME packs_psi4
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/psi4_pack_test.py)
+    set_tests_properties(packs_psi4 PROPERTIES TIMEOUT 300 LABELS packs)
     add_test(NAME packs_mopac
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)

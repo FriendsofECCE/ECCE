@@ -1,0 +1,23 @@
+# test
+memory 2 GB
+
+molecule {
+0 1
+Ar 0.0 0.0 0.0
+--
+0 1
+Ar 0.0 0.0 3.76
+units angstrom
+no_com
+no_reorient
+}
+
+set {
+basis jun-cc-pVDZ
+reference rhf
+scf_type df
+maxiter 100
+freeze_core true
+}
+
+energy('sapt0')

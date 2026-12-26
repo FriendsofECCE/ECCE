@@ -60,7 +60,8 @@ and the script reads it under the same name:
 
 Values are bytes, and empty if the user has not opened the panel, so give the
 default here too. Each `##Name##` in `foo.tpl` calls the method `Name`
-of `ai.foo`. `self.atoms` holds the atoms as (symbol, (x, y, z)), in angstrom.
+of `ai.foo`. The method must return at least one character: after an empty answer the
+`##Name##` stays in the input. `self.atoms` holds the atoms as (symbol, (x, y, z)), in angstrom.
 All that can stand in a `.dlg` file: `docs/claude/codereg/dlg-grammar.md`.
 
 A pack may still bring a window written in Python (`footheory.py`, based on
@@ -69,6 +70,19 @@ on Linux the user has to install it (`python3-wxgtk4.0` on Debian,
 `python3-wxpython4` on Fedora). Without it the user gets a message that says so instead of the
 window. A `.dlg` file with the same name beside the `.py` is used first, everywhere. So write a `.dlg`.
 Ask for memory in GB, and convert in `ai.foo` to what the program wants.
+
+## Basis sets, run types and fragments
+
+`packs/Psi4` is the example for this section.
+
+- **A basis set.** Leave out `needsBasis="false"`, add `<GaussianBasisSetRules>` to the `.edml`
+  (what the program accepts) and name a script in `<BasisTranslationScript>`, such as `std2Psi4`.
+  It gets ECCE's basis set on standard input; `translator_main` of `rdStandardGBS.py` reads it.
+  What it prints is the file `<name>.basis`, which `ai.foo` reads from the folder of `self.fragfile`.
+- **Settings of a run type** go in a second `.dlg`, named in `runtypedialog=` of `<Editor>`.
+- **Fragments** (Tools > Fragments): `readFragments(self.fragfile)` of `cpfrag.py` gives the
+  fragment of each atom and the charge and multiplicity of each fragment. Say so with
+  `self.error(...)` if the structure does not have the fragments the method needs.
 
 ## A result
 
@@ -90,6 +104,15 @@ The script prints the result:
 defined in the pack, with a plot: `properties/`, described in
 `docs/claude/codereg/code-pack-manifest-format-475.md`. That page also says how to add
 help pages and example calculations.
+
+In `foo.desc`, `Frequency` is `last` or `all`; `End`, a regular expression, can stand in place of
+`Lines`. The line of `Begin` is counted, so `Skip=1` leaves it out. Check that the last match is
+the result: the last SCF energy may belong to a part of the molecule. If the output has no clear line,
+let the input print one, as `ai.psi4` does. ECCE's names of units are not always the usual ones:
+kJ/mol is `kJoule/Mole` (`src/util/units`).
+
+A list of single numbers of your own needs no plot: panel class `KeyValuePropertyPanel`, as in
+`packs/Psi4/properties/panels.xml`.
 
 A stage that takes hours after the results you want (frequencies after an optimisation)
 can be told to deliver them early: `Release=<regex>` in the entry, see

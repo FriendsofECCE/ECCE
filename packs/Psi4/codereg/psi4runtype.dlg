@@ -1,0 +1,5 @@
+dialog title="ECCE Psi4 Editor: Runtype Details"
+
+box label="Geometry Optimization" cols=1 when="runtype==Geometry"
+int name=ES.Runtype.GeomOpt.Iterations label="Max. Steps:" default=50 hard="[1..)" export=1
+combo name=ES.Runtype.GeomOpt.Tolerance label="Convergence:" choices="Normal|Tight|Loose" default=Normal export=1

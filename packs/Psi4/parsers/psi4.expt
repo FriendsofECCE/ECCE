@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Imports an output: writes <name>.param (settings) and <name>.frag (geometry)."""
+import re
+import sys
+from pathlib import Path
+
+out = Path(sys.argv[-1])
+text = out.read_text(encoding='utf-8', errors='replace')
+deck = re.search(r'==> Input File <==\s*\n-+\n(.*?)\n-{20,}', text, re.S)
+deck = deck.group(1) if deck else ''
+block = re.search(r'Geometry \(in Angstrom\), charge = (-?\d+), multiplicity = (\d+):\s*\n(.*?)\n\s*\n(.*?)\n\s*\n',
+                  text, re.S)
+atoms = re.findall(r'^\s+([A-Z][A-Za-z]?)\d*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)',
+                   block.group(3) + '\n' + block.group(4), re.M) if block else []
+task = re.search(r"\b(energy|optimize|opt|properties)\(\s*['\"]([^'\"]+)", deck)
+if not atoms or not task:
+    print('No geometry, or no energy or optimisation, found in %s' % out)
+    sys.exit(1)
+
+charge, multiplicity = block.group(1), block.group(2)
+method = task.group(2).lower()
+unrestricted = re.search(r'^\s*(?:set\s+)?reference\s+u', deck, re.M | re.I)
+settings = [('title', out.stem)]
+if method.startswith('sapt'):
+    basis = re.search(r'^\s*(?:set\s+)?basis\s+([\w+*-]+)', deck, re.M)
+    settings += [('Category', 'SAPT'), ('Theory', 'SAPT0'), ('EditorFields', 'ES.Theory.SAPT.Basis=menu'),
+                 ('ES.Theory.SAPT.Basis', basis.group(1) if basis else 'jun-cc-pVDZ')]
+elif method in ('scf', 'hf', 'mp2'):
+    kind = 'MP2' if method == 'mp2' else 'HF'
+    settings += [('Category', 'MP2' if kind == 'MP2' else 'SCF'), ('Theory', ('U' if unrestricted else 'R') + kind)]
+else:
+    names = {n.lower(): n for n in ('B3LYP', 'BLYP', 'BP86', 'CAM-B3LYP', 'M06-2X', 'PBE', 'PBE0', 'TPSS', 'wB97X-V')}
+    settings += [('Category', 'DFT'), ('Theory', 'UDFT' if unrestricted else 'RDFT'),
+                 ('ES.Theory.DFT.XCFunctionals', names.get(method, method))]
+settings += [('RunType', 'Geometry' if task.group(1).startswith('opt') else 'Energy'),
+             ('Charge', charge), ('ES.ChemSys.Multiplicity', multiplicity)]
+out.with_suffix('.param').write_text(''.join('%s:\t%s\n' % s for s in settings))
+out.with_suffix('.frag').write_text(
+    'title:\t%s\ntype:\tmolecule\ncharge:\t%s\nnum_atoms:\t%d\natom_info:\tsymbol cart\natom_list:\n%s'
+    % (out.stem, charge, len(atoms), ''.join(' %s\n' % ' '.join((a[0].capitalize(),) + a[1:]) for a in atoms)))

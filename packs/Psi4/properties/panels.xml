@@ -1,0 +1,12 @@
+<PropertyPanels>
+  <PropertyPanel>
+    <name>SAPT Interaction Energy</name>
+    <group>Summary</group>
+    <class>KeyValuePropertyPanel</class>
+    <property name="SAPTELST"/>
+    <property name="SAPTEXCH"/>
+    <property name="SAPTIND"/>
+    <property name="SAPTDISP"/>
+    <property name="SAPTTOT"/>
+  </PropertyPanel>
+</PropertyPanels>
