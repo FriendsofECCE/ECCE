@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Keeps the heat of "CYCLE: 1", the energy of the input geometry, in a file
+until mopac.energy pairs it with the first structure.  Prints nothing."""
+import os
+import re
+import sys
+from xtb_parse import configure_streams
+
+configure_streams()
+start = os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "mopacStartHeat")
+match = re.search(r"^\s*CYCLE:\s+1\s.*HEAT:\s*(-?\d+\.?\d*)", sys.stdin.readline(), re.ASCII)
+# A restarted search counts from 1 again; the first one is the start.
+if match and not os.path.exists(start):
+    with open(start, "w") as f:
+        f.write(match.group(1))

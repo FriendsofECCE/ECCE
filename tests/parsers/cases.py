@@ -3311,7 +3311,7 @@ CASES = [
         silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
         expect={
-            'GEOMTRACE': dict(blocks=1, keys={}),
+            'CP2KSTARTGEOM': dict(blocks=1, keys={}),
             'GEOMTRACE][TEVEC': dict(blocks=3, keys={
                 'GEOMTRACE': {'size': '1 2 3', 'rowlabels': '1-Ni 2-O',
                               'columnlabels': 'X Y Z', 'units': 'Angstrom'},
@@ -3794,6 +3794,8 @@ KNOWN_COLLISIONS = {
 
 # Parse types that fire but whose script legitimately emits no property.
 KNOWN_SILENT_SCRIPTS = {
+    'cp2k.startgeom': 'Keeps the starting structure for cp2k.geomtrace.',
+    'mopac.startheat': 'Keeps the start energy for mopac.energy.',
     'gaussian-16.scfnotmet': 'Only leaves a note for gaussian-16.energy, which '
                              'stores the step as not converged (#706).',
     'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '

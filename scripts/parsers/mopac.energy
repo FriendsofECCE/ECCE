@@ -13,7 +13,14 @@
 # "[TE][TEVEC][HFENERGY]" bracket into one opaque type label, so the
 # script cannot tell from argv[0] which key it is being asked for.
 # TE and HFENERGY are plain overwriting PropValues and end up holding
-# the last occurrence; TEVEC accumulates one entry per occurrence.
+# the last occurrence; TEVEC accumulates.
+#
+# GEOMTRACE holds two structures per optimization, the input echo and the
+# final one, so TEVEC gets two energies: the start's, which is the heat of
+# "CYCLE: 1" (EF, L-BFGS and TS; kept in mopacStartHeat by
+# mopac.startheat), and the
+# final one.  Without cycles both structures are the same and so are
+# their energies.
 #
 # Units are kcal/mol, the Energy converter's own base unit
 # (src/util/units/EnergyConverter.C), so the number is passed through
@@ -33,15 +40,28 @@
 #
 ################################################################################
 
+import os
 import re
 import sys
 from xtb_parse import configure_streams, scalar
 
 configure_streams()
 
+folder = sys.argv[1] if len(sys.argv) > 1 else "."
+start = os.path.join(folder, "mopacStartHeat")
+
 line = sys.stdin.readline()
 match = re.search(r"(FINAL )?HEAT OF FORMATION\s*=\s*(-?\d+\.?\d*)", line, re.ASCII)
 if match:
-    keys = ("TE", "TEVEC", "HFENERGY") if match.group(1) else ("TE", "HFENERGY")
-    for key in keys:
-        scalar(key, match.group(2), "kcal/mol")
+    scalar("TE", match.group(2), "kcal/mol")
+    if match.group(1):
+        # mopac.geomtrace leaves this file when it has read the input echo.
+        if os.path.exists(os.path.join(folder, "mopacInputGeom")):
+            first = match.group(2)
+            if os.path.exists(start):
+                with open(start) as f:
+                    first = f.read()
+                os.remove(start)
+            scalar("TEVEC", first, "kcal/mol")
+        scalar("TEVEC", match.group(2), "kcal/mol")
+    scalar("HFENERGY", match.group(2), "kcal/mol")

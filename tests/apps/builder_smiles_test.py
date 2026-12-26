@@ -184,6 +184,8 @@ def main():
         bar = re.findall(r"BUILDER: statusbar: ?(.*)", text)
         check(len(bar) == 2 and "Error" in bar[0] and not bar[1].strip(),
               "the status bar drops the error once a SMILES was added (%s)" % bar)
+        check(bool(bar) and "Nothing was added" not in bar[0],
+              "a refused SMILES leaves its reason in the status bar (%s)" % bar[:1])
 
         # A flat molecule in an empty Builder is seen from its face (#564);
         # only the camera turns.  Not one with depth, nor beside other atoms.

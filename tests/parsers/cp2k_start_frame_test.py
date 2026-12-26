@@ -48,6 +48,10 @@ with tempfile.TemporaryDirectory() as folder:
               (len(frames), len(te)))
         check(all(abs(a - b) < 1e-8 for a, b in zip(te, energies)), run + ": energies in order", te)
         check(frames[0] == [0, 0, 0, 2.135, 2.115, 2.085], run + ": the start is first", frames[0])
+    # The older wordings of the energy line, up to CP2K 2023.1.
+    for unit in ("(a.u.):", "[a.u.]:"):
+        frames, te = trace(text.replace("energy [hartree]", "energy " + unit), folder)
+        check(len(frames) == 4 and te[:1] == energies[:1], unit + ": the start and its energy", te)
     # Without the table of atoms nothing takes the start's place.
     frames, te = trace(text.replace("1    1 Ni   28", "x    1 Ni   28"), folder)
     check(len(frames) == len(te) == 3, "no table of atoms: the frames alone", (len(frames), len(te)))

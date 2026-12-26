@@ -21,6 +21,12 @@ args:    '.' 'Geometry' 'SE' 'RPM7' '0'
       values: -14.40441
       units: kcal/mol
 
+[MOPSTARTHEAT]  Script=mopac.startheat  Freq=all  Skip=0  Lines=1
+  Begin=^\s*CYCLE:\s+1\s.*HEAT:
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=74 fed=1 rc=0 first-fed=' CYCLE:     1 TIME:   0.000 TIME LEFT:  2.00D  GRAD.:     5.750 HEAT: -14.37980'
+    (script emitted no property)
+
 [GEOMTRACE]  Script=mopac.geomtrace  Freq=all  Skip=1  Lines=-
   Begin=^\s*CARTESIAN COORDINATES\s*$
   End=Empirical Formula|General Reference for

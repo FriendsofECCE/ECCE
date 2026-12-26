@@ -6235,9 +6235,7 @@ void Builder::OnAddSmiles(wxCommandEvent& event)
   }, wxID_OK);
   text->SetFocus();
   if (dlg.ShowModal() != wxID_OK) return;
-  const string err = addFromSmiles(string(text->GetValue().ToUTF8()),
-                                   ext->GetValue());
-  if (!err.empty()) showMessage(err, true);
+  addFromSmiles(string(text->GetValue().ToUTF8()), ext->GetValue());
 }
 
 
@@ -6424,17 +6422,27 @@ void Builder::OnReplaceGroup(wxCommandEvent& event)
 
 string Builder::addFromSmiles(const string& smiles, bool extended)
 {
-  if (!getSG() || !getSG()->getFragment()) return "No structure is open.";
+  // The error of an earlier attempt would read as this one's.
+  if (p_errorShown && GetStatusBar()) {
+    GetStatusBar()->SetStatusText("", 1);
+    GetStatusBar()->SetToolTip("");
+  }
+  p_errorShown = false;
+  //  A reason execute() has shown stays: the general text would hide it.
+  auto refuse = [this](const string& why) {
+    if (!p_errorShown) showMessage(why, true);
+    return why;
+  };
+  if (!getSG() || !getSG()->getFragment()) return refuse("No structure is open.");
   // The menu item is off for a read-only calculation; setDirty() would
   // keep such an edit unmarked and unsaved (#1137).
-  if (isReadOnly()) return "The calculation is read-only.";
+  if (isReadOnly()) return refuse("The calculation is read-only.");
   SmilesCmd *cmd = new SmilesCmd("Add from SMILES", getSG());
   cmd->getParameter("mode")->setString("add");
   cmd->getParameter("smiles")->setString(smiles);
   cmd->getParameter("extended")->setBoolean(extended);
   const bool wasEmpty = getSG()->getFragment()->numAtoms() == 0;
-  // execute() reports a failure itself; the text is only for the script.
-  if (!execute(cmd)) return "Nothing was added.";
+  if (!execute(cmd)) return refuse("Nothing was added.");
   if (wasEmpty) startView();
   return "";
 }

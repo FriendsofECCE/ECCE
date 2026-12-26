@@ -1966,7 +1966,7 @@ args:    '.' 'Geometry' 'QS' 'GPW' '0'
       values: -8.53E-10
       units: Hartree
 
-[GEOMTRACE]  Script=cp2k.startgeom  Freq=all  Skip=0  Lines=-
+[CP2KSTARTGEOM]  Script=cp2k.startgeom  Freq=all  Skip=0  Lines=-
   Begin=^\s+1\s+\d+\s+[A-Z][a-z]?\s+\d+(\s+-?\d+\.\d+){5}\s*$
   End=^\s*$
   begins=1 delivered=1 buffered_away=0
