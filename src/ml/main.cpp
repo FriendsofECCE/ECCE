@@ -1,4 +1,5 @@
 // ecce-ml: energy, forces and stress of a structure from a MACE model file.
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -36,9 +37,19 @@ const char kUsage[] =
     "  --repeat N     compute N times and print the time of one\n"
     "Optimisation, dynamics and vibrations: ecce-mlp-driver, with engine=ecce-ml in its input.\n";
 
+// The value of key="..." in the second line; a cell written in another way is
+// an error, not a molecule.
 std::string quoted(const std::string& line, const std::string& key) {
-  const size_t at = line.find(key + "=\"");
+  const auto lower = [](std::string s) { for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c))); return s; };
+  const std::string low = lower(line), name = lower(key);
+  size_t at = low.find(name);
+  for (; at != std::string::npos; at = low.find(name, at + 1)) {
+    const size_t next = low.find_first_not_of(" \t", at + name.size());
+    if ((at == 0 || !std::isalnum(static_cast<unsigned char>(low[at - 1]))) && next != std::string::npos && low[next] == '=') break;
+  }
   if (at == std::string::npos) return "";
+  if (line.compare(at, key.size() + 2, key + "=\"") != 0)
+    throw std::runtime_error("The second line of the XYZ file has a cell that cannot be read: write " + key + "=\"...\", with quotation marks.");
   const size_t from = at + key.size() + 2, to = line.find('"', from);
   if (to == std::string::npos) throw std::runtime_error("The second line of the XYZ file has an open quotation mark.");
   return line.substr(from, to - from);
@@ -56,12 +67,22 @@ Structure readXyz(const std::string& path) {
   const std::string cell = quoted(comment, "Lattice"), pbc = quoted(comment, "pbc");
   if (!cell.empty()) {
     std::istringstream f(cell);
+    std::string more;
     for (auto& v : s.cell) for (double& q : v) if (!(f >> q)) throw std::runtime_error("Lattice in the XYZ file needs nine numbers.");
+    if (f >> more) throw std::runtime_error("Lattice in the XYZ file needs nine numbers.");
     s.periodic = {{true, true, true}};
-    if (!pbc.empty()) {
-      std::istringstream g(pbc);
-      for (bool& p : s.periodic) { std::string w; g >> w; p = w == "T" || w == "True" || w == "1"; }
+  }
+  if (!pbc.empty()) {
+    std::istringstream g(pbc);
+    std::string w;
+    for (bool& p : s.periodic) {
+      g >> w;
+      const bool yes = w == "T" || w == "True" || w == "1";
+      if (!g || (!yes && w != "F" && w != "False" && w != "0")) throw std::runtime_error("pbc in the XYZ file needs three letters T or F.");
+      if (yes && cell.empty()) throw std::runtime_error("The XYZ file has pbc but no Lattice=\"...\".");
+      p = yes;
     }
+    if (g >> w) throw std::runtime_error("pbc in the XYZ file needs three letters T or F.");
   }
   for (long k = 0; k < n; ++k) {
     std::string name;
@@ -140,6 +161,12 @@ std::vector<std::string> arguments(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // An exception inside a parallel loop ends here, and it is the memory.
+  std::set_terminate([] {
+    std::fputs("ecce-ml: the calculation stopped; there is probably not enough memory for this structure.\n", stderr);
+    std::fflush(stderr);
+    std::_Exit(1);
+  });
   try {
     return run(arguments(argc, argv));
   } catch (const std::exception& e) {

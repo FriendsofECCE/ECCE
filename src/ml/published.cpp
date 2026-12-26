@@ -105,8 +105,7 @@ Published openPublished(const std::string& name, bool single, const std::vector<
     try {
       m = std::make_shared<const Model>(file.u8string());
     } catch (const std::exception& x) {
-      throw std::runtime_error("ECCE-ML cannot read the model file " + file.u8string() + ": " + x.what() +
-                               "\nIf the file is complete, select \"Python environment\" as the program for this model.");
+      throw std::runtime_error(std::string(x.what()) + "\nIf the file is complete, select \"Python environment\" as the program for this model.");
     }
     for (int z : elements)
       if (m->elementOf(z) < 0) throw std::runtime_error("The model " + name + " has no parameters for the element " + symbolOf(z) + ".");

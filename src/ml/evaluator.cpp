@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <map>
 #include <stdexcept>
 
 #include "kernels.hpp"
+#include "published.hpp"
 #include "so3.hpp"
 #ifdef _OPENMP
 #include <omp.h>
@@ -80,7 +82,6 @@ class Engine : public Evaluator {
 
  public:
   Engine(std::shared_ptr<const Model> m, bool baseline) : m_(std::move(m)), k_(kernels<Real>(baseline)) {
-    if (m_->channels > kMaxChannels) throw std::runtime_error("Models with more than 512 channels are not supported.");
     for (const Interaction& I : m_->interactions) {
       Layer L;
       for (const Mat& w : I.up) L.up.push_back(w.cast<Real>());
@@ -126,7 +127,7 @@ class Engine : public Evaluator {
       const Edge& g = edges[size_t(e)];
       const int zi = s.z[size_t(g.to)], zj = s.z[size_t(g.from)];
       r[size_t(e)] = std::sqrt(dot(g.r, g.r));
-      double y[kNumLm], b[64], db[64];
+      double y[kNumLm], b[kMaxBasis], db[kMaxBasis];
       harmonics(m.lMax, g.r, y, gradient ? reinterpret_cast<double(*)[3]>(&dY[size_t(e) * size_t(nlm) * 3]) : nullptr);
       for (int k = 0; k < nlm; ++k) Y(k, e) = Real(y[k]);
       radialBasis(m, zi, zj, r[size_t(e)], b, db);
@@ -320,7 +321,7 @@ class Engine : public Evaluator {
       e = m.e0[size_t(m.elementOf(s.z[size_t(i)]))] + m.scale * (e + pairE[size_t(i)]) + m.shift;
       res.energy += e;
     }
-    if (!gradient) return res;
+    if (!gradient) { finite(res); return res; }
 
     for (size_t t = last; t-- > 0;) {
       const int nIn = (m.interactions[t].lIn + 1) * (m.interactions[t].lIn + 1), nOut = (m.products[t].lOut + 1) * (m.products[t].lOut + 1);
@@ -353,10 +354,18 @@ class Engine : public Evaluator {
       const double vol = std::abs(dot(s.cell[0].data(), cross(s.cell[1], s.cell[2]).data()));
       for (size_t a = 0; a < 3; ++a) for (size_t b = 0; b < 3; ++b) res.stress[a][b] = m.scale * 0.5 * (virial[3 * a + b] + virial[3 * b + a]) / vol;
     }
+    finite(res);
     return res;
   }
 
  private:
+  static void finite(const Result& r) {
+    bool good = std::isfinite(r.energy);
+    for (const auto& f : r.forces) for (double v : f) good = good && std::isfinite(v);
+    for (const auto& f : r.stress) for (double v : f) good = good && std::isfinite(v);
+    if (!good) throw std::runtime_error("The model gives an energy, a force or a stress that is not a number for this structure. Check the distances between the atoms.");
+  }
+
   // Y += A X, or A^T X.
   void add(int trans, const In& A, const In& X, Out Y) const {
     if (k_.gemm)
@@ -459,6 +468,9 @@ class Engine : public Evaluator {
 
 }  // namespace
 
+// Closer than this (Angstrom) two atoms are one atom given twice.
+constexpr double kTogether = 0.01;
+
 void radialBasis(const Model& m, int zi, int zj, double r, double* b, double* db) {
   double x = r, dx = 1, f = 1, df = 0;
   if (m.agnesi) {
@@ -479,6 +491,10 @@ void radialBasis(const Model& m, int zi, int zj, double r, double* b, double* db
 
 std::vector<Edge> neighbours(const Structure& s, double rc) {
   const int n = static_cast<int>(s.x.size());
+  for (size_t i = 0; i < s.x.size(); ++i) for (double q : s.x[i])
+    if (!(std::abs(q) < 1e6)) throw std::runtime_error("The position of atom " + std::to_string(i + 1) + " is not a number or is out of range.");
+  for (size_t d = 0; d < 3; ++d) if (s.periodic[d]) for (double q : s.cell[d])
+    if (!(std::abs(q) < 1e6)) throw std::runtime_error("The cell has a value that is not a number or is out of range.");
   std::array<std::array<double, 3>, 3> h = s.cell;
   // Directions without periodicity get a box that holds all atoms.
   for (int d = 0; d < 3; ++d) {
@@ -515,11 +531,16 @@ std::vector<Edge> neighbours(const Structure& s, double rc) {
   if (std::abs(vol) < 1e-9) throw std::runtime_error("The cell vectors are not independent.");
   const std::array<std::array<double, 3>, 3> inv{{c0, c1, c2}};
   int bins[3], reach[3];
+  double images = 1;
   for (int d = 0; d < 3; ++d) {
     const double height = std::abs(vol) / std::sqrt(dot(inv[size_t(d)].data(), inv[size_t(d)].data()));
-    bins[d] = std::max(1, std::min(64, static_cast<int>(height / rc)));
-    reach[d] = static_cast<int>(std::ceil(rc / (height / bins[d]) - 1e-12));
+    bins[d] = std::max(1, std::min(64, static_cast<int>(std::min(64.0, height / rc))));
+    const double far = std::ceil(rc / (height / bins[d]) - 1e-12);
+    if ((images *= s.periodic[size_t(d)] ? 2 * far + 1 : 1) > 1e6 || far > 1e6) throw std::runtime_error("The cell is too small or too flat for a calculation.");
+    reach[d] = static_cast<int>(far);
   }
+  // Fifty times the pairs of the densest matter: a damaged cell.
+  if ((s.periodic[0] || s.periodic[1] || s.periodic[2]) && 4.19 * rc * rc * rc * n / std::abs(vol) > 50000) throw std::runtime_error("The atoms are packed too densely for a calculation. Check the cell.");
   std::vector<std::array<int, 3>> bin(static_cast<size_t>(n)), wrap(static_cast<size_t>(n));
   std::vector<std::vector<int>> in(size_t(bins[0]) * size_t(bins[1]) * size_t(bins[2]));
   const auto cellOf = [&](int a, int b, int c) { return (size_t(a) * size_t(bins[1]) + size_t(b)) * size_t(bins[2]) + size_t(c); };
@@ -540,8 +561,11 @@ std::vector<Edge> neighbours(const Structure& s, double rc) {
     in[cellOf(b[0], b[1], b[2])].push_back(i);
   }
   std::vector<std::vector<Edge>> per(static_cast<size_t>(n));
+  // No exception may leave a parallel loop: what goes wrong is told behind it.
+  std::vector<int> same(static_cast<size_t>(n), -1);
+  std::exception_ptr error;
 #pragma omp parallel for schedule(dynamic, 16)
-  for (int i = 0; i < n; ++i) {
+  for (int i = 0; i < n; ++i) try {
     int k[3], q[3], im[3];
     for (k[0] = -reach[0]; k[0] <= reach[0]; ++k[0]) for (k[1] = -reach[1]; k[1] <= reach[1]; ++k[1]) for (k[2] = -reach[2]; k[2] <= reach[2]; ++k[2]) {
       bool ok = true;
@@ -559,10 +583,24 @@ std::vector<Edge> neighbours(const Structure& s, double rc) {
           for (size_t d = 0; d < 3; ++d) v[a] -= (im[d] + wrap[size_t(i)][d] - wrap[size_t(j)][d]) * h[d][a];
         }
         const double r2 = dot(v, v);
-        if (r2 >= rc * rc || r2 < 1e-16) continue;
+        if (r2 >= rc * rc) continue;
+        if (r2 < kTogether * kTogether) {
+          if (i != j || im[0] != 0 || im[1] != 0 || im[2] != 0) same[size_t(i)] = j;
+          continue;
+        }
         per[size_t(i)].push_back({i, j, {v[0], v[1], v[2]}});
       }
     }
+  } catch (...) {
+#pragma omp critical(ecceml_neighbours)
+    error = std::current_exception();
+  }
+  if (error) std::rethrow_exception(error);
+  for (int i = 0; i < n; ++i) if (const int j = same[size_t(i)]; j >= 0) {
+    const auto atom = [&](int a) { return std::to_string(a + 1) + " (" + symbolOf(s.z[size_t(a)]) + ")"; };
+    if (i == j) throw std::runtime_error("Atom " + atom(i) + " is at the same place as its own image: the cell is too small.");
+    throw std::runtime_error("Atoms " + atom(i) + " and " + atom(j) + " are at the same place" +
+                             (s.periodic[0] || s.periodic[1] || s.periodic[2] ? ", or one is a periodic image of the other" : "") + ". Remove one of them.");
   }
   std::vector<Edge> out;
   for (const auto& p : per) out.insert(out.end(), p.begin(), p.end());
