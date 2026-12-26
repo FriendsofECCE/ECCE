@@ -6578,6 +6578,9 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::THEORY, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::THEORY);
+    if (getenv("ECCE_DIAG"))
+      cerr << "CALCED: theory dialog " << (embedded ? "embedded" : "started")
+           << (localInitFlag ? " for its defaults" : "") << endl;
     if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke theory details dialog",
                              WxFeedback::ERROR);
@@ -6676,6 +6679,9 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::RUNTYPE, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::RUNTYPE);
+    if (getenv("ECCE_DIAG"))
+      cerr << "CALCED: runtype dialog " << (embedded ? "embedded" : "started")
+           << (localInitFlag ? " for its defaults" : "") << endl;
     if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke runtype details dialog",
                              WxFeedback::ERROR);

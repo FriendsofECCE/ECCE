@@ -1,4 +1,5 @@
 
+#include <iostream>
 #include "util/MqttLink.H"
 #include "wx/timer.h"
 
@@ -40,8 +41,10 @@ bool CalcEdApp::OnInit()
   MqttLink::takeOneProcessSwitch(false);
   ewxApp::OnInit();
 
+  bool started = false;   // by the gateway, which sends ecce_invoke
   if (argc>2 && strcmp(argv[1].ToStdString().c_str(),"-pipe")==0) {
     AuthCache::getCache().pipeIn(argv[2].ToStdString());
+    started = true;
   }
 
   p_calced = new CalcEd(NULL);
@@ -61,15 +64,23 @@ bool CalcEdApp::OnInit()
   SetTopWindow(p_calced);
   if (!context.empty()) {
     p_calced->setContext(context);
+  }
+  if (!context.empty() || !started) {
+    //  Without -pipe no ecce_invoke follows.
     p_msgs->showEditor();
+    if (getenv("ECCE_DIAG"))
+      std::cerr << "CALCED: shown at start" << std::endl;
   } else {
     //  Started by the gateway, the calculation arrives in ecce_invoke after
     //  notifyReady(); shown before it, the empty editor is resized to the
-    //  filled one's size on screen.  The timer covers a start without one.
+    //  filled one's size on screen.  The timer covers an invoke that is lost.
     wxTimer *timer = new wxTimer();   // lives until the process exits
     CalcEdMessages *msgs = p_msgs;
     timer->Bind(wxEVT_TIMER, [msgs](wxTimerEvent&) {
-      if (!msgs->shown()) msgs->showEditor();
+      if (msgs->shown()) return;
+      msgs->showEditor();
+      if (getenv("ECCE_DIAG"))
+        std::cerr << "CALCED: shown without an invoke" << std::endl;
     });
     timer->StartOnce(5000);
   }
