@@ -44,6 +44,10 @@ as a downloaded editor copy.
     Structure** or the **Last Geometry**.
   - **Continue from Last Geometry**: a copy that starts from the geometry the
     calculation ended on.
+    After a finished transition-state search from a reactant and a product, the
+    copy is an ordinary calculation of the transition state: reactant and
+    product are not carried over, and the run type is IRC when the frequencies
+    are known, otherwise Vibration. NEB and NEB-CI give the highest image.
   - **Continue from Final Orbitals**: as the previous item, and the new calculation also
     starts from the final orbitals. It is grey when the code or the stored
     results cannot give a starting guess; the tooltip says why. Supported

@@ -6998,9 +6998,9 @@ void CalcEd::loadTsKeys()
   p_qstTable.clear();
   GUIValues *g = p_iCalc ? p_iCalc->guiparams() : 0;
   if (g) {
-    auto val = [g](const char *key) {
+    auto val = [this, g](const char *key) {
       GUIValue *v = g->get(key);
-      return v ? v->getValueAsString() : string();
+      return v ? qstResolvePick(p_iCalc, v->getValueAsString()) : string();
     };
     const bool neb = tsEndsOf(p_iCalc->runtype().name()) == TS_ENDS_XYZ;
     p_tsPick[0] = val(neb ? kTsKeys[3] : kTsKeys[0]);

@@ -132,6 +132,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "dsm/DeckWriter.H"
 #include "dsm/BasisSteps.H"
 #include "dsm/QstStructures.H"
+#include "tdat/PropVector.H"
 #include "dsm/CodeFactory.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/SftpEDSI.H"
@@ -7005,6 +7006,13 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
           (PropTSVecTable*)calc->getProperty("GEOMTRACE") : 0;
       if (!trace || trace->tables() < 1) {
         no("no stored geometry yet (no geometry trace): nothing copied");
+        continue;
+      }
+      // The copy would be another run type, which nobody asked to start.
+      if (launch && state == ResourceDescriptor::STATE_COMPLETED &&
+          tsEndsOf(calc->getProp(VDoc::getEcceNamespace() + ":runtype")) != TS_ENDS_NONE) {
+        no("the transition state is found: use --last-geometry without launch, then "
+           "choose the run type");
         continue;
       }
       if (active) {
@@ -16069,7 +16077,31 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     // Get GEOMTRACE property.
     // If we don't have one then again, there is nothing more to do.
     PropTSVecTable *geotrace = (PropTSVecTable*)calc->getProperty("GEOMTRACE");
-    if (geotrace) {
+    // A finished search from two ends: the copy goes on from the transition
+    // state.  NEB and NEB-CI leave images only: the highest between the ends.
+    const ResourceDescriptor::RUNSTATE ran = calc->getState();
+    const string rt = calc->getProp(VDoc::getEcceNamespace() + ":runtype");
+    bool fromTs = tsEndsOf(rt) != TS_ENDS_NONE &&
+                  (ran == ResourceDescriptor::STATE_COMPLETED ||
+                   ran == ResourceDescriptor::STATE_LOADED);
+    if (fromTs && tsImagesOnly(rt)) {
+      string why;
+      const int top = ScanPoint::frame(calc, "max", why);
+      const PropVector *path = dynamic_cast<PropVector*>(calc->getProperty("IRCENERGY"));
+      Fragment *image = top > 0 && path && top + 1 < (int)path->values().size()
+                            ? ScanPoint::fragment(calc, "max", why) : 0;
+      fromTs = image != 0;
+      if (image) {
+        delete frag;
+        frag = image;
+        calc->fragment(frag);
+      }
+    } else if (!geotrace) {
+      fromTs = false;
+    }
+    if (fromTs && tsImagesOnly(rt)) {
+      // The structure is set.
+    } else if (geotrace) {
 
       // Reset the Fragment coords with the last step (ensemble: the lowest)
       const int finalStep = ScanPoint::finalFrame(calc, geotrace);
@@ -16112,6 +16144,16 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
       tostate = ResourceDescriptor::STATE_ILLEGAL;
       p_feedback->clearMessage();
       setMessage("This calculation has no optimised geometry; the copy keeps the starting structure.");
+    }
+    if (fromTs) {
+      const string next = qstContinueFromTs(dynamic_cast<ICalculation*>(calc));
+      if (!next.empty()) {
+        p_feedback->clearMessage();
+        setMessage(string("The copy starts from the ") +
+                   (tsImagesOnly(rt) ? "highest image of the path" : "transition state") +
+                   ", without reactant and product. Its run type is " + next +
+                   "; the Calculation Editor offers the others.");
+      }
     }
     // So having done that we need to set the state to ready and remove
     // existing properties.

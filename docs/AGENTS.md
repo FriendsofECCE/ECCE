@@ -3964,7 +3964,10 @@ for Login calculations and non-calculations are refused with their reason.
 `--last-geometry` uses **New from This > Continue from Last Geometry**
 instead: the copy starts from the last geometry in the calculation's stored
 geometry trace, and its annotation begins `continued from <name> (last
-geometry)`. A Submitted, Running or Waiting calculation is ended first, as
+geometry)`. The copy of a finished search from two ends (QST, NEB, Two Ends) has
+no reactant and product and the run type IRC (frequencies known) or Vibration;
+with `launch` such a calculation is refused, as its run type has to be chosen.
+A Submitted, Running or Waiting calculation is ended first, as
 `ecce-terminate` does; the result is the same copy as for a killed run. With no
 stored geometry yet the command says so (`not rerun: no stored geometry yet`),
 makes no copy and leaves a running job alone. `cores=N` and `wall=` (`D H:M`,
