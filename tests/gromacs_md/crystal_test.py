@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "parsers"))
 
 import gmx_box  # noqa: E402
 import gmx_check  # noqa: E402
+import gmx_crystal  # noqa: E402
 
 failures = 0
 
@@ -94,6 +95,33 @@ ice("5 4 4", "spce", (-0.8476, 0.4238, 0.4238))
 ice("4 3 3", "tip4p", (0, 0.52, 0.52, -1.04))
 ice("4 3 3", "tip5p", (0, 0.241, 0.241, -0.241, -0.241))
 check("made for ice" in built("spce", KIND1="ice", CELLS="2 2 2")[0], "another water model for ice is remarked on")
+
+# Hexagonal, not cubic: along c the bonds of the two oxygens are eclipsed (dihedrals
+# 0 and 120), within a layer staggered (60 and 180).  Cubic ice has only the second.
+box, waters, _ = gmx_crystal.ice((3, 2, 2), 0.92, 18.0154)
+o = [w[0] for w in waters]
+
+
+def bond(p, q):
+    return [(b - a) - e * round((b - a) / e) for a, b, e in zip(p, q, box)]
+
+
+def across(u, axis):
+    share = sum(x * y for x, y in zip(u, axis)) / sum(x * x for x in axis)
+    return [x - share * y for x, y in zip(u, axis)]
+
+
+seen = {True: set(), False: set()}
+arms = [[(j, bond(p, q)) for j, q in enumerate(o) if q is not p and math.hypot(*bond(p, q)) < 0.32] for p in o]
+for i in range(len(o)):
+    for j, axis in arms[i]:
+        for u in [across(v, axis) for k, v in arms[i] if k != j]:
+            for w in [across(v, axis) for k, v in arms[j] if k != i]:
+                cos = sum(x * y for x, y in zip(u, w)) / math.hypot(*u) / math.hypot(*w)
+                seen[abs(axis[2]) > 0.2].add(round(math.degrees(math.acos(max(-1, min(1, cos))))))
+check(seen == {True: {0, 120}, False: {60, 180}}, "the layers of ice are stacked ABAB: %s" % seen)
+orders = {str([[round(x, 2) for x in w[1] + w[2]] for w in gmx_crystal.ice((3, 2, 2), 0.92, 18.0154, seed)[1]]) for seed in (1, 2, 3)}
+check(len(orders) == 3, "another seed, another order of the protons")
 
 # The topology's virtual site against the site the coordinates have.
 for ff, want in (("amber99sb-ildn", (0.31668, 0.88216)), ("gromos54a7", None)):

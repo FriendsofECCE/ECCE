@@ -197,12 +197,12 @@ def crystals(gmx, make):
     d, log = make("ice-slab", "WATER=tip4pice\nBOXKIND1=ice\nBOXCELLS=5 3 3\nBOXVACUUM=5\n")
     if d:
         thick, box, low, high = slab(os.path.join(d, "ecceSession_prepare.gro"))
-        check(abs(box[2] - 7.21) < 0.02 and thick < 2.3 and abs(low + high - box[2]) < 0.1 and "constant volume" in log,
+        check(abs(box[2] - 7.21) < 0.02 and abs(thick - 2.12) < 0.1 and abs(low + high - box[2]) < 0.1 and "constant volume" in log,
               "ice slab: %.2f nm thick in the middle of %.2f nm" % (thick, box[2]))
         if simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro") and \
                 simulate(gmx, d, "cold", COLD, "em.gro"):
             thick, after, _, _ = slab(os.path.join(d, "cold.gro"))
-            check(thick < 2.6 and after == box and quiet(d, "cold"), "the slab holds for 20 ps: %.2f nm" % thick)
+            check(abs(thick - 2.15) < 0.12 and after == box and quiet(d, "cold"), "the slab holds for 20 ps: %.2f nm" % thick)
 
     d, log = make("water-slab", "WATER=spce\nBOXKIND1=water\nBOXN1=400\nBOXRHO=0.997\nBOXVACUUM=5\n")
     if d:
@@ -222,10 +222,19 @@ def crystals(gmx, make):
 
 
 def slab(path):
-    """How thick the oxygens lie along z, the box, and their lowest and highest z."""
+    """How thick a slab is along z between the points of half the density inside,
+    the box, and the lowest and highest oxygen.  The distance between those two
+    is no thickness: one molecule on top of the surface adds 0.3 nm to it.  The
+    density is a mean over 0.37 nm, one layer of ice."""
     lines = open(path).read().splitlines()
     z = [float(l[36:44]) for l in lines[2:-1] if l[10:15].strip() == "OW"]
-    return max(z) - min(z), [float(v) for v in lines[-1].split()[:3]], min(z), max(z)
+    low, high, middle = min(z), max(z), sum(z) / len(z)
+
+    def near(x):
+        return sum(abs(v - x) < 0.185 for v in z)
+    inside = sum(near(middle + 0.02 * i) for i in range(-20, 21)) / 41
+    dense = [x for x in (low - 0.4 + 0.01 * i for i in range(int((high - low + 0.8) / 0.01))) if near(x) > inside / 2]
+    return max(dense) - min(dense), [float(v) for v in lines[-1].split()[:3]], low, high
 
 
 def boxes(gmx, tmp):

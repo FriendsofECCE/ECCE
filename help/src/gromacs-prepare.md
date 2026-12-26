@@ -215,8 +215,13 @@ The first kind can also be a crystal, which is built molecule by molecule:
 and melts near 270 K, close to the real 273 K. Most other models melt lower:
 SPC/E near 215 K. TIP4P/Ice has a fourth site that carries the negative charge,
 0.0158 nm from the oxygen. ECCE writes its topology, so GROMACS need not know it.
-Whether a salt crystal dissolves, and how fast, depends on the ion parameters of
-the force field as much as on the water.
+
+**Salt in water.** Whether the crystal dissolves, and how fast, depends on the ion
+parameters of the force field as much as on the water. The ions that GROMACS has in
+its AMBER force fields attract each other too strongly: NaCl crystals form in
+solutions above about 1 mol/L and KCl above about 0.2 mol/L, where the real salts stay
+dissolved (Joung and Cheatham, *J. Phys. Chem. B* 2008, 112, 9020). Use them to look at the crystal, its surface and the water
+on it, not for a solubility.
 
 **Vacuum along z** adds empty space to the box, for a slab with two surfaces: ice
 or a liquid in contact with its vapour. A slab needs three settings in the runs that
@@ -234,6 +239,13 @@ run of a slab lacks one of the three. It does not change the settings.
 Run Optimize next. Start ice at the temperature you want to study, for example
 250 K, and look at g(r) of the oxygen atoms: ice has sharp peaks at 0.276 nm and
 0.45 nm with almost nothing between them; in liquid water the space between fills up.
+
+The surface of an ice slab is the basal face, across the hexagonal axis. Its outer layer
+becomes disordered far below the melting point, as on real ice: at 250 K with TIP4P/Ice
+the outer layer on each side loses its order in about 0.1 ns, and the layers inside stay ice.
+Measure the thickness from the density along z, between the points of half
+the density inside. The distance between the highest and the lowest molecule grows
+as soon as one molecule climbs onto the surface.
 
 ## A membrane of beads (Martini 3)
 
