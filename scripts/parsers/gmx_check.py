@@ -382,14 +382,32 @@ def widest_gap(gro, axis):
     return max([b - a for a, b in zip(at, at[1:])] + [at[0] + edge - at[-1]])
 
 
-def slab_checks(m, gro):
-    """A slab: filled along x and y, with a vacuum along z."""
+def slab_thickness(top_path):
+    """The thickness (nm) of the slab Prepare wrote into the topology, None without one."""
+    with open(top_path, encoding='latin-1') as f:
+        for line in f:
+            found = re.match(r'; ECCE-SLAB thickness ([\d.]+) ', line)
+            if found:
+                return float(found.group(1))
+    return None
+
+
+def slab_checks(m, gro, thick=None):
+    """A slab: a vacuum along z.  thick is what Prepare stored; without it, a slab
+    fills x and y and has a gap of 2 nm or more along z."""
     if m.get('pbc', 'xyz').lower() != 'xyz' or not gro.xyz or min(gro.box[k][k] for k in range(3)) <= 0:
         return []
-    if widest_gap(gro, 2) < 2 or max(widest_gap(gro, 0), widest_gap(gro, 1)) > 0.8:
-        return []
-    gap = widest_gap(gro, 2)
-    thick = gro.box[2][2] - gap
+    if thick:
+        # 0.05: the thickness is shown with one decimal
+        gap, enough = gro.box[2][2] - thick, 2 * thick - 0.05
+        if gap <= 0:                    # closed by an earlier run
+            return []
+    else:
+        gap = widest_gap(gro, 2)
+        if gap < 2 or max(widest_gap(gro, 0), widest_gap(gro, 1)) > 0.8:
+            return []
+        thick = gro.box[2][2] - gap
+        enough = 1.8 * thick            # the gap is measured between atoms
     say = []
     running = (m.get('integrator') or 'md').lower() in RUNS
     soft = values(m.get('compressibility')) or [4.5e-5]
@@ -401,7 +419,7 @@ def slab_checks(m, gro):
         say.append(('The dispersion correction assumes the same density everywhere, and this system is a slab with '
                     'vacuum: turn it off.', False))
     # grompp warns at 3dc without walls, so a wide vacuum is the advice
-    if (m.get('coulombtype', '').lower().startswith('pme') and gap < 1.8 * thick and
+    if (m.get('coulombtype', '').lower().startswith('pme') and gap < enough and
             m.get('ewald-geometry', '3d').lower() == '3d'):
         say.append(('The slab feels the dipole of its copies above and below: a vacuum of at least twice the thickness '
                     'of the slab keeps that small (%.1f nm now, for a slab of %.1f nm).' % (gap, thick), False))
@@ -497,7 +515,11 @@ def check(work, mdp, index=''):
             m.get('continuation', 'no').lower() == 'yes' and m.get('gen-vel', 'no').lower() != 'yes':
         say.append(('The run continues an earlier one, but its starting structure has no velocities: run the '
                     'earlier dynamics task first, or start with new velocities.', False))
-    say += box_checks(m, gro) + slab_checks(m, gro) + group_checks(m, groups, gro) + pull_checks(m, groups, gro)
+    try:
+        thick = slab_thickness(path('topol.top'))
+    except OSError:
+        thick = None
+    say += box_checks(m, gro) + slab_checks(m, gro, thick) + group_checks(m, groups, gro) + pull_checks(m, groups, gro)
     try:
         say += force_field_checks(m, path('topol.top'))
     except OSError:

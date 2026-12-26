@@ -390,7 +390,7 @@ def summary(species, edge, rho, more):
         text += (' With %g nm of vacuum the box is %.3f nm along z. Run at constant volume: constant pressure closes the '
                  'vacuum.' % (more['vacuum'], box[2] + more['vacuum']))
         text += ' Turn the dispersion correction off; it assumes a uniform density.'
-        if more['vacuum'] < 2 * box[2]:
+        if more['vacuum'] < 2 * box[2] - 0.05:
             text += (' PME repeats the slab along z, and a slab with a dipole acts on its images: a vacuum of twice its '
                      'thickness, %.1f nm, or more keeps that small.' % (2 * box[2]))
     return text
@@ -399,6 +399,10 @@ def summary(species, edge, rho, more):
 def recipe(species, edge, rho, top, more):
     """The recipe lines gensub's job script reads back."""
     lines = ['NOTE=' + summary(species, edge, rho, more), 'VACUUM=%g' % more['vacuum']]
+    if more['vacuum']:
+        # the later runs' check (gmx_check) knows a slab by this
+        thick = edge[2] if isinstance(edge, list) else edge
+        top = ['; ECCE-SLAB thickness %.3f vacuum %g' % (thick, more['vacuum'])] + top
     lines += ['TOP=' + l for l in top]
     if 'start' in more:
         # the job begins from these coordinates, and adds water when it has to
