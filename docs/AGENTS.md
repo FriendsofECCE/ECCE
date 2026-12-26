@@ -3900,10 +3900,18 @@ and `BANDFILLBETA`; `DOS` stays the sum and `DOSALPHA`/`DOSBETA` (same columns) 
 The panel draws spin down dashed and the DOS as two curves with a key; `EFERMI` is the one pw.x prints (spin up of two).
 The names follow the `*BETA` keys of the open-shell codes, so ECCE-PW can use them later.
 `ES.Runtype.PW.DosByElement: 1` (with `.Dos: 1`) also runs `projwfc.x`, which must stand beside `pw.x` (#704). It stores `DOSELEMENT`,
-with spin also `DOSELEMENTALPHA` and `DOSELEMENTBETA`: the rows of `DOS`; columns `Energy` (eV), then one per species label of the
-input (`Mg`, `O`, or `Fe1`, `Fe2` when atoms of one element start with different moments), in states per eV and cell. Their sum is a
+with spin also `DOSELEMENTALPHA` and `DOSELEMENTBETA`: the rows of `DOS`; columns `Energy` (eV), then one per element,
+site and shell, `Element/Site/shell` (`Mg/Mg1/s`; the site is the CIF label, else element and number; a cell with more than 24 sites
+keeps its elements; runs before 9.8 have `Mg` or `Fe1` alone), in states per eV and cell. Their sum is a
 little below `DOS` (states outside the atomic orbitals). A failure of `projwfc.x` is one line in `ecce.submit.log`; the job does not fail.
 `bandcsv` adds the columns `<label> per eV` (with spin also `<label> spin up per eV`, `<label> spin down per eV`).
+CP2K, run type Energy: `ES.Runtype.GPW.Dos: 1`, `.DosNLumo` (empty orbitals, -1: all) and `.DosWidth` (eV) write `&PDOS` with one `&LDOS`
+per site; the same properties come from the `.pdos` files, also those of a deck written by hand (by kind). CP2K splits every orbital
+completely, so the parts add up to the total. ECCE-PW stores no split: its potentials have no atomic orbitals to project on.
+`ecce-periodic dos CALC [--by element|site|shell] [--element X] [--csv|--json]` prints the curves on the stored energies.
+`ecce-periodic charges A B [--scheme hirshfeld|mulliken] [--tolerance 0.8] [--csv|--json]` pairs atoms of one element by position in the
+cell and prints B - A per atom, per element and per site label; atoms without a partner are listed apart. The axes of both cells must agree
+within 15 %. The Builder does not draw this difference.
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1031)**, the pack `packs/ECCE-MD` that comes with ECCE, runs on
@@ -4675,6 +4683,7 @@ launcher, without command wrappers for these tools.
 | `ecce-thermo` | Recompute thermochemistry from stored results; `--json` gives per treatment H, S, G and the contributions `U_trans/U_rot/U_vib/U_elec`, `ZPE` (kJ/mol), `S_*`, `Cv_*`, `Cv`, `Cp` (J/mol/K); `--contributions` prints them as text `--reaction "A + B -> C"` prints ΔG, ΔH and ΔS (`--json`: `deltaG`, `deltaH` in hartree, `deltaS_J_mol_K`) |
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
+| `ecce-periodic` | Density of states by element, site or shell; charge difference per atom between two periodic calculations |
 | `ecce-mlp` | Run an ML potential job from its input file (Python environment) |
 | `ecce-ml` | Energy, forces and stress of an XYZ file from a MACE model file: `ecce-ml MODEL FILE.xyz [--single] [--threads N] [--energy]`; `ECCE_ML_SIMD=base` uses the inner loops without AVX2 (same results, two to three times slower). The cell is `Lattice="..."` in the second line, with quotation marks. Exit status 1 and one sentence for a damaged model or an impossible structure |
 | `ecce-fetch-structure` | Find and download structures from the PDB and the COD |

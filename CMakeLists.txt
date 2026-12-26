@@ -957,6 +957,12 @@ target_include_directories(ecce-force-compare PRIVATE
 target_link_libraries(ecce-force-compare PRIVATE
   eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
 
+# Split density of states and charge difference of periodic cells (#704).
+add_executable(ecce-periodic src/apps/periodic/periodic.C)
+target_include_directories(ecce-periodic PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(ecce-periodic PRIVATE
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
+
 # flock(1) for the session scripts where util-linux is absent (macOS).
 if(NOT WIN32)   # the Windows client has no session scripts (#133)
   add_executable(ecce-flock src/apps/flock/ecce-flock.c)
@@ -3042,6 +3048,10 @@ set_tests_properties(radialdist PROPERTIES
 
 # tests/tdat/spintables_test: composition text, ordering and share in the
 # MOs panel's spin density tables.
+add_executable(periodic_parts_test tests/util/periodic_parts_test.C)
+target_link_libraries(periodic_parts_test PRIVATE ecceutil)
+add_test(NAME periodic_parts COMMAND periodic_parts_test)
+
 add_executable(spintables_test tests/tdat/spintables_test.C)
 target_link_libraries(spintables_test PRIVATE eccetdat ecceutil)
 add_test(NAME spintables COMMAND spintables_test)
@@ -9433,6 +9443,7 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-docksplit=bin/ecce-docksplit
   ecce-surface=bin/ecce-surface
   ecce-force-compare=bin/ecce-force-compare
+  ecce-periodic=bin/ecce-periodic
   ecce-check-props=bin/ecce-check-props
   ecce-contacts=bin/ecce-contacts
   ecce-displacement=bin/ecce-displacement

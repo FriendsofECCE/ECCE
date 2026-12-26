@@ -46,3 +46,16 @@ multiplicity above 1) shows which atoms carry the unpaired electrons:
 
 The panel draws rectangular cells only. The cube files of other cells are
 stored with the results, for use in another program.
+
+## Density of states
+
+**Density of states by element** in Runtype Details (run type Energy) divides
+the density of states among the elements, the site labels of the CIF and the
+s, p and d shells. Atoms without a label are named by element and number. A
+cell with more than 24 different sites is divided by element only. **Empty
+orbitals** sets how far the curves extend above the filled levels, and
+**Gaussian width** the broadening.
+
+The calculation uses the Gamma point only, so a small cell gives few levels.
+The Band Structure panel shows the total and one curve for each element.
+**Energy window and export** has the list of the other divisions.

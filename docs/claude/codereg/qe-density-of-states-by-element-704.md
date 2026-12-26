@@ -21,3 +21,8 @@ after the levels and appends the projections, summed per species by awk, as `ECC
 - Not tried: versions of `projwfc.x` other than 6.7, spin-orbit coupling (ECCE writes no such input), k-point pools.
 - Tests: `tests/parsers/qe_pdos_test.py` (MgO, antiferromagnetic Fe against `projwfc.x`), `tests/launch/qe_bands_gensub_test.py`,
   `tests/apps/band_panel_test.py`.
+- Column labels are `Element/Site/shell`, taken apart by `periodicparts::column` (`include/util/PeriodicParts.H`); older runs have the
+  species alone. `ai.qe` writes the site of each atom as `! ecce-sites`, behind the `! ecce-pdos` line that gensub starts the file with.
+- CP2K: `cp2k.pdos` reads the files beside the output through `cp2k.wholeout`. The site names are comments in the deck (`! ecce-site`):
+  neither the output nor the header of a list file has them. The names of the files of an unrestricted run are from the CP2K source, not
+  from a run.

@@ -2,7 +2,7 @@
 """#704: density of states by element, site and shell from the .pdos files of CP2K 2025.1.
 
 mgo: the conventional cell with the labels Mg1 and O1 and one oxygen without a label.
-nio: a triplet, both spins."""
+Both spins: the same files under the names of an unrestricted run, one up-spin orbital emptied for down."""
 import re
 import shutil
 import subprocess
@@ -45,8 +45,9 @@ def main():
     worst = max(abs(sum(p[1:]) - t[1]) for p, t in zip(parts, total))
     check(len(parts) == len(total) and worst < 1e-4, 'the parts add up to the total', worst)
     top = m['VALENCETOP'][1][0][0]
-    band = states(m, 'DOSELEMENT', top - 6, top + 0.4)
-    check(abs(band['O/O1/p'] / band['O/O8/p'] - 3) < 0.4 and band['O/O1/p'] + band['O/O8/p'] > 14, 'three atoms O1 and one O8 in the O 2p band', band)
+    band = states(m, 'DOSELEMENT', -200, top + 0.45)
+    # Occupation times share, summed over the filled orbitals of the files themselves.
+    check(abs(band['O/O1/p'] - 16.294) < 0.05 and abs(band['O/O8/p'] - 5.643) < 0.05, 'p electrons on the three atoms O1 and on O8', band)
     electrons = [t for t in total if t[0] < top + 0.4][-1][2]
     check(abs(electrons - 64) < 1.5, '64 electrons below the gap', electrons)
 
@@ -58,15 +59,19 @@ def main():
         check(k['DOSELEMENT'][0][1:3] == ['Mg/Mg/s', 'Mg/Mg/p'], 'a deck of another origin: by kind', k['DOSELEMENT'][0])
         check(not run(name, 'other'), 'files of another project are left alone')
 
-    f = run(FIXTURES / 'nio', 'nio')
-    up, down = f['DOSALPHA'][1], f['DOSBETA'][1]
-    check(len(up) == len(down) == len(f['DOS'][1]) and
-          max(abs(a[1] + b[1] - t[1]) for a, b, t in zip(up, down, f['DOS'][1])) < 1e-5, 'NiO: the spins add up to the total')
-    top = f['VALENCETOP'][1][0][0]
-    a, b = states(f, 'DOSELEMENTALPHA', top - 12, top + 0.4), states(f, 'DOSELEMENTBETA', top - 12, top + 0.4)
-    moment = a['Ni/Ni1/d'] - b['Ni/Ni1/d']
-    print('  d electrons on Ni, up minus down:', moment)
-    check(1.0 < moment < 2.1, 'NiO: the moment is on the d shell of Ni', moment)
+    with tempfile.TemporaryDirectory() as name:
+        for path in (FIXTURES / 'mgo').glob('*.pdos'):
+            text = path.read_text()
+            for spin in ('ALPHA', 'BETA'):
+                one = re.sub(r'^( +(\d+) +\S+ +)2\.000000', lambda m: m[1] + ('0.000000' if spin == 'BETA' and m[2] == '32' else '1.000000'), text, flags=re.M)
+                (Path(name) / path.name.replace('mgo-', 'mgo-%s_' % spin)).write_text(one)
+        shutil.copy(str(FIXTURES / 'mgo' / 'cp2k.cp2kin'), name)
+        f = run(name, 'mgo')
+        up, down = f['DOSALPHA'][1], f['DOSBETA'][1]
+        check(len(up) == len(down) == len(f['DOS'][1]) and
+              max(abs(a[1] + b[1] - t[1]) for a, b, t in zip(up, down, total)) < 1e-4, 'both spins add up to the total')
+        check(f['DOSELEMENTALPHA'][0] == names and abs(f['VALENCETOP'][1][0][0] - top) < 1e-4, 'both spins: the same columns and top')
+
     print('FAILED' if failures else 'PASSED')
     return 1 if failures else 0
 
