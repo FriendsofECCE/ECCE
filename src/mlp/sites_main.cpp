@@ -3,7 +3,7 @@
 // ready for ecce-series (#728).
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     mlp::mass_of(element);
     if (!outdir.empty()) {
       std::error_code ignored;  // write_file reports a folder that cannot be written
-      std::filesystem::create_directory(outdir, ignored);
+      ecce::fs::create_directory(outdir, ignored);
       write_file(outdir + "/host.xyz", mlp::write_extxyz(host, "screen=host"));
     }
     std::ostringstream table;

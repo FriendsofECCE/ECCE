@@ -2,13 +2,13 @@
 
 #include <cctype>
 #include <cstdlib>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <stdexcept>
 
 namespace eccml {
 namespace {
 
-namespace fs = std::filesystem;
+namespace fs = ecce::fs;
 
 const char* const kSymbols[] = {
     "X",  "H",  "He", "Li", "Be", "B",  "C",  "N",  "O",  "F",  "Ne", "Na", "Mg", "Al", "Si", "P",  "S",  "Cl", "Ar", "K",

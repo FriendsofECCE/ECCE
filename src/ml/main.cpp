@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -45,7 +45,7 @@ std::string quoted(const std::string& line, const std::string& key) {
 }
 
 Structure readXyz(const std::string& path) {
-  std::ifstream in(std::filesystem::u8path(path));
+  std::ifstream in(ecce::fs::u8path(path));
   if (!in) throw std::runtime_error("The structure file cannot be opened: " + path);
   std::string line, comment;
   long n = 0;
@@ -128,7 +128,7 @@ std::vector<std::string> arguments(int argc, char** argv) {
   (void)argv;
   std::vector<std::string> out;
   if (LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &argc)) {
-    for (int k = 0; k < argc; ++k) out.push_back(std::filesystem::path(w[k]).u8string());
+    for (int k = 0; k < argc; ++k) out.push_back(ecce::fs::path(w[k]).u8string());
     LocalFree(w);
   }
   return out;

@@ -3,7 +3,9 @@
 # worker (scripts/ecce-mlp --worker; POSIX pipes, so not on Windows) or, for
 # engine=ecce-ml, in the driver itself (src/ml, #955).
 add_library(eccemlp STATIC mlpdriver.cpp sites.cpp)
-target_include_directories(eccemlp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# util/Filesystem.H, and ghc::filesystem for it below macOS 10.15.
+target_include_directories(eccemlp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../include ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party)
 target_compile_features(eccemlp PUBLIC cxx_std_17)
 add_executable(ecce-mlp-driver main.cpp)
 target_link_libraries(ecce-mlp-driver PRIVATE eccemlp)

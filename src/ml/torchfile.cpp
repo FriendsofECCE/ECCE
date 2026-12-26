@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <map>
 #include <stdexcept>
@@ -402,7 +402,7 @@ int Node::children() const {
 }
 
 Ref readTorchFile(const std::string& path) {
-  std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+  std::ifstream in(ecce::fs::u8path(path), std::ios::binary);
   if (!in) throw std::runtime_error("The model file cannot be opened: " + path);
   std::string b((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto zip = zipEntries(b);
