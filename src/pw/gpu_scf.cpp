@@ -9,8 +9,11 @@
 namespace pw {
 namespace {
 
-// |residual|^2 (Hartree^2) that single precision reaches with certainty.
-constexpr double kFinest = 1e-11;
+// |residual|^2 (Hartree^2) that single precision reaches; it stalls at about 3e-13.
+constexpr double kFinest = 1e-12;
+
+// Plane waves times bands from which the card is the faster one.
+constexpr std::size_t kSmallest = 10000;
 
 // The card stays open between the calculations of a relaxation: opening it
 // takes a few tenths of a second.
@@ -28,15 +31,22 @@ std::unique_ptr<CardScf> CardScf::start(const std::vector<std::unique_ptr<Hamilt
   // "host" runs the card's kernels on the processor, for tests.
   static const char* const wish = std::getenv("ECCE_PW_CARD");
   if (!wish || !*wish || !std::strcmp(wish, "0")) return nullptr;
+  const bool host = !std::strcmp(wish, "host");
   Open& o = open();
   std::unique_lock<std::mutex> lock(o.mutex, std::try_to_lock);
   if (!lock || o.broken) return nullptr;   // a second calculation at the same time takes the processor
+  // A pass of the solver takes the card about 3 ms however small the bands are.
+  if (!host && h[0]->waves().size() * static_cast<std::size_t>(bands) < kSmallest) {
+    if (!o.said) std::fprintf(stderr, "The calculation is too small to gain from a graphics card and runs on the processor.\n");
+    o.said = true;
+    return nullptr;
+  }
   auto s = std::unique_ptr<CardScf>(new CardScf(std::move(lock)));
   try {
     const std::array<int, 3> grid = h[0]->fft().dims();
     if (!o.card || o.grid != grid) {
       o.card.reset();
-      o.card = CardBands::make(grid, !std::strcmp(wish, "host"));
+      o.card = CardBands::make(grid, host);
       o.grid = grid;
     }
     std::vector<const Hamiltonian*> all;
@@ -103,10 +113,10 @@ bool CardScf::density(int k, const Eigen::VectorXd& w, Eigen::VectorXd& rho, dou
 bool CardScf::goesOn(double error, double electrons, double tolerance) {
   if (!card_) return false;
   // Bands no better than kFinest leave noise in the density: stop once the
-  // mixing no longer gains from an iteration, or nothing is left to gain.
+  // mixing no longer gains from an iteration, or when one more is likely the last.
   const bool stalls = accuracy_ <= kFinest && before_ > 0 && error > 0.3 * before_;
   before_ = error;
-  return converged_ && !stalls && error > std::max(tolerance, kFinest * electrons);
+  return converged_ && !stalls && error > std::max(10 * tolerance, kFinest * electrons);
 }
 
 void CardScf::finish(std::vector<Eigen::MatrixXcd>& psi) {

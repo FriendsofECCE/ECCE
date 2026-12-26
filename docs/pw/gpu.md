@@ -1,16 +1,23 @@
 # ECCE-PW: where the time goes, single precision, and an NVIDIA card (#1544)
 
-Status: the processor's matrix products and Fourier transforms use AVX2 where the processor has it, and early iterations can run in single precision (`ECCE_PW_SINGLE=1`, off by default because of the open fault below). For the card, `CardBands` (`src/pw/gpu_bands.cpp`, kernels in `gpu_kernels.c`) applies H to a block of bands; nothing calls it yet, so ECCE-PW does not use the card. Its Davidson solver and density compile but have never been run.
+Status: the processor's matrix products and Fourier transforms use AVX2 where the processor has it, and early iterations can run in single precision (`ECCE_PW_SINGLE=1`, off by default because of the open fault below). With `ECCE_PW_CARD=1` the early iterations (bands and density) run on an NVIDIA card in single precision (`gpu_scf.cpp`, `gpu_bands.cpp`, kernels in `gpu_kernels.c`); the last ones, the energy, forces and stress are calculated in double precision on the processor. It is off by default. Without a card, with too little memory, after a failure or for a very small calculation one sentence on stderr says so and the processor does the work. `ECCE_PW_CARD=host` runs the card's kernels on the processor, for tests.
 
-First measurement, Si8 (45^3 points, 4602 plane waves, 144 projectors, 20 bands), RTX 3050 against 4 threads of an i7-7700, one run, ms per band:
+Whole runs with forces and stress, wall time in s, RTX 3050 against 4 threads of an i7-7700, one run each on a desktop in use:
 
-| | Card, single | Processor, single | Processor, double |
+| System | Processor, double | With the card | Difference of energy (Ry), forces (Ry/bohr) |
 |---|---|---|---|
-| Transforms there and back (card: with V and the kinetic part) | 0.14 | 0.15 | - |
-| Projectors | 0.021 | - | - |
-| H as a whole | 0.16 (sum of the two) | 0.40 | 0.77 |
+| Si2 | 0.47 | processor (too small; the card took 0.95) | - |
+| Si8, 36 Ry | 2.8 | 1.8 | 0, 6e-8 |
+| MgO, 8 atoms, 80 Ry | 3.2 | 1.4 | 0, 4e-7 |
+| Al slab, 8 atoms | 6.4 | 3.9 | 2e-10, 2e-7 |
+| water, 8 Angstrom box, 80 Ry | 6.1 | 5.2 | 0, 1e-7 |
+| Si64, 24 Ry | more than 59 (stopped) | 69 (other runs beside it) | 0, 5e-8 against another computer |
 
-H psi differs from the one in double precision by 5e-8 (relative). The transforms are far from the five times that were asked for.
+Si64: an iteration takes 0.4 to 1.3 s with the card and 7 to 16 s on the processor, but the last one, in double precision, 14 s; forces and stress took 32 s. For water the potential (2.5 s) dominates, which is not on the card.
+
+H on a band (Si8, 45^3): the transforms there and back with V and the kinetic part take 0.018 ms on the card, 0.16 in single precision on the processor; the projectors 0.022 ms. A line of n = r1 r2 points (r up to 15) is two butterflies in registers with one pass through the shared memory between them; lengths without such a pair take the older kernels.
+
+Single precision: |residual|^2 stalls at about 3e-13 Hartree^2, so the card stops at 1e-12. No sum has more than 2048 terms in single precision: longer ones left the bands orthonormal to 1e-6 only. The driver compiles the kernels at the first start (2 to 3 s) and keeps the result.
 
 All times: 4 cores with 4 threads (i7-7700), a desktop with other programs running, one run each.
 
@@ -50,11 +57,8 @@ Rule: single precision only while the wanted |residual|^2 is 1e-10 or more, and 
 
 Open fault: with single precision `pw_relax_unit` failed in 2 of 8 counted runs ("the cell relaxes", "its energy is that of a run from scratch"). In double it failed in none of 28 runs with the new code and none of 12 with the old. The cause is not known. The runs differ from each other although the input is the same; find out first why.
 
-## Estimate for the card (not measured)
-Assumed for an RTX 3050 in single precision: matrix products 1 to 2 TFlop/s (measured for real numbers in `docs/ml/gpu.md`; the processor reaches 45 to 55 GFlop/s in double and 90 to 115 in single for complex ones), and FFTs limited by memory, about 0.1 ms for 45^3 there and back. The single-precision iterations would then be some 6 times faster than in double on the processor. With a fifth of the band work left in double on the processor, 8 atoms gain about 2.7 times over AVX2 in double, hence about 1.8 times over the processor as it is now. For 64 atoms perhaps 3 times, a guess without a profile. Double precision on this card (about 0.1 TFlop/s) gains nothing for matrix products. A card with full double precision could do the last iterations too.
-
 ## Next
-0. The open fault of single precision above. The gain on a card depends on it too.
-1. Run `pw_fft` in host mode against `Fft::toReal`, then on the card against the processor's single-precision FFT (0.11, 0.49 and 2.1 ms for 36^3, 60^3 and 90^3). Stop if it is not at least 5 times faster.
-2. Before the card, on the processor: the potential of water (half the time; two FFTs run on one thread, and the local part is transformed again each time).
-3. `solve<float>` in `davidson.cpp` is the part to move to the card as a whole.
+0. The open fault of single precision above; whether relaxations with the card show it is not known.
+1. The last iteration, forces and stress in double precision on the processor are now most of the time of Si64.
+2. The potential of water on the processor (two FFTs run on one thread, and the local part is transformed again each time).
+3. The projectors of all k-points are held twice, with and without D; D could act on the small matrix instead.

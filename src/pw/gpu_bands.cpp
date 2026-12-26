@@ -43,6 +43,15 @@ Eigen::Index even(Eigen::Index n) { return n + (n & 1); }   // the matrix produc
 int chunks(Eigen::Index n) { return static_cast<int>((n + CHUNK - 1) / CHUNK); }
 constexpr int kBatch = 64;   // bands that go through the grid together
 
+// x c for a coupling c that is nearly all zeros: one atom's projectors only see each other.
+Eigen::MatrixXcd coupled(const Eigen::MatrixXcd& x, const Eigen::MatrixXd& c) {
+  Eigen::MatrixXcd out = Eigen::MatrixXcd::Zero(x.rows(), c.cols());
+#pragma omp parallel for schedule(static)
+  for (Eigen::Index j = 0; j < c.cols(); ++j)
+    for (Eigen::Index i = 0; i < c.rows(); ++i) if (c(i, j) != 0) out.col(j) += c(i, j) * x.col(i);
+  return out;
+}
+
 struct Axis { std::vector<int> radix; const float* twiddle = nullptr; int longest = 0, threads = 256; };
 
 // {r1, r2} with r1 r2 = n for the kernels with two passes (FAST_FIRST and
@@ -61,7 +70,7 @@ struct CardBands::Impl {
   std::unique_ptr<eccegpu::Device> d;
   std::array<int, 3> n{};
   Axis axis[3];
-  eccegpu::Buffer<float> twiddles[3], v, sticks, box, basis, hbasis, u, energies, sums, small, pieces, psi2, w, r, hw, rho, weights, part;
+  eccegpu::Buffer<float> twiddles[3], v, sticks, box, basis, hbasis, u, energies, sums, small, pieces, psi2, w, r, hw, rho, weights, part, ones;
   eccegpu::Buffer<int> list;
 
   // What belongs to one k-point.
@@ -132,7 +141,7 @@ struct CardBands::Impl {
       home.beta.need(*d, room); home.dbeta.need(*d, room);
       if (!together) { p.beta.need(*d, 1); }   // a mark only
       d->upload(home.beta.get(), ordered(p, p.h->projectors(), true).data(), room * sizeof(float));
-      d->upload(home.dbeta.get(), ordered(p, p.h->projectors() * p.h->coupling(), true).data(), room * sizeof(float));
+      d->upload(home.dbeta.get(), ordered(p, coupled(p.h->projectors(), p.h->coupling()), true).data(), room * sizeof(float));
       loaded = k;
     }
     return p;
@@ -192,7 +201,10 @@ struct CardBands::Impl {
   // a^H x, 2m x k, in "pieces" pieces one behind the other.
   int overlapPieces(int ld, const float* a, int m, const float* x, int k) {
     const int per = GEMM_BLOCKS(2 * m, k), rows = 2 * ld;
-    int count = std::max(1, std::min((71 + per) / per, rows / 512));
+    // Short pieces for a small launch that would leave the card idle; and never
+    // more than 2048 terms in one single-precision sum: with 18000 plane waves
+    // the bands were orthonormal to 1e-6 only, and the density stopped there.
+    int count = std::max({1, (rows + 2047) / 2048, std::min((71 + per) / per, rows / 512)});
     const int piece = ((rows + count - 1) / count + 15) & ~15;
     count = (rows + piece - 1) / piece;
     PieceArgs q{};
@@ -236,6 +248,15 @@ struct CardBands::Impl {
     VectorArgs a{};
     a.x = x; a.out = out; a.n = p.ld; a.ldx = a.ldout = p.ld; a.list = which;
     d->launch(k_pw_double, cols * chunks(p.ld), 128, a);
+  }
+  // Of every band: the sum of diagonal |psi|^2.
+  Eigen::VectorXd weighed(const Point& p, int bands, const float* diagonal) {
+    VectorArgs a{};
+    a.x = p.psi.get(); a.diagonal = diagonal; a.n = a.ldx = p.ld;
+    a.sums = sums.need(*d, std::size_t(chunks(p.ld)) * bands);
+    d->launch(k_pw_weigh, bands * chunks(p.ld), 128, a);
+    const std::vector<double> each = summed(p, bands);
+    return Eigen::Map<const Eigen::VectorXd>(each.data(), bands);
   }
   std::vector<double> summed(const Point& p, int cols) {
     const int each = chunks(p.ld);
@@ -426,6 +447,8 @@ DavidsonResult CardBands::davidson(int k, Eigen::Index bands_, Eigen::Index occu
   m = append(x, m, 0);
   p.bands = bands;
 
+  double best = 1e300;
+  int idle = 0;   // passes that made nothing better
   for (int it = 0;; ++it) {
     auto t = Clock::now();
     const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXcd> es(sub.topLeftCorner(m, m));
@@ -447,8 +470,12 @@ DavidsonResult CardBands::davidson(int k, Eigen::Index bands_, Eigen::Index occu
       if (!(norm[b] <= (b < occupied ? tolerance : loose))) open.push_back(b);
     }
     if (!std::isfinite(energies.sum()) || !std::isfinite(r.worst)) throw eccegpu::Error("The graphics card returned numbers that are not finite.");
-    r.converged = open.empty();
-    if (r.converged || it >= maxIterations || m == p.waves) return r;
+    // A pass costs the card nearly the same for one band as for all: an empty
+    // band that lags behind is left to the processor's last iterations.
+    r.converged = open.empty() || (it >= 4 && r.worst <= tolerance);
+    idle = r.worst < 0.5 * best || r.worst > 1e-10 ? 0 : idle + 1;   // further up a plateau is no limit
+    best = std::min(best, r.worst);
+    if (r.converged || it >= maxIterations || idle > 3 || m == p.waves) return r;   // idle: the end of single precision
 
     int add = static_cast<int>(open.size());
     if (m + add > most) {   // start again from the bands
@@ -486,10 +513,13 @@ Eigen::MatrixXcd CardBands::bands(int k) const {
   return out;
 }
 
-void CardBands::density(int k, const Eigen::VectorXd& w, Eigen::VectorXd& rho, double& kinetic, double& nonlocal) {
+void CardBands::density(int k, const Eigen::VectorXd& given, Eigen::VectorXd& rho, double& kinetic, double& nonlocal) {
   Impl& i = *p_;
   Impl::Point& p = i.point(k);
-  const int bands = static_cast<int>(w.size());
+  const int bands = static_cast<int>(given.size());
+  // The bands are orthonormal to some 1e-7 each, all with the same sign: with
+  // hundreds of electrons that would be 1e-4 Hartree. Norms summed in double repair it.
+  const Eigen::VectorXd w = given.array() / i.weighed(p, bands, i.ones.put(*i.d, std::vector<float>(p.ld, 1.f))).array();
   const Eigen::VectorXf weights = (w / p.h->volume()).cast<float>();
   float* out = i.rho.need(*i.d, static_cast<std::size_t>(rho.size()));
   i.d->zero(out, rho.size() * sizeof(float));
@@ -501,13 +531,8 @@ void CardBands::density(int k, const Eigen::VectorXd& w, Eigen::VectorXd& rho, d
     for (Step s : {kIn, kUp, kRho}) i.transform(a, s);
     i.d->wait();
   }
-  VectorArgs a{};
-  a.x = p.psi.get(); a.diagonal = p.kinetic.get(); a.n = a.ldx = p.ld;
-  a.sums = i.sums.need(*i.d, std::size_t(chunks(p.ld)) * bands);
-  i.d->launch(k_pw_weigh, bands * chunks(p.ld), 128, a);
-  const std::vector<double> each = i.summed(p, bands);
-  kinetic = nonlocal = 0;
-  for (int b = 0; b < bands; ++b) kinetic += w[b] * each[b];
+  nonlocal = 0;
+  kinetic = w.dot(i.weighed(p, bands, p.kinetic.get()));
   if (p.projectors) {
     const Eigen::MatrixXcd o = i.overlap(p.ld, i.betaOf(p), p.projectors, p.psi.get(), bands);
     nonlocal = o.conjugate().cwiseProduct(p.h->coupling() * o).colwise().sum().real().dot(w);
