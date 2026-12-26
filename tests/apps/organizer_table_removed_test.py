@@ -118,7 +118,8 @@ def case(display, results):
                                "ECCE_LOCAL_DATA": data,
                                "MALLOC_PERTURB_": "165"}, inspect=drive)
         if result.crashed or result.returncode in (134, 139):
-            bad.insert(0, "the Organizer crashed (%s)" % (result.note or result.signalName))
+            bad.insert(0, "the Organizer crashed (%s)" % (result.note or result.signalName or
+                                                               "status %s" % result.returncode))
         if bad:
             results.fail("removed rows", "; ".join(bad))
             print(run_tests._tail(result.log or "", 25))
