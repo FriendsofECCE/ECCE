@@ -239,7 +239,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     const Eigen::Index n = static_cast<Eigen::Index>(fft_.size());
     Eigen::VectorXd rho = Eigen::VectorXd::Zero(n), rhoDown = Eigen::VectorXd::Zero(opt_.spin ? n : 0);
     std::vector<double> kinetic(nk), nonlocal(nk);
-#pragma omp parallel for schedule(static) if (overK)
+#pragma omp parallel for schedule(static, 1) ordered if (overK)
     for (int k = 0; k < nk; ++k) {
       const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(filled[k]);
       const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
@@ -247,7 +247,8 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
       h[k]->addDensity(psi, w, mine);
       kinetic[k] = h[k]->kineticEnergy(psi, w);
       nonlocal[k] = h[k]->nonlocalEnergy(psi, w);
-#pragma omp critical(pw_sum)
+      // In a fixed order, not that in which the threads finish: the same input gives the same digits.
+#pragma omp ordered
       (spinOf(k) ? rhoDown : rho) += mine;
     }
     const auto inG = [&](const Eigen::VectorXd& onGrid) {

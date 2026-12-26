@@ -16,9 +16,8 @@ static void check(const char* what, bool ok) {
 }
 
 // Without the cubic symmetry of the k-points nothing but the energy says where the minimum is.
-static void constantSet(const std::string& pseudo) {
+static void constantSet(const std::string& pseudo, double a, bool curve) {
   Crystal c;
-  const double a = 10.45;
   Eigen::Matrix3d rows;
   rows << 0, a / 2, a / 2, a / 2, 0, a / 2, a / 2, a / 2, 0;
   c.cell = Cell(rows);
@@ -43,7 +42,9 @@ static void constantSet(const std::string& pseudo) {
     if (s.accepted) best = *s.crystal;
   }});
   std::printf("Si at 20 kbar: %d steps, volume %.4f from %.4f bohr^3\n", r.steps, best.cell.volume, c.cell.volume);
+  if (!r.trouble.empty()) std::printf("  %s\n", r.trouble.c_str());
   check("the cell relaxes", r.converged && r.fresh);
+  if (!curve) return;
   auto enthalpy = [&](const Eigen::Matrix3d& e) {
     Crystal x = best;
     const Eigen::Matrix3d m = Eigen::Matrix3d::Identity() + e;
@@ -103,6 +104,16 @@ int main(int argc, char** argv) {
     check("a stiff and a soft direction", steps < 30 && std::fabs(x[0] - 1) < 1e-7);
     check("a direction without force is never moved", x[1] == 0);
   }
-  constantSet(argv[1]);
+  {
+    // At the minimum energy and gradient are noise: no reason to go back.
+    TrustBfgs m(Eigen::VectorXd::Zero(1), Eigen::VectorXd::Ones(1), 0.3, 0.6, 1e-10);
+    m.report(0, Eigen::VectorXd::Constant(1, 1e-8), true);
+    const double radius = m.radius();
+    check("noise at the minimum is not a step uphill", m.report(5e-12, Eigen::VectorXd::Constant(1, 2e-8), true) && m.radius() == radius);
+    check("a step uphill is", !m.report(1e-9, Eigen::VectorXd::Constant(1, 1e-8), true));
+  }
+  // From the second to the last cell the noise alone once decided.
+  constantSet(argv[1], 10.45, true);
+  for (const double a : {10.44, 10.50, 10.505, 10.51, 10.52, 10.57}) constantSet(argv[1], a, false);
   return failures ? 1 : 0;
 }
