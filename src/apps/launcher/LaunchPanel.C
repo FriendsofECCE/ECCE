@@ -2877,8 +2877,20 @@ void LaunchPanel::setContext(string cntxt)
         }
         else
         {
-            p_machinesChoice->SetSelection(0);
-            p_slctPrefs = (MachinePreferences *)(p_machinesChoice->GetClientData(0));
+            //  Not a machine ECCE never contacts, if there is another one.
+            for (int i = 0; i < p_numCfgd; i++)
+            {
+                MachinePreferences *prefs =
+                    (MachinePreferences *)(p_machinesChoice->GetClientData(i));
+                if (!prefs->getRegisteredMachine()->noRemoteAccess())
+                {
+                    slctnIdx = i;
+                    break;
+                }
+            }
+            if (slctnIdx < 0) slctnIdx = 0;
+            p_machinesChoice->SetSelection(slctnIdx);
+            p_slctPrefs = (MachinePreferences *)(p_machinesChoice->GetClientData(slctnIdx));
             this->refreshControls();
         }
 
