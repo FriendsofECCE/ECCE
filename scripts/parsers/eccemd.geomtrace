@@ -11,9 +11,12 @@
 # The frames have every molecule whole, its centre in the box. A molecule that
 # goes through a face is left there until it is a quarter of the box outside, so
 # that one that vibrates about a face does not jump to and fro.
+import itertools
 import math
 import re
 import sys
+
+import eccemd_beads
 
 MARGIN = 0.25
 
@@ -63,11 +66,11 @@ def turn(old, new, k):
     return lambda d: [sum(dot(d, frames[0][i]) * frames[1][i][x] for i in range(3)) for x in range(3)]
 
 
-def table(key, rows, labels):
+def table(key, rows, labels, units='Angstrom'):
     print('key: %s\nsize:\n1 %d 3\nrowlabels:\n%s\ncolumnlabels:\nX Y Z\nvalues:' % (key, len(rows), labels))
     for r in rows:
         print(' %.5f %.5f %.5f' % tuple(r))
-    print('units:\nAngstrom\nEND')
+    print('units:\n%s\nEND' % units)
 
 
 def head(lines):
@@ -105,8 +108,43 @@ def frames(lines):
             return
 
 
+def beads(lines, count, length):
+    """The frames of beads, in sigma, to BEADTRACE as those of LAMMPS (#1202)."""
+    labels = ''.join(' %d-bead' % i for i in range(1, count * length + 1))
+    turns = {}
+    for sites, box, _ in frames(lines):
+        # frames() makes Angstrom of nm; these numbers are sigma.
+        sites, box = [[x / 10 for x in r] for r in sites], [b / 10 for b in box]
+        if len(sites) != count * length:
+            sys.exit('eccemd.geomtrace: the frames have %d beads, the input %d' % (len(sites), count * length))
+        for m in range(count):
+            chain = sites[m * length:(m + 1) * length]
+            for i in range(1, length):
+                chain[i] = [x - b * round((x - y) / b) for x, y, b in zip(chain[i], chain[i - 1], box)]
+            centre = [sum(r[k] for r in chain) / length / box[k] for k in range(3)]
+            for k in range(3):
+                shift = round(turns[m][k] - centre[k]) if m in turns else -math.floor(centre[k])
+                if not -MARGIN <= centre[k] + shift <= 1 + MARGIN:
+                    shift = -math.floor(centre[k])
+                centre[k] += shift
+                for r in chain:
+                    r[k] += shift * box[k]
+            turns[m] = centre
+            sites[m * length:(m + 1) * length] = chain
+        table('BEADTRACE', sites, labels, 'sigma')
+        table('LATTICEVEC', [[box[0], 0, 0], [0, box[1], 0], [0, 0, box[2]]], '0 1 2', 'sigma')
+
+
 def main():
-    lines = iter(sys.stdin)
+    given = []
+    for line in sys.stdin:
+        given.append(line)
+        if line.startswith('ECCE-TRAJ'):
+            break
+    made = eccemd_beads.marked(''.join(given))
+    if made:
+        return beads(sys.stdin, *made[1:])
+    lines = itertools.chain(given, sys.stdin)
     atoms, copies, start, dynamics = head(lines)
     kinds, size, number = [], {}, {}
     for a in atoms:

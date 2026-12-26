@@ -17,7 +17,7 @@ void BondedTerm::add(const System& s, const NeighborList&, ForceResult& out) {
   for (auto& m : s.molecules) {
     if (m.kind < 0) continue;
     const MoleculeKind& k = s.kinds[m.kind];
-    for (auto& b : k.bonds) {
+    for (auto* list : {&k.bonds, &k.springs}) for (auto& b : *list) {
       const int i = m.first + b.a, j = m.first + b.b;
       const Vec3 d = s.inside(i, j);
       const double r = std::sqrt(dot(d, d)), u = r - b.r0;

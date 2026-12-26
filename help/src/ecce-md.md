@@ -109,6 +109,57 @@ eight runs the diffusion coefficient of the gas, of the liquid and of water vari
 about 5 % from run to run. The runs show neither boiling nor melting: the box repeats
 itself and has no surface, and with NVT its size is fixed.
 
+## Beads
+
+A bead stands for a group of atoms, for example a few monomers of a polymer or a part of
+a lipid. The two bead models are for questions of shape: how chains coil and how lipids
+form a membrane. Choose one as the theory:
+
+- **KremerGrest**: chains of equal beads. Bonded beads are held by a spring that cannot be
+  longer than 1.5 σ, all others only repel each other.
+- **CookeLipid**: lipids of one head and two tail beads. The tails attract each other, which
+  stands for water driving them together.
+
+All numbers are in the model's own units: length in σ (the size of a bead), energy in ε,
+temperature in ε/k and time in τ. They have no fixed value in nm, kJ/mol or ps, so ECCE
+shows none. Energies are per bead. The beads come from the settings. The calculation still
+needs a structure in the Builder, which can be any molecule; the beads replace it at launch.
+
+A polymer melt:
+
+1. Set the theory to KremerGrest and the run type to Molecular Dynamics.
+2. In Theory Details, set the chains (50), beads per chain (20) and density (0.85).
+3. Launch. The chains start through each other and are pushed apart before the first step.
+4. Play the frames in Geometry Trace. The end of the output has the bond length and the
+   mean square end-to-end distance and radius of gyration of the chains.
+
+A membrane:
+
+1. Set the theory to CookeLipid and the run type to Molecular Dynamics.
+2. Keep 164 lipids in a box of 10 × 10 × 16 σ. Start from **random places** to see the
+   membrane form, or from a **ready bilayer** to see it move.
+3. Launch with 50000 steps at temperature 1.1.
+4. Play the frames. Heads are red, tails yellow. The membrane may lie in any place of the box.
+
+[MD Analysis](md-analysis.md) works in the same units for both models: the radial distribution,
+the density along an axis, and the energies, temperature and pressure against time. Select all
+beads with `element:X`, or one kind with `atom:head` or `atom:tail`. In a melt the first
+peak of g(r) lies at the bond length, about 0.97 σ. The Speed Distribution and Displacement
+panels are not offered, because their axes are in m/s and nm². The mean speeds and the
+diffusion coefficient of the chains or lipids, in σ and τ, are in the file `ecce_md.out` of
+the run directory.
+
+From random places these defaults gave a membrane in three runs of three. In a larger
+box the lipids can stay in a tilted or branched sheet. The averages leave
+out the first fifth of the steps.
+
+The beads have no chemistry, no charges and no water, and the time in τ is not the time
+of a real polymer or lipid. For a real substance use atoms.
+
+The models are from K. Kremer and G. S. Grest, *J. Chem. Phys.* 1990, 92, 5057
+(doi:10.1063/1.458541), and I. R. Cooke, K. Kremer and M. Deserno, *Phys. Rev. E* 2005,
+72, 011506 (doi:10.1103/PhysRevE.72.011506).
+
 ## What it leaves out
 
 Atoms are points with fixed charges that follow Newton's equations. No bond breaks or

@@ -497,7 +497,7 @@ static int run(int argc, char **argv)
     MdTrajectoryReader rd;
     MdFrame one;
     if (described) top = sys.top;
-    else if (!readEcceMd(eccemd, traj, top, t, source.since, err)) return fail(err);
+    else if (!readEcceMd(eccemd, traj, top, t, source.since, sys.reduced, err)) return fail(err);
     if (!rd.open(source, err)) return fail(err);
     if (rd.next(one, err) && !one.v.empty()) vel = traj;
     else noSpeeds = true;

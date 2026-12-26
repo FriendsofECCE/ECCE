@@ -1,0 +1,23 @@
+title test
+model cooke-lipid
+box 8 8 12
+runtype md
+ensemble nvt
+temperature 1.1
+thermostat langevin
+thermostat_tau 2
+timestep 0.005
+equilibration_steps 200
+equilibration_ensemble nvt
+steps 800
+thermo_every 100
+trajectory eccemd.gro
+trajectory_decimals 4
+trajectory_every 200
+write_restart eccemd.rst
+seed 1
+# the molecules and the beads of each, by which ECCE reads the trajectory
+# ecce-beads lipid 80 3
+# ecce-type head 1 X
+# ecce-type tail 1 X
+scatter lipid 80

@@ -28,7 +28,7 @@ ANALYSIS = """if [ "$mdStatus" -eq 0 ] && [ -s eccemd.gro ] && ! grep -q '^runty
   if [ -z "$mda" ] || [ ! -x "$mda" ]; then
     echo "MD analysis skipped: ECCE's mdanalysis is not installed on this host" >> @logfile@
   elif "$mda" --eccemd @inFile@ --traj eccemd.gro --out ecce-parse-md.txt > ecce_md.out 2>&1; then
-    echo "MD analysis: ecce-parse-md.txt written" >> @logfile@
+    [ ! -s ecce-parse-md.txt ] || echo "MD analysis: ecce-parse-md.txt written" >> @logfile@
   else
     echo "MD analysis failed: $(tail -n 1 ecce_md.out)" >> @logfile@
     rm -f ecce-parse-md.txt

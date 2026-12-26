@@ -1152,7 +1152,8 @@ void GmxAnalysisPanel::redraw()
 
   std::string text;
   if (p_result.get("averages_from").type() == MiniJson::Number && num(p_result.get("averages_from")) > 0)
-    text += "Averages from " + fmt(num(p_result.get("averages_from"))) + " ps\n";
+    text += "Averages from " + fmt(num(p_result.get("averages_from"))) + " " +
+            p_result.get("x").get("unit").str() + "\n";
   for (const MiniJson& s : p_result.get("summary").items()) {
     const std::string unit = s.get("unit").str();
     if (s.get("value").type() == MiniJson::Number)

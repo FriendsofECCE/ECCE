@@ -3788,6 +3788,41 @@ probably too small` when more than 0.5 % of the steps between frames exceed 0.4 
 box edge; write frames more often. Tests: `eccemd_input`,
 `eccemd_examples`, `eccemd_code`.
 
+**ECCE-MD's beads as a calculation (#1519)**: theories `FF/KremerGrest` and `FF/CookeLipid`, run type
+Molecular Dynamics only. `ES.Theory.ECCEMD.Chains` (50), `ChainLength` (20), `BeadDensity` (0.85); or `Lipids`
+(164), `LipidBoxEdge` (10), `LipidBoxHeight` (16), `LipidStart` (`random places`, `ready bilayer`).
+`ES.Runtype.ECCEMD.ReducedTemperature` (1.0; lipids 1.1), `ReducedTimeStep` (0.005), `ReducedDamp` (2.0), `Steps`
+(50000, the first fifth is not averaged), `ThermoEvery`, `FrameEvery`, `Seed`. A structure is needed but not used:
+the launch stores the beads. Results, as for the LAMMPS melt: `LJTEVEC`, `LJPEVEC` (per bead), `LJTEMPVEC`,
+`LJPRESSVEC`, `LJDENSVEC`, frames in `BEADTRACE` (sigma). Bond length, end-to-end distance and radius of gyration
+are at the end of `eccemd.mdout`. `ecce-gmxanalysis` gives `groups`, `rdf`, `density` and `energy` (per bead) in
+reduced units; select `element:X`, `atom:head`. `mdanalysis --eccemd eccemd.mdin --traj eccemd.gro` prints speeds and
+D in sigma and tau (the job leaves them in `ecce_md.out`) and writes no file for the panels. Runs made before the
+input had `# ecce-type` lines are refused. Tests: `eccemd_beads`; inputs in `tests/md/ecce_golden/beads-*.mdin`.
+
+**The input of beads in `ecce-md`**: `units lj` comes first (both bead models bring it): lengths in sigma, energies
+in epsilon, time in tau, `temperature` as kT. It sets time step 0.005, `skin` 0.4, friction time
+(`thermostat_tau`) 2 and `thermostat langevin` (the other is `rescaling`, which `npt` needs).
+
+| Keyword | Meaning |
+|---|---|
+| `model kremer-grest` | type `bead`, for polymer melts |
+| `model cooke-lipid` | molecule `lipid` (`head`, `tail`, `tail`); sets time step 0.01 and friction time 1; it forms bilayers at `temperature 1.1` |
+| `chain NAME TYPE N [K R0]` | a chain of N beads with FENE bonds (30, 1.5) |
+| `scatter MOLECULE N` | N at random places, through each other; `push_steps` (10000) steps push them apart first |
+| `box density D` | a cube for what `scatter` and `fill` put in it |
+| `lj_cutoff wca` | pairs only repel; the cutoff follows, so give none |
+| `attraction TYPE TYPE EPSILON WIDTH` | attraction beyond the contact distance; replaces that of the model (0 turns it off) |
+| `fene I J K R0`, `spring I J R0 K` | within `molecule`: a bond that cannot reach R0; a spring whose two beads still repel each other |
+
+A membrane from a random start (about half a minute on two threads):
+`model cooke-lipid`, `box 10 10 16`, `scatter lipid 164`, `runtype md`, `ensemble nvt`, `temperature 1.1`,
+`steps 50000`, `trajectory lipids.gro`, one per line. All of three seeds gave a bilayer, two of them flat across
+the short edges. A sheet across the box needs about 1.2 sigma^2 per lipid and side: choose the edges by that, and
+the third edge longer. Bigger is less certain: 320 lipids in `box 14 14 14` gave a flat sheet for one seed of three;
+the others stayed tilted or branched for 150000 steps, so try another `seed` rather than more steps.
+Tests: `md_beads`, `md_beads_melt`, `md_beads_sheet`, `md_beads_lammps`.
+
 ## Commands
 
 The `ecce-launch`, `ecce-terminate`, `ecce-reconnect`, `ecce-fetch`,

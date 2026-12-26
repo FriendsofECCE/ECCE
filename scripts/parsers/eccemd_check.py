@@ -7,7 +7,10 @@ KEYWORDS = set('title runtype box cutoff skin lj_cutoff mixing ewald_accuracy ti
                'ensemble thermostat_tau pressure barostat_tau barostat_every compressibility seed remove_momentum '
                'minimizer min_fmax min_steps min_move thermo_every trajectory trajectory_every trajectory_decimals '
                'write_restart restart_every read_restart print_forces types pairs model molecule atoms fill '
-               'minimize_first minimise_first equilibration_steps equilibration_ensemble equilibration_tau'.split())
+               'minimize_first minimise_first equilibration_steps equilibration_ensemble equilibration_tau '
+               'units chain scatter push_steps attraction thermostat'.split())
+# Beads (#1519): their models, in reduced units, with the types and molecules they bring.
+BEADS = {'kremer-grest': ('bead',), 'cooke-lipid': ('head', 'tail')}
 BLOCKS = ('types', 'pairs', 'molecule', 'atoms')
 MOLECULES = {'water': ('OW', 'HW', 'HW'), 'ethane': ('CH3', 'CH3'), 'propane': ('CH3', 'CH2', 'CH3'),
              'methanol': ('CM', 'OM', 'HM')}
@@ -60,17 +63,24 @@ def check(lines, told, finding):
             if key == 'molecule':
                 own[name] = ()
         elif key == 'model':
-            if name_of(words) not in TYPES:
-                finding('BAD', n, 'model', 'ecce-md has no model "{}" ({}).'.format(name_of(words), ', '.join(TYPES)))
+            if name_of(words) in BEADS:
+                charge.update({t: 0.0 for t in BEADS[name_of(words)]})
+                own.update({'lipid': ('head', 'tail', 'tail')} if name_of(words) == 'cooke-lipid' else {})
+                value['units'] = (n, ['lj'])
+            elif name_of(words) not in TYPES:
+                finding('BAD', n, 'model', 'ecce-md has no model "{}" ({}).'.format(
+                    name_of(words), ', '.join(list(TYPES) + list(BEADS))))
                 bad += 1
             else:
                 charge.update({t: q for t, (_, q) in TYPES[name_of(words)].items()})
+        elif key == 'chain' and len(words) in (4, 6) and words[3].isdigit():
+            own[words[1]] = (words[2],) * int(words[3])
         elif key == 'read_restart':
             read = True
-        elif key == 'fill':
+        elif key in ('fill', 'scatter'):
             what = own.get(name_of(words)) or MOLECULES.get(name_of(words)) or (name_of(words),)
             if len(words) != 3 or not words[2].isdigit() or any(t not in charge for t in what):
-                finding('BAD', n, 'fill', 'fill needs a molecule or atom type of the lines above and a number.')
+                finding('BAD', n, key, key + ' needs a molecule or atom type of the lines above and a number.')
                 bad += 1
             else:
                 sites += len(what) * int(words[2])
@@ -79,10 +89,11 @@ def check(lines, told, finding):
         finding('BAD', opened, block, 'The {} block has no end line.'.format(block))
         bad += 1
     if not sites and not read:
-        finding('BAD', 0, 'atoms', 'There are no atoms: neither an atoms block nor a fill line.')
+        finding('BAD', 0, 'atoms', 'There are no atoms: no atoms block, fill or scatter line.')
         bad += 1
-    edges = [number(w) for w in value.get('box', (0, []))[1]]
-    cutoff = number(' '.join(value.get('cutoff', (0, ['1.0']))[1]))
+    edges = [number(w) for w in value.get('box', (0, []))[1] if w != 'density']
+    # The cutoff of beads follows from their model.
+    cutoff = None if 'units' in value else number(' '.join(value.get('cutoff', (0, ['1.0']))[1]))
     if edges and None not in edges and cutoff and min(edges) < 2 * cutoff:
         finding('BAD', value['box'][0], 'box', 'The shortest box edge is {:g} nm, less than twice the cutoff of '
                 '{:g} nm.'.format(min(edges), cutoff))

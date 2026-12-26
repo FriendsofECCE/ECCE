@@ -39,8 +39,8 @@ An ECCE-MD calculation has groups, rdf, energy and density, computed by ECCE
 itself without gmx, from all frames of its eccemd.gro. The groups are those of the
 atoms it moved: a hydrogen that belongs to a CH3 or CH4 site is not among them.
 A LAMMPS run (code pack) has groups, rdf and density in the same way, from
-lammps.lammpstrj; "atom" is the atom type of its force field (atom:Ob), and a run in
-reduced units stays in them.
+lammps.lammpstrj; "atom" is the atom type of its force field (atom:Ob). A run in
+reduced units, of either code, stays in them; its energies are per bead.
 
 Code packs add analyses of GROMACS runs (parsers/<name>.mdanalysis); "groups" lists
 under "offers" those that fit the run. They need no gmx if the run stored ecce_pp.top.
@@ -591,7 +591,7 @@ def smooth(g, half):
     return out
 
 
-def first_peak_and_minimum(r, g, cn):
+def first_peak_and_minimum(r, g, cn, unit="nm"):
     """First peak of g(r) and the first minimum after it, found on g smoothed
     over 0.01 nm (a short run's g(r) is noisy bin to bin): the peak is the
     maximum of the first stretch above 1, the minimum the lowest point before
@@ -608,7 +608,7 @@ def first_peak_and_minimum(r, g, cn):
     while j < n and s[j] > 1.0:
         j += 1
     peak = max(range(i, j), key=lambda k: s[k])
-    out = [{"name": "first peak position", "value": r[peak], "unit": "nm"},
+    out = [{"name": "first peak position", "value": r[peak], "unit": unit},
            {"name": "first peak height g(r)", "value": s[peak], "unit": ""}]
     if j >= n:
         return out
@@ -618,7 +618,7 @@ def first_peak_and_minimum(r, g, cn):
     if k >= n:
         return out
     lo = min(range(peak, k), key=lambda m: s[m])
-    out += [{"name": "first minimum position", "value": r[lo], "unit": "nm"},
+    out += [{"name": "first minimum position", "value": r[lo], "unit": unit},
             {"name": "coordination number (to the first minimum)",
              "value": cn[lo] if lo < len(cn) else float("nan"), "unit": ""}]
     return out
@@ -1541,6 +1541,15 @@ class EcceMd(object):
                     if n not in self.files and os.path.isfile(p) and os.path.getsize(p) > 0:
                         self.files[n] = p
         self.calc = calc
+        if "eccemd.mdin" in self.files:
+            with open(self.files["eccemd.mdin"], errors="replace") as h:
+                if any(line.startswith("# ecce-beads ") for line in h):
+                    self.reduce()
+
+    def reduce(self):
+        """The numbers of this run are in reduced units, and stay in them."""
+        self.length, self.time, self.mass = "σ", "τ", 1
+        self.densities = {"number": "σ⁻³", "mass": "m σ⁻³"}
 
     def need(self, name):
         if name in self.files:
@@ -1562,7 +1571,7 @@ class EcceMd(object):
         if "eccemd.mdout" in self.files:
             with open(self.files["eccemd.mdout"], errors="replace") as h:
                 for line in h:
-                    found = re.match(r"averages from step \d+, (\S+) ps", line)
+                    found = re.match(r"averages from step \d+, (\S+) (?:ps|tau)", line)
                     if found:
                         return float(found.group(1))
                     if line.split()[:2] == ["step", "time"]:
@@ -1587,6 +1596,8 @@ class EcceMd(object):
                     types[w[2][:5]] = (float(w[3]), w[4])
                 elif w[:2] == ["#", "ecce-atom"] and len(w) > 3:
                     kinds[w[3][:5]] = w[3]
+                elif w[:2] == ["#", "ecce-beads"] and len(w) == 5:
+                    kinds[w[2][:5]] = w[2]
         if not types:
             raise Failure("the input of this run does not say the masses of its atoms "
                           "(# ecce-type lines): run it again with this version of ECCE")
@@ -1632,7 +1643,7 @@ class EcceMd(object):
         res["x"] = {"name": "r", "unit": nm, "values": r}
         res["series"] = [{"name": "g(r)", "unit": "", "values": g},
                          {"name": "cn(r)", "unit": "", "values": c}]
-        res["summary"] = first_peak_and_minimum(r, g, c)
+        res["summary"] = first_peak_and_minimum(r, g, c, nm)
         res["notes"].append("g(r) of %s (%d atoms) around %s (%d atoms); cn(r) is the number of "
                             "%s atoms within r of one %s atom, those of its own molecule included."
                             % (a.sel, len(sel), a.ref, len(ref), a.sel, a.ref))
@@ -1865,6 +1876,7 @@ class EcceMd(object):
         self.frames_note(said, res)
 
     UNITS = {"temperature": "K", "pressure": "bar", "volume": "nm³", "density": "kg m⁻³"}
+    REDUCED = {"temperature": "ε/k", "pressure": "ε/σ³", "volume": "σ³", "density": "σ⁻³"}
 
     def do_energy(self, a, res):
         """The columns of the table in the output, by its own heading."""
@@ -1882,6 +1894,10 @@ class EcceMd(object):
                     break
         if not rows:
             raise Failure("the output of this run has no table of energies against time")
+        # The rows of beads end with their number; their energies are given per bead.
+        beads = heads[-1] == "beads" and rows[0][-1]
+        if beads:
+            heads = heads[:-1]
         names = [n.upper() if n == "lj" else n.capitalize() for n in heads[2:]]
         res["terms"] = names
         if not a.terms:
@@ -1899,15 +1915,19 @@ class EcceMd(object):
             res["begin"] = start
         res["averages_from"] = first
         time = [r[1] for r in rows]
-        res["x"] = {"name": "time", "unit": "ps", "values": time}
+        res["x"] = {"name": "time", "unit": self.time, "values": time}
         res["series"], res["summary"] = [], []
         for want in (t.strip() for t in a.terms.split(",") if t.strip()):
             k = next((i for i, n in enumerate(names) if n.lower() == want.lower()), None)
             if k is None:
                 raise Failure("the run has no term '%s' (it has: %s)" % (want, ", ".join(names)))
-            scale = 1000 if heads[k + 2] == "density" else 1   # g/cm^3 to kg/m^3
+            if beads:
+                unit = self.REDUCED.get(heads[k + 2], "ε")
+                scale = 1 / beads if unit == "ε" else 1
+            else:
+                unit = self.UNITS.get(heads[k + 2], pretty_unit("kJ/mol"))
+                scale = 1000 if heads[k + 2] == "density" else 1   # g/cm^3 to kg/m^3
             v = [scale * r[k + 2] for r in rows]
-            unit = self.UNITS.get(heads[k + 2], pretty_unit("kJ/mol"))
             res["series"].append({"name": names[k], "unit": unit, "values": v})
             kept = [i for i, t in enumerate(time) if t >= first - 1e-6] or list(range(len(time)))
             res["summary"].append(dict(statistics([time[i] for i in kept], [v[i] for i in kept]),
@@ -1915,6 +1935,8 @@ class EcceMd(object):
         res["notes"].append("Averages over the rows of the output's table; the error estimate is "
                             "that of the means of five blocks, the drift a least-squares line's "
                             "change from start to end.")
+        if beads:
+            res["notes"].append("Reduced Lennard-Jones units; energies are per bead.")
 
 
 class Described(EcceMd):
@@ -2015,8 +2037,7 @@ class Described(EcceMd):
             if w[:1] == ["step"]:
                 self.step = float(w[1])
             if w[:2] == ["units", "reduced"]:
-                self.length, self.time, self.mass = "σ", "τ", 1
-                self.densities = {"number": "σ⁻³", "mass": "m σ⁻³"}
+                self.reduce()
             elif w[:1] == ["atom"]:
                 index = seen[w[5]] = seen.get(w[5], -1) + 1
                 mol = numbers.setdefault(w[5], len(numbers) + 1)
@@ -2252,7 +2273,7 @@ def text_report(res):
     if res["analysis"] == "energy" and "series" not in res:
         out.write("terms: %s\n" % ", ".join(res["terms"]))
     if res["analysis"] == "energy" and res.get("averages_from"):
-        out.write("Averages from %g ps\n" % res["averages_from"])
+        out.write("Averages from %g %s\n" % (res["averages_from"], res["x"]["unit"]))
     for s in res.get("summary", []):
         if "value" in s:
             out.write("%s: %s %s\n" % (s["name"], fmt(s["value"]), s["unit"]))

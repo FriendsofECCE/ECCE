@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
     const bool dynamics = in.runtype == md::RunType::Dynamics;
     md::ForceField ff(s, in.force);
     md::write_header(os, in, md::max_threads());
+    if (in.pushes() && in.read_restart.empty()) md::push_apart(s, in.force, in.push_steps, in.temperature, in.seed);
     if (dynamics && in.minimize_first && in.read_restart.empty()) {
       const md::MinimizeResult r = md::minimize(s, ff, in.min, [](int, double) {});
       os << "minimised first: " << r.steps << " steps to " << ff.last().e.total() << " kJ/mol, largest force " << r.fmax
@@ -70,7 +71,10 @@ int main(int argc, char** argv) {
     }
     if (in.draw_velocities) s.draw_velocities(in.temperature, in.seed);
     // Not again after a restart: it would change the last digits.
-    if (in.remove_momentum && s.removed_dof == 0) s.remove_momentum();
+    const bool bath = dynamics && in.ensemble.langevin && in.ensemble.kind != md::Ensemble::NVE;
+    if (in.remove_momentum && s.removed_dof == 0 && !bath) s.remove_momentum();
+    // Friction and noise act on the centre of mass too.
+    if (bath) s.removed_dof = 0;
 
     std::ofstream traj;
     if (!in.trajectory.empty()) traj = create(in.trajectory);
@@ -114,10 +118,14 @@ int main(int argc, char** argv) {
       const md::Ensemble columns = equilibrate ? std::max(kind, in.equilibration.kind) : kind;
       md::write_thermo_head(os, s, columns);
       md::Averages avg(kind);
+      md::ChainSize chains;
       const long last = dynamics ? production + in.steps : step;
       std::unique_ptr<md::Integrator> run;
       const auto start = [&](const md::EnsembleOptions& o, double exchanged) {
+        // One with friction may leave a drift behind, which nve would keep.
+        if (o.kind == md::Ensemble::NVE && s.removed_dof == 0 && in.remove_momentum) s.remove_momentum();
         if (o.kind == md::Ensemble::NVE) run.reset(new md::VelocityVerlet(in.timestep, exchanged));
+        else if (o.langevin) run.reset(new md::Langevin(in.timestep, o, in.seed, step, exchanged));
         else run.reset(new md::EnsembleVerlet(in.timestep, o, in.seed, step, exchanged));
       };
       start(equilibrate ? in.equilibration : in.ensemble, in.exchanged);
@@ -131,9 +139,15 @@ int main(int argc, char** argv) {
           ff.compute_afresh(s);
           save(step, time, run->exchanged());
         }
-        const md::Thermo t = md::measure(s, ff.last(), step, time, run->exchanged());
-        if (step >= production) avg.add(t);
-        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s, columns);
+        const bool line = step % in.thermo_every == 0 || step == last;
+        if (line || step % in.average_every == 0) {
+          const md::Thermo t = md::measure(s, ff.last(), step, time, run->exchanged());
+          if (step >= production && step % in.average_every == 0) {
+            avg.add(t);
+            if (s.reduced) chains.add(s);
+          }
+          if (line) md::write_thermo(os, t, s, columns);
+        }
         if (traj.is_open() && (step % in.trajectory_every == 0 || (dynamics && step == last)))
           md::write_frame(traj, s, in.title, time, in.trajectory_decimals);
         if (step >= last) break;
@@ -142,6 +156,7 @@ int main(int argc, char** argv) {
       in.exchanged = run->exchanged();
       if (dynamics) {
         avg.write(os, s, in);
+        md::write_chains(os, chains);
         if (kind == md::Ensemble::NPT)
           os << "  barostat steps accepted " << 100 * static_cast<md::EnsembleVerlet&>(*run).barostat_acceptance() << " %\n";
       }

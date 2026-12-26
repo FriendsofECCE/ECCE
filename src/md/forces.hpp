@@ -11,7 +11,8 @@ namespace md {
 
 struct Energies {
   double lj = 0, coulomb = 0, bond = 0, angle = 0;
-  double total() const { return lj + coulomb + bond + angle; }
+  double attraction = 0;           // of beads, see beads.hpp
+  double total() const { return lj + coulomb + bond + angle + attraction; }
 };
 
 struct ForceResult {
@@ -30,10 +31,13 @@ class ForceTerm {
 enum class Mixing { LorentzBerthelot, Geometric };
 // What happens at the Lennard-Jones cutoff.  Shift: the pair energy is moved
 // to zero there (the forces are those of Cut).  Tail: Cut plus the
-// homogeneous-fluid correction to energy and pressure.
-enum class LJCutoff { Shift, Tail, Cut };
+// homogeneous-fluid correction to energy and pressure.  Wca: beads, every pair
+// cut at its own minimum (beads.hpp).
+enum class LJCutoff { Shift, Tail, Cut, Wca };
 
 struct PairOverride { int a = 0, b = 0; double sigma = 0, epsilon = 0; };
+
+struct Attraction { int a = 0, b = 0; double epsilon = 0, width = 0; };   // beads only
 
 struct ForceOptions {
   double cutoff = 1.0;             // nm; 0 = none (only without a box)
@@ -41,8 +45,11 @@ struct ForceOptions {
   Mixing mixing = Mixing::LorentzBerthelot;
   LJCutoff lj = LJCutoff::Shift;
   std::vector<PairOverride> pairs;
+  std::vector<Attraction> attractions;
   double ewald_accuracy = 1e-5;
 };
+
+class BeadTerm;
 
 class ForceField {
  public:
@@ -57,11 +64,15 @@ class ForceField {
   const ForceOptions& options() const { return opt_; }
   void add_term(std::unique_ptr<ForceTerm> t) { terms_.push_back(std::move(t)); }
 
+  // Beads only: a soft repulsion of this height between them; below 0 the real one.
+  void soften(double height);
+
  private:
   void check_box(const System& s) const;
   ForceOptions opt_;
   NeighborList list_;
   std::vector<std::unique_ptr<ForceTerm>> terms_;
+  BeadTerm* beads_ = nullptr;      // one of terms_
   ForceResult r_;
 };
 
