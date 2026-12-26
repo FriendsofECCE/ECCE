@@ -3909,9 +3909,11 @@ CP2K, run type Energy: `ES.Runtype.GPW.Dos: 1`, `.DosNLumo` (empty orbitals, -1:
 per site; the same properties come from the `.pdos` files, also those of a deck written by hand (by kind). CP2K splits every orbital
 completely, so the parts add up to the total. ECCE-PW stores no split: its potentials have no atomic orbitals to project on.
 `ecce-periodic dos CALC [--by element|site|shell] [--element X] [--csv|--json]` prints the curves on the stored energies.
-`ecce-periodic charges A B [--scheme hirshfeld|mulliken] [--tolerance 0.8] [--csv|--json]` pairs atoms of one element by position in the
-cell and prints B - A per atom, per element and per site label; atoms without a partner are listed apart. The axes of both cells must agree
-within 15 %. The Builder does not draw this difference.
+`ecce-periodic charges A B [--scheme hirshfeld|mulliken] [--tolerance 0.8] [--csv|--json]` prints B - A per atom, per element and per
+site label. It first finds the common shift of the origin of B that pairs the most atoms, then pairs the atoms of each element with the
+least sum of squared distances; the shift and the largest distance are printed (`shift_angstrom`, `largest_distance_angstrom`).
+`other_shifts_fit: true` means that equivalent sites can be exchanged. Atoms without a partner are listed apart. Exit status 1 with the
+reason when the axes differ by more than 15 % or 10 degrees, or fewer than two thirds of the smaller cell find a partner.
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1031)**, the pack `packs/ECCE-MD` that comes with ECCE, runs on

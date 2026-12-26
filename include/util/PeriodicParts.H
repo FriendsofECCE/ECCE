@@ -34,11 +34,17 @@ struct Difference {
   std::vector<Pair> pairs;            // in the order of the first cell
   std::vector<int> onlyA, onlyB;
   std::vector<Sum> elements, sites;   // pairs only
+  std::array<double, 3> shift{};      // of B against A, in the axes of A (Angstrom)
+  double largest = 0;                 // distance of a pair after the shift
+  bool ambiguous = false;             // another shift fits as well (equivalent sites)
 };
-/** Atoms of one element whose fractional positions agree within the tolerance
- *  (Angstrom, nearest image, lengths in the mean of both cells). */
+/** Atoms of one element that lie on each other within the tolerance (Angstrom)
+ *  after the common shift with the most pairs.  A problem when the axes differ,
+ *  or when fewer than two thirds of the smaller cell find a partner. */
 Difference chargeDifference(const Cell& a, const Cell& b, double tolerance);
 
+/** The shift and the largest distance in words. */
+std::string shiftWords(const Difference& d);
 std::string text(const Difference& d, const Cell& a, const Cell& b);
 std::string csv(const Difference& d, const Cell& a, const Cell& b);
 std::string json(const Difference& d, const Cell& a, const Cell& b);
