@@ -7,6 +7,7 @@
 #endif
 #include "cint_wrap.hpp"
 #include "d3.hpp"
+#include "gradient.hpp"
 #include "grid.hpp"
 #include "integrals.hpp"
 #include "solvent.hpp"
@@ -87,6 +88,29 @@ void add_second(Mat& H, const Mat& w, const MatV& ii, const MatV& ij, const std:
           }
         }
     }
+}
+
+// hartree/bohr^2: what moving or turning the whole molecule may leave in the
+// Hessian.  A DFT grid and a solvent cavity do neither fully, hence the wide limit.
+constexpr double kInvarianceLimit = 1e-5, kInvarianceLimitGrid = 2e-2;
+
+// The largest element of the sum over atoms of m[3 a + k].
+double translation_error(const MatV& m) {
+  double worst = 0;
+  for (int k = 0; k < 3; ++k) {
+    Mat t = m[k];
+    for (size_t p = k + 3; p < m.size(); p += 3) t += m[p];
+    const double v = t.cwiseAbs().maxCoeff();
+    if (!(v <= worst)) worst = v;  // NaN too
+  }
+  return worst;
+}
+
+void check_invariance(double error, double limit, const char* what) {
+  if (error < limit) return;
+  char b[200];
+  std::snprintf(b, sizeof b, "the analytic Hessian is not right: it changes by %.1e hartree/bohr^2 when the molecule %s", error, what);
+  throw Error(b);
 }
 
 }  // namespace
@@ -191,7 +215,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
     Fn* f4 = sp ? int2e_ip1ip2_sph : int2e_ip1ip2_cart;
     int maxn = 0;
     for (auto& s : sh) maxn = std::max(maxn, s.nao);
-    const std::vector<double> Qd = schwarz_bounds(basis, true);
+    const std::vector<double> Qd = schwarz_bounds(basis, true), Q = schwarz_bounds(basis, false);
     // dm: |total density| per shell pair; dk: the largest |wch D_spin| (exchange)
     std::vector<double> dm(static_cast<size_t>(ns) * ns, 0.0), dk(dm.size(), 0.0);
     for (int I = 0; I < ns; ++I)
@@ -212,18 +236,26 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
         const int I = IJ / ns, J = IJ % ns;
         for (int K = 0; K < ns; ++K)
           for (int L = 0; L < ns; ++L) {
+            const int KL = K * ns + L;
             const double wmax = dm[I * ns + J] * dm[K * ns + L] +
                                 0.5 * exx * (dk[I * ns + K] * dk[J * ns + L] + dk[I * ns + L] * dk[J * ns + K]);
+            // The energy term needs products of two densities, a Fock derivative
+            // one density: it stays when the products vanish by symmetry.
+            const double wfock = std::max({dm[I * ns + J], dm[KL], exx / wch * dk[I * ns + K], exx / wch * dk[I * ns + L],
+                                           exx / wch * dk[J * ns + K], exx / wch * dk[J * ns + L]});
+            const bool fock = Qd[IJ] * Q[KL] * wfock >= kSchwarzThreshold;
             // the second derivatives are not bounded by the first-derivative
             // bound, but sit within a small factor of it
-            if (Qd[I * ns + J] * Qd[K * ns + L] * wmax < 0.01 * kSchwarzThreshold) continue;
+            const bool energy = Qd[IJ] * Qd[KL] * wmax >= 0.01 * kSchwarzThreshold;
+            if (!fock && !energy) continue;
             int shls[4] = {I, J, K, L};
             auto run = [&](Fn* f, CINTOpt* o, std::vector<double>& b) {
               size_t cs = f(nullptr, nullptr, shls, at, na, bs, ns, ev, o, nullptr);
               if (cache.size() < cs + 16) cache.resize(cs + 16);
               return f(b.data(), nullptr, shls, at, na, bs, ns, ev, o, cache.data()) != 0;
             };
-            const bool k1 = run(f1, o1, b1), k2 = run(f2, o2, b2), k3 = run(f3, o3, b3), k4 = run(f4, o4, b4);
+            const bool k1 = fock && run(f1, o1, b1), k2 = energy && run(f2, o2, b2), k3 = energy && run(f3, o3, b3),
+                       k4 = energy && run(f4, o4, b4);
             if (!(k1 || k2 || k3 || k4)) continue;
             const int ni = sh[I].nao, nj = sh[J].nao, nk = sh[K].nao, nl = sh[L].nao;
             const int aI = sh[I].atom, aJ = sh[J].atom, aK = sh[K].atom;
@@ -289,6 +321,16 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
     CINTdel_optimizer(&o2);
     CINTdel_optimizer(&o3);
     CINTdel_optimizer(&o4);
+  }
+
+  // Without a grid the terms at fixed orbitals are exact, and a missing
+  // integral shows before the costly part.
+  {
+    double error = 0;
+    for (const MatV& f : Fx) error = std::max(error, translation_error(f));
+    MatV rows;
+    for (int p = 0; p < P; ++p) rows.push_back(H.row(p));
+    check_invariance(std::max(error, translation_error(rows)), kInvarianceLimit, "moves");
   }
 
   // ---- exchange-correlation: skeleton second derivatives and Vxc derivatives
@@ -544,6 +586,31 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
       mm.atoms[p / 3].x[p % 3] = mol.atoms[p / 3].x[p % 3];
       for (int x = 0; x < P; ++x) H(x, p) += (gp[x] - gm[x]) / (2 * h);
     }
+  }
+
+  {
+    // A move leaves the gradient g as it is, a turn turns it: H (e x r) = e x g.
+    const double limit = xc || pcm ? kInvarianceLimitGrid : kInvarianceLimit;
+    MatV rows;
+    for (int p = 0; p < P; ++p) rows.push_back(H.row(p));
+    check_invariance(translation_error(rows), limit, "moves");
+    const std::vector<double> g = scf_gradient(basis, mol, opt, r);
+    double size = 1, worst = 0;
+    for (const Atom& a : mol.atoms)
+      for (int k = 0; k < 3; ++k) size = std::max(size, std::fabs(a.x[k] - mol.atoms[0].x[k]));
+    for (int k = 0; k < 3; ++k) {
+      const int i = (k + 1) % 3, j = (k + 2) % 3;
+      Vec turn = Vec::Zero(P), dg = Vec::Zero(P);
+      for (int a = 0; a < natm; ++a) {
+        turn(3 * a + i) = -(mol.atoms[a].x[j] - mol.atoms[0].x[j]);
+        turn(3 * a + j) = mol.atoms[a].x[i] - mol.atoms[0].x[i];
+        dg(3 * a + i) = -g[3 * a + j];
+        dg(3 * a + j) = g[3 * a + i];
+      }
+      const double v = (H * turn - dg).cwiseAbs().maxCoeff() / size;
+      if (!(v <= worst)) worst = v;
+    }
+    check_invariance(worst, limit, "turns");
   }
 
   Derivatives d;
