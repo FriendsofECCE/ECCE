@@ -28,6 +28,10 @@ configure_streams()
 
 import math
 
+# A GOAT job prints these for its first optimisation only, not for a conformer.
+if len(sys.argv) > 2 and "GOAT" in sys.argv[2]:
+    sys.exit(0)
+
 values = []
 saw_norm = False
 for line in sys.stdin:

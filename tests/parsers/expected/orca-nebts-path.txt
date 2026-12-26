@@ -196,9 +196,9 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
 
 [EGRAD][EGRADVEC]  Script=orca.egradvec  Freq=all  Skip=3  Lines=-
   Begin=^CARTESIAN GRADIENT\s*$
-  End=TIMINGS
+  End=^MAX gradient\s+\.\.\.|TIMINGS
   begins=3 delivered=3 buffered_away=0
-  block 1: begin-line=1083 fed=16 rc=0 first-fed='   1   C   :    0.000135095    0.000999734    0.000000000'
+  block 1: begin-line=1083 fed=13 rc=0 first-fed='   1   C   :    0.000135095    0.000999734    0.000000000'
     key: EGRAD
       size: 1
       values: 0.0015906043
@@ -209,7 +209,7 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: 0.000135095 0.000999734 0.000000000 0.000628990 -0.000628543 -0.000000000 -0.000764086 -0.000371190 0.000000000
       units: Hartree/Bohr
-  block 2: begin-line=1452 fed=16 rc=0 first-fed='   1   C   :   -0.000057668    0.000029714   -0.000000000'
+  block 2: begin-line=1452 fed=13 rc=0 first-fed='   1   C   :   -0.000057668    0.000029714   -0.000000000'
     key: EGRAD
       size: 1
       values: 0.0003263458
@@ -220,7 +220,7 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000057668 0.000029714 -0.000000000 -0.000030188 0.000201039 -0.000000000 0.000087856 -0.000230752 0.000000000
       units: Hartree/Bohr
-  block 3: begin-line=1825 fed=16 rc=0 first-fed='   1   C   :    0.000042928   -0.000015168    0.000000000'
+  block 3: begin-line=1825 fed=13 rc=0 first-fed='   1   C   :    0.000042928   -0.000015168    0.000000000'
     key: EGRAD
       size: 1
       values: 0.0000643587
@@ -243,9 +243,9 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
 
 [DIPOLE]  Script=orca.dipole  Freq=last  Skip=-  Lines=-
   Begin=Total Dipole Moment
-  End=Rotational spectrum
+  End=^Magnitude \(Debye\)|Rotational spectrum
   begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=2605 fed=9 rc=0 first-fed='Total Dipole Moment    :      0.036251418       0.585051907       0.000000000'
+  block 1: begin-line=2605 fed=4 rc=0 first-fed='Total Dipole Moment    :      0.036251418       0.585051907       0.000000000'
     key: DIPOLE
       size: 3
       rowlabels: X Y Z

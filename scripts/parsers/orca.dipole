@@ -26,6 +26,10 @@ from xtb_parse import configure_streams, number
 configure_streams()
 
 AU_TO_DEBYE = 2.5417980
+
+# A GOAT job prints these for its first optimisation only, not for a conformer.
+if len(sys.argv) > 2 and "GOAT" in sys.argv[2]:
+    sys.exit(0)
 for line in sys.stdin:
     m = re.search(r"Total Dipole Moment\s*:\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", line, re.ASCII)
     if m:

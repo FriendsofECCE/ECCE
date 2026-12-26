@@ -360,9 +360,9 @@ args:    '.' 'IRC' 'SCF' 'RHF' '0'
 
 [EGRAD][EGRADVEC]  Script=orca.egradvec  Freq=all  Skip=3  Lines=-
   Begin=^CARTESIAN GRADIENT\s*$
-  End=TIMINGS
+  End=^MAX gradient\s+\.\.\.|TIMINGS
   begins=2 delivered=2 buffered_away=0
-  block 1: begin-line=772 fed=16 rc=0 first-fed='   1   C   :   -0.000035388   -0.000016515    0.000000000'
+  block 1: begin-line=772 fed=13 rc=0 first-fed='   1   C   :   -0.000035388   -0.000016515    0.000000000'
     key: EGRAD
       size: 1
       values: 0.0000492264
@@ -373,7 +373,7 @@ args:    '.' 'IRC' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000035388 -0.000016515 0.000000000 0.000014016 0.000015626 -0.000000000 0.000021372 0.000000889 -0.000000000
       units: Hartree/Bohr
-  block 2: begin-line=2283 fed=16 rc=0 first-fed='   1   C   :   -0.000000444   -0.000000055    0.000000000'
+  block 2: begin-line=2283 fed=13 rc=0 first-fed='   1   C   :   -0.000000444   -0.000000055    0.000000000'
     key: EGRAD
       size: 1
       values: 0.0000009279
@@ -396,9 +396,9 @@ args:    '.' 'IRC' 'SCF' 'RHF' '0'
 
 [DIPOLE]  Script=orca.dipole  Freq=last  Skip=-  Lines=-
   Begin=Total Dipole Moment
-  End=Rotational spectrum
+  End=^Magnitude \(Debye\)|Rotational spectrum
   begins=2 delivered=1 buffered_away=1
-  block 1: begin-line=2381 fed=9 rc=0 first-fed='Total Dipole Moment    :      0.068202399       0.582204035      -0.000000000'
+  block 1: begin-line=2381 fed=4 rc=0 first-fed='Total Dipole Moment    :      0.068202399       0.582204035      -0.000000000'
     key: DIPOLE
       size: 3
       rowlabels: X Y Z

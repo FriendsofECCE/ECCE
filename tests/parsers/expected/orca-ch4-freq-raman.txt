@@ -77,9 +77,9 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
 
 [DIPOLE]  Script=orca.dipole  Freq=last  Skip=-  Lines=-
   Begin=Total Dipole Moment
-  End=Rotational spectrum
+  End=^Magnitude \(Debye\)|Rotational spectrum
   begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=897 fed=9 rc=0 first-fed='Total Dipole Moment    :     -0.000000000       0.000000000      -0.000000000'
+  block 1: begin-line=897 fed=4 rc=0 first-fed='Total Dipole Moment    :     -0.000000000       0.000000000      -0.000000000'
     key: DIPOLE
       size: 3
       rowlabels: X Y Z
