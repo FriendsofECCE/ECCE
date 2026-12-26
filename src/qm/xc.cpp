@@ -690,50 +690,52 @@ std::vector<std::vector<Mat>> XcIntegrator::kernel(const std::vector<Mat>& C, co
 // GGAs need third AO derivatives for grad(rho^xy).
 // That is at a point that stays; the grid's points move with their atoms, and
 // their weights change.  Only relative positions count, so at a point of atom p
-// the derivatives for p are minus the sum of all others: the points are taken
-// atom by atom.  On a grid held still the errors near a nucleus are far larger
-// than the force constants of a weak bond.
+// the derivatives for p are minus the sum of all others: the points of a batch
+// are sorted by atom, and what differs is done per atom.  The potentials, which
+// cost most, are made for the whole batch: split by atom they took three times
+// as long.  On a grid held still the errors near a nucleus are far larger than
+// the force constants of a weak bond.
 void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<std::vector<Mat>>& Vx) {
   Timed tm("XC hessian terms");
   const int nb = basis_.nbf(), NP = 3 * basis_.natm(), ns = static_cast<int>(P.size());
   const bool gga = spec_.gga;
-  std::vector<std::pair<int, int>> tasks;  // batch, atom the points belong to
-  for (size_t ib = 0; ib < impl_->batches.size(); ++ib) {
-    const Impl::Batch& B = impl_->batches[ib];
-    std::vector<int> own(grid_.atom.begin() + B.g0, grid_.atom.begin() + B.g0 + B.n);
-    std::sort(own.begin(), own.end());
-    own.erase(std::unique(own.begin(), own.end()), own.end());
-    for (int a : own) tasks.emplace_back(static_cast<int>(ib), a);
-  }
-  const int ntask = static_cast<int>(tasks.size());
+  const int nblk = static_cast<int>(impl_->batches.size());
+  // A potential whose elements all stay below this in a batch is left out:
+  // over 1e5 batches that is less than 1e-9.
+  constexpr double kNone = 1e-14;
 #pragma omp parallel
   {
     std::vector<std::unique_ptr<Func>> fs;
     for (int id : spec_.libxc_ids) fs.emplace_back(new Func(id, ns == 2));
     Mat Ht = Mat::Zero(NP, NP);
-    std::vector<std::vector<Mat>> Vt(ns, std::vector<Mat>(NP, Mat::Zero(nb, nb)));
+    std::vector<std::vector<Mat>> Vt(ns, std::vector<Mat>(NP, Mat::Zero(nb, nb)));  // half of it: the transpose is added last
     AoValues ao;
     std::vector<double> xyz(3 * kBatch), rin, sgin;
     Kern K;
-    Mat scratch, Mm;
+    Mat scratch, Mm, A1, A2, G, Mc, dwall;
     BeckePartition becke(basis_.molecule());
-    std::vector<double> zk(kBatch), lx(NP);
+    std::vector<double> zk(kBatch);
+    struct Group { int atom, first, n; };  // points of the batch that move with one atom
 #pragma omp for schedule(dynamic)
-    for (int it = 0; it < ntask; ++it) {
-      const Impl::Batch& B = impl_->batches[tasks[it].first];
-      const int parent = tasks[it].second, nl = static_cast<int>(B.ao.size());
-      std::vector<size_t> pt;
-      for (size_t g = B.g0; g < B.g0 + B.n; ++g)
-        if (grid_.atom[g] == parent) pt.push_back(g);
-      const int n = static_cast<int>(pt.size());
+    for (int ib = 0; ib < nblk; ++ib) {
+      const Impl::Batch& B = impl_->batches[ib];
+      const int n = B.n, nl = static_cast<int>(B.ao.size());
+      std::vector<size_t> pt(n);
+      for (int g = 0; g < n; ++g) pt[g] = B.g0 + g;
+      std::stable_sort(pt.begin(), pt.end(), [&](size_t i, size_t j) { return grid_.atom[i] < grid_.atom[j]; });
+      std::vector<Group> groups;
+      Vec w(n);
       for (int g = 0; g < n; ++g) {
         xyz[3 * g] = grid_.x[pt[g]]; xyz[3 * g + 1] = grid_.y[pt[g]]; xyz[3 * g + 2] = grid_.z[pt[g]];
+        w[g] = grid_.w[pt[g]];
+        if (groups.empty() || groups.back().atom != grid_.atom[pt[g]]) groups.push_back({grid_.atom[pt[g]], g, 0});
+        ++groups.back().n;
       }
       eval_ao(basis_, xyz.data(), n, gga ? 3 : 2, ao, &B.shells);
       const Mat* d1[3] = {&ao.dx, &ao.dy, &ao.dz};
       const Mat* d2[3][3] = {{&ao.dxx, &ao.dxy, &ao.dxz}, {&ao.dxy, &ao.dyy, &ao.dyz}, {&ao.dxz, &ao.dyz, &ao.dzz}};
       Mat Ps[2], t[2], td[2][3];
-      Vec rho[2], gr[2][3], w(n), wvr[2], sg[2][3];  // sg_s,e = w Gamma_s,e
+      Vec rho[2], gr[2][3], wvr[2], sg[2][3];  // sg_s,e = w Gamma_s,e
       for (int s = 0; s < ns; ++s) {
         gather(P[s], B.ao, Ps[s]);
         mul(ao.phi, Ps[s], t[s]);
@@ -759,45 +761,62 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
           for (int e = 0; e < 3; ++e) grp[3 * s + e] = gga ? gr[s][e][g] : 0.0;
       };
       for (int g = 0; g < n; ++g) {
-        w[g] = grid_.w[pt[g]];
-        double grp[6] = {0}, vr[2], G[6];
+        double grp[6] = {0}, vr[2], G1[6];
         grads(g, grp);
-        xc_first(K, gga, g, grp, vr, G);
+        xc_first(K, gga, g, grp, vr, G1);
         for (int s = 0; s < ns; ++s) {
           wvr[s][g] = w[g] * vr[s];
-          if (gga) for (int e = 0; e < 3; ++e) sg[s][e][g] = w[g] * G[3 * s + e];
+          if (gga) for (int e = 0; e < 3; ++e) sg[s][e][g] = w[g] * G1[3 * s + e];
         }
       }
 
-      // atoms with functions in this batch; M(m, a) = 1 when AO m sits on local atom a
+      // atoms with functions in this batch; la[m] = local atom of AO m
       std::vector<int> atoms, la(nl);
       for (int m = 0; m < nl; ++m) {
         auto it = std::find(atoms.begin(), atoms.end(), B.aoatom[m]);
         la[m] = static_cast<int>(it - atoms.begin());
         if (it == atoms.end()) atoms.push_back(B.aoatom[m]);
       }
+      std::vector<std::pair<int, int>> runs;  // first and number of AOs in a row on one atom
+      for (int m = 0; m < nl; ++m) {
+        if (m && la[m] == la[m - 1]) ++runs.back().second;
+        else runs.emplace_back(m, 1);
+      }
       // first derivatives of the weights, and the energy times the second ones
-      Mat dwall(n, NP);
-      for (int g = 0; g < n; ++g) {
-        becke.add_hessian(parent, &xyz[3 * g], w[g] * en[g], lx.data(), Ht.data());
-        for (int x = 0; x < NP; ++x) dwall(g, x) = w[g] * lx[x];
+      dwall.resize(n, NP);
+      std::vector<char> owner(NP / 3, 0);
+      for (const Group& q : groups) {
+        owner[q.atom] = 1;
+        Mat part(q.n, NP);
+        becke.add_hessian(q.atom, q.n, &xyz[3 * q.first], w.data() + q.first, en.data() + q.first, part.data(), Ht.data());
+        dwall.middleRows(q.first, q.n) = part;
       }
       for (int a = 0; a < NP / 3; ++a)
-        if ((a == parent || dwall.middleCols(3 * a, 3).cwiseAbs().maxCoeff() > 1e-14) &&
+        if ((owner[a] || dwall.middleCols(3 * a, 3).cwiseAbs().maxCoeff() > 1e-14) &&
             std::find(atoms.begin(), atoms.end(), a) == atoms.end())
           atoms.push_back(a);
       const int nal = static_cast<int>(atoms.size()), nx = 3 * nal;
-      const int lp = static_cast<int>(std::find(atoms.begin(), atoms.end(), parent) - atoms.begin());
+      std::vector<int> lp;  // local atom of each group
+      for (const Group& q : groups)
+        lp.push_back(static_cast<int>(std::find(atoms.begin(), atoms.end(), q.atom) - atoms.begin()));
       Mat dw(n, nx);
       for (int a = 0; a < nal; ++a) dw.middleCols(3 * a, 3) = dwall.middleCols(3 * atoms[a], 3);
-      // m, one column per atom at a fixed point: that of the parent when the point goes along
-      auto carry = [&](Mat& m) {
-        m.col(lp).setZero();
-        for (int a = 0; a < nal; ++a) if (a != lp) m.col(lp) -= m.col(a);
-      };
-      Mat M = Mat::Zero(nl, nal);
-      for (int m = 0; m < nl; ++m) M(m, la[m]) = 1.0;
 
+      // out(g, 3a+c) = f sum of u v over the functions of atom a, for the
+      // parent of the point minus the sum of all others
+      auto by_atom = [&](double f, const Mat& u, const Mat& v, const Mat* u2, const Mat* v2, int c, Mat& out) {
+        for (int a = 0; a < nal; ++a) out.col(3 * a + c).setZero();
+        for (int m = 0; m < nl; ++m) {
+          if (u2) out.col(3 * la[m] + c).array() += f * (u.col(m).array() * v.col(m).array() + u2->col(m).array() * v2->col(m).array());
+          else out.col(3 * la[m] + c).array() += f * u.col(m).array() * v.col(m).array();
+        }
+        for (size_t k = 0; k < groups.size(); ++k) {
+          auto own = out.col(3 * lp[k] + c).segment(groups[k].first, groups[k].n);
+          own.setZero();
+          for (int a = 0; a < nal; ++a)
+            if (a != lp[k]) own -= out.col(3 * a + c).segment(groups[k].first, groups[k].n);
+        }
+      };
       // first-order densities of the nx local perturbations, column 3a+c
       Mat dr[2], dg[2][3], a0[2], ad[2][3];
       for (int s = 0; s < ns; ++s) {
@@ -805,22 +824,15 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
         a0[s].resize(n, nx);
         if (gga) for (int e = 0; e < 3; ++e) { dg[s][e].resize(n, nx); ad[s][e].resize(n, nx); }
         for (int c = 0; c < 3; ++c) {
-          Mat r = -2.0 * (d1[c]->array() * t[s].array()).matrix() * M;
-          carry(r);
-          for (int a = 0; a < nal; ++a) dr[s].col(3 * a + c) = r.col(a);
-          if (gga)
-            for (int e = 0; e < 3; ++e) {
-              Mat q = -2.0 * (d2[c][e]->array() * t[s].array() + d1[c]->array() * td[s][e].array()).matrix() * M;
-              carry(q);
-              for (int a = 0; a < nal; ++a) dg[s][e].col(3 * a + c) = q.col(a);
-            }
+          by_atom(-2.0, *d1[c], t[s], nullptr, nullptr, c, dr[s]);
+          if (gga) for (int e = 0; e < 3; ++e) by_atom(-2.0, *d2[c][e], t[s], d1[c], &td[s][e], c, dg[s][e]);
         }
       }
       Mat den(n, nx);  // first derivatives of en
       for (int g = 0; g < n; ++g) {
-        double grp[6] = {0}, vr[2], G[6] = {0};
+        double grp[6] = {0}, vr[2], G1[6] = {0};
         grads(g, grp);
-        xc_first(K, gga, g, grp, vr, G);
+        xc_first(K, gga, g, grp, vr, G1);
         for (int x = 0; x < nx; ++x) {
           double drp[2], dgp[6] = {0}, dvr[2], dG[6];
           for (int s = 0; s < ns; ++s) {
@@ -834,8 +846,8 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
             f += vr[s] * drp[s];
             if (gga)
               for (int e = 0; e < 3; ++e) {
-                ad[s][e](g, x) = w[g] * dG[3 * s + e] + dw(g, x) * G[3 * s + e];
-                f += G[3 * s + e] * dgp[3 * s + e];
+                ad[s][e](g, x) = w[g] * dG[3 * s + e] + dw(g, x) * G1[3 * s + e];
+                f += G1[3 * s + e] * dgp[3 * s + e];
               }
           }
           den(g, x) = f;
@@ -843,76 +855,137 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
       }
 
       // second derivatives: kernel part with the weights' first derivatives, then rho^xy
-      Mat hl = den.transpose() * dw, h2 = Mat::Zero(nx, nx);
+      Mat hl = tmul(den, dw);
       for (int s = 0; s < ns; ++s) {
-        hl += a0[s].transpose() * dr[s];
-        if (gga) for (int e = 0; e < 3; ++e) hl += ad[s][e].transpose() * dg[s][e];
+        hl += tmul(a0[s], dr[s]);
+        if (gga) for (int e = 0; e < 3; ++e) hl += tmul(ad[s][e], dg[s][e]);
       }
-      for (int s = 0; s < ns; ++s)
-        for (int c = 0; c < 3; ++c)
-          for (int d = 0; d < 3; ++d) {
-            Mat Q = (d2[c][d]->array() * t[s].array()).colwise() * wvr[s].array();
-            if (gga)
-              for (int e = 0; e < 3; ++e)
-                Q.array() += (ao.d3[ao_d3_index(c, d, e)].array() * t[s].array() + d2[c][d]->array() * td[s][e].array()).colwise() *
-                             sg[s][e].array();
-            const Vec same = 2.0 * M.transpose() * Q.colwise().sum().transpose();
-            for (int a = 0; a < nal; ++a) h2(3 * a + c, 3 * a + d) += same[a];
-            Mat Kcd = tmul(*d1[c], (d1[d]->array().colwise() * wvr[s].array()).matrix());
-            if (gga)
-              for (int e = 0; e < 3; ++e)
-                Kcd += tmul(*d2[c][e], (d1[d]->array().colwise() * sg[s][e].array()).matrix()) +
-                       tmul(*d1[c], (d2[d][e]->array().colwise() * sg[s][e].array()).matrix());
-            const Mat pair = 2.0 * M.transpose() * Ps[s].cwiseProduct(Kcd) * M;
-            for (int a = 0; a < nal; ++a)
-              for (int b = 0; b < nal; ++b) h2(3 * a + c, 3 * b + d) += pair(a, b);
-          }
-      for (int turn = 0; turn < 2; ++turn) {
+      // X_c = sum_e sg_e d_ce(phi), and Z_d = vr/2 d_d(phi) + X_d: the terms of
+      // two functions are d_c(phi_m) Z_d,n + Z_c,m d_d(phi_n)
+      Mat X[2][3], Z[2][3], ts[3], u;
+      std::vector<Mat> h2(groups.size(), Mat::Zero(nx, nx));
+      for (int s = 0; s < ns; ++s) {
+        const Vec half = 0.5 * wvr[s];
         for (int d = 0; d < 3; ++d) {
-          h2.col(3 * lp + d).setZero();
-          for (int a = 0; a < nal; ++a) if (a != lp) h2.col(3 * lp + d) -= h2.col(3 * a + d);
+          const double* q[4] = {d1[d]->data(), d2[d][0]->data(), d2[d][1]->data(), d2[d][2]->data()};
+          const double* f[4] = {half.data(), sg[s][0].data(), sg[s][1].data(), sg[s][2].data()};
+          Z[s][d].resize(n, nl);
+          kernels().combine(n, nl, gga ? 4 : 1, q, f, Z[s][d].data());
+          if (!gga) continue;
+          X[s][d].resize(n, nl);
+          kernels().combine(n, nl, 3, q + 1, f + 1, X[s][d].data());
         }
-        h2.transposeInPlace();
+        // functions both on one atom
+        u = t[s].array().colwise() * wvr[s].array();
+        if (gga)
+          for (int e = 0; e < 3; ++e) {
+            u.array() += td[s][e].array().colwise() * sg[s][e].array();
+            ts[e] = t[s].array().colwise() * sg[s][e].array();
+          }
+        for (int c = 0; c < 3; ++c)
+          for (int d = c; d < 3; ++d)
+            for (int m = 0; m < nl; ++m)
+              for (size_t k = 0; k < groups.size(); ++k) {
+                const int g0 = groups[k].first, np = groups[k].n;
+                double v = d2[c][d]->col(m).segment(g0, np).dot(u.col(m).segment(g0, np));
+                if (gga)
+                  for (int e = 0; e < 3; ++e)
+                    v += ao.d3[ao_d3_index(c, d, e)].col(m).segment(g0, np).dot(ts[e].col(m).segment(g0, np));
+                h2[k](3 * la[m] + c, 3 * la[m] + d) += 2.0 * v;
+                if (c != d) h2[k](3 * la[m] + d, 3 * la[m] + c) += 2.0 * v;
+              }
+        // one function on each of two atoms
+        for (size_t k = 0; k < groups.size(); ++k) {
+          const int g0 = groups[k].first, np = groups[k].n;
+          for (int c = 0; c < 3; ++c) {
+            A1 = d1[c]->middleRows(g0, np);
+            for (int d = 0; d < 3; ++d) {
+              A2 = Z[s][d].middleRows(g0, np);
+              tmul(A1, A2, G);
+              for (int j = 0; j < nl; ++j)
+                for (const auto& q : runs) {
+                  const double v = 2.0 * Ps[s].col(j).segment(q.first, q.second).dot(G.col(j).segment(q.first, q.second));
+                  h2[k](3 * la[q.first] + c, 3 * la[j] + d) += v;
+                  h2[k](3 * la[j] + d, 3 * la[q.first] + c) += v;
+                }
+            }
+          }
+        }
       }
-      hl += h2;
+      for (size_t k = 0; k < groups.size(); ++k) {
+        Mat& h = h2[k];
+        for (int turn = 0; turn < 2; ++turn) {
+          for (int d = 0; d < 3; ++d) {
+            h.col(3 * lp[k] + d).setZero();
+            for (int a = 0; a < nal; ++a) if (a != lp[k]) h.col(3 * lp[k] + d) -= h.col(3 * a + d);
+          }
+          h.transposeInPlace();
+        }
+        hl += h;
+      }
       for (int a = 0; a < nal; ++a)
         for (int b = 0; b < nal; ++b)
           Ht.block(3 * atoms[a], 3 * atoms[b], 3, 3) += hl.block(3 * a, 3 * b, 3, 3);
 
-      // Fock derivatives: the functions' own motion, then the kernel part
-      for (int s = 0; s < ns; ++s) {
-        Mat base = ao.phi.array().colwise() * wvr[s].array();
-        if (gga) for (int e = 0; e < 3; ++e) base.array() += d1[e]->array().colwise() * sg[s][e].array();
-        for (int c = 0; c < 3; ++c) {
-          Mat Mc = tmul(*d1[c], base);
-          if (gga)
-            for (int e = 0; e < 3; ++e) Mc += tmul(*d2[c][e], (ao.phi.array().colwise() * sg[s][e].array()).matrix());
-          Mat& Vp = Vt[s][3 * parent + c];
-          for (int m = 0; m < nl; ++m) {
-            if (la[m] == lp) continue;  // moves with the points
-            Mat& V = Vt[s][3 * B.aoatom[m] + c];
-            for (int k = 0; k < nl; ++k) {
-              V(B.ao[m], B.ao[k]) -= Mc(m, k);
-              V(B.ao[k], B.ao[m]) -= Mc(m, k);
-              Vp(B.ao[m], B.ao[k]) += Mc(m, k);
-              Vp(B.ao[k], B.ao[m]) += Mc(m, k);
-            }
-          }
+      auto scatter = [&](const Mat& M, int m0, int nm, double f, Mat& V) {  // rows m0 to m0 + nm - 1
+        for (int k = 0; k < nl; ++k) {
+          const double* q = M.data() + static_cast<size_t>(k) * nl;
+          double* v = V.data() + static_cast<size_t>(B.ao[k]) * nb;
+          for (int m = m0; m < m0 + nm; ++m) v[B.ao[m]] += f * q[m];
         }
+      };
+      // Fock derivatives: the kernel part, and the functions' own motion
+      // relative to the points, which the parent of a point has reversed
+      Vec top(n), top1[3];
+      top = ao.phi.cwiseAbs().rowwise().maxCoeff();
+      if (gga) for (int e = 0; e < 3; ++e) top1[e] = d1[e]->cwiseAbs().rowwise().maxCoeff();
+      for (int s = 0; s < ns; ++s) {
+        Mat base(n, nl), own[3];
+        const double* q[4] = {ao.phi.data(), ao.dx.data(), ao.dy.data(), ao.dz.data()};
+        const double* f[4] = {wvr[s].data(), sg[s][0].data(), sg[s][1].data(), sg[s][2].data()};
+        kernels().combine(n, nl, gga ? 4 : 1, q, f, base.data());
+        for (int c = 0; c < 3; ++c) own[c].setZero(nl, nl);
         for (int x = 0; x < nx; ++x) {
+          const int a = x / 3, c = x % 3;
           const Vec hx = 0.5 * a0[s].col(x);
           Vec ax[3];
-          if (gga) for (int e = 0; e < 3; ++e) ax[e] = ad[s][e].col(x);
-          half_potential(ao, gga, hx, ax, scratch, Mm);
-          scatter_sym(Mm, B.ao, Vt[s][3 * atoms[x / 3] + x % 3]);
+          double most = (hx.array().abs() * top.array().square()).sum();
+          if (gga)
+            for (int e = 0; e < 3; ++e) {
+              ax[e] = ad[s][e].col(x);
+              most += (ax[e].array().abs() * top.array() * top1[e].array()).sum();
+            }
+          const bool some = most > kNone;
+          if (some) half_potential(ao, gga, hx, ax, scratch, Mm);
+          const auto k = std::find(lp.begin(), lp.end(), a) - lp.begin();
+          if (k < static_cast<long>(lp.size())) {
+            const int g0 = groups[k].first, np = groups[k].n;
+            A1 = d1[c]->middleRows(g0, np);
+            A2 = base.middleRows(g0, np);
+            tmul(A1, A2, Mc);
+            if (gga) {
+              A1 = X[s][c].middleRows(g0, np);
+              A2 = ao.phi.middleRows(g0, np);
+              tmul(A1, A2, G);
+              Mc += G;
+            }
+            for (int m = 0; m < nl; ++m) if (la[m] == a) Mc.row(m).setZero();  // moves with the points
+            own[c] += Mc;
+            if (some) Mm += Mc; else Mm = Mc;
+          } else if (!some) {
+            continue;
+          }
+          scatter(Mm, 0, nl, 1.0, Vt[s][3 * atoms[a] + c]);
         }
+        for (int c = 0; c < 3; ++c)
+          for (const auto& q : runs) scatter(own[c], q.first, q.second, -1.0, Vt[s][3 * B.aoatom[q.first] + c]);
       }
     }
 #pragma omp critical
     {
       H += Ht;
       for (int s = 0; s < ns; ++s)
-        for (int p = 0; p < NP; ++p) Vx[s][p] += Vt[s][p];
+        for (int p = 0; p < NP; ++p) Vx[s][p] += Vt[s][p] + Vt[s][p].transpose();
     }
   }
 }
