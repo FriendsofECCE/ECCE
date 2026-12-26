@@ -134,6 +134,34 @@ int main()
   }
   check(refused == 20, "other frameworks are refused with the reason");
 
+  // Two halves of a cell that differ by little: the shift that fits better by 0.02 to 0.2 decides, not "none".
+  for (int shifted = 0; shifted < 2; shifted++)
+    for (double apart : {0.06, 0.15, 0.30}) {
+      int wrong = 0, said = 0;
+      for (int turn = 0; turn < 20; turn++) {
+        Cell p, q;
+        p.rows = {{{{8, 0, 0}}, {{0, 5, 0}}, {{0, 0, 6}}}};
+        std::normal_distribution<double> normal(0, 1);
+        for (int half = 0; half < 2; half++)
+          for (int i = 0; i < 8; i++) {
+            Atom atom{i % 2 ? "O" : "Si", "s", {{4.0 * half + (i & 1) * 2.0 + 0.3 * (i >> 2), (i >> 1 & 1) * 2.5, (i >> 2) * 2.6}}, 0};
+            for (double& v : atom.xyz) v += apart * normal(engine) / std::sqrt(6.0);
+            p.atoms.push_back(atom);
+          }
+        q = p;
+        for (Atom& atom : q.atoms) {
+          for (double& v : atom.xyz) v += 0.7 * apart * normal(engine) / std::sqrt(3.0);
+          if (shifted) atom.xyz[0] += 4;
+        }
+        const Difference e = chargeDifference(p, q, 0.8);
+        bool same = e.pairs.size() == 16;
+        for (const Pair& x : e.pairs) same = same && x.a == x.b;
+        wrong += !same;
+        said += shiftWords(e).find("almost as well") != std::string::npos;
+      }
+      printf("       halves %.2f apart, shifted %d: %d wrong, %d said to be close\n", apart, shifted, wrong, said);
+      check(wrong == 0 && (!shifted || apart > 0.06 || said > 15), shifted ? "halves nearly the same: the true shift is found" : "halves nearly the same: no shift is kept");
+    }
   // Rock salt moved by a quarter: several shifts are equivalent, and this is said.
   Cell r;
   r.rows = {{{{4, 0, 0}}, {{0, 4, 0}}, {{0, 0, 4}}}};

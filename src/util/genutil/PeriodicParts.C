@@ -304,13 +304,14 @@ Difference chargeDifference(const Cell& a, const Cell& b, double tolerance)
 
   vector<Fit> fits;
   for (const Vec& shift : shifts(m)) fits.push_back(refine(m, shift));
-  // A crystal lies on itself after many shifts: none is preferred, then the smallest.
+  // A crystal lies on itself after many shifts: of equal ones none is preferred, then the smallest.
+  // A larger margin for none pairs the wrong atoms where two halves of a cell are nearly the same.
   size_t best = 0;
   auto rms = [&](size_t n) { return std::sqrt(fits[n].cost); };
   for (size_t n = 1; n < fits.size(); n++) {
     const size_t x = fits[n].pairs.size(), y = fits[best].pairs.size();
     const double gain = rms(best) - rms(n);
-    const bool closer = best == 0 ? gain > std::max(0.05, 0.5 * rms(0)) : gain > 0.01;
+    const bool closer = gain > 0.01;
     const bool shorter = best != 0 && std::fabs(gain) <= 0.01 && m.square(fits[n].shift) < m.square(fits[best].shift) - 1e-6;
     if (x > y || (x == y && (closer || shorter))) best = n;
   }
@@ -323,6 +324,7 @@ Difference chargeDifference(const Cell& a, const Cell& b, double tolerance)
     d.problem = out;
     return d;
   }
+  if (best && fits[0].pairs.size() == fit.pairs.size() && rms(0) - rms(best) < 0.05) d.unshifted = rms(0) - rms(best);
   if (best)
     for (size_t n = 1; n < fits.size(); n++) {
       Vec f;
@@ -351,7 +353,12 @@ string shiftWords(const Difference& d)
   snprintf(out, sizeof out, "Common shift of B (Å): %.3f %.3f %.3f. Largest distance of a pair after the shift: %.3f Å.%s",
            s[0] + 0.0, s[1] + 0.0, s[2] + 0.0, d.largest,
            d.ambiguous ? " Other shifts fit equally well, so equivalent sites can be exchanged; the smallest shift is used." : "");
-  return out;
+  string words = out;
+  if (d.unshifted > 0) {
+    snprintf(out, sizeof out, " Without a shift the atoms fit almost as well (%.3f Å more on average): other atoms are then paired, so look at both structures.", d.unshifted);
+    words += out;
+  }
+  return words;
 }
 
 static string line(const char *form, const string& a, const string& b, double x, double y, double z, double r)

@@ -36,6 +36,7 @@ struct Difference {
   std::vector<Sum> elements, sites;   // pairs only
   std::array<double, 3> shift{};      // of B against A, in the axes of A (Angstrom)
   double largest = 0;                 // distance of a pair after the shift
+  double unshifted = 0;               // > 0: no shift pairs as many atoms, this much farther apart (rms, Angstrom)
   bool ambiguous = false;             // another shift fits as well (equivalent sites)
 };
 /** Atoms of one element that lie on each other within the tolerance (Angstrom)
