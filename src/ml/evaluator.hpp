@@ -36,7 +36,9 @@ class Evaluator {
  public:
   virtual ~Evaluator() = default;
   virtual Result compute(const Structure& s, bool gradient, const Trace& trace = nullptr) = 0;
-  static std::unique_ptr<Evaluator> create(std::shared_ptr<const Model> m, bool single);
+  virtual const char* simd() const = 0;  // the inner loops in use: "avx2" or "base"
+  // baseline: without the loops for newer processors (kernels.hpp).
+  static std::unique_ptr<Evaluator> create(std::shared_ptr<const Model> m, bool single, bool baseline = false);
 };
 
 // Radial basis of one distance and its derivative.

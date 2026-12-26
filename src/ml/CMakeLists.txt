@@ -15,7 +15,7 @@ include(FetchContent)
 set(ECCE_DEPS_WITHOUT_XC ON)  # OpenMP and Eigen only
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
 
-add_library(ecceml STATIC torchfile.cpp so3.cpp model.cpp evaluator.cpp published.cpp)
+add_library(ecceml STATIC torchfile.cpp so3.cpp model.cpp evaluator.cpp kernels_base.cpp published.cpp)
 # util/Filesystem.H, and ghc::filesystem for it below macOS 10.15.
 target_include_directories(ecceml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/../../include ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party)
@@ -24,6 +24,28 @@ if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(ecceml PUBLIC OpenMP::OpenMP_CXX)
 endif()
 target_compile_options(ecceml PRIVATE -O3)
+# The inner loops a second time for AVX2 + FMA, used when the processor has
+# them (kernels.hpp); everything else keeps the platform's baseline, so one
+# package runs on every machine.  As in src/qm.
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "-mavx2 -mfma")
+check_cxx_source_compiles("#if !defined(__x86_64__) || !defined(__AVX2__)
+#error no
+#endif
+int main() { return __builtin_cpu_supports(\"avx2\"); }" ECCE_ML_CAN_AVX2)
+unset(CMAKE_REQUIRED_FLAGS)
+if(ECCE_ML_CAN_AVX2)
+  target_sources(ecceml PRIVATE kernels_avx2.cpp)
+  target_compile_definitions(ecceml PUBLIC ECCE_ML_AVX2)
+  set(_ml_avx2 -mavx2 -mfma)
+  # GCC does not keep the Windows stack aligned to 32 bytes but spills AVX
+  # registers with aligned moves (GCC bug 54412); the assembler makes them
+  # unaligned ones.
+  if(WIN32)
+    list(APPEND _ml_avx2 -Wa,-muse-unaligned-vector-move)
+  endif()
+  set_source_files_properties(kernels_avx2.cpp PROPERTIES COMPILE_OPTIONS "${_ml_avx2}")
+endif()
 target_compile_features(ecceml PUBLIC cxx_std_17)
 set_target_properties(ecceml PROPERTIES OUTPUT_NAME ecce-ml-lib)
 
@@ -45,6 +67,12 @@ foreach(_m density scalar tensor)
   add_test(NAME ml_${_m} COMMAND ml_test ${_ml_data}/${_m}.model ${_ml_data}/${_m}.txt)
   set_tests_properties(ml_${_m} PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
 endforeach()
+# The same without the loops for AVX2.
+foreach(_m density scalar tensor)
+  add_test(NAME ml_${_m}_base COMMAND ml_test ${_ml_data}/${_m}.model ${_ml_data}/${_m}.txt)
+  set_tests_properties(ml_${_m}_base PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=2;ECCE_ML_SIMD=base" PROCESSORS 2)
+endforeach()
+add_test(NAME ml_kernels COMMAND ml_test kernels -)
 add_test(NAME ml_program COMMAND ecce-ml ${_ml_data}/density.model ${_ml_data}/silicon.xyz --threads 2)
 add_test(NAME ml_program_not_a_model COMMAND ecce-ml ${_ml_data}/silicon.xyz ${_ml_data}/silicon.xyz)
 set_tests_properties(ml_program_not_a_model PROPERTIES PASS_REGULAR_EXPRESSION "ecce-ml: The model file cannot be read")
