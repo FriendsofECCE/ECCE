@@ -4,8 +4,11 @@
 "\s+step
 "neb_guess.xyz"\n
 "neb_product.xyz"\n
+%%goat\n
 %%maxcore
 %%tddft\n
+%.1f\n
+%.3f\nend\n
 %.6f
 %.8f
 %3d%17.8f%18.8f%4d\n
@@ -31,7 +34,7 @@
 -3c
 -dk
 -x2c
-.basis
+.\n
 .con
 .encode
 .frag
@@ -101,6 +104,7 @@ ai.orca
 ai.orca:
 aiso
 all
+an
 angle
 aorb
 atom:
@@ -196,11 +200,14 @@ chelpg
 chemsys.multiplicity
 ci
 coefficient
+conformer
 constraints\n
 convergence
 coordinants
+correction
 could
 couldn't
+counterpoise
 cpcm
 cs
 custom
@@ -244,6 +251,7 @@ defaults:
 defgrid
 defgrid3
 dft
+dipole
 direction
 dkh
 dkh-
@@ -264,6 +272,9 @@ energy
 epsilon
 error
 error:
+es.runtype.conformers.energywindowkj
+es.runtype.conformers.entropy
+es.runtype.counterpoise
 es.runtype.geomopt.convergencegradient
 es.runtype.geomopt.hessianfile
 es.runtype.geomopt.initialhessian
@@ -290,6 +301,7 @@ es.theory.scf.convergenceiterations
 es.theory.scf.convergencetolerance
 es.theory.scf.dielectric
 es.theory.scf.dispersion
+es.theory.scf.fragmentguess
 es.theory.scf.memorysize
 es.theory.scf.orbitalguessfile
 es.theory.scf.pointchargefile
@@ -310,10 +322,15 @@ es.theory.usesymmetry
 exc.errno
 f
 false
+false\n
+finalms
 fixed
+flipspin
+for
 fort.7
 forward
 fragment
+fragments
 freq
 frequencies
 from
@@ -326,8 +343,13 @@ generator
 geo
 geometry
 geovib
+gfn-ff
+gfn2-xtb
+goat
+goat-entropy
 gradient
 gtensor
+guess
 guessmix
 h
 has
@@ -336,6 +358,7 @@ hf-3c
 hirshfeld
 huzinaga
 i
+if
 iglo-ii
 iglo-iii
 ih
@@ -345,9 +368,11 @@ inithess
 input
 irc
 is
+it
 keyword
 latin1
 lc-blyp
+left
 lmax
 loose
 looseopt
@@ -358,6 +383,7 @@ m06
 m062x
 m06l
 ma-def2-svp
+maxen
 maxiter
 mbis
 memorysize
@@ -390,6 +416,7 @@ no
 none
 normal
 not
+note
 nroots
 nuclei
 numerical
@@ -409,7 +436,9 @@ orbital
 orbitals
 orca
 os.strerror
+out
 p
+path
 pbe
 pbe0
 pbeh-3c
@@ -443,6 +472,7 @@ r2scan
 r2scan-3c
 raman
 re.sub
+reaction
 read
 read\n
 recalc_hess
@@ -476,6 +506,8 @@ sarc/j
 sarc2-
 scan
 scf
+se
+search
 searchfor
 self.constraints
 self.d
@@ -488,6 +520,7 @@ smdsolvent
 solvation
 solvent
 sp
+starting
 state
 sto-3g
 supported.\n
@@ -525,9 +558,11 @@ ugbs
 uhf
 uks
 ump2
+unrestricted
 unsupported
 up:
 use
+used
 useroutecard
 useroutecard\s+
 usesym
@@ -546,6 +581,7 @@ wb97x
 wb97x-3c
 wb97x-d3
 wb97x-v
+with
 write
 x
 x2c
@@ -554,7 +590,10 @@ x2c-svpall
 x2c-tzvpall
 x2c-tzvppall
 x2c/j
+xtb2
+xtbff
 xyz
+xyz]:
 y
 yes
 z
