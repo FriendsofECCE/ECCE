@@ -7,6 +7,9 @@
 #include "dsm/SftpEDSI.H"
 
 #include <iostream>
+#include <map>
+#include <mutex>
+#include <unordered_map>
   using std::cout;
   using std::cerr;
   using std::endl;
@@ -162,11 +165,39 @@ bool Resource::operator!=(const Resource& rhs) const
 
 
 
+// Beside the objects, not in them: a copied Resource has a life of its own.
+// Never destroyed, since the pool deletes its resources at exit.
+namespace {
+struct Lives {
+  std::mutex mutex;
+  std::unordered_map<const Resource*, std::shared_ptr<const void>> of;
+};
+Lives& lives()
+{
+  static Lives *all = new Lives;
+  return *all;
+}
+}
+
+
+std::weak_ptr<const void> Resource::life() const
+{
+  std::lock_guard<std::mutex> lock(lives().mutex);
+  std::shared_ptr<const void> &life = lives().of[this];
+  if (!life) life = std::make_shared<char>();
+  return life;
+}
+
+
 /**
  * Destructor
  */
 Resource::~Resource()
 {
+  {
+    std::lock_guard<std::mutex> lock(lives().mutex);
+    lives().of.erase(this);
+  }
   //  cerr << "Delete Resource:\n\t" << p_url.toString() << endl;
   if (p_edsi != 0) {
     delete p_edsi;
