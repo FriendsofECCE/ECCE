@@ -8873,7 +8873,7 @@ if(PYTHON3_EXECUTABLE)
       ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
   else()
     target_link_libraries(packMergeTest PRIVATE
-      "$<LINK_GROUP:RESCAN,eccedsi;eccedav;eccecipc;eccefaces;eccexml;eccetdat;ecceutil>"
+      "$<LINK_GROUP:RESCAN,eccercmd;eccedsi;eccedav;eccecipc;eccefaces;eccexml;eccetdat;ecceutil>"
       ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
   endif()
   add_test(NAME packs_merge
