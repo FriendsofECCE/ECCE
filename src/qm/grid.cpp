@@ -1,4 +1,5 @@
 #include "grid.hpp"
+#include "kernels.hpp"
 #include <Eigen/Dense>
 #include <algorithm>
 #include <cmath>
@@ -147,59 +148,107 @@ void BeckePartition::add_log_gradient(int A, const double* p, double f, double* 
 // With L = ln(P_A/sum), l_i = ln P_i and q_i = P_i/sum:
 // L_x = l_A,x - m_x, m = sum_i q_i l_i,x;  L_xy = l_A,xy - sum_i q_i (l_i,xy +
 // l_i,x l_i,y) + m_x m_y;  share_xy/share = L_xy + L_x L_y.
-void BeckePartition::add_hessian(int A, const double* p, double f, double* g, double* H) {
+// The outer products go into one matrix product for many points: one by one,
+// at every point, they cost more than the functional itself.  A term is left
+// out when its bound is below kNone: even 1e9 of them stay under 1e-9.
+void BeckePartition::add_hessian(int A, int n, const double* xyz, const double* w, const double* e, double* dw, double* H) {
+  constexpr double kNone = 1e-18;
+  constexpr int kCols = 256;
   const int n3 = 3 * na_;
-  std::fill(g, g + n3, 0.0);
+  std::fill(dw, dw + static_cast<size_t>(n) * n3, 0.0);
   if (na_ == 1) return;
-  cells(p);
-  if (!(P_[A] > 0)) return;
-  for (int k = 0; k < na_; ++k)
-    for (int c = 0; c < 3; ++c) u_[3 * k + c] = d_[k] > 0 ? (p[c] - mol_.atoms[k].x[c]) / d_[k] : 0.0;
-  Eigen::MatrixXd S = Eigen::MatrixXd::Zero(n3, n3);  // share_xy/share, the point fixed
-  Eigen::VectorXd m = Eigen::VectorXd::Zero(n3), la = Eigen::VectorXd::Zero(n3), l(n3);
-  double others = 0;  // 1 - q_A without the cancellation
-  for (int i = 0; i < na_; ++i) if (i != A) others += P_[i] / sum_;
-  for (int i = 0; i < na_; ++i) {
-    const double q = P_[i] / sum_, ci = i == A ? others : -q;
-    if (std::fabs(ci) < 1e-20) continue;
-    l.setZero();
-    for (int j = 0; j < na_; ++j) {
-      if (j == i) continue;
-      const double R = rij_[i * na_ + j], a = aij_[i * na_ + j], mu = (d_[i] - d_[j]) / R;
-      double s1, s2;
-      becke_dlns2(mu + a * (1 - mu * mu), s1, s2);
-      const double n1 = 1 - 2 * a * mu;            // d nu/d mu
-      const double v1 = s1 * n1, v2 = s2 * n1 * n1 - 2 * a * s1;  // by mu
-      if (v1 == 0 && v2 == 0) continue;
-      double e[3], mi[3], mj[3];
-      for (int c = 0; c < 3; ++c) {
-        e[c] = (mol_.atoms[i].x[c] - mol_.atoms[j].x[c]) / R;
-        mi[c] = -(u_[3 * i + c] + mu * e[c]) / R;
-        mj[c] = (u_[3 * j + c] + mu * e[c]) / R;
-        l[3 * i + c] += v1 * mi[c];
-        l[3 * j + c] += v1 * mj[c];
-      }
-      const double w1 = ci * v1, w2 = ci * v2;
-      for (int c = 0; c < 3; ++c)
-        for (int d = 0; d < 3; ++d) {
-          const double cd = c == d ? 1.0 : 0.0, rr = mu * (cd - e[c] * e[d]) / (R * R);
-          const double ii = (cd - u_[3 * i + c] * u_[3 * i + d]) / (d_[i] * R) - (mi[c] * e[d] + e[c] * mi[d]) / R - rr;
-          const double jj = -(cd - u_[3 * j + c] * u_[3 * j + d]) / (d_[j] * R) + (mj[c] * e[d] + e[c] * mj[d]) / R - rr;
-          const double ij = (mi[c] * e[d] - e[c] * mj[d]) / R + rr;
-          S(3 * i + c, 3 * i + d) += w2 * mi[c] * mi[d] + w1 * ii;
-          S(3 * j + c, 3 * j + d) += w2 * mj[c] * mj[d] + w1 * jj;
-          S(3 * i + c, 3 * j + d) += w2 * mi[c] * mj[d] + w1 * ij;
-          S(3 * j + d, 3 * i + c) += w2 * mi[c] * mj[d] + w1 * ij;
-        }
+  Eigen::MatrixXd& S = S_;  // sum of w e share_xy/share, the points fixed
+  S.setZero(n3, n3);
+  X_.resize(n3, kCols);
+  coef_.resize(kCols);
+  Eigen::VectorXd m(n3), la(n3), L(n3);
+  int nc = 0;
+  auto flush = [&] {
+    if (!nc) return;
+    XT_.noalias() = coef_.head(nc).asDiagonal() * X_.leftCols(nc).transpose();
+    if (kernels().gemm) {
+      XX_.resize(n3, n3);
+      kernels().gemm(0, n3, n3, nc, X_.data(), n3, XT_.data(), nc, XX_.data(), n3);
+      S += XX_;
+    } else {
+      S.noalias() += X_.leftCols(nc) * XT_;
     }
-    m += q * l;
-    if (i == A) la = l; else S.noalias() -= q * l * l.transpose();
+    nc = 0;
+  };
+  auto outer = [&](double c, const Eigen::VectorXd& v) {
+    const double big = v.cwiseAbs().maxCoeff();
+    if (std::fabs(c) * big * big < kNone) return;
+    if (nc == kCols) flush();
+    X_.col(nc) = v;
+    coef_[nc++] = c;
+  };
+  Eigen::VectorXd l(n3);
+  for (int g = 0; g < n; ++g) {
+    const double* p = xyz + 3 * g;
+    const double f = w[g] * e[g];
+    cells(p);
+    if (!(P_[A] > 0)) continue;
+    for (int k = 0; k < na_; ++k)
+      for (int c = 0; c < 3; ++c) u_[3 * k + c] = d_[k] > 0 ? (p[c] - mol_.atoms[k].x[c]) / d_[k] : 0.0;
+    m.setZero();
+    la.setZero();
+    double others = 0;  // 1 - q_A without the cancellation
+    for (int i = 0; i < na_; ++i) if (i != A) others += P_[i] / sum_;
+    for (int i = 0; i < na_; ++i) {
+      const double q = P_[i] / sum_, ci = i == A ? others : -q;
+      if (std::fabs(ci) < 1e-20) continue;
+      l.setZero();
+      for (int j = 0; j < na_; ++j) {
+        if (j == i) continue;
+        const double R = rij_[i * na_ + j], ri = 1 / R, a = aij_[i * na_ + j], mu = (d_[i] - d_[j]) * ri;
+        double s1, s2;
+        becke_dlns2(mu + a * (1 - mu * mu), s1, s2);
+        const double n1 = 1 - 2 * a * mu;            // d nu/d mu
+        const double v1 = s1 * n1, v2 = s2 * n1 * n1 - 2 * a * s1;  // by mu
+        if (v1 == 0 && v2 == 0) continue;
+        double t[3], mi[3], mj[3];
+        for (int c = 0; c < 3; ++c) {
+          t[c] = (mol_.atoms[i].x[c] - mol_.atoms[j].x[c]) * ri;
+          mi[c] = -(u_[3 * i + c] + mu * t[c]) * ri;
+          mj[c] = (u_[3 * j + c] + mu * t[c]) * ri;
+          l[3 * i + c] += v1 * mi[c];
+          l[3 * j + c] += v1 * mj[c];
+        }
+        // |mu|, |u| and |t| are at most 1, so |mi|, |mj| <= 2/R
+        const double w1 = f * ci * v1, w2 = f * ci * v2, di = 1 / d_[i], dj = 1 / d_[j];
+        if ((4 * std::fabs(w2) + 5 * std::fabs(w1)) * ri * ri + std::fabs(w1) * ri * std::max(di, dj) < kNone) continue;
+        for (int d = 0; d < 3; ++d)
+          for (int c = 0; c < 3; ++c) {
+            const double cd = c == d ? 1.0 : 0.0, rr = mu * (cd - t[c] * t[d]) * ri * ri;
+            const double ii = (cd - u_[3 * i + c] * u_[3 * i + d]) * di * ri - (mi[c] * t[d] + t[c] * mi[d]) * ri - rr;
+            const double jj = -(cd - u_[3 * j + c] * u_[3 * j + d]) * dj * ri + (mj[c] * t[d] + t[c] * mj[d]) * ri - rr;
+            const double ij = w2 * mi[c] * mj[d] + w1 * ((mi[c] * t[d] - t[c] * mj[d]) * ri + rr);
+            S(3 * i + c, 3 * i + d) += w2 * mi[c] * mi[d] + w1 * ii;
+            S(3 * j + c, 3 * j + d) += w2 * mj[c] * mj[d] + w1 * jj;
+            S(3 * i + c, 3 * j + d) += ij;
+            S(3 * j + d, 3 * i + c) += ij;
+          }
+      }
+      m += q * l;
+      if (i == A) la = l; else outer(-f * q, l);
+    }
+    // l_A l_A^T comes in with weight -q_A from the sum and +1 from L_x L_y;
+    // with it, m m^T + (l_A - m)(l_A - m)^T is what is left.
+    L = la - m;
+    outer(f, m);
+    outer(f, L);
+    outer(-f * (1 - others), la);
+    double at[3] = {0, 0, 0};
+    for (int B = 0; B < na_; ++B)
+      if (B != A) for (int c = 0; c < 3; ++c) {
+        const double x = w[g] * L[3 * B + c];
+        dw[g + static_cast<size_t>(n) * (3 * B + c)] = x;
+        at[c] -= x;
+      }
+    for (int c = 0; c < 3; ++c) dw[g + static_cast<size_t>(n) * (3 * A + c)] = at[c];
   }
-  // l_A l_A^T comes in with weight -q_A from the sum and +1 from L_x L_y;
-  // with it, m m^T + (l_A - m)(l_A - m)^T is what is left.
-  const Eigen::VectorXd L = la - m;
-  S.noalias() += m * m.transpose() + L * L.transpose() - (1 - others) * la * la.transpose();
-  // The point goes along with A: its derivatives follow from translation.
+  flush();
+  // The points go along with A: its derivatives follow from translation.
   for (int c = 0; c < 3; ++c) {
     S.col(3 * A + c).setZero();
     for (int B = 0; B < na_; ++B) if (B != A) S.col(3 * A + c) -= S.col(3 * B + c);
@@ -208,9 +257,7 @@ void BeckePartition::add_hessian(int A, const double* p, double f, double* g, do
     S.row(3 * A + c).setZero();
     for (int B = 0; B < na_; ++B) if (B != A) S.row(3 * A + c) -= S.row(3 * B + c);
   }
-  for (int B = 0; B < na_; ++B)
-    if (B != A) for (int c = 0; c < 3; ++c) { g[3 * B + c] = L[3 * B + c]; g[3 * A + c] -= L[3 * B + c]; }
-  Eigen::Map<Eigen::MatrixXd>(H, n3, n3).noalias() += f * S;
+  Eigen::Map<Eigen::MatrixXd>(H, n3, n3) += S;
 }
 
 Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {

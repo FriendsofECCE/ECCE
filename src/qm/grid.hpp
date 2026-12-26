@@ -3,6 +3,7 @@
 #pragma once
 #include <array>
 #include <vector>
+#include <Eigen/Dense>
 #include "molecule.hpp"
 
 namespace qm {
@@ -22,10 +23,11 @@ class BeckePartition {
   double share(int A, const double* p);
   // g[3B+c] += f d ln(share of A at p)/dR_B, the point moving with atom A.
   void add_log_gradient(int A, const double* p, double f, double* g);
-  // The same with the second derivatives: fills g with d ln(share)/dx (3 per
-  // atom, atom A carrying the point) and adds f d2(share)/dxdy / share to H,
-  // which is column-major, 3 natm x 3 natm and symmetric.
-  void add_hessian(int A, const double* p, double f, double* g, double* H);
+  // First and second derivatives for n points xyz (3 per point) that all move
+  // with atom A: dw(g, x) = w_g d ln(share)/dx, n x 3 natm, and
+  // H += sum_g w_g e_g d2(share)/dxdy / share, 3 natm x 3 natm, both
+  // column-major; H is symmetric.
+  void add_hessian(int A, int n, const double* xyz, const double* w, const double* e, double* dw, double* H);
 
  private:
   void cells(const double* p);
@@ -34,6 +36,8 @@ class BeckePartition {
   std::vector<double> aij_, rij_;     // size adjustment, distances
   std::vector<double> d_, P_, u_, dB_;
   double sum_ = 0;
+  Eigen::MatrixXd S_, X_, XT_, XX_;  // add_hessian: sum, outer products to come
+  Eigen::VectorXd coef_;
 };
 
 // nrad radial points and nang Lebedev points per atom (nang must be one of

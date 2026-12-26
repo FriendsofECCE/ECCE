@@ -25,6 +25,7 @@
 #include "localise.hpp"
 #include "solvent.hpp"
 #include "vibration.hpp"
+#include "xc.hpp"
 #include "tscheck.hpp"
 #include <array>
 #include <map>
@@ -244,7 +245,8 @@ static void check_partition() {
         if (!H) return;
         double l[12];
         *H = Mat::Zero(12, 12);
-        b.add_hessian(A, p, s, l, H->data());
+        const double one = 1;
+        b.add_hessian(A, 1, p, &one, &s, l, H->data());
         for (int i = 0; i < 12; ++i) worst = std::max(worst, std::fabs(s * l[i] - g[i]));
       };
       Mat H;
@@ -264,8 +266,115 @@ static void check_partition() {
   check(largest > 0.1 && worst < 1e-6, "second derivatives of the grid weights", worst);
 }
 
+// f with its derivatives by two variables and by both
+struct Dual2 { double f, a, b, ab; };
+static Dual2 operator+(Dual2 x, Dual2 y) { return {x.f + y.f, x.a + y.a, x.b + y.b, x.ab + y.ab}; }
+static Dual2 operator*(double c, Dual2 x) { return {c * x.f, c * x.a, c * x.b, c * x.ab}; }
+static Dual2 operator*(Dual2 x, Dual2 y) {
+  return {x.f * y.f, x.a * y.f + x.f * y.a, x.b * y.f + x.f * y.b, x.ab * y.f + x.a * y.b + x.b * y.a + x.f * y.ab};
+}
+static Dual2 of(Dual2 x, double f, double d, double dd) { return {f, d * x.a, d * x.b, d * x.ab + dd * x.a * x.b}; }
+static Dual2 inverse(Dual2 x) { return of(x, 1 / x.f, -1 / (x.f * x.f), 2 / (x.f * x.f * x.f)); }
+static Dual2 root(Dual2 x) { const double r = std::sqrt(x.f); return of(x, r, 0.5 / r, -0.25 / (r * x.f)); }
+
+// The batched, screened derivatives of the grid weights against a plain sum
+// over points, atoms and pairs of coordinates.  One element: no size adjustment.
+static void check_partition_sum() {
+  const int na = 9, n = 40, n3 = 3 * na, A = 4;
+  Molecule m;
+  for (int a = 0; a < na; ++a) {
+    Atom at;
+    at.Z = 6;
+    at.x[0] = 2.3 * a; at.x[1] = a % 2 ? 1.6 : 0.1 * a; at.x[2] = 0.3 * (a % 3);
+    m.atoms.push_back(at);
+  }
+  std::vector<double> xyz(3 * n), w(n), e(n);
+  for (int g = 0; g < n; ++g) {
+    const double r = 0.2 + 0.09 * g;
+    const double u[3] = {std::sin(1.0 + g) * std::cos(2.4 * g), std::sin(1.0 + g) * std::sin(2.4 * g), std::cos(1.0 + g)};
+    for (int c = 0; c < 3; ++c) xyz[3 * g + c] = m.atoms[A].x[c] + r * u[c];
+    w[g] = 0.1 + 0.01 * g;
+    e[g] = -std::exp(-0.3 * r);
+  }
+  Mat H = Mat::Zero(n3, n3), dw(n, n3), Hp = H, dwp = dw;
+  BeckePartition(m).add_hessian(A, n, xyz.data(), w.data(), e.data(), dw.data(), H.data());
+  for (int x = 0; x < n3; ++x)
+    for (int y = 0; y < n3; ++y)
+      for (int g = 0; g < n; ++g) {
+        auto at = [&](int k, int c) {  // coordinate of atom k; k < 0: of the point
+          const int q = 3 * (k < 0 ? A : k) + c;
+          return Dual2{k < 0 ? xyz[3 * g + c] : m.atoms[k].x[c], double(q == x), double(q == y), 0};
+        };
+        auto distance = [&](int k, int l) {
+          Dual2 s{0, 0, 0, 0};
+          for (int c = 0; c < 3; ++c) { const Dual2 d = at(k, c) + -1.0 * at(l, c); s = s + d * d; }
+          return root(s);
+        };
+        Dual2 sum{0, 0, 0, 0}, mine = sum, r[na];
+        for (int i = 0; i < na; ++i) r[i] = distance(-1, i);
+        for (int i = 0; i < na; ++i) {
+          Dual2 P{1, 0, 0, 0};
+          for (int j = 0; j < na; ++j) {
+            if (j == i) continue;
+            Dual2 nu = (r[i] + -1.0 * r[j]) * inverse(distance(i, j));
+            for (int k = 0; k < 3; ++k) nu = 1.5 * nu + -0.5 * (nu * nu * nu);
+            P = P * (Dual2{0.5, 0, 0, 0} + -0.5 * nu);
+          }
+          sum = sum + P;
+          if (i == A) mine = P;
+        }
+        const Dual2 share = mine * inverse(sum);
+        Hp(x, y) += w[g] * e[g] * share.ab / share.f;
+        dwp(g, x) = w[g] * share.a / share.f;
+      }
+  const double big = Hp.cwiseAbs().maxCoeff(), off = std::max((H - Hp).cwiseAbs().maxCoeff(), (dw - dwp).cwiseAbs().maxCoeff());
+  check(big > 0.1 && off < 1e-10 * std::max(1.0, big), "weight derivatives of many points against a plain sum", off);
+}
+
+// XC terms of the Hessian with batches that hold points of several atoms,
+// against the sum over grids that hold the points of one atom each.
+static void check_xc_hessian_sum(BasisLibrary& lib) {
+  Molecule m;
+  const double x[4][4] = {{6, 0, 0, -1.0}, {8, 0, 0, 1.28}, {1, 0, 1.77, -2.1}, {1, 0.05, -1.75, -2.08}};
+  for (const auto& r : x) {
+    Atom at;
+    at.Z = static_cast<int>(r[0]);
+    for (int c = 0; c < 3; ++c) at.x[c] = r[c + 1];
+    m.atoms.push_back(at);
+  }
+  Basis b(m, lib, "sto-3g", 1);
+  const ScfResult r = run_scf(b, m, ScfOptions());
+  const int nb = b.nbf(), P = 12;
+  const Grid all = make_grid(m, 20, 50);
+  for (const char* name : {"b3lyp", "pbe", "svwn"}) {
+    const FunctionalSpec f = functional_by_name(name);
+    for (int ns = 1; ns <= 2; ++ns) {
+      const std::vector<Mat> D = ns == 1 ? std::vector<Mat>{r.D_a + r.D_b} : std::vector<Mat>{r.D_a, 0.8 * r.D_b};
+      using Terms = std::pair<Mat, std::vector<std::vector<Mat>>>;
+      auto none = [&] { return Terms(Mat::Zero(P, P), std::vector<std::vector<Mat>>(ns, std::vector<Mat>(P, Mat::Zero(nb, nb)))); };
+      Terms fast = none(), plain = none();
+      XcIntegrator(b, f, all).hessian_terms(D, fast.first, fast.second);
+      for (int a = 0; a < 4; ++a) {
+        Grid one;
+        for (size_t g = 0; g < all.size(); ++g)
+          if (all.atom[g] == a) {
+            one.x.push_back(all.x[g]); one.y.push_back(all.y[g]); one.z.push_back(all.z[g]);
+            one.w.push_back(all.w[g]); one.atom.push_back(a);
+          }
+        XcIntegrator(b, f, one).hessian_terms(D, plain.first, plain.second);
+      }
+      double off = (fast.first - plain.first).cwiseAbs().maxCoeff();
+      for (int s = 0; s < ns; ++s)
+        for (int p = 0; p < P; ++p) off = std::max(off, (fast.second[s][p] - plain.second[s][p]).cwiseAbs().maxCoeff());
+      check(plain.first.cwiseAbs().maxCoeff() > 0.1 && off < 1e-9,
+            std::string("XC Hessian terms, all atoms' points together against atom by atom, ") + name + (ns == 2 ? ", two spins" : ""), off);
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   check_partition();
+  check_partition_sum();
   check_kernels(kernels_base);
 #ifdef ECCE_QM_AVX2
   __builtin_cpu_init();
@@ -273,6 +382,7 @@ int main(int argc, char** argv) {
 #endif
   std::string bdir = argc > 1 ? argv[1] : "";
   BasisLibrary lib(bdir);
+  check_xc_hessian_sum(lib);
   //  A valence-only set must bring its core potential or be refused, never run
   //  without it in silence.
   for (const char* bname : {"def2-SVP", "def2-TZVPP", "cc-pVTZ-PP", "LANL2TZ"}) {

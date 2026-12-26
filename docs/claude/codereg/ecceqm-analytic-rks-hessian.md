@@ -24,6 +24,12 @@ the CPKS denominators assume canonical) stay on finite differences.
 * Points and weights move with the atoms, as in the gradient (since #1539; see
   ecceqm-fock-derivative-screening.md), so analytic and finite differences
   agree on any grid; only the smaller response grid is left (below 0.1 cm-1).
+* **Don't split the grid batches by atom to move the points**: the potentials
+  of the first-order densities (one matrix product per coordinate and batch)
+  then run on a third of the points each and scatter as often, which made
+  `hessian_terms` 3 to 4 times slower. `hessian_terms` sorts the points of a
+  batch by atom and separates only the cheap steps. `qm_unit` compares it with
+  a sum over one-atom grids, and `BeckePartition::add_hessian` with a plain sum.
 * Benchmark program: `qm_dft_hessian_check` (EXCLUDE_FROM_ALL; `ninja
   qm_dft_hessian_check`), arguments in its header.
 * Reference numbers with the grid still held fixed (99/590 pruned, step 0.002 bohr, H2O/NH3/C2H4/CH2O x
