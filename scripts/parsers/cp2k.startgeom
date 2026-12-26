@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+import io
+import os
+import re
+import sys
+
+# Python 3.6 lacks reconfigure(); job output may contain stray bytes.
+for name in ("stdin", "stdout"):
+    stream = getattr(sys, name)
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+    else:
+        setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
+                                           errors="replace", newline="\n"))
+
+# The starting structure waits in a file (first line: its energy, written by
+# cp2k.energy) until cp2k.geomtrace reads the first step.
+rows = []
+for line in sys.stdin:
+    match = re.search(r"^\s*(\d+)\s+\d+\s+([A-Za-z][A-Za-z]?)\s+\d+\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s",
+                      line, re.ASCII)
+    if match and int(match[1]) == len(rows) + 1:
+        rows.append("{}-{} {} {} {}".format(*match.groups()))
+with open(os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "cp2kGeom.start"), "w") as f:
+    f.write("\n" + "\n".join(rows) + "\n")

@@ -4575,6 +4575,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_port_test.py)
   set_tests_properties(parsers_cp2k_port PROPERTIES TIMEOUT 300)
 
+  add_test(NAME parsers_cp2k_start_frame
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_start_frame_test.py)
+  set_tests_properties(parsers_cp2k_start_frame PROPERTIES TIMEOUT 60)
+
   add_test(NAME parsers_cp2k_neb
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_neb_test.py)
@@ -6374,6 +6379,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_menus_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_menus PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # Continue from Last Geometry after a band; the items of a table row's menu.
+  add_test(NAME apps_table_row_menu
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/table_row_menu_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_table_row_menu PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
   # SSH folder root: the right-click menu on a slow link (#1273).

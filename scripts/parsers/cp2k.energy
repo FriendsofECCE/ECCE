@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import io
+import os
 import re
 import sys
 
@@ -16,3 +17,11 @@ line = sys.stdin.readline()
 match = re.search('ENERGY\\|.*energy \\[hartree\\]\\s+(-?\\d+\\.\\d+)\\s*$', line, re.ASCII)
 if match:
     print("key: TE\nsize:\n1\nvalues:\n{}\nunits:\nHartree\nEND".format(match[1]), flush=True)
+    # The first energy belongs to the starting structure (cp2k.startgeom).
+    state = os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "cp2kGeom.start")
+    if os.path.exists(state):
+        with open(state) as f:
+            kept = f.read()
+        if kept.startswith("\n"):
+            with open(state, "w") as f:
+                f.write(match[1] + kept)

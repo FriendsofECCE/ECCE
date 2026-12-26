@@ -3301,7 +3301,7 @@ CASES = [
     ),
     dict(
         #  A NiO cell, U on Ni 3d, UKS with multiplicity 3, GEO_OPT stopped
-        #  after 3 steps: three trajectory frames (each carries its own
+        #  after 3 steps: the start and three trajectory frames (each carries its own
         #  energy, so TEVEC is as long as GEOMTRACE), the forces after every
         #  step (the last is kept), and the unrestricted Mulliken table with
         #  a spin moment per atom.
@@ -3311,6 +3311,7 @@ CASES = [
         silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
         parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
         expect={
+            'GEOMTRACE': dict(blocks=1, keys={}),
             'GEOMTRACE][TEVEC': dict(blocks=3, keys={
                 'GEOMTRACE': {'size': '1 2 3', 'rowlabels': '1-Ni 2-O',
                               'columnlabels': 'X Y Z', 'units': 'Angstrom'},
