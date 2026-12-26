@@ -6,18 +6,18 @@ For tests: `ECCE_PW_CARD` counts instead of the keyword (`0`, `1` = automatic, `
 
 When the processor takes over: at an error below 10 times the tolerance or 1e-12 times the electrons, after three slow steps of the mixing at the finest accuracy, when a k-point does not converge, or after a failure. A failure in the density repeats the whole iteration, because the occupations came from the card's bands. A run counts as converged only after an iteration of the processor in which the solver converged at every k-point.
 
-Whole runs with forces and stress, convergence 1e-11 Hartree, wall time in s, RTX 3050 against 4 threads of an i7-7700, one run each on a desktop in use:
+Whole runs with forces and stress, convergence 1e-11 Hartree, wall time in s of the whole program, RTX 3050 and 4 threads of an i7-7700, the better of two runs on a desktop in use:
 
-| System | Processor | With the card |
-|---|---|---|
-| Si2, 24 Ry | 0.3 | processor (too small) |
-| Si8, 36 Ry, 2x2x2 | 4.0 | 2.5 |
-| MgO, 8 atoms, 80 Ry, 2x2x2 | 12.2 | 3.5 |
-| Al slab, 8 atoms, 24 Ry | 2.5 | 1.0 |
-| water, 8 Angstrom box, 80 Ry | 4.9 | 3.3 |
-| Si64, 24 Ry | more than 58 (stopped) | 26 |
+| System | 9.8.0-beta.1, processor | Processor | With the card |
+|---|---|---|---|
+| Si2, 24 Ry, 4x4x4 | 0.65 | 0.30 | processor (too small) |
+| Si8, 36 Ry, 2x2x2 | 4.9 | 1.5 | 1.1 |
+| MgO, 8 atoms, 80 Ry, 2x2x2 | 4.0 | 1.7 | 1.1 |
+| Al slab, 8 atoms, 24 Ry, 4x4x1 | 7.1 | 2.1 | 1.5 |
+| water, 8 Angstrom box, 80 Ry | 9.2 | 4.8 | 3.9 |
+| Si64, 24 Ry, one k-point | not run | more than 58 (stopped) | 25 |
 
-All energies agree to 1e-10 Hartree. Si64 on another computer with 3 threads: 130 s before the products used all threads, 74 s after.
+The energies of all finished runs agree to 1e-10 Hartree. Early iterations of the processor run in single precision in the second and third column.
 
 For water the potential takes 1.5 s, more than half of it libxc: not worth moving. Automatic uses the card from 40000 plane waves times bands: at 9500 (Al4) the card is slower.
 
