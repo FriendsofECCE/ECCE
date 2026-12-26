@@ -311,7 +311,8 @@ void ProjectContextPanel::updateProgress(const EcceURL &url)
     for (int row = 0; row < rows; row++) {
       GridPropElement *cell =
           dynamic_cast<GridPropElement*>(p_projectView->getElement(row, col));
-      if (!cell || trimmedUrl(cell->getResource()->getURL()) != key) continue;
+      if (!cell || !cell->getResource() ||
+          trimmedUrl(cell->getResource()->getURL()) != key) continue;
       const wxString text = wxString::FromUTF8(
           (state ? stateCellText(cell->getResource())
                  : p_calcMgr->progressCellText(cell->getResource())).c_str());
@@ -495,7 +496,8 @@ void ProjectContextPanel::writeSnapshot()
         GridElement *cell = p_projectView->getElement(row, col);
         if (col) out << '\t';
         GridPropElement *prop = dynamic_cast<GridPropElement*>(cell);
-        out << (prop && prop->getPropertyType() == GridProperty::PT_RESOURCE_ICON
+        out << (prop && prop->getResource() &&
+                prop->getPropertyType() == GridProperty::PT_RESOURCE_ICON
             ? prop->getResource()->getProp(VDoc::getEcceNamespace() + ":application")
             : string(cell->getValue().ToUTF8()));
       }
@@ -651,7 +653,8 @@ void ProjectContextPanel::selectResource(const EcceURL &url)
     for (int i = 0; i < rows; i++) {
       GridPropElement *element =
         dynamic_cast<GridPropElement*>(model->GetValueAsGridElement(i, 0));
-      if (element->getResource()->getURL() == url) {
+      if (element && element->getResource() &&
+          element->getResource()->getURL() == url) {
         row = i;
         foundRow = true;
         break;
@@ -730,6 +733,7 @@ void ProjectContextPanel::gridCellLeftDClick(wxGridEvent& event)
     
     if (element != 0) {
       Resource *resource = element->getResource();
+      if (!resource) return;   // removed; the table follows
       if (resource->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
         p_calcMgr->viewFile(resource->getURL());
       else p_calcMgr->findNode(resource->getURL(), true);
@@ -837,6 +841,10 @@ void ProjectContextPanel::gridOnKeyDown(wxKeyEvent& event)
 
             if (element != 0) {
               Resource *resource = element->getResource();
+              if (!resource) {   // removed; the table follows
+                skipEvent = false;
+                break;
+              }
               if (resource->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
                 p_calcMgr->viewFile(resource->getURL());
               else p_calcMgr->findNode(resource->getURL(), true);

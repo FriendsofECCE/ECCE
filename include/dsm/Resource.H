@@ -7,6 +7,7 @@
 #define RESOURCE_HH
 
 
+#include <memory>
 #include <string>
   using std::string;
 #include <vector>
@@ -51,6 +52,13 @@ class Resource {
     bool operator==(const Resource& rhs) const;
     bool operator!=(const Resource& rhs) const;
     virtual ~Resource();
+
+    /**
+     * Expires when this object is deleted. For whoever keeps a Resource* past
+     * the current event: the pool deletes the object when the calculation is
+     * removed or replaced, also by another program or user.
+     */
+    std::weak_ptr<const void> life() const;
 
     virtual EcceURL getURL() const;
     virtual bool isValid();

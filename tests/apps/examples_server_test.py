@@ -258,8 +258,9 @@ def case(display, results):
     print("      cut off: %.0f s" % (time.time() - started))
     log = logs[first].log or ""
     whole(first, "cut off", bad, but=(RERUN,))
-    if logs[first].crashed:
-        bad.append("cut off: the Organizer crashed")
+    if logs[first].crashed or logs[first].returncode in (134, 139):
+        bad.append("cut off: the Organizer crashed (%s)" % (logs[first].note or
+                                                           logs[first].signalName))
     if not re.search(r"example kept: %s \(it was run\)" % RERUN, log):
         bad.append("cut off: the log does not say that %s is kept" % RERUN)
     for what, (path, old) in before.items():

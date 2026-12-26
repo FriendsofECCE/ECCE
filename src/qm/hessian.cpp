@@ -366,10 +366,13 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   // integral shows before the costly part.
   {
     double error = 0;
-    for (const MatV& f : Fx) error = std::max(error, translation_error(f));
     MatV rows;
     for (int p = 0; p < P; ++p) rows.push_back(H.row(p));
-    check_invariance(std::max(error, translation_error(rows)), kInvarianceLimit, "moves");
+    std::vector<double> all(1, translation_error(rows));
+    for (const MatV& f : Fx) all.push_back(translation_error(f));
+    for (double v : all)
+      if (!(v <= error)) error = v;  // NaN too, which std::max would drop
+    check_invariance(error, kInvarianceLimit, "moves");
   }
 
   // ---- exchange-correlation: skeleton second derivatives and Vxc derivatives
