@@ -305,6 +305,13 @@ string GmxPrepare::inputText(MdTask *task)
    return recipeText(task);
 }
 
+//  The code's first input is an .mdp: under that name the checks would ask for
+//  the topology and structure that this task is there to make.
+string GmxPrepare::checkName(const JCode&) const
+{
+   return RECIPE_NAME;
+}
+
 void GmxPrepare::stageForCheck(MdTask *task, const string& dir)
 {
    const vector<string> names = task->getDataFileNames(JCode::AUXILIARY_INPUT);
@@ -678,6 +685,7 @@ void GmxPrepare::OnButtonResetaClick(wxCommandEvent&)
  * set <field> <value>   as a person would: ff water ignh merge box dist conc
  *                       pname structure (builder or a PDB path)
  * verifyfiles           the Verify dialog's lower pane (input files), lines joined by " | "
+ * verifychecks          the Verify dialog's Checks pane, on one line
  * verifydialog [PNG]     opens the Verify dialog, reports its two panes, closes it
  * cellwarning           the cut-off warning for the built mineral cell
  * mcelldir               where the unit cell's Browse... starts
@@ -736,6 +744,10 @@ string GmxPrepare::runTestCommand(const string& line)
       return p_panel->cellStartDir();
    } else if (cmd == "layout") {
       return p_panel->layoutReport();
+   } else if (cmd == "verifychecks") {
+      string text = checkText();
+      std::replace(text.begin(), text.end(), '\n', ' ');
+      return text;
    } else if (cmd == "verifydialog") {
       return verifyDialogReport(arg);
    } else if (cmd == "verifyfiles") {

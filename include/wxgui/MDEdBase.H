@@ -21,6 +21,7 @@
 #include "wxgui/MDPanelHelper.H"
 #include "wxgui/FeedbackSaveHandler.H"
 
+class JCode;
 class JMSMessage;
 class WxJMSMessageDispatch;
 class WxFragmentImport;
@@ -102,6 +103,8 @@ class MDEdBase: public MDEdBaseGUI,
       virtual void generateInputFile(MdTask *task);
       /** The input file for the settings on screen, saved or not. */
       virtual string inputText(MdTask *task);
+      /** The file name the checks are given; it tells them the kind of task. */
+      virtual string checkName(const JCode& code) const;
       /** Puts what a launch would stage into dir. */
       virtual void stageForCheck(MdTask *task, const string& dir);
       /** What the code's <InputChecker> says of the run, for the user. */

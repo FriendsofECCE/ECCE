@@ -29,6 +29,7 @@ class GmxPrepare: public MDEdBase, public WxJMSListener
       virtual void saveModelAndInputFile(MdTask *task);
       virtual void generateInputFile(MdTask *task);
       virtual string inputText(MdTask *task);
+      virtual string checkName(const JCode& code) const;
       virtual void stageForCheck(MdTask *task, const string& dir);
       virtual void updateDisabledState(ResourceDescriptor::RUNSTATE state,
                                        bool forceMsg=false);
