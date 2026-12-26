@@ -16,7 +16,7 @@ the input checker; #940: process starts are slow on Windows), counted from
 the ECCE_RCOM_LOGMODE log.
 
 Same installed tree, isolation and services as run_tests.py.  Exit 77 (skip)
-without an install or Xvfb.
+without an install, Xvfb or the packaged QE and CP2K data (the rest still runs).
 """
 
 import difflib
@@ -74,6 +74,11 @@ num_bonds: 0
 bond_list:
 """
 PERIODIC = ("qe", "cp2k")
+# The stored decks are those of the packaged libraries (Debian:
+# quantum-espresso-data-sssp, cp2k-data); without them there is no deck.
+DATA = {"qe": "/usr/share/espresso/pseudo", "qe-old": "/usr/share/espresso/pseudo",
+        "cp2k": "/usr/share/cp2k"}
+notRun = [label for label in sorted(DATA) if not os.path.isdir(DATA[label])]
 SAVE_COMMANDS = 2
 
 
@@ -140,6 +145,9 @@ def main():
         restorePrefs = fixture.settleUpgradeNotices()
         try:
             for label, source, code in CASES:
+                if label in notRun:
+                    print("NOT RUN  %s: no %s" % (label, DATA[label]))
+                    continue
                 calc = os.path.join(project, label)
                 old = source == "qe"
                 shutil.copytree(os.path.join(project, source) if old else source, calc,
@@ -195,7 +203,9 @@ def main():
                          % (len(sym.failures), "; ".join(sym.failures)))
     run_tests.checkApp = checkApp
     sys.argv = [sys.argv[0], "--app", "calced"] + sys.argv[1:]
-    return run_tests.main()
+    status = run_tests.main()
+    # All that ran is right, but not all ran: skipped, not passed.
+    return 77 if status == 0 and notRun else status
 
 
 if __name__ == "__main__":
