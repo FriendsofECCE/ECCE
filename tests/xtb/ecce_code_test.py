@@ -160,12 +160,13 @@ with tempfile.TemporaryDirectory(prefix='eccese_') as work:
     table = re.findall(r'^\d+ -\S+ \S+ \S+ ([12]) (\S+)$', Path(work, 'meso.seout').read_text(), re.M)
     check(rc == 0 and [x[0] for x in table] == ['1', '2'] and .06 < float(table[1][1]) < .08,
           'meso-2,3-difluorobutane: gauche counts twice', table)
-    # No isotope mass beyond krypton: said before anything is computed.
+    # Isotope masses beyond krypton: HI, measured 2309 cm-1 (harmonic).
     Path(work, 'hi.xyz').write_text('2\n\nH 0 0 0\nI 0 0 1.6\n')
     rc, got = run('hi.seout', 'hi.xyz', '--opt', '--hess')
     text = Path(work, 'hi.seout').read_text()
-    check(rc == 1 and 'no frequencies for a molecule with I:' in text and 'progress' not in text,
-          'frequencies of HI are refused at the start', text[-300:])
+    rows = re.search(r'^begin vibrations.*\n((?:.*\n)*?)end vibrations', text, re.M)
+    last = float(rows.group(1).split('\n')[-2].split()[1]) if rc == 0 and rows else 0
+    check(2280 < last < 2460, 'the frequency of HI', (rc, last, text[-300:]))
     script('ECCE-SE.expt', 'butane.seout', cwd=work)
     param = Path(work, 'butane.param').read_text()
     check('RunType:\tConformer Search' in param and 'ConformerWindow:\t30' in param and 'ConformerStarts:\t50' in param,

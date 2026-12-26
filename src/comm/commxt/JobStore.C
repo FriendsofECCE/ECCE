@@ -2609,10 +2609,12 @@ void interactGetFiles(void)
     string retain;
     string only;
     if (jc != 0 && jc->get_string("RetainOutputFile", only) && !only.empty()) {
-      if (!arrivedNotWhole(only) && localconn->exists(tmpStorage + "/" + only)) {
-        noteEarlier(only);
-        calcPutOutFileName(only, "");
-      }
+      std::istringstream names(only);
+      while (names >> only)
+        if (!arrivedNotWhole(only) && localconn->exists(tmpStorage + "/" + only)) {
+          noteEarlier(only);
+          calcPutOutFileName(only, "");
+        }
     } else if (jc != 0 && jc->get_string("RetainAuxiliaryOutput", retain) &&
         retain == "yes") {
       vector<TypedFile> aux = jc->getCodeFiles(JCode::AUXILIARY_OUTPUT);
@@ -3919,9 +3921,12 @@ static string importLink(const string& fileName)
   string::size_type a = fileName.rfind('.');
   if (jc != 0 && jc->get_string("RetainOutputFile", keep) && !keep.empty() &&
       a != string::npos) {
-    string::size_type b = keep.rfind('.');
-    if (b != string::npos && keep.substr(b) == fileName.substr(a))
-      name = keep;
+    std::istringstream names(keep);
+    while (names >> keep) {
+      string::size_type b = keep.rfind('.');
+      if (b != string::npos && keep.substr(b) == fileName.substr(a))
+        name = keep;
+    }
   }
   const string to = RCommand::quotePath(cpRemoteDir + "/" + name);
   (void)localconn->exec("test -e " + to + " || ln -s " +

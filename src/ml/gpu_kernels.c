@@ -80,7 +80,7 @@ GPU_DECLARE(ml_sums_back, MlArgs)
 GPU_KERNEL(ml_sums_back, MlArgs) {
   GPU_SHARED float s[17 * 64];
   const float* Q = a.S + (long long)a.tileAtom[block] * a.nlm * a.K;
-  GPU_THREADS(k) {
+  GPU_THREADS(k) if (k < a.K) {   /* a block has at least 17 threads */
     const float h = a.H[(long long)block * a.K + k], d = a.dH[(long long)block * a.K + k];
     float r = 0;
     for (int i = 0; i < a.nlm; ++i) { const float q = Q[i * a.K + k]; s[i * 64 + k] = q * h; r += a.Y[(long long)block * a.nlm + i] * q; }

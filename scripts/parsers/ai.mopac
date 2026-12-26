@@ -101,6 +101,7 @@ class Mopac(Generator):
             solvent = self.SolventToken()
             if solvent:
                 kw.append(solvent)
+            kw.append(self.AuxKeyword())
             result = b'\n' + b' '.join(kw) + b'\n' + self.TitleLine() + b'\nVibrational analysis at the optimized geometry'
         self.line = result
         return result
@@ -161,6 +162,7 @@ class Mopac(Generator):
             kw.append(solvent)
         if self.value('ES.Theory.SCF.PrintMOs') != b'0':
             kw += [b'VECTORS', b'ALLVEC', b'GRAPHF']
+        kw.append(self.AuxKeyword())
         for key, option in [('ESPCharges', b'ESP'), ('Precise', b'PRECISE')]:
             if self.value('ES.Theory.SCF.' + key) == b'1':
                 kw.append(option)
@@ -169,6 +171,17 @@ class Mopac(Generator):
             if v and numeric(v) > limit:
                 kw.append(option + v)
         return b' '.join(kw)
+
+    #  mopac.aux, from which ECCE makes results.h5.  XP and XS leave out the
+    #  density and overlap matrices.  The orbitals take 19 bytes per
+    #  coefficient, 75 MB for 2000 functions: larger systems go without.
+    def AuxKeyword(self, *args):
+        few = {b'H': 1, b'He': 1}
+        for e in b'Li Be B C N O F Ne Na Mg'.split():
+            few[e] = 4
+        functions = sum(few.get(symbol, 9) for symbol, coords in self.atoms)
+        orbitals = self.value('ES.Theory.SCF.PrintMOs') != b'0' and functions <= 2000
+        return b'AUX(PRECISION=9,MOS=%s,XP,XS)' % (b'99999' if orbitals else b'0')
 
     def SolventToken(self, *args):
         model = self.value('ES.Theory.SCF.SolvationModel')

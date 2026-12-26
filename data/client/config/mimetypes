@@ -74,6 +74,7 @@ chemical/x-mopac-input                   .mop
 chemical/x-mopac-output                  .mopout
 chemical/x-mopac-guess  .denin
 chemical/x-mopac-density  .den
+chemical/x-mopac-aux  .aux
 chemical/x-qe-input                      .pwin
 chemical/x-qe-output                     .pwout
 chemical/x-qe-save                     .qesave

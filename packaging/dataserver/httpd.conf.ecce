@@ -265,6 +265,7 @@ AddType  chemical/x-mopac-input  .mop
 AddType  chemical/x-mopac-output .mopout
 AddType  chemical/x-mopac-guess  .denin
 AddType  chemical/x-mopac-density  .den
+AddType  chemical/x-mopac-aux  .aux
 
 # Quantum ESPRESSO (pw.x). Unlike MOPAC, pw.x names NEITHER file itself
 # -- the deck is passed with "-in <file>" and the report goes to stdout
