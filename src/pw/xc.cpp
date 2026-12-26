@@ -25,25 +25,65 @@ std::array<int, 2> functionalIds(Functional functional) {
   }
 }
 
+// Real functions on the grid from their coefficients f(c, i), two in each
+// transform: the coefficients of a real function are those of a + i b apart.
+template <class F>
+std::vector<Eigen::VectorXd> onGrid(const Fft& fft, const PlaneWaves& g, int count, const F& f) {
+  const Eigen::Index n = static_cast<Eigen::Index>(fft.size()), ng = static_cast<Eigen::Index>(g.size());
+  std::vector<Eigen::VectorXd> out(static_cast<std::size_t>(count), Eigen::VectorXd(n));
+  Eigen::VectorXcd work(n);
+  for (int c = 0; c < count; c += 2) {
+    const bool two = c + 1 < count;
+    work.setZero();
+#pragma omp parallel for schedule(static)
+    for (Eigen::Index i = 0; i < ng; ++i) work[static_cast<Eigen::Index>(g.grid[i])] = two ? f(c, i) + cplx(0, 1) * f(c + 1, i) : f(c, i);
+    fft.toReal(work.data(), &g.reach);
+#pragma omp parallel for schedule(static)
+    for (Eigen::Index r = 0; r < n; ++r) {
+      out[c][r] = work[r].real();
+      if (two) out[c + 1][r] = work[r].imag();
+    }
+  }
+  return out;
+}
+
+// Minus the divergence of the three fields f(d, r), on the grid.
+template <class F>
+Eigen::VectorXd minusDivergence(const Fft& fft, const PlaneWaves& g, const F& f) {
+  const Eigen::Index n = static_cast<Eigen::Index>(fft.size()), ng = static_cast<Eigen::Index>(g.size());
+  Eigen::VectorXcd work(n), sum = Eigen::VectorXcd::Zero(ng);
+  const auto& dims = fft.dims();
+  const auto opposite = [&](std::size_t at) {   // where -G sits
+    const std::size_t n1 = static_cast<std::size_t>(dims[1]), n2 = static_cast<std::size_t>(dims[2]), n0 = static_cast<std::size_t>(dims[0]);
+    const std::size_t x = at / (n1 * n2), y = at / n2 % n1, z = at % n2;
+    return static_cast<Eigen::Index>(((n0 - x) % n0 * n1 + (n1 - y) % n1) * n2 + (n2 - z) % n2);
+  };
+  for (int d = 0; d < 3; d += 2) {
+#pragma omp parallel for schedule(static)
+    for (Eigen::Index r = 0; r < n; ++r) work[r] = cplx(f(d, r), d == 0 ? f(1, r) : 0.0);
+    fft.toReciprocal(work.data(), &g.reach);
+#pragma omp parallel for schedule(static)
+    for (Eigen::Index i = 0; i < ng; ++i) {
+      const cplx here = work[static_cast<Eigen::Index>(g.grid[i])];
+      if (d == 2) { sum[i] += g.q[i][2] * here; continue; }
+      const cplx there = std::conj(work[opposite(g.grid[i])]);
+      sum[i] += g.q[i][0] * 0.5 * (here + there) + g.q[i][1] * cplx(0, -0.5) * (here - there);
+    }
+  }
+  return std::move(onGrid(fft, g, 1, [&](int, Eigen::Index i) { return cplx(0, -1) * sum[i]; })[0]);
+}
+
 }  // namespace
 
 XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft& fft, const PlaneWaves& g,
-                             const Eigen::VectorXcd& rhoG, Eigen::Matrix3d* gradientStrain) {
+                             const Eigen::VectorXcd& rhoG, Eigen::Matrix3d* gradientStrain, bool energyOnly) {
   const std::array<int, 2> ids = functionalIds(functional);
   const bool gga = functional == Functional::PBE;
   const Func fx(ids[0]), fc(ids[1]);
   const Eigen::Index n = static_cast<Eigen::Index>(fft.size()), ng = static_cast<Eigen::Index>(g.size());
 
   // Component 0 is the density, 1 to 3 its gradient.
-  std::vector<Eigen::VectorXd> field(gga ? 4 : 1);
-#pragma omp parallel for schedule(dynamic)
-  for (int c = 0; c < static_cast<int>(field.size()); ++c) {
-    Eigen::VectorXcd work = Eigen::VectorXcd::Zero(n);
-    for (Eigen::Index i = 0; i < ng; ++i)
-      work[static_cast<Eigen::Index>(g.grid[i])] = c == 0 ? rhoG[i] : cplx(0, g.q[i][c - 1]) * rhoG[i];
-    fft.toReal(work.data(), &g.reach);
-    field[c] = work.real();
-  }
+  const std::vector<Eigen::VectorXd> field = onGrid(fft, g, gga ? 4 : 1, [&](int c, Eigen::Index i) { return c == 0 ? rhoG[i] : cplx(0, g.q[i][c - 1]) * rhoG[i]; });
 
   XcResult out;
   out.v = Eigen::VectorXd::Zero(n);
@@ -61,14 +101,18 @@ XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft&
       for (int c = 1; c < 4; ++c) sigma += field[c].segment(start, m).cwiseAbs2();
     }
     for (const Func* f : {&fx, &fc}) {
-      if (gga) xc_gga_exc_vxc(&f->f, static_cast<std::size_t>(m), rho.data(), sigma.data(), e.data(), v.data(), vs.data());
+      if (energyOnly && gga) xc_gga_exc(&f->f, static_cast<std::size_t>(m), rho.data(), sigma.data(), e.data());
+      else if (energyOnly) xc_lda_exc(&f->f, static_cast<std::size_t>(m), rho.data(), e.data());
+      else if (gga) xc_gga_exc_vxc(&f->f, static_cast<std::size_t>(m), rho.data(), sigma.data(), e.data(), v.data(), vs.data());
       else xc_lda_exc_vxc(&f->f, static_cast<std::size_t>(m), rho.data(), e.data(), v.data());
       energy.segment(start, m).array() += empty.select(0.0, e.array() * rho.array());
+      if (energyOnly) continue;
       out.v.segment(start, m).array() += empty.select(0.0, v.array());
       if (gga) vsigma.segment(start, m).array() += empty.select(0.0, vs.array());
     }
   }
   out.energy = energy.sum() * cell.volume / static_cast<double>(n);
+  if (energyOnly) return out;
 
   if (gradientStrain) {
     gradientStrain->setZero();
@@ -81,24 +125,13 @@ XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft&
 
   if (gga) {
     // v = de/drho - div(2 de/dsigma grad rho)
-    std::vector<Eigen::VectorXcd> part(3);
-#pragma omp parallel for schedule(dynamic)
-    for (int c = 0; c < 3; ++c) {
-      Eigen::VectorXcd work = (2 * vsigma.array() * field[c + 1].array()).cast<cplx>().matrix();
-      fft.toReciprocal(work.data(), &g.reach);
-      part[c].resize(ng);
-      for (Eigen::Index i = 0; i < ng; ++i) part[c][i] = cplx(0, g.q[i][c]) * work[static_cast<Eigen::Index>(g.grid[i])];
-    }
-    Eigen::VectorXcd work = Eigen::VectorXcd::Zero(n);
-    for (Eigen::Index i = 0; i < ng; ++i) work[static_cast<Eigen::Index>(g.grid[i])] = part[0][i] + part[1][i] + part[2][i];
-    fft.toReal(work.data(), &g.reach);
-    out.v -= work.real();
+    out.v += minusDivergence(fft, g, [&](int d, Eigen::Index r) { return 2 * vsigma[r] * field[d + 1][r]; });
   }
   return out;
 }
 
 XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft& fft, const PlaneWaves& g, const Eigen::VectorXcd& rhoG,
-                             const Eigen::VectorXcd& magnetisation, Eigen::Matrix3d* gradientStrain) {
+                             const Eigen::VectorXcd& magnetisation, Eigen::Matrix3d* gradientStrain, bool energyOnly) {
   const std::array<int, 2> ids = functionalIds(functional);
   const bool gga = functional == Functional::PBE;
   const Func fx(ids[0], XC_POLARIZED), fc(ids[1], XC_POLARIZED);
@@ -107,16 +140,10 @@ XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft&
 
   // Of each spin the density and its gradient.
   const int parts = gga ? 4 : 1;
-  std::vector<Eigen::VectorXd> field(2 * parts);
-#pragma omp parallel for schedule(dynamic)
-  for (int c = 0; c < 2 * parts; ++c) {
-    const Eigen::VectorXcd& mine = each[c / parts];
+  const std::vector<Eigen::VectorXd> field = onGrid(fft, g, 2 * parts, [&](int c, Eigen::Index i) {
     const int d = c % parts;
-    Eigen::VectorXcd work = Eigen::VectorXcd::Zero(n);
-    for (Eigen::Index i = 0; i < ng; ++i) work[static_cast<Eigen::Index>(g.grid[i])] = d == 0 ? mine[i] : cplx(0, g.q[i][d - 1]) * mine[i];
-    fft.toReal(work.data(), &g.reach);
-    field[c] = work.real();
-  }
+    return d == 0 ? each[c / parts][i] : cplx(0, g.q[i][d - 1]) * each[c / parts][i];
+  });
 
   // libxc keeps the spins of one point together: up, down; sigma up-up, up-down, down-down.
   Eigen::MatrixXd v = Eigen::MatrixXd::Zero(2, n), vsigma = Eigen::MatrixXd::Zero(3, gga ? n : 0);
@@ -138,11 +165,14 @@ XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft&
       sigma.col(i) << slope[0].squaredNorm(), slope[0].dot(slope[1]), slope[1].squaredNorm();
     }
     for (const Func* f : {&fx, &fc}) {
-      if (gga) xc_gga_exc_vxc(&f->f, static_cast<std::size_t>(m), rho.data(), sigma.data(), e.data(), vr.data(), vs.data());
+      if (energyOnly && gga) xc_gga_exc(&f->f, static_cast<std::size_t>(m), rho.data(), sigma.data(), e.data());
+      else if (energyOnly) xc_lda_exc(&f->f, static_cast<std::size_t>(m), rho.data(), e.data());
+      else if (gga) xc_gga_exc_vxc(&f->f, static_cast<std::size_t>(m), rho.data(), sigma.data(), e.data(), vr.data(), vs.data());
       else xc_lda_exc_vxc(&f->f, static_cast<std::size_t>(m), rho.data(), e.data(), vr.data());
       for (Eigen::Index i = 0; i < m; ++i) {
         if (field[0][start + i] + field[parts][start + i] < 1e-10) continue;
         energy[start + i] += e[i] * rho.col(i).sum();
+        if (energyOnly) continue;
         v.col(start + i) += vr.col(i);
         if (!gga) continue;
         // Nor does the energy depend on that gradient.
@@ -154,6 +184,7 @@ XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft&
   }
   XcResult out;
   out.energy = energy.sum() * cell.volume / static_cast<double>(n);
+  if (energyOnly) return out;
   out.v = v.row(0);
   out.vDown = v.row(1);
   if (gradientStrain) gradientStrain->setZero();
@@ -168,22 +199,10 @@ XcResult exchangeCorrelation(Functional functional, const Cell& cell, const Fft&
       }
   }
   // v_s = de/drho_s - div(2 de/dsigma_ss grad rho_s + de/dsigma_ud grad rho_other)
-  std::vector<Eigen::VectorXcd> part(6);
-#pragma omp parallel for schedule(dynamic)
-  for (int c = 0; c < 6; ++c) {
-    const int s = c / 3, d = c % 3;
-    Eigen::VectorXcd work = (2 * vsigma.row(2 * s).transpose().array() * field[4 * s + d + 1].array() +
-                             vsigma.row(1).transpose().array() * field[4 * (1 - s) + d + 1].array()).cast<cplx>().matrix();
-    fft.toReciprocal(work.data(), &g.reach);
-    part[c].resize(ng);
-    for (Eigen::Index i = 0; i < ng; ++i) part[c][i] = cplx(0, g.q[i][d]) * work[static_cast<Eigen::Index>(g.grid[i])];
-  }
-  for (int s = 0; s < 2; ++s) {
-    Eigen::VectorXcd work = Eigen::VectorXcd::Zero(n);
-    for (Eigen::Index i = 0; i < ng; ++i) work[static_cast<Eigen::Index>(g.grid[i])] = part[3 * s][i] + part[3 * s + 1][i] + part[3 * s + 2][i];
-    fft.toReal(work.data(), &g.reach);
-    (s ? out.vDown : out.v) -= work.real();
-  }
+  for (int s = 0; s < 2; ++s)
+    (s ? out.vDown : out.v) += minusDivergence(fft, g, [&](int d, Eigen::Index r) {
+      return 2 * vsigma(2 * s, r) * field[4 * s + d + 1][r] + vsigma(1, r) * field[4 * (1 - s) + d + 1][r];
+    });
   return out;
 }
 

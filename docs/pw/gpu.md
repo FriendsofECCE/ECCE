@@ -1,6 +1,29 @@
 # ECCE-PW: where the time goes, single precision, and an NVIDIA card (#1544)
 
-Status: the processor's matrix products and Fourier transforms use AVX2 where the processor has it, and early iterations run in single precision (`ECCE_PW_SINGLE=0` switches that off). For the card there is one kernel, `pw_fft` (`src/pw/gpu_kernels.c`). It compiles to PTX, but has never been run, on a card or on the processor, and nothing calls it.
+Status: the processor's matrix products and Fourier transforms use AVX2 and all threads. With `compute_on automatic` (large calculations) or `compute_on card` the early iterations (bands and density) run on an NVIDIA card in single precision (`gpu_scf.cpp`, `gpu_bands.cpp`, kernels in `gpu_kernels.c`); the last ones, the energy, forces and stress are calculated in double precision on the processor. Without the keyword the processor does everything. Without a card, with too little memory or after a failure one sentence on stderr says so and the processor goes on.
+
+For tests: `ECCE_PW_CARD` counts instead of the keyword (`0`, `1` = automatic, `always`, `host` = the card's kernels on the processor); `ECCE_PW_CARD_FAIL=<stage>:<n>` makes the n-th `prepare`, `solve`, `density`, `electrons` or `finish` fail; `ECCE_PW_CARD_MEMORY=<MB>` takes the card for a smaller one. `run_tests.py ... card host` or `card always` compares whole runs with the processor. Early iterations of the processor run in single precision too; `ECCE_PW_SINGLE=0` keeps them in double.
+
+When the processor takes over: at an error below 10 times the tolerance or 1e-12 times the electrons, after three slow steps of the mixing at the finest accuracy, when a k-point does not converge, or after a failure. A failure in the density repeats the whole iteration, because the occupations came from the card's bands. A run counts as converged only after an iteration of the processor in which the solver converged at every k-point.
+
+Whole runs with forces and stress, convergence 1e-11 Hartree, wall time in s of the whole program, RTX 3050 and 4 threads of an i7-7700, the better of two runs on a desktop in use:
+
+| System | 9.8.0-beta.1, processor | Processor | With the card |
+|---|---|---|---|
+| Si2, 24 Ry, 4x4x4 | 0.65 | 0.30 | processor (too small) |
+| Si8, 36 Ry, 2x2x2 | 4.9 | 1.5 | 1.1 |
+| MgO, 8 atoms, 80 Ry, 2x2x2 | 4.0 | 1.7 | 1.1 |
+| Al slab, 8 atoms, 24 Ry, 4x4x1 | 7.1 | 2.1 | 1.5 |
+| water, 8 Angstrom box, 80 Ry | 9.2 | 4.8 | 3.9 |
+| Si64, 24 Ry, one k-point | not run | more than 58 (stopped) | 25 |
+
+The energies of all finished runs agree to 1e-10 Hartree. Early iterations of the processor run in single precision in the second and third column.
+
+For water the potential takes 1.5 s, more than half of it libxc: not worth moving. Automatic uses the card from 40000 plane waves times bands: at 9500 (Al4) the card is slower.
+
+H on a band (Si8, 45^3): the transforms there and back with V and the kinetic part take 0.018 ms on the card, 0.16 in single precision on the processor; the projectors 0.022 ms. A line of n = r1 r2 points (r up to 15) is two butterflies in registers with one pass through the shared memory between them; lengths without such a pair take the older kernels.
+
+Single precision: |residual|^2 stalls at about 3e-13 Hartree^2, so the card stops at 1e-12. No sum has more than 2048 terms in single precision: longer ones left the bands orthonormal to 1e-6 only. The driver compiles the kernels at the first start (2 to 3 s) and keeps the result.
 
 All times: 4 cores with 4 threads (i7-7700), a desktop with other programs running, one run each.
 
@@ -52,10 +75,6 @@ Wall time of the SCF in s, 4 threads on a desktop processor shared with other pr
 
 The threads add their parts of the density in a fixed order, so that a run repeats to the last digit. That costs no time that can be measured (Si8 1.51 s before and 1.43 after, slab 2.44 and 2.49; with 8 threads 1.41 and 1.43, slab 2.34 and 2.35).
 
-## Estimate for the card (not measured)
-Assumed for an RTX 3050 in single precision: matrix products 1 to 2 TFlop/s (measured for real numbers in `docs/ml/gpu.md`; the processor reaches 45 to 55 GFlop/s in double and 90 to 115 in single for complex ones), and FFTs limited by memory, about 0.1 ms for 45^3 there and back. The single-precision iterations would then be some 6 times faster than in double on the processor. With a fifth of the band work left in double on the processor, 8 atoms gain about 2.7 times over AVX2 in double, hence about 1.8 times over the processor as it is now. For 64 atoms perhaps 3 times, a guess without a profile. Double precision on this card (about 0.1 TFlop/s) gains nothing for matrix products. A card with full double precision could do the last iterations too.
-
 ## Next
-1. Run `pw_fft` in host mode against `Fft::toReal`, then on the card against the processor's single-precision FFT (0.11, 0.49 and 2.1 ms for 36^3, 60^3 and 90^3). Stop if it is not at least 5 times faster.
-2. Before the card, on the processor: the potential of water (half the time; two FFTs run on one thread, and the local part is transformed again each time).
-3. `solve<float>` in `davidson.cpp` is the part to move to the card as a whole.
+1. Si64: the last two iterations in double precision take about half of the time. At the Gamma point real wavefunctions would halve them.
+2. The projectors of all k-points are held twice on the card, with and without D; D could act on the small matrix instead.

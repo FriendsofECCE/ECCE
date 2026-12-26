@@ -79,6 +79,8 @@ CASES = {
         'Theory.PW.KPointsNk1': 4, 'Theory.PW.KPointsNk2': 4, 'Theory.PW.KPointsNk3': 4})),
     'o2-triplet': (([('O', [0, 0, 0]), ('O', [0, 0, 1.2])], cube(6.0)), 'Energy', {
         'Multiplicity': 3, 'Theory.PW.KPointScheme': 'Gamma point only', 'Theory.ECCEPW.CutoffLevel': 'Low'}),
+    'si-card': (SI, 'Energy', {'Theory.ECCEPW.Device': 'Graphics card (NVIDIA)'}),
+    'si-automatic': (SI, 'Energy', {'Theory.ECCEPW.Device': 'Automatic'}),
     'si-d3': (SI, 'Energy', D3),
     'graphite-d3': (GRAPHITE, 'Geometry', dict(D3, **{'Runtype.PW.OptimizeCell': 1, 'Theory.PW.KPointsNk3': 2})),
     'graphene-bands': (GRAPHENE, 'Energy', dict(BANDS, **{'Theory.PW.KPointsNk3': 1})),
@@ -89,6 +91,7 @@ REFUSED = [
     ('LDA for another element than Si', AL, 'Energy', dict(METAL, **{'Theory.ECCEPW.Functional': 'LDA'}), 'Use PBE'),
     ('dispersion with LDA', SI, 'Energy', dict(D3, **{'Theory.ECCEPW.Functional': 'LDA'}), 'parameters for PBE and none for LDA'),
     ('another dispersion correction', SI, 'Energy', {'Theory.PW.Dispersion': 'Grimme D2'}, "'Grimme D2' is not offered"),
+    ('another device', SI, 'Energy', {'Theory.ECCEPW.Device': 'GPU'}, "'GPU' is not offered"),
     ('no lattice', (SI[0], None), 'Energy', {}, 'has no lattice'),
     ('a flat cell', (SI[0], [[1, 0, 0], [0, 1, 0], [1, 1, 0]]), 'Energy', {}, 'do not span a cell'),
     ('an odd number of electrons', AL, 'Energy', {}, '3 valence electrons, an odd number: choose Smearing'),

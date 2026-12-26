@@ -3858,7 +3858,8 @@ of the wrong parity.
 Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
-Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
+Normal, High, Own value), `.Device` (**Compute on**: `Automatic`, `Processor`,
+`Graphics card (NVIDIA)`; input `compute_on automatic|processor|card`, absent = processor; the card does early iterations only, the results are the same); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; `.DosByElement`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
 `ES.Runtype.ECCEPW.Pressure` in GPa), Vibration and GeoVib (`ES.Runtype.ECCEPW.VibStep`, the displacement in
 Angstrom, 0.01): Gamma-point modes of the cell as `VIBFREQ` and `VIB`, the three translations first with frequency 0,
