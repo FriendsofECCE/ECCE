@@ -4063,6 +4063,10 @@ add_test(NAME contacts_parity
                  ${CMAKE_SOURCE_DIR}/tests/contacts/parity_test.py
                  --cli $<TARGET_FILE:ecce-contacts>)
 set_tests_properties(contacts_parity PROPERTIES TIMEOUT 300)
+# The rows and the text of the Contacts panel.
+add_executable(contacts_table_test tests/contacts/table_test.C)
+target_link_libraries(contacts_table_test PRIVATE ecceutil)
+add_test(NAME contacts_table COMMAND contacts_table_test)
 
 # tests/displacement -- scripts/ecce_displacement.py: Kabsch fit, per-element
 # displacement and the CLI on stored calculations (#701).
@@ -8429,6 +8433,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_isotope_panel PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # Contacts panel: the table of each frame against ecce_contacts.py (#693).
+  add_test(NAME apps_contacts_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/contacts_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_contacts_panel PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # UV/Vis Spectrum panel: velocity and length ECD, and the Compare list.
   add_test(NAME apps_uvvis_panel

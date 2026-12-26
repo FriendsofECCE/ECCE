@@ -2,7 +2,7 @@
 type: map
 title: "ecce-contacts: coordination shells, H-bonds and the pattern key used to group ensembles (#693, #708)"
 area: codereg
-paths: ["include/util/Contacts.H", "src/util/genutil/Contacts.C", "src/apps/contacts/ecce-contacts.C", "scripts/ecce_contacts.py", "tests/contacts/parity_test.py", "tests/contacts/run_tests.py", "src/dsm/edsiimpl/ScanPoint.C", "src/apps/builder/GeomTracePropertyPanel.C"]
+paths: ["src/apps/builder/ContactsPanel.C", "include/util/Contacts.H", "src/util/genutil/Contacts.C", "src/apps/contacts/ecce-contacts.C", "scripts/ecce_contacts.py", "tests/contacts/parity_test.py", "tests/contacts/run_tests.py", "src/dsm/edsiimpl/ScanPoint.C", "src/apps/builder/GeomTracePropertyPanel.C"]
 issues: [693, 708, 682]
 ---
 The rules are in `src/util/genutil/Contacts.C` (no wx), shared by the C++ command
@@ -25,3 +25,10 @@ in an ensemble).
   `tests/apps/ensemble_patterns_test.py`.
 - `ecce-contacts` in an ensemble, and the `pattern` of its JSON, ignore `--cutoff-extra`.
 - Molecules come from a cell grid, not from all pairs: a solvated box is analysed per frame.
+- The Contacts panel (`ContactsPanel`) reads the scene's fragment, not the stored trace, and
+  finds a new frame, an edit or a pick in `wxEVT_IDLE` by a hash of the atoms: no single
+  event covers stepping, playback, editing and ensembles. A slow table is made at most every
+  fifth of the time, with a timer for the last frame. Its measure is an ordinary
+  `AtomMeasureDist` separator under `getTopLabel()`, held by reference together with that
+  group, because *Measure > Clear* or the end of the scene may remove it first. A marked row
+  selects two atoms, so "Selected atom" takes a new centre only from a selection of one.

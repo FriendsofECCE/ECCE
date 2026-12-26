@@ -673,6 +673,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Contacts</name>
+    <group>Geometry</group>
+    <class>ContactsPanel</class>
+    <consumer>false</consumer>
+    <allowPin>false</allowPin>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Unit Cell</name>
     <group>Geometry</group>
     <class>UnitCellPanel</class>
