@@ -54,12 +54,13 @@ def grid(path):
     return head, [dict(zip(head, r)) for r in rows[1:]]
 
 
-def open_window(display, data, project, out, window, sort=-1, again=0):
+def open_window(display, data, project, out, window, clicks="-", again=0):
+    """Open the window; `clicks` is the headings clicked, in order."""
     work = os.path.dirname(out)
     cmds = os.path.join(work, "commands-%s" % os.path.basename(out))
     with open(cmds, "w") as h:
-        h.write("dockcompare %s file://%s %s %d %s\n"
-                % (out, project, window, sort, again))
+        h.write("dockcompare %s file://%s %s %s %s\n"
+                % (out, project, window, clicks, again))
     return apps.run(display, "organizer", windowTimeout=60, settle=60,
                     env={"ECCE_TEST_ORGANIZER": cmds,
                          "ECCE_ORGANIZER_OPEN": "file://" + project,
@@ -113,14 +114,15 @@ def run(display):
         check("triage, not" in text and "kcal/mol" in text,
               "the caveat and the units stand with the table", text)
 
-        #  The heading of the affinity column sorts by it, and again reverses.
+        #  Two copies of one example score alike, so the order they come back
+        #  in is settled by the name column: clicked twice, it reverses.
         out2 = os.path.join(work, "sorted.csv")
-        open_window(display, data, project, out2, WINDOW, sort=1, again=WIDER)
+        open_window(display, data, project, out2, WINDOW, clicks="0,0", again=WIDER)
         head2, rows2 = grid(out2)
         check(head2[2] == "Within 3.0", "the re-read renames the window column", head2[2])
         check(rows2 and rows2[0].get("Within 3.0") == str(wider),
               "a wider window counts more poses", (rows2 or [{}])[0].get("Within 3.0"))
-        check([r["Ligand"] for r in rows2] == ["huprine", "huprine-2"],
+        check([r["Ligand"] for r in rows2] == ["huprine-2", "huprine"],
               "the order the reader chose survives the re-read",
               [r["Ligand"] for r in rows2])
 
@@ -136,6 +138,19 @@ def run(display):
               "a folder whose members used different boxes says so", text3)
         marked = [r["Ligand"] for r in rows3 if "a different box" in r.get("Note", "")]
         check(len(marked) == 1, "the odd member is the one marked", marked)
+        best3 = [r["Ligand"] for r in rows3]
+        check(best3 == sorted(best3, key=lambda n: float(
+                  next(r for r in rows3 if r["Ligand"] == n)["Best (kcal/mol)"])),
+              "the table opens with the best score first", best3)
+
+        #  Here the two really differ, so the affinity heading has something to
+        #  sort: clicked twice it puts the weakest first.
+        out4 = os.path.join(work, "mixed-sorted.csv")
+        open_window(display, mixed, project2, out4, WINDOW, clicks="1,1")
+        rows4 = grid(out4)[1]
+        check([r["Ligand"] for r in rows4] == list(reversed(best3)),
+              "the affinity heading clicked twice reverses the ranking",
+              [r["Ligand"] for r in rows4])
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

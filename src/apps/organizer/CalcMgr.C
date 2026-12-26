@@ -3078,22 +3078,28 @@ void CalcMgr::runTestCommand(const string& line)
         for (const string& name : dlg.referenceChoices()) outcome += " | choice=" + name;
       }
     } else if (command == "dockcompare") {
-      // "dockcompare <out.csv> <url> [window] [sortcolumn] [newwindow]": the
+      // "dockcompare <out.csv> <url> [window] [clicks] [newwindow]": the
       // Compare Docking window's own table written as CSV, its lines around
-      // the table as <out.csv>.text (#1373). The sort is driven through the
-      // same call a heading click makes.
+      // the table as <out.csv>.text (#1373). `clicks` is a comma list of
+      // column numbers, each driven through the same call a click on that
+      // heading makes, so clicking one heading twice reverses it here too.
       std::istringstream args(calcName);
-      string out, url;
+      string out, url, clicks;
       double window = 1.0, again = 0;
-      int sortColumn = -1;
       args >> out >> url;
       if (!(args >> window) || window <= 0) window = 1.0;
-      args >> sortColumn >> again;
+      args >> clicks >> again;
       DockCompareWindow *d = new DockCompareWindow(this, EcceURL(url), window);
       string why;
       if (!d->ok(why)) outcome = "failed: " + why;
       else {
-        if (sortColumn >= 0) d->sortBy(sortColumn);
+        for (size_t at = 0; at < clicks.size(); ) {
+          size_t end = clicks.find(',', at);
+          if (end == string::npos) end = clicks.size();
+          const string one = clicks.substr(at, end - at);
+          if (!one.empty() && one != "-") d->sortBy(atoi(one.c_str()));
+          at = end + 1;
+        }
         if (again > 0 && !d->setWindow(again, why)) outcome = "failed: " + why;
         if (outcome.empty()) {
           std::ofstream(out) << d->csv();
