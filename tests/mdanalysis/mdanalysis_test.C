@@ -442,6 +442,41 @@ static void testConductivityCharges(const std::string &dir)
   check(std::fabs(both.transference[0] - 1) < 1e-9, "the cations carry it all");
 }
 
+//  Chains longer than the box that stretch and shrink about a centre moving at
+//  constant speed: MSD(t) = (v t)^2.  A chain folded to the nearest images of
+//  its first atom has a centre that jumps.
+static void testLongChains(const std::string &dir)
+{
+  const int chains = 3, atoms = 40, frames = 60;
+  const double L = 4.0, v[3] = {0.02, -0.03, 0.01};
+  MdTopology top;
+  std::string err, text = "[ moleculetype ]\nPOL 3\n[ atoms ]\n";
+  for (int a = 1; a <= atoms; a++)
+    text += std::to_string(a) + " C 1 POL C " + std::to_string(a) + " 0 14.0\n";
+  check(readTopology(writeFile(dir + "/chain.top", text + "[ molecules ]\nPOL 3\n"), top, err),
+        "long chains: topology reads");
+  const std::string trr = dir + "/chain.trr";
+  FILE *f = fopen(trr.c_str(), "wb");
+  for (int t = 0; t < frames; t++) {
+    std::vector<float> x;
+    const double gap = 0.12 + 0.03 * std::sin(0.7 * t);
+    for (int c = 0; c < chains; c++)
+      for (int a = 0; a < atoms; a++)
+        for (int k = 0; k < 3; k++) {
+          const double r = 1.1 * c + v[k] * t + (k == c ? gap * (a - 0.5 * (atoms - 1)) : 0);
+          x.push_back((float)(r - L * std::floor(r / L)));
+        }
+    writeTrrFrame(f, chains * atoms, t, (float)t, (float)L, x, std::vector<float>());
+  }
+  fclose(f);
+  std::vector<MsdCurve> ms;
+  bool right = displacement(trr, top, 20, ms, err) && ms.size() == 1 && !ms[0].msd.empty();
+  const double v2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+  for (size_t i = 0; right && i < ms[0].msd.size(); i++)
+    right = std::fabs(ms[0].msd[i] - v2 * ms[0].time[i] * ms[0].time[i]) < 1e-4;
+  check(right, "long chains: the displacement of a chain longer than the box");
+}
+
 int main(int argc, char **argv)
 {
   const std::string dir = argc > 1 ? argv[1] : ".";
@@ -553,6 +588,7 @@ int main(int argc, char **argv)
   check(line.ok && std::fabs(line.D - 1) < 1e-12, "fit of an exact line: D = slope/6");
   testRmsf(dir);
   testConductivityCharges(dir);
+  testLongChains(dir);
   testHbondTable(dir);
   testHbondLifetime(dir);
   testCutFiles(dir, argc > 2 ? argv[2] : "");
