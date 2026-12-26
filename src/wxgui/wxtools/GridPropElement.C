@@ -58,6 +58,7 @@ GridPropElement::GridPropElement(Resource *resource, ResourceProperty *property)
 
   // Save local copy of Resource
   p_resource = resource;
+  p_life = resource->life();
 
   // Save local copy of ResourceProperty
   delete p_property;  // the base constructor made a plain one
@@ -159,7 +160,7 @@ wxGridCellAttr *GridPropElement::getAttributes()
 
 Resource *GridPropElement::getResource() const 
 {
-  return p_resource;
+  return p_life.expired() ? 0 : p_resource;
 }
 
 
@@ -167,7 +168,9 @@ wxString GridPropElement::getResourceIconValue()
 {
   wxString ret = "";
 
-  int imageIdx = WxResourceImageList::getImageIndex(p_resource);
+  Resource *resource = getResource();
+  if (!resource) return ret;
+  int imageIdx = WxResourceImageList::getImageIndex(resource);
   ret = StringConverter::toString(imageIdx).c_str();
   return ret;
 }
