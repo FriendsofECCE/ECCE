@@ -180,7 +180,9 @@ bool readMopacAux(const string& path, Model& m, string& err);
 bool rigidRotation(const vector<double>& from, const vector<double>& to, double R[9]);
 void rotateVectors(vector<double>& v, const double R[9]);
 vector<double> rotatedHessian(vector<double> H, size_t n, const double R[9]);  // upper triangle
-bool linearMolecule(const vector<double>& coord);
+// Translations and rotations, mass-weighted and orthonormal: 6, 5 for a linear
+// molecule (atoms within about offAxis bohr of the axis), 3 for an atom.
+vector<vector<double> > rigidMotions(const vector<double>& coord, const vector<double>& mass, double offAxis = 1e-3);
 // Turn a one-frame model with s, p and d functions onto other coordinates
 // of the same structure (bohr).
 bool reorient(Model& m, const vector<double>& target, string& err);
@@ -208,7 +210,7 @@ struct Invariants {
 };
 Invariants check(const Model& m);
 // cm-1, negative = imaginary; masses chosen from provenance code
-bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& freq);
+bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& freq, double offAxis = 1e-3);
 
 }
 #endif

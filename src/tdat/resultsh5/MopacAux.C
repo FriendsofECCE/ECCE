@@ -13,6 +13,7 @@ namespace resultsh5 {
 namespace {
 
 const double BOHR = 0.529177210903, EV = 27.211386245988, KCAL = 627.509474063;
+const double KCAL_CM = KCAL/219474.6313702;   // kcal/mol in one cm-1
 const double DEBYE = 2.541746473;
 const double MDYN = 15.5691412;       // mdyn/Angstrom in one Eh/bohr2
 //  More orbitals than this are left out: the matrix alone is 200 MB.
@@ -42,6 +43,11 @@ void numbersIn(const string& line, vector<double>& out) {
       if (sign) t = c;
     } else t += c;
   }
+}
+
+double realOf(string s) {
+  std::replace(s.begin(), s.end(), 'D', 'E');
+  return atof(s.c_str());
 }
 
 //  " NAME:UNIT[count]=rest".  Data lines have no '='.
@@ -123,11 +129,7 @@ bool readMopacAux(const string& path, Model& m, string& err) {
         labels = &txt[name];
         labels->clear();
       } else one[name] = unquoted(rest);
-      if (name == "HEAT_OF_FORM_UPDATED") {
-        string v = rest;
-        std::replace(v.begin(), v.end(), 'D', 'E');
-        path_.energy.push_back(atof(v.c_str())/KCAL);
-      }
+      if (name == "HEAT_OF_FORM_UPDATED") path_.energy.push_back(realOf(rest)/KCAL);
       continue;
     }
     if (values) {
@@ -168,9 +170,7 @@ bool readMopacAux(const string& path, Model& m, string& err) {
   if (eps != string::npos)
     m.provenance["solvent"] = "COSMO, " + kw.substr(eps + 1, kw.find(' ', eps + 1) - eps - 1);
   if (one.count("HEAT_OF_FORMATION")) {
-    string v = one["HEAT_OF_FORMATION"];
-    std::replace(v.begin(), v.end(), 'D', 'E');
-    m.geomEnergy.assign(1, atof(v.c_str())/KCAL);
+    m.geomEnergy.assign(1, realOf(one["HEAT_OF_FORMATION"])/KCAL);
     m.provenance["energy"] = "heat of formation, not a total energy";
   }
   if (num["ATOM_CHARGES"].size() == N) {
@@ -223,9 +223,7 @@ bool readMopacAux(const string& path, Model& m, string& err) {
   m.provenance["ao_convention"] = "orbitals of an NDDO Hamiltonian: coefficients refer to Loewdin-orthonormal "
     "functions, the overlap that applies is S = 1 (not that of the Slater functions)";
 
-  string spin = one["SPIN_COMPONENT"];
-  std::replace(spin.begin(), spin.end(), 'D', 'E');
-  const double ne = atof(one["NUM_ELECTRONS"].c_str()), ms = atof(spin.c_str());
+  const double ne = realOf(one["NUM_ELECTRONS"]), ms = realOf(one["SPIN_COMPONENT"]);
   if (ne > 0) { m.nelectron[0] = int(std::floor(ne/2 + ms + 0.5)); m.nelectron[1] = int(ne + 0.5) - m.nelectron[0]; }
 
   const bool open = !num["ALPHA_EIGENVECTORS"].empty();
@@ -255,13 +253,14 @@ bool readMopacAux(const string& path, Model& m, string& err) {
     m.mos.push_back(mo);
   }
   //  Orbitals and occupations have to give MOPAC's own population of every
-  //  function: a part of the orbitals or a C.I. state does not.
-  if (why.empty() && num["AO_CHARGES"].size() == nao)
-    for (size_t a = 0; a < nao; a++)
-      if (std::fabs(onAo[a] - num["AO_CHARGES"][a]) > 1e-3) {
-        why = "orbitals and occupations do not give the populations MOPAC prints (part of the orbitals, or C.I.)";
-        break;
-      }
+  //  function.  With several configurations they may do so by symmetry and
+  //  are still not the state.
+  if (why.empty() && realOf(one["NUMBER_MICROSTATES"]) > 1) why = "a C.I. state has several configurations";
+  const vector<double>& own = num["AO_CHARGES"];
+  if (why.empty() && own.size() != nao) why = "the .aux file has no populations to check them against";
+  for (size_t a = 0; a < nao && why.empty(); a++)
+    if (std::fabs(onAo[a] - own[a]) > 1e-3)
+      why = "orbitals and occupations do not give the populations MOPAC prints";
   if (!why.empty()) { m.mos.clear(); m.provenance["orbitals"] = "not stored: " + why; }
 
   // ---- force constants: another orientation, turned back to the orbitals'
@@ -287,7 +286,18 @@ bool readMopacAux(const string& path, Model& m, string& err) {
     }
     //  MOPAC lists the vibrations first, then the free rotations and
     //  translations: five of them for a linear molecule, else six.
-    const size_t nv = n - (N == 1 ? 3 : linearMolecule(m.coord) ? 5 : 6);
+    //  For a molecule that is nearly linear its zero-point energy shows how
+    //  many it counted.
+    size_t nv = n - rigidMotions(m.coord, m.mass).size();
+    if (N > 2 && one.count("ZERO_POINT_ENERGY")) {
+      double sum = 0;
+      for (size_t i = 0; i < n - 6; i++) sum += std::max(f[i], 0.0);
+      const double left = realOf(one["ZERO_POINT_ENERGY"])/(0.5*KCAL_CM) - sum;
+      if (f[n-6] > 50) {
+        if (std::fabs(left) < 1) nv = n - 6;
+        else if (std::fabs(left - f[n-6]) < 1) nv = n - 5;
+      }
+    }
     Vib v;
     v.frequency.assign(f.begin(), f.begin() + nv);
     if (num["VIB._RED_MASS"].size() == n)
@@ -374,23 +384,6 @@ vector<double> rotatedHessian(vector<double> H, size_t n, const double R[9]) {
   up.reserve(n*(n + 1)/2);
   for (size_t i = 0; i < n; i++) for (size_t j = i; j < n; j++) up.push_back(H[i*n+j]);
   return up;
-}
-
-bool linearMolecule(const vector<double>& x) {
-  if (x.size() < 9) return x.size() == 6;
-  double c[3], far = 0, u[3] = {0,0,0};
-  centre(x, c);
-  for (size_t i = 0; i < x.size(); i += 3) {
-    double d = 0;
-    for (int k = 0; k < 3; k++) d += (x[i+k]-c[k])*(x[i+k]-c[k]);
-    if (d > far) { far = d; for (int k = 0; k < 3; k++) u[k] = (x[i+k]-c[k])/std::sqrt(d); }
-  }
-  for (size_t i = 0; i < x.size(); i += 3) {
-    double d = 0, p = 0;
-    for (int k = 0; k < 3; k++) { d += (x[i+k]-c[k])*(x[i+k]-c[k]); p += (x[i+k]-c[k])*u[k]; }
-    if (d - p*p > 1e-6*far) return false;
-  }
-  return true;
 }
 
 //  d functions turn as the symmetric traceless matrix they are the
