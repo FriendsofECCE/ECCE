@@ -1121,6 +1121,18 @@ void SGViewer::stopDrawing()
 }
 
 
+SGViewer::DrawHold::DrawHold(SGViewer &viewer) : p_area(viewer.p_renderArea)
+{
+  p_area->holdDrawing();
+}
+
+
+SGViewer::DrawHold::~DrawHold()
+{
+  p_area->releaseDrawing();
+}
+
+
 void SGViewer::refreshRenderArea()
 {
   p_renderArea->Refresh(false);

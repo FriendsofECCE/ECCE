@@ -3121,12 +3121,15 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         }
       } else if (w[0] == "thermolayout" || (w[0] == "thermo" && w.size() >= 2)) {
         //  thermo <treatment> [T] [1atm|1M]: set the Thermochemistry panel's
-        //  choices (#692) and print the recomputed H, S, G.
+        //  choices (#692) and print the recomputed H, S, G.  With "now" last
+        //  it does not wait for them; "thermo shown now" only prints.
         ThermoPanel *tp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
                PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
             if ((tp = dynamic_cast<ThermoPanel*>(p)) != 0) break;
+        const bool now = w[0] != "thermolayout" && w.back() == "now";
+        if (tp && !now) tp->finish(60000);
         if (!tp) {
           outcome = "no Thermochemistry panel";
         } else if (w[0] == "thermolayout") {
@@ -3162,8 +3165,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           ewxWindowUtils::clipAuditReport(tp, "Thermochemistry");
         } else {
           ThermoValue v;
-          const bool set = tp->setChoice(w[1], w.size() > 2 ? atof(w[2].c_str()) : 298.15,
-                                         w.size() > 3 && w[3] == "1M");
+          const bool set = w[1] == "shown" ||
+              tp->setChoice(w[1], w.size() > 2 ? atof(w[2].c_str()) : 298.15,
+                            w.size() > 3 && w[3] == "1M", now ? 0 : 60000);
           const bool have = set && tp->shown(&v);
           fprintf(stderr, "BUILDER: thermo %s H=%.6f S=%.6f G=%.6f %s\n", w[1].c_str(),
                   v.H, v.S, v.G, have ? "ok" : ("failed: " + tp->errorText()).c_str());

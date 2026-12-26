@@ -60,6 +60,19 @@ public:
   void loadTransparencyPrefs();   // QuickTransparency, fallback notice
 
   void refreshRenderArea();
+
+  //  While one lives, the steps of a longer change (opening a structure) are
+  //  not drawn; the last one to go asks for one drawing.  May be nested.
+  class DrawHold
+  {
+  public:
+    explicit DrawHold(SGViewer &viewer);
+    ~DrawHold();
+    DrawHold(const DrawHold &) = delete;
+    DrawHold &operator=(const DrawHold &) = delete;
+  private:
+    SoWxRenderArea *p_area;
+  };
   /** The window is closing: nothing is drawn from here on. */
   void stopDrawing();
 
