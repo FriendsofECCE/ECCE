@@ -1,0 +1,22 @@
+# Periclase, MgO, rock-salt structure, a = 4.2121 A; written by hand from the textbook structure (cell: COD 4001309).
+data_periclase
+_cell_length_a 4.2121
+_cell_length_b 4.2121
+_cell_length_c 4.2121
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_symmetry_equiv_pos_as_xyz
+'x,y,z'
+'x+1/2,y+1/2,z'
+'x+1/2,y,z+1/2'
+'x,y+1/2,z+1/2'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+Mg1 Mg 0 0 0
+O1 O 0.5 0.5 0.5

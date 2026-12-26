@@ -252,6 +252,41 @@ A trajectory (`.trj` or multi-frame `.xyz`) also opens with **File >
 Open...**; **Add Structure > From This Computer...** reads only the four
 formats in the table.
 
+### Water without hydrogens in a CIF
+
+X-ray structures of hydrates and minerals often list only the oxygen atoms of
+the water. When a file has oxygen atoms with no hydrogen and no bond to a
+non-metal, the window **ECCE CIF Reader** gives their number and their names in
+the file, and asks what they are:
+
+- **Leave as in the file** adds nothing. This is selected from the start.
+- **Water** adds two hydrogens to each of them.
+- **Hydroxide** adds one hydrogen to each of them.
+
+ECCE does not decide this for you, but it shows the valence that the surrounding
+metal atoms give the oxygen, calculated from the bond lengths. The valence is
+near 0 to 0.5 for water and near 1 for a hydroxide ion. An oxide ion, as in MgO,
+has a valence near 2 and is not listed. If the file holds atoms of both kinds,
+there is one choice for each. Compare your answer with the chemical formula, and
+check that the charges add up.
+
+The O-H distance is 0.96 Å and the H-O-H angle is 104.5°. The hydrogens point
+to the nearest hydrogen-bond acceptors at 2.5 to 3.2 Å, also those in
+neighbouring cells, and stay at least 1.5 Å from all other atoms. If an oxygen
+has no such place, it gets no hydrogens and the message area says so. The
+positions are a starting geometry: optimise the hydrogens before you calculate
+other properties. They can also lower the symmetry of the crystal. The hydrogens
+belong to the import, so one **Undo** removes both. To choose again, import the
+file once more.
+
+### Atoms with too few or too many bonds in a CIF
+
+After the import ECCE counts the bonds of the H, C, N, O and F atoms. Bonds to
+atoms in neighbouring cells count, so a molecule that is cut by the edge of the
+cell is complete. The message area names carbon atoms that lack hydrogens,
+hydrogen atoms without a neighbour, and atoms with more bonds than the element
+can form, which is often a sign of disorder that the file does not mark.
+
 ### Get a structure from a database
 
 **File > Add Structure > From a Database...** finds and downloads a structure

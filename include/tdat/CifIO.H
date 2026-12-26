@@ -30,6 +30,13 @@ public:
     std::vector<Group> groups;
     size_t best = 0;                     // highest occupancy: the default
   };
+  // Oxygen atoms that lack hydrogens, by what the metals round them give:
+  // near 0 to 0.5 for water, near 1 for hydroxide.
+  struct Bare {
+    std::vector<std::string> labels;     // sites of the file
+    int atoms = 0;                       // in the unit cell
+    double low = 0, high = 0;            // valence sums
+  };
   // What a file leaves open, for the question the import asks.
   struct Choices {
     std::vector<Assembly> assemblies;
@@ -37,6 +44,7 @@ public:
     // and the sentence that says how they were ranked or why there are none.
     std::vector<std::string> orderings;
     std::string orderNote;
+    std::vector<Bare> bare;              // for option hydrogens=
   };
   static bool choices(std::istream& in, Choices& out);
 
@@ -45,6 +53,8 @@ public:
   // has it); without it the group of the highest occupancy.  arrangement=K
   // (1 = lowest energy) orders the partly occupied sites in a cell of up to 8
   // unit cells, as Choices::orderings lists; without it the majority species.
+  // hydrogens=h2o or oh completes every such oxygen, hydrogens=OW:h2o,O5:oh
+  // those sites; without it they stay as they are and a warning counts them.
   static bool read(Fragment& frag, std::istream& in, bool genBonds,
                    const std::string& options = "");
   static bool write(Fragment& frag, std::ostream& out);

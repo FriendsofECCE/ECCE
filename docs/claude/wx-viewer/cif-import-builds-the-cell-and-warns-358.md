@@ -27,3 +27,9 @@ between entries on the same position; of each disorder assembly one group is
 kept (#595), and separate positions without group numbers are read as separate
 atoms. A negative group (SHELX PART -n) is placed as a whole and only where it
 clears its own images by 1.6 A.
+
+`CifIO::choices` runs `read()` on a scratch fragment to find oxygens without
+hydrogens in the full cell, so it clears the error and the warnings afterwards.
+Hydrogens of option `hydrogens=` go in before `addCovalentBonds`. `CifWater`
+finds neighbours through images itself: the fragment's bond list does not cross
+the cell edge, so do not count bonds from it.

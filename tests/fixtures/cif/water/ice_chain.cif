@@ -1,0 +1,21 @@
+# Hand-made: a zigzag chain of water oxygens, O...O 2.75 A and angle 109.5 degrees, that crosses the cell edge.
+data_ice_chain
+_cell_length_a 12
+_cell_length_b 12
+_cell_length_c 8.983
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_symmetry_equiv_pos_as_xyz
+'x,y,z'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+O1 O 0.43390 0.5 0.05000
+O2 O 0.56610 0.5 0.30000
+O3 O 0.43390 0.5 0.55000
+O4 O 0.56610 0.5 0.80000
