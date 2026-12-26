@@ -4,7 +4,7 @@
 // folder, then runs itself from there: their paths are set at start-up.
 // ECCE_HOME: the source folder, for data/.
 #include <cstdlib>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -16,7 +16,7 @@
 #include "util/Spawn.H"
 
 using std::string;
-namespace fs = std::filesystem;
+namespace fs = ecce::fs;
 
 static int failures = 0;
 

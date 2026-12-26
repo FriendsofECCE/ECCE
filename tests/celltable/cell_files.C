@@ -136,12 +136,13 @@ int main(int argc, char **argv)
     // centres (1/2), Cl on the 12 edge centres (1/4) and the centre.
     int half = (i == 1) + (j == 1) + (k == 1);
     string sym; double occ = 0;
+    n++;
     if (half == 0) { sym = "Na"; occ = 0.125; }
     else if (half == 1) { sym = "Cl"; occ = 0.25; }
     else if (half == 2) { sym = "Na"; occ = 0.5; }
     else { sym = "Cl"; occ = 1.0; }
     snprintf(b, sizeof b, "ATOM  %5d %-4s %3s  %4d    %8.3f%8.3f%8.3f%6.2f%6.2f          %2s\n",
-             ++n, sym.c_str(), "ION", n, i * 2.82, j * 2.82, k * 2.82, occ, 0.0, sym.c_str());
+             n, sym.c_str(), "ION", n, i * 2.82, j * 2.82, k * 2.82, occ, 0.0, sym.c_str());
     o += b;
   }
   string path = dir + "/nacl_shares.pdb";
