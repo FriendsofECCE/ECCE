@@ -113,6 +113,18 @@ struct PopupHold {
 bool ewxPopupMenuOpen() { return s_popupsOpen > 0; }
 
 
+bool ewxMenuBarOpen(wxMenuBar *bar)
+{
+#ifdef __WXGTK__
+  for (size_t i = 0; bar && i < bar->GetMenuCount(); i++) {
+    GtkWidget *menu = bar->GetMenu(i)->m_menu;
+    if (menu && gtk_widget_get_mapped(menu)) return true;
+  }
+#endif
+  return false;
+}
+
+
 int ewxPopupMenuChoice(wxWindow *win, wxMenu &menu, const wxPoint &at)
 {
   // A test reads what a real right-click offered (#1221).

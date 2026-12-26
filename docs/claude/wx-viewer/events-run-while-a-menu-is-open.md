@@ -19,5 +19,9 @@ issues: [1239, 1122]
   until the menu has closed, and `ewxPopupMenuOpen()` keeps the
   Organizer's automatic refresh away. Otherwise a message can delete the
   panel or table whose handler is running.
+- The menu bar's menus hold no messages (GTK gives no sure close event). Code
+  that empties one of them asks `ewxMenuBarOpen()` first and waits: the
+  Organizer's `updateSelectionMenus()` runs when a job ends, and emptying an
+  open File > New left GTK's grab without a menu, so no click or Escape worked.
 - Queue work of a `WxJMSSubscriber` on itself (it is a `wxEvtHandler`), not
   on `wxTheApp`: a tool's subscriber dies with its tab.

@@ -18222,6 +18222,19 @@ void CalcMgr::onSelectionChange(bool selectInTree)
 
 void CalcMgr::updateSelectionMenus()
 {
+  //  A job that ends while a menu is down comes here too, and the menus are
+  //  emptied below: wait until the menu has closed.
+  if (ewxMenuBarOpen(ownMenuBar())) {
+    if (p_menusWait) return;
+    p_menusWait = true;
+    wxWeakRef<CalcMgr> here(this);
+    (new OnceTimer([here]() {
+      if (!here) return;
+      here->p_menusWait = false;
+      here->updateSelectionMenus();
+    }))->StartOnce(200);
+    return;
+  }
   MenuBarHold holdMenus(ownMenuBar(), p_menuTitlesChanged);
   wxMenuBar * menuBar = ownMenuBar();
   WxResourceTreeItemData * itemData = p_treeCtrl->getSelection();
