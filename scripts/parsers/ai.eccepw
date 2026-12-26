@@ -69,8 +69,8 @@ class EccePw(Generator):
         if self.value('Theory') not in (b'PW', b''):
             self.refuse("unsupported theory '%s' (PW is)" % self.text('Theory', ''))
         self.runtype = self.text('RunType', 'Energy')
-        if self.runtype not in ('Energy', 'Geometry'):
-            self.refuse("unsupported runtype '%s' (Energy and Geometry are)" % self.runtype)
+        if self.runtype not in ('Energy', 'Geometry', 'Vibration', 'GeoVib'):
+            self.refuse("unsupported runtype '%s' (Energy, Geometry, Vibration and GeoVib are)" % self.runtype)
         if not self.cell:
             self.refuse('the structure has no lattice. ECCE-PW calculates periodic structures: give it a cell in the '
                         "Builder's Periodic Builder (a molecule: a box with some 5 Angstrom of vacuum)")
@@ -113,11 +113,21 @@ class EccePw(Generator):
                 self.dos.append('dos_width %.10g ev' % width)
 
     def electrons(self):
-        if numeric(self.value('Charge') or b'0') != 0:
-            self.refuse('ECCE-PW calculates neutral cells only: set the charge to 0')
+        self.charge = int(round(numeric(self.value('Charge') or b'0')))
+        if self.charge:
+            if self.runtype == 'Energy' and self.flag('ES.Runtype.PW.PrintStress', 0):
+                self.refuse('ECCE-PW gives no stress for a charged cell: untick Stress and pressure in Runtype Details')
+            if self.runtype in ('Geometry', 'GeoVib') and self.flag('ES.Runtype.PW.OptimizeCell', 0):
+                self.refuse('ECCE-PW does not optimize the cell of a charged structure: untick Optimize the cell too '
+                            'in Runtype Details')
+            sys.stderr.write('ai.eccepw warning [charge]: the charge of the cell is made neutral by a uniform '
+                             'background. The energy depends on the size of the cell and is not that of an isolated '
+                             'ion or defect; compare cells of several sizes.\n')
         self.metal = self.choice('ES.Theory.PW.Occupations', 'Fixed (insulator)',
                                  ('Fixed (insulator)', 'Smearing (metal)')) == 'Smearing (metal)'
-        count = sum(TABLES[self.functional][s][0] for s, _ in self.atoms)
+        count = sum(TABLES[self.functional][s][0] for s, _ in self.atoms) - self.charge
+        if count < 1:
+            self.refuse('the charge %d leaves the cell without valence electrons' % self.charge)
         # Before the spin: ECCE makes an odd cell a doublet, and a message about spin the
         # user never chose would hide the reason.
         if count % 2 and not self.metal:
@@ -177,6 +187,8 @@ class EccePw(Generator):
         if magnetic and not self.spin:
             lines.append('# %s: calculated as if not magnetic' % ', '.join(magnetic))
         lines.append('cutoff %.10g ry' % self.cutoff)
+        if self.charge:
+            lines.append('charge %d' % self.charge)
         scheme = self.choice('ES.Theory.PW.KPointScheme', 'Monkhorst-Pack grid',
                              ('Automatic (from the cell)', 'Monkhorst-Pack grid', 'Gamma point only'))
         best, why = recommend(self.cell, [xyz for _, xyz in self.atoms], self.metal)
@@ -215,7 +227,13 @@ class EccePw(Generator):
         return self.put(lines)
 
     def Run(self, *args):
-        if self.runtype == 'Geometry':
+        vibrations = []
+        if self.runtype in ('Vibration', 'GeoVib'):
+            vibrations = ['vibrations yes', 'vibration_step %.10g angstrom' %
+                          self.number('ES.Runtype.ECCEPW.VibStep', '0.01', 'the displacement of the atoms')]
+        if self.runtype == 'Vibration':
+            return self.put(['forces yes'] + vibrations)
+        if self.runtype in ('Geometry', 'GeoVib'):
             cell = self.flag('ES.Runtype.PW.OptimizeCell', 0)
             lines = ['relax ' + ('cell' if cell else 'atoms'),
                      'relax_force %.10g ry/bohr' % self.number('ES.Runtype.PW.ForcConvThr', '0.001', 'the largest force'),
@@ -223,7 +241,7 @@ class EccePw(Generator):
             if cell:
                 lines.append('pressure %.10g gpa' %
                              self.number('ES.Runtype.ECCEPW.Pressure', '0.0', 'the pressure', positive=False))
-            return self.put(lines)
+            return self.put(lines + vibrations)
         lines = ['forces ' + ('yes' if self.flag('ES.Runtype.PW.PrintForces', 1) else 'no'),
                  'stress ' + ('yes' if self.flag('ES.Runtype.PW.PrintStress', 0) else 'no')]
         if self.route:

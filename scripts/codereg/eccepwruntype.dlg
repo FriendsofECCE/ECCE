@@ -19,7 +19,11 @@ check name=ES.Runtype.ECCEPW.Dos label=" Density of states" default=0 export=1
 text name=ES.Runtype.ECCEPW.DosGrid label="k-point grid (empty: twice the SCF's):" enable_if="ES.Runtype.ECCEPW.Dos" export=1
 float name=ES.Runtype.ECCEPW.DosWidth label="Gaussian width (0: tetrahedra):" unit=eV default=0.0 hard="[0..)" soft="[0..1]" enable_if="ES.Runtype.ECCEPW.Dos" export=1
 
-box label="Geometry" when="runtype==Geometry"
+box label="Vibration" when="runtype==Vibration || runtype==GeoVib"
+float name=ES.Runtype.ECCEPW.VibStep label="Displacement of the atoms:" unit=Angstrom default=0.01 hard="(0..0.1]" soft="[0.003..0.03]" export=1
+note label="Frequencies with the period of the cell (Gamma point), from the forces at displaced atoms.\nThe structure must be relaxed with the same functional and cutoff.  No infrared intensities."
+
+box label="Geometry" when="runtype==Geometry || runtype==GeoVib"
 float name=ES.Runtype.PW.ForcConvThr label="Largest force allowed:" unit=Ry/bohr default=0.001 exp=1 hard="(0..)" export=1
 int name=ES.Runtype.PW.NStep label="Maximum steps:" default=50 hard="[1..)" soft="[1..500]" export=1
 check name=ES.Runtype.PW.OptimizeCell label=" Optimize the cell too" default=0 export=1

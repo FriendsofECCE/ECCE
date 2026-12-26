@@ -23,6 +23,8 @@
   <Theory category="PW" name="PW" needsBasis="false">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
   </Theory>
 
   <TheorySummary>

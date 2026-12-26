@@ -131,6 +131,11 @@ static int calculate(int argc, char** argv) {
     if (done.stress) writeStress(os, *done.stress);
     else if (in.stress) writeStress(os, stress(system, r));
     bool good = done.converged;
+    if (in.vibrations.wanted && good) {
+      writeVibrationHead(os, in, done.forces.total.empty() ? forces(system, r) : done.forces);
+      const Vibrations v = vibrations(system, r, in.vibrations, [&](const Displacement& d) { writeDisplacement(os, system, d); });
+      writeVibrations(os, system, v);
+    } else if (in.vibrations.wanted) os << "\nNo vibrations: the calculation of the structure did not converge\n";
     if (!in.path.empty() && r.converged) {
       const int most = std::max(system.occupied(0), system.occupied(1)), least = most + 1;
       const int bands = in.pathBands ? in.pathBands : std::max(most + 4, system.bands());

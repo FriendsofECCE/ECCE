@@ -6,7 +6,7 @@ from eccepw_tables import TABLES
 
 # Compared with src/pw/input.cpp by tests/pw/ecce_input_test.py.
 KEYWORDS = set('title functional dispersion pseudo_dir pseudo cutoff density_cutoff fft_grid kpoints kpoint_list kpath '
-               'spin start_moment total_moment path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations mixing kerker symmetry smearing forces stress relax '
+               'charge vibrations vibration_step spin start_moment total_moment path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations mixing kerker symmetry smearing forces stress relax '
                'relax_energy relax_force relax_pressure pressure relax_steps smearing_width lattice atoms'.split())
 BLOCKS = ('lattice', 'atoms', 'kpath', 'kpoint_list')
 
@@ -79,6 +79,22 @@ def check(lines, told, finding):
             'none for LDA: ecce-pw stops on that. Use "functional pbe", or take the dispersion line out.')
     table = TABLES.get((seen.get('functional', (0, ['']))[1] or [''])[0].upper(), {})
     known = bool(elements)
+    charge = number(seen['charge'][1][0]) if seen.get('charge') and seen['charge'][1] else 0
+    if charge is None or charge != round(charge):
+        # A fraction is allowed by ecce-pw with smearing; the counts below are for whole charges.
+        known, charge = False, charge or 0
+    charge = int(charge)
+    relax = (seen.get('relax', (0, ['']))[1] or [''])[0].lower()
+    if charge:
+        say('UNSURE', seen['charge'][0], 'charge', 'The charge is made neutral by a uniform background: the energy '
+            'depends on the size of the cell and is not that of an isolated ion or defect. Compare cells of several sizes.')
+        if (seen.get('stress', (0, ['']))[1] or [''])[0].lower() == 'yes' or relax == 'cell':
+            say('BAD', seen['charge'][0], 'charge', 'ecce-pw gives no stress and does not relax the cell with a '
+                'charge, and stops on it. Take "stress yes" or "relax cell" out.')
+    vibrations = (seen.get('vibrations', (0, ['']))[1] or [''])[0].lower() == 'yes'
+    if 'vibration_step' in seen and not vibrations:
+        say('BAD', seen['vibration_step'][0], 'vibrations', 'A vibration_step is given without "vibrations yes": '
+            'ecce-pw stops on that.')
     for n, name in _first(elements):
         if name not in table:
             known = False
@@ -86,8 +102,10 @@ def check(lines, told, finding):
                 say('BAD', n, 'pseudopotential', 'ecce-pw has no pseudopotential for {} with this functional; '
                     'give one with a "pseudo {} file.upf" line or use another element.'.format(name, name))
     if known:
-        count = sum(table[name][0] for _, name in elements)
-        if count % 2 and 'smearing' not in seen:
+        count = sum(table[name][0] for _, name in elements) - charge
+        if count < 1:
+            say('BAD', seen['charge'][0], 'charge', 'The charge leaves the cell without valence electrons.')
+        elif count % 2 and 'smearing' not in seen:
             say('BAD', 0, 'electrons', 'The cell has {} valence electrons, an odd number, so one band would be '
                 'half filled. Add "smearing cold" for a metal, or change the cell.'.format(count))
     spin = (seen.get('spin', (0, ['']))[1] or [''])[0].lower() in ('yes', 'true', 'on', '1')
@@ -104,7 +122,7 @@ def check(lines, told, finding):
             say('BAD', seen['spin'][0], 'spin', 'Spin without smearing needs a "total_moment" line: the spin '
                 'up and down bands are filled to fixed numbers.')
         if known and total is not None:
-            count = sum(table[name][0] for _, name in elements)
+            count = sum(table[name][0] for _, name in elements) - charge
             if abs(total - round(total)) < 1e-9 and (round(total) - count) % 2:
                 say('BAD', seen['total_moment'][0], 'spin', 'A total moment of {:g} cannot be made with {} valence '
                     'electrons (an {} number): the moment has the parity of the count.'.format(

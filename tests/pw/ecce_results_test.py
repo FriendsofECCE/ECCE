@@ -22,7 +22,7 @@ sys.path[:0] = [str(HERE.parent / 'lammps'), str(HERE.parent / 'parsers'), str(H
 from systems import Checker                                              # noqa: E402
 from eccejobmonitor_sim import read_desc, replay, run_parser  # noqa: E402
 
-CASES = ('si-energy', 'si-d3', 'si-bands', 'si-dos', 'si-relax', 'al-cell', 'fe-spin')
+CASES = ('si-energy', 'si-d3', 'si-bands', 'si-dos', 'si-vib', 'si-relax', 'al-cell', 'fe-spin')
 BOHR = 0.529177210903
 check = Checker()
 
@@ -128,6 +128,15 @@ def output_checks(name, path):
         check(found['DOS'][-1][1].count('Density') == 1, name + ': DOS columns')
     else:
         check('DOS' not in found, name + ': no DOS')
+
+    part = re.search(r'^Vibrations \(cm-1\).*?^End of vibrations', text, re.M | re.S)
+    if part:
+        wanted = [float(v) for v in re.findall(r'^Mode +\d+ +(\S+)', part[0], re.M)]
+        check(near(last(found, 'VIBFREQ'), wanted, 1e-6) and wanted[-1] > 100, name + ': VIBFREQ', wanted)
+        moved = [float(v) for r in re.findall(r'^ +\d+ \S+ +(\S+) +(\S+) +(\S+)$', part[0], re.M) for v in r]
+        check(near(last(found, 'VIB'), moved, 1e-6) and len(moved) == len(wanted) ** 2, name + ': VIB', moved[:6])
+    else:
+        check('VIB' not in found, name + ': no vibrations')
 
     # The Progress entries: each regular line is there, with its limits.
     lines = (PARSERS / 'eccepw.desc').read_text().split('[PROGRESS]')[1:]
