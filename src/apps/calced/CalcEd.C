@@ -4765,6 +4765,8 @@ bool CalcEd::requiresMissingCell() const
 bool CalcEd::isReady() const
 {
   if (p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED) return false;
+  if (!DeckWriter::refusesReduced(p_code, p_frag, p_fullFrag).empty())
+    return false;
   // One rule with the Organizer's Duplicate, which applies it to stored data.
   TTheory theory = getTheory();
   if (p_GUIValues)
@@ -5529,6 +5531,11 @@ string CalcEd::notReadyReason(int *box) const
   if (!beads.empty()) {
     *box = BOX_CHEMSYS;
     return "Not ready: " + beads;
+  }
+  const string reduced = DeckWriter::refusesReduced(p_code, p_frag, p_fullFrag);
+  if (!reduced.empty()) {
+    *box = BOX_CHEMSYS;
+    return "Not ready: " + reduced;
   }
   if (p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)
     return "";

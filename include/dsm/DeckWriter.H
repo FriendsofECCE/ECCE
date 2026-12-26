@@ -105,6 +105,13 @@ namespace DeckWriter {
   /// it can.  To a code that knows none they would be dummy atoms.
   std::string refusesBeads(const JCode *code, const Fragment *frag);
 
+  /// Why a structure reduced to its symmetry-unique atoms gets no input
+  /// (#1542); "" for a whole molecule.  The generators write the stored atoms
+  /// and results are read back onto them, so the images have to be stored.
+  /// `full`: the expanded copy, which the caller has.
+  std::string refusesReduced(const JCode *code, const Fragment *frag,
+                             const Fragment *full);
+
   /// The method chosen in the theory details when it brings a basis set of
   /// its own (<OwnBasisMethods> in the code's .edml); "" otherwise.
   std::string ownBasisMethod(const JCode *code, const TTheory *theory,

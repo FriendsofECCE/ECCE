@@ -3,7 +3,7 @@ type: pitfall
 title: "genmol is handed the whole molecule after the Builder's Find"
 area: codereg
 paths: ["src/apps/symmetry/dosymops.f", "src/apps/symmetry/genmol.f", "src/viz/sgcommands/FindSymmetryCmd.C", "src/tdat/chemistry/Fragment.C", "src/apps/calced/CalcEd.C", "src/apps/calced/ESInputController.C"]
-issues: [1541]
+issues: [1541, 1542]
 ---
 **Symmetry > Find sets `Fragment::useSymmetry(true)` on the whole molecule,
 not on its symmetry-unique atoms.** The Calculation Editor (and the input
@@ -37,4 +37,8 @@ show a whole molecule.
 **The expansion never reaches the input's coordinates.** `DeckWriter` writes
 the stored structure; only the formula, the electron count, the spin and the
 orbital counts (`NumElectrons`, `NumOccupiedOrbs`, ...) come from the
-expanded one.
+expanded one. So `DeckWriter::refusesReduced()` gives a symmetry-unique part
+no input and the editor calls it not ready (#1542). Expanding inside
+`DeckWriter` would not do: geometry steps, normal modes and charges are read
+back by atom index onto the stored structure, and the images genmol makes have
+no names, residues, isotopes or basis sets of their own.

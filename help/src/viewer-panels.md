@@ -42,6 +42,11 @@ seven- to tenfold axis, such as D7h (cycloheptatrienyl cation), D8h and D8d
 An edit that breaks the symmetry sets the group to C1, and **Undo** brings it
 back; moving or turning the whole molecule keeps it. Use **Find** after an edit.
 
+**Find Irreduc. Frag.** keeps only the atoms that the symmetry cannot make from
+each other, for example O and one H of water. **Gen. Molecule** adds the others
+again. A calculation needs the whole molecule: with atoms left out, the
+Calculation Editor says **Not ready** and no input file is written.
+
 Some groups cannot be used everywhere:
 
 - NWChem has no tables for D7h, D8d and most other groups with a sevenfold
