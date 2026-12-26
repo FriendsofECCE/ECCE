@@ -61,6 +61,10 @@ class Hamiltonian {
 
   const PlaneWaves& waves() const { return waves_; }
   const Eigen::VectorXd& kinetic() const { return kinetic_; }
+  const Eigen::MatrixXcd& projectors() const { return beta_; }
+  const Eigen::MatrixXd& coupling() const { return d_; }   // D / V
+  const Eigen::VectorXd& potential() const { return *v_; }
+  double volume() const { return volume_; }
   Eigen::VectorXd diagonal() const { return (kinetic_ + nonlocalDiagonal_).array() + mean_; }
 
   // Adds weight |psi_n(r)|^2 / V summed over the columns.

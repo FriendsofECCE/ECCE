@@ -17,17 +17,22 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
 # D3(BJ), shared with ecce-qm.
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/d3/d3.cmake)
 
+# The layer for graphics cards (docs/pw/gpu.md).
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gpu ${CMAKE_CURRENT_BINARY_DIR}/gpu)
 add_library(eccepw STATIC xml.cpp upf.cpp radial.cpp formfactor.cpp
   cell.cpp fft.cpp basis.cpp ewald.cpp dispersion.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp forces.cpp stress.cpp relax.cpp vibration.cpp bandpath.cpp dos.cpp symmetry.cpp
-  kernels_base.cpp input.cpp output.cpp)
+  kernels_base.cpp input.cpp output.cpp gpu_bands.cpp gpu_kernels.c)
 target_include_directories(eccepw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # System headers: no warnings of ours from them.
 target_include_directories(eccepw SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/pocketfft)
-target_link_libraries(eccepw PUBLIC Eigen3::Eigen PRIVATE ecce_d3 qm_xc)
+target_link_libraries(eccepw PUBLIC Eigen3::Eigen eccegpu PRIVATE ecce_d3 qm_xc)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccepw PUBLIC OpenMP::OpenMP_CXX)
 endif()
 target_compile_options(eccepw PRIVATE -O3)
+if(TARGET OpenMP::OpenMP_CXX)
+  set_source_files_properties(gpu_kernels.c PROPERTIES COMPILE_OPTIONS "${OpenMP_CXX_FLAGS}")
+endif()
 # The inner loops a second time for AVX2 + FMA, used when the processor has
 # them (kernels.hpp); everything else keeps the platform's baseline, so one
 # package runs on every machine.  As in src/qm.
@@ -71,6 +76,13 @@ add_executable(pw_unit_test ${_pw_root}/tests/pw/unit_test.cpp)
 target_link_libraries(pw_unit_test PRIVATE eccepw)
 add_test(NAME pw_unit COMMAND pw_unit_test ${_pw_pseudo})
 # What the AVX2 kernels give against the baseline: each kernel, then a whole run in two processes.
+# The graphics card's kernels on the processor, and on a card where there is one (77 without).
+add_executable(pw_card_test ${_pw_root}/tests/pw/card_test.cpp)
+target_link_libraries(pw_card_test PRIVATE eccepw)
+add_test(NAME pw_card_host COMMAND pw_card_test host ${_pw_pseudo})
+add_test(NAME pw_card COMMAND pw_card_test card ${_pw_pseudo})
+set_tests_properties(pw_card PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
+set_tests_properties(pw_card_host pw_card PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
 add_executable(pw_kernels_test ${_pw_root}/tests/pw/kernels_test.cpp)
 target_link_libraries(pw_kernels_test PRIVATE eccepw)
 add_test(NAME pw_kernels COMMAND pw_kernels_test kernels)
