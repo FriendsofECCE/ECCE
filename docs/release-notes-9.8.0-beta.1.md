@@ -1,62 +1,103 @@
-**ECCE 9.8.0-beta.1** is a test version. Please try it and report problems as [issues](https://github.com/FriendsofECCE/ECCE/issues). For work that matters, and for teaching, use [the latest release](https://github.com/FriendsofECCE/ECCE/releases/latest). Your calculations from 9.7 open in it; keep a copy of them all the same.
+**ECCE 9.8.0-beta.1** is a test version. Use 9.7.3 for work that matters. 9.8.0 brings LAMMPS, three programs that need no installation (ECCE-MD, ECCE-PW and ECCE-SE), membranes, and every code as a pack that can be updated without a new ECCE. Please read the first section if you have results from 9.7 or older. Problems: please report them as [issues](https://github.com/FriendsofECCE/ECCE/issues).
 
-**Platforms.** Linux (Debian 13; the Ubuntu, RHEL/Rocky and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
+**Platforms.** Linux (Debian 13; Ubuntu, RHEL/Rocky 9 and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
-## The three big changes
+## Results that can change
+Everything corrected in 9.7.2 and 9.7.3 is in 9.8.0 too. The first four lines are from there.
+- **CREST and AutoDock Vina:** the highest conformer or the weakest pose was taken as the result, for example by **Duplicate with Last Geometry**. Check calculations that were started in this way (#1534).
+- **Windows and a cluster:** trajectories and other binary files were damaged on the way. Fetch them again (#1529).
+- **Gaussian: held distances, angles and dihedrals** were not held. NWChem let go in some cases. Repeat such runs. ECCE now also says when a finished run did not hold a value (#1514).
+- **GROMACS, protein with crystal water** got no solvent. Prepare and run again (#1516).
+- **GROMACS, protein with missing residues:** the two sides of the gap were joined with a bond. Now the chain ends there, and ECCE names the residues. Charges that the file's hydrogens give to His, Asp, Glu, Lys and Cys are kept (#1517).
+- **GROMACS pull runs** started with the spring already ahead, so the force curve was distorted. Repeat them. Umbrella windows have no moving spring (#1501).
+- **Displacement and diffusion of long molecules:** for a polymer chain longer than half the box, the mean square displacement and D came out too large. Analyse such runs again (#1536).
+- **GROMACS settings follow the force field** for systems prepared in 9.8: GROMOS 1.4 nm with all bonds constrained, CHARMM36 1.2 nm. Before, every force field got 0.9 nm. Existing calculations keep their values (#1507).
+- **Minerals (MINFF, ClayFF):** if the first atom had no bond, for example potassium between layers, bonds and angles were put on the wrong atoms. Atoms could also lose bonds in very oblique cells. Prepare such systems again (#1167).
+- **MINFF with OPC water** had a wrong shape of the rigid water molecule. Repeat such runs (#1497).
+- **Gibbs energies:** the Energy Calculator and Reaction Overview now treat low frequencies in the same way (quasi-harmonic). The Energy Calculator used the program's own value before, so its ΔG can differ. The treatment stands beside the value, and you can change it (#1512).
+- **Entropy after an optimisation with frequencies** used the starting structure for the rotation. The error was at most about 1 J/(mol K) in our tests (#564).
+- **Symmetry:** some highly symmetric molecules, such as adamantane and cubane, could be found as C1 (#1475).
+- **A new workflow step** calculated with the simplest method instead of the one before it. It now keeps functional and basis set (#1499).
+- **Double bonds from SMILES** could be twisted, above all in rings (#1498).
+- **Densities of open-shell molecules** could leave out shells that only beta electrons use.
+- **ECCE-QM, free atoms** could end in an excited state. They now find the lowest one (#797).
 
-- **Every code is a pack.** Under **Edit > Preferences > Codes** you choose which codes ECCE shows. A new installation offers ECCE's own three, and any other code once it is registered on a machine. A code can be added or updated without a new ECCE.
-- **Two more programs come with ECCE** and need no installation: **ECCE-MD** for molecular dynamics and **ECCE-PW** for crystals. Both are made for teaching: small systems, a few minutes on a laptop. Class examples for both are in **General Chemistry**.
-- **LAMMPS** can be set up, run and analysed: molecules and proteins, minerals, metals, reactive force fields with bonds that break and form, coarse-grained Martini 3 models, stages with restraints, stretching and shear, elastic constants, viscosity and thermal conductivity. Energies were checked against GROMACS, elastic constants and conductivity against published values.
+## New: teaching and first steps
+- **ECCE-MD** (molecular dynamics) and **ECCE-PW** (crystals) come with ECCE; nothing to install. They are for small systems, not for research (#1183, #1191).
+- **ECCE-SE** calculates energies, structures and vibrations with the semi-empirical GFN2-xTB method. A molecule with 50 atoms is optimised in seconds. The run type **Conformer Search** finds the stable shapes of a flexible molecule (#1520, #1535).
+- One short walkthrough for each program: help page **Your first calculation** (#264).
+- New examples: metals, semiconductors and insulators; gases, liquids and solids; SN1 and E1; O₂ and He₂⁺ with paired orbitals (#1098, #1496).
+- The Periodic Table shows the data of an element, also isotopes and reduction potentials (#988).
+- Your own changed or repeated examples are never replaced (#569).
+- One energy unit for the reaction, scan, path and step plots (#520).
 
-## Results that were wrong before: please read
+## New: biomolecules and molecular dynamics
+- **LAMMPS:** molecules, proteins, minerals, metals, polymers, and reactive force fields, with stages, stretching and shear (#1177, #1482, #1483).
+- **Martini 3 membranes** in GROMACS Prepare: one lipid or a mixture, cholesterol, water and salt. **MD Analysis** gives the area per lipid and the thickness (#1205).
+- **Umbrella sampling: Run all windows** runs them in one job. Finished windows are kept if the job stops (#1506).
+- GROMACS energies, umbrella curves, RMSD and radius of gyration need no GROMACS on your own computer (#1146).
+- **Verify** checks the settings in every GROMACS editor, also without GROMACS (#371).
+- GROMACS Prepare takes capped ends (ACE, NME) and can fill a box with molecules (#1508, #543).
+- GROMACS on graphics cards: chosen in the Launcher (#526).
+- Viscosity, thermal conductivity, elastic constants, ionic conductivity (#1484, #484).
+- Watch a running simulation in the Viewer (#752).
+- A series of ligands docked from one Vina calculation, all with the same box: `ecce-batch-smiles --template` (#1373).
 
-- **Held distances, angles and dihedrals in Gaussian** (Geometry Constraints) were set but not held: Gaussian optimised them freely, and nothing said so. All versions up to 9.7.1. Repeat such runs. Scans were right. NWChem let go too when symmetry was on, without AutoZ, or with Stepper (#1514).
-- **GROMACS pull runs** started with the spring already ahead by the pull rate times the length of the equilibration. The force curve was distorted. Repeat such runs; umbrella windows themselves have no moving spring (#1501).
-- **MINFF with OPC water** used a wrong geometry for the rigid water molecule. Repeat such runs (#1497).
-- **Entropy after an optimisation with frequencies** used the starting structure for the rotation. The error is small, below 1 J/(mol K) in our tests.
-- **A new workflow step** did not take over functional and basis set, and calculated with the simplest method without saying so. It now keeps the method, and says what it takes over (#1499).
-- **Double bonds from a SMILES string** could be twisted, in rings above all, because Clean treated the atoms as saturated (#1498).
-- **Densities of open-shell molecules** could leave out shells that hold only beta electrons.
+## New: quantum chemistry
+- **ECCE-QM:** excited states, range-separated functionals, core potentials for elements beyond krypton, broken-symmetry singlets, density fitting, transition state from reactant and product (#454, #563, #1197, #1198, #1472, #1480).
+- Orbitals of equal energy are lined up with the symmetry axes, as in a textbook (#1495).
+- Bond orders, also drawn on the bonds; deformation density and Fukui functions; molecular surface; orbitals as clouds of dots (#576, #801, #802, #969, #786).
+- ECD spectra from ORCA and Gaussian 16, VCD from Gaussian 16. Up to six spectra in one plot (#878, #562).
+- Reaction paths over several steps; NEB with ORCA and CP2K; rigid scans (#1147, #471, #591, #818).
+- ORCA: relativistic Hamiltonian and EPR properties (#820).
 
-## Also new
+- **ORCA:** conformer search with GOAT (#1533).
+- **Fragments:** the orbitals of a molecule described by those of its parts, with ORCA, ECCE-QM and Gaussian 16; fragments as the starting guess for ORCA (#201, #252).
+- **Rates** over a range of temperatures (#330).
 
-**Building**
-- Structures from the Protein Data Bank and the Crystallography Open Database: **Add Structure > From a Database**.
-- Replace a group by a fragment from the Structure Library or from another calculation.
-- Polymer chains and crystals, disordered crystals, lattice planes, solvent shells, ligands round an ion.
-- The Structure Library was checked against PubChem and 30 molecules corrected. It also finds short names such as acac or bipy.
+## New: solids
+- **Quantum ESPRESSO:** band structure and density of states; k-points and cutoff are suggested from the cell and the pseudopotentials (#153, #349).
+- The cell, its volume and the pressure for each step, compared with a reference (#702).
+- Powder patterns with peak shape and preferred orientation; lattice planes in the structure (#992).
+- Disordered crystals: ordered cells ranked by energy (#595).
+- **Primitive Cell** in the Periodic Builder (#1523). Rounded positions in a CIF, such as 0.3333, become exact fractions (#1525).
+- Filled and empty parts of a band have two colours (#1524).
+- The Periodic Builder keeps a cell cubic, tetragonal or another system while you edit it (#345).
 
-**Orbitals, density and spectra**
-- ECCE-QM lines up orbitals of equal energy with the symmetry axes, so that the pictures look as they do in a textbook (#1495).
-- Bond orders, also drawn on the bonds. Deformation density, Fukui functions, electron clouds, molecular surface.
-- ECCE-QM: excited states, range-separated functionals, effective core potentials for heavier elements.
-- ECD and VCD spectra from ORCA and Gaussian 16. Up to six spectra in one plot.
+## New: Viewer and Builder
+- Structures from the Protein Data Bank and the Crystallography Open Database: **File > Add Structure > From a Database** (#959).
+- Structure Library checked and corrected; it finds short names such as acac. Replace a group by a fragment (#327, #866).
+- Polymer chains and crystals, solvent shells, ligands round an ion (#694, #643).
+- Large structures open two to three times faster; trajectories play up to ten times faster (#343, #570).
+- Labels and handles stay with their atoms after Undo and Redo (#1513).
+- A plot in the side column keeps a readable height on a small screen (#1225).
+- **Rotation** fields: Y and Z were exchanged. If you noted a view, exchange the two numbers.
 
-**Reactions and workflows**
-- Reaction paths over several steps, NEB with ORCA and CP2K, rigid scans.
-- GROMACS and LAMMPS as workflow steps; a cluster from an MD run goes to a quantum code.
+## New: clusters and launching
+- **Every code is a pack.** **Edit > Preferences > Codes** chooses which are shown (#475).
+- **Save Configuration** and **Load Configuration** (in Preferences) carry servers and machines in one file. ECCE shows what it brings before it changes anything (#1286).
+- Register Machines can add a code and run a test job; compute nodes can be left out (#857, #1401).
+- The Machine Browser's check mark now means that a login has worked (#1491).
+- Fewer frozen windows while a slow machine answers. Folders on a data server open faster (#628, #675).
+- A job stops with a clear message when its module is missing.
+- A job is submitted once, also when the connection ends at that moment (#1518). Incomplete results are named and not shown as Complete (#1521).
+- **One problem report** with names and passwords masked, ready to attach to an issue (#143).
 
-**Crystals**
-- Band structures and density of states with Quantum ESPRESSO. Powder patterns with peak shape and preferred orientation.
-- The cell, its volume and the pressure for each step.
+## Windows and macOS
+- Windows: machines behind a jump host work (#1384). Launcher texts fit at 150 % scaling (#1143).
+- The packages hold no wxPython any more, and no numpy on Windows. Examples are packed, so there are far fewer files to install (#1157, #1167, #569).
+- macOS: ECCE-QM uses all cores (#1200).
 
-**Molecular dynamics**
-- **Verify** checks the settings in every GROMACS editor, also when GROMACS is not on your own computer.
-- Umbrella sampling says which windows are still moving, and can leave out the beginning of each.
-- A running simulation can be watched while it runs.
+## After updating
+- Look through the first section and repeat the runs it names.
+- **LAMMPS on your own computer:** if this computer was registered before, open **Tools > Register Machines** and use **Find**.
+- **Don't open new kinds of calculation in 9.7:** LAMMPS, ECCE-MD and ECCE-PW calculations can't be opened there, and saving an NEB run changes its run type.
+- **To get a corrected example** that you have changed: rename yours and open the set again.
 
-**Everywhere**
-- One energy unit for all plot panels.
-- Large structures open two to three times faster; trajectories play up to ten times faster.
-- The Machine Browser's check mark now means that a login has worked.
-
-## Known issues of the beta
-
-- Submitting many jobs to a cluster is slow, about 25 seconds each (#1504).
-- On a small screen (1366 x 768) several plots in the side column are too low to read; make the panel or the window larger (#1225).
-- GROMACS starts with cut-offs of 0.9 nm for every force field. GROMOS needs 1.4 nm: set it on the **Interactions** tab of each step (#1507).
-- A pair list update interval typed on the **Interactions** tab of a GROMACS step is not used; the run takes 10 steps (#1206).
-- GROMACS Prepare can't use a protein with capped ends (ACE, NME) (#1508).
-- Martini 3 membranes can be run from your own files, but not yet built in ECCE. A system with salt is shown as atoms, not beads (#1205).
-- LAMMPS with a MACE model is written but was never run.
-- Not yet tried: a central server with packs, and most codes as packs on Windows and macOS.
+## Missing or experimental
+- Submitting many jobs to a cluster takes several seconds for each (#1504). **Run all windows** avoids it for umbrella sampling, but runs the windows one after the other.
+- Membranes are of lipids only: no proteins or polymers with Martini yet. Beads can't be edited in the Builder (#1201, #1202).
+- LAMMPS with a MACE model: the input is written, but was never run.
+- ECCE-QM with core potentials: no frequencies or transition states yet.
+- ECCE-PW: 28 elements, small cells. ECCE-MD: noble gases, water, salt and a few small molecules.
+- CP2K 2023.1 and older: reading the forces was not tried on a real output (#783).
