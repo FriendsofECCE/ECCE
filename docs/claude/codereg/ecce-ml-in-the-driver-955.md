@@ -31,3 +31,8 @@ issues: [955, 728]
   `ecce-mlp-setup` (`~/ecce-mlp/venv/cache/mace`).
 - **Windows:** only `ml_*` tests run there; the tests in `tests/mlp` need the
   Python worker or sh.
+- **The inner loops are compiled twice** (`kernels_body.inc`, by `kernels_base.cpp`
+  and, on x86-64, `kernels_avx2.cpp` with AVX2 + FMA), chosen at run time as in
+  `src/qm`. The AVX2 file must include no header with inline functions: the
+  linker may keep the AVX2 copy for everybody, and an older processor crashes.
+  `ECCE_ML_SIMD=base` takes the plain loops; `ml_*_base` tests them on any machine.

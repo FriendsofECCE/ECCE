@@ -4518,7 +4518,7 @@ launcher, without command wrappers for these tools.
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
 | `ecce-mlp` | Run an ML potential job from its input file (Python environment) |
-| `ecce-ml` | Energy, forces and stress of an XYZ file from a MACE model file: `ecce-ml MODEL FILE.xyz [--single] [--threads N] [--energy]` |
+| `ecce-ml` | Energy, forces and stress of an XYZ file from a MACE model file: `ecce-ml MODEL FILE.xyz [--single] [--threads N] [--energy]`; `ECCE_ML_SIMD=base` uses the inner loops without AVX2 (same results, two to three times slower) |
 | `ecce-fetch-structure` | Find and download structures from the PDB and the COD |
 | `ecce-confsearch` | Run a simple conformer search from its input file |
 | `ecce-qm` | Run the bundled quantum chemistry program, when built |
