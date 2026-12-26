@@ -19,6 +19,11 @@ The check is cheap: summed over atoms, the Fock derivatives at fixed density
 and the skeleton Hessian vanish (1e-9 or better) before any DFT grid term.
 `check_invariance` tests that, then the whole Hessian against translation and
 rotation; above the limit the run takes finite differences and says so in
-`hessian_note`. The fixed DFT grid leaves up to 1e-3 hartree/bohr^2 for
-elements to Cl and 0.03 to 0.3 for 3d metals, where bending frequencies were
-wrong by 20 cm-1 (TiO2) to 300 cm-1 (ZnF2); those now go to finite differences.
+`hessian_note`. The fixed DFT grid leaves up to 1e-2 hartree/bohr^2 for
+elements to Ar and 0.03 to 0.6 for heavier ones, where bends were
+wrong by 20 cm-1 (TiO2) to 300 cm-1 (ZnF2); above 0.02 the run now takes finite
+differences. Below it a very soft mode can still be wrong: Ar2
+(B3LYP-D3/def2-TZVP, error 5e-3) gives 49i cm-1, by finite differences 33.
+Nearly all of the error sits in the diagonal atom blocks: setting H(A,A) to
+minus the sum of H(A,B) brought TiO2 and GeH4 within 1 cm-1 of finite
+differences. Not done, as it moves every DFT frequency by up to 0.5 cm-1.
