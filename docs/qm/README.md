@@ -445,7 +445,7 @@ and `opt_conv normal|tight` (default normal) tune the latter.
 `runtype frequency` computes the harmonic vibrations at the given geometry,
 `runtype optfreq` optimises first (and does nothing more if the optimisation
 did not converge). Further keywords: `hessian_step` (bohr, default 0.005),
-`numeric_hessian` (`true` forces finite differences, which are also used, with a `hessian_note` line in the output, when the analytic Hessian cannot be made, for instance with no clear gap between occupied and empty orbitals, or fails the check that it does not change when the molecule is moved or turned, as with DFT on 3d metals; RHF/UHF and RKS/UKS with LDA, GGA or global-hybrid functionals are analytic by default, also `ECCE_QM_NUMERIC_HESSIAN` in the environment), `temperature` (K, 298.15), `pressure` (atm, 1), `symmetry_number` (default: worked out).
+`numeric_hessian` (`true` forces finite differences, which are also used, with a `hessian_note` line in the output, when the analytic Hessian cannot be made, for instance with no clear gap between occupied and empty orbitals, or fails the check that it does not change when the molecule is moved or turned, as with DFT on many atoms of the fourth period; RHF/UHF and RKS/UKS with LDA, GGA or global-hybrid functionals are analytic by default, also `ECCE_QM_NUMERIC_HESSIAN` in the environment), `temperature` (K, 298.15), `pressure` (atm, 1), `symmetry_number` (default: worked out).
 
 * Hessian (`vibration.cpp`): central differences of the analytic gradient over
   every Cartesian coordinate, step 0.005 bohr, so 6N gradient evaluations
