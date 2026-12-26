@@ -28,6 +28,10 @@ SRC = os.path.join(fixture.FIXTURES, "calc-water-opt")
 NAMES = ["c1", "c2", "c3", "c4"]
 
 
+class NoAnswer(Exception):
+    pass
+
+
 def waitFor(ready, seconds):
     limit = time.time() + seconds
     while not ready():
@@ -51,7 +55,7 @@ def case(display, results):
     open(cmds, "w").close()
 
     def ask(display, line):
-        """The hook's answer to one command; None when none came."""
+        """The hook's answer to one command."""
         head = "ECCE_TEST_ORGANIZER: %s: " % line
 
         def answers():
@@ -60,40 +64,46 @@ def case(display, results):
         before = len(answers())
         with open(cmds, "a") as handle:
             handle.write(line + "\n")
-        waitFor(lambda: len(answers()) > before, 30)
-        got = answers()
-        return got[before] if len(got) > before else None
+        if not waitFor(lambda: len(answers()) > before, 30):
+            raise NoAnswer(line.split()[0])
+        return answers()[before]
 
     def names(answer):
-        return re.findall(r"/trem/(\w+)", answer or "")
+        return re.findall(r"/trem/(\w+)", answer)
 
     def drive(display):
+        try:
+            steps(display)
+        except NoAnswer as command:
+            bad.append("no answer to %s" % command)
+
+    def steps(display):
         if not waitFor(lambda: len(names(ask(display, "tableclick 0"))) == 1, 40):
             bad.append("the table did not open")
             return
 
         def expect(what, line, want):
             answer = ask(display, line)
-            if answer is None or names(answer) != want:
+            if names(answer) != want:
                 bad.append("%s: got %r, want %s" % (what, answer, want))
 
         # Deleted behind the table; the cursor is on it.
         gone = names(ask(display, "tableclick 0"))
         rest = [n for n in NAMES if n not in gone]
-        if not (ask(display, "delete %s/%s" % (url, gone[0])) or "").startswith("ok"):
+        if not (ask(display, "delete %s/%s" % (url, gone[0]))).startswith("ok"):
             bad.append("%s was not deleted" % gone[0])
         expect("select beside a removed row", "tableselect %s/%s" % (url, rest[1]),
                [rest[1]])
         expect("select the removed row", "tableselect %s/%s" % (url, gone[0]), [])
         ask(display, "tableclick 0")
-        if "3 children" not in (ask(display, "refresh " + url) or ""):
+        if "3 children" not in ask(display, "refresh " + url):
             bad.append("the table was not filled again after a deletion")
 
         # Deleted and put back under the same name: the row stays selected.
         same = names(ask(display, "tableclick 0"))
         ask(display, "delete %s/%s" % (url, same[0]))
         shutil.copytree(SRC, os.path.join(project, same[0]), symlinks=True)
-        if "3 children" not in (ask(display, "refresh " + url) or ""):
+        if "3 children" not in ask(display, "refresh " + url):
             bad.append("the table was not filled again after a replacement")
         expect("the replaced calculation", "tableselected x", same)
 
