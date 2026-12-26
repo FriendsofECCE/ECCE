@@ -1297,6 +1297,10 @@ bool CalcEd::previewDeck(string& deck, string& error)
   opt.theory = getTheoryName().ToStdString();
   opt.runtype = getRuntypeName().ToStdString();
   opt.spin = (int)getSpinMult();
+  // A new calculation shows a basis set that Save has yet to store.
+  std::unique_ptr<TGBSConfig> basis(p_basis ? new TGBSConfig(*p_basis) : 0);
+  if (basis) GBSRules::enforceCodeCoordSys(basis.get(), p_code);
+  opt.basis = basis.get();
   DeckWriter::Result r = DeckWriter::generate(p_iCalc, opt);
   deck = r.deck;
   error = r.ok ? "" : cleanGeneratorMessage(r.message);

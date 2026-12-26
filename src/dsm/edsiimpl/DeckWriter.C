@@ -243,8 +243,14 @@ bool atomDeckTags(ICalculation *calc, const TGBSConfig& cfg,
   return true;
 }
 
+// The editor's unsaved basis in a preview, else the stored one; the caller's.
+TGBSConfig *basisFor(ICalculation *calc, const DeckWriter::Options& opt)
+{
+  return opt.basis ? new TGBSConfig(*opt.basis) : calc->gbsConfig();
+}
+
 bool writeGbs(ICalculation *calc, const TTheory *theory, const string& file,
-              bool useExpCoeff, bool& fileFlag, bool& ecp, bool& spherical,
+              const DeckWriter::Options& opt, bool& fileFlag, bool& ecp, bool& spherical,
               string& atomMessage)
 {
   bool status = false;
@@ -253,12 +259,12 @@ bool writeGbs(ICalculation *calc, const TTheory *theory, const string& file,
   // A step nobody has opened in the editor may store no theory (#950).
   if (!code || !theory) return false;
   if (code->theoryNeedsBasis(*theory)) {
-    TGBSConfig *const cfg = calc->gbsConfig();
+    const std::unique_ptr<TGBSConfig> cfg(basisFor(calc, opt));
     if (cfg) {
       // dump() returns null when the translator fails.
       map<string, string> deckTags;
       if (!atomDeckTags(calc, *cfg, deckTags, atomMessage)) return false;
-      const char *data = cfg->dump(code->name().c_str(), !useExpCoeff,
+      const char *data = cfg->dump(code->name().c_str(), !opt.useExpCoeff,
                                    &deckTags);
       ofstream out(file.c_str());
       if (out && data != NULL && data[0] != '\0') {
@@ -339,7 +345,7 @@ bool writeParams(ICalculation *calc, const string& file,
                                        : (int)calc->openShells();
     const int occupied = (electrons - openShells) / 2;
     int frozen = -1, virt = -1;
-    TGBSConfig *basis = calc->gbsConfig();
+    const std::unique_ptr<TGBSConfig> basis(basisFor(calc, opt));
     if (basis) {
       TagCountMap *tcmap = full->tagCountsSTL();
       frozen = (core - basis->num_ecpCoreElectrons(*tcmap)) / 2;
@@ -357,7 +363,7 @@ bool writeParams(ICalculation *calc, const string& file,
   os << "ChemSys.Multiplicity: " << (opt.spin > 0 ? opt.spin : (int)calc->spinMultiplicity()) << endl;
 
   if (codecap && theory && codecap->theoryNeedsBasis(*theory)) {
-    TGBSConfig *const cfg = calc->gbsConfig();
+    const std::unique_ptr<TGBSConfig> cfg(basisFor(calc, opt));
     if (cfg) {
       string coords = cfg->coordsys() == TGaussianBasisSet::Cartesian
                           ? "Cartesian" : "Spherical";
@@ -500,7 +506,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
     else if (!writeConstraints(calc, codecap, conFile, conFlag))
       message = "Input files could not be generated--failed writing "
                 "chemical system constraints";
-    else if (!writeGbs(calc, theory.get(), basisFile, opt.useExpCoeff, basisFlag, ecp,
+    else if (!writeGbs(calc, theory.get(), basisFile, opt, basisFlag, ecp,
                        spherical, atomMessage))
       message = !atomMessage.empty() ? atomMessage
           : "Input files could not be generated--failed writing basis set";
