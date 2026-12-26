@@ -9,6 +9,7 @@
        GPU_THREADS(t) { ... }              a phase: all threads, then a barrier
      }
 
+   A pointer to memory of the block is "GPU_LOCAL float*".
    Outside GPU_THREADS only what is the same for every thread may be computed. */
 #ifndef ECCE_GPU_KERNEL_H
 #define ECCE_GPU_KERNEL_H
@@ -20,7 +21,8 @@
   const int block = gpu_first + __nvvm_read_ptx_sreg_ctaid_x(), threads = __nvvm_read_ptx_sreg_ntid_x(); (void)threads; name##_body(a, block, threads); } \
   static inline __attribute__((always_inline)) void name##_body(Args a, int block, int threads)
 #define GPU_DECLARE(name, Args) static inline __attribute__((always_inline)) void name##_body(Args a, int block, int threads);
-#define GPU_SHARED static __attribute__((address_space(3)))
+#define GPU_SHARED static __attribute__((address_space(3), aligned(16)))
+#define GPU_LOCAL __attribute__((address_space(3)))
 #define GPU_PRIVATE(type, name, n) type name[n]
 #define GPU_P(name, t) name
 #define GPU_THREADS(t) for (int t = __nvvm_read_ptx_sreg_tid_x(), gpu_once = ((void)t, 1); gpu_once; gpu_once = 0, __syncthreads())
@@ -34,7 +36,8 @@
 #define GPU_KERNEL(name, Args) void name(const void* gpu_args, int block, int threads) { name##_body(*(const Args*)gpu_args, block, threads); } \
   static void name##_body(Args a, int block, int threads)
 #define GPU_DECLARE(name, Args) static void name##_body(Args a, int block, int threads); void name(const void*, int, int);
-#define GPU_SHARED
+#define GPU_SHARED _Alignas(16)
+#define GPU_LOCAL
 #define GPU_PRIVATE(type, name, n) type name[GPU_MAX_THREADS][n]
 #define GPU_P(name, t) name[t]
 #define GPU_THREADS(t) for (int t = 0; t < threads; ++t)

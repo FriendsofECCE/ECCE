@@ -49,16 +49,24 @@ int main(int argc, char** argv) try {
     Buffer<float> a, x, y;
     Buffer<int> l;
     const GemmArgs q{a.put(*d, A), x.put(*d, X), y.put(*d, Y), l.put(*d, list), mm, k, w, n, lda, k, mm, sx, sy, trans, 1};
-    const int blocks = (mm + 31) / 32 * ((n * w + 63) / 64);
+    const int blocks = GEMM_BLOCKS(mm, n * w);
     d->maxBlocks = 100;
     d->launch(1, blocks, GEMM_THREADS, q);
     d->download(Y.data(), y.get(), Y.size() * 4);
     d->wait();
     d->maxBlocks = 1 << 16;  // whole for the timing, in pieces for the check
-    const auto t0 = std::chrono::steady_clock::now();
-    if (d->isCard()) for (int r = 0; r < 10; ++r) d->launch(1, blocks, GEMM_THREADS, q);
-    d->wait();
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / 10;
+    // A resting card needs some tenths of a second to reach its clock rate.
+    double t = 1;
+    if (d->isCard()) for (int part = 0; part < 2; ++part) {
+      const auto t0 = std::chrono::steady_clock::now();
+      int runs = 0;
+      do {
+        for (int r = 0; r < 20; ++r, ++runs) d->launch(1, blocks, GEMM_THREADS, q);
+        d->wait();
+        t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      } while (t < 0.4);
+      t /= runs;
+    }
     double err = 0;
     for (int i = 0; i < n; ++i) for (int c = 0; c < w; ++c) for (int r = 0; r < mm; ++r) {
       double v = 1;

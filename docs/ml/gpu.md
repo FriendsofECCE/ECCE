@@ -32,7 +32,18 @@ The path weights must be distinct per path, or `gatherBack` needs an atomic sum;
 Kept for all atoms: hidden radial layers with derivative (about 1 kB per edge), geometry (0.4 kB per edge), features and messages (about 22 kB per atom): some 0.16 MB per atom at 100 neighbours, so about 25 000 atoms in 4.5 GB. The radial weights and their gradient (about 10 kB per edge) exist for one batch of atoms only, at most 32 000 edges (0.3 GB). The last layer goes forward and back in the same batch, so its weights are made once.
 
 ## Expected gain
-Measured with `gpu-selftest card` on a GeForce RTX 3050 (6 GB): the product 1280 x 64 x 4096, the shape of the largest radial weights, runs at 970 GFlop/s, transposed at 750; the peak of the card is about 6800. A third of that time is the memory traffic of the result.
+Measured with `gpu-selftest card` on a GeForce RTX 3050 (6 GB, 2304 cores; at the 1.5 to 1.7 GHz it runs at, the peak is 6.8 to 7.7 TFlop/s). Multiply-adds were fused from the start. What each change brought, for 1280 x 64 x 4096 and for 1280 x 1024 x 2048, where the result is small beside the work:
+
+| Change | 1280 x 64 x 4096 | 1280 x 1024 x 2048 |
+|---|---|---|
+| 8 x 8 numbers per thread, blocks of 128 x 64, unrolled, 16-byte loads from shared memory | 995 GFlop/s | 2180 |
+| the result written 16 bytes at a time | 1410 | 2150 |
+| 8 loads from the card's memory on their way at once | 1780 | 2900 |
+| 16 of the inner dimension at a time instead of 32 | 2020 | 2960 |
+
+Added to Y instead of written, the first shape is about a quarter slower. What limits it: for the first shape the memory, as 5 kB of result per edge take 0.10 of the 0.33 ms at the full 168 GB/s; hence no such array is written in the evaluator. For the second one shared memory, which gives 128 bytes per clock and multiprocessor only to loads of 8 bytes or more (16 threads per clock): with 8 x 8 numbers per thread the loads need as many clocks as the multiply-adds, so both would have to be busy all the time. Tiles of 16 x 8 or 8 x 12 need fewer loads, but the registers then hold fewer threads and it is slower. PTX for newer cards only (sm_70) gives 8 % more; sm_50 is kept.
+
+Before that, with 4 x 4 numbers per thread, the figure was 970 GFlop/s (750 transposed).
 
 Estimated from this: at 2000 atoms the products have about 115 billion operations, so 0.12 to 0.15 s, and with the other kernels and copies about 0.2 s. The processor needs 1.7 s with one thread, 0.27 s with 8 and 0.21 s with 16. **So this design as it stands gives little on this card against a desktop processor with 16 threads**; it frees the processor and helps a computer with few cores. A gain needs less work in the radial weights, before the other kernels are written:
 - Make the weights of a path and sum them over the neighbours in one kernel, without writing the 5 kB per edge. This removes the memory traffic of the forward pass.
