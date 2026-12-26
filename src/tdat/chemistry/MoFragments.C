@@ -900,6 +900,7 @@ static double covalentRadiusOf(const string& element)
       key[0] = toupper(key[0]);
       for (size_t i = 1; i < key.size(); i++) key[i] = tolower(key[i]);
    }
+   if (key == "D" || key == "T") key = "H";
    map<string,double>::const_iterator it = radius.find(key);
    //  An unknown element gets a middling radius rather than none: a
    //  bond test that silently says "not bonded" would quietly change

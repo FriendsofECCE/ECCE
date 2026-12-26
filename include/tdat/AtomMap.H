@@ -68,9 +68,10 @@ class AtomMap
    /** Map `moving` onto `reference`; fills the mapping, the alignment and the
     *  report.  The map with the fewest broken and formed bonds is used; among
     *  equals the one with the right handedness and the shortest distances.
-    *  The given order stays when it is as good, or when its extra changes look
-    *  meant (a proton relay, a shift between equal places).  Differing atom count or element multiset gives ok=false and a
-    *  plain error text, nothing else is filled. */
+    *  When the elements allow the given order it stays, unless another one
+    *  changes fewer bonds; the warning then says so.  Differing atom count or
+    *  element multiset gives ok=false and a plain error text, nothing else is
+    *  filled.  H, D and T are different elements here. */
    static AtomMapResult map(const vector<string>& refElements,
                             const vector<double>& refCoords,
                             const vector<string>& movElements,
