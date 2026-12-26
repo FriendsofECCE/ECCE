@@ -6,6 +6,7 @@ never says a word ("silent"). ECCE_STALL_LOG measures the pauses.
 
 remote_stalls_test.py [slow|silent] [ACTION...]     (no argument: slow, all)
 ECCE_STALLS_REPORT=FILE keeps the measured pauses with their calls."""
+import getpass
 import os
 import re
 import shutil
@@ -64,7 +65,8 @@ class Remote(object):
             h.write(text.replace(":Q:TL", "").replace(":AA", "").replace("\tMN:", "\tUN:MN:"))
         # What Set Up Remote Access stores: without it no status is asked.
         with open(os.path.join(os.path.dirname(machines), "MachPrefs"), "w") as h:
-            h.write("%s:\tstudent|ssh|||||1|1|0|0|0|0\n" % stalls.MACHINE)
+            h.write("%s:\t%s|ssh||%s|%s||1|1|0|0|0|0\n" % (
+                stalls.MACHINE, getpass.getuser(), self.runs, self.runs))
         # The program notes each start: a job submitted twice shows here.
         program = os.path.join(work, "nwchem")
         with open(program, "w") as h:
