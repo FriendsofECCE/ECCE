@@ -271,7 +271,7 @@ else
 @after@fi
 (exit "$qeStatus")
 """
-# Projections on atoms (#704), summed per species: projwfc.x writes one line per
+# Projections on atoms (#704), summed per site and shell: projwfc.x writes one line per
 # orbital, k-point and band; spin down counts its k-points on from spin up.  A failure costs only these, not the job.
 QE_PROJECT = r"""  if [ "$qeStatus" -eq 0 ]; then
     cat > qe.projwfc.in << EOF
@@ -287,12 +287,14 @@ pw=$(printf '%s\n' "$pw" | sed 's|pw\([^/]*\)$|projwfc\1|')
 rm -f qe.scratch/ecce.projwfc_*
 @run@    ) || true
     if grep -q 'JOB DONE' qe.projwfc.out 2>/dev/null; then
+      sites=$(sed -n 's/^! ecce-sites //p' qe.pdos.in | tr '\n' ' ')
       for spin in up down; do
         [ -f "qe.scratch/ecce.projwfc_$spin" ] || continue
-        awk -v spin="$spin" '
+        awk -v spin="$spin" -v sites="$sites" '
+          BEGIN {split(sites, site, " "); split("s p d f", shell, " ")}
           !on && /^ *[TF] +[TF] *$/ {on = 1; split(last, n, " "); next}
           !on {last = $0; next}
-          NF > 3 {l = $3; if (!(l in seen)) {seen[l] = 1; name[++m] = l}; next}
+          NF > 3 {l = ($2 in site) ? site[$2] "/" shell[$(NF - 1) + 1] : $3; if (!(l in seen)) {seen[l] = 1; name[++m] = l}; next}
           {v[l, $1, $2] += $3; if (!first || $1 < first) first = $1; if ($1 > end) end = $1}
           END {for (i = 1; i <= m; i++) {
             print "ECCE projections", spin, name[i], end - first + 1, n[3]

@@ -749,7 +749,11 @@ class Qe(Generator):
         grid = b' '.join(scalar(n) for n in self.dosGrid)
         # After an 'ecce-pdos' run the job script also runs projwfc.x (#704).
         kind = b'pdos' if self.dosByElement else b'dos'
-        return self.emit(self.levelsInput(b'! ecce-%s %s %.10g' % (kind, grid, self.dosWidth) + self.spinMark(), b'nscf') +
+        text = self.levelsInput(b'! ecce-%s %s %.10g' % (kind, grid, self.dosWidth) + self.spinMark(), b'nscf')
+        if self.dosByElement:       # the job script sums the projections per site and shell
+            sites = self.sites()
+            text[1:1] = [b'! ecce-sites ' + b' '.join(sites[i:i + 10]) for i in range(0, len(sites), 10)]
+        return self.emit(text +
                          [b'K_POINTS automatic', b'  ' + grid + b' 0 0 0'])
 
     # A run for the levels in the density of the SCF, up to its K_POINTS card.

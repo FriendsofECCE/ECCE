@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+# Density of states by element, site and shell from the .pdos files of a CP2K
+# run (#704), which lie beside the output.  Each file has the share of one kind
+# or one &LDOS list in every orbital; the shares of all kinds add up to one.
+# The deck's comments (ai.cp2k) name the sites and the width.
+import glob
+import math
+import os
+import re
+import sys
+
+HARTREE = 27.211386
+STEP = 0.05     # eV, as ECCE-PW and qe.bands
+
+
+def table(key, rows, columns):
+    print('key: %s\nsize:\n%d %d\nrowlabels:\n%s\ncolumnlabels:\n%s\nvalues:' % (
+        key, len(rows), len(columns), ' '.join(['-'] * len(rows)), ' '.join(columns)))
+    for row in rows:
+        for i in range(0, len(row), 8):
+            print(' '.join('%.6f' % (round(v, 6) + 0.0) for v in row[i:i + 8]))
+    print('units:\neV\nEND')
+
+
+def read(path):
+    """The last table of a file: (step, kind or None, list or None, Fermi level, shells, rows)."""
+    out = None
+    with open(path, errors='replace') as stream:
+        for line in stream:
+            m = re.match(r'#\s*Projected DOS for (?:atomic kind (\S+)|list\s+(\d+))', line)
+            if m:
+                step = re.search(r'step i\s*=\s*(\d+)', line)
+                fermi = re.search(r'E\(Fermi\)\s*=\s*(\S+)', line)
+                out = (int(step[1]) if step else 0, m[1], int(m[2] or 0), float(fermi[1]) if fermi else None, [], [])
+            elif out and line.startswith('#'):
+                # "# MO Eigenvalue [a.u.] Occupation s p d", with COMPONENTS "s py pz px d-2 ..."
+                out[4][:] = [name[0] for name in line.split()[5:]]
+            elif out and line.strip():
+                row = [float(v) for v in line.split()]
+                if len(row) != 3 + len(out[4]):
+                    return None
+                out[5].append(row)
+    return out if out and out[5] else None
+
+
+def deck():
+    """Width and site names of the ecce comments; the first deck that has them."""
+    for path in sorted(glob.glob('*.cp2kin') + glob.glob('*.inp')):
+        with open(path, errors='replace') as stream:
+            text = stream.read()
+        width = re.search(r'^\s*! ecce-dos (\S+)', text, re.M)
+        if width:
+            return float(width[1]), re.findall(r'^\s*! ecce-site (\S+)', text, re.M)
+    return 0.2, []
+
+
+def curve(levels, weights, width, first, count):
+    # The mean over a step, as in qe.bands: no level falls between two energies.
+    edge = [0.0] * (count + 1)
+    full = [0.0] * (count + 2)
+    for e, w in zip(levels, weights):
+        if not w:
+            continue
+        i = max(0, math.ceil((e - 6 * width) / STEP - first + 0.5))
+        while i <= count and (first + i - 0.5) * STEP < e + 6 * width:
+            edge[i] += w * 0.5 * math.erfc((e - (first + i - 0.5) * STEP) / width)
+            i += 1
+        full[min(i, count + 1)] += w
+    below = 0.0
+    for i in range(count + 1):
+        below += full[i]
+        edge[i] += below
+    return [(edge[i + 1] - edge[i]) / STEP for i in range(count)], [(edge[i + 1] + edge[i]) / 2 for i in range(count)]
+
+
+def main(text):
+    m = re.findall(r'^ GLOBAL\| Project name\s+(\S+)', text, re.M)
+    prefix = (m[-1] if m else '') + '-'
+    kinds, lists = {}, {}
+    for path in glob.glob('*.pdos'):
+        name = os.path.basename(path)
+        m = re.match(r'%s(?:(ALPHA|BETA)_)?(k|list)(\d+)-' % re.escape(prefix), name)
+        found = read(path) if m else None
+        if not found:
+            continue
+        where = (kinds if m[2] == 'k' else lists).setdefault(1 if m[1] == 'BETA' else 0, {})
+        if int(m[3]) not in where or where[int(m[3])][0] <= found[0]:
+            where[int(m[3])] = found
+    if not kinds:
+        return
+    width, sites = deck()
+    width = max(width, 0.01)
+    spins = sorted(kinds)
+    if spins not in ([0], [0, 1]):
+        return
+    use = lists if sites and all(sorted(lists.get(s, {})) == list(range(1, len(sites) + 1)) for s in spins) else kinds
+    parts, levels, filled = [], [], []      # by spin: {label: weights}, energies, occupations
+    each = 2.0 / len(spins)
+    for s in spins:
+        rows = next(iter(kinds[s].values()))[5]
+        if any(len(f[5]) != len(rows) for f in list(kinds[s].values()) + list(use[s].values())):
+            sys.stderr.write('cp2k.pdos: the .pdos files have different numbers of orbitals; no density of states\n')
+            return
+        levels.append([r[1] * HARTREE for r in rows])
+        filled.append([r[2] for r in rows])
+        shares = {}
+        for n, found in sorted(use[s].items()):
+            # A kind is an element or an element with a number (Fe1).
+            name = sites[n - 1] if use is lists else re.sub(r'[^A-Za-z]+.*', '', found[1]) + '/' + found[1]
+            for c, shell in enumerate(found[4]):
+                add = shares.setdefault('%s/%s' % (name, shell), [0.0] * len(rows))
+                for i, r in enumerate(found[5]):
+                    add[i] += each * r[3 + c]
+        parts.append({k: v for k, v in shares.items() if max(v) > 0})
+    names = list(dict.fromkeys(k for p in parts for k in p))
+    first = math.floor((min(e[0] for e in levels) - max(1, 4 * width)) / STEP)
+    # Up to the highest level both spins have; without empty orbitals, past the last one.
+    end = min(e[-1] for e in levels)
+    if all(min(o) > 1e-6 for o in filled if o):
+        end = max(e[-1] for e in levels) + 4 * width
+    count = math.floor(end / STEP + 1e-6) - first + 1
+    if count < 2:
+        return
+    energy = [(first + i) * STEP for i in range(count)]
+    total, split = [], []
+    for e, p in zip(levels, parts):
+        total.append(curve(e, [each] * len(e), width, first, count))
+        split.append([curve(e, p[k], width, first, count)[0] if k in p else [0.0] * count for k in names])
+
+    def summed(curves):
+        return [sum(v) for v in zip(*curves)]
+    columns = ['Energy', 'Density', 'Integral']
+    table('DOS', list(zip(energy, summed([t[0] for t in total]), summed([t[1] for t in total]))), columns)
+    table('DOSELEMENT', list(zip(energy, *[summed(c) for c in zip(*split)])), ['Energy'] + names)
+    if len(spins) == 2:
+        for key, t, c in zip(('ALPHA', 'BETA'), total, split):
+            table('DOS' + key, list(zip(energy, *t)), columns)
+            table('DOSELEMENT' + key, list(zip(energy, *c)), ['Energy'] + names)
+    # Whole occupations have a top level; smeared ones a Fermi level.
+    pairs = [(e, o) for es, os_ in zip(levels, filled) for e, o in zip(es, os_)]
+    if all(o < 1e-6 or abs(o - each) < 1e-6 for _, o in pairs):
+        top = max(e for e, o in pairs if o > 0.5 * each)
+        empty = [e for e, o in pairs if o <= 0.5 * each]
+        print('key: VALENCETOP\nsize:\n1\nvalues:\n%.5f\nunits:\neV\nEND' % top)
+        if empty and min(empty) > top:
+            print('key: CONDUCTIONBOTTOM\nsize:\n1\nvalues:\n%.5f\nunits:\neV\nEND' % min(empty))
+    else:
+        fermi = next(iter(kinds[0].values()))[3]
+        if fermi is not None:
+            print('key: EFERMI\nsize:\n1\nvalues:\n%.5f\nunits:\neV\nEND' % (fermi * HARTREE))
+
+
+main(sys.stdin.buffer.read().decode('utf-8', 'replace'))

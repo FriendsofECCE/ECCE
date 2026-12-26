@@ -204,6 +204,21 @@ def main():
                   "by element: one block per element, then the end (%s)" % heads)
             check(abs(float(tail[1].split()[0]) - first) < 1e-5, "by element: the orbitals of Mg are summed (%s, %s)" % (tail[1][:8], first))
             check("ECCE projected density of states: 4 4 4 0" in output and "ECCE density of states" not in output, "by element: the header")
+        # The deck's site labels: a block per site and shell, the same sums as by species.
+        named = pdos.replace("! ecce-pdos 4 4 4 0\n", "! ecce-pdos 4 4 4 0\n! ecce-sites Mg/Mg1\n! ecce-sites O/O9\n")
+        check(named != pdos, "the deck names its sites")
+        sites = bench.run(named, procs=procs, config=config)[2]
+        sites = sites[sites.find("ECCE projections"):].splitlines()
+        blocks, now = {}, None
+        for line in sites:
+            if line.startswith("ECCE"):
+                now = blocks.setdefault(line, [])
+            else:
+                now.extend(float(v) for v in line.split())
+        check(list(blocks) == ["ECCE projections up %s 3 8" % s for s in ("Mg/Mg1/s", "Mg/Mg1/p", "O/O9/s", "O/O9/p")] +
+              ["ECCE projections end"], "projections per site and shell %s" % list(blocks))
+        species = [float(v) for v in tail[1:tail.index(heads[1])] for v in v.split()]
+        check(max(abs(a + b - c) for a, b, c in zip(*list(blocks.values())[:2], species)) < 3e-5, "s and p of Mg add up to Mg")
         status, calls, output, log, run = bench.run(pdos, "noproj")
         check(status == 0 and "projwfc.x failed" in log and output.rstrip().endswith("ECCE projections end") and
               "ECCE projections up" not in output, "projwfc.x fails: the job does not, and the log says so (%s)" % status)
