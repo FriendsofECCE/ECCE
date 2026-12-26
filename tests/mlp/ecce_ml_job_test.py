@@ -84,6 +84,11 @@ try:
     check(deck(work, key + "Python environment\n").splitlines()[0] == old, "Python environment")
     check(native.splitlines()[0] == old.replace("dispersion=off", "dispersion=on") + " engine=ecce-ml", "ECCE-ML: " + native.splitlines()[0])
 
+    for choice, word in (("Automatic", "auto"), ("Processor", "cpu"), ("Graphics card (NVIDIA)", "card")):
+        value = "ES.Theory.MLP.Device:\t" + choice + "\n"
+        check(deck(work, key + "ECCE-ML (included)\n" + value).splitlines()[0] == old + " engine=ecce-ml device=" + word, "Compute on: " + choice)
+        check(deck(work, key + "Python environment\n" + value).splitlines()[0] == old, "not for the Python environment: " + choice)
+
     d, env, rc, said, job = script(work, deck(work, ""))
     check(rc != 0 and "ML Potential Python not found" in said, "the Python environment needs its registration")
     d, env, rc, said, job = script(work, native)

@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "kernels.hpp"
+#include "parts.hpp"
 #include "published.hpp"
 #include "so3.hpp"
 #ifdef _OPENMP
@@ -14,7 +15,6 @@
 #endif
 
 namespace eccml {
-namespace {
 
 // 1 at 0, 0 with two derivatives at the cutoff.
 void envelope(double r, double rc, double p, double& f, double& df) {
@@ -22,12 +22,6 @@ void envelope(double r, double rc, double p, double& f, double& df) {
   const double x = r / rc, a = (p + 1) * (p + 2) / 2, b = p * (p + 2), c = p * (p + 1) / 2, xp = std::pow(x, p - 1);
   f = 1 - xp * x * (a - x * (b - c * x));
   df = -xp * (a * p - x * (b * (p + 1) - c * (p + 2) * x)) / rc;
-}
-
-double dot(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-
-std::array<double, 3> cross(const std::array<double, 3>& a, const std::array<double, 3>& b) {
-  return {{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
 }
 
 // Half of the ZBL energy of a pair, as the model counts every pair twice.
@@ -40,6 +34,22 @@ void repulsion(const Model& m, int zi, int zj, double r, double& e, double& de) 
   const double q = 0.5 * 14.3996 * zi * zj / r;
   e = q * phi * f;
   de = q * (dphi * f + phi * df - phi * f / r);
+}
+
+double readout(const Readout& R, const Vec& x, Vec* grad) {
+  if (R.linear.size() > 0) { if (grad) *grad = R.linear; return R.linear.dot(x); }
+  const Vec y = R.hidden * x;
+  const Eigen::ArrayXd g = 1 / (1 + (-y.array()).exp());
+  if (grad) *grad = R.hidden.transpose() * (R.out.array() * R.gain * g * (1 + y.array() * (1 - g))).matrix();
+  return R.out.dot((R.gain * y.array() * g).matrix());
+}
+
+namespace {
+
+double dot(const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+std::array<double, 3> cross(const std::array<double, 3>& a, const std::array<double, 3>& b) {
+  return {{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
 }
 
 template <class Real>
@@ -111,11 +121,9 @@ class Engine : public Evaluator {
     std::vector<int> el(size_t(n), 0);
     for (int i = 0; i < n; ++i) if ((el[size_t(i)] = species(s.z[size_t(i)])) < 0)
       throw std::runtime_error("The model has no parameters for the element with atomic number " + std::to_string(s.z[size_t(i)]) + ".");
-    const std::vector<Edge> edges = neighbours(s, m.rMax);
+    const std::vector<Edge>& edges = list_.update(s, m.rMax);
     const int ne = static_cast<int>(edges.size());
-    std::vector<int> first(size_t(n) + 1, 0);
-    for (const Edge& e : edges) ++first[size_t(e.to) + 1];
-    for (int i = 0; i < n; ++i) first[size_t(i) + 1] += first[size_t(i)];
+    const std::vector<int>& first = list_.first();
 
     // Geometry of every edge.
     std::vector<double> r(static_cast<size_t>(ne)), pairD(static_cast<size_t>(ne), 0.0), pairE(size_t(n), 0.0);
@@ -204,6 +212,31 @@ class Engine : public Evaluator {
         for (int k = 0; k < I.copies[size_t(l)]; ++k)
           add(1, L.linear[size_t(l)].middleCols(k * C, C), d, w.dA.middleCols(L.offset[size_t(l)] + k * (2 * l + 1), 2 * l + 1));
       }
+      const auto toEdge = [&](int e, double d, const Real* dy) {
+        if (I.density) d += dDens * T.dDensity[size_t(e)];
+        d /= r[size_t(e)];
+        const double *q = edges[size_t(e)].r, *grad = &dY[size_t(e) * size_t(nlm) * 3];
+        double g[3] = {d * q[0], d * q[1], d * q[2]};
+        for (int a = 0; a < nlm; ++a) for (int b = 0; b < 3; ++b) g[b] += double(dy[a]) * grad[3 * a + b];
+        along(w, e, g);
+      };
+      if (t == 0 && I.lIn == 0) {
+        bySpecies(edges, el, e0, deg, [&](const std::vector<int>& list) {
+          const int k = int(list.size());
+          const Real* f = &T.features(0, edges[size_t(list[0])].from);
+          M Q = M::Zero(L.net.w.back().cols(), nlm), H(Q.rows(), k), dH(Q.rows(), k), G = M::Zero(nlm, k), dG = G;
+          for (const auto& p : L.paths) {
+            M u = M::Zero(C, 2 * p.l2 + 1);
+            for (int a = 0; a < p.nTerms; ++a) u.col(p.terms[a].m2) += p.terms[a].c * w.dA.col(p.column + p.terms[a].m3).cwiseProduct(Eigen::Map<const V>(f, C));
+            add(1, L.net.w.back().middleRows(p.weight * C, C), u, Q.middleCols(p.l2 * p.l2, 2 * p.l2 + 1));
+          }
+          for (int a = 0; a < k; ++a) { H.col(a) = T.hidden.col(list[size_t(a)]); dH.col(a) = T.dHidden.col(list[size_t(a)]); }
+          add(1, Q, H, G);
+          add(1, Q, dH, dG);
+          for (int a = 0; a < k; ++a) toEdge(list[size_t(a)], dG.col(a).dot(Y.col(list[size_t(a)])), &G(0, a));
+        });
+        return;
+      }
       w.dR.setZero(R.rows(), deg);
       std::vector<std::array<Real, kNumLm>> dy(static_cast<size_t>(deg));
       for (int k = 0; k < deg; ++k) {
@@ -213,16 +246,7 @@ class Engine : public Evaluator {
       }
       w.dH.setZero(L.net.w.back().cols(), deg);
       add(1, L.net.w.back(), w.dR, w.dH);
-      for (int k = 0; k < deg; ++k) {
-        const int e = e0 + k;
-        double d = w.dH.col(k).dot(T.dHidden.col(e));
-        if (I.density) d += dDens * T.dDensity[size_t(e)];
-        d /= r[size_t(e)];
-        const double *q = edges[size_t(e)].r, *grad = &dY[size_t(e) * size_t(nlm) * 3];
-        double g[3] = {d * q[0], d * q[1], d * q[2]};
-        for (int a = 0; a < nlm; ++a) for (int b = 0; b < 3; ++b) g[b] += double(dy[size_t(k)][size_t(a)]) * grad[3 * a + b];
-        along(w, e, g);
-      }
+      for (int k = 0; k < deg; ++k) toEdge(e0 + k, w.dH.col(k).dot(T.dHidden.col(e0 + k)), dy[size_t(k)].data());
     };
     // Sum over the threads, and through the linear layer on the features.
     const auto collect = [&](size_t t, M& dIn) {
@@ -285,8 +309,10 @@ class Engine : public Evaluator {
         for (int i = 0; i < n; ++i) {
           const int e0 = first[size_t(i)], deg = first[size_t(i) + 1] - e0;
           A.setZero();
-          weights(L, T, e0, deg, R);
-          for (int k = 0; k < deg; ++k) k_.gather(C, int(L.paths.size()), L.paths.data(), &T.features(0, Eigen::Index(edges[size_t(e0 + k)].from) * nIn), &Y(0, e0 + k), &R(0, k), A.data());
+          const bool sums = t == 0 && I.lIn == 0;
+          if (sums) gatherSums(L, T, Y, edges, el, e0, deg, A);
+          else weights(L, T, e0, deg, R);
+          if (!sums) for (int k = 0; k < deg; ++k) k_.gather(C, int(L.paths.size()), L.paths.data(), &T.features(0, Eigen::Index(edges[size_t(e0 + k)].from) * nIn), &Y(0, e0 + k), &R(0, k), A.data());
           for (int l = 0; l <= m.lMax; ++l) {
             auto msg = T.message.middleCols(Eigen::Index(i) * nlm + l * l, 2 * l + 1);
             const M x = mix(L, I, l, A) * T.norm[size_t(i)];
@@ -335,7 +361,7 @@ class Engine : public Evaluator {
 #pragma omp for schedule(static)
         for (int i = 0; i < n; ++i) {
           const int e0 = first[size_t(i)], deg = first[size_t(i) + 1] - e0;
-          weights(layer_[t], tape[t], e0, deg, R);
+          if (t > 0 || m.interactions[t].lIn > 0) weights(layer_[t], tape[t], e0, deg, R);
           dOut = dIn.middleCols(Eigen::Index(i) * nOut, nOut);
           dOut.col(0) += dRead[t].col(i);
           back(t, i, dOut, R, before, w);
@@ -378,6 +404,35 @@ class Engine : public Evaluator {
   void weights(const Layer& L, const Tape& T, int e0, int deg, M& R) const {
     R.setZero(L.net.w.back().rows(), deg);
     if (deg > 0) add(0, L.net.w.back(), T.hidden.middleCols(e0, deg), R);
+  }
+
+  // f(edges of one atom that come from the same species), for every species.
+  template <class F> static void bySpecies(const std::vector<Edge>& edges, const std::vector<int>& el, int e0, int deg, const F& f) {
+    std::vector<std::vector<int>> list;
+    for (int e = e0; e < e0 + deg; ++e) {
+      const size_t sp = size_t(el[size_t(edges[size_t(e)].from)]);
+      if (sp >= list.size()) list.resize(sp + 1);
+      list[sp].push_back(e);
+    }
+    for (const auto& v : list) if (!v.empty()) f(v);
+  }
+
+  // The first layer's product.  All senders of a species have the same
+  // features, so hidden functions x harmonics are summed over them first, and
+  // the radial weights applied once per species instead of once per edge.
+  void gatherSums(const Layer& L, const Tape& T, const M& Y, const std::vector<Edge>& edges, const std::vector<int>& el, int e0, int deg, M& A) const {
+    const int C = m_->channels, nlm = int(Y.rows());
+    bySpecies(edges, el, e0, deg, [&](const std::vector<int>& list) {
+      M H(T.hidden.rows(), Eigen::Index(list.size())), y(Eigen::Index(list.size()), nlm), sum = M::Zero(H.rows(), nlm);
+      for (size_t k = 0; k < list.size(); ++k) { H.col(Eigen::Index(k)) = T.hidden.col(list[k]); y.row(Eigen::Index(k)) = Y.col(list[k]).transpose(); }
+      add(0, H, y, sum);
+      const auto f = T.features.col(edges[size_t(list[0])].from);
+      for (const auto& p : L.paths) {
+        M v = M::Zero(C, 2 * p.l2 + 1);
+        add(0, L.net.w.back().middleRows(p.weight * C, C), sum.middleCols(p.l2 * p.l2, 2 * p.l2 + 1), v);
+        for (int a = 0; a < p.nTerms; ++a) A.col(p.column + p.terms[a].m3) += p.terms[a].c * v.col(p.terms[a].m2).cwiseProduct(f);
+      }
+    });
   }
 
   // The species of an atomic number; its matrices are made at first use.
@@ -452,17 +507,10 @@ class Engine : public Evaluator {
     return r;
   }
 
-  static double readout(const Readout& R, const Vec& x, Vec* grad) {
-    if (R.linear.size() > 0) { if (grad) *grad = R.linear; return R.linear.dot(x); }
-    const Vec y = R.hidden * x;
-    const Eigen::ArrayXd g = 1 / (1 + (-y.array()).exp());
-    if (grad) *grad = R.hidden.transpose() * (R.out.array() * R.gain * g * (1 + y.array() * (1 - g))).matrix();
-    return R.out.dot((R.gain * y.array() * g).matrix());
-  }
-
   std::shared_ptr<const Model> m_;
   const Kernels<Real>& k_;
   std::vector<Layer> layer_;
+  NeighbourList list_;
   std::map<int, int> used_;
 };
 
@@ -605,6 +653,75 @@ std::vector<Edge> neighbours(const Structure& s, double rc) {
   std::vector<Edge> out;
   for (const auto& p : per) out.insert(out.end(), p.begin(), p.end());
   return out;
+}
+
+const std::vector<Edge>& NeighbourList::update(const Structure& s, double rc, const std::vector<int>* order) {
+  constexpr double skin = 0.5;  // Angstrom
+  const size_t n = s.x.size();
+  const auto starts = [&](const std::vector<Edge>& v, std::vector<int>& first) {
+    first.assign(n + 1, 0);
+    for (const Edge& e : v) ++first[size_t(e.to) + 1];
+    for (size_t i = 0; i < n; ++i) first[i + 1] += first[i];
+  };
+  const bool same = cutoff_ == rc && at_.z == s.z && at_.x.size() == n && at_.cell == s.cell && at_.periodic == s.periodic && (order ? *order : std::vector<int>()) == order_;
+  bool near = same && wide_;
+  std::vector<std::array<double, 3>> moved(near ? n : 0);
+  for (size_t i = 0; i < n && near; ++i) {
+    for (size_t k = 0; k < 3; ++k) moved[i][k] = s.x[i][k] - at_.x[i][k];
+    near = dot(moved[i].data(), moved[i].data()) < 0.25 * skin * skin;  // false for a position that is not a number
+  }
+  if (!near) {
+    // A structure seen once, or a cell that changes, has no use for the wide list.
+    wide_ = false;
+    bool wide = same;
+    std::vector<Edge> found;
+    if (wide) try {
+      found = neighbours(s, rc + skin);
+    } catch (const std::runtime_error&) { wide = false; }  // too dense for the wide list only, or refused below
+    if (!wide) found = neighbours(s, rc);
+    ++built;
+    std::vector<Edge>& v = wide ? kept_ : edges_;
+    v.swap(found);
+    std::vector<int>& first = wide ? firstKept_ : first_;
+    starts(v, first);
+    if (order)
+#pragma omp parallel for schedule(static)
+      for (int i = 0; i < int(n); ++i) std::stable_sort(v.begin() + first[size_t(i)], v.begin() + first[size_t(i) + 1], [&](const Edge& p, const Edge& q) { return (*order)[size_t(p.from)] < (*order)[size_t(q.from)]; });
+    at_ = s; cutoff_ = rc; order_ = order ? *order : std::vector<int>();
+    if (!wide) return edges_;
+    wide_ = true;
+    moved.assign(n, {{0, 0, 0}});
+  }
+  // The distances of now, and those within the cutoff.
+  const auto now = [&](const Edge& e, double* v) {
+    for (size_t k = 0; k < 3; ++k) v[k] = e.r[k] + moved[size_t(e.to)][k] - moved[size_t(e.from)][k];
+    return dot(v, v);
+  };
+  first_.assign(n + 1, 0);
+  int together = 0;
+#pragma omp parallel for schedule(static) reduction(+ : together)
+  for (int i = 0; i < int(n); ++i)
+    for (int e = firstKept_[size_t(i)]; e < firstKept_[size_t(i) + 1]; ++e) {
+      double v[3];
+      const double r2 = now(kept_[size_t(e)], v);
+      first_[size_t(i) + 1] += r2 < rc * rc;
+      together += r2 < kTogether * kTogether;
+    }
+  if (together) neighbours(s, rc);  // names the atoms
+  for (size_t i = 0; i < n; ++i) first_[i + 1] += first_[i];
+  edges_.resize(size_t(first_[n]));
+#pragma omp parallel for schedule(static)
+  for (int i = 0; i < int(n); ++i) {
+    int to = first_[size_t(i)];
+    for (int e = firstKept_[size_t(i)]; e < firstKept_[size_t(i) + 1]; ++e) {
+      Edge g = kept_[size_t(e)];
+      double v[3];
+      if (now(g, v) >= rc * rc) continue;
+      std::copy(v, v + 3, g.r);
+      edges_[size_t(to++)] = g;
+    }
+  }
+  return edges_;
 }
 
 std::unique_ptr<Evaluator> Evaluator::create(std::shared_ptr<const Model> m, bool single, bool baseline) {

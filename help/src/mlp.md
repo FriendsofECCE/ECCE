@@ -96,10 +96,40 @@ computer that runs ECCE:
 The machine is then offered for MLP (MACE) calculations. The model file has to
 be on that computer as well, in the folder named above.
 
+### Graphics card
+
+ECCE-ML computes on an NVIDIA graphics card through the graphics driver; the
+CUDA toolkit is not needed. The program is built for cards of the Maxwell
+generation (GeForce GTX 750, 2014) and later. It has been tested on a GeForce RTX 3050
+under Linux only. Seconds for the energy and forces of magnesium oxide with
+medium-mpa-0 in `float32`, on a computer with this card and four processor cores
+(eight threads):
+
+| Atoms | Graphics card | Processor |
+|---|---|---|
+| 64 | 0.0095 | 0.041 |
+| 512 | 0.051 | 0.31 |
+| 1728 | 0.17 | 0.84 |
+
+A processor with about 20 cores is as fast as this card.
+
+The card computes in single precision (`float32`). In tests against double
+precision the energy differed by less than 2·10⁻⁷ eV per atom, the forces by less
+than 10⁻⁵ eV/Å and the frequencies of water, ethanol and magnesium oxide by at
+most 0.02 cm⁻¹. An optimisation with a force threshold below 2·10⁻⁴ eV/Å ends
+with steps in double precision on the processor. D3 dispersion is always computed
+on the processor.
+
+When there is no card, when its memory is too small or when it fails during the
+run, the output says so in one sentence and the processor computes. The output
+states the place in the line `Computed on:` and the time per structure at the end.
+Models with more than 128 channels, or with a number of channels that is not a
+multiple of 8, run on the processor.
+
 ### Capabilities and limits
 
-- ECCE-ML runs on the processor and uses the number of cores given in the
-  Launch window. An NVIDIA GPU requires the Python environment.
+- On the processor, ECCE-ML uses the number of cores given in the Launch window.
+- The Python environment has its own setting for an NVIDIA GPU (CUDA).
 - The potential contains the elements of its training set. An element that the
   model does not contain stops the calculation with a message.
 - Charge and spin are not part of the model.
@@ -194,6 +224,11 @@ structure.
   not allow commercial use; the panel says so when one is chosen, and so does
   the output file. The model, its licence and the version of the program (ECCE-ML or
   `mace-torch`) are stored with the result and printed at the top of the output.
+- **Compute on** (ECCE-ML only). *Automatic* times the graphics card and the
+  processor on the structure at the start of an optimisation, a dynamics or a
+  vibration run and uses the faster one; a single energy and `float64` stay on
+  the processor. *Processor* never uses the card. *Graphics card (NVIDIA)* uses
+  the card whenever it is available; see [Graphics card](#graphics-card).
 - **Precision**, `float32` (the default) or `float64`. `float32` is faster
   on a CPU, and is enough for screening. Use `float64` for a
   tight optimisation near the minimum or to check a result.

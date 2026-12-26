@@ -3261,6 +3261,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   r2SCAN for `mace-matpes-r2scan-0`, PBE for the others; the output says which
   (`Dispersion:   on, D3(BJ), parameters of PBE`, ECCE-ML). A model file of
   one'"'"'s own also needs `functional=pbe` or `functional=r2scan` in line 1.
+  `ES.Theory.MLP.Device` (**Compute on**, ECCE-ML only) is `Automatic`,
+  `Processor` or `Graphics card (NVIDIA)`: `device=auto|cpu|card` in line 1.
+  The card computes in `float32`; without a usable card the processor computes
+  and the output says why. `Computed on:` in the output names the place.
   `Python environment`, also the meaning of a stored model without the
   Program key, uses the registered Program: a Python with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).

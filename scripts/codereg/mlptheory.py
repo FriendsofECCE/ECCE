@@ -6,6 +6,7 @@ MODELS = ["medium-mpa-0", "medium-0b3", "small", "medium", "large",
           "mace-matpes-pbe-0 (ASL)", "mace-matpes-r2scan-0 (ASL)"]
 
 PROGRAMS = ["ECCE-ML (included)", "Python environment"]
+DEVICES = ["Automatic", "Processor", "Graphics card (NVIDIA)"]
 
 
 # Stored values without a program are from before the choice: Python ran them.
@@ -27,6 +28,7 @@ class MlpTheoryFrame(EcceFrame):
         panel = MlpTheoryPanel(self, helpURL)
         self.Finalize()
 
+
 class MlpTheoryPanel(EccePanel):
     def __init__(self, parent, helpURL=""):
         EccePanel.__init__(self, parent, helpURL)
@@ -39,6 +41,17 @@ class MlpTheoryPanel(EccePanel):
                                     label="Program:",
                                     export=1)
         programSizer.AddWidget(self.program)
+        self.device = EcceComboBox(self,
+                                   choices=DEVICES,
+                                   name="ES.Theory.MLP.Device",
+                                   default=0,
+                                   label="Compute on:",
+                                   export=1)
+        programSizer.AddWidget(self.device)
+        self.deviceNote = wx.StaticText(self,
+            label="The graphics card computes in single precision only.\n"
+                  "With float64 the processor computes.")
+        programSizer.AddWidget(self.deviceNote)
         self.panelSizer.Add(programSizer)
 
         # The Python environment downloads the weights on first use; ai.mlp drops the
@@ -84,6 +97,9 @@ class MlpTheoryPanel(EccePanel):
         python = self.program.GetValue() == PROGRAMS[1]
         self.dispersionNote.Show(python and self.dispersion.GetValue())
         self.modelNote.Show(not python)
+        self.device.Enable(not python)
+        self.deviceNote.Show(not python and self.device.GetValue() == DEVICES[2] and
+                             self.precision.GetValue() == "float64")
         self.Layout()
 
 
