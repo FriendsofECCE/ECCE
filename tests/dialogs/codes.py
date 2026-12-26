@@ -120,6 +120,13 @@ def allCodes():
     return [Code(p) for p in sorted(glob.glob(os.path.join(CAP, "*.edml")))]
 
 
+def packCodes():
+    """Codes whose .edml lies in their pack's own folder, where
+    Ecce::codeFile finds it; the dialogs of those are tested by the pack's
+    own test."""
+    return [Code(p) for p in sorted(glob.glob(os.path.join(REPO, "packs", "*", "cap", "*.edml")))]
+
+
 def _defaultOn(switch, depth=0):
     """Whether a CMake option is on in a default build; its default may be
     another option."""

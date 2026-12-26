@@ -92,7 +92,8 @@ def main():
 
     mopac = build_pack.read_spec(REPO / 'packs/MOPAC/pack.txt')
     lammps = build_pack.read_spec(REPO / 'packs/LAMMPS/pack.txt')
-    fragment = {s['pack']: build_pack.fragment(s) for s in (mopac, lammps)}
+    psi4 = build_pack.read_spec(REPO / 'packs/Psi4/pack.txt')
+    fragment = {s['pack']: build_pack.fragment(s) for s in (mopac, lammps, psi4)}
     # Codes whose block has left the two descriptors; every install has them.
     moved = [build_pack.fragment(s) for s in map(build_pack.read_spec, sorted(REPO.glob('packs/*/pack.txt')))
              if (s['folder'] / 'resource.xml').exists() and not s['pack_only']]
@@ -132,6 +133,15 @@ def main():
             ('no key', b'', NEW.replace('orca_es', 'orca_es lammps_es'))):
         have, members = merged(CONFIG / FILES[1], moved + [own(entry)])
         check('a pack with ' + what, order(program, 'new', members, have), want)
+
+    # Psi4 (#1052): after the other codes, before the built-in PW and MD in Preferences.
+    have, members = merged(CONFIG / FILES[0], moved + [fragment['Psi4']])
+    for name, codes, want in (
+            ('new', members, NEW.replace('orca_es', 'orca_es psi4_es')),
+            ('workflow', sorted(WORKFLOW.split() + ['psi4_es']), WORKFLOW + ' | psi4_es'),
+            ('preferences', sorted(PREFERENCES.replace('|', '').split() + ['psi4_es']),
+             PREFERENCES.replace('vina_es |', 'vina_es | psi4_es |'))):
+        check('Psi4 pack: ' + name, order(program, name, codes, have), want)
 
     print('%d failed' % len(failures))
     return 1 if failures else 0

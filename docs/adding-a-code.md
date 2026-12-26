@@ -190,7 +190,8 @@ only scripts (Python, shell or Perl).
 
 To have it in ECCE, put the folder in `packs/Foo` of the source, add a test like the
 one above, and open a pull request. The build finds every `packs/*/pack.txt`.
-Add the name to `packs/preinstalled.txt` if it shall come with ECCE.
+Add the name to `packs/preinstalled.txt` if it shall come with ECCE, or the line
+`pack_only yes` to `pack.txt` if users install it themselves.
 
 ## Settings that come from an imported output
 
