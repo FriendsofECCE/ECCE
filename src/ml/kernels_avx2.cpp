@@ -32,6 +32,8 @@ void tile(int k, const Real* A, long long lda, const Real* X, long long ldx, Rea
     V a[NV];
 #pragma GCC unroll 3
     for (int v = 0; v < NV; ++v) a[v] = *reinterpret_cast<const U*>(A + v * VW);
+    __builtin_prefetch(A + NV * VW);
+    __builtin_prefetch(A + (NV + 2) * VW);
 #pragma GCC unroll 4
     for (int j = 0; j < NR; ++j) {
       const V x = X[l + j * ldx] - V{};
@@ -113,7 +115,8 @@ void gemm(int trans, int m, int n, int k, const Real* A, int lda_, const Real* X
         const Real* a = A + l + i * lda;
         int j = 0;
         for (; j + 3 <= n; j += 3) rowsOfDots<Real, 3>(mc, kc, a, lda, X + l + j * ldx, ldx, Y + i + j * ldy, ldy);
-        for (; j < n; ++j) rowsOfDots<Real, 1>(mc, kc, a, lda, X + l + j * ldx, ldx, Y + i + j * ldy, ldy);
+        if (n - j == 2) rowsOfDots<Real, 2>(mc, kc, a, lda, X + l + j * ldx, ldx, Y + i + j * ldy, ldy);
+        else if (n - j == 1) rowsOfDots<Real, 1>(mc, kc, a, lda, X + l + j * ldx, ldx, Y + i + j * ldy, ldy);
       }
     }
     return;
@@ -126,7 +129,11 @@ void gemm(int trans, int m, int n, int k, const Real* A, int lda_, const Real* X
       const Real* a = A + i + l * lda;
       int j = 0;
       for (; j + 4 <= n; j += 4) columns<Real, 4>(mc, kc, a, lda, X + l + j * ldx, ldx, Y + i + j * ldy, ldy);
-      for (; j < n; ++j) columns<Real, 1>(mc, kc, a, lda, X + l + j * ldx, ldx, Y + i + j * ldy, ldy);
+      const Real* x = X + l + j * ldx;
+      Real* y = Y + i + j * ldy;
+      if (n - j == 3) columns<Real, 3>(mc, kc, a, lda, x, ldx, y, ldy);
+      else if (n - j == 2) columns<Real, 2>(mc, kc, a, lda, x, ldx, y, ldy);
+      else if (n - j == 1) columns<Real, 1>(mc, kc, a, lda, x, ldx, y, ldy);
     }
   }
 }

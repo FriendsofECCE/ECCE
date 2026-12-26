@@ -75,6 +75,7 @@ class Engine : public Evaluator {
     double virial[9] = {};
     M dSent;                           // dE/d(features of the senders)
     M dMsg, dA, dR, dH;
+    char apart[128];                   // no cache line shared with the next thread's
   };
 
  public:
@@ -393,7 +394,7 @@ class Engine : public Evaluator {
   }
 
   void radialNetwork(const Net& net, const M& b, const M& db, M& h, M& dh) const {
-    const Eigen::Index ne = b.cols(), block = 256;
+    const Eigen::Index ne = b.cols(), block = 64;
     const size_t hidden = net.w.size() - 1;
     h.resize(net.w[hidden].cols(), ne);
     dh.resize(net.w[hidden].cols(), ne);
