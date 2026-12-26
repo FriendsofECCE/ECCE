@@ -105,7 +105,8 @@ void DockCompareWindow::build()
   controls->Add(new wxStaticText(panel, wxID_ANY, _T("Count poses within")), 0,
                 wxALIGN_CENTRE_VERTICAL | wxRIGHT, 4);
   p_window = new wxSpinCtrlDouble(panel, wxID_ANY, _T(""), wxDefaultPosition,
-                                  wxSize(90, -1), wxSP_ARROW_KEYS, 0.1, 10.0,
+                                  wxSize(90, -1), wxSP_ARROW_KEYS, 0.1,
+                                  std::max(10.0, p_report.window),
                                   p_report.window, 0.1);
   p_window->SetDigits(1);
   p_window->SetToolTip(_T("How far below the best pose a pose still counts, in kcal/mol."));
@@ -150,8 +151,11 @@ void DockCompareWindow::build()
   close->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Close(); });
   p_window->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent& e) {
     string why;
-    if (!setWindow(e.GetValue(), why))
-      wxMessageBox(U(why), _T("Compare Docking"), wxOK | wxICON_ERROR, this);
+    if (setWindow(e.GetValue(), why)) return;
+    //  The table still counts the old window, so the control has to show it
+    //  again rather than a width nothing in the table was read with.
+    p_window->SetValue(p_report.window);
+    wxMessageBox(U(why), _T("Compare Docking"), wxOK | wxICON_ERROR, this);
   });
   //  A heading is the only sort control: the table is read down a column.
   p_grid->Bind(wxEVT_GRID_LABEL_LEFT_CLICK, [this](wxGridEvent& e) {
@@ -166,6 +170,11 @@ bool DockCompareWindow::setWindow(double kcal, string& why)
   const DockSeries::Report again = DockSeries::compare(EcceURL(p_report.folderUrl), kcal);
   if (!again.ok) { why = again.message; return false; }
   p_report = again;
+  //  The control says what the table was read with, whoever asked for it.
+  if (p_window) {
+    p_window->SetRange(0.1, std::max(10.0, kcal));
+    p_window->SetValue(kcal);
+  }
   fill();
   return true;
 }
