@@ -117,8 +117,7 @@ int main()
              "max P along ring direction %.3f\n", m.cen, m.dev, m.pside);
     }
   }
-  // The force field prefers 1.7 A here; crystal structures, and the placing, 1.5.
-  check(fabs(after.cen - before.cen) < 0.25, "Fe-centroid within 0.25 A of the placed value");
+  check(fabs(after.cen - before.cen) < 0.05, "Fe-centroid within 0.05 A of the placed value");
   check(after.dev < 0.05, "ring stays planar");
   check(after.pside < 0, "the three P stay on the far side of Fe");
 
@@ -171,7 +170,9 @@ int main()
       double c[3] = {0, 0, 0};
       for (size_t i = 0; i < ring.size(); i++)
         for (int k = 0; k < 3; k++) c[k] += m.atomRef(ring[i])->coordinates()[k] / ring.size();
-      double d[3] = {c[0], c[1], c[2]}, dl = sqrt(dot(d, d)), dev = 0;
+      // From where the iron is now: Clean moves it too.
+      const double* fe = m.atomRef(0)->coordinates();
+      double d[3] = {c[0] - fe[0], c[1] - fe[1], c[2] - fe[2]}, dl = sqrt(dot(d, d)), dev = 0;
       for (size_t i = 0; i < ring.size(); i++) {
         const double* q = m.atomRef(ring[i])->coordinates();
         double r[3] = {q[0] - c[0], q[1] - c[1], q[2] - c[2]};
@@ -187,7 +188,7 @@ int main()
         ff.optimize(200, 0.02, 100.0);
       } else {
         check(dev < 0.05, "Cp ring stays planar");
-        check(fabs(dl - cen0) < 0.2, "Cp Fe-centroid within 0.2 A");
+        check(fabs(dl - cen0) < 0.05, "Cp Fe-centroid within 0.05 A");
       }
     }
   }

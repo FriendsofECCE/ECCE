@@ -47,8 +47,10 @@ ECCE bonds the whole π system that contains the ligand atom you clicked:
 The ligand is moved over the metal's free nub that lies nearest to it, with
 the ring plane (or the C=C axis) at right angles to that direction and at a
 typical distance, and with the rest of the ligand on the far side: for iron
-2.05 Å from the metal to each carbon of a ring or chain (1.65 Å to the centre
-of Cp) and 2.0 Å to the middle of a C=C bond, more for a larger metal. That nub, and the ligand's own nubs on the
+2.05 Å from the metal to each carbon of Cp or a chain (1.65 Å to the centre of
+Cp), 2.08 Å for a six- or seven-membered ring (1.55 Å to the centre of benzene)
+and 2.0 Å to the middle of a C=C bond, more for a larger metal. **Clean** uses
+the same metal-carbon lengths. That nub, and the ligand's own nubs on the
 bonded atoms, are removed, so **Add H** does not put hydrogens there. If the
 metal has no free nub, the atoms are bonded where they are and the ligand
 does not move.

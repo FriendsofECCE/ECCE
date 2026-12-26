@@ -121,9 +121,11 @@ def piCase(display, results, expect):
                % (label, bonds))
         d0, dev0, _ = ringFacts(bl[0], 6)
         d1, dev1, _ = ringFacts(bl[1], 6)
-        expect(abs(d0 - 1.7) < 0.05, "%s: Fe over the ring at %.2f A"
+        # Fe to the arene plane in [CpFe(arene)]PF6: 1.536(1), 1.543(1) and
+        # 1.568(1) A (Acta Cryst. E, 2008 rt2022, 2010 si2288, 2009 si2188).
+        expect(abs(d0 - 1.55) < 0.03, "%s: Fe over the ring at %.2f A"
                % (label, d0))
-        expect(dev1 < 0.05 and abs(d1 - d0) < 0.2,
+        expect(dev1 < 0.05 and abs(d1 - d0) < 0.05,
                "%s: Clean keeps the ring flat (%.3f A) and Fe in place "
                "(%.2f -> %.2f A)" % (label, dev1, d0, d1))
     if len(runs) == 2:
@@ -155,7 +157,7 @@ def cpCase(display, results, expect):
            "(nubs %d -> %d)" % (n[0][1], n[1][1]))
     d0, _, _ = ringFacts(bl[0], 5)
     d1, dev1, _ = ringFacts(bl[1], 5)
-    expect(dev1 < 0.05 and abs(d1 - d0) < 0.2,
+    expect(dev1 < 0.05 and abs(d1 - d0) < 0.05,
            "Cp: Clean keeps the ring flat (%.3f A) and Fe in place "
            "(%.2f -> %.2f A)" % (dev1, d0, d1))
 

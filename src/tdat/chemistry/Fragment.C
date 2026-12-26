@@ -51,7 +51,7 @@
 #include "tdat/BeadTypes.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/CompactCell.H"
-#include "tdat/ElementData.H"
+#include "tdat/MetalPi.H"
 #include "tdat/Fragment.H"
 #include "tdat/CifIO.H"
 #include "tdat/MmcifIO.H"
@@ -2482,8 +2482,8 @@ vector<TAtm*> openPiChain(Fragment& f, TAtm *seed)
  * butadiene), else its C=C / C#C partner pair; a lone atom is just bonded
  * where it is.  The ligand molecule
  * is turned so its ring plane (pair axis) is perpendicular to the nub
- * direction and the centroid sits on that direction, 1.7 A (ring) or 2.0 A
- * (pair) from Fe, shifted by the covalent-radius difference for other metals.
+ * direction and the centroid sits on that direction, where the bonded atoms
+ * are metalPiLength from the metal.
  * The rest of the ligand is turned to the far side of the metal.
  * The nub is consumed; the ligand's own atoms and nubs are untouched.
  */
@@ -2636,25 +2636,15 @@ bool Fragment::bondPiLigand(TAtm *metalPick, const vector<TAtm*>& ligand,
       vnorm(dir);
    }
 
-   // Not TPerTab's radii: those are for guessing bonds, and make the heavy
-   // metals (uranium by 0.5 A) too small.
-   static const ElementData elements;
-   const ElementRecord *iron = elements.get(26);
-   const ElementRecord *own = elements.get(metal->atomicNumber());
-   double larger = (iron && own && iron->covalent > 0 && own->covalent > 0)
-                   ? own->covalent - iron->covalent : 0.0;
-   double dist = 2.0 + larger;
-   if (ringLike) {
-      // The metal-carbon length is what stays the same from Cp to COT (2.05 A
-      // for iron), so a wide ring lies closer to the metal than a small one.
-      double r2 = 0;
-      for (size_t i=0; i<n; i++) {
-         V3 d; vsub(bonded[i]->coordinates(), cen, d);
-         r2 += vdot(d, d) / n;
-      }
-      double mc = 2.05 + larger;
-      dist = sqrt(std::max(mc*mc - r2, 1.2*1.2));
+   // The metal-carbon length is what stays the same from Cp to COT, so a wide
+   // ring lies closer to the metal than a small one.
+   double r2 = 0;
+   for (int i=0; i<n; i++) {
+      V3 d; vsub(bonded[i]->coordinates(), cen, d);
+      r2 += vdot(d, d) / n;
    }
+   double mc = metalPiLength(metal->atomicNumber(), n);
+   double dist = sqrt(std::max(mc*mc - r2, 1.2*1.2));
    if (!place) {
       V3 d; vsub(cen, metal->coordinates(), d);
       dist = vlen(d);
