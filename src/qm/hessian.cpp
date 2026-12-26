@@ -138,6 +138,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   Timed tm("hessian (whole)");
   if (!analytic_hessian_available(opt, r))
     throw Error("analytic Hessian needs an RHF/UHF or RKS/UKS reference (LDA, GGA or global hybrid) and no field");
+  if (!basis.ecps().empty()) throw Error("second derivatives of effective core potentials are not available");
   // The CPHF equations divide by eps_a - eps_i: orbitals out of order would
   // give NaN, a degenerate frontier infinity.
   for (int c = 0; c < (r.reference == Reference::Unrestricted ? 2 : 1); ++c) {

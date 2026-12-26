@@ -1079,7 +1079,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     double mt = 0, rc[3] = {0, 0, 0};
     for (const auto& a : mol.atoms) {
       if (a.Z <= 0) continue;
-      const double m = a.Z <= 36 ? isotope_mass(a.Z) : 2.0 * a.Z;  // isotope table ends at Kr
+      const double m = a.Z <= 86 ? isotope_mass(a.Z) : 2.0 * a.Z;  // isotope table ends at Rn
       mt += m;
       for (int c = 0; c < 3; ++c) rc[c] += m * a.x[c];
     }
