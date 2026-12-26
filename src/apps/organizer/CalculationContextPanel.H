@@ -9,6 +9,8 @@
 #ifndef CALCULATIONCONTEXTPANEL_H
 #define CALCULATIONCONTEXTPANEL_H
 
+#include <utility>
+
 #include "wxgui/ewxScrolledWindow.H"
 
 #include "ContextPanelInterface.H"
@@ -59,6 +61,9 @@ class CalculationContextPanel : public ewxScrolledWindow,
      * appears, disappears or changes size.
      */
     void updateProgress();
+    void placeProgress(bool ended);
+    // For tests: the bottom of the last tool row and the top of the progress box.
+    std::pair<int, int> rowOrder() const;
     void updateLaunchInfo() { refreshLaunchInfo(); }   // queue wait (#641)
 
     /** The Progress box, for tests; null if this calculation has none. */
@@ -109,6 +114,9 @@ class CalculationContextPanel : public ewxScrolledWindow,
     ProgressBox *p_progressBox;
     bool p_energyRead = false;
     wxBoxSizer *p_progressSizer;
+    wxSizer *p_launcherRow = NULL;
+    wxSizer *p_lastToolRow = NULL;
+    wxSizer *p_progressAfter = NULL;   // the row p_progressSizer follows
     wxBoxSizer *p_launchHolder;  // the Launch Info block (#648)
     EcceTool *p_launchTool;      // its button; the tooltip says why not ready
     std::vector<wxFlexGridSizer*> p_firstGrids;  // first property grid of each tool

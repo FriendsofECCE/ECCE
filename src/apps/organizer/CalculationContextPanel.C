@@ -542,6 +542,7 @@ void CalculationContextPanel::updateProgress()
                                           lost && p_calcMgr
                                           ? p_calcMgr->machineCheckLines(getUrl())
                                           : vector<string>());
+  placeProgress(state >= ResourceDescriptor::STATE_COMPLETED);
   const bool show = p_progressBox->wanted();
   if (show != GetSizer()->IsShown(p_progressSizer)) {
     GetSizer()->Show(p_progressSizer, show);
@@ -553,6 +554,37 @@ void CalculationContextPanel::updateProgress()
     Layout();
     FitInside();
   }
+}
+
+
+/**
+ * Progress stands above the Viewer while the job runs.  Once it has ended the
+ * results come first, or the Viewer button is out of sight on a small screen.
+ */
+void CalculationContextPanel::placeProgress(bool ended)
+{
+  wxSizer *anchor = ended ? p_lastToolRow : p_launcherRow;
+  if (!anchor || p_progressAfter == anchor) return;
+  p_progressAfter = anchor;
+  wxSizer *top = GetSizer();
+  const bool shown = top->IsShown(p_progressSizer);
+  top->Detach(p_progressSizer);
+  size_t at = 0;
+  while (at < top->GetItemCount() && top->GetItem(at)->GetSizer() != anchor) at++;
+  top->Insert(at + 1, p_progressSizer, wxSizerFlags().Expand().Border());
+  top->Show(p_progressSizer, shown);
+  p_progressBox->Show(true);
+  if (!shown) p_progressBox->SetSize(0, 0, 0, 0);
+  Layout();
+  FitInside();
+}
+
+
+std::pair<int, int> CalculationContextPanel::rowOrder() const
+{
+  return std::make_pair(
+      p_lastToolRow ? p_lastToolRow->GetPosition().y + p_lastToolRow->GetSize().y : -1,
+      p_progressBox ? p_progressBox->GetPosition().y : -1);
 }
 
 
@@ -698,6 +730,8 @@ void CalculationContextPanel::createControls()
         wxALIGN_CENTER_VERTICAL|  // center vertically,
         wxALL,                    // and make border all around
         5);                       // of border width 5
+    if (isLauncher) p_launcherRow = sizer;
+    p_lastToolRow = sizer;
 
     // A running job's progress goes between the launcher and the viewer
     // rows; hidden until there is some (#284).
@@ -705,6 +739,7 @@ void CalculationContextPanel::createControls()
       // The box draws its own heading, which folds it.
       p_progressSizer = new wxBoxSizer(wxVERTICAL);
       p_progressBox = new ProgressBox(this);
+      p_progressAfter = sizer;
       p_progressBox->setActionHandler([this](int action) {
         if (p_calcMgr) p_calcMgr->progressAction(action, p_itemData);
       });

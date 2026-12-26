@@ -318,6 +318,8 @@ class NModePanel : public NModesGUI,
       vector<wxString> p_modeFull;   // untruncated Mode cells
       //  The selected mode's frequency and description: under the table, and
       //  under the plot in the Graph view, frequency first (p_graphParts).
+      wxCheckBox *p_zeroCheck = NULL; // rows of translations and rotations
+      void showZeroRows();
       wxPanel *p_modeBox = NULL;      // the box around p_modeDetail
       wxStaticText *p_modeDetail = NULL;
       wxStaticText *p_graphDetail = NULL;

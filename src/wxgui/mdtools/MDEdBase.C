@@ -621,6 +621,11 @@ void MDEdBase::stageForCheck(MdTask *, const string& dir)
    p_checkedBuilt = p_gmxInputs != 0 && p_gmxInputs->stage(dir);
 }
 
+string MDEdBase::checkName(const JCode& code) const
+{
+   return code.getCodeFile(JCode::PRIMARY_INPUT).name();
+}
+
 string MDEdBase::checkText()
 {
    MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
@@ -635,7 +640,7 @@ string MDEdBase::checkText()
    if (dir == 0) return "The checks need a temporary folder, and none could be made.";
    string said;
    try {
-      const string name = codecap->getCodeFile(JCode::PRIMARY_INPUT).name();
+      const string name = checkName(*codecap);
       {
          ofstream out((dir->path() + "/" + name).c_str(), std::ios::binary);
          out << inputText(task);

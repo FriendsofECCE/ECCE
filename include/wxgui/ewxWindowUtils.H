@@ -32,6 +32,7 @@ class wxTimer;
 wxTimer *ewxWindowTimer(wxWindow *win);
 
 class wxMenu;
+class wxMenuBar;
 // Pops up a context menu and runs the chosen item after the menu has
 // closed, not from inside GTK's menu handling: a name prompt opened from
 // there under XWayland received typed text but did not draw it (#311).
@@ -43,6 +44,10 @@ void ewxPopupMenu(wxWindow *win, wxMenu &menu,
 int ewxPopupMenuChoice(wxWindow *win, wxMenu &menu,
                        const wxPoint &at = wxDefaultPosition);
 bool ewxPopupMenuOpen();
+
+/** True while a menu of the bar is down (GTK; false elsewhere). Its items must
+    not be deleted then: GTK keeps the grab and no click or Escape ends it. */
+bool ewxMenuBarOpen(wxMenuBar *bar);
 
 class wxToolBar;
 // A tool's rectangle in its toolbar's client coordinates, empty when it

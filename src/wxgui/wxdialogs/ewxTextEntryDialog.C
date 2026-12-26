@@ -50,6 +50,23 @@ void ewxTextEntryDialog::spacesToUnderscores()
 }
 
 
+void ewxTextEntryDialog::addChoices(const wxString& label,
+                                    const wxArrayString& choices)
+{
+  if (!m_textctrl || !m_textctrl->GetContainingSizer() || p_choices) return;
+  p_choices = new wxRadioBox(this, wxID_ANY, label, wxDefaultPosition,
+                             wxDefaultSize, choices, 1, wxRA_SPECIFY_COLS);
+  // The field keeps the focus: the box comes after it in the tab order.
+  p_choices->MoveAfterInTabOrder(m_textctrl);
+  wxSizer *sizer = m_textctrl->GetContainingSizer();
+  size_t at = 0;
+  while (at < sizer->GetItemCount() &&
+         sizer->GetItem(at)->GetWindow() != m_textctrl) at++;
+  sizer->Insert(at + 1, p_choices, 0, wxEXPAND | wxALL, 10);
+  if (GetSizer()) GetSizer()->SetSizeHints(this);
+}
+
+
 /**
  * Destructor.
  */

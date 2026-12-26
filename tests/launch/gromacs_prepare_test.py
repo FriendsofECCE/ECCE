@@ -1006,6 +1006,10 @@ def ui_section(s, build, png):
             check(m is not None and int(m.group(2)) > 100 and int(m.group(3)) > 300
                   and int(m.group(5)) > 60 and int(m.group(6)) > 20,
                   "Verify shows an upper and a lower pane with text")
+            checks = ed.cmd("verifychecks", timeout=120)
+            check("topol.top" not in checks and "conf.gro" not in checks and
+                  "pdb2gmx" in checks,
+                  "Verify does not ask for the files Prepare makes: %s" % checks[:300])
             files = ed.cmd("verifyfiles")
             check("gromacs.gmxprep" in files and re.search(r"\d (bytes|kB|MB)", files)
                   and "Builder's structure" in files,

@@ -3041,6 +3041,18 @@ void CalcMgr::runTestCommand(const string& line)
         for (int i = 0; i < 5; i++) wxYield();
       }
       outcome = box ? "scrolled" : "no box";
+    } else if (command == "panelrows") {
+      // Where the last tool row (the Viewer's) ends, the progress box starts
+      // and the panel's visible part ends.
+      CalculationContextPanel *panel =
+          dynamic_cast<CalculationContextPanel*>(p_contextPanel);
+      if (!panel) outcome = "no calculation panel";
+      else {
+        const std::pair<int, int> rows = panel->rowOrder();
+        outcome = "ok viewer-end=" + std::to_string(rows.first) +
+                  " progress=" + std::to_string(rows.second) +
+                  " height=" + std::to_string(panel->GetClientSize().y);
+      }
     } else if (command == "scrollsummary") {
       CalculationContextPanel *panel =
           dynamic_cast<CalculationContextPanel*>(p_contextPanel);
@@ -3603,8 +3615,11 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string parentUrl, code;
       args >> parentUrl >> code;
-      ResourceType *rt = ResourceDescriptor::getResourceDescriptor()
-          .getResourceType("virtual_document", "ecceCalculation", code);
+      // CODE "project": File > New > Project.
+      ResourceDescriptor &nrd = ResourceDescriptor::getResourceDescriptor();
+      ResourceType *rt = code == "project"
+          ? nrd.getResourceType("collection", "ecceProject", "")
+          : nrd.getResourceType("virtual_document", "ecceCalculation", code);
       WxResourceTreeItemData *parentNode = findNode(EcceURL(parentUrl),
                                                     true, true);
       if (!rt || !parentNode) {
@@ -4236,6 +4251,11 @@ void CalcMgr::runTestCommand(const string& line)
           if (c->IsTopLevel() || !c->IsShown()) continue;
           if (wxButton *b = wxDynamicCast(c, wxButton))
             buttons += (buttons.empty() ? "" : "|") + b->GetLabelText();
+          if (wxRadioBox *r = wxDynamicCast(c, wxRadioBox))
+            for (unsigned int k = 0; k < r->GetCount(); k++)
+              buttons += wxString(buttons.empty() ? "" : "|") +
+                         ((int)k == r->GetSelection() ? "(x) " : "( ) ") +
+                         r->GetString(k);
           collect(c);
         }
       };
@@ -6287,6 +6307,27 @@ WxResourceTreeItemData * CalcMgr::nearestContainer(
     node = up;
   }
   return 0;
+}
+
+
+/**
+ * The outermost folder above node that can hold a resType: the user's home on
+ * a server, else the top of the tree.
+ */
+WxResourceTreeItemData * CalcMgr::topContainer(
+    WxResourceTreeItemData * node, ResourceType * resType)
+{
+  EDSIServerCentral central;
+  const EcceURL home = central.getDefaultUserHome();
+  WxResourceTreeItemData *top = 0;
+  while ((node = nearestContainer(node, resType))) {
+    top = node;
+    if (node->getUrl() == home) break;
+    WxResourceTreeItemData *up = p_treeCtrl->getParent(node);
+    if (up == node) break;
+    node = up;
+  }
+  return top;
 }
 
 
@@ -12897,6 +12938,22 @@ void CalcMgr::getContextMenu(wxMenu & menu)
     return;
   }
 
+  // One calculation chosen in the table has the menu it has in the tree; the
+  // tree's own selection is then its folder.
+  if (getSelection() && p_currentSelection[0] != itemData->getUrl()) {
+    WxResourceTreeItemData *row = findNode(p_currentSelection[0], false, true);
+    ResourceType *rowType = 0;
+    ResourceDescriptor::RUNSTATE rowState = ResourceDescriptor::STATE_ILLEGAL;
+    if (row && row->getResource() &&
+        row->getResource()->getContentType() ==
+            ResourceDescriptor::CT_CALCULATION &&
+        getTypeAndState(row, rowType, rowState)) {
+      itemData = row;
+      resType = rowType;
+      state = rowState;
+    }
+  }
+
   // Only a calculation can be duplicated (#47).
   bool isCalculationNode = itemData && itemData->getResource() &&
       (itemData->getResource()->getContentType() ==
@@ -16647,6 +16704,18 @@ void CalcMgr::createResource(ResourceType * resType,
       ewxTextEntryDialog dialog(this, infoStr, "New " + name + " Name",
                                 name, wxOK | wxCANCEL);
       dialog.spacesToUnderscores();
+      // Beside a selected calculation or project a new project lands inside
+      // that project; say so, with the top folder one click away.
+      WxResourceTreeItemData *top =
+          resType->getName() == "project" ? topContainer(parent, resType) : 0;
+      if (top && top != parent) {
+        wxArrayString places;
+        places.Add(wxString::Format(_("Inside %s"),
+                                    p_treeCtrl->GetItemText(parent->GetId())));
+        places.Add(wxString::Format(_("In the top folder, %s"),
+                                    p_treeCtrl->GetItemText(top->GetId())));
+        dialog.addChoices(_("Where"), places);
+      }
       //  The menu action's window disabler and busy cursor are lifted
       //  while the user types: the prompt is not busy work.
       const bool held = p_disabler != 0;
@@ -16661,9 +16730,10 @@ void CalcMgr::createResource(ResourceType * resType,
       }
       if (answer == wxID_OK) {
         name = dialog.GetValue();
-        if (resType->isValidResourceName(name))
+        if (resType->isValidResourceName(name)) {
+          if (dialog.choice() == 1) parent = top;
           break;
-        else
+        } else
           showInvalidMsg = true;
       }
       else
@@ -18152,6 +18222,19 @@ void CalcMgr::onSelectionChange(bool selectInTree)
 
 void CalcMgr::updateSelectionMenus()
 {
+  //  A job that ends while a menu is down comes here too, and the menus are
+  //  emptied below: wait until the menu has closed.
+  if (ewxMenuBarOpen(ownMenuBar())) {
+    if (p_menusWait) return;
+    p_menusWait = true;
+    wxWeakRef<CalcMgr> here(this);
+    (new OnceTimer([here]() {
+      if (!here) return;
+      here->p_menusWait = false;
+      here->updateSelectionMenus();
+    }))->StartOnce(200);
+    return;
+  }
   MenuBarHold holdMenus(ownMenuBar(), p_menuTitlesChanged);
   wxMenuBar * menuBar = ownMenuBar();
   WxResourceTreeItemData * itemData = p_treeCtrl->getSelection();

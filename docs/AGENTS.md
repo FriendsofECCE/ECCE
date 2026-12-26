@@ -1639,7 +1639,11 @@ not an editor). Stored in `~/.ECCE/EcceGlobal` as `WindowsAndTabs.Layout`
 (`tab|window`, keys `builder calced mdeditors mdprepare launcher`). A tool
 opened after a change follows it; the tab strip itself is made when the
 Organizer starts, so going from Windowed to tabs needs a restart (a fresh install is Normal). The window's
-menu bar is the active tab's. Right-click on a tab: **Open in Window** (this
+menu bar is the active tab's. One calculation right-clicked in the project table
+has the tree's menu (New from This, Run); several have Run > Launch Selected and
+the other batch items. File > New > Project with a project or calculation
+selected asks **Where**: inside that project (chosen) or in the top folder.
+Right-click on a tab: **Open in Window** (this
 time) and **Always open in a window** (also sets that tool's row to Window);
 the tool's **Window > Move to Tabs** puts it back. With
 `ECCE_ONE_PROCESS=0` every tool opens in a window whatever the setting. Test
@@ -5033,7 +5037,10 @@ ORCA `<job>.hess`, NWChem `<name>.hess`, Gaussian 16 archive force constants,
 ECCE-QM `begin hessian` block. `tests/parsers/hessian_test.py` checks that the
 projected, mass-weighted matrix gives the printed frequencies within 0.5 cm-1.
 
-The Vibrational Frequencies panel uses it (#486): with `HESSIAN` stored,
+The table of the Vibrational Frequencies panel hides the rows of translations and rotations until **Show
+translations and rotations** is ticked; mode numbers still count them.
+
+The Vibrational Frequencies panel uses the Hessian (#486): with `HESSIAN` stored,
 **Composition...**, the Mode column and the amber highlight of selected atoms
 all show the potential energy distribution of `VibPed` (shares are the
 diagonal terms, not renormalised; a "Cross terms %" column and the first
