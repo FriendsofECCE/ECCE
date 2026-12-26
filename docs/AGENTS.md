@@ -1977,7 +1977,7 @@ tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,
 the full DFT grid in every SCF cycle. If a number looks wrong, run it once with
 the last two: the results must agree. `ecce-qm -v` names the loops and the grid
 of each cycle; the output has `threads N`, and `hessian_note` when a frequency
-run had to use finite differences (always for DFT on 3d metals).
+run had to use finite differences.
 
 ECCE-QM excited states (#454): add `excited_states N` (and `excited_spin
 singlet|triplet|both`) to a `.qm` input and run `ecce-qm FILE`: CIS with `hf`,

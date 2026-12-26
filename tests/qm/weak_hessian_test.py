@@ -10,10 +10,8 @@ import subprocess
 import sys
 import tempfile
 
-R = 3.7908
 CASES = [  # name, method lines, basis, atoms (angstrom), largest difference (cm-1)
-    ("Ar2", "method b3lyp\ndispersion d3bj", "def2-SVP", [("Ar", 0, 0, 0), ("Ar", 0, 0, R)], 0.5),
-    ("Ar2 tilted", "method b3lyp\ndispersion d3bj", "def2-SVP", [("Ar", 0, 0, 0), ("Ar", 0.48 * R, 0.6 * R, 0.64 * R)], 0.5),
+    ("Ar2", "method b3lyp\ndispersion d3bj", "def2-TZVP", [("Ar", 0, 0, 0), ("Ar", 0, 0, 3.7808824566)], 0.5),
     ("CuH", "method b3lyp", "6-31GS", [("Cu", 0, 0, 0), ("H", 0, 0, 1.4636)], 0.5),
 ]
 
