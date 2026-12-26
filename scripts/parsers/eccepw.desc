@@ -180,6 +180,16 @@ Progress=opt converged=no
 [END]
 
 [PROGRESS]
+Begin=^WARNING: the volume of the cell changed by ([-+.0-9einf]+) %
+Progress=opt cellchange=$1
+[END]
+
+[PROGRESS]
+Begin=^WARNING: the relaxed cell has a pressure of (\S+) kbar
+Progress=opt cellpressure=$1
+[END]
+
+[PROGRESS]
 Begin=^Displacement (\d+) of (\d+):
 Progress=freq kind=numerical point=$1/$2
 [END]

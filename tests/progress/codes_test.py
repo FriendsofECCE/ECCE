@@ -346,6 +346,8 @@ case("qe relax (pw.x 6.7)", "qe.desc", fx("qe", "h2o_relax.pwout"),
      {"opt": (4, 4)})
 case("qe vc-relax", "qe.desc", fx("qe", "si_vcrelax.pwout"),
      {"opt": {"istep": "4", "converged": "yes"}})
+case("ecce-pw, cell relaxed at a senseless cutoff", "eccepw.desc", fx("eccepw", "mg-doubtful-cell.epwout"),
+     {"opt": {"step": "20", "converged": "yes", "cellchange": "-73.9", "cellpressure": "-44346.015"}})
 case("qe scf only", "qe.desc", fx("qe", "si_scf.pwout"),
      {"scf": {"converged": "yes", "scferr": target}})
 case("qe relax, step limit", "qe.desc", fx("qe", "capped.pwout"),

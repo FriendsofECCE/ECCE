@@ -119,7 +119,15 @@ void writeIteration(std::ostream& os, const Iteration& i) {
 void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResult& r) {
   const std::vector<KPoint>& k = system.kpoints();
   if (r.converged) print(os, "converged in %d iterations\n", r.iterations);
-  else print(os, "NOT CONVERGED after %d iterations: the numbers below are not a result\n", r.iterations);
+  else {
+    print(os, "NOT CONVERGED after %d iterations: the numbers below are not a result\n", r.iterations);
+    // Levels that change places at the Fermi level move whole electrons: no mixing settles that, more or softer levels do.
+    const std::vector<KPoint>& asked = system.options().kpoints;
+    if (asked.size() == 1 && asked[0].f.isZero(1e-9)) os << "Only the Gamma point is calculated. ";
+    os << "What helps: more k-points";
+    os << (system.metal() ? ";\na wider smearing, such as smearing_width 0.05 ry" : ";\nin a metal smearing: smearing cold and smearing_width 0.02 ry")
+       << "; more iterations (max_iterations) if the error was still falling\n";
+  }
 
   os << "\nBand energies (eV); k in units of the reciprocal lattice vectors\n";
   double top = -1e300, bottom = 1e300;
@@ -260,7 +268,7 @@ void writeRelaxStep(std::ostream& os, const Input& in, const RelaxStep& s) {
   os.flush();
 }
 
-void writeRelaxEnd(std::ostream& os, const Input&, const Relaxation& r) {
+bool writeRelaxEnd(std::ostream& os, const Input& in, const Relaxation& r) {
   if (r.fresh) {
     const double difference = r.scf.energy.total() - r.constantSet;
     print(os, "\nRelaxed in %d steps with the plane waves of the starting cell; what follows is the relaxed cell with its own\n", r.steps);
@@ -269,6 +277,21 @@ void writeRelaxEnd(std::ostream& os, const Input&, const Relaxation& r) {
           r.stress->pressure() * kHartreeBohr3Kbar);
   } else if (r.converged) print(os, "\nRelaxed in %d steps; what follows belongs to the last one\n", r.steps);
   else print(os, "\nNOT RELAXED: %s\nWhat follows belongs to the best step so far\n", r.trouble.c_str());
+  if (!in.relax.cell) return true;
+
+  // The limits hold for the waves of the starting cell only, so a cutoff far too low meets them in a senseless cell.
+  constexpr double kLargestChange = 0.20, kLargestLeft = 10;   // of the volume; kbar
+  const double before = in.crystal.cell.volume, after = r.system->crystal().cell.volume, change = after / before - 1;
+  const bool moved = !(std::fabs(change) <= kLargestChange);
+  if (moved)
+    print(os, "WARNING: the volume of the cell changed by %+.1f %%, from %.3f to %.3f bohr^3\n", 100 * change, before, after);
+  const double target = in.relax.target * kHartreeBohr3Kbar, left = r.fresh ? r.stress->pressure() * kHartreeBohr3Kbar : target;
+  const bool pressed = !(std::fabs(left - target) <= std::max(kLargestLeft, 5 * in.relax.pressure * kHartreeBohr3Kbar));
+  if (pressed) print(os, "WARNING: the relaxed cell has a pressure of %.3f kbar with its own plane waves, not the %.3f kbar asked for\n", left, target);
+  if (moved || pressed)
+    os << "  A cutoff below what is recommended for the pseudopotentials does this, and a start far from the crystal's\n"
+          "  own cell. Raise the cutoff if it is low, and relax again from a measured or otherwise sensible cell.\n";
+  return !moved && !pressed;
 }
 
 void writeStress(std::ostream& os, const Stress& s) {

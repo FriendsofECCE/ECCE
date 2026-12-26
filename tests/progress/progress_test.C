@@ -598,6 +598,17 @@ int main()
     check(has(g.summary(false), "2 of 4 umbrella windows done"), "windows: summary");
   }
 
+  // A cell relaxation that met its limits in a senseless cell.
+  {
+    JobProgress g;
+    g.parse("opt step=20 converged=yes cellchange=-73.9 cellpressure=-44346.015\n");
+    vector<JobProgress::Block> b = g.running(0);
+    check(b.size() == 1 && b[0].alert == "doubtful cell" && b[0].alertBad &&
+          b[0].lines.size() == 1, "doubtful cell: said once, in the warning colour");
+    check(has(g.summary(true), "the volume of the cell changed by -73.9 %") &&
+          has(g.summary(true), "still under -44346.015 kbar"), "doubtful cell: summary");
+  }
+
   // A run of named parts (Psi4's SAPT0): the title is the stage's own name.
   {
     JobProgress g;

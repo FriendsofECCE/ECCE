@@ -94,6 +94,13 @@ holds only metal atoms.
    in their places and the first step ends the run.
 3. Launch. The steps of the relaxation are the trace in the Viewer.
 
+A relaxed cell is compared with the one it started from. The output and the
+Progress box have a warning when its volume has changed by more than 20 %, or
+when more than 10 kbar of pressure is left with the plane waves of the relaxed
+cell. The usual reason is a cutoff below the one recommended for the
+pseudopotentials: magnesium at 20 Ry (recommended: 84 Ry) shrinks to a quarter
+of its volume. Raise the cutoff and start again from a measured cell.
+
 ### Vibrations
 
 The run type **Vibration** calculates the frequencies and the modes with the
@@ -311,5 +318,15 @@ theory*, [arXiv:1608.06715](https://arxiv.org/abs/1608.06715)): a published tabl
 The Input Checker reads the input before it is run and tells you, in plain
 words, about a keyword the program does not know, a pressure without cell
 relaxation, missing or wrong k-points, an element it has no pseudopotential for,
-an odd number of electrons without smearing and a cutoff of zero. It only
-warns; you can still launch.
+an odd number of electrons without smearing, a cutoff of zero or below the lowest
+one recommended for the elements, and metal atoms with the Gamma point alone. It
+only warns; you can still launch.
+
+## When the calculation does not converge
+
+The output then says **NOT CONVERGED** and what helps. In a metal with few
+k-points, levels at the Fermi level change places from one iteration to the
+next, and the density follows them. Two iron atoms with the Gamma point alone do
+this. Take more k-points, 2 x 2 x 2 at least, or a wider smearing, such as
+0.05 Ry. Raise the largest number of iterations only if the error was still
+falling.

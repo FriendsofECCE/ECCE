@@ -3890,8 +3890,11 @@ everything in double (for tests). In a relaxation with atoms marked `fixed` the 
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
-missing or wrong k-points, an element without a pseudopotential, an odd electron count without smearing
-and a zero cutoff; its help page is `ecce-pw.md`. A cell of metal atoms only with
+missing or wrong k-points, an element without a pseudopotential, an odd electron count without smearing,
+a cutoff of zero or below the lowest recommended one, and metal atoms at Gamma alone; its help page is `ecce-pw.md`.
+A relaxed cell whose volume changed by more than 20 % or that keeps more than 10 kbar gives `WARNING:` lines, `cellchange=` /
+`cellpressure=` in the progress stage `opt`, and the end line `ecce-pw finished normally, but the relaxed cell is doubtful`
+(status 0): do not use that cell; raise the cutoff. A cell of metal atoms only with
 `Fixed (insulator)` occupations gets `ai.eccepw warning [kpoints]` when the input is made (an odd number of
 electrons is refused): set `ES.Theory.PW.Occupations` to `Smearing (metal)`. Finished runs with bands and density of
 states, `aluminium_bands`, `silicon_bands` and `sodium_chloride_bands`, are in General Chemistry, topic Metals,

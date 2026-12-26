@@ -113,9 +113,10 @@ static int calculate(int argc, char** argv) {
     writeHead(os, in, *first, threads);
     const auto iteration = [&](const Iteration& i) { writeIteration(os, i); };
     Relaxation done;
+    bool sensible = true;
     if (in.relax.atoms) {
       done = relax(std::move(first), in.scf, in.relax, {[&] { writeIterationHead(os, in.scf.spin); }, iteration, [&](const RelaxStep& s) { writeRelaxStep(os, in, s); }});
-      writeRelaxEnd(os, in, done);
+      sensible = writeRelaxEnd(os, in, done);
     } else {
       writeIterationHead(os, in.scf.spin);
       done.scf = first->run(iteration);
@@ -156,7 +157,7 @@ static int calculate(int argc, char** argv) {
     } else if (in.dos.wanted) os << "\nNo density of states: the self-consistent field did not converge\n";
     char b[80];
     std::snprintf(b, sizeof b, "Wall time %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
-    os << b << (good ? "ecce-pw finished normally\n" : "ecce-pw stopped without converging\n");
+    os << b << (good ? sensible ? "ecce-pw finished normally\n" : "ecce-pw finished normally, but the relaxed cell is doubtful: see WARNING above\n" : "ecce-pw stopped without converging\n");
     return good ? 0 : kNotConverged;
   } catch (const std::exception& e) {
     if (file.is_open()) file << "\necce-pw: error: " << e.what() << "\n";

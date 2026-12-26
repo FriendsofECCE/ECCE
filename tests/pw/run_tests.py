@@ -1175,6 +1175,48 @@ def card(exe, pseudo, mode="host", *names):
     return good
 
 
+def doubtful(exe, pseudo):
+    """Runs whose numbers are no result say so in words: a cell relaxed at a senseless cutoff, a metal at Gamma alone."""
+    good = True
+
+    def check(what, ok, text=""):
+        nonlocal good
+        print("%-100s %s" % (what, "ok" if ok else "FAIL\n" + text[-1500:]))
+        good &= ok
+
+    def output(text):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(text.replace("convergence 1e-11 hartree\n", ""))
+            return run(exe, path)
+
+    third = 1 / 3
+    mg = crystal([[5.87, 0, 0], [-2.935, 5.0835691, 0], [0, 0, 9.392]], [["Mg", third, 2 * third, .25], ["Mg", 2 * third, third, .75]],
+                 20, 16, (4, 4, 2), smearing="cold", width=0.04)
+    out = output(scf_input(mg, pseudo, "relax cell\n"))
+    change = re.search(r"^WARNING: the volume of the cell changed by (-\d+\.\d) %, from", out.stdout, re.M)
+    left = re.search(r"^WARNING: the relaxed cell has a pressure of (\S+) kbar with its own plane waves, not the 0.000 kbar", out.stdout, re.M)
+    check("Mg at 20 Ry, cell relaxed: status 0, volume %s %%, pressure %s kbar" % (change and change.group(1), left and left.group(1)),
+          out.returncode == 0 and change and float(change.group(1)) < -20 and left and abs(float(left.group(1))) > 1000 and
+          "\necce-pw finished normally, but the relaxed cell is doubtful" in out.stdout, out.stdout + out.stderr)
+    al = dict(AL4, atoms=[["Al", 0, 0, 0]], bands=6, cutoff=30, grid=[4, 4, 4], lattice=[[0, 3.9, 3.9], [3.9, 0, 3.9], [3.9, 3.9, 0]])
+    out = output(scf_input(al, pseudo, "relax cell\n"))
+    check("Al at 30 Ry, cell relaxed: no warning", out.returncode == 0 and "WARNING" not in out.stdout and
+          out.stdout.endswith("ecce-pw finished normally\n"), out.stdout + out.stderr)
+
+    fe = crystal([[5.46878, .0813, -.06504], [.0813, 5.38748, .09756], [-.06504, .09756, 5.44439]], [["Fe", 0, 0, 0], ["Fe", .51, .49, .505]],
+                 60, 24, (1, 1, 1), smearing="gaussian", width=0.02)
+    moment = "spin yes\nstart_moment Fe 2.5\n"
+    out = output(scf_input(fe, pseudo, moment))
+    check("Fe2 at Gamma alone: not converged, and what helps", out.returncode == 241 and
+          "Only the Gamma point is calculated. What helps: more k-points;\na wider smearing" in out.stdout, out.stdout + out.stderr)
+    for what, changed in (("k-points", dict(fe, grid=(2, 2, 2))), ("a wider smearing", dict(fe, width=0.05))):
+        out = output(scf_input(changed, pseudo, moment))
+        check("Fe2: %s does help" % what, out.returncode == 0 and "What helps" not in out.stdout, out.stdout + out.stderr)
+    return good
+
+
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors, "symmetry": symmetry, "symmetry_dos_relax": symmetry_dos_relax,
@@ -1182,7 +1224,7 @@ if __name__ == "__main__":
             
              "bands": bands, "bands_reference": bands_reference,
              "dos": dos, "dos_reference": dos_reference,
-             "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge, "card": card, "tight": tight, "compute_on": compute_on}
+             "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge, "card": card, "tight": tight, "doubtful": doubtful, "compute_on": compute_on}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

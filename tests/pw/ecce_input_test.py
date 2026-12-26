@@ -203,7 +203,21 @@ def checker(top):
     for what, text, expected in cases:
         out = verify(top, text)
         check('BAD|' in out and expected in out, 'the checker finds ' + what, out)
+    low = re.sub(r'^cutoff .*', 'cutoff 20 ry', si, flags=re.M)
+    said = 'UNSURE|{}|cutoff|The cutoff of 20 Ry is below the lowest recommended'.format(low.split('\n').index('cutoff 20 ry') + 1)
+    out = verify(top, low)
+    check(said in out and 'silicon' not in out and ' Si, 28 Ry' in out and 'relaxed cell' not in out, 'a low cutoff is found', out)
+    for cutoff in ('10 ha', '272 ev', '20 rydberg'):
+        check('is below the lowest recommended' in verify(top, low.replace('20 ry', cutoff)), 'a low cutoff in ' + cutoff.split()[1])
+    out = verify(top, low.replace('relax no', '') + 'relax cell\n')
+    check('relaxed cell can come out' in out and 'BAD' not in out, 'a low cutoff with a cell relaxation says more, and never blocks', out)
+    check('below the lowest' not in verify(top, low.replace('Si Si.upf', 'Si own.upf')), "another pseudopotential file has a cutoff of its own")
     metal = (HERE / 'ecce_golden/al-metal.epwin').read_text()
+    two = re.sub(r'^  Al .*\n', r'\g<0>  Al 1.0 1.0 1.0\n', metal, count=1, flags=re.M)
+    alone = re.sub(r'^kpoints .*', 'kpoints 1 1 1', two, flags=re.M)
+    check('only the Gamma point' in verify(top, alone) and 'only the Gamma point' not in verify(top, two) and
+          'only the Gamma point' not in verify(top, alone.replace('kpoints 1 1 1', 'kpoints 1 1 1 shift 0.5 0.5 0.5')),
+          'metal atoms with the Gamma point alone are found')
     check('electrons' in verify(top, re.sub(r'^smearing .*\n', '', metal, flags=re.M)),
           'an odd count without smearing is found')
 

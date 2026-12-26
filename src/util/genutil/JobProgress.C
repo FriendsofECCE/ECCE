@@ -636,13 +636,18 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
       if (p_search != SEARCH_UNKNOWN)
         b.alertBad = imag != (p_search == SEARCH_TS ? 1 : 0);
     }
+    if (!st.field("cellchange").empty() || !st.field("cellpressure").empty()) {
+      b.alert = "doubtful cell";
+      b.alertBad = true;
+    }
   }
 
   for (const auto& f : st.fields) {
     double v, t;
     bool hasT;
     if (f.first == rec || f.first == "energy" || f.first == "eta" ||
-        f.first == "avg" || f.first == "sd" || f.first == "n") continue;
+        f.first == "avg" || f.first == "sd" || f.first == "n" ||
+        f.first == "cellchange" || f.first == "cellpressure") continue;
     if (f.first == "est" && (finished || st.field("done") == "yes")) continue;
     if (!split(f.second, v, t, hasT)) continue;
     if (!hasT) {
@@ -859,6 +864,13 @@ vector<string> JobProgress::summary(bool completed) const
       e = fmt("%.10f", opt->history.back());
     if (!e.empty()) line += " \xc2\xb7 E = " + energyText(e);
     out.push_back(line);
+    if (!opt->field("cellchange").empty())
+      out.push_back("Warning: the volume of the cell changed by " +
+                    opt->field("cellchange") + " %; check the cutoff and the "
+                    "cell it started from");
+    if (!opt->field("cellpressure").empty())
+      out.push_back("Warning: the relaxed cell is still under " +
+                    opt->field("cellpressure") + " kbar; check the cutoff");
   }
   // The last SCF is a stage's result when no optimisation follows; under a
   // numerical frequency run it is the last displaced geometry's, so skipped.

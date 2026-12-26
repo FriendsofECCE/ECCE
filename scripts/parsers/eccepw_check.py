@@ -2,7 +2,7 @@
 """The Input Checker's rules for an ecce-pw input (verifyinput calls check())."""
 import re
 
-from eccepw_tables import TABLES
+from eccepw_tables import METALS, TABLES
 
 # Compared with src/pw/input.cpp by tests/pw/ecce_input_test.py.
 KEYWORDS = set('title functional dispersion pseudo_dir pseudo cutoff density_cutoff fft_grid kpoints kpoint_list kpath '
@@ -21,7 +21,7 @@ def number(word):
 def check(lines, told, finding):
     """TOLD, the atoms of the calculation, is not needed: the atoms block is counted here."""
     seen, block, opened = {}, '', 0
-    elements, pseudo, bad, starts = [], set(), 0, []
+    elements, pseudo, own, bad, starts = [], set(), {}, 0, []
 
     def say(kind, n, topic, text):
         nonlocal bad
@@ -51,6 +51,7 @@ def check(lines, told, finding):
                 say('BAD', n, 'k-points', 'The k-points are given twice; ecce-pw accepts one grid or one list.')
         elif key == 'pseudo' and len(words) > 1:
             pseudo.add(words[1])
+            own[words[1]] = words[2] if len(words) > 2 else ''
         elif key == 'start_moment':
             starts.append((n, words[1:2]))
         elif key == 'kpoints' and len(words) >= 8 and words[4].lower() == 'shift':
@@ -101,6 +102,22 @@ def check(lines, told, finding):
             if name not in pseudo:
                 say('BAD', n, 'pseudopotential', 'ecce-pw has no pseudopotential for {} with this functional; '
                     'give one with a "pseudo {} file.upf" line or use another element.'.format(name, name))
+    # A file of the user's own may need another cutoff than the one ECCE-PW brings.
+    unit = seen['cutoff'][1][1:2] if 'cutoff' in seen else []
+    rydberg = cutoff * {'ry': 1, 'rydberg': 1, 'ha': 2, 'hartree': 2, 'ev': 1 / 13.605693123}.get((unit or [''])[0].lower(), 0) if cutoff else 0
+    needs = [(2 * table[name][1], name) for _, name in _first(elements) if name in table and
+             own.get(name, name + '.upf').rsplit('/', 1)[-1] == name + '.upf']
+    if needs and 0 < rydberg < 0.999 * max(needs)[0]:
+        least, name = max(needs)
+        say('UNSURE', seen['cutoff'][0], 'cutoff', 'The cutoff of {:g} Ry is below the lowest recommended for the '
+            'pseudopotential of {}, {} Ry: energies and forces are rough.'.format(rydberg, name, least) +
+            (' A relaxed cell can come out far too small or too large.' if relax == 'cell' else ''))
+    grid = seen.get('kpoints', (0, []))[1]
+    if len(elements) > 1 and all(name in METALS for _, name in elements) and [number(w) for w in grid[:3]] == [1, 1, 1] and \
+            not any(number(w) for w in grid[4:7]):
+        say('UNSURE', seen['kpoints'][0], 'k-points', 'All atoms are metals and only the Gamma point is calculated: the '
+            'self-consistent field often does not converge then. More k-points help, for example "kpoints 2 2 2", '
+            'and a wider smearing, for example "smearing_width 0.05 ry".')
     if known:
         count = sum(table[name][0] for _, name in elements) - charge
         if count < 1:
