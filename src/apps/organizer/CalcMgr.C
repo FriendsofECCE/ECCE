@@ -6772,6 +6772,13 @@ void CalcMgr::OnDuplicate2Click( wxCommandEvent& event )
     // single selection
     WxResourceTreeItemData * sel = findNode(p_currentSelection[0], false, true);
     if (dynamic_cast<TaskJob*>(sel->getResource())) {
+      const string noTs = bandWithoutTs(dynamic_cast<PropertyTask*>(sel->getResource()));
+      if (!noTs.empty()) {
+        p_feedback->clearMessage();
+        setMessage("Nothing was copied: " + noTs + ".", WxFeedback::WARNING);
+        stopDisabler();
+        return;
+      }
       // it is a calculation, so duplicate it and select it in tree
       WxResourceTreeItemData *dup = 0;
       dup = duplicate(sel, true);
@@ -7045,13 +7052,17 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
       PropertyTask *calc = dynamic_cast<PropertyTask*>(task);
       PropTSVecTable *trace = calc && calc->fragment() ?
           (PropTSVecTable*)calc->getProperty("GEOMTRACE") : 0;
-      if (!trace || trace->tables() < 1) {
+      const string noTs = bandWithoutTs(calc);
+      if (!noTs.empty()) { no(noTs + ": nothing copied"); continue; }
+      const bool found = tsSearchEnded(calc);
+      const bool images = found && calc->fragment() &&
+          tsImagesOnly(calc->getProp(VDoc::getEcceNamespace() + ":runtype"));
+      if (!images && (!trace || trace->tables() < 1)) {
         no("no stored geometry yet (no geometry trace): nothing copied");
         continue;
       }
       // The copy would be another run type, which nobody asked to start.
-      if (launch && state == ResourceDescriptor::STATE_COMPLETED &&
-          tsEndsOf(calc->getProp(VDoc::getEcceNamespace() + ":runtype")) != TS_ENDS_NONE) {
+      if (launch && found) {
         no("the transition state is found: use --last-geometry without launch, then "
            "choose the run type");
         continue;
@@ -8628,6 +8639,9 @@ void CalcMgr::OnDuplicate3Click( wxCommandEvent& event )
     } else if (!OrbitalGuess::available(source, why)) {
       p_feedback->clearMessage();
       setMessage(why, WxFeedback::WARNING);
+    } else if (!(why = bandWithoutTs(dynamic_cast<PropertyTask*>(source))).empty()) {
+      p_feedback->clearMessage();
+      setMessage("Nothing was copied: " + why + ".", WxFeedback::WARNING);
     } else {
       WxResourceTreeItemData *dup = duplicate(sel, true);
       if (dup) {
@@ -16139,17 +16153,15 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     PropTSVecTable *geotrace = (PropTSVecTable*)calc->getProperty("GEOMTRACE");
     // A finished search from two ends: the copy goes on from the transition
     // state.  NEB and NEB-CI leave images only: the highest between the ends.
-    const ResourceDescriptor::RUNSTATE ran = calc->getState();
     const string rt = calc->getProp(VDoc::getEcceNamespace() + ":runtype");
-    bool fromTs = tsEndsOf(rt) != TS_ENDS_NONE &&
-                  (ran == ResourceDescriptor::STATE_COMPLETED ||
-                   ran == ResourceDescriptor::STATE_LOADED);
-    if (fromTs && tsImagesOnly(rt)) {
-      string why;
-      const int top = ScanPoint::frame(calc, "max", why);
-      const PropVector *path = dynamic_cast<PropVector*>(calc->getProperty("IRCENERGY"));
-      Fragment *image = top > 0 && path && top + 1 < (int)path->values().size()
-                            ? ScanPoint::fragment(calc, "max", why) : 0;
+    bool fromTs = tsSearchEnded(calc);
+    const bool fromImages = fromTs && tsImagesOnly(rt);
+    string noTs;
+    if (fromImages) {
+      // The callers refuse such a band before they copy; no other structure
+      // stands in for the transition state here either.
+      noTs = bandWithoutTs(calc);
+      Fragment *image = noTs.empty() ? ScanPoint::fragment(calc, "max", noTs) : 0;
       fromTs = image != 0;
       if (image) {
         delete frag;
@@ -16159,8 +16171,13 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     } else if (!geotrace) {
       fromTs = false;
     }
-    if (fromTs && tsImagesOnly(rt)) {
-      // The structure is set.
+    if (fromImages) {
+      if (!fromTs) {
+        tostate = ResourceDescriptor::STATE_ILLEGAL;
+        p_feedback->clearMessage();
+        setMessage("The copy keeps the starting structure: " + noTs + ".",
+                   WxFeedback::WARNING);
+      }
     } else if (geotrace) {
 
       // Reset the Fragment coords with the last step (ensemble: the lowest)

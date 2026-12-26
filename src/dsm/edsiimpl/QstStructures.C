@@ -6,13 +6,17 @@
 #include <memory>
 #include <sstream>
 
+#include "dsm/BandTop.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
 #include "dsm/JCode.H"
+#include "dsm/PropertyTask.H"
 #include "dsm/ResourceDescriptor.H"
+#include "dsm/VDoc.H"
 #include "tdat/AtomMap.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
+#include "tdat/PropVector.H"
 #include "dsm/TGBSConfig.H"
 #include "tdat/GUIValues.H"
 #include "tdat/TsPath.H"
@@ -80,6 +84,28 @@ std::string qstResolvePick(const ICalculation* self, const std::string& pick)
          return qstMakePick(c->getURL().toString(), qstPickPoint(pick));
    }
    return pick;
+}
+
+bool tsSearchEnded(PropertyTask* calc)
+{
+   if (!calc ||
+       tsEndsOf(calc->getProp(VDoc::getEcceNamespace() + ":runtype")) == TS_ENDS_NONE)
+      return false;
+   const ResourceDescriptor::RUNSTATE state = calc->getState();
+   return state == ResourceDescriptor::STATE_COMPLETED ||
+          state == ResourceDescriptor::STATE_LOADED;
+}
+
+std::string bandWithoutTs(PropertyTask* calc)
+{
+   if (!tsSearchEnded(calc) ||
+       !tsImagesOnly(calc->getProp(VDoc::getEcceNamespace() + ":runtype"))) return "";
+   const PropVector* energy = dynamic_cast<PropVector*>(calc->getProperty("IRCENERGY"));
+   if (!energy || energy->values().empty()) return "the images of the band are not stored";
+   if (bandTopImage(energy->values()) < 0) return bandNoTopText();
+   std::string why;
+   return ScanPoint::frame(calc, "max", why) > 0
+              ? "" : "the structures of the band's images are not stored";
 }
 
 std::string qstContinueFromTs(ICalculation* calc)
