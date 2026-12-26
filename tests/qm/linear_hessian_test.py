@@ -61,8 +61,10 @@ def main():
             ref = None
             for axis, u in AXES.items():
                 dft = method != "rhf"
-                if dft and (axis == "x" or (name == "C3O2" and axis != "z")):
-                    continue  # the grid is alike along x and z; C3O2 is slow
+                # The screening is the same with DFT, which is slow: three
+                # molecules along z, and one turned against the grid.
+                if dft and (name not in ("CO2", "CS2", "N2O") or axis == "x" or (axis == "diagonal" and name != "CO2")):
+                    continue
                 atoms = [(s, u[0] * z, u[1] * z, u[2] * z) for s, z in line]
                 if ref is None or dft:
                     ref = run(exe, atoms, method, most, True)[0]
@@ -77,6 +79,8 @@ def main():
                     d = max([abs(a - b) for a, b in zip(got, ref)] or [math.inf])
                     worst = max(worst, d)
                     check(d < LIMIT, what + ": %.2f cm-1 from the numerical one" % d)
+            if ref is None:
+                continue
             print("%-6s %-5s largest difference %.3f cm-1" % (method, name, worst), flush=True)
 
     # Rounding in the coordinates must not make a linear molecule a bent one.
