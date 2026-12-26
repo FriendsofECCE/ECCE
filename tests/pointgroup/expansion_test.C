@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "dsm/DeckWriter.H"
 #include "tdat/Fragment.H"
 #include "tdat/SymmetryOps.H"
 #include "tdat/TAtm.H"
@@ -31,12 +32,15 @@ static void expand(const std::string& what, Fragment& f, size_t atoms,
 {
   const std::string stored = f.pointGroup();
   const size_t before = f.numAtoms();
+  const Fragment drawn(f);
   double* old = f.coordinates();
   std::string warning;
   const bool ran = f.generateFullMolecule(&warning);
   bool ok = ran && f.numAtoms() == atoms && f.pointGroup() == group &&
             warning.empty() == (stored == group);
   double* now = f.coordinates();
+  // The input is written from the drawn atoms: only a whole molecule gets one.
+  ok = ok && DeckWriter::refusesReduced(0, &drawn, &f).empty() == (before == atoms);
   // The atoms given stay first and where they were.
   for (size_t i = 0; ok && i < 3*before; i++)
     ok = std::fabs(old[i] - now[i]) < 1e-9;

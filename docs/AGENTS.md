@@ -2149,6 +2149,9 @@ symmetry. An edit of the symmetry-unique part (Find Irreducible) and periodic st
 The Calculation Editor adds atoms only to such a symmetry-unique part. A whole molecule keeps its atoms
 wherever it lies; when it lacks its stored point group (older calculations), the editor counts atoms and
 electrons as drawn, uses C1 and warns once. Symmetry > Find in the Builder stores the group again.
+A symmetry-unique part gets no input file (#1542): the editor says `Not ready: only 2 of the 3 atoms ...`
+and generating one from the Organizer or a script fails with the same text. Press Gen. Molecule in the
+Builder's Symmetry panel and save; the whole molecule keeps its point group.
 
 Matching of the atoms in QST2/QST3, NEB and two-ended searches of molecules (#1541): the product gets
 the order with the fewest broken and formed bonds, then the right handedness and the

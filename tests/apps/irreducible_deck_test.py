@@ -58,12 +58,15 @@ def store(calc, atoms, group):
     text = open(meta, errors="surrogateescape").read()
     # Not run, so that Save is allowed to change it.
     text = re.sub(r"(ecce:state\t\t)[^\n]*", r"\g<1>Ready", text)
-    text = re.sub(r"[^\n]*ecce:(symmetrygroup|useSymmetry)\t[^\n]*\n", "", text)
-    if not text.endswith("\n"):
-        text += "\n"
-    for key, value in (("symmetrygroup", group), ("useSymmetry", "true")):
-        text += ".\thttp://www.emsl.pnl.gov/ecce:%s\t\t%s\n" % (key, value)
     open(meta, "w", errors="surrogateescape").write(text)
+    # The point group is stored with the structure's file.
+    meta = os.path.join(calc, "Parameters", ".ecce-meta")
+    text = open(meta).read() if os.path.exists(meta) else ""
+    text = "".join(l for l in text.splitlines(True)
+                   if not re.match(r"chemsys\.mvm\t.*(symmetrygroup|useSymmetry)\t", l))
+    for key, value in (("symmetrygroup", group), ("useSymmetry", "true")):
+        text += "chemsys.mvm\thttp://www.emsl.pnl.gov/ecce:%s\t\t%s\n" % (key, value)
+    open(meta, "w").write(text)
 
 
 def inputs(calc):
@@ -111,7 +114,7 @@ def main():
                     print("== %s: notready=%r" % (label, said))
                     print("\n".join(re.findall(r"CALCED: formula=[^\n]*", log)))
                     for n, t in files.items():
-                        print("-- %s\n%s" % (n, t[:1500]))
+                        print("-- %s\n%s" % (n, "\n".join(l for l in t.splitlines() if not re.match(r"\s*(\d|[SPD] +\d)", l))[:1300]))
                 if ready:
                     sym.check(said == "" and atomLines(files) == len(atoms),
                               "%s: ready, and all %d atoms are written (%r, %d)"

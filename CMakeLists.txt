@@ -5485,6 +5485,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_deck_regen PROPERTIES TIMEOUT 1200
                        SKIP_RETURN_CODE 77)
+  # No input for a structure reduced to its symmetry-unique atoms (#1542).
+  add_test(NAME apps_irreducible_deck
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/irreducible_deck_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_irreducible_deck PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # New Series from This (Organizer hook newseries, #621).
   add_test(NAME apps_new_series
            COMMAND ${PYTHON3_EXECUTABLE}
