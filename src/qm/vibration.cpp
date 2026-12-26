@@ -181,13 +181,17 @@ Mat transrot_space(const Centered& c) {
     }
     raw.push_back(v);
   }
+  // Linear means atoms within about 1e-3 bohr of the axis: rounding and an
+  // optimiser leave them slightly off it.
+  const double off_axis = 1e-3 * raw[0].norm();
   std::vector<Vec> basis;
-  for (Vec v : raw) {
-    const double n0 = v.norm();
-    if (n0 < 1e-10) continue;
+  for (size_t k = 0; k < raw.size(); ++k) {
+    Vec v = raw[k];
+    const double least = k < 3 ? 0.0 : off_axis;
+    if (v.norm() <= least) continue;
     for (int pass = 0; pass < 2; ++pass)
       for (const Vec& b : basis) v -= b.dot(v) * b;
-    if (v.norm() < 1e-4 * n0) continue;
+    if (v.norm() <= least) continue;
     basis.push_back(v / v.norm());
   }
   Mat V(n, static_cast<int>(basis.size()));

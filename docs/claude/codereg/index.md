@@ -122,6 +122,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM D3(BJ): C++ code, upstream data converted at build time, where it is wired](ecceqm-d3bj-dispersion-453.md)
 - [ECCE-QM analytic RHF Hessian: libcint derivative sign, ordered-pair double counting, scope](ecceqm-analytic-hessian-conventions.md)
 - [ECCE-QM analytic RKS Hessian: fixed grid, what it agrees with, which functionals](ecceqm-analytic-rks-hessian.md)
+- [ECCE-QM: screen Fock derivatives with one density, not with a product of two](ecceqm-fock-derivative-screening.md)
 - [ECCE-QM analytic UHF/UKS Hessian: spin channels, polarised fxc, why ROHF/ROKS stay numerical (#394)](ecceqm-analytic-uhf-uks-hessian.md)
 - [ECCE-QM DFT grid: pruning by Bragg radius breaks gradients of short ionic bonds to Li/Na/Mg (#568)](ecceqm-grid-pruning-ionic-bonds-568.md)
 - [ECCE-QM: the DFT gradient includes the grid's motion; the torque and the analytic Hessian do not follow from it (#1250)](ecceqm-grid-weight-derivatives-1250.md)

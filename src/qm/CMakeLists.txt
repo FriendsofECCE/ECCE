@@ -143,6 +143,10 @@ if(QM_PYTHON3)
   # Atoms that stopped at the last cycle, with one thread and with three (#797).
   add_test(NAME qm_free_atoms COMMAND ${QM_PYTHON3} ${_qm_tests}/free_atoms_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_free_atoms PROPERTIES TIMEOUT 600)
+  # Linear molecules: analytic against numerical frequencies, one to four threads.
+  add_test(NAME qm_linear_hessian COMMAND ${QM_PYTHON3} ${_qm_tests}/linear_hessian_test.py
+           $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
+  set_tests_properties(qm_linear_hessian PROPERTIES TIMEOUT 1200)
   add_test(NAME qm_ghost COMMAND ${QM_PYTHON3} ${_qm_tests}/ghost_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_ghost PROPERTIES TIMEOUT 600)
