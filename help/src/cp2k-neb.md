@@ -3,6 +3,8 @@
 The run types **Transition State (NEB)** and **Transition State (NEB-CI)**
 find the minimum-energy path between two structures. NEB-CI makes the
 highest image climb to the saddle point, so its top is the transition state.
+If the highest point is one of the two ends, no barrier was found and the
+calculation has no TS energy.
 
 1. Make a calculation for the reactant and one for the product. Both need the
    same atoms in the same order and the same cell.

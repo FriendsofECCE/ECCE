@@ -506,6 +506,8 @@ void CalculationContextPanel::updateProgress()
                  vs.c_str(), sd, unit.empty() ? "" : (" " + unit).c_str());
         p_progressBox->setFinalEnergy(avgLine, v, unit);
       }
+    } else if (!fe.none.empty()) {
+      p_progressBox->setFinalEnergy("No TS energy: " + fe.none);
     }
   }
 
