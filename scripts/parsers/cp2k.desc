@@ -43,7 +43,7 @@ Lines=1
 # blank line is this entry's End and no other entry begins on it.
 # The starting structure is no frame.  It is kept from the table of atoms at
 # the top and printed, with the first energy, before the first frame.
-[GEOMTRACE]
+[CP2KSTARTGEOM]
 Script=cp2k.startgeom
 Begin=^\s+1\s+\d+\s+[A-Z][a-z]?\s+\d+(\s+-?\d+\.\d+){5}\s*$
 Frequency=all

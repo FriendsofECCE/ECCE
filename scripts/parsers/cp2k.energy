@@ -14,7 +14,8 @@ for name in ("stdin", "stdout"):
                                            errors="replace", newline="\n"))
 
 line = sys.stdin.readline()
-match = re.search('ENERGY\\|.*energy \\[hartree\\]\\s+(-?\\d+\\.\\d+)\\s*$', line, re.ASCII)
+# [hartree] since 2023.2; [a.u.]: and (a.u.): before.
+match = re.search(r'ENERGY\|.*energy [\[(](?:hartree|a\.u\.)[\])]:?\s+(-?\d+\.\d+)\s*$', line, re.ASCII)
 if match:
     print("key: TE\nsize:\n1\nvalues:\n{}\nunits:\nHartree\nEND".format(match[1]), flush=True)
     # The first energy belongs to the starting structure (cp2k.startgeom).
