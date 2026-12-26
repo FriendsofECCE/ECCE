@@ -612,7 +612,7 @@ class Gensub:
                            ('account','Account'), ('cpuTime','CPU Time'), ('wallTime','Wall Time')]:
             if key in v:
                 rows.append('%s %s: %s\n' % (v['CC'], label, v[key]))
-        rows.append(self.t('@CC@ # Nodes: @nodes@\n@CC@ # TotalProcessors: @totalprocs@\n') if 'queue' in v else self.t('@CC@ # Processors: @nodes@\n'))
+        rows.append(self.t('@CC@ # Nodes: @nodes@\n@CC@ # TotalProcessors: @totalprocs@\n') if 'queue' in v else self.t('@CC@ # Processors: @totalprocs@\n'))
         if 'queue' in v and number(pstr(v['threads'])) > 1:
             rows.append(self.t('@CC@ # Threads per rank: @threads@\n'))
         if v['gpus']:
