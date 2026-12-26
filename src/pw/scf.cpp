@@ -11,6 +11,7 @@
 
 #include "dispersion.hpp"
 #include "ewald.hpp"
+#include "gpu_scf.hpp"
 
 namespace pw {
 namespace {
@@ -197,6 +198,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   // ECCE_PW_SINGLE=1: early iterations in single precision. Not the default:
   // with it a relaxation of the cell now and then ends in the wrong place.
   static const bool kSingle = std::getenv("ECCE_PW_SINGLE");
+  std::unique_ptr<CardScf> card = CardScf::start(h, opt_.bands);
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
@@ -204,13 +206,17 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     // Never in the last iteration (see the test for convergence): its bands are the result.
     const bool single = kSingle && accuracy >= 1e-10 && accuracy * electrons > opt_.tolerance;
     std::vector<double> work(nk, 0);
-    std::vector<std::string> failure(nk);
+    for (int k = 0; k < nk; ++k) h[k]->setPotential(spinOf(k) ? vin.vDown : vin.v);
+    const auto onProcessor = [&] {
+      std::vector<std::string> failure(nk);
 #pragma omp parallel for schedule(dynamic) if (overK)
-    for (int k = 0; k < nk; ++k) try {
-      h[k]->setPotential(spinOf(k) ? vin.vDown : vin.v);
-      work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single).applications;
-    } catch (const std::exception& e) { failure[k] = e.what(); }
-    for (const std::string& f : failure) if (!f.empty()) throw Error(f);
+      for (int k = 0; k < nk; ++k) try {
+        work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single).applications;
+      } catch (const std::exception& e) { failure[k] = e.what(); }
+      for (const std::string& f : failure) if (!f.empty()) throw Error(f);
+    };
+    bool onCard = card && card->solve(opt_.bands, filled, accuracy, r.psi, r.bands, work);
+    if (!onCard) { card.reset(); onProcessor(); }
     r.times.bands += seconds() - start;
 
     t = seconds();
@@ -239,9 +245,16 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     const Eigen::Index n = static_cast<Eigen::Index>(fft_.size());
     Eigen::VectorXd rho = Eigen::VectorXd::Zero(n), rhoDown = Eigen::VectorXd::Zero(opt_.spin ? n : 0);
     std::vector<double> kinetic(nk), nonlocal(nk);
+    const auto weights = [&](int k) { return Eigen::VectorXd(2 * kpoints_[k].weight * r.occupations[k].head(filled[k])); };
+    for (int k = 0; k < nk && onCard; ++k) onCard = card->density(k, weights(k), spinOf(k) ? rhoDown : rho, kinetic[k], nonlocal[k]);
+    if (card && !onCard) {   // it failed after the bands: they are still there
+      card.reset();
+      rho.setZero(); rhoDown.setZero();
+      onProcessor();
+    }
 #pragma omp parallel for schedule(static) if (overK)
-    for (int k = 0; k < nk; ++k) {
-      const Eigen::VectorXd w = 2 * kpoints_[k].weight * r.occupations[k].head(filled[k]);
+    for (int k = 0; k < (onCard ? 0 : nk); ++k) {
+      const Eigen::VectorXd w = weights(k);
       const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
       Eigen::VectorXd mine = Eigen::VectorXd::Zero(n);
       h[k]->addDensity(psi, w, mine);
@@ -318,9 +331,13 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     info.seconds = seconds() - start;
     if (report) report(info);
     // A small change of a density from rough bands proves nothing.
-    if (enough && info.error < opt_.tolerance && accuracy * electrons <= opt_.tolerance) { r.converged = true; break; }
+    if (!onCard && enough && info.error < opt_.tolerance && accuracy * electrons <= opt_.tolerance) { r.converged = true; break; }
     // Coarser bands put noise into the density that the mixing cannot tell from its own steps.
     accuracy = std::max(finest, std::min(accuracy, 0.01 * info.error / electrons));
+    if (onCard && (!card->goesOn(info.error, electrons, opt_.tolerance) || it + 3 > opt_.maxIterations)) {
+      card->finish(r.psi);
+      card.reset();
+    }
     if (opt_.spin) {
       Eigen::VectorXcd both(2 * in.size()), bothOut(2 * in.size());
       both << in, inMoment;

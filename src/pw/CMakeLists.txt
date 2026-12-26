@@ -21,7 +21,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/d3/d3.cmake)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gpu ${CMAKE_CURRENT_BINARY_DIR}/gpu)
 add_library(eccepw STATIC xml.cpp upf.cpp radial.cpp formfactor.cpp
   cell.cpp fft.cpp basis.cpp ewald.cpp dispersion.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp forces.cpp stress.cpp relax.cpp vibration.cpp bandpath.cpp dos.cpp symmetry.cpp
-  kernels_base.cpp input.cpp output.cpp gpu_bands.cpp gpu_kernels.c)
+  kernels_base.cpp input.cpp output.cpp gpu_bands.cpp gpu_scf.cpp gpu_kernels.c)
 target_include_directories(eccepw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # System headers: no warnings of ours from them.
 target_include_directories(eccepw SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/pocketfft)

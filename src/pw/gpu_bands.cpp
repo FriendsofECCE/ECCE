@@ -281,7 +281,7 @@ std::size_t CardBands::memory(const std::vector<const Hamiltonian*>& h, int band
     const std::size_t column = 8 * (x->waves().size() + 1), projectors = 4 * column * x->projectors().cols();
     all += projectors; largest = std::max(largest, projectors);
     vectors = std::max(vectors, column * bands);
-    grid = std::max(grid, 8 * static_cast<std::size_t>(x->potential().size()));
+    grid = std::max(grid, 8 * static_cast<std::size_t>(x->fft().size()));
   }
   // 14 x 2: basis and H basis, doubled; the rest: work arrays, and the bands of every k-point.
   return (together ? all : largest) + vectors * (28 + 8 + h.size()) + grid * std::min(bands, kBatch) * 7 / 8 + 2 * grid;
@@ -289,7 +289,12 @@ std::size_t CardBands::memory(const std::vector<const Hamiltonian*>& h, int band
 
 void CardBands::prepare(const std::vector<const Hamiltonian*>& h, int bands) {
   Impl& i = *p_;
-  const std::size_t room = i.d->freeMemory() / 10 * 9;
+  i.points.clear();
+  std::size_t room = i.d->freeMemory() / 10 * 9;
+  if (memory(h, bands, true) > room) {   // the work arrays of the calculation before may be in the way
+    for (auto* b : {&i.sticks, &i.box, &i.basis, &i.hbasis, &i.small, &i.pieces, &i.psi2, &i.w, &i.r, &i.hw, &i.part}) *b = {};
+    room = i.d->freeMemory() / 10 * 9;
+  }
   i.together = memory(h, bands, true) <= room;
   if (!i.together && memory(h, bands, false) > room)
     throw eccegpu::Error("The graphics card has not enough free memory: " + std::to_string(memory(h, bands, false) >> 20) + " MB are needed, " + std::to_string(i.d->freeMemory() >> 20) + " MB are free.");
