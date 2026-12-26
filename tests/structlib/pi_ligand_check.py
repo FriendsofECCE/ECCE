@@ -24,7 +24,7 @@ LIGANDS = {
     "Tropylium": ("C7H7", "cation", 7), "Cyclooctatetraenide": ("C8H8", "dianion", 8),
     "Cyclooctadiene": ("C8H12", "neutral", 0), "Norbornadiene": ("C7H8", "neutral", 0),
     "Dibenzylideneacetone": ("C17H14O", "neutral", 0), "Acetylene": ("C2H2", "neutral", 0),
-    "Diphenylacetylene": ("C14H10", "neutral", 0)}
+    "Diphenylacetylene": ("C14H10", "neutral", 0), "2_Butyne": ("C4H6", "neutral", 0)}
 
 failures = 0
 
@@ -120,6 +120,12 @@ for name, (want, charge, first) in LIGANDS.items():
               name + ": its two C=C do not share one plane")
         mid = [[(pos[a][k] + pos[b][k]) / 2 for k in range(3)] for a, b in double]
         check(2.3 < math.dist(*mid) < 3.0, name + ": its two C=C are too far apart for one metal")
+        for a, b in double:
+            # Z: the chain leaves both ends of the C=C on the same side.
+            va, vb = [next([pos[x][k] - pos[i][k] for k in range(3)] for x in range(n)
+                           if sym[x] == "C" and x != j and ((i, x) in bonds or (x, i) in bonds))
+                      for i, j in ((a, b), (b, a))]
+            check(sum(p * q for p, q in zip(va, vb)) > 0, name + ": a C=C is not Z")
     if name == "Dibenzylideneacetone":
         heavy = [pos[i] for i in range(n) if sym[i] != "H"]
         check(offPlane(heavy) < 0.1, name + " is not flat")

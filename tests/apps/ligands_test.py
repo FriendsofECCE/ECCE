@@ -44,7 +44,7 @@ EXPECT = {
 PI = ("Cyclopentadienyl", "Benzene", "Butadiene", "Allyl", "Ethene",
       "Pentamethylcyclopentadienyl", "Indenyl", "Hexamethylbenzene", "p_Cymene",
       "Tropylium", "Cyclooctatetraenide", "Cyclooctadiene", "Norbornadiene",
-      "Dibenzylideneacetone", "Acetylene", "Diphenylacetylene")
+      "Dibenzylideneacetone", "Acetylene", "Diphenylacetylene", "2_Butyne")
 
 failures = []
 
@@ -90,6 +90,7 @@ SEARCH = {
     "en": (None, ["Ethylenediamine  C2H8N2  (Ligands)"]),    # first, before every name with "en" in it
     "cp*": (1, ["Pentamethylcyclopentadienyl  C10H15  (Ligands)"]),
     "cod": (None, ["Cyclooctadiene  C8H12  (Ligands)"]),
+    "2-butyne": (1, ["2_Butyne  C4H6  (Ligands)"]),
     "p-cymene": (1, ["p_Cymene  C10H14  (Ligands)"]),
     "no such molecule": (0, []),
     "": (len([f for f in os.listdir(LIGANDS) if f.endswith(".mvm")]), ["Benzene"]),

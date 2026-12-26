@@ -2297,7 +2297,8 @@ The pi ligands are in `data/client/StructureLibrary/Inorganic/Ligands`, pi carbo
 first, no nubs, the charge only in the comment line: Cyclopentadienyl,
 Pentamethylcyclopentadienyl, Indenyl, Benzene, Hexamethylbenzene, p_Cymene, Tropylium,
 Cyclooctatetraenide, Allyl, Butadiene, Cyclooctadiene, Norbornadiene,
-Dibenzylideneacetone, Ethene, Acetylene, Diphenylacetylene. A new one goes into
+Dibenzylideneacetone, Ethene, Acetylene, Diphenylacetylene, 2_Butyne. The metal is placed
+2.05 A from ring and chain carbons (iron; other metals by the covalent radius). A new one goes into
 `tests/structlib/pi_ligand_check.py` too.
 
 **Find a structure in the library.** User: **Search all libraries** above the
