@@ -107,7 +107,10 @@ def settings(text, runtype):
         put('ES.Theory.ECCEPW.FixMoment', 'toggle', int(bool(t)))
         if t:
             put('ES.Theory.ECCEPW.TotalMoment', 'float', t[1])
-    if runtype == 'Geometry':
+    m = line(r'Displaced structures: .* step (\S+) bohr')
+    if m:
+        put('ES.Runtype.ECCEPW.VibStep', 'float', '%.3g' % (float(m[1]) * BOHR))
+    if runtype in ('Geometry', 'GeoVib'):
         m = line(r'Relaxation +.* forces are (\S+) Hartree/bohr')
         if m:
             put('ES.Runtype.PW.ForcConvThr', 'float', '%.3g' % (2 * float(m[1])))
@@ -115,7 +118,7 @@ def settings(text, runtype):
         put('ES.Runtype.PW.OptimizeCell', 'toggle', int(bool(m)))
         if m:
             put('ES.Runtype.ECCEPW.Pressure', 'float', '%g' % (float(m[1]) / 10))
-    else:
+    elif runtype == 'Energy':
         put('ES.Runtype.PW.PrintForces', 'toggle', int(bool(line(r'Forces \(Hartree/bohr\)'))))
         put('ES.Runtype.PW.PrintStress', 'toggle', int(bool(line(r'Stress \('))))
         path = bandpath(text)
@@ -152,13 +155,15 @@ def main():
         return 1
     root = re.sub(r'\.[^.]*$', '', path)
     title = os.fsencode(root).decode('latin-1')
-    runtype = 'Geometry' if re.search(r'^Relaxation  ', text, re.M) else 'Energy'
+    vibrations = re.search(r'^Displaced structures: ', text, re.M)
+    runtype = ('GeoVib' if vibrations else 'Geometry') if re.search(r'^Relaxation  ', text, re.M) else 'Vibration' if vibrations else 'Energy'
     # ECCE gives every odd cell a doublet; the program has no spin.
     electrons = re.search(r'^Electrons +(\d+)', text, re.M)
+    charge = re.search(r'^Charge +(\S+), made neutral', text, re.M)
     version = re.search(r'^Program version +(\S+)', text, re.M)
     found = settings(text, runtype)
     lines = ['title:\t' + title] + (['version:\t' + version[1]] if version else [])
-    lines += ['Category:\tPW', 'Theory:\tPW', 'RunType:\t' + runtype, 'Charge:\t0',
+    lines += ['Category:\tPW', 'Theory:\tPW', 'RunType:\t' + runtype, 'Charge:\t%g' % (float(charge[1]) if charge else 0),
               'ES.ChemSys.Multiplicity:\t%d' % (1 + (int(electrons[1]) % 2 if electrons else 0))]
     # Which of the keys are fields of the editor (DavCalculation::processImportParameters).
     lines += ['EditorFields:\t' + ' '.join('%s=%s' % (key, kind) for key, kind, _ in found)]

@@ -80,6 +80,7 @@ class PlaneWaveSystem;
 struct ScfStart {
   const PlaneWaveSystem* system = nullptr;
   const ScfResult* result = nullptr;
+  const std::vector<Eigen::MatrixXcd>* psi = nullptr;   // the orbitals at the k-points of the new system, if those differ
 };
 
 // Everything that does not change during the SCF.  A later step (bands along a

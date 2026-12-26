@@ -24,6 +24,7 @@ struct Crystal {
   Cell cell;
   std::vector<Species> species;
   std::vector<Atom> atoms;
+  double charge = 0;   // of the cell, made neutral by a uniform background
   double electrons() const;
 };
 

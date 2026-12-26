@@ -6,6 +6,7 @@
 #include "bandpath.hpp"
 #include "dos.hpp"
 #include "relax.hpp"
+#include "vibration.hpp"
 
 namespace pw {
 
@@ -19,6 +20,7 @@ struct Input {
   std::vector<PathCorner> path;  // empty = no band structure
   int pathBands = 0;             // 0 = four above half the electrons, or as many as the SCF has
   DosOptions dos;
+  VibrationOptions vibrations;
 };
 
 // The folder part of a path with its slash, "" without one.  Not std::filesystem:

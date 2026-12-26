@@ -3860,7 +3860,11 @@ as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; `.DosByElement`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
-`ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, neutral cells.
+`ES.Runtype.ECCEPW.Pressure` in GPa), Vibration and GeoVib (`ES.Runtype.ECCEPW.VibStep`, the displacement in
+Angstrom, 0.01): Gamma-point modes of the cell as `VIBFREQ` and `VIB`, the three translations first with frequency 0,
+then the 2 or 3 rotations of a single molecule in vacuum, also 0 (images at least 4.5 Angstrom apart; the output has their values before);
+no infrared intensities, no LO-TO splitting. 28 elements. A `Charge` is made neutral by a uniform background
+(input `charge`); the energy depends on the cell size, and the stress and `OptimizeCell` are refused with it.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
 the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners; with spin the spin-up block, the majority spin), and with spin `TOTALMAG`, `ABSMAG` (Bohr magnetons per cell, scalars).

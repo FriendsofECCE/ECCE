@@ -1,5 +1,7 @@
 #include "output.hpp"
+
 #include "dispersion.hpp"
+#include "ewald.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -62,6 +64,14 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
     if (system.operations().size() < o.operations.size())
       print(os, ", %zu used: the others do not fit the FFT grid or the k-points", system.operations().size());
     os << "\n";
+  }
+  if (c.charge != 0) {
+    print(os, "Charge               %g, made neutral by a uniform background\n", c.charge);
+    // A point charge in the lattice: the slowest part of the error, and all of it that needs no calculation.
+    const double lattice = -ewaldEnergy(c.cell, {Vector3d::Zero()}, {c.charge});
+    print(os, "WARNING: the energy of a charged cell depends on its size and is not that of an isolated ion or defect.\n"
+              "  For a molecule in vacuum add about %.6f Hartree = %.4f eV (Makov and Payne, first term);\n"
+              "  in a crystal the same divided by its dielectric constant. Compare cells of several sizes.\n", lattice, lattice * kHartreeEv);
   }
   if (system.metal()) {
     print(os, "Electrons            %g, %d bands calculated\n", c.electrons(), o.bands);
@@ -177,6 +187,49 @@ void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& 
   print(os, "Net force removed    %.10f %.10f %.10f Hartree/bohr\n", f.net[0], f.net[1], f.net[2]);
   print(os, "Largest correction for the density not fully converged: %.2e Hartree/bohr\n", missing);
   print(os, "Time for the forces %.2f s\n", f.seconds);
+}
+
+void writeVibrationHead(std::ostream& os, const Input& in, const Forces& atRest) {
+  print(os, "\nDisplaced structures: finite differences of the forces, step %.6f bohr\n", in.vibrations.step);
+  double largest = 0;
+  for (const Vector3d& f : atRest.total) largest = std::max(largest, f.norm());
+  print(os, "Largest force before the displacements %.6f Hartree/bohr\n", largest);
+  if (largest > 1e-3)
+    os << "WARNING: the atoms are not at a minimum of the energy. Relax them first: frequencies away from a minimum\n"
+          "  are not those of the material, and some may be imaginary.\n";
+  if (std::count(in.relax.fixed.begin(), in.relax.fixed.end(), true)) os << "Atoms marked as fixed are displaced like the others.\n";
+  os.flush();
+}
+
+void writeDisplacement(std::ostream& os, const PlaneWaveSystem& system, const Displacement& d) {
+  const Crystal& c = system.crystal();
+  print(os, "Displacement %d of %d: atom %d %s by %.4f %.4f %.4f bohr, %d iterations, %d k-points, %.1f s in all\n", d.number, d.of,
+        d.atom + 1, c.species[c.atoms[d.atom].species].name.c_str(), d.by[0], d.by[1], d.by[2], d.iterations, d.kpoints, d.seconds);
+  os.flush();
+}
+
+void writeVibrations(std::ostream& os, const PlaneWaveSystem& system, const Vibrations& v) {
+  const Crystal& c = system.crystal();
+  const int n = static_cast<int>(c.atoms.size());
+  const int still = 3 + static_cast<int>(v.rotations.size());
+  print(os, "\nVibrations (cm-1), %d modes of %d atoms, with the period of the cell\n", 3 * n, n);
+  for (int i = 0; i < 3 * n; ++i) {
+    print(os, "Mode %5d %12.3f%s\n", i + 1, v.frequencies[i], i < 3 ? "  translation" : i < still ? "  rotation" : v.frequencies[i] < 0 ? "  imaginary" : "");
+    for (int a = 0; a < n; ++a)
+      print(os, "  %5d %-4s %11.7f %11.7f %11.7f\n", a + 1, c.species[c.atoms[a].species].name.c_str(), v.modes(3 * a, i), v.modes(3 * a + 1, i),
+            v.modes(3 * a + 2, i));
+  }
+  os << "End of vibrations\n";
+  print(os, "Acoustic sum rule: before it the three translations had %.2f, %.2f, %.2f cm-1 (exact: 0)\n", v.acoustic[0], v.acoustic[1], v.acoustic[2]);
+  os << "  It comes from the grid of the exchange-correlation energy; the sum rule takes it from the force of an atom on itself.\n";
+  if (v.rotations.size()) {
+    os << "A single molecule in vacuum: its rotations are not vibrations and are given as 0. In this cell they had";
+    for (Eigen::Index i = 0; i < v.rotations.size(); ++i) print(os, "%s %.2f", i ? "," : "", v.rotations[i]);
+    os << " cm-1,\n  from the grid and from the images of the molecule; a larger cell and a finer grid bring them closer to 0.\n";
+  }
+  os << "No infrared intensities, and no splitting of longitudinal and transverse modes in polar crystals: the frequencies\n"
+        "  are the transverse ones.\n";
+  print(os, "Time for the vibrations %.2f s, %d displaced structures\n", v.seconds, v.displacements);
 }
 
 void writeRelaxStep(std::ostream& os, const Input& in, const RelaxStep& s) {

@@ -49,7 +49,9 @@ class Line {
     if (v < least) fail("'" + word(i) + "' must be at least " + std::to_string(least));
     return static_cast<int>(v);
   }
-  void noMore(std::size_t used) const { if (w_.size() > used) fail("'" + w_[used] + "' is not understood here"); }
+  void noMore(std::size_t used, const std::string& hint = "") const {
+    if (w_.size() > used) fail("'" + w_[used] + "' is not understood here" + hint);
+  }
   // A cutoff with its unit; without one it would be a guess by a factor of two.
   double energy(std::size_t i) const {
     const double v = positive(i);
@@ -125,7 +127,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
   std::map<std::string, double> startMoments;
   std::string block, pseudoFolder, text;
   double latticeUnit = 0, atomUnit = 0;
-  bool functionalGiven = false, pressureGiven = false, inFractions = false, gridGiven = false, symmetry = true;
+  bool functionalGiven = false, pressureGiven = false, inFractions = false, gridGiven = false, stepGiven = false, symmetry = true;
   std::array<int, 3> grid{};
   std::string dosDetail;
   int no = 0;
@@ -276,11 +278,24 @@ Input parseInput(std::istream& is, const std::string& folder) {
       else if (v == "cold" || v == "marzari-vanderbilt") o.smearing = Smearing::Cold;
       else if (v == "methfessel-paxton") o.smearing = Smearing::MethfesselPaxton;
       else if (v != "none") l.fail("the smearing must be gaussian, cold (or marzari-vanderbilt), methfessel-paxton or none");
-      l.noMore(2);
+      l.noMore(2, "; the width is a line of its own, such as 'smearing_width 0.02 ry'");
     } else if (key == "forces" || key == "stress") {
       const std::string v = lower(l.word(1));
       if (v != "yes" && v != "no") l.fail(key + " is yes or no");
       (key == "forces" ? in.forces : in.stress) = v == "yes";
+      l.noMore(2);
+    } else if (key == "vibrations") {
+      const std::string v = lower(l.word(1));
+      if (v != "yes" && v != "no") l.fail("vibrations is yes or no");
+      in.vibrations.wanted = v == "yes";
+      l.noMore(2);
+    } else if (key == "vibration_step") {
+      in.vibrations.step = l.positive(1) * l.length(2);
+      if (in.vibrations.step > 0.2) l.fail("vibration_step must not be larger than 0.2 bohr: the forces are no longer linear there");
+      l.noMore(3);
+      stepGiven = true;
+    } else if (key == "charge") {
+      in.crystal.charge = l.real(1);
       l.noMore(2);
     } else if (key == "spin") {
       const std::string v = lower(l.word(1));
@@ -337,6 +352,10 @@ Input parseInput(std::istream& is, const std::string& folder) {
   if (o.densityCutoff > 0 && o.densityCutoff < o.cutoff) throw Error("density_cutoff is smaller than cutoff");
   if (o.kpoints.empty()) throw Error("no k-points");
   if (o.width > 0 && o.smearing == Smearing::None) throw Error("smearing_width without a smearing: add 'smearing cold' or another");
+  if (stepGiven && !in.vibrations.wanted) throw Error("vibration_step without 'vibrations yes'");
+  if (in.crystal.charge != 0 && (in.stress || in.relax.cell))
+    throw Error("no stress and no relaxation of the cell with a charge: the energy of the uniform background changes "
+                "with the volume, so the pressure is not that of the material");
   if (!in.path.empty()) {
     if (in.path.size() < 2) throw Error("the kpath block needs two points or more");
     if (in.path.back().steps >= 0) throw Error("the last point of the kpath block has no number of steps");
