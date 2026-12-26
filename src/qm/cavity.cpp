@@ -160,7 +160,7 @@ double cavity_radius(int Z) {
                              0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,                      // La-Hg
                              1.96, 2.02, 2.07, 1.97, 2.02, 2.20};                                  // Tl-Rn
   if (Z >= 1 && Z < static_cast<int>(sizeof(r) / sizeof(r[0])) && r[Z] > 0) return r[Z];
-  throw Error(std::string("no solvent cavity radius for element ") + element_symbol(Z));
+  throw Error(std::string("no solvent cavity radius for element ") + element_symbol(Z) + ": a solvent is not available with d- and f-block elements");
 }
 
 std::vector<int> even_points(const Molecule& mol, int carbon_points) {

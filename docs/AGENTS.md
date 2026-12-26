@@ -1938,7 +1938,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; no solvent, constraints, TS or orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); no constraints, TS or orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -1981,14 +1981,17 @@ no sign of it: the Stuttgart potentials rightly have none.
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
 ECCE-SE (#1520): `theory=SE:GFN2-xTB`, `ecce-se FILE.sein > FILE.seout`, or
-`ecce-se FILE.xyz [--chrg N] [--uhf N] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--starts N] [--xyz OUT.xyz]`
+`ecce-se FILE.xyz [--chrg N] [--uhf N] [--solvent NAME] [--epsilon X] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--starts N] [--xyz OUT.xyz]`
 (`--uhf`: unpaired electrons). Threads: `OMP_NUM_THREADS`. Exit status 0 done,
 1 refused or failed, 2 ended without converging: the output then has
 `not_converged geometry`, or `not_converged charges` and no final energy.
 Never compare its total energies with DFT ones (valence electrons only); don't
 use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
 (`Normal`, `Tight`), `ES.Runtype.ECCESE.MaxSteps`,
-`ES.Theory.SCF.ElectronicTemperature` (K).
+`ES.Theory.SCF.ElectronicTemperature` (K), `ES.Theory.ECCESE.Solvent` (`None`,
+`Water`, ..., `Custom` as in ECCE-QM) and `ES.Theory.ECCESE.Epsilon`; in the input
+`solvent`, `epsilon`, `cavity_scale`, `cavity_points`. The energy difference to the gas
+phase is electrostatic only (`EPCM` is the polarisation energy, not that difference).
 
 ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
 `ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and
