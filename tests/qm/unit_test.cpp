@@ -379,9 +379,9 @@ static void check_isotope_masses() {
                                               {86, 222.0175782}};
   double worst = 0;
   for (const auto& w : want) worst = std::max(worst, std::fabs(isotope_mass(w.Z) - w.m));
-  bool rising = true;  // only Ar-K, Co-Ni and Te-I go down
+  bool rising = true;  // only Ar-K, Co-Ni, Se-Br and Te-I go down
   for (int Z = 2; Z <= 86; ++Z)
-    if (isotope_mass(Z) < isotope_mass(Z - 1)) rising = rising && (Z == 19 || Z == 28 || Z == 53);
+    if (isotope_mass(Z) < isotope_mass(Z - 1)) rising = rising && (Z == 19 || Z == 28 || Z == 35 || Z == 53);
   check(worst < 1e-9 && rising, "isotope masses up to radon", worst);
 }
 
