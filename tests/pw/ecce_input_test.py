@@ -64,6 +64,10 @@ CASES = {
     'si-vib': (SI, 'Vibration', {}),
     'si-bands': (SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandSteps': 10})),
     'si-dos': (SI, 'Energy', {'Runtype.ECCEPW.Dos': 1, 'Runtype.ECCEPW.DosGrid': '6 6 6', 'Runtype.ECCEPW.DosWidth': 0.15}),
+    'si-dos-sites': (SI, 'Energy', {'Runtype.ECCEPW.Dos': 1, 'Runtype.ECCEPW.DosGrid': '6 6 6', 'Runtype.ECCEPW.DosByElement': 1}),
+    'fe-dos-sites': (([('Fe', [0, 0, 0])], bcc(2.83)), 'Energy', dict(METAL, **{
+        'Theory.ECCEPW.Spin': 1, 'Theory.ECCEPW.CutoffLevel': 'Low', 'Runtype.ECCEPW.Dos': 1, 'Runtype.ECCEPW.DosByElement': 1,
+        'Runtype.ECCEPW.DosGrid': '6 6 6', 'Theory.PW.KPointsNk1': 4, 'Theory.PW.KPointsNk2': 4, 'Theory.PW.KPointsNk3': 4})),
     'si-lda-own-path': (SI, 'Energy', dict(BANDS, **{
         'Theory.ECCEPW.Functional': 'LDA', 'Theory.ECCEPW.CutoffLevel': 'Own value', 'Theory.PW.EcutWfc': 30,
         'Runtype.ECCEPW.BandPath': 'L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5', 'Runtype.PW.PrintStress': 1})),
@@ -104,8 +108,6 @@ REFUSED = [
     ('a displacement of nothing', SI, 'Vibration', {'Runtype.ECCEPW.VibStep': 0}, 'displacement of the atoms must be'),
     ('a doublet of an even cell', SI, 'Energy', {'Multiplicity': 2}, 'needs 1 unpaired electrons'),
     ('spin of an insulator without a moment', SI, 'Energy', {'Theory.ECCEPW.Spin': 1}, 'needs a total moment'),
-    ('a density of states with spin', SI, 'Energy', {'Theory.ECCEPW.Spin': 1, 'Theory.ECCEPW.FixMoment': 1,
-                                                    'Runtype.ECCEPW.Dos': 1}, 'density of states with spin'),
     ('a run type it has not', SI, 'Dynamics', {}, "unsupported runtype 'Dynamics'"),
     ('a lattice without a path', MONOCLINIC, 'Energy', BANDS, 'no path is known for this lattice'),
     ('a broken path', SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandPath': 'L 0.5 0.5; G 0 0 0'}), "has 'L 0.5 0.5'"),
@@ -198,7 +200,6 @@ def checker(top):
         ('a cutoff of zero', re.sub(r'^cutoff .*', 'cutoff 0 ry', si, flags=re.M), 'cutoff is missing or not above zero'),
         ('a start moment of an element not there', si + 'spin yes\nstart_moment Fe 3\ntotal_moment 0\n', 'no atom called Fe'),
         ('spin with an odd electron count', al_spin, 'cannot be made with 3 valence electrons'),
-        ('a density of states with spin', si + 'spin yes\ntotal_moment 0\ndos yes\n', 'density of states'),
     )
     for what, text, expected in cases:
         out = verify(top, text)

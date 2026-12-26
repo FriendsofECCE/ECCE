@@ -131,6 +131,7 @@ def settings(text, runtype):
         if m:
             put('ES.Runtype.ECCEPW.DosGrid', 'text', ' '.join(m.group(1, 2, 3)))
             put('ES.Runtype.ECCEPW.DosWidth', 'float', m[4] or '0')
+            put('ES.Runtype.ECCEPW.DosByElement', 'toggle', int(bool(line(r'Parts(?:, spin up)?: energy'))))
     return out
 
 

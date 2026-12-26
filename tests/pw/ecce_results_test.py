@@ -22,7 +22,7 @@ sys.path[:0] = [str(HERE.parent / 'lammps'), str(HERE.parent / 'parsers'), str(H
 from systems import Checker                                              # noqa: E402
 from eccejobmonitor_sim import read_desc, replay, run_parser  # noqa: E402
 
-CASES = ('si-energy', 'si-d3', 'si-bands', 'si-dos', 'si-vib', 'si-relax', 'al-cell', 'fe-spin')
+CASES = ('si-energy', 'si-d3', 'si-bands', 'si-dos', 'si-dos-sites', 'si-vib', 'si-relax', 'al-cell', 'fe-spin')
 BOHR = 0.529177210903
 check = Checker()
 
@@ -122,10 +122,24 @@ def output_checks(name, path):
 
     part = re.search(r'^Density of states: [^\n]*\n[^\n]*\n(.*?)^End of density of states', text, re.M | re.S)
     if part:
-        rows = [[float(v) for v in r.split()] for r in part[1].splitlines()]
+        blocks = re.split(r'^(?:Spin (?:up|down)|Parts.*?):.*\n', part[1], flags=re.M)
+        rows = [[float(v) for v in r.split()] for r in blocks[0].splitlines()]
         got = last(found, 'DOS')
         check(near(got, [v for r in rows for v in r], 1e-6) and got, name + ': DOS', (got[:6], rows[:2]))
         check(found['DOS'][-1][1].count('Density') == 1, name + ': DOS columns')
+        spins = '\nSpin up: energy' in text
+        check(('DOSALPHA' in found) == spins == ('DOSBETA' in found), name + ': tables of each spin if there are two')
+        if spins:
+            both = [a + b if i % 3 else a for i, (a, b) in enumerate(zip(last(found, 'DOSALPHA'), last(found, 'DOSBETA')))]
+            check(near(both, got, 3e-6), name + ': both spins add up to DOS')
+        projected = [b for b in blocks if b.startswith(' Energy')]
+        check(('DOSELEMENT' in found) == bool(projected) and ('DOSELEMENTBETA' in found) == (len(projected) == 2), name + ': tables of the sites')
+        if projected:
+            columns = projected[0].split('\n')[0].split()[:-1]
+            check(found['DOSELEMENT'][-1][1].split('columnlabels:\n')[1].split('\n')[0].split() == columns, name + ': a column per site and shell')
+            tables = [[[float(v) for v in r.split()] for r in b.splitlines()[1:]] for b in projected]
+            wanted = [v for a in zip(*tables) for v in [a[0][0]] + [sum(x) for x in zip(*(r[1:-1] for r in a))]]
+            check(near(last(found, 'DOSELEMENT'), wanted, 3e-6) and wanted, name + ': states of the sites')
     else:
         check('DOS' not in found, name + ': no DOS')
 

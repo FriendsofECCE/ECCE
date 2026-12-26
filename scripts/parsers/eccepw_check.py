@@ -6,7 +6,7 @@ from eccepw_tables import TABLES
 
 # Compared with src/pw/input.cpp by tests/pw/ecce_input_test.py.
 KEYWORDS = set('title functional dispersion pseudo_dir pseudo cutoff density_cutoff fft_grid kpoints kpoint_list kpath '
-               'charge vibrations vibration_step spin start_moment total_moment path_bands dos dos_grid dos_range dos_step dos_width dos_bands bands convergence max_iterations compute_on mixing kerker symmetry smearing forces stress relax '
+               'charge vibrations vibration_step spin start_moment total_moment path_bands dos dos_grid dos_range dos_step dos_width dos_bands dos_projected dos_sites bands convergence max_iterations compute_on mixing kerker symmetry smearing forces stress relax '
                'relax_energy relax_force relax_pressure pressure relax_steps smearing_width lattice atoms'.split())
 BLOCKS = ('lattice', 'atoms', 'kpath', 'kpoint_list')
 
@@ -115,9 +115,6 @@ def check(lines, told, finding):
                 'ecce-pw stops on it.'.format(name[0], name[0]))
     if spin:
         total = number(seen['total_moment'][1][0]) if seen.get('total_moment') and seen['total_moment'][1] else None
-        if 'dos' in seen and (seen['dos'][1] or [''])[0].lower() in ('yes', 'true', 'on', '1'):
-            say('BAD', seen['dos'][0], 'spin', 'The density of states is not calculated with spin: ecce-pw '
-                'stops on it. Take "dos" out or "spin yes".')
         if total is None and 'smearing' not in seen:
             say('BAD', seen['spin'][0], 'spin', 'Spin without smearing needs a "total_moment" line: the spin '
                 'up and down bands are filled to fixed numbers.')
