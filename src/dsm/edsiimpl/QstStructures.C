@@ -252,15 +252,18 @@ static std::string value(GUIValues* g, const char* key)
    return v ? v->getValueAsString() : "";
 }
 
+const char *const kTsKeepKey = "ES.Runtype.KeepNumbering";
+
 /** Renumbers and aligns (els, xyz) onto the reference structure.  false,
  *  with warning set, when the atoms do not match. */
 static bool mapOnto(const std::vector<std::string>& refEl,
                     const std::vector<double>& ref,
                     std::vector<std::string>& els, std::vector<double>& xyz,
                     const char* role, const char* runtype,
+                    const AtomMapOptions& opt,
                     AtomMapResult& r, std::string& warning)
 {
-   r = AtomMap::map(refEl, ref, els, xyz);
+   r = AtomMap::map(refEl, ref, els, xyz, opt);
    if (!r.ok) {
       warning = std::string(runtype) + ": " + role + ": " + r.error +
                 " The input is not complete.";
@@ -277,13 +280,15 @@ static bool qstMatch(ICalculation* self, const std::string& base,
                      std::string& status, std::string& warning,
                      std::string* detail, std::string* table,
                      const std::string* picks, bool write,
-                     std::string* pathWarning)
+                     std::string* pathWarning, bool keepOrder)
 {
    status.clear();
    if (table) table->clear();
    warning.clear();
    if (pathWarning) pathWarning->clear();
    GUIValues* g = picks ? 0 : self->guiparams();
+   AtomMapOptions mapping;
+   mapping.keepOrder = picks ? keepOrder : value(g, kTsKeepKey) == "true";
    const std::string urls[3] = {
       picks ? picks[0] : qstResolvePick(self, value(g, "ES.Runtype.GeomOpt.QSTReactant")),
       picks ? picks[1] : qstResolvePick(self, value(g, "ES.Runtype.GeomOpt.QSTProduct")),
@@ -318,8 +323,10 @@ static bool qstMatch(ICalculation* self, const std::string& base,
          return true;
       }
       AtomMapResult r;
+      // The reactant is a copy of this calculation's structure.
+      mapping.reaction = k > 0;
       if (!mapOnto(refEl, ref, els[k], xyz[k], role[k], "Transition State (QST)",
-                   r, warning))
+                   mapping, r, warning))
          return true;
       if (table) addTable(*table, role[k], refEl, r);
       // A guess has half-made bonds, so only the end points are judged.
@@ -346,6 +353,7 @@ static bool qstMatch(ICalculation* self, const std::string& base,
    char cnt[16];
    sprintf(cnt, "%d", (int)refEl.size());
    status = std::string("Matched ") + cnt + " atoms" +
+            (mapping.keepOrder ? " \xC2\xB7 your numbering" : "") +
             (st.tellp() ? " \xC2\xB7 " + st.str() : std::string()) +
             " \xC2\xB7 RMSD " + rm.str() + " \xC3\x85";
    warning = wr.str();
@@ -354,7 +362,7 @@ static bool qstMatch(ICalculation* self, const std::string& base,
                 "Aligned onto this calculation, RMSD " + rm.str() +
                 " \xC3\x85.";
    if (pathWarning)
-      *pathWarning = TsPath::warning(
+      *pathWarning = warning + TsPath::warning(
          TsPath::check(xyz[0], xyz[1], guess ? &xyz[2] : 0), refEl);
    return true;
 }
@@ -404,7 +412,7 @@ static std::string latticeComment(const std::vector<double>& cell)
 static bool nebMatch(ICalculation* self, std::string& status,
                      std::string& warning, std::string* detail,
                      std::string* table, const std::string* picks, bool write,
-                     std::string* pathWarning)
+                     std::string* pathWarning, bool keepOrder)
 {
    status.clear();
    if (table) table->clear();
@@ -418,6 +426,8 @@ static bool nebMatch(ICalculation* self, std::string& status,
    std::string kind = self->runtype().name();
    if (tsEndsOf(kind) != TS_ENDS_XYZ) kind = "Transition State";
    GUIValues* g = picks ? 0 : self->guiparams();
+   AtomMapOptions mapping;
+   mapping.keepOrder = picks ? keepOrder : value(g, kTsKeepKey) == "true";
    const std::string urls[2] = {
       picks ? picks[1] : qstResolvePick(self, value(g, "ES.Runtype.NEB.Product")),
       picks ? picks[2] : qstResolvePick(self, value(g, "ES.Runtype.NEB.Guess")) };
@@ -460,7 +470,7 @@ static bool nebMatch(ICalculation* self, std::string& status,
       if (k == 0) lc = "product";
       AtomMapResult r;
       if (crystal) {
-         r = AtomMap::mapPeriodic(refEl, ref, el, xyz, &cell[0]);
+         r = AtomMap::mapPeriodic(refEl, ref, el, xyz, &cell[0], mapping);
          if (!r.ok) {
             warning = kind + ": " + role[k] + ": " + r.error +
                       " The input is not complete.";
@@ -500,7 +510,8 @@ static bool nebMatch(ICalculation* self, std::string& status,
             if (atoms.size() > 12) dt << " and " << atoms.size() - 12 << " more";
             dt << ". ";
          }
-      } else if (!mapOnto(refEl, ref, el, xyz, role[k], kind.c_str(), r, warning))
+      } else if (!mapOnto(refEl, ref, el, xyz, role[k], kind.c_str(),
+                          mapping, r, warning))
          return true;
       if (table) addTable(*table, role[k], refEl, r);
       if (k == 0 && !r.warning.empty()) wr << role[k] << ": " << r.warning << " ";
@@ -526,6 +537,7 @@ static bool nebMatch(ICalculation* self, std::string& status,
    char cnt[16];
    sprintf(cnt, "%d", (int)refEl.size());
    status = std::string("Matched ") + cnt + " atoms" +
+            (mapping.keepOrder ? " \xC2\xB7 your numbering" : "") +
             (st.tellp() ? " \xC2\xB7 " + st.str() : std::string()) +
             " \xC2\xB7 RMSD " + rm.str() + " \xC3\x85";
    warning = wr.str();
@@ -546,25 +558,27 @@ bool qstWriteStructureFiles(ICalculation* self, const std::string& base,
                             std::string& status, std::string& warning,
                             std::string* detail, std::string* table)
 {
-   return qstMatch(self, base, status, warning, detail, table, 0, true, 0);
+   return qstMatch(self, base, status, warning, detail, table, 0, true, 0,
+                   false);
 }
 
 bool nebWriteStructureFiles(ICalculation* self, std::string& status,
                             std::string& warning, std::string* detail,
                             std::string* table)
 {
-   return nebMatch(self, status, warning, detail, table, 0, true, 0);
+   return nebMatch(self, status, warning, detail, table, 0, true, 0,
+                   false);
 }
 
 bool tsMatchStructures(ICalculation* self, bool neb, const std::string picks[3],
                        std::string& status, std::string& warning,
                        std::string* detail, std::string* table,
-                       std::string* pathWarning)
+                       std::string* pathWarning, bool keepOrder)
 {
    return neb ? nebMatch(self, status, warning, detail, table, picks, false,
-                         pathWarning)
+                         pathWarning, keepOrder)
               : qstMatch(self, "", status, warning, detail, table, picks, false,
-                         pathWarning);
+                         pathWarning, keepOrder);
 }
 
 std::string TsLevel::text() const

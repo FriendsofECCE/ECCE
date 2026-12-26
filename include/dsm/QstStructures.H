@@ -127,13 +127,17 @@ bool nebWriteStructureFiles(ICalculation* self, std::string& status,
                             std::string& warning, std::string* detail = 0,
                             std::string* table = 0);
 
+/** "true" when the user's atom order is kept in every TS search (#1541). */
+extern const char *const kTsKeepKey;
+
 /** The same matching as the two functions above, from the reactant, product
  *  and TS guess URLs as picked, with nothing written: the mapping needs only
- *  the structures, not a saved deck or a basis set (#464). */
+ *  the structures, not a saved deck or a basis set (#464).  keepOrder stands
+ *  for the stored kTsKeepKey, which the other two read. */
 bool tsMatchStructures(ICalculation* self, bool neb, const std::string picks[3],
                        std::string& status, std::string& warning,
                        std::string* detail = 0, std::string* table = 0,
-                       std::string* pathWarning = 0);
+                       std::string* pathWarning = 0, bool keepOrder = false);
 
 /** The level of theory a calculation was set up with (#468). */
 struct TsLevel

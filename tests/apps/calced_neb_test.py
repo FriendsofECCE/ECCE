@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import calced_qst_test as qst   # noqa: E402
+import calced_ts_reopen_test as reopen   # noqa: E402
 import fixture                  # noqa: E402
 import run_tests                # noqa: E402
 import symmetry_find_test as sym  # noqa: E402
@@ -36,6 +37,31 @@ KEY = "ES.Runtype.NEB."
 def xyzOrder(path):
     lines = open(path).read().splitlines()
     return [l.split()[0] for l in lines[2:] if l.strip()]
+
+
+def checkKeep(log, states, dirs, folder, url, display, tail):
+    """The "Keep my numbering" box: off at first, says what does not agree,
+    and is stored with the calculation and with a copy of it."""
+    keep = re.findall(r"ts-keep.*?(keep=\w+|FAIL[^\n]*)", log)
+    sym.check(keep == ["keep=off", "keep=on"], "the box is off until ticked (%s)" % keep, tail)
+    if len(states) >= 5:
+        sym.check("Atom 1 is C in this calculation and H in the picked structure" in states[3],
+                  "the first atom that differs is named (%s)" % states[3], tail)
+        sym.check("your numbering" in states[4] and "renumbered" not in states[4],
+                  "with the same elements the order stays (%s)" % states[4], tail)
+    else:
+        sym.check(False, "five ts-state reports (%d)" % len(states), tail)
+    if len(dirs) == 2:
+        sym.check(xyzOrder(os.path.join(dirs[1], "neb_product.xyz")) == ["C", "N", "H"],
+                  "the kept order is written", tail)
+    copy, out = reopen.duplicate(folder, url)
+    sym.check(copy is not None, "Duplicate made a copy", out)
+    for name, where in (("reopened", url), ("duplicated", copy)):
+        again = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT",
+                             ["wait 12000", "ts-keep show", "ts-state", "quit"], where.rstrip("/") + "/") if where else ""
+        sym.check("keep=on" in again and "your numbering" in again,
+                  "the box is still ticked in the %s calculation" % name,
+                  run_tests._tail(again, 20))
 
 
 def main():
@@ -58,7 +84,13 @@ def main():
                      "ts-pick product prod", "ts-pick guess guess",
                      "details runtype", "wait 8000",
                      "guiw %sImages 5" % KEY,
-                     "button save-keep", "wait 6000", "ts-state", "quit"]
+                     "button save-keep", "wait 6000", "ts-state",
+                     # react is C, N, H and prod is H, N, C: they disagree at atom 1
+                     "ts-keep show", "ts-keep on", "wait 1000", "ts-state",
+                     # guess is C, N, H like the reactant: its order can stay
+                     "ts-pick product guess", "ts-pick guess (none)", "wait 1000",
+                     "ts-warnings", "button save-keep", "wait 6000", "ts-state",
+                     "quit"]
             shots = os.environ.get("ECCE_QST_SHOTS")
             if shots:
                 steps.insert(-1, "shot neb-editor")
@@ -85,11 +117,11 @@ def main():
                           == ["guess", "prod", "react"],
                           "the pickers list react, prod and guess, not ts", tail)
             dirs = re.findall(r"generator files kept in (\S+)", log)
-            sym.check(len(dirs) == 1, "the save kept its files (%s)" % dirs, tail)
+            sym.check(len(dirs) == 2, "the save kept its files (%s)" % dirs, tail)
             status = re.findall(r"(Calculation saved as [^\n]*)", log)
-            sym.check(len(status) == 2 and "Matched" in status[1],
+            sym.check(len(status) == 3 and "Matched" in status[1],
                       "the status line reports the atom matching (%s)" % status, tail)
-            if len(dirs) == 1:
+            if len(dirs) == 2:
                 d = dirs[0]
                 for f in ("neb_product.xyz", "neb_guess.xyz"):
                     ok = os.path.exists(os.path.join(d, f))
@@ -112,12 +144,13 @@ def main():
                 sym.check('NEB_End_XYZFile "neb_product.xyz"' in deck
                           and 'NEB_TS_XYZFile "neb_guess.xyz"' in deck
                           and "Nimages 5" in deck, "the %neb block names both files", tail)
+            checkKeep(log, states, dirs, folder, urls["ts"], display, tail)
             staged = []
             for root, _, files in os.walk(folder):
                 staged += [os.path.join(root, f) for f in files
                            if f in ("neb_product.xyz", "neb_guess.xyz")
                            and "/ts" in root]
-            sym.check(len(staged) == 2, "both files are inputs of the calculation "
+            sym.check(len(staged) == 1, "the product, and no longer the guess, is an input of the calculation "
                       "(%s)" % [os.path.basename(s) for s in staged], tail)
         finally:
             restorePrefs()
