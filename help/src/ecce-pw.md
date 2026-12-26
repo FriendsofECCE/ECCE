@@ -108,25 +108,25 @@ relaxation. Its own share is the property **Dispersion Correction**. The output
 states the parameters and the distances up to which atoms are counted.
 
 Graphite shows the effect. The table gives the energy of the cell of four atoms
-against the cell length c (two layer distances), for a = 2.461 angstrom, 6 x 6 x 2 k-points and
+against the cell length c (two layer distances), for a = 2.461 Å, 6 x 6 x 2 k-points and
 cold smearing of 0.02 Ry, relative to the lowest energy of each row:
 
-| c (angstrom) | 6.2 | 6.5 | 6.7 | 6.9 | 7.3 | 8.0 | 9.0 |
+| c (Å) | 6.2 | 6.5 | 6.7 | 6.9 | 7.3 | 8.0 | 9.0 |
 |---|---|---|---|---|---|---|---|
 | PBE (meV per atom) | 32.3 | 16.8 | 10.3 | 6.1 | 1.7 | 0.0 | 0.7 |
 | PBE with D3(BJ) (meV per atom) | 7.2 | 0.7 | 0.0 | 1.2 | 6.6 | 19.0 | 33.5 |
 
 With PBE alone the layers are hardly bound, and the lowest energy lies near 8
-angstrom. With D3(BJ) the minimum is at 6.67 angstrom; the measured value is 6.71
-angstrom. Each energy takes about five seconds with three threads.
+Å. With D3(BJ) the minimum is at 6.67 Å; the value
+measured at room temperature is 6.71 Å (J. Y. Howe et al., Powder Diffr. 2003, 18, 150). Each energy takes about five seconds with three threads.
 
 1. Build graphite and make a calculation with the run type **Geometry**.
 2. In **Theory Details**, set **Occupations** to **Smearing (metal)** and
    **Dispersion** to **Grimme D3 (Becke-Johnson damping)**.
 3. In **Runtype Details**, tick **Optimize the cell too**, and launch. From c = 7.0
-   angstrom the run takes about a minute and ends at a = 2.466 and c = 6.66 angstrom.
+   Å the run takes about a minute and ends at a = 2.466 and c = 6.66 Å.
 
-Without the correction the same run stops at 7.45 angstrom, short of the minimum:
+Without the correction the same run stops at 7.45 Å, short of the minimum:
 the energy is so flat that the stress falls below the limit before it is reached.
 
 Only the term for pairs of atoms is calculated, not the term for three atoms. A
