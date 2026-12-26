@@ -99,6 +99,14 @@ restricted-open otherwise.
 * SCF beyond Ar (#1544): closed-shell and unrestricted runs start with ADIIS and
   a level shift of 0.5 Eh until the orbital gradient is below 0.1, then DIIS
   as for light elements (`tests/qm/scf_cycles_test.py`, ctest `qm_scf_cycles`).
+* Single precision (#1544): the density-fitted exchange until the orbital
+  gradient is below 1e-3, and the fitted response in the coupled-perturbed
+  iterations. The last cycles, the right-hand sides and the last response are
+  double (ctest `qm_single_precision`). `ECCE_QM_DOUBLE=1` does everything in
+  double. `ECCE_QM_CARD=1` gives the single-precision part to an NVIDIA card
+  (`card.cpp`, src/gpu; off by default); without a card, or with too little
+  memory on it, the processor goes on. After a change of `gpu_kernels.c` or
+  `src/gpu/gemm_kernel.h` run `src/gpu/make_ptx.sh`.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 

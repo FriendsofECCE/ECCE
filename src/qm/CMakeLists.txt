@@ -35,15 +35,18 @@ FetchContent_MakeAvailable(libcint)
 
 # D3(BJ) dispersion (target ecce_d3), shared with ecce-pw.
 include(${CMAKE_CURRENT_SOURCE_DIR}/d3/d3.cmake)
+# The layer for graphics cards (docs/pw/gpu.md).
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gpu ${CMAKE_CURRENT_BINARY_DIR}/gpu)
 
 # --- the library and the command line tool ---------------------------------
 include(${CMAKE_CURRENT_SOURCE_DIR}/geom.cmake)
 add_library(eccems STATIC
   basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
-  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp tscheck.cpp tspath.cpp irc.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp)
+  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp tscheck.cpp tspath.cpp irc.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
+  card.cpp gpu_kernels.c)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
-target_link_libraries(eccems PUBLIC eccegeom ecce_d3 Eigen3::Eigen cint qm_xc)
+target_link_libraries(eccems PUBLIC eccegeom ecce_d3 Eigen3::Eigen cint qm_xc PRIVATE eccegpu)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccems PUBLIC OpenMP::OpenMP_CXX)
 endif()
@@ -180,6 +183,9 @@ if(QM_PYTHON3)
   set_tests_properties(qm_grid_speed PROPERTIES TIMEOUT 1800)
   add_test(NAME qm_scf_cycles COMMAND ${QM_PYTHON3} ${_qm_tests}/scf_cycles_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_scf_cycles PROPERTIES TIMEOUT 600)
+  add_test(NAME qm_single_precision COMMAND ${QM_PYTHON3} ${_qm_tests}/single_precision_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_single_precision PROPERTIES TIMEOUT 900)
+  add_test(NAME qm_ptx_current COMMAND ${QM_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/../gpu/ptx_checksum.py --check ${CMAKE_CURRENT_SOURCE_DIR}/gpu_kernels.c)
   # The small first grid finds the state of the plain SCF and ends whenever it
   # does: difficult closed shells, from atoms and from stored orbitals.
   add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm> --fit)

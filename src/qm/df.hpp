@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 #include "basis.hpp"
+#include "card.hpp"
 #include "integrals.hpp"
 
 namespace qm {
@@ -39,6 +40,9 @@ class DfStore : public TwoElectron {
   bool same_geometry(const Basis& b) const;
   int naux() const { return naux_; }
   const std::string& set_name() const { return set_; }
+  // Null: the processor does everything (card.hpp).  drop_card() after an error.
+  DfCard* card() const;
+  void drop_card(const std::string& why) const;
   static double bytes_needed(int nbf, int naux) { return 8.0 * naux * nbf * (nbf + 1.0) / 2; }
 
  private:
@@ -52,6 +56,8 @@ class DfStore : public TwoElectron {
   std::vector<int> col_;                                    // of i(i+1)/2 + j, or -1
   std::vector<std::vector<std::pair<int, int>>> partners_;  // per function: (other one, column)
   Mat L_;  // (P|Q) = L L^T
+  mutable std::shared_ptr<DfCard> card_;
+  mutable bool asked_card_ = false;
   struct Fit;
   Fit fit_density(const std::vector<Mat>& C, const Mat& Dt, double exx) const;
 };
@@ -78,6 +84,7 @@ class DfResponse {
   std::vector<Mat> C_;
   Half<double> double_;
   Half<float> single_;
+  mutable bool on_card_ = false;
   double exx_;
 };
 

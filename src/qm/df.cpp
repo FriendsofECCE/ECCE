@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iostream>
 #include "cint_wrap.hpp"
 #include "linalg.hpp"
 #include "timing.hpp"
@@ -228,6 +229,17 @@ MatOf<Real> DfStore::half_transform(const double* C, int m) const {
 template Mat DfStore::half_transform(const double* C, int m) const;
 template MatF DfStore::half_transform(const double* C, int m) const;
 
+DfCard* DfStore::card() const {
+  if (!asked_card_) card_ = DfCard::start(B_, partners_);
+  asked_card_ = true;
+  return card_.get();
+}
+
+void DfStore::drop_card(const std::string& why) const {
+  std::cerr << "the processor goes on alone: " << why << "\n";
+  card_.reset();
+}
+
 namespace {
 // D = C C^T by Cholesky's method with pivots: as many columns as electrons,
 // at a fraction of the cost of the eigenvectors.  Empty when D has negative
@@ -320,6 +332,22 @@ void DfStore::build_jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vect
         C.col(i) = std::sqrt(std::fabs(es.eigenvalues()(keep[i]))) * es.eigenvectors().col(keep[i]);
     }
     const int no = static_cast<int>(C.cols());
+    if constexpr (std::is_same_v<Real, float>)
+      if (DfCard* c = card()) {
+        try {
+          const int most = std::max(1, static_cast<int>(2.56e8 / (4.0 * naux_ * n_)));
+          for (int i0 = 0; i0 < no;) {
+            const bool pos = i0 < npos;
+            const int m = std::min(most, (pos ? npos : no) - i0);
+            c->exchange(C.col(i0).data(), m, pos ? 1.0 : -1.0, K[k]);
+            i0 += m;
+          }
+          continue;
+        } catch (const std::exception& e) {
+          drop_card(e.what());
+          K[k].setZero();
+        }
+      }
     // Occupied orbitals in sets that keep X below 256 MB.
     const int set = std::max(1, static_cast<int>(2.56e8 / (sizeof(Real) * 1.0 * naux_ * n_)));
     for (int i0 = 0; i0 < no;) {
@@ -917,8 +945,17 @@ void DfResponse::set(Half<Real>& h) {
 void DfResponse::single(bool on) {
   if (on == !single_.X.empty()) return;
   // One of the two at a time: they are the largest matrices here.
-  if (on) { double_ = {}; set(single_); }
-  else { single_ = {}; set(double_); }
+  if (on) {
+    double_ = {};
+    set(single_);
+    if (DfCard* c = exx_ != 0.0 ? s_.card() : nullptr) {
+      try {
+        for (size_t s = 0; s < C_.size(); ++s) c->keep(static_cast<int>(s), C_[s]);
+        on_card_ = true;
+      } catch (const std::exception& e) { s_.drop_card(e.what()); }
+    }
+  }
+  else { single_ = {}; on_card_ = false; set(double_); }
 }
 
 void DfResponse::apply(const std::vector<const Mat*>& W, double w, std::vector<Mat>& out) const {
@@ -934,7 +971,19 @@ void DfResponse::apply(const Half<Real>& h, const std::vector<const Mat*>& W, do
   const int naux = s_.naux();
   out.assign(C_.size(), Mat());
   Vec g = Vec::Zero(naux);
-  for (size_t s = 0; s < C_.size(); ++s) {
+  if (on_card_) {
+    try {
+      for (size_t s = 0; s < C_.size(); ++s) {
+        s_.card()->respond(static_cast<int>(s), *W[s], 2.0 * w, g, out[s]);
+        out[s] *= -exx_;
+      }
+    } catch (const std::exception& e) {
+      s_.drop_card(e.what());
+      on_card_ = false;
+      g.setZero();
+    }
+  }
+  for (size_t s = 0; s < C_.size() && !on_card_; ++s) {
     const int no = static_cast<int>(C_[s].cols());
     const MatOf<Real> XW = s_.half_transform<Real>(W[s]->data(), no);
     const MatOf<Real> bW = second_transform<Real>(XW, C_[s], naux);
