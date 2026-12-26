@@ -22,6 +22,8 @@ class CardScf {
              std::vector<Eigen::VectorXd>& energies, std::vector<double>& applications);
   // Adds the density of point k. false: nothing added.
   bool density(int k, const Eigen::VectorXd& w, Eigen::VectorXd& rho, double& kinetic, double& nonlocal);
+  // Whether the density holds the electrons; false as above.
+  bool plausible(double found, double electrons);
   // Whether the next iteration belongs here too, after one with this error of the density.
   bool goesOn(double error, double electrons, double tolerance);
   // The bands to the processor, which has the rest of the calculation.

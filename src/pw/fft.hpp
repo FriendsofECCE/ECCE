@@ -8,6 +8,8 @@
 
 namespace pw {
 
+int teamSize();   // threads of the parallel region this is called in, 1 without OpenMP
+
 class Fft {
  public:
   explicit Fft(const std::array<int, 3>& n) : n_(n) {}

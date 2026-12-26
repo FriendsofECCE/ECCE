@@ -221,15 +221,19 @@ void Hamiltonian::addDensity(const Eigen::MatrixXcd& psi, const Eigen::VectorXd&
   {
     Eigen::VectorXcd work(static_cast<Eigen::Index>(fft_.size()));
     Eigen::VectorXd sum = Eigen::VectorXd::Zero(work.size());
-#pragma omp for schedule(static) nowait
+#pragma omp for schedule(static)
     for (Eigen::Index b = 0; b < psi.cols(); ++b) {
       work.setZero();
       for (Eigen::Index g = 0; g < psi.rows(); ++g) work[static_cast<Eigen::Index>(waves_.grid[g])] = psi(g, b);
       fft_.toReal(work.data(), &waves_.reach);
       sum += weights[b] * work.cwiseAbs2();
     }
-#pragma omp critical(pw_density)
-    rho += sum / volume_;
+    // In a fixed order, not that in which the threads finish: the same input gives the same digits.
+#pragma omp for schedule(static, 1) ordered
+    for (int t = 0; t < teamSize(); ++t) {
+#pragma omp ordered
+      rho += sum / volume_;
+    }
   }
 }
 

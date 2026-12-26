@@ -17,7 +17,8 @@ class TrustBfgs {
   TrustBfgs(Eigen::VectorXd start, const Eigen::VectorXd& curvature, double radius, double largestRadius, double noise);
   const Eigen::VectorXd& trial() const { return trial_; }
   // Whether the trial point is the best so far; if not, the next one starts again from the best.
-  bool report(double energy, const Eigen::VectorXd& gradient);
+  // enough: its gradient is within the limits asked for.
+  bool report(double energy, const Eigen::VectorXd& gradient, bool enough = false);
   double radius() const { return radius_; }
 
  private:

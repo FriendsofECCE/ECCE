@@ -3,9 +3,11 @@
 //   pw_kernels_test write|compare FILE PSEUDODOJO_DIR
 // `write` stores H psi, energy, forces and stress; run with ECCE_PW_BASELINE=1
 // it gives what `compare` in another process must find again.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <fstream>
 #include <random>
 #include <string>
@@ -124,10 +126,85 @@ static std::vector<double> physics(const std::string& pseudo) {
   return out;
 }
 
+// A matrix between two guard zones. Those of an input hold NaN, which a kernel that reads
+// outside carries into its result; those of an output must come back as they were.
+template <class R> struct Guarded {
+  static constexpr std::size_t kZone = 16;   // twice the widest vector of the kernels
+  Numbers<R> all;
+  std::size_t size;
+  Guarded(const Numbers<R>& x, bool input)
+      : all(x.size() + 2 * kZone, input ? std::complex<R>(std::numeric_limits<R>::quiet_NaN(), std::numeric_limits<R>::quiet_NaN()) : mark()), size(x.size()) {
+    std::copy(x.begin(), x.end(), all.begin() + kZone);
+  }
+  static std::complex<R> mark() { return {R(12345), R(-54321)}; }
+  std::complex<R>* data() { return all.data() + kZone; }
+  Numbers<R> inside() const { return Numbers<R>(all.begin() + kZone, all.end() - kZone); }
+  bool kept() const {
+    for (std::size_t i = 0; i < kZone; ++i)
+      if (all[i] != mark() || all[all.size() - 1 - i] != mark()) return false;
+    return true;
+  }
+};
+
+template <class R> static void guardZones(const std::string& real) {
+  const Kernels<R>&fast = kernels<R>(), &base = baselineKernels<R>();
+  double worst = 0;
+  int written = 0;
+  for (std::ptrdiff_t n = 1; n <= 34; ++n)
+    for (std::ptrdiff_t m = 1; m <= 26; ++m)
+      for (std::ptrdiff_t k = 1; k <= 14; ++k) {
+        const auto a = random<R>(n * m), x = random<R>(n * k), b = random<R>(m * k), start = random<R>(n * k), t = random<R>(m * k);
+        Guarded<R> ga(a, true), gx(x, true), gb(b, true);
+        const auto one = [&](const Numbers<R>& from, const auto& run) {
+          Guarded<R> o(from, false);
+          auto p = from;
+          run(fast, ga.data(), gx.data(), gb.data(), o.data());
+          run(base, a.data(), x.data(), b.data(), p.data());
+          const double e = largest(o.inside(), p);
+          worst = e <= worst ? worst : e;
+          written += !o.kept();
+        };
+        one(t, [&](const Kernels<R>& f, const auto* A, const auto* X, const auto*, auto* o) { f.adjointTimes(n, m, k, A, X, o); });
+        one(start, [&](const Kernels<R>& f, const auto* A, const auto*, const auto* B, auto* o) { f.times(n, m, k, A, B, o); });
+        one(start, [&](const Kernels<R>& f, const auto* A, const auto*, const auto* B, auto* o) { f.addTimes(n, m, k, R(-0.7), A, B, o); });
+      }
+  // Transforms of small boxes: the zones around the whole and the gaps of the larger box between its lines.
+  for (std::size_t length = 1; length <= 32; ++length)
+    for (std::size_t across = 1; across <= 18; ++across)
+      for (int axis = 0; axis < 3; ++axis) {
+        std::size_t part[3] = {2, 2, across};
+        part[axis] = length;
+        if (axis == 2) part[1] = across;
+        const std::size_t box[3] = {part[0], part[1] + 1, part[2]};
+        const std::ptrdiff_t s = sizeof(std::complex<R>);
+        const std::ptrdiff_t stride[3] = {std::ptrdiff_t(box[1] * box[2]) * s, std::ptrdiff_t(box[2]) * s, s};
+        for (const bool forward : {false, true}) {
+          auto start = random<R>(box[0] * box[1] * box[2]);
+          for (std::size_t i = 0; i < box[0]; ++i)
+            for (std::size_t l = 0; l < box[2]; ++l) start[(i * box[1] + part[1]) * box[2] + l] = Guarded<R>::mark();
+          Guarded<R> o(start, false);
+          auto p = start;
+          fast.fftAxis(part, stride, axis, forward, o.data(), R(0.3));
+          base.fftAxis(part, stride, axis, forward, p.data(), R(0.3));
+          const auto got = o.inside();
+          bool gaps = true;
+          for (std::size_t i = 0; i < box[0]; ++i)
+            for (std::size_t l = 0; l < box[2]; ++l) gaps = gaps && got[(i * box[1] + part[1]) * box[2] + l] == Guarded<R>::mark();
+          const double e = largest(got, p);
+          worst = e <= worst ? worst : e;
+          written += !o.kept() || !gaps;
+        }
+      }
+  check("guard zones, " + real + ": results with NaN around the inputs", worst, sizeof(R) == 8 ? 2e-14 : 1e-5);
+  check("guard zones, " + real + ": outputs written beyond their ends", written, 0);
+}
+
 int main(int argc, char** argv) {
   if (argc == 2 && !std::strcmp(argv[1], "kernels")) {
     compareKernels<double>("double");
     compareKernels<float>("single");
+    guardZones<double>("double");
+    guardZones<float>("single");
     return failures ? 1 : 0;
   }
   if (argc != 4) { std::fprintf(stderr, "usage: pw_kernels_test kernels | write|compare FILE PSEUDODOJO_DIR\n"); return 2; }

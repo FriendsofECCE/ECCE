@@ -223,10 +223,13 @@ void symmetrise(const std::vector<SymmetryOperation>& operations, const PlaneWav
         times[at] += 1;
       }
     }
-#pragma omp critical(pw_symmetry)
-    {
-      sum += mine;
-      count += times;
+#pragma omp for schedule(static, 1) ordered
+    for (int t = 0; t < teamSize(); ++t) {   // the same digits in every run
+#pragma omp ordered
+      {
+        sum += mine;
+        count += times;
+      }
     }
   }
   rho = sum.cwiseQuotient(count.cast<cplx>());

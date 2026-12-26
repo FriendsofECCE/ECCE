@@ -110,6 +110,10 @@ add_test(NAME pw_vibration_unit COMMAND pw_vibration_test ${_pw_pseudo})
 set_tests_properties(pw_vibration_unit PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
 find_program(PW_PYTHON3 NAMES python3)
 if(PW_PYTHON3)
+  add_test(NAME pw_ptx_current COMMAND ${PW_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/../gpu/ptx_checksum.py --check ${CMAKE_CURRENT_SOURCE_DIR}/gpu_kernels.c)
+  # Whole runs with the card's kernels on the processor, with failures at every stage.
+  add_test(NAME pw_card_runs COMMAND ${PW_PYTHON3} ${_pw_root}/tests/pw/run_tests.py $<TARGET_FILE:ecce-pw> ${_pw_pseudo} card host)
+  set_tests_properties(pw_card_runs PROPERTIES TIMEOUT 1200 ENVIRONMENT "OMP_NUM_THREADS=2;OMP_WAIT_POLICY=passive" PROCESSORS 2)
   if(ECCE_PW_CAN_AVX2 AND CMAKE_NM)
     add_test(NAME pw_avx2_apart COMMAND ${PW_PYTHON3} ${_pw_root}/tests/pw/avx2_apart.py ${CMAKE_NM} "$<JOIN:$<TARGET_OBJECTS:eccepw>,|>")
   endif()
@@ -117,7 +121,7 @@ if(PW_PYTHON3)
   # crystals against stored Quantum ESPRESSO values; scf_reference: energies and
   # bands against stored pw.x runs; the other scf tests: see run_tests.py.
   foreach(_t files reference spin spin_reference scf_reference scf_invariance scf_cutoff scf_input symmetry symmetry_dos_relax bands bands_reference dos dos_reference metals metals_reference
-             forces forces_reference stress_reference relax relax_cell relax_reference vibrations charge)
+             forces forces_reference stress_reference relax relax_cell relax_reference vibrations charge tight)
     add_test(NAME pw_${_t} COMMAND ${PW_PYTHON3} ${_pw_root}/tests/pw/run_tests.py
              $<TARGET_FILE:ecce-pw> ${_pw_pseudo} ${_t})
   endforeach()

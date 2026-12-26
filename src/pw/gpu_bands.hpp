@@ -20,6 +20,7 @@ class CardBands {
   static std::size_t memory(const std::vector<const Hamiltonian*>& h, int bands, bool together);
   // Afterwards point k of the calls below is h[k].  Throws when the memory is too small.
   void prepare(const std::vector<const Hamiltonian*>& h, int bands);
+  bool together() const;   // false: the projectors of the k-points take turns on the card
 
   Eigen::MatrixXcf apply(int k, const Eigen::MatrixXcf& psi);
   // As davidson(). start: null to go on from the bands on the card.

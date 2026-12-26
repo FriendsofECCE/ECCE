@@ -1,5 +1,6 @@
 #include "gpu_scf.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -25,6 +26,14 @@ struct Open {
 };
 Open& open() { static Open o; return o; }
 
+// For tests: ECCE_PW_CARD_FAIL=<stage>:<n> makes the n-th call of that stage fail.
+void step(const char* stage) {
+  static const char* const wish = std::getenv("ECCE_PW_CARD_FAIL");
+  static int left = wish && std::strchr(wish, ':') ? std::atoi(std::strchr(wish, ':') + 1) : 0;
+  if (!wish || left <= 0 || std::strncmp(wish, stage, std::strlen(stage)) || wish[std::strlen(stage)] != ':') return;
+  if (--left == 0) throw eccegpu::Error(std::string("Test: the graphics card fails (") + stage + ").");
+}
+
 }  // namespace
 
 std::unique_ptr<CardScf> CardScf::start(const std::vector<std::unique_ptr<Hamiltonian>>& h, int bands) {
@@ -36,7 +45,8 @@ std::unique_ptr<CardScf> CardScf::start(const std::vector<std::unique_ptr<Hamilt
   std::unique_lock<std::mutex> lock(o.mutex, std::try_to_lock);
   if (!lock || o.broken) return nullptr;   // a second calculation at the same time takes the processor
   // A pass of the solver takes the card about 3 ms however small the bands are.
-  if (!host && h[0]->waves().size() * static_cast<std::size_t>(bands) < kSmallest) {
+  // "always": all the same, for tests.
+  if (!host && std::strcmp(wish, "always") && h[0]->waves().size() * static_cast<std::size_t>(bands) < kSmallest) {
     if (!o.said) std::fprintf(stderr, "The calculation is too small to gain from a graphics card and runs on the processor.\n");
     o.said = true;
     return nullptr;
@@ -53,8 +63,10 @@ std::unique_ptr<CardScf> CardScf::start(const std::vector<std::unique_ptr<Hamilt
     for (const auto& x : h) all.push_back(x.get());
     s->card_ = o.card.get();
     s->points_ = h.size();
+    step("prepare");
     s->card_->prepare(all, bands);
-    if (!o.said) std::fprintf(stderr, "Early iterations run on %s in single precision, the last ones on the processor.\n", s->card_->name().c_str());
+    if (!o.said) std::fprintf(stderr, "Early iterations run on %s in single precision, the last ones on the processor.%s\n", s->card_->name().c_str(),
+                               s->card_->together() ? "" : " The k-points take turns in the card's memory.");
     o.said = true;
   } catch (const std::exception& e) {
     s->failed(e.what());
@@ -85,6 +97,7 @@ bool CardScf::solve(int bands, const std::vector<int>& filled, double accuracy, 
     std::vector<Eigen::VectorXd> e(points_);
     std::vector<double> work(points_);
     for (std::size_t k = 0; k < points_; ++k) {
+      step("solve");
       const DavidsonResult r = card_->davidson(static_cast<int>(k), bands, filled[k], accuracy_, 40, loaded_ ? nullptr : &start[k], e[k]);
       work[k] = r.applications;
       converged_ = converged_ && r.converged;
@@ -102,7 +115,21 @@ bool CardScf::solve(int bands, const std::vector<int>& filled, double accuracy, 
 bool CardScf::density(int k, const Eigen::VectorXd& w, Eigen::VectorXd& rho, double& kinetic, double& nonlocal) {
   if (!card_) return false;
   try {
+    step("density");
     card_->density(k, w, rho, kinetic, nonlocal);
+    return true;
+  } catch (const std::exception& e) {
+    failed(e.what());
+    return false;
+  }
+}
+
+bool CardScf::plausible(double found, double electrons) {
+  if (!card_) return false;
+  try {
+    step("electrons");
+    // Single precision holds the number to about 1e-6 of it. Not a number fails too.
+    if (!(std::fabs(found - electrons) < 1e-4 * electrons)) throw eccegpu::Error("The graphics card lost electrons.");
     return true;
   } catch (const std::exception& e) {
     failed(e.what());
@@ -124,6 +151,7 @@ void CardScf::finish(std::vector<Eigen::MatrixXcd>& psi) {
   try {
     std::vector<Eigen::MatrixXcd> all(points_);
     for (std::size_t k = 0; k < points_; ++k) {
+      step("finish");
       all[k] = card_->bands(static_cast<int>(k));
       if (!all[k].allFinite()) throw Error("The graphics card returned numbers that are not finite.");
     }

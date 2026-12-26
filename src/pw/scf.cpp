@@ -198,7 +198,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   // ECCE_PW_SINGLE=1: early iterations in single precision. Not the default:
   // with it a relaxation of the cell now and then ends in the wrong place.
   static const bool kSingle = std::getenv("ECCE_PW_SINGLE");
-  std::unique_ptr<CardScf> card = CardScf::start(h, opt_.bands);
+  std::unique_ptr<CardScf> card = opt_.maxIterations > 5 ? CardScf::start(h, opt_.bands) : nullptr;
   double accuracy = from ? 1e-7 : 1e-3;                            // of the bands, as |residual|^2
   const double finest = std::max(1e-14, 0.01 * opt_.tolerance / electrons);
   for (int it = 1; it <= opt_.maxIterations; ++it) {
@@ -206,12 +206,15 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     // Never in the last iteration (see the test for convergence): its bands are the result.
     const bool single = kSingle && accuracy >= 1e-10 && accuracy * electrons > opt_.tolerance;
     std::vector<double> work(nk, 0);
+    std::vector<char> solved(nk, 1);
     for (int k = 0; k < nk; ++k) h[k]->setPotential(spinOf(k) ? vin.vDown : vin.v);
     const auto onProcessor = [&] {
       std::vector<std::string> failure(nk);
 #pragma omp parallel for schedule(dynamic) if (overK)
       for (int k = 0; k < nk; ++k) try {
-        work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single).applications;
+        const DavidsonResult d = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k], single);
+        work[k] = d.applications;
+        solved[k] = d.converged;
       } catch (const std::exception& e) { failure[k] = e.what(); }
       for (const std::string& f : failure) if (!f.empty()) throw Error(f);
     };
@@ -220,7 +223,8 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     r.times.bands += seconds() - start;
 
     t = seconds();
-    bool enough = true;   // every band that holds electrons was solved accurately
+    // Every band that holds electrons was solved accurately. Bands that start far away (after a card failed) may take a second iteration.
+    bool enough = std::find(solved.begin(), solved.end(), 0) == solved.end();
     double smearingSum = 0;
     if (metal()) {
       if (opt_.totalMoment) {
@@ -247,12 +251,14 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     std::vector<double> kinetic(nk), nonlocal(nk);
     const auto weights = [&](int k) { return Eigen::VectorXd(2 * kpoints_[k].weight * r.occupations[k].head(filled[k])); };
     for (int k = 0; k < nk && onCard; ++k) onCard = card->density(k, weights(k), spinOf(k) ? rhoDown : rho, kinetic[k], nonlocal[k]);
-    if (card && !onCard) {   // it failed after the bands: they are still there
+    if (onCard) onCard = card->plausible((rho.sum() + rhoDown.sum()) * crystal_.cell.volume / static_cast<double>(n), electrons);
+    if (card && !onCard) {
+      // It failed after the bands. The occupations came from its bands: the processor does the whole iteration again.
       card.reset();
-      rho.setZero(); rhoDown.setZero();
-      onProcessor();
+      --it;
+      continue;
     }
-#pragma omp parallel for schedule(static) if (overK)
+#pragma omp parallel for schedule(static, 1) ordered if (overK)
     for (int k = 0; k < (onCard ? 0 : nk); ++k) {
       const Eigen::VectorXd w = weights(k);
       const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
@@ -260,7 +266,8 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
       h[k]->addDensity(psi, w, mine);
       kinetic[k] = h[k]->kineticEnergy(psi, w);
       nonlocal[k] = h[k]->nonlocalEnergy(psi, w);
-#pragma omp critical(pw_sum)
+      // In a fixed order, not that in which the threads finish: the same input gives the same digits.
+#pragma omp ordered
       (spinOf(k) ? rhoDown : rho) += mine;
     }
     const auto inG = [&](const Eigen::VectorXd& onGrid) {
@@ -331,7 +338,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     info.seconds = seconds() - start;
     if (report) report(info);
     // A small change of a density from rough bands proves nothing.
-    if (!onCard && enough && info.error < opt_.tolerance && accuracy * electrons <= opt_.tolerance) { r.converged = true; break; }
+    if (!onCard && enough && info.error < opt_.tolerance && accuracy * electrons <= std::max(opt_.tolerance, finest * electrons)) { r.converged = true; break; }
     // Coarser bands put noise into the density that the mixing cannot tell from its own steps.
     accuracy = std::max(finest, std::min(accuracy, 0.01 * info.error / electrons));
     if (onCard && (!card->goesOn(info.error, electrons, opt_.tolerance) || it + 3 > opt_.maxIterations)) {

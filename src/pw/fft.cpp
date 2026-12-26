@@ -2,6 +2,10 @@
 
 #include "kernels.hpp"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace pw {
 
 // The threads are ours, over bands and k-points.
@@ -41,5 +45,13 @@ void Fft::toReal(cplx* f, const std::array<int, 3>* reach) const { run(f, false,
 void Fft::toReciprocal(cplx* f, const std::array<int, 3>* reach) const { run(f, true, reach); }
 void Fft::toReal(std::complex<float>* f, const std::array<int, 3>* reach) const { run(f, false, reach); }
 void Fft::toReciprocal(std::complex<float>* f, const std::array<int, 3>* reach) const { run(f, true, reach); }
+
+int teamSize() {
+#ifdef _OPENMP
+  return omp_get_num_threads();
+#else
+  return 1;
+#endif
+}
 
 }  // namespace pw

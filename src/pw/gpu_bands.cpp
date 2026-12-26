@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <numeric>
 
 #include "gpu_band_args.h"
@@ -271,6 +272,7 @@ struct CardBands::Impl {
 CardBands::CardBands(std::unique_ptr<Impl> i) : p_(std::move(i)) { p_->matrixSeconds = &matrixSeconds; }
 CardBands::~CardBands() = default;
 std::string CardBands::name() const { return p_->d->name(); }
+bool CardBands::together() const { return p_->together; }
 
 std::unique_ptr<CardBands> CardBands::make(const std::array<int, 3>& grid, bool host) {
   auto i = std::make_unique<Impl>();
@@ -308,17 +310,23 @@ std::size_t CardBands::memory(const std::vector<const Hamiltonian*>& h, int band
   return (together ? all : largest) + vectors * (28 + 8 + h.size()) + grid * std::min(bands, kBatch) * 7 / 8 + 2 * grid;
 }
 
+// For tests: ECCE_PW_CARD_MEMORY=<MB> takes the card for a smaller one.
+static std::size_t roomOn(const eccegpu::Device& d) {
+  static const char* const limit = std::getenv("ECCE_PW_CARD_MEMORY");
+  return std::min(d.freeMemory(), limit ? std::size_t(std::atoi(limit)) << 20 : ~std::size_t(0)) / 10 * 9;
+}
+
 void CardBands::prepare(const std::vector<const Hamiltonian*>& h, int bands) {
   Impl& i = *p_;
   i.points.clear();
-  std::size_t room = i.d->freeMemory() / 10 * 9;
+  std::size_t room = roomOn(*i.d);
   if (memory(h, bands, true) > room) {   // the work arrays of the calculation before may be in the way
     for (auto* b : {&i.sticks, &i.box, &i.basis, &i.hbasis, &i.small, &i.pieces, &i.psi2, &i.w, &i.r, &i.hw, &i.part}) *b = {};
-    room = i.d->freeMemory() / 10 * 9;
+    room = roomOn(*i.d);
   }
   i.together = memory(h, bands, true) <= room;
   if (!i.together && memory(h, bands, false) > room)
-    throw eccegpu::Error("The graphics card has not enough free memory: " + std::to_string(memory(h, bands, false) >> 20) + " MB are needed, " + std::to_string(i.d->freeMemory() >> 20) + " MB are free.");
+    throw eccegpu::Error("The graphics card has not enough free memory: " + std::to_string(memory(h, bands, false) >> 20) + " MB are needed, " + std::to_string(room >> 20) + " MB can be used.");
   i.points = std::vector<Impl::Point>(h.size());
   i.loaded = -1;
   for (std::size_t k = 0; k < h.size(); ++k) i.place(i.points[k], *h[k]);

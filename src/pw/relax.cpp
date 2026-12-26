@@ -17,14 +17,15 @@ constexpr double kSmallestRadius = 1e-6;
 TrustBfgs::TrustBfgs(Eigen::VectorXd start, const Eigen::VectorXd& curvature, double radius, double largestRadius, double noise)
     : x_(start), trial_(std::move(start)), b_(curvature.asDiagonal()), radius_(radius), largest_(largestRadius), noise_(noise) {}
 
-bool TrustBfgs::report(double energy, const Eigen::VectorXd& gradient) {
+bool TrustBfgs::report(double energy, const Eigen::VectorXd& gradient, bool enough) {
   bool better = true;
   if (!first_) {
     const Eigen::VectorXd s = trial_ - x_, bs = b_ * s;
     Eigen::VectorXd y = gradient - g_;
     const double sbs = s.dot(bs), slope = g_.dot(s), change = energy - e_, predicted = slope + sbs / 2;
-    // Near the minimum the energy no longer tells the points apart, the gradient does.
-    better = change <= 0 || (change < noise_ && gradient.norm() <= g_.norm());
+    // Near the minimum the energy no longer tells the points apart, the gradient does;
+    // at the minimum the gradient is noise too, and going back would only shrink the radius to nothing.
+    better = change <= 0 || (change < noise_ && (enough || gradient.norm() <= g_.norm()));
     if (!better) radius_ = s.norm() * std::clamp(-slope / (2 * std::max(change - slope, 1e-300)), 0.1, 0.5);
     else if (-predicted > noise_ && change > 0.25 * predicted) radius_ = s.norm() / 2;
     else if (s.norm() > 0.8 * radius_) radius_ = std::min(largest_, 2 * radius_);
@@ -122,9 +123,9 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked
       by = ((by + by.transpose()) / 2).eval();
       g.tail<9>() = Eigen::Map<const Eigen::VectorXd>(by.data(), 9);
     }
-    step.accepted = minimiser.report(step.enthalpy, g);
-    best.converged = step.accepted && step.largestForce <= o.force && (!o.cell || step.largestStress <= o.pressure) &&
-                     std::fabs(step.change) <= o.energy;
+    const bool enough = step.largestForce <= o.force && (!o.cell || step.largestStress <= o.pressure);
+    step.accepted = minimiser.report(step.enthalpy, g, enough);
+    best.converged = step.accepted && enough && std::fabs(step.change) <= o.energy;
     step.last = best.converged;
     step.crystal = &system->crystal();
     step.forces = &f;
