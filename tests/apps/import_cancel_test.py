@@ -2,6 +2,7 @@
 """Cancel while a large output is imported (#628), in the Organizer and in the
 Builder: nothing half-made stays in the project, the window answers, the work
 that ends later touches nothing, and a file of the same name can be imported again.
+The same when the window is closed instead, and by a program started afresh.
 
 import_cancel_test.py organizer|builder"""
 import gzip
@@ -19,7 +20,7 @@ import apps       # noqa: E402
 import checks     # noqa: E402
 import organizer_stalls_test as stalls   # noqa: E402
 
-check = checks.Checks(20, "import cancelled")
+check = checks.Checks(30, "import cancelled")
 SCAN = os.path.join(HERE, "..", "..", "data", "client", "examples", "computational",
                     "h2-dissociation", "orca-h2_ccsd_scan", "h2_ccsd_scan.out.gz")
 NAME = "cancelled_scan.out"
@@ -133,6 +134,56 @@ class BuilderWay(object):
         return "ok" if self.reached("go3", 10) else "no answer"
 
 
+def closeWhileReading(display, project, output, work, stage):
+    """The program's window goes while the import reads the output."""
+    program = PROGRAM
+    folder = os.path.join(work, "close-" + stage)
+    os.makedirs(folder)
+    org = stalls.Organizer(folder)
+    open(org.path("commands"), "w").close()
+    before = children(project)
+    env = {"MALLOC_PERTURB_": "165"}
+    if program == "organizer":
+        way = OrganizerWay(org, project, output)
+        env.update({"ECCE_TEST_ORGANIZER": org.path("commands"),
+                    "ECCE_TEST_ORGANIZER_ANSWERS": org.path("answers")})
+    else:
+        way = BuilderWay(org, output)
+        with open(org.path("commands"), "w") as h:
+            h.write("shot go1\nimportcalc %s\nshot cancel1\nquit\n" % output)
+        env["ECCE_BUILDER_SCRIPT"] = org.path("commands")
+    seen = []
+
+    def close():
+        """Once, when the window is up; apps.run then watches for the end."""
+        if seen:
+            return False
+        if program == "organizer":
+            way.answers()
+        way.begin()
+        seen.append(until(readers if stage == "first" else scripts, 60))
+        if program == "organizer":
+            with open(org.path("commands"), "a") as h:
+                h.write("endin 100\n")
+        else:
+            way.go("cancel1")
+        return False
+
+    result = apps.run(display, program, windowTimeout=90, settle=150, env=env, ready=close)
+    check(seen == [True], "the output is read when the window goes (%s)" % stage)
+    check(result.exitedAfterWindow and not result.crashed and result.returncode == 0,
+          "the program ends as usual (%s)" % stage,
+          "%s %s" % (result.returncode, (result.log or "")[-1500:]))
+    said = [line for line in text(org.path("answers")).splitlines() if "importfile" in line]
+    check(all("closed meanwhile" in line for line in said),
+          "before the import was done (%s)" % stage, str(said))
+    check(children(project) == before, "nothing half-made stays in the project (closed, %s)"
+          % stage, str(children(project)))
+    until(lambda: not readers(), 120)
+    check(children(project) == before, "nor comes later (closed, %s)" % stage,
+          str(children(project)))
+
+
 def run(display, data, work):
     """Takes the place of organizer_stalls_test.run."""
     program = PROGRAM
@@ -149,6 +200,8 @@ def run(display, data, work):
         scan = src.read()
     with open(output, "wb") as dst:
         dst.write(scan * COPIES)
+    for stage in ("first", "script"):
+        closeWhileReading(display, project, output, work, stage)
     org = stalls.Organizer(work)
     open(org.path("commands"), "w").close()
     way = (OrganizerWay(org, project, output) if program == "organizer"

@@ -3231,7 +3231,9 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   without registration; it needs only the published model file, in
   `~/.cache/mace`, `~/ecce-mlp/venv/cache/mace` or `$ECCE_ML_MODELS` (a missing
   file is named in the output with its page). The file must be the published one
-  (SHA-256, checked once, remembered in `~/.cache/ecce/checked-models.txt`); a
+  (SHA-256, read once, remembered in `~/.cache/ecce/checked-models.txt`; Launch
+  and the Input Checker say it before the run, through `ecce-mlp-driver --check
+  DECK`: exit status 1 and the reason on standard output); a
   model of one's own is `model=/path/to/file.model` in line 1 of the `.mlpin`,
   no spaces, and the output calls it "own model file". On another machine it is
   `$ECCE_HOME/bin/ecce-mlp-driver` there, or the line

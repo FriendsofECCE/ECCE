@@ -182,10 +182,10 @@ def damaged(d):
     refused("element number -3", d, pack({ROOT + "data/0": struct.pack("<q", -3) + PARTS[ROOT + "data/0"][8:]}), "elements")
 
     # Small files that would need days or all memory.
-    refused("60 million combinations", d, exchanged({("U_matrix_1", 0): (1, 60000000), ("weights_max", 0): (1, 60000000, 1)}), "wider than")
-    refused("60 million hidden values", d, exchanged({("weight", weight(0)): (1, 60000000), ("weight", weight(1)): (60000000, 1)}), "wider than")
-    refused("a wide tensor many times", d, exchanged({("weight", weight(0)): (10000, 10000)}, [("weight", weight(k)) for k in (1, 2)]), "wider than")
-    refused("a long tensor many times", d, exchanged({("weight", weight(0)): (200000, 640)}, [("weight", weight(k)) for k in (1, 2)]), "larger than any")
+    refused("6 million combinations", d, exchanged({("U_matrix_1", 0): (1, 6000000), ("weights_max", 0): (1, 6000000, 1)}), "wider than")
+    refused("6 million hidden values", d, exchanged({("weight", weight(0)): (1, 6000000), ("weight", weight(1)): (6000000, 1)}), "wider than")
+    refused("a wide tensor many times", d, exchanged({("weight", weight(0)): (1000, 10000)}, [("weight", weight(k)) for k in (1, 2)]), "wider than")
+    refused("a long tensor many times", d, exchanged({("weight", weight(0)): (105000, 640)}, [("weight", weight(k)) for k in (1, 2)]), "larger than any")
 
     # Values that are stored twice.  The layers share one activation: the second gets its own.
     act = after("layer1", lambda o: o[1] == OPS[after("layer0", lambda q: q[1] == "act") + 1][1])

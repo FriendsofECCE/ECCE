@@ -94,8 +94,9 @@ fs::path findModel(const Entry& p) {
                            "\n  Download the file from this page and put it into one of these folders:" + tried);
 }
 
-// Throws unless the file is the published one.  The files found right are
-// remembered in the user's cache folder, not beside a model others may share.
+// Throws unless the file is the published one.  What was found is remembered in
+// the user's cache folder, not beside a model others may share: a large file is
+// read once, by --check before a launch or by the run.
 void checkPublished(const Entry& p, const fs::path& file) {
   std::error_code ec;
   std::ostringstream key;
@@ -105,19 +106,28 @@ void checkPublished(const Entry& p, const fs::path& file) {
   for (const auto& c : {folder("LOCALAPPDATA", "ECCE"), folder("XDG_CACHE_HOME", "ecce"), folder("HOME", ".cache/ecce")})
     if (cache.empty()) cache = c;
   const fs::path list = cache / "checked-models.txt";
+  const std::string wrong = "wrong ";
+  bool known = false, right = false;
   if (!ec && !cache.empty()) {
     std::ifstream in(list, std::ios::binary);
-    for (std::string line; std::getline(in, line);) if (line == key.str()) return;
+    for (std::string line; !known && std::getline(in, line);) {
+      right = line == key.str();
+      known = right || line == wrong + key.str();
+    }
   }
-  std::ifstream in(file, std::ios::binary);
-  if (!in) throw std::runtime_error("The model file cannot be opened: " + file.u8string());
-  if (sha256(in) != p.sha256)
+  if (!known) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) throw std::runtime_error("The model file cannot be opened: " + file.u8string());
+    right = sha256(in) == p.sha256;
+    if (!ec && !cache.empty()) {
+      fs::create_directories(cache, ec);
+      std::ofstream(list, std::ios::binary | std::ios::app) << (right ? "" : wrong) + key.str() + "\n";  // without it: read again next time
+    }
+  }
+  if (!right)
     throw std::runtime_error("The file " + file.u8string() + " is not the published model " + p.name + ", download it again.\n  File:   " + p.file +
                              "\n  Page:   https://github.com/ACEsuit/" + p.release +
                              "\n  A model of your own is used by its path: model=/path/to/file.model in line 1 of the input.");
-  if (ec || cache.empty()) return;
-  fs::create_directories(cache, ec);
-  std::ofstream(list, std::ios::binary | std::ios::app) << key.str() + "\n";  // without it: checked again next time
 }
 
 // A path, not the name of a published model.
@@ -150,7 +160,7 @@ std::string missingModel(const std::string& name) {
   for (const Entry& p : kPublished) {
     if (name != p.name) continue;
     try {
-      findModel(p);
+      checkPublished(p, findModel(p));
     } catch (const std::exception& x) {
       return x.what();
     }

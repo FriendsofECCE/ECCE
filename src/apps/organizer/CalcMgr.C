@@ -670,7 +670,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // Tab commands too: a launch runs events for a long time, and the
         // tabs must answer then (#1390).
         if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
-            line != "cancelwait" &&
+            line != "cancelwait" && line.compare(0, 6, "endin ") != 0 &&
             !(line.compare(0, 10, "dialoginfo") == 0 && openModalDialog()) &&
             line.compare(0, 3, "tab") != 0 &&
             !(p_dockDlg && line.compare(0, 9, "docksetup") == 0)) break;
@@ -9044,9 +9044,13 @@ void CalcMgr::OnImportClick( wxCommandEvent& event )
   WxCalcImport *dlg = new WxCalcImport(this);
   const string path = dlg->chooseFile();
   dlg->Destroy();
+  // The project selected now: the selection can move while the file is read.
+  if (WxResourceTreeItemData *sel = p_treeCtrl->getSelection())
+    p_importProject = sel->getUrl();
   if (!path.empty() && !waitFor([&](ReconnectSelected::Wait& wait) {
         WxCalcImport::importFile(path, this, wait.remote());
       })) return;
+  p_importProject = EcceURL();
 
   stopDisabler();
 }
@@ -17853,8 +17857,7 @@ TaskJob *CalcMgr::getContainer(const string& name)
   WxResourceTreeItemData *itemData = p_treeCtrl->getSelection();
   // Import as Calculation names its project; the selection is a file.
   if (!p_importProject.toString().empty())
-    if (WxResourceTreeItemData *n = findNode(p_importProject, false, true))
-      itemData = n;
+    itemData = findNode(p_importProject, false, true);   // 0: removed meanwhile
 
   // getSelection() returns 0 when nothing is selected, and this used to
   // dereference it immediately. It was unreachable while the Import menu

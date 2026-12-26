@@ -98,7 +98,28 @@ with tempfile.TemporaryDirectory() as d:
     shutil.copy(own, os.path.join(folder, "macempa0mediummodel"))
     text = run([], "engine=ecce-ml runtype=Energy model=medium-mpa-0", silicon, env)
     check("not the published model", "is not the published model medium-mpa-0, download it again" in text and "terminated normally" not in text)
-    check("only right files remembered", not os.path.exists(os.path.join(d, "ecce", "checked-models.txt")))
+    # The same before a launch.  The list of the files read says which are wrong;
+    # with that word taken out the file passes, so it is not read again.
+    def asked():
+        deck = os.path.join(d, "check.mlpin")
+        with open(deck, "w") as f:
+            f.write("mlp engine=ecce-ml model=medium-mpa-0\n" + silicon)
+        r = subprocess.run([driver, "--check", deck], env=dict(os.environ, **env), stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=60)
+        return r.returncode, r.stdout.decode()
+    seen = os.path.join(d, "ecce", "checked-models.txt")
+    with open(seen) as f:
+        lines = f.read()
+    check("remembered as wrong", lines.startswith("wrong ") and lines.count("\n") == 1)
+    code, said = asked()
+    check("--check says so before a launch", code == 1 and "is not the published model medium-mpa-0" in said)
+    with open(seen) as f:
+        check("the file is read once", f.read() == lines)
+    with open(seen, "w") as f:
+        f.write(lines[len("wrong "):])
+    check("the list is what --check goes by", asked() == (0, ""))
+    os.utime(os.path.join(folder, "macempa0mediummodel"), (1, 1))
+    check("a changed file is read again", asked()[0] == 1)
     with open(own, "wb") as f:
         f.write(model[:len(model) // 2] + b"?" + model[len(model) // 2 + 1:])
     text = run([], "engine=ecce-ml runtype=Energy model=" + own, silicon, env)

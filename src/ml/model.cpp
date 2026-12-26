@@ -120,13 +120,15 @@ RadialNet network(const Ref& m, Budget& budget) {
   RadialNet n;
   const int layers = m->children();
   if (layers < 1 || layers > kMaxLayers) damaged("a radial network has " + std::to_string(layers) + " layers.");
+  // All sizes before the first copy: refused without taking the memory.
+  for (int k = 0; k < layers; ++k)
+    budget.take(double(need(part(m, "layer" + std::to_string(k)), "weight")->size()));
   for (int k = 0; k < layers; ++k) {
     const Ref l = part(m, "layer" + std::to_string(k));
     const Tensor& w = *need(l, "weight");
     const double in = scalar(l, "h_in") * scalar(l, "var_in"), out = scalar(l, "var_out");
     if (w.shape.size() != 2) damaged("a weight matrix has an unexpected size.");
     if (k + 1 < layers && w.shape[1] > kMaxWidth) damaged("a radial network is wider than that of any model.");
-    budget.take(double(w.size()));
     n.w.push_back(matrix(w, 0, int(w.shape[0]), int(w.shape[1]), std::sqrt(out / in)));
     if (k + 1 == layers) break;
     Ref act = l->attr("act");
