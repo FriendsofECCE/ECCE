@@ -921,17 +921,35 @@ static void traceAsk(const char *what)
 
 void SoWxRenderArea::requestRedraw()
 {
-  traceAsk("request");
   p_drawnNode = 0;
+  if (p_holds) { p_drawOwed = true; return; }
+  traceAsk("request");
   p_sceneMgr->scheduleRedraw();
 }
 
 
 void SoWxRenderArea::Refresh(bool eraseBackground, const wxRect *rect)
 {
-  traceAsk("refresh");
   p_drawnNode = 0;
+  if (p_holds) { p_drawOwed = true; return; }
+  traceAsk("refresh");
   wxGLCanvas::Refresh(eraseBackground, rect);
+}
+
+
+void SoWxRenderArea::Update()
+{
+  if (!p_holds) wxGLCanvas::Update();
+}
+
+
+void SoWxRenderArea::releaseDrawing()
+{
+  if (p_holds == 0 || --p_holds > 0 || !p_drawOwed) return;
+  p_drawOwed = false;
+  //  Not drawn at once: the size changes that follow share this drawing.
+  //  A paint of the window system may have shown the last state already.
+  if (!sceneIsDrawn()) Refresh(false);
 }
 
 

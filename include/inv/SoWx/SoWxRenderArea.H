@@ -141,6 +141,13 @@ public:
   void requestRedraw();
   //  Whoever refreshes the canvas wants a new drawing, whatever was drawn.
   void Refresh(bool eraseBackground = true, const wxRect *rect = NULL) override;
+  void Update() override;
+
+  //  Between these two every request for a drawing is only noted; the last
+  //  release asks for one, if any was noted.  A paint of the window system
+  //  itself is still drawn.  Use SGViewer::DrawHold.
+  void holdDrawing() { p_holds++; }
+  void releaseDrawing();
 
   //  A render request of the scene manager for exactly the scene drawn last
   //  is ignored: a drawing sets the headlight and the camera planes, which
@@ -324,6 +331,8 @@ private:
   // step-through and looped animation update unreliably (see OnPaint()).
   bool p_redrawPending;
 
+  int p_holds = 0;              // holdDrawing() not yet released
+  bool p_drawOwed = false;      // asked for while held
   uint64_t p_drawnNode = 0;     // node id of the scene last drawn
   SbColor p_drawnBackground;
   bool p_stopped = false;
