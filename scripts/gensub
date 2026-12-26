@@ -3241,7 +3241,7 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
                       'case $pbeStatus in 130|143) canceljob ;; esac\n'
                       'if [ -s cp2k-pbe/cp2k-PBE.wfn ]; then mv cp2k-pbe/cp2k-PBE.wfn . ; fi\n'
                       'pbeNote="the PBE run left none (exit status $pbeStatus), see cp2k-pbe/@outFile@"\n'
-                      'if [ "$pbeStatus" != 0 ] && [ -s "cp2k-pbe/@outFile@" ]; then tail -n 30 "cp2k-pbe/@outFile@" | sed "s/^/PBE run: /" >> @logfile@; fi\n')
+                      'if [ "$pbeStatus" != 0 ] && [ -s "cp2k-pbe/@outFile@" ]; then tail -n 40 "cp2k-pbe/@outFile@" | awk "NF {print \\"PBE run: \\" \\$0}" >> @logfile@; fi\n')
         end = ('cp2kStatus=$?\n'
                'if [ ! -s cp2k-PBE.wfn ]; then\n'
                '  echo "The calculation started from atoms, not from PBE orbitals: $pbeNote" >> @logfile@\n'
