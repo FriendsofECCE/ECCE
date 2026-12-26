@@ -9,6 +9,7 @@
  */
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <sstream>
 
@@ -65,13 +66,16 @@ string csvCell(const string& s)
 }
 
 //  A measured value is the user's own text: a column is a number only where
-//  every value that is there reads as one.
+//  every value that is there reads as one.  ToCDouble and not strtod, because
+//  strtod follows the locale: under a comma-decimal locale it would drop
+//  "1.5" and take "1,5".  A value that is not finite is not a point either --
+//  "nan" and "inf" parse, and a NaN would have no place in a ranking (found
+//  in review, agy, 12-26).
 bool asNumber(const string& text, double& value)
 {
   if (text.empty()) return false;
-  char *end = nullptr;
-  const double v = strtod(text.c_str(), &end);
-  if (!end || *end != 0) return false;
+  double v = 0;
+  if (!U(text).ToCDouble(&v) || !std::isfinite(v)) return false;
   value = v;
   return true;
 }
@@ -94,9 +98,12 @@ vector<double> ranks(const vector<double>& v)
   return r;
 }
 
-//  Rank agreement between the two columns; false when it cannot be had.
-bool spearman(const vector<double>& x, const vector<double>& y, double& rho)
+//  Rank agreement between the two columns.  `tied` says which side has no
+//  order to agree with, so the page can name the right one.
+bool spearman(const vector<double>& x, const vector<double>& y, double& rho,
+              bool& xTied, bool& yTied)
 {
+  xTied = yTied = false;
   if (x.size() != y.size() || x.size() < 2) return false;
   const vector<double> rx = ranks(x), ry = ranks(y);
   const double n = (double)x.size();
@@ -108,8 +115,10 @@ bool spearman(const vector<double>& x, const vector<double>& y, double& rho)
     const double a = rx[i] - mx, b = ry[i] - my;
     sxy += a * b; sxx += a * a; syy += b * b;
   }
-  //  Every value tied: there are no ranks to agree about.
-  if (sxx <= 0 || syy <= 0) return false;
+  //  Every value tied on one side: there are no ranks to agree about.
+  xTied = sxx <= 0;
+  yTied = syy <= 0;
+  if (xTied || yTied) return false;
   rho = sxy / std::sqrt(sxx * syy);
   return true;
 }
@@ -283,18 +292,21 @@ void DockCompareWindow::fill()
   //  back to the report's own.
   applySort();
 
+  //  What the page reports is recomputed whether or not the controls are
+  //  there, so points() and statistics() cannot answer for an older read
+  //  (found in review, agy, 12-26).
+  const vector<string> can = plottable();
+  if (std::find(can.begin(), can.end(), p_plotted) == can.end())
+    p_plotted = can.empty() ? string() : can.front();
   if (p_measured) {
-    const vector<string> can = plottable();
     p_measured->Clear();
     for (const string& m : can) p_measured->Append(U(m));
-    if (std::find(can.begin(), can.end(), p_plotted) == can.end())
-      p_plotted = can.empty() ? string() : can.front();
     if (!p_plotted.empty()) {
       const int at = p_measured->FindString(U(p_plotted));
       if (at != wxNOT_FOUND) p_measured->SetSelection(at);
     }
-    drawPlot();
   }
+  drawPlot();
 }
 
 
@@ -428,8 +440,10 @@ string DockCompareWindow::cell(int row, int column) const
 }
 
 
-//  A column can be plotted when at least two ligands have both a score and a
-//  number in it: one point is not a comparison and text is not a scale.
+//  A column can be plotted when at least two ligands would really be points
+//  in it: one point is not a comparison and text is not a scale.  The count
+//  is over what drawPlot() plots, box and all, or a column could be offered
+//  and then draw nothing (found in review, agy, 12-26).
 vector<string> DockCompareWindow::plottable() const
 {
   vector<string> out;
@@ -437,7 +451,7 @@ vector<string> DockCompareWindow::plottable() const
     int n = 0;
     for (const DockSeries::Row& r : p_report.rows) {
       double v = 0;
-      if (r.scored && asNumber(measuredOf(r, key), v)) n++;
+      if (r.scored && r.sameBox && asNumber(measuredOf(r, key), v)) n++;
     }
     if (n >= 2) out.push_back(key);
   }
@@ -476,38 +490,47 @@ void DockCompareWindow::drawPlot()
   vector<string> names;
   vector<double> xs, ys;
   vector<string> tips;
-  int noScore = 0, noValue = 0, otherBox = 0;
+  int noScore = 0, noValue = 0, notNumber = 0, otherBox = 0;
   for (const DockSeries::Row& r : p_report.rows) {
     double v = 0;
-    const bool has = asNumber(measuredOf(r, p_plotted), v);
+    const string text = measuredOf(r, p_plotted);
+    const bool has = asNumber(text, v);
     if (!r.scored) { noScore++; continue; }
-    if (!has) { noValue++; continue; }
+    //  A value that is there but is not a number -- "> 100", "inactive", a
+    //  unit -- is not the same as no value at all, and saying so would state
+    //  something the table does not (found in review, agy, 12-26).
+    if (!has) { (text.empty() ? noValue : notNumber)++; continue; }
     if (!r.sameBox) { otherBox++; continue; }
     names.push_back(r.name);
     xs.push_back(r.best);
     ys.push_back(v);
-    char tip[200];
-    snprintf(tip, sizeof tip, "%s: %.2f kcal/mol, %s %s", r.name.c_str(), r.best,
-             p_plotted.c_str(), measuredOf(r, p_plotted).c_str());
-    tips.push_back(tip);
+    tips.push_back(r.name + ": " + number(r.best, 2) + " kcal/mol, " + p_plotted +
+                   " " + text);
     p_points.push_back(std::make_pair(r.name, std::make_pair(r.best, v)));
   }
 
   string said;
-  if (names.size() < 2) {
-    said = "too few ligands have both a score and a value to compare them";
+  if (p_plotted.empty()) {
+    said = "no measured column holds a number for two ligands of this series, "
+           "so there is nothing to plot";
+  } else if (names.size() < 2) {
+    said = "too few ligands have both a score and a number in this column to "
+           "compare them";
   } else {
-    char line[320];
+    char line[400];
     double rho = 0;
-    if (spearman(xs, ys, rho))
+    bool scoresTied = false, valuesTied = false;
+    if (spearman(xs, ys, rho, scoresTied, valuesTied))
       snprintf(line, sizeof line,
                "%d ligands; Spearman rho = %+.2f between the score and %s "
                "(+1: they rank alike, -1: one rises as the other falls)",
                (int)names.size(), rho, p_plotted.c_str());
     else
-      snprintf(line, sizeof line,
-               "%d ligands; the values are all alike, so there is no ranking "
-               "to agree with", (int)names.size());
+      //  Naming the wrong side would be a claim about the data the data does
+      //  not make (found in review, agy, 12-26).
+      snprintf(line, sizeof line, "%d ligands; the %s are all alike, so there "
+               "is no ranking to agree with", (int)names.size(),
+               scoresTied ? "scores" : "values");
     said = line;
     //  A handful of ligands can show any rho at all, and reading one as a
     //  result is the mistake this view could most easily invite.
@@ -517,13 +540,17 @@ void DockCompareWindow::drawPlot()
   vector<string> left;
   if (noScore) left.push_back(std::to_string(noScore) + " with no score");
   if (noValue) left.push_back(std::to_string(noValue) + " with no value");
+  if (notNumber)
+    left.push_back(std::to_string(notNumber) + " whose value is not a number");
   if (otherBox) left.push_back(std::to_string(otherBox) + " docked in a different box");
   if (!left.empty()) said += ". Left out: " + joined(left, ", ");
   p_statistics = said;
 
   if (p_plot) {
-    p_plot->set("Score against " + p_plotted, "best affinity (kcal/mol)", p_plotted,
-                names, xs, ys, vector<int>(names.size(), 0), false, tips);
+    const string title = p_plotted.empty() ? string("Nothing measured to plot")
+                                           : "Score against " + p_plotted;
+    p_plot->set(title, "best affinity (kcal/mol)", p_plotted, names, xs, ys,
+                vector<int>(names.size(), 0), false, tips);
   }
   if (p_stats) {
     p_stats->SetLabel(U(said));

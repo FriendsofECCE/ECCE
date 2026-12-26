@@ -40,8 +40,12 @@ WIDER = 3.0
 #  What the Measured page is for: a series whose members really differ.  The
 #  examples ship one score each, so a copy's stored scores are shifted to make
 #  a series out of them; everything else about the copy stays the example's.
-SHIFTS = {"lig-a": 0.0, "lig-b": 1.7, "lig-c": -2.4, "lig-d": 0.9}
-VALUES = {"lig-a": "0.42", "lig-b": "3.10", "lig-c": "0.08"}   # lig-d: none
+SHIFTS = {"lig-a": 0.0, "lig-b": 1.7, "lig-c": -2.4, "lig-d": 0.9,
+          "lig-e": 2.2, "lig-f": -1.1}
+#  lig-d has no measured record at all; the last two have a value that is not
+#  a number, which is a different thing and has to be said differently.
+VALUES = {"lig-a": "0.42", "lig-b": "3.10", "lig-c": "0.08"}
+NOT_NUMBERS = {"lig-e": "> 100", "lig-f": "nan"}
 failures = []
 
 
@@ -206,6 +210,8 @@ def run(display):
             shift_scores(os.path.join(project3, name), by)
             if name in VALUES:
                 measured_meta(os.path.join(project3, name), VALUES[name])
+            elif name in NOT_NUMBERS:
+                measured_meta(os.path.join(project3, name), NOT_NUMBERS[name])
         #  One member of another receptor: a different box, so not a point.
         shutil.copytree(cli.HIV, os.path.join(project3, "lig-other"), symlinks=True)
         measured_meta(os.path.join(project3, "lig-other"), "1.00")
@@ -239,8 +245,15 @@ def run(display):
         check(("%+.2f" % want) in stats,
               "the rank agreement is Spearman's over the points plotted",
               (stats, "%+.2f" % want))
-        check("no value" in stats and "different box" in stats,
+        check("1 with no value" in stats and "different box" in stats,
               "who was left out, and why, is said with the number", stats)
+        #  "> 100" and "nan" are values; they are not numbers.  Saying the
+        #  ligand had no value would state something the table does not, and
+        #  a "nan" must never reach the ranking.
+        check("2 whose value is not a number" in stats,
+              "a value that is not a number is counted as its own kind", stats)
+        check(not any(name in pairs for name in NOT_NUMBERS),
+              "neither is plotted", sorted(pairs))
         check("means little" in stats,
               "three ligands are too few to read a correlation from", stats)
     finally:
