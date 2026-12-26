@@ -2102,7 +2102,9 @@ local` and `potential s|p|d|f`, each followed by `power exponent coefficient`
 rows (difference potentials, as in the library's `.POT` files). The output then
 has `begin core_potentials`. Every runtype works, `frequency`, `optfreq`, `ts`
 (also from `reactant`/`product`), `irc` and `raman` included; the Hessian is
-analytic where it is without an ECP, isotope masses reach radon. The
+analytic where it is without an ECP, isotope masses reach radon.
+`density_fitting` and `solvent` stop for elements beyond Kr (no fitting set, no
+cavity radius), and the library has no def2 potentials for Ce to Lu. The
 Calculation Editor writes the block for every basis set with an ECP, and the
 input check reads it. Importing a run with `basis custom` leaves the
 potentials out and says so. Format: `help/src/ecce-qm-files.md`.
