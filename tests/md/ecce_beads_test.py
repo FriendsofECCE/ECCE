@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """ECCE-MD's beads as ECCE runs them (#1519).
 
-    tests/md/ecce_beads_test.py [--program ecce-md] [--analysis mdanalysis]
+    tests/md/ecce_beads_test.py [--program ecce-md] [--analysis mdanalysis] [--update]
 
-The input of both models, what is refused, the structure made at launch, and
+The input of both models (equal to ecce_golden/beads-<case>.mdin; --update
+rewrites them), what is refused, the structure made at launch, and
 the readers: the rows and the frames keep reduced units under keys of their own.
 MD Analysis reads such a run in reduced units, chains longer than half the box included.
 """
@@ -124,6 +125,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--program')
     parser.add_argument('--analysis')
+    parser.add_argument('--update', action='store_true')
     options = parser.parse_args()
     program = options.program and shutil.which(options.program)
     work = Path(tempfile.mkdtemp(prefix='eccemd-beads-'))
@@ -136,6 +138,10 @@ def main():
             check(text is not None, name + ': the input is written', err)
             if text is None:
                 continue
+            golden = HERE / 'ecce_golden' / ('beads-%s.mdin' % name)
+            if options.update:
+                golden.write_text(text)
+            check(golden.exists() and golden.read_text() == text, name + ': the input is the stored one')
             check(text.index('\nmodel ') < text.index('\nruntype md'), name + ': the model sets the units first')
             check('steps 800\n' in text and 'equilibration_steps 200\n' in text, name + ': the first fifth is not averaged')
             code, said = verify(work / name, text)

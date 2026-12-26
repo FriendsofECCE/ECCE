@@ -3791,8 +3791,11 @@ Molecular Dynamics only. `ES.Theory.ECCEMD.Chains` (50), `ChainLength` (20), `Be
 `ES.Runtype.ECCEMD.ReducedTemperature` (1.0; lipids 1.1), `ReducedTimeStep` (0.005), `ReducedDamp` (2.0), `Steps`
 (50000, the first fifth is not averaged), `ThermoEvery`, `FrameEvery`, `Seed`. A structure is needed but not used:
 the launch stores the beads. Results, as for the LAMMPS melt: `LJTEVEC`, `LJPEVEC` (per bead), `LJTEMPVEC`,
-`LJPRESSVEC`, frames in `BEADTRACE` (sigma). Chain sizes are at the end of `eccemd.mdout`. MD Analysis is not
-offered for runs in reduced units. Test: `eccemd_beads`.
+`LJPRESSVEC`, `LJDENSVEC`, frames in `BEADTRACE` (sigma). Bond length, end-to-end distance and radius of gyration
+are at the end of `eccemd.mdout`. `ecce-gmxanalysis` gives `groups`, `rdf`, `density` and `energy` (per bead) in
+reduced units; select `element:X`, `atom:head`. `mdanalysis --eccemd eccemd.mdin --traj eccemd.gro` prints speeds and
+D in sigma and tau (the job leaves them in `ecce_md.out`) and writes no file for the panels. Runs made before the
+input had `# ecce-type` lines are refused. Tests: `eccemd_beads`; inputs in `tests/md/ecce_golden/beads-*.mdin`.
 
 **The input of beads in `ecce-md`**: `units lj` comes first (both bead models bring it): lengths in sigma, energies
 in epsilon, time in tau, `temperature` as kT. It sets time step 0.005, `skin` 0.4, friction time

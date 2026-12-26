@@ -123,7 +123,7 @@ form a membrane. Choose one as the theory:
 All numbers are in the model's own units: length in σ (the size of a bead), energy in ε,
 temperature in ε/k and time in τ. They have no fixed value in nm, kJ/mol or ps, so ECCE
 shows none. Energies are per bead. The beads come from the settings. The calculation still
-needs a structure in the Builder, any molecule will do; it is replaced by the beads at launch.
+needs a structure in the Builder, which can be any molecule; the beads replace it at launch.
 
 A polymer melt:
 
@@ -140,6 +140,14 @@ A membrane:
    membrane form, or from a **ready bilayer** to see it move.
 3. Launch with 50000 steps at temperature 1.1.
 4. Play the frames. Heads are red, tails yellow. The membrane may lie in any place of the box.
+
+[MD Analysis](md-analysis.md) works in the same units for both models: the radial distribution,
+the density along an axis, and the energies, temperature and pressure against time. Select all
+beads with `element:X`, or one kind with `atom:head` or `atom:tail`. In a melt the first
+peak of g(r) lies at the bond length, about 0.97 σ. The Speed Distribution and Displacement
+panels are not offered, because their axes are in m/s and nm². The mean speeds and the
+diffusion coefficient of the chains or lipids, in σ and τ, are in the file `ecce_md.out` of
+the run directory.
 
 From random places these defaults gave a membrane in three runs of three. In a larger
 box the lipids can stay in a tilted or branched sheet. The averages leave

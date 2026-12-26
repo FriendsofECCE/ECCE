@@ -2,7 +2,7 @@
 type: map
 title: "ECCE-MD beads: units lj, chain and scatter, one term for pairs and FENE bonds (#1519)"
 area: codereg
-paths: ["src/md/beads.hpp", "src/md/beads.cpp", "src/md/input.hpp", "src/md/input.cpp", "src/md/output.cpp", "tests/md/bead_tests.py"]
+paths: ["src/md/beads.hpp", "src/md/beads.cpp", "src/md/input.hpp", "src/md/input.cpp", "src/md/output.cpp", "src/util/mdanalysis/MdAnalysis.C", "src/util/mdanalysis/MdTopology.C", "scripts/ecce_gmxanalysis.py", "tests/md/bead_tests.py"]
 issues: [1519]
 ---
 - Input: `model kremer-grest`, `chain polymer bead 16`, `scatter polymer 32`,
@@ -35,5 +35,12 @@ issues: [1519]
 - In ECCE they are theories (`KremerGrest`, `CookeLipid`), as in LAMMPS, for the run type
   dialog knows the theory but no setting of Theory Details. `eccemd_beads.py` is a file of
   its own: `lammps_beads.py` belongs to the LAMMPS pack, which may be missing.
-- A row of a reduced run ends with the number of beads, a whole number. `eccemd.desc` tells
-  the two kinds of rows apart by that; a new column goes before it.
+- A row of a reduced run ends with the density and the number of beads, a whole number.
+  `eccemd.desc` tells the two kinds of rows apart by that, `eccemd.thermo` counts from the
+  end; a new column goes before these two.
+- `# ecce-beads` marks a run as reduced for `readEcceMd` (`MdTopology.C`) and `EcceMd` in
+  `ecce_gmxanalysis.py`; `# ecce-type` gives the masses. Any new view of an ECCE-MD run
+  takes its units from there.
+- **A chain can be longer than half the box**: make it whole by the image counts of the
+  .gro file, not by nearest images around its first atom. That folded the default melt and
+  made the displacement up to seven times too large (`MdAnalysis.C`).

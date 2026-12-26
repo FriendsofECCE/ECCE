@@ -1,0 +1,23 @@
+title test
+model kremer-grest
+chain polymer bead 10
+box density 0.85
+runtype md
+ensemble nvt
+temperature 1
+thermostat langevin
+thermostat_tau 2
+timestep 0.005
+equilibration_steps 200
+equilibration_ensemble nvt
+steps 800
+thermo_every 100
+trajectory eccemd.gro
+trajectory_decimals 4
+trajectory_every 200
+write_restart eccemd.rst
+seed 1
+# the molecules and the beads of each, by which ECCE reads the trajectory
+# ecce-beads polymer 20 10
+# ecce-type bead 1 X
+scatter polymer 20
