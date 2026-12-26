@@ -3127,6 +3127,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           for (PropertyPanel *p :
                PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
             if ((tp = dynamic_cast<ThermoPanel*>(p)) != 0) break;
+        if (tp) tp->finish();
         if (!tp) {
           outcome = "no Thermochemistry panel";
         } else if (w[0] == "thermolayout") {

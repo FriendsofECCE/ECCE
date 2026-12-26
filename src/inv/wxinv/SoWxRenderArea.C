@@ -24,7 +24,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
+#ifdef __GLIBC__
+#include <dlfcn.h>
+#include <execinfo.h>
+#endif
 using std::cerr;
 
 
@@ -889,8 +894,34 @@ void SoWxRenderArea::renderOverlay()
 }
 
 
+// ECCE_DEBUG_DRAW=2: who asked for a drawing, in the form of the stall log.
+static void traceAsk(const char *what)
+{
+#ifdef __GLIBC__
+  static const bool on = getenv("ECCE_DEBUG_DRAW") &&
+                         atoi(getenv("ECCE_DEBUG_DRAW")) > 1;
+  if (!on) return;
+  void *frames[24];
+  const int n = backtrace(frames, 24);
+  fprintf(stderr, "[DRAWASK] %s\t", what);
+  for (int i = 2; i < n; i++) {
+    Dl_info info;
+    if (!dladdr(frames[i], &info) || !info.dli_fname) continue;
+    const char *base = strrchr(info.dli_fname, '/');
+    fprintf(stderr, "%s%s+0x%lx", i > 2 ? " < " : "",
+            base ? base + 1 : info.dli_fname,
+            (unsigned long)((char *)frames[i] - (char *)info.dli_fbase));
+  }
+  fprintf(stderr, "\n");
+#else
+  (void)what;
+#endif
+}
+
+
 void SoWxRenderArea::requestRedraw()
 {
+  traceAsk("request");
   p_drawnNode = 0;
   p_sceneMgr->scheduleRedraw();
 }
@@ -898,6 +929,7 @@ void SoWxRenderArea::requestRedraw()
 
 void SoWxRenderArea::Refresh(bool eraseBackground, const wxRect *rect)
 {
+  traceAsk("refresh");
   p_drawnNode = 0;
   wxGLCanvas::Refresh(eraseBackground, rect);
 }
@@ -1167,6 +1199,7 @@ void SoWxRenderArea::redraw()
   if (exceedsCap(this, &capped))
     return;
 
+  traceAsk("draw");
   SetCurrent(*p_glContext);
   const wxLongLong started = wxGetLocalTimeMillis();
   debugViewerSize(this, "paint", p_glxSize);
@@ -1299,7 +1332,8 @@ void SoWxRenderArea::redraw()
   else
     glFlush();
   
-  // ECCE_DEBUG_DRAW=1: one line per drawing of the scene, to count them.
+  // ECCE_DEBUG_DRAW=1: one line per drawing of the scene, to count them;
+  // =2 also prints who asked for each.
   static const bool traceDraw = getenv("ECCE_DEBUG_DRAW") != 0;
   if (traceDraw)
     fprintf(stderr, "[DRAW] %p %ld ms\n", (void *)this,
