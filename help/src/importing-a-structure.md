@@ -145,7 +145,8 @@ belong together change together. Those that follow another value are grey.
 The text box below the cell says which system the numbers of a loaded cell
 fit, within 0.005 Å and 0.05°. Opening a structure never changes its cell. If
 the cell does not fit the system you choose, the Builder shows what would
-change and asks first. **Edit > Undo** brings the old cell back.
+change and asks first. **Edit > Undo** brings the old cell and its
+**Keep cell:** choice back, and **Edit > Redo** the new ones.
 
 **Keep atom positions** decides what the atoms do: ticked, they stay where they
 are; unticked, they move with the cell.

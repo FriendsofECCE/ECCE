@@ -69,6 +69,22 @@ int main()
     check(ofSpaceGroup(g.n, false) == g.s, "space group " + std::to_string(g.n));
   check(ofSpaceGroup(166, true) == TRICLINIC, "R-3m ties nothing");
 
+  // Undo and Redo bring back the choice with the cell.
+  Memory memory;
+  const Cell before = {{ 10, 12, 14, 90, 90, 90 }}, tied = {{ 10, 10, 14, 90, 90, 90 }},
+             freed = {{ 10, 13, 14, 90, 90, 90 }};
+  check(memory.of(before, TETRAGONAL) == TRICLINIC, "an unknown cell drops the choice");
+  check(memory.of(tied, TETRAGONAL) == TETRAGONAL, "or keeps it when it fits");
+  memory.keep(before, TRICLINIC);
+  memory.keep(tied, TETRAGONAL);
+  check(memory.of(before, TETRAGONAL) == TRICLINIC, "undo of the choice");
+  check(memory.of(tied, TRICLINIC) == TETRAGONAL, "redo of the choice");
+  memory.keep(tied, TRICLINIC);
+  memory.keep(freed, TRICLINIC);
+  check(memory.of(tied, CUBIC) == TRICLINIC, "the last choice for a cell counts");
+  for (int i = 0; i < 100; i++) memory.keep({{ 20.0 + i, 5, 6, 90, 90, 90 }}, ORTHORHOMBIC);
+  check(memory.of(tied, TETRAGONAL) == TETRAGONAL, "the oldest cells are forgotten");
+
   std::printf(failures ? "%d failure(s)\n" : "crystal systems: all correct\n", failures);
   return failures != 0;
 }

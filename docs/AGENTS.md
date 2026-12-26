@@ -347,7 +347,8 @@ Lattice boxes. `pbc system NAME [yes|no]` is its **Keep cell** choice
 (`triclinic`, `monoclinic`, `orthorhombic`, `tetragonal`, `hexagonal`,
 `rhombohedral`, `cubic`): the tied lengths and angles then follow the typed
 ones. `yes` lets a cell that does not fit be changed; without an answer such a
-cell stays as it is and the command is an error. `pbc info` prints `system=`.
+cell stays as it is and the command is an error. Undo and Redo bring the
+choice back with the cell. `pbc info` prints `system=`.
 `pbc equal on|off` still works: cubic, or rhombohedral when the angles are not
 90 degrees. Rule without a window: `tdat/CrystalSystem.H`; tests:
 `crystal_system`, `apps_pbc_edit`. All of these are errors without a lattice,

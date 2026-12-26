@@ -77,6 +77,11 @@ CASES = (
         "pbcset a 11", "fragdump typed", "pbcset b 9", "fragdump follows",
         "undo", "undo", "undo", "fragdump undone",
         "pbcset b 13", "fragdump freed"], {"C": 1, "H": 4}, "C"),
+    #  Redo brings the choice back with the cell: b follows a again.
+    ("system-redo", METHANE + [
+        "pbc cell 10 12 14 90 90 90", "pbc system tetragonal yes",
+        "undo", "fragdump undone", "redo", "fragdump redone",
+        "pbcset a 11", "fragdump follows"], {"C": 1, "H": 4}, "C"),
     ("system-angles", METHANE + [
         "pbc cell 9 9 9 70 70 70", "pbc system rhombohedral", "pbcset alpha 80",
         "fragdump rhombohedral", "pbc system hexagonal yes", "pbcset c 12",
@@ -91,6 +96,9 @@ CELLS = {
         "follows": (11, 11, 14, 90, 90, 90),
         "undone": (10, 12, 14, 90, 90, 90),
         "freed": (10, 13, 14, 90, 90, 90)},
+    "system-redo": {
+        "undone": (10, 12, 14, 90, 90, 90), "redone": (10, 10, 14, 90, 90, 90),
+        "follows": (11, 11, 14, 90, 90, 90)},
     "system-angles": {
         "rhombohedral": (9, 9, 9, 80, 80, 80),
         "hexagonal": (9, 9, 12, 90, 90, 120)},
