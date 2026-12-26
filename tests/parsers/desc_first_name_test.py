@@ -47,7 +47,10 @@ for path in sorted(found):
 desc = read_desc(os.path.join(PARSERS, "orca.desc"))
 for fixture, runtype, want in (("h2o_opt.out", "Geometry", ("GEOMTRACE", "TEVEC")),
                                ("hcn_irc.out", "IRC", ("IRCCOORD", "IRCENERGY")),
-                               ("hcn_nebci.out", "Transition State (NEB-CI)", ("IRCCOORD", "IRCENERGY"))):
+                               ("hcn_nebci.out", "Transition State (NEB-CI)", ("IRCCOORD", "IRCENERGY")),
+                               # The orbitals once ran to the end of an NEB-TS output.
+                               ("nebts.out", "Transition State (NEB-TS) + Frequencies",
+                                ("TE", "VIBFREQ", "EGIBBS"))):
     result = replay(desc, os.path.join(HERE, "fixtures", "orca", fixture))
     # In the order of the output, in one folder: orca.energy asks for a file
     # that orca.geomtrace leaves.
