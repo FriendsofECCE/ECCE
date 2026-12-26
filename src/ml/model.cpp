@@ -44,6 +44,12 @@ Ref part(const Ref& m, const std::string& name) {
 
 std::string shortName(const Ref& m) { return m->s.substr(m->s.rfind('.') + 1); }
 
+// About ten times what the published models need: 64 hidden values and 51
+// combinations of paths; up to 2e7 numbers (4e7 in "large"); 5e7 terms.
+constexpr int kMaxWidth = 640;
+constexpr int kMaxCopies = 16 * kMaxChannels;  // paths that end in one l, joined into one number
+constexpr double kMaxModelNumbers = 2e8, kMaxTerms = 5e8;
+
 struct Irrep { int mul, l; };
 
 std::vector<Irrep> irreps(const Ref& m, const std::string& name) {
@@ -57,16 +63,11 @@ std::vector<Irrep> irreps(const Ref& m, const std::string& name) {
     const int l = f[1]->fields()[0]->integer(0, 100), p = f[1]->fields()[1]->integer(-1, 1);
     if (l > kMaxEll) unsupported("it uses l > 3.");
     if (p != (l % 2 ? -1 : 1)) unsupported("it has pseudo-tensor features.");
-    out.push_back({f[0]->integer(1, kMaxChannels), l});
+    out.push_back({f[0]->integer(1, kMaxCopies), l});
     if (out.size() > 256) damaged("\"" + name + "\" is too long.");
   }
   return out;
 }
-
-// About ten times what the published models need: 64 hidden values and 51
-// combinations of paths; up to 2e7 numbers (4e7 in "large"); 5e7 terms.
-constexpr int kMaxWidth = 640;
-constexpr double kMaxModelNumbers = 2e8, kMaxTerms = 5e8;
 
 // The numbers a model keeps in memory.  A file may name one tensor many times,
 // so each use counts, not the size of the file.
