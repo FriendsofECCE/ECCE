@@ -51,7 +51,7 @@ INTENDED = [
      'NEB and NEB-CI (#471)'),
     ('ORCA', r"^message [-+]ai.orca error: unsupported runtype 'invalid'", 'NEB and NEB-CI (#471)'),
     ('QuantumESPRESSO', r'^message \+ai.qe fact: Valence electrons', 'a note in the editor (#395)'),
-    ('QuantumESPRESSO', r'^message \+ai.qe hint \[(kpoints|cutoff)(-why)?\]: ', 'recommended k-points and cutoff (#349)'),
+    ('QuantumESPRESSO', r'^message \+ai.qe hint \[(kpoints|cutoff)(-why|-value)?\]: ', 'recommended k-points and cutoff (#349)'),
 ]
 # The output then lists the basis set, the only record of it.  Pairs of lines,
 # as a pattern would let the rest of the keyword line change unseen.
