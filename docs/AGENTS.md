@@ -4946,7 +4946,12 @@ setting; `umbrellawham noise=` is always kJ/mol, and `umbrellaexport PATH
 [kcal|hartree]` writes `pmf_kJ_per_mol` unless a unit is named. WHAM itself runs
 in kJ/mol; `ecce-umbrella` has no unit option.
 
-Fixed units: pull force and force constants (kJ/mol/nm), MD energies, Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
+MD Analysis and NWChem MD Plots: every value whose unit is kJ/mol or kcal/mol
+follows the setting (energies of the whole box); other and reduced units stay.
+`gmxa csv PATH [kcal|hartree]` writes kJ/mol unless a unit is named, `mdfiles csv`
+always kJ/mol; `ecce-gmxanalysis` has no unit option.
+
+Fixed units: pull force and force constants (kJ/mol/nm), Key data, rates in kJ/mol; Vina scores, docking interaction energies, NWChem
 metadynamics in kcal/mol; the MLP site screen in eV. The Conformers panel and
 its relatives follow the setting; `gtencsv FILE [kcal|hartree]` writes kJ/mol
 unless a unit is named (column `energy_kJ_per_mol`); Energy Sums shows Eh, kJ/mol, kcal/mol and eV side by side.

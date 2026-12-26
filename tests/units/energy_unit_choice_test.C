@@ -37,5 +37,13 @@ int main()
   assert(noteFromKJ("up to 4.18 kJ/mol (8.37 kJ/mol), k = 1000 kJ/mol/nm", KCAL) ==
          "up to 1.00 kcal/mol (2.00 kcal/mol), k = 1000 kJ/mol/nm");
   assert(noteFromKJ("in kJ/mol", HARTREE) == "in kJ/mol");
+
+  // What an MD program wrote: energies change, everything else stays.
+  assert(std::fabs(shownAs("kJ/mol", KCAL).factor * 4.184 - 1) < 1e-12 && shownAs("kJ/mol", KCAL).unit == "kcal/mol");
+  assert(shownAs("kJ/mol", KJ).factor == 1.0 && shownAs("kcal/mol", KCAL).factor == 1.0);
+  for (const char *other : {"K", "", "kJ/mol/nm", "bar"})
+    assert(!shownAs(other, KCAL).energy && shownAs(other, KCAL).unit == other && shownAs(other, KCAL).factor == 1.0);
+  assert(shownLabel("Potential (kJ/mol)", HARTREE).unit == "Potential (Hartree)");
+  assert(shownLabel("Time (ps)", KCAL).unit == "Time (ps)" && shownLabel("", KCAL).unit.empty());
   puts("ok");
 }

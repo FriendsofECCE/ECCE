@@ -9,6 +9,7 @@
 #include "VizPropertyPanel.H"
 #include "util/MdAnalysisRun.H"
 #include "util/MiniJson.H"
+#include "util/EnergyUnitChoice.H"
 
 class wxButton;
 class wxCheckBox;
@@ -59,7 +60,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
       /** Starts the command; false (status says why) if it cannot. */
       bool run(bool add = false);
       bool busy() const { return (bool)p_job; }
-      bool exportCsv(const wxString& path);
+      bool exportCsv(const wxString& path, EnergyUnitChoice::Unit unit = EnergyUnitChoice::KJ);
       /** The curves drawn: one line per curve, "name|x y;x y;...". */
       std::string plotDump() const;
       /** The donor-acceptor table shown, its cells "|"-separated, or empty. */
@@ -105,6 +106,9 @@ class GmxAnalysisPanel : public VizPropertyPanel
       /** Run is grey, and the message says why, while blocked(). */
       void updateRun();
       void redraw();
+      /** The energy unit choice is there only where a number has that unit. */
+      void showUnitChoice();
+      bool hasEnergies() const;
       void fillTable();
       /** Ticks or unticks the colouring; false (status says why) if it cannot. */
       bool colourAtoms(bool on);
@@ -127,7 +131,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
       wxFlexGridSizer *p_fields;
       wxComboBox *p_ref, *p_sel, *p_group;
       wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end, *p_distance, *p_angle;
-      wxChoice *p_axis, *p_dens, *p_show, *p_per, *p_against;
+      wxChoice *p_axis, *p_dens, *p_show, *p_unit = nullptr, *p_per, *p_against;
       wxTextCtrl *p_againstText;
       wxCheckBox *p_colour;
       wxCheckListBox *p_terms;
@@ -135,7 +139,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
       XYPlotCanvas *p_plot;
       wxListCtrl *p_table;                 // hydrogen-bond pairs
       wxTextCtrl *p_results;
-      wxStaticText *p_status, *p_showLabel;
+      wxStaticText *p_unitLabel = nullptr, *p_status, *p_showLabel;
       wxGauge *p_gauge;
       std::unique_ptr<wxTimer> p_timer;
       std::shared_ptr<Job> p_job;

@@ -2993,7 +2993,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           out << "#json " << gp->lastJson() << "\n";
           if (!out) outcome = "cannot write " + w[2];
         } else if (w[1] == "csv" && w.size() >= 3) {
-          if (!gp->exportCsv(wxString::FromUTF8(w[2].c_str()))) outcome = "csv failed";
+          if (!gp->exportCsv(wxString::FromUTF8(w[2].c_str()),
+                             EnergyUnitChoice::fromWord(w.size() > 3 ? w[3] : ""))) outcome = "csv failed";
         } else {
           outcome = "unknown gmxa command";
         }

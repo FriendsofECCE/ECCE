@@ -18,6 +18,9 @@ Energies group. It is listed when the calculation has such files.
   value occurs, in 20 bins. Neighbouring windows of a PMF need overlapping
   distributions of the coordinate.
 
+**Energy unit** chooses kJ/mol, kcal/mol or Hartree for the energies in the plots
+and the exported table; it is the same setting as in the other energy plots.
+
 For the PMF plots, choose the **PMF directive** (the number of the restraint in
 the input) and the **frames**. The frames share one plot, or each gets its own
 with **One plot for each frame**.

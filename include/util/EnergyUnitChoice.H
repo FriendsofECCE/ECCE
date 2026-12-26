@@ -71,6 +71,26 @@ inline std::string textFromKJ(double e, Unit u, int kj)
   return b;
 }
 
+// How a value a program wrote in `unit` is shown: an energy in unit u, anything
+// else (K, bar, reduced units, kJ/mol/nm) as it is, with factor 1.
+struct Shown { std::string unit; double factor; bool energy; };
+inline Shown shownAs(const std::string& unit, Unit u)
+{
+  Unit from = KJ;
+  if (unit == "kJ/mol" || (unit == "kcal/mol" && parse(unit, from)))
+    return {name(u), convert(1.0, from, u), true};
+  return {unit, 1.0, false};
+}
+
+// The same for a label with its unit at the end, "Potential (kJ/mol)".
+inline Shown shownLabel(const std::string& label, Unit u)
+{
+  const size_t open = label.rfind('(');
+  if (open == std::string::npos || label.back() != ')') return {label, 1.0, false};
+  const Shown s = shownAs(label.substr(open + 1, label.size() - open - 2), u);
+  return {label.substr(0, open + 1) + s.unit + ")", s.factor, s.energy};
+}
+
 // A program's sentence with every "<number> kJ/mol" in unit u; a force
 // (kJ/mol/nm) is left as it is.
 inline std::string noteFromKJ(const std::string& note, Unit u)

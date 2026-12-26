@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "util/EnergyUnitChoice.H"
 #include "util/NwchemMdFiles.H"
 #include "PropertyPanel.H"
 
@@ -35,7 +36,8 @@ class NwchemMdPanel : public PropertyPanel
     /** One script command (docs/AGENTS.md, "mdfiles"); returns the answer. */
     std::string script(const std::string& line);
 
-    bool exportCsv(const wxString& path) const;
+    bool exportCsv(const wxString& path,
+                     EnergyUnitChoice::Unit unit = EnergyUnitChoice::KJ) const;
     bool savePng(const wxString& path) const;
 
   protected:
