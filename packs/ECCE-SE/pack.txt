@@ -3,7 +3,7 @@
 # pack out.  The program is ECCE's own; ecceqm.parse, which reads the output, and
 # xtb_parse.py stay in the install.
 pack ECCE-SE
-version 1.0.0
+version 1.1.0
 min_ecce 9.8.0
 offer ECCE_OFFER_SE
 codes ECCE-SE

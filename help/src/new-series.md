@@ -26,6 +26,13 @@ message area says how many were made and lists any that were not, with the
 reason, for example a multiplicity that does not fit the electrons. Select
 the new calculations and choose **Run Mgmt > Launch Selected**.
 
+The first new calculation also takes over the implicit solvent of its source
+between ECCE-SE, ECCE-QM, ORCA, Gaussian 16, xTB and CREST. If the other code
+does not have that solvent, the message area says so and the new calculation is in
+the gas phase. A solvent given by a dielectric constant is taken over only to
+ECCE-SE and ECCE-QM. The model can differ between the codes; check it in
+**Theory Details...**. The other calculations have the solvent of the first one.
+
 Cancel in the small window leaves the first calculation and makes no others.
 
 ## From the command line

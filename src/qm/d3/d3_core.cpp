@@ -3,6 +3,10 @@
 #include <array>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 #include "d3_data.inc"
 
 namespace d3 {
@@ -40,10 +44,31 @@ using Vector = std::array<double, 3>;
 
 double dot(const Vector& a, const Vector& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
-// The lattice vectors by which one atom may be moved to come within cutoff of
-// another; for a molecule the zero vector alone.
-std::vector<Vector> translations(const Lattice* lattice, const std::vector<double>& x, double cutoff) {
-  if (!lattice) return {Vector{0, 0, 0}};
+// 1 up to width before the cutoff, then smoothly to 0 at the cutoff; slope is
+// its derivative.  Without a width it is 1 everywhere.
+double switched(double r, double cutoff, double width, double& slope) {
+  slope = 0;
+  if (width <= 0 || r <= cutoff - width) return 1;
+  const double t = (cutoff - r) / width;
+  slope = -30 * t * t * (1 - t) * (1 - t) / width;
+  return t * t * t * (10 - 15 * t + 6 * t * t);
+}
+
+// The translations by which one atom may be moved to come within cutoff of
+// another, as rows along the third lattice vector; for a molecule one row with
+// the zero vector alone.
+struct Rows {
+  std::vector<Vector> start;   // i a1 + j a2
+  Vector along{0, 0, 0};       // a3
+  int most = 0;                // k a3 with |k| up to this
+};
+
+Rows translations(const Lattice* lattice, const std::vector<double>& x, double cutoff) {
+  Rows rows;
+  if (!lattice) {
+    rows.start.push_back({0, 0, 0});
+    return rows;
+  }
   std::array<Vector, 3> a, b;
   for (int k = 0; k < 3; ++k) a[k] = {lattice->a[k][0], lattice->a[k][1], lattice->a[k][2]};
   auto cross = [](const Vector& u, const Vector& v) {
@@ -51,7 +76,6 @@ std::vector<Vector> translations(const Lattice* lattice, const std::vector<doubl
   };
   const double volume = dot(a[0], cross(a[1], a[2]));
   int most[3];
-  double reach = 0;   // the longest separation inside the list of atoms
   for (int k = 0; k < 3; ++k) {
     b[k] = cross(a[(k + 1) % 3], a[(k + 2) % 3]);
     for (double& c : b[k]) c /= volume;
@@ -62,37 +86,85 @@ std::vector<Vector> translations(const Lattice* lattice, const std::vector<doubl
       high = std::max(high, f);
     }
     most[k] = static_cast<int>(std::ceil(cutoff * std::sqrt(dot(b[k], b[k])) + high - low));
-    reach += (high - low) * std::sqrt(dot(a[k], a[k]));
   }
-  std::vector<Vector> t;
   for (int i = -most[0]; i <= most[0]; ++i)
-    for (int j = -most[1]; j <= most[1]; ++j)
-      for (int k = -most[2]; k <= most[2]; ++k) {
-        Vector v;
-        for (int c = 0; c < 3; ++c) v[c] = i * a[0][c] + j * a[1][c] + k * a[2][c];
-        if (dot(v, v) <= (cutoff + reach) * (cutoff + reach)) t.push_back(v);
-      }
-  return t;
+    for (int j = -most[1]; j <= most[1]; ++j) {
+      Vector v;
+      for (int c = 0; c < 3; ++c) v[c] = i * a[0][c] + j * a[1][c];
+      rows.start.push_back(v);
+    }
+  rows.along = a[2];
+  rows.most = most[2];
+  return rows;
 }
 
-// Calls use(i, j, d, r, share) for each pair of atoms no further apart than the
-// cutoff, d from j to i.  share is 1/2 for an atom with its own images, which
-// come up twice, at d and at -d.
+// What a sum over pairs of atoms gives.
+struct Sums {
+  explicit Sums(int n) : atom(n, 0.0), g(3 * static_cast<std::size_t>(n), 0.0) {}
+  double E = 0;
+  std::vector<double> atom, g;   // one number per atom; the gradient
+  double strain[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+
+  // s is dE/dr divided by r, times the separation vector
+  void add(int i, int j, const double* d, double s) {
+    for (int c = 0; c < 3; ++c) {
+      g[3 * i + c] += s * d[c];
+      g[3 * j + c] -= s * d[c];
+      for (int e = 0; e < 3; ++e) strain[c][e] += s * d[c] * d[e];
+    }
+  }
+  void operator+=(const Sums& o) {
+    E += o.E;
+    for (std::size_t i = 0; i < atom.size(); ++i) atom[i] += o.atom[i];
+    for (std::size_t i = 0; i < g.size(); ++i) g[i] += o.g[i];
+    for (int c = 0; c < 3; ++c)
+      for (int e = 0; e < 3; ++e) strain[c][e] += o.strain[c][e];
+  }
+};
+
+// Calls use(sums, i, j, d, r, share) for each pair of atoms no further apart
+// than the cutoff, d from j to i, and returns the sums.  share is 1/2 for an
+// atom with its own images, which come up twice, at d and at -d.  The threads
+// have fixed shares of the work, so a repeated run gives the same digits.
 template <class Use>
-void for_pairs(const std::vector<double>& x, const Lattice* lattice, double cutoff, Use use) {
-  const std::vector<Vector> t = translations(lattice, x, cutoff);
+Sums for_pairs(const std::vector<double>& x, const Lattice* lattice, double cutoff, Use use) {
+  const Rows rows = translations(lattice, x, cutoff);
   const int n = static_cast<int>(x.size() / 3);
-  for (int i = 0; i < n; ++i)
-    for (int j = 0; j < (lattice ? i + 1 : i); ++j)
-      for (const Vector& v : t) {
-        double d[3], r2 = 0;
-        for (int c = 0; c < 3; ++c) {
-          d[c] = x[3 * i + c] - x[3 * j + c] + v[c];
-          r2 += d[c] * d[c];
+  const double a2 = dot(rows.along, rows.along);
+  int threads = 1;
+#ifdef _OPENMP
+  if (n >= (lattice ? 8 : 200)) threads = omp_get_max_threads();
+#endif
+  std::vector<Sums> part(threads, Sums(n));
+#pragma omp parallel for schedule(static, 1) num_threads(threads)
+  for (int t = 0; t < threads; ++t) {
+    Sums sums(n);
+    for (int i = t; i < n; i += threads)
+      for (int j = 0; j < (lattice ? i + 1 : i); ++j)
+        for (const Vector& v : rows.start) {
+          const Vector p{x[3 * i] - x[3 * j] + v[0], x[3 * i + 1] - x[3 * j + 1] + v[1], x[3 * i + 2] - x[3 * j + 2] + v[2]};
+          int first = 0, last = 0;
+          if (lattice) {   // the k with |p + k a3| <= cutoff, with room for rounding
+            const double middle = -dot(p, rows.along) / a2, square = (cutoff * cutoff - dot(p, p)) / a2 + middle * middle;
+            if (square < -1e-9) continue;
+            const double half = std::sqrt(std::max(square, 0.0)) + 1e-6;
+            first = std::max(-rows.most, static_cast<int>(std::ceil(middle - half)));
+            last = std::min(rows.most, static_cast<int>(std::floor(middle + half)));
+          }
+          for (int k = first; k <= last; ++k) {
+            double d[3], r2 = 0;
+            for (int c = 0; c < 3; ++c) {
+              d[c] = p[c] + k * rows.along[c];
+              r2 += d[c] * d[c];
+            }
+            if (lattice && (r2 > cutoff * cutoff || (i == j && r2 == 0))) continue;
+            use(sums, i, j, d, std::sqrt(r2), i == j ? 0.5 : 1.0);
+          }
         }
-        if (lattice && (r2 > cutoff * cutoff || (i == j && r2 == 0))) continue;
-        use(i, j, d, std::sqrt(r2), i == j ? 0.5 : 1.0);
-      }
+    part[t] = std::move(sums);
+  }
+  for (int t = 1; t < threads; ++t) part[0] += part[t];
+  return part[0];
 }
 
 }  // namespace
@@ -106,6 +178,8 @@ bool bj_params(const std::string& method, Params& p) {
   else if (method == "pbe") p = {1.0, 0.7875, 0.4289, 4.4407};
   else if (method == "pbe0") p = {1.0, 1.2177, 0.4145, 4.8593};
   else if (method == "hf") p = {1.0, 0.9171, 0.3385, 2.8830};
+  // S. Ehlert et al., J. Chem. Phys. 154, 061101 (2021), as in simple-dftd3.
+  else if (method == "r2scan") p = {1.0, 0.78981345, 0.49484001, 5.73083694};
   else return false;
   return true;
 }
@@ -117,14 +191,15 @@ double bj_energy(const std::vector<int>& Z, const std::vector<double>& x, const 
   for (int z : Z)
     if (z < 1 || z > d3data::max_elem) throw std::invalid_argument("D3(BJ) has no reference data for element number " + std::to_string(z));
 
-  std::vector<double> cn(n, 0.0);
   const double cnCutoff = lattice ? lattice->cn_cutoff : 0, pairCutoff = lattice ? lattice->pair_cutoff : 0;
-  for_pairs(x, lattice, cnCutoff, [&](int i, int j, const double*, double r, double share) {
+  const double width = lattice ? lattice->switch_width : 0;
+  const std::vector<double> cn = for_pairs(x, lattice, cnCutoff, [&](Sums& sums, int i, int j, const double*, double r, double share) {
     const double rc = covalent_radius(Z[i]) + covalent_radius(Z[j]);
-    const double f = share / (1.0 + std::exp(-kCnSteepness * (rc / r - 1.0)));
-    cn[i] += f;
-    cn[j] += f;
-  });
+    double slope;
+    const double f = share * switched(r, cnCutoff, width, slope) / (1.0 + std::exp(-kCnSteepness * (rc / r - 1.0)));
+    sums.atom[i] += f;
+    sums.atom[j] += f;
+  }).atom;
   if (cnOut) *cnOut = cn;
 
   // Normalised Gaussian weights of each atom's reference systems and their
@@ -167,41 +242,35 @@ double bj_energy(const std::vector<int>& Z, const std::vector<double>& x, const 
       pair(i, j) = {c6, dc6i, dc6j, rr, r06, r06 * r0 * r0};
     }
 
-  double E = 0;
-  std::vector<double> dEdcn(n, 0.0), g(3 * size_t(n), 0.0);
-  double strain[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
-  // s is dE/dr divided by r, times the separation vector
-  auto add = [&](int i, int j, const double* d, double s) {
-    for (int c = 0; c < 3; ++c) {
-      g[3 * i + c] += s * d[c];
-      g[3 * j + c] -= s * d[c];
-      for (int e = 0; e < 3; ++e) strain[c][e] += s * d[c] * d[e];
-    }
-  };
-  for_pairs(x, lattice, pairCutoff, [&](int i, int j, const double* d, double r, double share) {
+  Sums total = for_pairs(x, lattice, pairCutoff, [&](Sums& sums, int i, int j, const double* d, double r, double share) {
     const Pair& q = pair(i, j);
     const double r2 = r * r, r6 = r2 * r2 * r2, r8 = r6 * r2;
     const double t6 = 1.0 / (r6 + q.r06), t8 = 1.0 / (r8 + q.r08);
-    const double dEdc6 = -share * (p.s6 * t6 + p.s8 * q.rr * t8);
-    E += q.c6 * dEdc6;
+    double slope;
+    const double on = switched(r, pairCutoff, width, slope), plain = p.s6 * t6 + p.s8 * q.rr * t8;
+    const double dEdc6 = -share * on * plain;
+    sums.E += q.c6 * dEdc6;
     if (!derivatives) return;
-    dEdcn[i] += dEdc6 * q.dc6i;
-    dEdcn[j] += dEdc6 * q.dc6j;
-    add(i, j, d, share * q.c6 * (p.s6 * 6.0 * r6 * t6 * t6 + p.s8 * q.rr * 8.0 * r8 * t8 * t8) / r2);
+    sums.atom[i] += dEdc6 * q.dc6i;
+    sums.atom[j] += dEdc6 * q.dc6j;
+    sums.add(i, j, d, share * q.c6 * (on * (p.s6 * 6.0 * r6 * t6 * t6 + p.s8 * q.rr * 8.0 * r8 * t8 * t8) / r2 - slope * plain / r));
   });
-  if (!derivatives) return E;
+  if (!derivatives) return total.E;
+  const std::vector<double> dEdcn = total.atom;
 
   // Chain rule through the coordination numbers.
-  for_pairs(x, lattice, cnCutoff, [&](int i, int j, const double* d, double r, double share) {
+  total += for_pairs(x, lattice, cnCutoff, [&](Sums& sums, int i, int j, const double* d, double r, double share) {
     const double rc = covalent_radius(Z[i]) + covalent_radius(Z[j]);
     const double f = 1.0 / (1.0 + std::exp(-kCnSteepness * (rc / r - 1.0)));
-    const double dfdr = -f * (1.0 - f) * kCnSteepness * rc / (r * r);
-    add(i, j, d, share * (dEdcn[i] + dEdcn[j]) * dfdr / r);
+    double slope;
+    const double on = switched(r, cnCutoff, width, slope);
+    const double dfdr = -on * f * (1.0 - f) * kCnSteepness * rc / (r * r) + slope * f;
+    sums.add(i, j, d, share * (dEdcn[i] + dEdcn[j]) * dfdr / r);
   });
-  derivatives->gradient = g;
+  derivatives->gradient = total.g;
   for (int c = 0; c < 3; ++c)
-    for (int e = 0; e < 3; ++e) derivatives->strain[c][e] = strain[c][e];
-  return E;
+    for (int e = 0; e < 3; ++e) derivatives->strain[c][e] = total.strain[c][e];
+  return total.E;
 }
 
 }  // namespace d3

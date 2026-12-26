@@ -14,6 +14,8 @@
 #include "CompareEnergies.H"
 #include "KeyData.H"
 #include "Recipe.H"
+#include "dsm/SolventCarry.H"
+#include "tdat/GUIValues.H"
 #include "tdat/Fragment.H"
 #include <sstream>
 
@@ -393,6 +395,46 @@ int main(int argc, char **argv)
     check(got.find('(') == std::string::npos, ("different molecules keep the plain formula: " + got).c_str());
     got = named("3\nCl3\nCl 0 0 0\nCl 5 0 0\nCl 0 5 0\n");
     check(got == "Cl3", ("separate atoms keep the plain formula: " + got).c_str());
+  }
+
+  {
+    // Every pair of codes: the shared name survives, in the spelling of the
+    // other editor; a solvent the other code lacks leaves it in the gas phase.
+    auto set = [](GUIValues& g, const std::string& key, const std::string& value) {
+      GUIValue *v = new GUIValue();
+      v->m_key = key;
+      v->m_type = "menu_input";
+      g.set(key, v);
+      v->setValue(value);
+    };
+    const char *codes[] = {"ECCE-SE", "ECCE-QM", "ORCA", "Gaussian-16", "xTB"};
+    for (const char *a : codes)
+      for (const char *b : codes)
+        for (const std::string& s : SolventCarry::names()) {
+          if (SolventCarry::nameIn(a, s).empty()) continue;
+          GUIValues from, to;
+          for (const auto& kv : SolventCarry::settings(a, s)) set(from, kv.first, kv.second);
+          const std::string said = SolventCarry::carry(a, from, b, to);
+          const SolventCarry::Choice got = SolventCarry::read(b, to);
+          const bool has = !SolventCarry::nameIn(b, s).empty();
+          check(has ? got.name == s && said.find("is taken over") != std::string::npos
+                    : got.model == "None" && said.find("does not have the solvent " + s) != std::string::npos,
+                (std::string(a) + " to " + b + ", " + s + ": " + said).c_str());
+        }
+    GUIValues from, to, orca, gas, none;
+    set(from, "ES.Theory.ECCESE.Solvent", "Custom");
+    set(from, "ES.Theory.ECCESE.Epsilon", "9.1");
+    SolventCarry::carry("ECCE-SE", from, "ECCE-QM", to);
+    check(to.get("ES.Theory.ECCEQM.Solvent")->getValueAsString() == "Custom" &&
+          SolventCarry::read("ECCE-QM", to).epsilon == "9.1", "a dielectric constant goes to ECCE-QM");
+    check(SolventCarry::carry("ECCE-SE", from, "ORCA", orca).find("not taken over") != std::string::npos &&
+          orca.empty(), "a dielectric constant alone is not a set-up for ORCA, and that is said");
+    set(gas, "ES.Theory.ECCESE.Solvent", "None");
+    check(SolventCarry::carry("ECCE-SE", gas, "ORCA", none).empty() && none.empty() &&
+          SolventCarry::carry("NWChem", from, "ECCE-SE", none).empty(), "the gas phase adds nothing");
+    check(SolventCarry::carry("ECCE-SE", to, "NWChem", none).empty() &&
+          SolventCarry::carry("ECCE-QM", to, "NWChem", none).find("not taken over") != std::string::npos,
+          "a code without a mapped solvent model is named in the sentence");
   }
 
   printf(failures ? "FAILED\n" : "PASSED\n");

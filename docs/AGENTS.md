@@ -1939,7 +1939,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; no solvent, constraints, TS or orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); no constraints, TS or orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -1982,14 +1982,17 @@ no sign of it: the Stuttgart potentials rightly have none.
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
 ECCE-SE (#1520): `theory=SE:GFN2-xTB`, `ecce-se FILE.sein > FILE.seout`, or
-`ecce-se FILE.xyz [--chrg N] [--uhf N] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--starts N] [--xyz OUT.xyz]`
+`ecce-se FILE.xyz [--chrg N] [--uhf N] [--solvent NAME] [--epsilon X] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--starts N] [--xyz OUT.xyz]`
 (`--uhf`: unpaired electrons). Threads: `OMP_NUM_THREADS`. Exit status 0 done,
 1 refused or failed, 2 ended without converging: the output then has
 `not_converged geometry`, or `not_converged charges` and no final energy.
 Never compare its total energies with DFT ones (valence electrons only); don't
 use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
 (`Normal`, `Tight`), `ES.Runtype.ECCESE.MaxSteps`,
-`ES.Theory.SCF.ElectronicTemperature` (K).
+`ES.Theory.SCF.ElectronicTemperature` (K), `ES.Theory.ECCESE.Solvent` (`None`,
+`Water`, ..., `Custom` as in ECCE-QM) and `ES.Theory.ECCESE.Epsilon`; in the input
+`solvent`, `epsilon`, `cavity_scale`, `cavity_points`. The energy difference to the gas
+phase is electrostatic only (`EPCM` is the polarisation energy, not that difference).
 
 ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
 `ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and
@@ -2392,7 +2395,10 @@ This > Continue in Another Code...; `new-series`): the first new
 calculation opens in the Calculation Editor, then "Make the Others" copies
 its setup to the rest, each with its source's final geometry, charge and
 multiplicity (the same code as `ecce-series`; test hooks `anothercode`,
-`anothercodefinish`). For a list of
+`anothercodefinish`). The first one, and a workflow step made from a step of another
+code, takes over the implicit solvent between ECCE-SE, ECCE-QM, ORCA, Gaussian 16, xTB
+and CREST (`SolventCarry`); a sentence says when the other code lacks it. A solvent given
+by its dielectric constant goes only to ECCE-SE and ECCE-QM. For a list of
 structures or xyz files: Tools > Batch Add from SMILES (`batch-from-smiles`). You:
 `ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] <template> <folder> <file.xyz>...` makes one Ready calculation
 per structure with the template's setup; `ecce-batch-smiles` does the
@@ -3249,7 +3255,12 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   no spaces, and the output calls it "own model file". On another machine it is
   `$ECCE_HOME/bin/ecce-mlp-driver` there, or the line
   `ecce-mlp-driver: /path/to/ecce-mlp-driver` in `CONFIG.<machine>`, which also
-  makes the machine offer MLP. It has no D3 dispersion and no GPU.
+  makes the machine offer MLP. It has no GPU.
+  `ES.Theory.MLP.Dispersion` `1` (`dispersion=on`) adds D3(BJ) with either
+  program, in every run type, with the parameters of the model'"'"'s training data:
+  r2SCAN for `mace-matpes-r2scan-0`, PBE for the others; the output says which
+  (`Dispersion:   on, D3(BJ), parameters of PBE`, ECCE-ML). A model file of
+  one'"'"'s own also needs `functional=pbe` or `functional=r2scan` in line 1.
   `Python environment`, also the meaning of a stored model without the
   Program key, uses the registered Program: a Python with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
@@ -3297,9 +3308,10 @@ collects no passwords, but names hosts and users, so the user reads it first.
   listed at https://docs.hpc2n.umu.se/software/apps/ and by `module spider`.
   Allocations are a rolling 30-day window.
 - **This project's own calculations** (examples, course labs, manual figures;
-  ORCA, Gaussian and other QM or MD runs) go to Kebnekaise under the course
-  allocation `hpc2ncourses2026-002`, launched through ECCE
-  (`ecce-launch on=Kebnekaise ...`), not to local workstations. Local machines
+  ORCA, Gaussian and other QM or MD runs) go to a cluster, launched through ECCE
+  (`ecce-launch on=MACHINE profile=ACCOUNT ...`), not to local workstations.
+  Course work and other work have different accounts: ask the owner which one,
+  and read the account line of the job script before the launch. Local machines
   are for builds and the test suites.
 - **Local Slurm on a Linux workstation** (single node, `select/cons_tres` with
   `CR_Core_Memory`, a `DefMemPerCPU`, cgroup enforcement) makes ECCE queue and

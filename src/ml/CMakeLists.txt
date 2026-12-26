@@ -19,11 +19,13 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gpu ${CMAKE_CURRENT_BINARY_DIR}/gpu)
 
 add_library(ecceml STATIC torchfile.cpp so3.cpp model.cpp evaluator.cpp kernels_base.cpp published.cpp sha256.cpp
-  gpu_evaluator.cpp gpu_kernels.c)
+  dispersion.cpp gpu_evaluator.cpp gpu_kernels.c)
 # util/Filesystem.H, and ghc::filesystem for it below macOS 10.15.
 target_include_directories(ecceml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/../../include ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party)
-target_link_libraries(ecceml PUBLIC Eigen3::Eigen eccegpu)
+# D3(BJ), shared with ecce-qm and ecce-pw.
+include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/d3/d3.cmake)
+target_link_libraries(ecceml PUBLIC Eigen3::Eigen eccegpu PRIVATE ecce_d3)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(ecceml PUBLIC OpenMP::OpenMP_CXX)
 endif()
@@ -104,3 +106,7 @@ if(TARGET ecce-mlp-driver)
     set_tests_properties(ml_driver PROPERTIES TIMEOUT 300 PROCESSORS 2)
   endif()
 endif()
+add_executable(ml_dispersion_test tests/test_dispersion.cpp)
+target_link_libraries(ml_dispersion_test PRIVATE ecceml ecce_d3)
+add_test(NAME ml_dispersion COMMAND ml_dispersion_test ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/pw/d3bj_qe.txt
+         ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/qm/d3bj_orca.txt ${_ml_data}/d3bj_r2scan_orca.txt)

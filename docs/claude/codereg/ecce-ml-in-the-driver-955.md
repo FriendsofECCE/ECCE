@@ -44,5 +44,11 @@ issues: [955, 728]
   through `Node::integer(lo, hi)`, never a bare cast. `ml_damaged` makes the
   damaged copies; `damaged_test.py ... random N` is for a build with
   `-fsanitize=address,undefined`.
+- **D3(BJ)** (`src/ml/dispersion.cpp`) is `src/qm/d3/d3_core`, shared with
+  ECCE-QM and ECCE-PW: a change of the core needs `qm_d3`, `pw_dispersion` and
+  `ml_dispersion`. The functional of each published model is in `published.cpp`;
+  a new model needs its own, and none if its data contain dispersion.
+  The cutoff is mace_mp's 40 bohr but smooth (`Lattice::switch_width`): with a
+  sharp one the energy jumps when a shell of images crosses it.
 - **NaN passes comparisons**: `fmax < limit` and `std::max` once reported
   "converged" for it. `mlp::checked()` wraps every potential of the driver.

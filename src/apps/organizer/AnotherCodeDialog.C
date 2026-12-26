@@ -32,10 +32,11 @@ AnotherCodeDialog::AnotherCodeDialog(wxWindow *parent, int count,
   //  Wrapped, so the longest sentence does not set the dialog's width.
   const int wrap = FromDIP(420);
   wxStaticText *intro = new wxStaticText(this, wxID_ANY, U(count == 1
-      ? "A new calculation is made with the final geometry, charge and "
-        "multiplicity of the selected one."
+      ? "A new calculation is made with the final geometry, charge, "
+        "multiplicity and implicit solvent of the selected one."
       : std::to_string(count) + " new calculations are made, one from each "
-        "selected calculation, with its final geometry, charge and multiplicity."));
+        "selected calculation, with its final geometry, charge and multiplicity. "
+        "The first one takes over the implicit solvent and is the set-up of the others."));
   intro->Wrap(wrap);
   top->Add(intro, 0, wxALL, 10);
   wxFlexGridSizer *grid = new wxFlexGridSizer(2, 8, 8);
