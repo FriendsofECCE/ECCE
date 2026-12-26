@@ -108,5 +108,35 @@ check('barrier forward and back as neb.x prints them',
 check('the first structure in Angstrom', ' 1.60000000 0.00000000 0.00000000' in out)
 check('an unconverged path is named', 'not converged' in parse(lambda t: t.replace('neb: convergence achieved', ''))[1])
 check('a pw.x output gives no path', parse(lambda t: t.replace('Program NEB', 'Program PWSCF'))[0] == '')
+
+
+def verify(text):
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, 'qe.pwin')
+        with open(path, 'w') as f:
+            f.write(text)
+        p = subprocess.run([sys.executable, os.path.join(PARSERS, 'verifyinput'), '-f', path, '-c', 'QuantumESPRESSO', '-a', '3'],
+                           capture_output=True, text=True)
+        return [l.split('|', 3) for l in p.stdout.splitlines() if l.count('|') >= 3], p.stderr
+
+
+good = open(STORED).read()
+found, err = verify(good)
+check('the checker accepts the input', ['GOOD', '48-53', 'path'] in [f[:3] for f in found] and
+      not [f for f in found if f[0] == 'BAD' or f[0] == 'UNSURE' and f[2] == 'keywords'] and not err, ([f for f in found if f[0] != 'GOOD'], err))
+last = good.index('LAST_IMAGE')
+for name, text, words in (
+        ('a missing last image', good[:last] + good[good.index('END_POSITIONS'):], 'LAST_IMAGE'),
+        ('an atom missing in the last image', good[:last] + re.sub(r'  H .*\n', '', good[last:], count=1), 'same atoms'),
+        ('two equal ends', good.replace('0.7500000000', '1.6000000000'), 'same structure'),
+        ('too few images', good.replace('num_of_images = 7', 'num_of_images = 2'), 'at least 3'),
+        ('the spring constants', good.replace('k_min = 0.1', 'k_min = 0.3'), 'larger than k_max'),
+        ('an unknown choice', good.replace("'broyden'", "'newton'"), 'one of'),
+        ('a wrong type', good.replace('nstep_path = 100', 'nstep_path = many'), 'an integer'),
+        ('an error in the pw.x part', good.replace('nat = 3', 'nat = 4'), 'nat = 4')):
+    found, err = verify(text)
+    check('the checker names ' + name, any(f[0] == 'BAD' and words in f[3] for f in found) and not err,
+          ([f for f in found if f[0] != 'GOOD'], err))
+check('and an unknown keyword', any(f[0] == 'UNSURE' and 'nstep_pth' in f[3] for f in verify(good.replace('nstep_path', 'nstep_pth'))[0]))
 print('FAILED' if failed else 'PASSED')
 sys.exit(bool(failed))
