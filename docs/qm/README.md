@@ -96,6 +96,9 @@ restricted-open otherwise.
   SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
   `ECCE_QM_TIMING=1` prints the wall time of each part to stderr. These three
   variables are for tests and diagnosis.
+* SCF beyond Ar (#1544): closed-shell and unrestricted runs start with ADIIS and
+  a level shift of 0.5 Eh until the orbital gradient is below 0.1, then DIIS
+  as for light elements (`tests/qm/scf_cycles_test.py`, ctest `qm_scf_cycles`).
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 
@@ -206,7 +209,7 @@ set. The density does not change; the members of a set get one energy, their mea
 
 Coulomb and exact exchange with an auxiliary basis in the Coulomb metric
 (RI-JK), `src/qm/df.cpp`: B = L^-1 (P|mn), (P|Q) = L L^T, kept in memory (naux x
-n(n+1)/2 doubles). J = B^T (B D), K from the half-transformed B with the occupied
+n(n+1)/2 doubles at most: pairs mn without overlap are left out). J = B^T (B D), K from the half-transformed B with the occupied
 orbitals. The energy, its gradient, the second derivatives and the CPHF
 response all belong to the same fitted energy, so every run type is
 consistent; the XC part, the one-electron terms and the atomic guess are as

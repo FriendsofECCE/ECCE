@@ -178,6 +178,8 @@ if(QM_PYTHON3)
   # cycles, threads) against the plain one (#1473).
   add_test(NAME qm_grid_speed COMMAND ${QM_PYTHON3} ${_qm_tests}/grid_speed_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_grid_speed PROPERTIES TIMEOUT 1800)
+  add_test(NAME qm_scf_cycles COMMAND ${QM_PYTHON3} ${_qm_tests}/scf_cycles_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_scf_cycles PROPERTIES TIMEOUT 600)
   # The small first grid finds the state of the plain SCF and ends whenever it
   # does: difficult closed shells, from atoms and from stored orbitals.
   add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm> --fit)
