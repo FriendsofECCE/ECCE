@@ -70,14 +70,26 @@ def main():
     os.environ["ECCE_LOCAL_DATA"] = data
     os.environ["ECCE_ONE_PROCESS"] = "1"
     cmds = os.path.join(work, "dialoginfo.commands")
-    open(cmds, "w").write("dialoginfo\n")
+    open(cmds, "w").close()
+    seen = []       # before the prompt, at it, after it
 
     def drive(_display):
-        time.sleep(15)
-        for step, wait in (("start Builder file://" + xyz, 20), ("dialoginfo", 3),
-                           ("answer ok", 5), ("dialoginfo", 3), ("tabs", 2)):
-            open(cmds, "a").write(step + "\n")
-            time.sleep(wait)
+        def tell(line, seconds=60):
+            return apps.tell(_display, cmds, line, seconds) or ""
+
+        def until(want, seconds):
+            end = time.monotonic() + apps.patience.limit(seconds)
+            answer = tell("dialoginfo")
+            while want not in answer and time.monotonic() < end:
+                time.sleep(0.5)
+                answer = tell("dialoginfo")
+            return answer
+        seen.append(tell("dialoginfo"))
+        tell("start Builder file://" + xyz)
+        seen.append(until("modal", 60))
+        tell("answer ok")
+        seen.append(until("none", 20))
+        tell("tabs")
 
     with xdisplay.Display() as display:
         subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
@@ -92,7 +104,7 @@ def main():
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
                            env=env, timeout=120)
     log = result.log or ""
-    info = answers(log, "dialoginfo")
+    info = [a for a in seen if a]
     said = answers(log, "answer ok")
     for line in info + said + answers(log, "tabs"):
         print("  | " + line[:300])

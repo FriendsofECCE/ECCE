@@ -53,10 +53,7 @@ def run(display, oneProcess):
         cmds = os.path.join(work, "commands")
         open(cmds, "w").close()
 
-        def append(line, wait):
-            with open(cmds, "a") as handle:
-                handle.write(line + "\n")
-            time.sleep(wait)
+        waits = []      # seconds until the small window, seconds per question
 
         # In one process the tool's window is built on the Organizer's own
         # thread, so the delay counts from after that.
@@ -64,16 +61,27 @@ def run(display, oneProcess):
         wait = 14 if oneProcess else 20
 
         def inspect(_display):
+            def append(line, wait):
+                return apps.tell(_display, cmds, line, then=wait) or ""
             append("toolstate", 1)
-            append("start Builder " + url, 0.3)
-            append("toolstate", 0.5)
-            append("start Builder " + url, 0.3)   # while it starts
-            append("toolstate", 1.7)
-            append("toolstate", 0.3)
+            append("start Builder " + url, 0)
+            append("toolstate", 0)
+            free = time.monotonic()                # the window answers again
+            append("start Builder " + url, 0)     # while it starts
+            slow = append("toolstate", 0)
+            asked = 1
+            while "state=starting" in slow and "window=shown" not in slow:
+                time.sleep(0.2)
+                slow = append("toolstate", 0)
+                asked += 1
+            shown = time.monotonic() - free
+            waits.extend((shown, max(0.0, shown / asked - 0.2)))
             if PNG:
                 append("toolshot " + PNG, 0.5)
-            time.sleep(wait)                       # the held-back "up"
-            append("toolstate", 1)
+            up = time.monotonic() + apps.patience.limit(wait + 20)
+            time.sleep(1)                          # the held-back "up"
+            while "state=starting" in append("toolstate", 0.5) and time.monotonic() < up:
+                pass
             append("closetools", 3)
             append("answer no", 3)
 
@@ -94,20 +102,29 @@ def run(display, oneProcess):
         if not check(len(states) >= 5, mode + ": toolstate answered",
                      log[-1500:]):
             return
-        before, first, second, slow, up = states[:5]
+        before, first, second = states[:3]
+        slow = next((s for s in states if "window=shown" in s), states[-1])
+        up = states[-1]
         check(before.startswith("state=none") and "busy=0" in before and
               re.search(r"\blaunches=0\b", before),
               mode + ": nothing shows before a start", before)
+        late = re.search(r" age=(\d+)ms", first)
         check("state=starting" in first and "busy=1" in first and
               'status="Opening the Builder for water-a' in first
-              and "window=none" in first,
-              mode + ": busy cursor and status line at once, no window yet",
+              and ("window=none" in first or late and int(late.group(1)) >= 1500),
+              mode + ": busy cursor and status line at once, no window before 1.5 s",
               first)
         check(re.search(r"\blaunches=1\b", second) and re.search(r"\blaunches=1\b", slow),
               mode + ": the second request was dropped while the first "
               "starts", second)
         check("state=starting" in slow and "window=shown" in slow,
-              mode + ": the small window shows after 1.5 s", slow)
+              mode + ": the small window shows while the tool starts", slow)
+        #  Shown 1.5 s after the start, or at once if the Organizer was not
+        #  free before; each question to a busy machine adds its own time.
+        shown, each = waits if waits else (99, 0)
+        check(shown <= 3.0 + 3 * each,
+              mode + ": it shows 1.5 s after the start (%.1f s; %.2f s per answer)"
+              % (shown, each), slow)
         check(up.startswith("state=up") and "busy=0" in up and
               'status=""' in up and "window=none" in up,
               mode + ": everything clears when the tool is up", up)

@@ -311,6 +311,7 @@ def run(display, pngs):
                                "ECCE_FEEDBACK_STDERR": "1",
                                "ECCE_ORGANIZER_OPEN": "file://" + running,
                                "ECCE_LOCAL_DATA": data})
+        took = time.time() - now
         log = result.log or ""
         if result.crashed:
             check(False, "the Organizer ran", "CRASHED (%s)" % result.signalName)
@@ -358,8 +359,12 @@ def run(display, pngs):
         check("plot Optimisation: max and RMS force per step (Eh/bohr), all points (4 points)" in stored and
               "plot SCF: |\u0394E| per cycle (Eh) (6 points)" in stored,
               "running (stored): the force and SCF plots", stored)
-        check(re.search(r"updated (19|2\d) s ago", stored) is not None,
-              "running (stored): updated about 20 s ago, from the job store's stamp", stored)
+        #  The box was read between `now` and the end of the run.
+        age = re.search(r"updated (\d+) (s|min) ago", stored)
+        age = int(age.group(1)) * (60 if age.group(2) == "min" else 1) if age else -1
+        check(19 <= age <= 21 + took,
+              "running (stored): its age counts from the job store's stamp, 20 s "
+              "before the start (%d s, run %.0f s)" % (age, took), stored)
         check("Frequencies: point 14 of 54" in after and "bar 0.26" in after and
               re.search(r"about (7[0-5]|6\d) s left", after) is not None,
               "live: frequency point, bar and time left", after)
