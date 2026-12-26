@@ -1,14 +1,27 @@
 # MLP (MACE): energies, geometries, vibrations and dynamics with a machine-learned potential
 
-The **MLP (MACE)** code button runs a machine-learned interatomic potential.
-The network runs in Python (PyTorch and `mace-torch`); the optimisers, the
-cell relaxation, the molecular dynamics and the vibrations are ECCE's own
-(`ecce-mlp-driver`). The first potential is MACE, trained on a large set of DFT calculations
-of crystals (MACE-MP-0 and its successors). It gives an energy, the forces
-and, for a periodic cell, the stress in seconds to minutes where a DFT
-calculation takes hours. It is meant for screening: relaxing many candidate
-structures, such as ion positions in a large oxide cell, before the best ones
-go on to CP2K or Quantum ESPRESSO.
+The **MLP (MACE)** code calculates energies, optimised structures, unit cells,
+molecular dynamics and vibrations of molecules and crystals with the MACE
+potentials [1]. The potentials MACE-MP-0 [2] and their successors were trained
+on a large set of density functional calculations of crystals. A calculation
+gives the energy, the forces and, for a crystal, the stress in seconds to
+minutes, where a density functional calculation takes hours. Typical
+applications are the comparison of many candidate structures, such as ion
+positions in a large oxide cell, before the best ones are calculated with CP2K
+or Quantum ESPRESSO, and starting structures for such calculations.
+
+One of two programs evaluates the potential, and **Program** in **Theory
+Details** selects it:
+
+| | ECCE-ML (included) | Python environment |
+|---|---|---|
+| Installation | none; the model file is downloaded once | PyTorch, `mace-torch` and ASE, about 1.5 GB |
+| Runs on | Linux, macOS and Windows | Linux and macOS |
+| Processor | CPU | CPU or NVIDIA GPU |
+| D3 dispersion | no | yes, with `torch-dftd` |
+
+The optimisation, the dynamics and the vibrations are the same in both cases.
+
 MLP (MACE) is also a code in the workflow view (`workflows`): a geometry
 arrow into an MLP step starts it from the previous step's final structure,
 charge and multiplicity (and cell), and one out of it gives the next step the
@@ -17,10 +30,83 @@ relaxed structure with its cell.
 **The energies are for screening, not for reporting.** They rank structures
 that are alike. They are not DFT energies and are not a result to quote.
 
-## Setting it up
+## ECCE-ML
 
-ECCE does not ship PyTorch, MACE or any model weights. **Register Machines**
-builds the environment for you: on the **Codes** tab of the machine, select
+ECCE-ML is a program that uses the MACE potentials [1]. It calculates energies,
+optimised structures, unit cells, molecular dynamics and vibrations of molecules
+and crystals. It is included in ECCE and is the default program of a new
+calculation. On the computer that runs ECCE, **Machine:** `localhost`, it does
+not have to be registered.
+
+### The model file
+
+ECCE-ML reads the published model file, which is downloaded once:
+
+1. Open the page of the model and download the file.
+2. Put the file into the folder `.cache/mace` in your home folder. Create the
+   folder if it does not exist. On Windows it is
+   `C:\Users\<name>\.cache\mace`.
+
+| Model | File | Page |
+|---|---|---|
+| `medium-mpa-0` | `mace-mpa-0-medium.model` | [mace_mpa_0](https://github.com/ACEsuit/mace-mp/releases/tag/mace_mpa_0) |
+| `medium-0b3` | `mace-mp-0b3-medium.model` | [mace_mp_0b3](https://github.com/ACEsuit/mace-mp/releases/tag/mace_mp_0b3) |
+| `small` | `2023-12-10-mace-128-L0_energy_epoch-249.model` | [mace_mp_0](https://github.com/ACEsuit/mace-mp/releases/tag/mace_mp_0) |
+| `medium` | `2023-12-03-mace-128-L1_epoch-199.model` | [mace_mp_0](https://github.com/ACEsuit/mace-mp/releases/tag/mace_mp_0) |
+| `large` | `MACE_MPtrj_2022.9.model` | [mace_mp_0](https://github.com/ACEsuit/mace-mp/releases/tag/mace_mp_0) |
+| `medium-omat-0` | `mace-omat-0-medium.model` | [mace_omat_0](https://github.com/ACEsuit/mace-mp/releases/tag/mace_omat_0) |
+| `small-omat-0` | `mace-omat-0-small.model` | [mace_omat_0](https://github.com/ACEsuit/mace-mp/releases/tag/mace_omat_0) |
+| `mace-matpes-pbe-0` | `MACE-matpes-pbe-omat-ft.model` | [mace_matpes_0](https://github.com/ACEsuit/mace-foundations/releases/tag/mace_matpes_0) |
+| `mace-matpes-r2scan-0` | `MACE-matpes-r2scan-omat-ft.model` | [mace_matpes_0](https://github.com/ACEsuit/mace-foundations/releases/tag/mace_matpes_0) |
+
+A model that the Python environment has downloaded into `~/.cache/mace` or
+into `~/ecce-mlp` is found there. To use another folder, set the environment
+variable `ECCE_ML_MODELS` to it. If the file is missing, the output names the
+file, its page and the folders that were searched.
+
+### An example: the unit cell of silicon
+
+1. Build the cubic cell of silicon with eight atoms and *a* = 5.431 Å in the
+   Builder and save it in an MLP (MACE) calculation.
+2. In the Editor, choose **Runtype:** `Geometry`. In **Runtype Details...**,
+   tick **Relax the cell as well as the atoms**. In **Theory Details...**, leave
+   **Program:** at `ECCE-ML (included)` and the model at `medium-mpa-0`.
+3. Click **Launch...**, leave **Machine:** at `localhost` and click **Launch**.
+
+The optimisation converges after 7 steps with *a* = 5.466 Å and the total energy
+−43.318 eV, and takes a few seconds. The model was trained on PBE data, and PBE
+gives a longer cell axis than the experimental value of 5.431 Å.
+
+### On another computer
+
+ECCE-ML uses `bin/ecce-mlp-driver` of the ECCE installation on that computer.
+Without an installation, copy the file `bin/ecce-mlp-driver` of an ECCE for the
+same operating system to it, register the computer in **Register
+Machines** and give the path in the file `~/.ECCE/CONFIG.<machine>` on the
+computer that runs ECCE:
+
+    ecce-mlp-driver: /home/you/bin/ecce-mlp-driver
+
+The machine is then offered for MLP (MACE) calculations. The model file has to
+be on that computer as well, in the folder named above.
+
+### Capabilities and limits
+
+- ECCE-ML runs on the processor and uses the number of cores given in the
+  Launch window. An NVIDIA GPU requires the Python environment.
+- D3 dispersion requires the Python environment.
+- The potential contains the elements of its training set. An element that the
+  model does not contain stops the calculation with a message.
+- Charge and spin are not part of the model.
+
+In a terminal, `ecce-ml MODEL FILE.xyz` prints the energy, the forces and the
+stress of one structure; `ecce-ml` without arguments lists the options.
+
+## Setting up the Python environment
+
+The Python environment is needed only for **Program:** `Python environment`.
+ECCE does not contain PyTorch, `mace-torch` or model files. **Register
+Machines** builds the environment: on the **Codes** tab of the machine, select
 **MLP (MACE)** and press **Set up...** next to **Program**. Give a folder on
 that machine (`~/ecce-mlp` by default), then the PyTorch build:
 
@@ -91,19 +177,22 @@ structure.
 
 **Theory Details** has:
 
+- **Program.** `ECCE-ML (included)` or `Python environment`, as described
+  above. A calculation from an ECCE version without this choice keeps the
+  Python environment.
 - **MACE model.** The default is `medium-mpa-0`, trained on the Materials
   Project and Alexandria data and released under the MIT licence, as are
   `medium-0b3`, `small`, `medium` and `large`. The models marked (ASL)
   (`medium-omat-0`, `small-omat-0`, `mace-matpes-pbe-0`,
   `mace-matpes-r2scan-0`) are under the Academic Software License, which does
   not allow commercial use; the panel says so when one is chosen, and so does
-  the output file. Which model ran, the version of the `mace-torch` package and
-  its licence are stored with the result and printed at the top of the output.
+  the output file. The model, its licence and the version of the program (ECCE-ML or
+  `mace-torch`) are stored with the result and printed at the top of the output.
 - **Precision**, `float32` (the default) or `float64`. `float32` is faster
   on a CPU, and is enough for screening. Use `float64` for a
   tight optimisation near the minimum or to check a result.
-- **D3 dispersion.** Adds Grimme's D3 correction on top of the model. It needs
-  the `torch-dftd` package in the same environment; without it the job stops
+- **D3 dispersion.** Adds Grimme's D3 correction on top of the model. It is
+  available with the Python environment only and needs the `torch-dftd` package in the same environment; without it the job stops
   with a message saying so. Most of these models were trained on PBE data,
   which has no dispersion, so the option is for systems where van der Waals
   attraction matters, such as layers or molecules on a surface.
@@ -214,6 +303,8 @@ comment line when there is one:
     Na 0.0 0.0 0.0
     Cl 2.0 2.0 2.0
 
+With ECCE-ML, line 1 also has `engine=ecce-ml`, and
+`ecce-mlp-driver FILE.mlpin > FILE.mlpout` runs the file in a terminal.
 A Vibration run adds `delta=<step>` to line 1, a cell relaxation
 `pressure=<GPa>`, and a Molecular Dynamics run `runtype=MD` with
 `ensemble=NVT|NVE timestep=<fs> temperature=<K> tau=<fs> mdsteps=<n>
@@ -293,3 +384,13 @@ On the command line, `ecce-sites interstitial host.xyz --element Li` and
 `ecce-sites vacancy host.xyz --element Cl --max-dist 6` print the distinct
 sites (add `--out DIR` for one structure file per site); the host is an
 extended xyz file with a `Lattice=` entry.
+
+## References
+
+1. I. Batatia, D. P. Kovács, G. N. C. Simm, C. Ortner, G. Csányi, *Adv. Neural
+   Inf. Process. Syst.* **2022**, *35*,
+   [arXiv:2206.07697](https://arxiv.org/abs/2206.07697)
+2. I. Batatia et al., *A foundation model for atomistic materials chemistry*,
+   [arXiv:2401.00096](https://arxiv.org/abs/2401.00096)
+
+[How to cite ECCE](citing-ecce.md) has the reference for ECCE itself.

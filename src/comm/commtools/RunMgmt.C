@@ -722,8 +722,11 @@ bool RunMgmt::registerLocalMachine(string& msg)
         string paths = "";
         vector<string> codes = CodeFactory::getMachineCodeNames();
         for (size_t i = 0; i < codes.size(); i++) {
-          // A code shipped with ECCE (ECCE-QM) has no path to register.
-          if (RefMachine::bundledCode(codes[i], "localhost"))
+          // A code shipped with ECCE (ECCE-QM) has no path to register, unless
+          // it can also run a program of the user's.
+          string setting, program;
+          if (RefMachine::bundledCode(codes[i], "localhost") &&
+              !RefMachine::ownProgramWhen(codes[i], setting, program))
             continue;
           // A retired code (no New Calculation entry) is not offered.
           if (!CodeFactory::isRegistered(codes[i]))

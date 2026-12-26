@@ -36,7 +36,9 @@ class Mlp(Generator):
         run = self.value('RunType')
         if run not in (b'Energy', b'Geometry', b'Vibration', b'Molecular Dynamics'):
             self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration and Molecular Dynamics only)")
-        kw = [b'mlp', b'runtype=' + (b'MD' if run == b'Molecular Dynamics' else run), b'model=' + self.Model(), b'dtype=' + self.Precision(), b'dispersion=' + (b'on' if self.flag('ES.Theory.MLP.Dispersion') else b'off')]
+        kw = [b'mlp', b'runtype=' + (b'MD' if run == b'Molecular Dynamics' else run), b'model=' + self.Model(), b'dtype=' + self.Precision(), b'dispersion=' + (b'on' if self.flag('ES.Theory.MLP.Dispersion') and not self.EcceMl() else b'off')]
+        if self.EcceMl():
+            kw.append(b'engine=ecce-ml')
         if run == b'Geometry':
             cell = self.flag('ES.Runtype.GeomOpt.RelaxCell')
             if cell and not self.cell:
@@ -54,6 +56,10 @@ class Mlp(Generator):
                 v = (self.Positive if positive else self.NonNegative)('ES.Runtype.MD.' + key, default)
                 kw.append(name.encode() + b'=' + (str(int(v)).encode() if integer else scalar(v)))
         return b' '.join(kw)
+
+    # No value: a calculation from before the choice, which ran with Python.
+    def EcceMl(self, *args):
+        return self.value('ES.Theory.MLP.Program').startswith(b'ECCE-ML')
 
     # The menu entry may carry a note after a space, e.g. "medium-omat-0 (ASL)".
     def Model(self, *args):

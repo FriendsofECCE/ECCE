@@ -3,11 +3,11 @@
 // ready for ecce-series (#728).
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
-#include <sys/stat.h>
 
 #include "sites.hpp"
 
@@ -67,7 +67,8 @@ int main(int argc, char** argv) {
     if (element.empty()) throw std::runtime_error("--element is required");
     mlp::mass_of(element);
     if (!outdir.empty()) {
-      mkdir(outdir.c_str(), 0777);
+      std::error_code ignored;  // write_file reports a folder that cannot be written
+      std::filesystem::create_directory(outdir, ignored);
       write_file(outdir + "/host.xyz", mlp::write_extxyz(host, "screen=host"));
     }
     std::ostringstream table;

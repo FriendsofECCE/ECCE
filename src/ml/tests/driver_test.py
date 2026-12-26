@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""ECCE-ML inside ecce-mlp-driver (engine=ecce-ml).
+
+    driver_test.py DRIVER ECCE_ML DATA            small model of our own (ctest)
+    driver_test.py DRIVER ECCE_ML DATA PYTHON     the published model as well,
+        against mace-torch in that Python (set TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1)
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+driver, program, data = (os.path.abspath(p) for p in sys.argv[1:4])
+python = sys.argv[4] if len(sys.argv) > 4 else None
+runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../scripts/ecce-mlp")
+
+WATER = """3
+Properties=species:S:1:pos:R:3
+O 0.0 0.0 0.0
+H 0.98 0.05 0.0
+H -0.20 0.97 0.02
+"""
+SILICON = """2
+Lattice="0.0 2.75 2.75 2.75 0.0 2.75 2.75 2.75 0.0" Properties=species:S:1:pos:R:3 pbc="T T T"
+Si 0.0 0.0 0.0
+Si 1.42 1.35 1.40
+"""
+failed = 0
+
+
+def check(what, good):
+    global failed
+    print("%-4s %s" % ("ok" if good else "FAIL", what))
+    failed += not good
+
+
+def run(extra, options, structure, env=None):
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "a.mlpin"), "w") as f:
+            f.write("mlp " + options + "\n" + structure)
+        return subprocess.run([driver, "a.mlpin"] + extra, cwd=d, env=dict(os.environ, **(env or {})),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=280).stdout.decode().replace("\r\n", "\n")
+
+
+def numbers(text, start, end):
+    m = re.findall(start + r"(.*?)" + end, text, re.S)
+    return [float(v) for v in re.findall(r"-?\d+\.\d+", m[-1])] if m else []
+
+
+def largest(a, b):
+    return max(abs(x - y) for x, y in zip(a, b)) if a and len(a) == len(b) else 1e9
+
+
+with tempfile.TemporaryDirectory() as d:
+    # A folder name with a letter outside ASCII, as home folders have.
+    folder = os.path.join(d, "modellår")
+    os.mkdir(folder)
+    shutil.copy(os.path.join(data, "density.model"), os.path.join(folder, "macempa0mediummodel"))
+    env = {"ECCE_ML_MODELS": folder, "OMP_NUM_THREADS": "2"}
+    with open(os.path.join(data, "silicon.xyz")) as f:
+        silicon = f.read()
+    direct = subprocess.run([program, os.path.join(folder, "macempa0mediummodel"), os.path.join(data, "silicon.xyz")],
+                            stdout=subprocess.PIPE).stdout.decode()
+    text = run([], "engine=ecce-ml runtype=Energy model=medium-mpa-0 dtype=float64", silicon, env)
+    a = float(re.search(r"energy (\S+) eV", direct).group(1))
+    b = numbers(text, "ECCE-MLP-FINAL\nenergy:", "\n")
+    check("energy through the driver", b and abs(a - b[0]) < 1e-9)
+    check("stress through the driver", "stress (kbar)" in text)
+    check("references named", "arXiv:2401.00096" in text)
+    for options in ("runtype=Geometry relax=cell steps=3", "runtype=MD mdsteps=5 every=1", "runtype=Vibration"):
+        text = run([], options + " engine=ecce-ml model=medium-mpa-0 dtype=float64", silicon, env)
+        check(options, "ecce-mlp terminated normally" in text)
+    none = {"ECCE_ML_MODELS": folder, "HOME": d, "XDG_CACHE_HOME": d}
+    text = run([], "engine=ecce-ml runtype=Energy model=large", silicon, none)
+    check("missing model named", "MACE_MPtrj_2022.9.model" in text and "releases/tag/mace_mp_0" in text and folder in text and "terminated normally" not in text)
+    text = run([], "engine=ecce-ml runtype=Energy model=mace-mh-1", silicon, none)
+    check("unknown model named", "does not know the model mace-mh-1" in text and "Python environment" in text)
+
+if python:
+    for name, structure, options in (("water", WATER, "optimizer=BFGS relax=atoms"),
+                                     ("silicon", SILICON, "optimizer=BFGS relax=cell")):
+        options = "runtype=Geometry model=medium-mpa-0 dtype=float64 fmax=0.001 " + options
+        one = run([], "engine=ecce-ml " + options, structure)
+        two = run([python, runner], options, structure)
+        energies = [numbers(t, "ECCE-MLP-FINAL\nenergy:", "\n") for t in (one, two)]
+        frames = [numbers(t, r"ECCE-MLP-FRAME [^\n]*\nenergy:[^\n]*\n", "ECCE-MLP-ENDFRAME") for t in (one, two)]
+        converged = "Optimisation converged" in one and "Optimisation converged" in two
+        print("     %s: |dE| %.1e eV, largest difference of the final structure %.1e A" %
+              (name, largest(*energies), largest(*frames)))
+        check(name + " optimised as with mace-torch", converged and largest(*energies) < 1e-6 and largest(*frames) < 1e-5)
+sys.exit(1 if failed else 0)

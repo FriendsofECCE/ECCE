@@ -22,6 +22,9 @@ issues: [728]
   `#include "mlpdriver.hpp"` spelled exactly so; the concatenation removes
   that string. The inline command is one `sh -c` argument: the 128 KiB
   per-argument limit (MAX_ARG_STRLEN) bounds setup script + driver source.
+- **The worker is one of two evaluators**: with `engine=ecce-ml` the driver
+  computes the network itself (ecce-ml-in-the-driver-955.md); the pipe below is
+  the Python environment, and is not built on Windows.
 - **Worker protocol** (`ecce-mlp --worker`): requests on stdin, replies on
   fd 3, because mace/torch print warnings to stdout. `init n pbc model
   dtype disp` + symbols → `ok\tname\tversion\tlicence\tweights`; `eval`,

@@ -244,6 +244,7 @@ file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
 # build without ecce-qm, which downloads nothing, has no ecce-pw either.
 option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
 option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code" ${ECCE_BUILD_QM})
+option(ECCE_BUILD_ML "Build, test and install ecce-ml, which runs MACE models without PyTorch" ${ECCE_BUILD_QM})
 option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
 option(ECCE_BUILD_SE "Build, test and install ecce-se, the built-in GFN2-xTB engine" ${ECCE_BUILD_QM})
 # Whether PW and MD are codes in the menus (#1189, #1181). A pack with "offer
@@ -1933,14 +1934,13 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_si_export.py
 
 # scripts/ecce-mlp (#728): gensub copies it into the run directory of an ML
 # Potential job, so it only has to exist on the client.  ecce-mlp-driver
-# (src/mlp) runs its optimisers and dynamics; its one-file source goes to
-# scripts/ for ecce-mlp-setup to compile on a machine without ECCE.
-if(UNIX)
-  add_subdirectory(src/mlp)
-  install(TARGETS ecce-mlp-driver ecce-sites RUNTIME DESTINATION bin COMPONENT client)
-  install(FILES ${CMAKE_BINARY_DIR}/src/mlp/ecce-mlp-driver.cpp
-          DESTINATION scripts COMPONENT client)
-endif()
+# (src/mlp) runs its optimisers and dynamics, with ECCE-ML (src/ml) inside; its
+# one-file source, without ECCE-ML, goes to scripts/ for ecce-mlp-setup to
+# compile on a machine without ECCE.
+add_subdirectory(src/mlp)
+install(TARGETS ecce-mlp-driver ecce-sites RUNTIME DESTINATION bin COMPONENT client)
+install(FILES ${CMAKE_BINARY_DIR}/src/mlp/ecce-mlp-driver.cpp
+        DESTINATION scripts COMPONENT client)
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-mlp
                  ${CMAKE_SOURCE_DIR}/scripts/ecce-mlp-setup
         DESTINATION scripts
@@ -4196,13 +4196,21 @@ add_test(NAME mlp_mace
                  ${CMAKE_SOURCE_DIR}/tests/mlp/mace_test.py)
 set_tests_properties(mlp_mace PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 # ecce-mlp-driver against ASE (#728), built-in Lennard-Jones; the real-MACE
-# part needs --mace <python> and is run by hand.
-if(TARGET ecce-mlp-driver)
+# part needs --mace <python> and is run by hand.  Windows has no Python worker
+# and may have no sh; ml_driver (src/ml) runs the driver there.
+if(TARGET ecce-mlp-driver AND NOT WIN32)
   add_test(NAME mlp_driver
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_SOURCE_DIR}/tests/mlp/driver_test.py
                    --driver $<TARGET_FILE:ecce-mlp-driver>)
   set_tests_properties(mlp_driver PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  # The program choice, from ai.mlp through gensub to a run of ECCE-ML (#955).
+  if(ECCE_BUILD_ML)
+    add_test(NAME mlp_ecce_ml_job
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/mlp/ecce_ml_job_test.py
+                     --driver $<TARGET_FILE:ecce-mlp-driver>)
+    set_tests_properties(mlp_ecce_ml_job PROPERTIES TIMEOUT 300)
+  endif()
   # Site screening: interstitial sites and vacancy pairs against crystallography.
   add_test(NAME mlp_sites
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/mlp/sites_test.py
@@ -9045,6 +9053,14 @@ endif()
 if(ECCE_BUILD_PW)
   add_subdirectory(src/pw)
 endif()
+# ecce-ml: MACE models without PyTorch (#955). ecce-mlp-driver has the same code
+# inside; the notice names mace and e3nn, from which formulas are derived.
+if(ECCE_BUILD_ML)
+  add_subdirectory(src/ml)
+  install(TARGETS ecce-ml RUNTIME DESTINATION bin COMPONENT client)
+  install(FILES ${CMAKE_SOURCE_DIR}/src/ml/NOTICE.txt
+          DESTINATION doc/licenses RENAME ecce-ml-NOTICE.TXT COMPONENT client)
+endif()
 if(ECCE_OFFER_PW)
   install(TARGETS ecce-pw RUNTIME DESTINATION bin COMPONENT client)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/pseudodojo
@@ -9221,6 +9237,9 @@ if(TARGET ecce-qm)
 endif()
 if(TARGET ecce-md)
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-md=bin/ecce-md)
+endif()
+if(TARGET ecce-ml)
+  list(APPEND ECCE_COMMAND_WRAPPERS ecce-ml=bin/ecce-ml)
 endif()
 if(TARGET ecce-se AND ECCE_OFFER_SE)
   list(APPEND ECCE_COMMAND_WRAPPERS ecce-se=bin/ecce-se)

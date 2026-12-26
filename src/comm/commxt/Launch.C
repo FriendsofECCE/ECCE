@@ -59,6 +59,7 @@
 
 
 #include "tdat/QueueMgr.H"
+#include "tdat/GUIValues.H"
 #include "tdat/RefMachine.H"
 #include "tdat/SubmitHeaderCheck.H"
 #include "tdat/ExcludeNodes.H"
@@ -1953,6 +1954,21 @@ bool Launch::checkInputRemotely(void)
 }
 
 
+//  Whether this job runs the program that comes with ECCE.
+static bool usesOwnProgram(TaskJob *job, const string& code)
+{
+  //  True as well for a code that has no other program.
+  string setting, program;
+  if (!RefMachine::ownProgramWhen(code, setting, program)) return true;
+  ICalculation *calc = dynamic_cast<ICalculation*>(job);
+  if (calc == 0) return false;
+  std::unique_ptr<GUIValues> details(calc->guiparams());
+  const string::size_type eq = setting.find('=');
+  GUIValue *value = details ? details->get(setting.substr(0, eq)) : 0;
+  return value != 0 && eq != string::npos &&
+      value->getValueAsString() == setting.substr(eq + 1);
+}
+
 //  A job submitted to a machine where the code is not installed is accepted
 //  by the queue and fails there, with nothing said before the submit (#1422).
 //  The program registered for this machine is therefore looked for on it.
@@ -1967,7 +1983,8 @@ bool Launch::validateCodeProgram(void)
   if (code.empty() || machine.empty())
     return true;
   //  ECCE's own program travels with ECCE.
-  if (RefMachine::bundledCode(code, machine))
+  const bool own = usesOwnProgram(p_taskjob, code);
+  if (own && RefMachine::bundledCode(code, machine))
     return true;
 
   //  A module puts the program on the machine only when the job script loads
@@ -1979,9 +1996,17 @@ bool Launch::validateCodeProgram(void)
     return true;
 
   RefMachine *rm = RefMachine::refLookup(machine);
-  const string path = rm == 0 ? string() :
+  string path = rm == 0 ? string() :
       RefMachine::exePath(code, machine, rm->vendor(), rm->model());
-  const string where = "Tools > Register Machines, Codes tab.";
+  string where = "Tools > Register Machines, Codes tab.";
+  string setting, program;
+  if (own && RefMachine::ownProgramWhen(code, setting, program)) {
+    //  Elsewhere it is looked for where gensub's job script does.
+    const auto given = cfg.find(program);
+    path = given != cfg.end() ? given->second
+                              : string(Ecce::ecceHome()) + "/bin/" + program;
+    where = "the line \"" + program + ": PATH\" of CONFIG." + machine + ".";
+  }
 
   if (path.empty()) {
     //  The machine entry lists the code but names no program for it.
