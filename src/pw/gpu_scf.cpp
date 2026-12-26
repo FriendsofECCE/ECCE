@@ -140,8 +140,10 @@ bool CardScf::plausible(double found, double electrons) {
 bool CardScf::goesOn(double error, double electrons, double tolerance) {
   if (!card_) return false;
   // Bands no better than kFinest leave noise in the density: stop once the
-  // mixing no longer gains from an iteration, or when one more is likely the last.
-  const bool stalls = accuracy_ <= kFinest && before_ > 0 && error > 0.3 * before_;
+  // mixing no longer gains, or when one more iteration is likely the last. Two
+  // poor steps in a row happen in double precision too, and here they cost little.
+  slow_ = accuracy_ <= kFinest && before_ > 0 && error > 0.3 * before_ ? slow_ + 1 : 0;
+  const bool stalls = slow_ == 3;
   before_ = error;
   return converged_ && !stalls && error > std::max(10 * tolerance, kFinest * electrons);
 }

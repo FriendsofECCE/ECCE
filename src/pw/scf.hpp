@@ -117,8 +117,8 @@ class PlaneWaveSystem {
     Eigen::VectorXd vDown, vhxcDown;   // with spin only; the others are then those of spin up
     double hartree = 0, xc = 0;
   };
-  // magnetisation: empty without spin.
-  Potential potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation = {}) const;
+  // magnetisation: empty without spin.  energiesOnly: no potentials, a third of the time.
+  Potential potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation = {}, bool energiesOnly = false) const;
 
   ScfResult run(const std::function<void(const Iteration&)>& report, const ScfStart* from = nullptr) const;
 

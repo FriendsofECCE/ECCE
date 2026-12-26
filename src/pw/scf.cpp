@@ -139,26 +139,24 @@ Eigen::MatrixXcd PlaneWaveSystem::startingBands(const Hamiltonian& h, int bands)
   return start;
 }
 
-PlaneWaveSystem::Potential PlaneWaveSystem::potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation) const {
+PlaneWaveSystem::Potential PlaneWaveSystem::potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation, bool energiesOnly) const {
   Potential p;
   const Eigen::VectorXcd all = rho + rhoCore_;
-  XcResult xc = opt_.spin ? exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all, magnetisation)
-                          : exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all);
+  XcResult xc = opt_.spin ? exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all, magnetisation, nullptr, energiesOnly)
+                          : exchangeCorrelation(opt_.functional, crystal_.cell, fft_, g_, all, nullptr, energiesOnly);
   p.xc = xc.energy;
-  Eigen::VectorXcd hartree = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(fft_.size())), local = hartree;
-  for (Eigen::Index i = 0; i < rho.size(); ++i) {
-    const Eigen::Index at = static_cast<Eigen::Index>(g_.grid[i]);
-    local[at] = vlocal_[i];
-    if (i) hartree[at] = 4 * kPi / g_.q2[i] * rho[i];   // G = 0 cancels against the ions
-  }
   p.hartree = electrostaticNorm(crystal_.cell, g_, rho);
-  fft_.toReal(hartree.data(), &g_.reach);
-  fft_.toReal(local.data(), &g_.reach);
-  p.vhxc = hartree.real() + xc.v;
-  p.v = p.vhxc + local.real();
+  if (energiesOnly) return p;
+  // The Hartree potential as the real part, that of the ions as the imaginary part.
+  Eigen::VectorXcd both = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(fft_.size()));
+  for (Eigen::Index i = 0; i < rho.size(); ++i)   // G = 0 cancels against the ions
+    both[static_cast<Eigen::Index>(g_.grid[i])] = (i ? 4 * kPi / g_.q2[i] * rho[i] : cplx(0)) + cplx(0, 1) * vlocal_[i];
+  fft_.toReal(both.data(), &g_.reach);
+  p.vhxc = both.real() + xc.v;
+  p.v = p.vhxc + both.imag();
   if (opt_.spin) {
-    p.vhxcDown = hartree.real() + xc.vDown;
-    p.vDown = p.vhxcDown + local.real();
+    p.vhxcDown = both.real() + xc.vDown;
+    p.vDown = p.vhxcDown + both.imag();
   }
   return p;
 }
@@ -292,7 +290,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     r.times.density += seconds() - t;
 
     t = seconds();
-    Potential vout = potential(out, outMoment);
+    const Potential vout = potential(out, outMoment, true);
     r.times.potential += seconds() - t;
     Energies e;
     double bandSum = 0;

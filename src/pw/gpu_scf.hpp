@@ -38,6 +38,7 @@ class CardScf {
   std::size_t points_ = 0;
   bool loaded_ = false, converged_ = true;
   double accuracy_ = 0, before_ = 0;
+  int slow_ = 0;
 };
 
 }  // namespace pw
