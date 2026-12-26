@@ -714,6 +714,8 @@ protected:
   void addGlobalTools(wxMenu & menu);
   WxResourceTreeItemData * nearestContainer(WxResourceTreeItemData * node,
                                             ResourceType * resType);
+  WxResourceTreeItemData * topContainer(WxResourceTreeItemData * node,
+                                        ResourceType * resType);
   void OnGlobalTool(wxCommandEvent& event);
   // Tools > Energy Calculator (#573).
   class CompareEnergiesDialog *newCompareEnergiesDialog(const vector<EcceURL>& sel);

@@ -94,7 +94,9 @@ def run(display):
                 h.write("tablecontextmenu %s\n" % u)
                 h.write("panelkind %s\n" % u)
                 h.write("panelrows x\n")
-            time.sleep(9)
+                h.write("newprompt file://%s project\n" % project)
+                h.write("dialoginfo\n")
+            time.sleep(13)
 
         result = apps.run(display, "organizer", windowTimeout=60, settle=40,
                           env={"ECCE_TEST_ORGANIZER": cmds,
@@ -133,6 +135,9 @@ def run(display):
         m = re.search(r"viewer-end=(\d+) progress=(\d+) height=(\d+)", rows)
         check(m is not None and int(m.group(1)) <= int(m.group(2)),
               "a finished calculation's Viewer button is above its progress", rows)
+        check("(x) Inside menus|( ) In the top folder" in log,
+              "New Project says where the project goes and offers the top folder",
+              re.findall("ECCE_TEST_ORGANIZER: dialoginfo.*", log))
         f = menus[1]
         check("Compare Energies..." in f, "a folder offers Compare Energies", f)
         check("Checks" not in f and "Rank" not in f, "a folder has no Checks or Rank", f)

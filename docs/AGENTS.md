@@ -1641,7 +1641,9 @@ opened after a change follows it; the tab strip itself is made when the
 Organizer starts, so going from Windowed to tabs needs a restart (a fresh install is Normal). The window's
 menu bar is the active tab's. One calculation right-clicked in the project table
 has the tree's menu (New from This, Run); several have Run > Launch Selected and
-the other batch items. Right-click on a tab: **Open in Window** (this
+the other batch items. File > New > Project with a project or calculation
+selected asks **Where**: inside that project (chosen) or in the top folder.
+Right-click on a tab: **Open in Window** (this
 time) and **Always open in a window** (also sets that tool's row to Window);
 the tool's **Window > Move to Tabs** puts it back. With
 `ECCE_ONE_PROCESS=0` every tool opens in a window whatever the setting. Test

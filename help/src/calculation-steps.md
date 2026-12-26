@@ -26,7 +26,8 @@ a project.
 1. In the Organizer, select your home folder in the tree on the left.
 2. Choose **File > New > Project...**.
    You can also right-click the folder and choose **New... > Project...**.
-3. In the window "New Project Name", enter `tutorial`.
+3. In the window "New Project Name", enter `tutorial`. If the window asks
+   **Where**, choose **In the top folder**.
 4. Click **OK**.
 
 The project appears in the tree. Names may contain letters, digits, `.`,

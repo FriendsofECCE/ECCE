@@ -14,7 +14,9 @@ the second page.
 2. Choose **File > Open Example Calculations** to get finished calculations
    to look at. See [Example calculations](example-calculations.md).
 3. Choose **File > New > Project...** (or right-click **Local data** and
-   choose **New... > Project...**). A project is a folder. Select the project
+   choose **New... > Project...**). A project is a folder. When another project
+   or a calculation is selected, the window asks whether to make the new one
+   inside that project or in the top folder. Select the project
    and choose **File > New** again to create a calculation in it. See
    [Your first calculation](first-calculation.md).
 4. ECCE-QM is built in. For other codes, see

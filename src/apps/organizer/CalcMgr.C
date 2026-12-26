@@ -3615,8 +3615,11 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string parentUrl, code;
       args >> parentUrl >> code;
-      ResourceType *rt = ResourceDescriptor::getResourceDescriptor()
-          .getResourceType("virtual_document", "ecceCalculation", code);
+      // CODE "project": File > New > Project.
+      ResourceDescriptor &nrd = ResourceDescriptor::getResourceDescriptor();
+      ResourceType *rt = code == "project"
+          ? nrd.getResourceType("collection", "ecceProject", "")
+          : nrd.getResourceType("virtual_document", "ecceCalculation", code);
       WxResourceTreeItemData *parentNode = findNode(EcceURL(parentUrl),
                                                     true, true);
       if (!rt || !parentNode) {
@@ -4248,6 +4251,11 @@ void CalcMgr::runTestCommand(const string& line)
           if (c->IsTopLevel() || !c->IsShown()) continue;
           if (wxButton *b = wxDynamicCast(c, wxButton))
             buttons += (buttons.empty() ? "" : "|") + b->GetLabelText();
+          if (wxRadioBox *r = wxDynamicCast(c, wxRadioBox))
+            for (unsigned int k = 0; k < r->GetCount(); k++)
+              buttons += wxString(buttons.empty() ? "" : "|") +
+                         ((int)k == r->GetSelection() ? "(x) " : "( ) ") +
+                         r->GetString(k);
           collect(c);
         }
       };
@@ -6299,6 +6307,27 @@ WxResourceTreeItemData * CalcMgr::nearestContainer(
     node = up;
   }
   return 0;
+}
+
+
+/**
+ * The outermost folder above node that can hold a resType: the user's home on
+ * a server, else the top of the tree.
+ */
+WxResourceTreeItemData * CalcMgr::topContainer(
+    WxResourceTreeItemData * node, ResourceType * resType)
+{
+  EDSIServerCentral central;
+  const EcceURL home = central.getDefaultUserHome();
+  WxResourceTreeItemData *top = 0;
+  while ((node = nearestContainer(node, resType))) {
+    top = node;
+    if (node->getUrl() == home) break;
+    WxResourceTreeItemData *up = p_treeCtrl->getParent(node);
+    if (up == node) break;
+    node = up;
+  }
+  return top;
 }
 
 
@@ -16675,6 +16704,18 @@ void CalcMgr::createResource(ResourceType * resType,
       ewxTextEntryDialog dialog(this, infoStr, "New " + name + " Name",
                                 name, wxOK | wxCANCEL);
       dialog.spacesToUnderscores();
+      // Beside a selected calculation or project a new project lands inside
+      // that project; say so, with the top folder one click away.
+      WxResourceTreeItemData *top =
+          resType->getName() == "project" ? topContainer(parent, resType) : 0;
+      if (top && top != parent) {
+        wxArrayString places;
+        places.Add(wxString::Format(_("Inside %s"),
+                                    p_treeCtrl->GetItemText(parent->GetId())));
+        places.Add(wxString::Format(_("In the top folder, %s"),
+                                    p_treeCtrl->GetItemText(top->GetId())));
+        dialog.addChoices(_("Where"), places);
+      }
       //  The menu action's window disabler and busy cursor are lifted
       //  while the user types: the prompt is not busy work.
       const bool held = p_disabler != 0;
@@ -16689,9 +16730,10 @@ void CalcMgr::createResource(ResourceType * resType,
       }
       if (answer == wxID_OK) {
         name = dialog.GetValue();
-        if (resType->isValidResourceName(name))
+        if (resType->isValidResourceName(name)) {
+          if (dialog.choice() == 1) parent = top;
           break;
-        else
+        } else
           showInvalidMsg = true;
       }
       else
