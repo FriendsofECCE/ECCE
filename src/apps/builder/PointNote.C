@@ -7,10 +7,13 @@
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
+#include "dsm/BandTop.H"
 #include "dsm/ICalculation.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/JCode.H"
+#include "dsm/QstStructures.H"
 #include "dsm/TaskJob.H"
+#include "dsm/VDoc.H"
 #include "tdat/PropVector.H"
 #include "tdat/ResultsFromCalc.H"
 #include "tdat/TProperty.H"
@@ -45,6 +48,7 @@ const std::vector<double> *pathValues(IPropCalculation *calc, const char *key)
 struct Path {
   const std::vector<double> *coord;
   bool irc;
+  const std::vector<double> *band;   // the images' energies of an NEB, else 0
   int points() const { return (int)coord->size(); }
 };
 
@@ -53,12 +57,18 @@ bool readPath(IPropCalculation *calc, Path& path)
   if (!calc) return false;
   path.coord = pathValues(calc, "IRCCOORD");
   path.irc = path.coord != 0;
+  const TaskJob *job = dynamic_cast<TaskJob*>(calc);
+  path.band = path.irc && job &&
+      tsImagesOnly(job->getProp(VDoc::getEcceNamespace() + ":runtype"))
+          ? pathValues(calc, "IRCENERGY") : 0;
   if (!path.irc) path.coord = pathValues(calc, "SCANCOORD");
   return path.coord != 0;
 }
 
 int tsRow(const Path& path)
 {
+  // An image's coordinate is its number: 0 is the reactant.
+  if (path.band) return bandTopImage(*path.band);
   for (int i = 0; i < path.points(); i++)
     if ((*path.coord)[i] == 0) return i;
   return -1;
@@ -112,14 +122,14 @@ std::string panelPointNote(PropertyPanel *panel)
   const std::string cls = panel->getClass();
   const bool energies = panel->getName() == "Energies";
   // The Hessian of an IRC job is the one at its TS, whatever came after.
-  const bool atTs = path.irc && (cls == "NModePanel" || cls == "ThermoPanel" ||
+  const bool atTs = path.irc && !path.band && (cls == "NModePanel" || cls == "ThermoPanel" ||
                                  printsAtTs(calc));
   const int row = atTs ? tsRow(path) : propertiesPoint(calc);
   std::string s;
   if (row >= 0)
     s = "P" + pointOf(path, row) + (atTs ? "" : path.irc ? " (last computed)" : " (last point)");
   else
-    s = atTs ? "Transition state of the IRC" : "Last computed point of the IRC";
+    s = atTs ? std::string("Transition state of the IRC") : std::string("Last computed point of the ") + (path.band ? "band" : "IRC");
   s += energies ? "." : "; not stored for the other points.";
   if (energies && path.irc && !atTs && calc->getProperty("EZEROPT"))
     s += " Zero-point and thermal terms: transition state.";
@@ -153,7 +163,7 @@ int propertiesPoint(IPropCalculation *calc)
   Path path;
   if (!readPath(calc, path)) return -1;
   if (!path.irc) return path.points() - 1;
-  if (printsAtTs(calc)) return tsRow(path);
+  if (!path.band && printsAtTs(calc)) return tsRow(path);
   // The end computed last depends on the code and the directions asked for;
   // the total energy tells which.  Two equal ends (a symmetric path) do not.
   const std::vector<double> *e = pathValues(calc, "IRCENERGY");

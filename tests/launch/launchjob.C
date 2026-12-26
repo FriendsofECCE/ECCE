@@ -951,6 +951,17 @@ int main(int argc, char** argv)
       cout << items[i]->getRegisteredMachine()->refname() << endl;
     return 0;
   }
+  if (mode == "machinelogin" && a.size() == 4) {   // asked saved user shell
+    Launchdata saved;
+    saved.machine = a[1];
+    saved.user = a[2];
+    saved.remoteShell = a[3];
+    RCommandLogin login;
+    string why;
+    if (!JobCatchUp::loginForMachine(a[0], login, why, &saved)) cout << why << endl;
+    else cout << login.user << "@" << login.machine << " " << login.remShell << endl;
+    return 0;
+  }
   if (mode == "login" && a.size() == 2) {   // host user
     RCommand login(a[0], "ssh", "sh", a[1]);
     cout << LoginRecord::read(a[0], a[1]).text() << endl;

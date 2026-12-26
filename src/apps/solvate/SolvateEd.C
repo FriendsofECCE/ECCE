@@ -753,7 +753,7 @@ void SolvateEd::subjectMCB(wxCommandEvent& event)
   if (p_frag) {
 
     p_fullFrag = new Fragment(*p_frag);
-    if (p_frag->useSymmetry()) {
+    if (p_frag->needsExpansion()) {
       p_fullFrag->generateFullMolecule();
     }
   }

@@ -347,3 +347,20 @@ long long ewxModalGuard::frameCounter(wxWindow *win)
   return -1;
 #endif
 }
+
+
+void ewxModalGuard::answerNative()
+{
+#ifdef __WXGTK__
+  GList *all = gtk_window_list_toplevels();
+  for (GList *n = all; n; n = n->next) {
+    if (!GTK_IS_MESSAGE_DIALOG(n->data)) continue;
+    GtkDialog *d = GTK_DIALOG(n->data);
+    if (!gtk_widget_get_visible(GTK_WIDGET(d))) continue;
+    gtk_dialog_response(d, gtk_dialog_get_widget_for_response(d, GTK_RESPONSE_YES)
+                               ? GTK_RESPONSE_YES : GTK_RESPONSE_OK);
+    break;    // the list may change with the answer
+  }
+  g_list_free(all);
+#endif
+}

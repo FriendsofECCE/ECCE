@@ -69,9 +69,8 @@ def builder(display, url, work, png):
                     ready = work / (tag+".ready")
                     if ready.exists():
                         time.sleep(0.5)
-                        subprocess.run(["import", "-display", display.name,
-                                        "-window", "root", str(png / (work.name+"-"+tag+".png"))],
-                                       check=True)
+                        ImageGrab.grab(xdisplay=display.name).save(
+                            str(png / (work.name+"-"+tag+".png")))
                         ready.unlink()
                         (work / (tag+".go")).touch()
                 time.sleep(0.2)
@@ -83,7 +82,7 @@ def builder(display, url, work, png):
     shutil.copy(logpath, png / (work.name+".log"))
     require("FAIL" not in text and "unknown command" not in text, text[-3000:])
     require("vector STRESS arrows=6" in text, "three pairs of arrows")
-    require("Tension positive; Quantum ESPRESSO's own output has the opposite sign." in " ".join(text.split()),
+    require("Tension is positive, compression negative. The output of Quantum ESPRESSO uses the opposite sign." in " ".join(text.split()),
             "sign convention in summary")
     states=re.findall(r"\[Stress Tensor shown=(\d) focus=(\d) box=([01-])\]",text)
     require(states==[("1","1","1"),("1","0","0"),("1","1","1"),("0","0","0")],
@@ -96,7 +95,7 @@ def gui(work, png):
     import isolate
     import orca_mo_test as base
     import xdisplay
-    from PIL import Image, ImageChops
+    from PIL import Image, ImageChops, ImageGrab
 
     os.environ["XDG_CACHE_HOME"] = str(work / "cache")
     settings = isolate.apply(apps.INSTALL)

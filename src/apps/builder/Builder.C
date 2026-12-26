@@ -144,6 +144,7 @@ using std::vector;
 #include "wxgui/WxUnitsPrompt.H"
 #include "wxgui/WxCalcImport.H"
 #include "wxgui/WxCalcImportClient.H"
+#include "ReconnectSelected.H"
 
 #include "inv/ChemKit/ChemInit.H"
 
@@ -3125,8 +3126,21 @@ void Builder::importChemicalSystem(const string& path, wxString type,
 void Builder::OnImportCalcClick( wxCommandEvent& event )
 {
   WxCalcImport *dlg = new WxCalcImport(this);
-  dlg->registerListener(this);
-  dlg->importCalc();
+  const string path = dlg->chooseFile();
+  dlg->Destroy();
+  if (!path.empty()) importCalcFile(path);
+}
+
+
+//  Reads the file beside the window, as the Organizer's import does.  False:
+//  the window went away meanwhile; touch nothing of it.
+bool Builder::importCalcFile(const string& path)
+{
+  ReconnectSelected::Wait wait(this);
+  if (!wait.run([&]() { WxCalcImport::importFile(path, this, wait.remote()); }))
+    return false;
+  if (!wait.problem.empty()) showMessage(wait.problem, true);
+  return true;
 }
 
 
@@ -3488,7 +3502,11 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 
    try {
       Command *redone = getCM()->redoCommand();
-      p_groupKeeper.redo(*getCM(), *getSG());
+      auto again = [this]() { p_groupKeeper.redo(*getCM(), *getSG()); };
+      PBC *pbc = dynamic_cast<PBC*>(p_mgr.GetPane(NAME_TOOL_PBC).window);
+      PBCCmd *cellCmd = dynamic_cast<PBCCmd*>(redone);
+      if (pbc && cellCmd) pbc->redo(cellCmd, again);
+      else again();
       if (redone && redone->changesStructure()) markModified();
       refreshSelectionPolyhedra();
       // Make camera view all after execute.
@@ -6221,9 +6239,7 @@ void Builder::OnAddSmiles(wxCommandEvent& event)
   }, wxID_OK);
   text->SetFocus();
   if (dlg.ShowModal() != wxID_OK) return;
-  const string err = addFromSmiles(string(text->GetValue().ToUTF8()),
-                                   ext->GetValue());
-  if (!err.empty()) showMessage(err, true);
+  addFromSmiles(string(text->GetValue().ToUTF8()), ext->GetValue());
 }
 
 
@@ -6410,17 +6426,27 @@ void Builder::OnReplaceGroup(wxCommandEvent& event)
 
 string Builder::addFromSmiles(const string& smiles, bool extended)
 {
-  if (!getSG() || !getSG()->getFragment()) return "No structure is open.";
+  // The error of an earlier attempt would read as this one's.
+  if (p_errorShown && GetStatusBar()) {
+    GetStatusBar()->SetStatusText("", 1);
+    GetStatusBar()->SetToolTip("");
+  }
+  p_errorShown = false;
+  //  A reason execute() has shown stays: the general text would hide it.
+  auto refuse = [this](const string& why) {
+    if (!p_errorShown) showMessage(why, true);
+    return why;
+  };
+  if (!getSG() || !getSG()->getFragment()) return refuse("No structure is open.");
   // The menu item is off for a read-only calculation; setDirty() would
   // keep such an edit unmarked and unsaved (#1137).
-  if (isReadOnly()) return "The calculation is read-only.";
+  if (isReadOnly()) return refuse("The calculation is read-only.");
   SmilesCmd *cmd = new SmilesCmd("Add from SMILES", getSG());
   cmd->getParameter("mode")->setString("add");
   cmd->getParameter("smiles")->setString(smiles);
   cmd->getParameter("extended")->setBoolean(extended);
   const bool wasEmpty = getSG()->getFragment()->numAtoms() == 0;
-  // execute() reports a failure itself; the text is only for the script.
-  if (!execute(cmd)) return "Nothing was added.";
+  if (!execute(cmd)) return refuse("Nothing was added.");
   if (wasEmpty) startView();
   return "";
 }
@@ -10731,9 +10757,11 @@ void Builder::importValidationComplete(TaskJob *ipc, bool status,
 {
   if (!status) {
     if (ipc != 0) {
-      // remove the problem calculation
-      EDSI *edsi = EDSIFactory::getEDSI(ipc->getURL());
-      edsi->removeResource();
+      // Remove the problem calculation, here too: the next import of the same
+      // name would get this one's stored properties.
+      const EcceURL url = ipc->getURL();
+      EDSI *edsi = EDSIFactory::getEDSI(url);
+      if (edsi->removeResource()) EDSIFactory::removePoolResource(url);
     }
     showMessage(message, true);
   } else {

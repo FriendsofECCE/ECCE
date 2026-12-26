@@ -96,6 +96,10 @@ public:
     wxWeakRef<wxWindow> p_window;
   };
 
+  /** Test hook: presses Cancel in the window of the wait that runs; false
+   *  while there is none. */
+  static bool cancelWait();
+
   static void showResults(wxWindow *parent, const std::vector<Row>& rows);
 
   /** One line per row: "<name>|<machine>|<state>|<eligible or reason>". */

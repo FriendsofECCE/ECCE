@@ -372,7 +372,21 @@ static void check_xc_hessian_sum(BasisLibrary& lib) {
   }
 }
 
+// NIST, Atomic Weights and Isotopic Compositions: one mass from each row.
+static void check_isotope_masses() {
+  const struct { int Z; double m; } want[] = {{37, 84.9117897379}, {46, 105.9034804}, {47, 106.9050916}, {50, 119.90220163}, {53, 126.9044719},
+                                              {54, 131.9041550856}, {71, 174.9407752}, {78, 194.9647917}, {79, 196.96656879}, {82, 207.9766525},
+                                              {86, 222.0175782}};
+  double worst = 0;
+  for (const auto& w : want) worst = std::max(worst, std::fabs(isotope_mass(w.Z) - w.m));
+  bool rising = true;  // only Ar-K, Co-Ni, Se-Br and Te-I go down
+  for (int Z = 2; Z <= 86; ++Z)
+    if (isotope_mass(Z) < isotope_mass(Z - 1)) rising = rising && (Z == 19 || Z == 28 || Z == 35 || Z == 53);
+  check(worst < 1e-9 && rising, "isotope masses up to radon", worst);
+}
+
 int main(int argc, char** argv) {
+  check_isotope_masses();
   check_partition();
   check_partition_sum();
   check_kernels(kernels_base);
@@ -540,6 +554,31 @@ int main(int argc, char** argv) {
     check(rotational_symmetry_number(m) == 2, "H2 symmetry number 2");
     // translations and rotations of the model Hessian come out at zero
     check(std::fabs(v.residual.front()) < 1e-3 && std::fabs(v.residual.back()) < 1e-3, "H2 model: TR residual", v.residual.back());
+  }
+
+  // A linear molecule stays linear however it lies: near a coordinate axis the
+  // rotations about x, y and z are nearly dependent.  Atoms 1e-5 bohr off the
+  // axis are rounding, 0.03 bohr (a bend of 1.5 degrees) is not.
+  {
+    bool linear = true, bent = true;
+    for (int axis = 0; axis < 3; ++axis)
+      for (double tilt : {0.0, 1e-6, 1e-4, 2e-3, 0.05, 0.6})
+        for (double off : {0.0, 1e-9, 1e-5, 0.03}) {
+          Molecule m;
+          for (int k = -1; k <= 1; ++k) {
+            Atom a; a.Z = k ? 8 : 6;
+            a.x[axis] = 2.2 * k * std::cos(tilt);
+            a.x[(axis + 1) % 3] = 2.2 * k * std::sin(tilt);
+            a.x[(axis + 2) % 3] = k ? 0.0 : off;
+            m.atoms.push_back(a);
+          }
+          Derivatives d;
+          d.hessian = Mat::Identity(9, 9); d.dmu = Mat::Zero(3, 9);
+          const int n = analyse_vibrations(m, d).ntransrot;
+          if (off > 1e-3) bent = bent && n == 6; else linear = linear && n == 5;
+        }
+    check(linear, "CO2 in any direction, 0 to 1e-5 bohr off its axis, is linear");
+    check(bent, "CO2 with the carbon 0.03 bohr off the axis is bent");
   }
   {
     auto mol = [](std::initializer_list<std::array<double, 4>> list) {

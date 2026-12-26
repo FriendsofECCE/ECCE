@@ -115,7 +115,7 @@ def scf(exe, text, *options):
     if out.returncode != 0:
         print(out.stdout + out.stderr)
         raise SystemExit("ecce-pw failed with status %d" % out.returncode)
-    r = {"text": out.stdout, "energy": {}, "bands": []}
+    r = {"text": out.stdout, "errors": out.stderr, "energy": {}, "bands": []}
     for name, value in re.findall(r"^  (\S.*?) +(-?\d+\.\d{10}) +-?\d+\.\d{10}$", out.stdout, re.M):
         r["energy"][name] = float(value)
     r["harris"] = float(re.search(r"Harris-Foulkes\): (\S+)", out.stdout).group(1))
@@ -981,6 +981,200 @@ def spin_reference(exe, pseudo, *names):
     return good
 
 
+def read_vibrations(text):
+    """Frequencies (cm-1), modes [mode][atom][xyz], the translations before the sum rule."""
+    block = text.split("\nVibrations (cm-1)")[1].split("End of vibrations")[0]
+    modes = [[[float(x) for x in l.split()[2:5]] for l in part.splitlines()[1:]] for part in block.split("\nMode ")[1:]]
+    rule = re.search(r"translations had (\S+), (\S+), (\S+) cm-1", text).groups()
+    return [float(x) for x in re.findall(r"^Mode +\d+ +(\S+)", block, re.M)], modes, [float(x) for x in rule]
+
+
+def vibrations(exe, pseudo):
+    """Against the curvature of the energy along a mode, and with symmetry against without; the error of the grid."""
+    good = True
+    third = 1 / 3
+    cases = {"Si": (crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (3, 3, 3)), 28.0855, 28.0855),
+             # one layer: the modes along the axis differ from those across it
+             "SiC layer": (crystal([[5.85, 0, 0], [-2.925, 5.85 * 0.75 ** 0.5, 0], [0, 0, 10]],
+                                   [["Si", third, 2 * third, 0.5], ["C", 2 * third, third, 0.5]], 30, 5, (2, 2, 1)), 28.0855, 12.0107),
+             # spin, and a translation of half the cell; the H point of bcc iron
+             "Fe, spin": (crystal([[5.36 if i == j else 0 for j in range(3)] for i in range(3)], [["Fe", 0, 0, 0], ["Fe", 0.5, 0.5, 0.5]], 40, 24,
+                                  (2, 2, 2), (0.5, 0.5, 0.5), smearing="gaussian", width=0.02), 55.845, 55.845)}
+    for name, (c, m1, m2) in cases.items():
+        spin = "spin yes\nstart_moment Fe 3\n" if "spin" in name else ""
+        w, modes, rule = read_vibrations(scf(exe, scf_input(c, pseudo, spin + "vibrations yes\n"))["text"])
+        apart, found = 0, 12
+        if not spin:   # iron without symmetry takes 20 s; pw_vibration_unit has its orbitals
+            r = scf(exe, scf_input(c, pseudo, "vibrations yes\nsymmetry no\n"))
+            apart = max(abs(a - b) for a, b in zip(w, read_vibrations(r["text"])[0]))
+            found = int(re.search(r"(\d+) displaced structures", r["text"]).group(1))
+        # The highest mode: the atoms against each other along its own direction. The energy has the error of the grid,
+        # the frequencies do not: the cutoffs are high enough for the two to agree.
+        d = modes[-1]
+        size = 0.02
+        cell = c["lattice"]
+        det = lambda m: sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3))
+        e = []
+        for sign in (-1, 0, 1):
+            atoms = [list(a) for a in c["atoms"]]
+            for a, u in zip(atoms, d):
+                for j in range(3):
+                    a[1 + j] += sign * size * det([u if i == j else cell[i] for i in range(3)]) / det(cell)
+            e.append(scf(exe, scf_input(dict(c, atoms=atoms), pseudo, spin))["energy"]["TOTAL ENERGY"])
+        mass = 1822.888486209 * sum(m * sum(x * x for x in u) for m, u in zip((m1, m2), d))
+        curved = ((e[0] - 2 * e[1] + e[2]) / size ** 2 / mass) ** 0.5 * 219474.6313632
+        ok = apart < 0.2 and abs(curved - w[-1]) < 1.5 and found == 12 and w[:3] == [0, 0, 0]
+        print("%-9s %s cm-1; without symmetry %s; from the energy %.2f; sum rule %.2f%s" % (
+            name, " ".join("%.2f" % x for x in w[3:]), "not run" if spin else "%.3f apart" % apart, curved, max(map(abs, rule)), "" if ok else "  FAIL"))
+        good &= ok
+    # The grid of the exchange-correlation energy holds the atoms back; the sum rule must take that out.
+    salt = crystal(FCC(10.66), [["Na", 0, 0, 0], ["Cl", 0.5, 0.5, 0.5]], 50, 9, (2, 2, 2))
+    coarse, fine = (read_vibrations(scf(exe, scf_input(salt, pseudo, "vibrations yes\n" + grid))["text"]) for grid in ("", "fft_grid 54 54 54\n"))
+    good &= check(abs(coarse[0][3] - fine[0][3]) < 2 and coarse[2][0] > 40, "NaCl: %.2f cm-1, on a finer grid %.2f; sum rule %.2f and %.2f" % (
+        coarse[0][3], fine[0][3], coarse[2][0], fine[2][0]))
+    # A molecule in vacuum: its rotations are given as 0 and named. H2 (linear) and H3+ (charged, across the border of the cell).
+    side = 1.65
+    for name, places, electrons, extra, turns in (
+            ("H2", [[0, 0, -0.71], [0, 0, 0.71]], 2, "", 2),
+            ("H3+", [[-0.4, 0, 0], [side - 0.4, 0, 0], [side / 2 - 0.4, side * 0.75 ** 0.5, 0]], 2, "charge 1\n", 3)):
+        c = crystal([[11.5 if i == j else 0 for j in range(3)] for i in range(3)], [["H"] + [x / 11.5 for x in p] for p in places], 20, electrons, (1, 1, 1))
+        text = scf(exe, scf_input(c, pseudo, extra + "vibrations yes\n"))["text"]
+        w = read_vibrations(text)[0]
+        lead = 3 + turns
+        good &= check(w[:lead] == [0] * lead and min(w[lead:]) > 2000 and len(re.findall(r"^Mode.*  rotation$", text, re.M)) == turns
+                      and "its rotations are not vibrations" in text, name + ": %d rotations, then %s cm-1" % (turns, " ".join("%.1f" % x for x in w[lead:])))
+    return good
+
+
+def charge(exe, pseudo):
+    """Forces of a charged cell against the energy; H3+ in two boxes with the first Makov-Payne term; what is refused."""
+    good, side = True, 1.65
+    def ion(box, push=0.0, extra=""):
+        places = [[push, 0, 0], [side, 0, 0], [side / 2, side * 0.75 ** 0.5, 0]]
+        c = crystal([[box if i == j else 0 for j in range(3)] for i in range(3)], [["H"] + [x / box for x in p] for p in places], 30, 2, (1, 1, 1))
+        return scf(exe, scf_input(c, pseudo, "charge 1\n" + extra))
+    f, net = read_forces(ion(10, 0.05, "forces yes\n"))
+    step = 1e-3
+    want = -(ion(10, 0.05 + step)["energy"]["TOTAL ENERGY"] - ion(10, 0.05 - step)["energy"]["TOTAL ENERGY"]) / (2 * step)
+    got = f[0][0] + net[0] / 3
+    good &= check(abs(got - want) < 2e-5, "H3+: force %+.7f, difference of the energy %+.7f Hartree/bohr" % (got, want))
+    raw, corrected = [], []
+    for box in (12, 18):
+        r = ion(box)
+        raw.append(r["energy"]["TOTAL ENERGY"])
+        corrected.append(raw[-1] + float(re.search(r"add about (\S+) Hartree", r["text"]).group(1)))
+    good &= check(abs(corrected[1] - corrected[0]) < 0.1 * abs(raw[1] - raw[0]),
+                  "H3+: boxes of 12 and 18 bohr differ by %.5f Hartree, with the correction by %.5f" % (raw[1] - raw[0], corrected[1] - corrected[0]))
+    c = crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (2, 2, 2))
+    for extra in ("stress yes\n", "relax cell\n"):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as out:
+                out.write(scf_input(c, pseudo, "charge 2\n" + extra))
+            bad = run(exe, path)
+        good &= check(bad.returncode == 1 and "uniform background" in bad.stderr, "refused with a charge: " + extra.strip())
+    return good
+
+
+def tight(exe, pseudo):
+    """A limit below what the bands can reach times the electrons still ends the run."""
+    al = crystal([[7.65 if i == j else 0 for j in range(3)] for i in range(3)],
+                 [["Al", 0, 0, 0], ["Al", 0, 0.5, 0.5], ["Al", 0.5, 0, 0.5], ["Al", 0.5, 0.5, 0]], 20, 14, (2, 2, 2), smearing="cold", width=0.02)
+    r = scf(exe, scf_input(al, pseudo).replace("convergence 1e-11", "convergence 1e-13"))
+    return check(r["iterations"] < 20, "1e-13 Hartree with 12 electrons: %d iterations" % r["iterations"])
+
+
+def compute_on(exe, pseudo):
+    """The input's choice: the same results; a small calculation stays on the processor; a wrong word stops."""
+    for key in ("ECCE_PW_CARD", "ECCE_PW_CARD_FAIL", "ECCE_PW_CARD_MEMORY"):
+        os.environ.pop(key, None)
+    si = scf_input(crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (2, 2, 2)), pseudo)
+    want = scf(exe, si)
+    good = True
+    for word in ("automatic", "processor", "card"):
+        got = scf(exe, si + "compute_on %s\n" % word)
+        good &= check(abs(got["energy"]["TOTAL ENERGY"] - want["energy"]["TOTAL ENERGY"]) < 5e-8, word)
+        good &= check(word == "card" or "Early iterations" not in got["text"], word + ": on the processor")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "in")
+        with open(path, "w") as out:
+            out.write(si + "compute_on gpu\n")
+        good &= check("compute_on is automatic, processor or card" in run(exe, path).stderr, "a wrong word")
+    return good
+
+
+def card(exe, pseudo, mode="host", *names):
+    """With the card ("host": its kernels on the processor) every result is that of the processor, whatever fails and when."""
+    cold = dict(smearing="cold", width=0.02)
+    si = crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.26, 0.25, 0.24]], 24, 5, (2, 2, 2), (.5, .5, .5))
+    al = crystal(FCC(7.65), [["Al", 0, 0, 0]], 20, 6, (4, 4, 4), **cold)
+    al4 = crystal([[7.65 if i == j else 0 for j in range(3)] for i in range(3)],
+                  [["Al", 0.02, 0, 0], ["Al", 0, 0.5, 0.5], ["Al", 0.5, 0, 0.5], ["Al", 0.5, 0.5, 0]], 20, 14, (2, 2, 2), **cold)
+    fe = crystal(BCC(5.42), [["Fe", 0, 0, 0]], 60, 12, (4, 4, 4), (.5, .5, .5), **cold)
+    o2 = crystal([[10, 0, 0], [0, 9, 0], [0, 0, 9]], [["O", -.115, 0, 0], ["O", .125, 0, 0]], 50, 8, (1, 1, 1))
+    ice = crystal([[9, 0, 0], [0, 9, 0], [0, 0, 9]], [["O", 0, 0, 0], ["H", .125, .16, 0], ["H", .125, -.15, 0]], 40, 4, (1, 1, 1))
+    both = "forces yes\nstress yes\n"
+    iron = "spin yes\nstart_moment Fe 3\n"
+    cases = {
+        "Si": (si, both, [""] + ["%s:%d" % (s, n) for s, n in (("prepare", 1), ("solve", 1), ("solve", 2), ("solve", 5), ("density", 1), ("density", 4), ("density", 7),
+                                                              ("electrons", 1), ("electrons", 3), ("finish", 1), ("finish", 2))] + ["memory 0"]),
+        "Al": (al4, both, ["", "solve:3", "density:1", "density:6", "electrons:4", "finish:1"]),
+        "Al, one atom": (al, both, ["", "density:9"]),
+        "Fe": (fe, iron + both, ["", "solve:9", "density:6", "electrons:5", "finish:3"]),
+        "O2, moment 2": (o2, "spin yes\ntotal_moment 2\n" + both, ["", "density:4"]),
+        "water": (ice, both, ["", "electrons:2"]),
+        "Si, relax": (si, "relax atoms\n", ["", "solve:20", "density:30", "finish:4", "prepare:2"]),
+        "Si, cell": (si, "relax cell\n", ["", "density:30"]),
+        "Al, relax": (al4, "relax atoms\n", ["", "density:30"]),
+        "SiC, vibrations": (crystal(FCC(8.24), [["Si", 0, 0, 0], ["C", 0.25, 0.25, 0.25]], 40, 5, (2, 2, 2)), "vibrations yes\n", ["", "solve:30"]),
+        # so little memory that the projectors take turns; a case of its own for a real card
+        "turns": (al4, both, ["memory"]),
+    }
+    good = True
+    # The error of the forces goes with the root of that of the energy: 1e-11 Hartree leaves molecules 1e-6 Ry/bohr.
+    fine = lambda text: text.replace("convergence 1e-11", "convergence 1e-13")
+    names = names or list(cases)
+    for name in names:
+        c, extra, failures = cases[name]
+        # The baseline must not depend on what the caller has set.
+        for key in ("ECCE_PW_CARD", "ECCE_PW_CARD_FAIL", "ECCE_PW_CARD_MEMORY"):
+            os.environ.pop(key, None)
+        want = scf(exe, fine(scf_input(c, pseudo, extra)))
+        steps = read_steps(want["text"]) if "relax" in extra else []
+        for failure in failures:
+            os.environ["ECCE_PW_CARD"] = mode
+            os.environ.pop("ECCE_PW_CARD_FAIL", None)
+            os.environ.pop("ECCE_PW_CARD_MEMORY", None)
+            if failure.startswith("memory"):
+                os.environ["ECCE_PW_CARD_MEMORY"] = failure[6:].strip() or "8"
+            elif failure:
+                os.environ["ECCE_PW_CARD_FAIL"] = failure
+            got = scf(exe, fine(scf_input(c, pseudo, extra)))
+            energy = 2 * abs(got["energy"]["TOTAL ENERGY"] - want["energy"]["TOTAL ENERGY"])
+            within = abs(got["harris"] - want["harris"])   # its bands, density and occupations belong together
+            force = stress = 0
+            if steps:
+                found = read_steps(got["text"])
+                force = 2 * max(abs(x - y) for a, b in zip(found[0]["forces"], steps[0]["forces"]) for x, y in zip(a, b))
+                stress = len(found) - len(steps)
+            elif "forces" in extra:
+                force = 2 * max(abs(x - y) for a, b in zip(read_forces(got)[0], read_forces(want)[0]) for x, y in zip(a, b))
+                stress = max(abs(x - y) for x, y in zip(read_stress(got), read_stress(want)))
+            else:
+                force = 1e-6 * max(abs(x - y) for x, y in zip(read_vibrations(got["text"])[0], read_vibrations(want["text"])[0])) / 0.05
+            # The card did take part, and its failure was noticed.
+            used = "Early iterations run on" in got["errors"] or failure in ("prepare:1", "memory 0")
+            if failure == "memory":
+                used = "take turns" in got["errors"]
+            good &= check(used and ("goes on on the processor" in got["errors"]) == (failure not in ("", "memory")), "the card in " + name + " " + failure)
+            moment = [float(re.search(r"Total magnetisation +(\S+)", r["text"]).group(1)) for r in (got, want)] if "spin" in extra else [0, 0]
+            good &= check(energy < 1e-7 and force < 1e-6 and within < 1e-7 and abs(moment[0] - moment[1]) < 1e-4 and (stress < 0.01 or bool(steps)),
+                          "%s, %s" % (name, failure or "no failure"))
+            print("%-16s %-12s dE %.1e Ry, dF %.1e Ry/bohr, dS %.1e, Harris %.0e, %d/%d iterations, %.1f/%.1f s" % (
+                name, failure, energy, force, stress, within, got["iterations"], want["iterations"], got["wall"], want["wall"]), flush=True)
+    return good
+
+
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors, "symmetry": symmetry, "symmetry_dos_relax": symmetry_dos_relax,
@@ -988,7 +1182,7 @@ if __name__ == "__main__":
             
              "bands": bands, "bands_reference": bands_reference,
              "dos": dos, "dos_reference": dos_reference,
-             "spin": spin, "spin_reference": spin_reference}
+             "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge, "card": card, "tight": tight, "compute_on": compute_on}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

@@ -628,7 +628,7 @@ string MDEdBase::checkName(const JCode& code) const
    return code.getCodeFile(JCode::PRIMARY_INPUT).name();
 }
 
-string MDEdBase::checkText()
+string MDEdBase::checkText(std::shared_ptr<RemoteInputCheck::Staged> *kept)
 {
    MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
    if (task == 0) return "No task is open.";
@@ -640,6 +640,8 @@ string MDEdBase::checkText()
    wxBusyCursor busy;
    SDirectory *dir = TempStorage::getTempDirectory("ECCEverify");
    if (dir == 0) return "The checks need a temporary folder, and none could be made.";
+   auto staged = std::make_shared<RemoteInputCheck::Staged>();   // removes it
+   staged->dir = dir->path();
    string said;
    try {
       const string name = checkName(*codecap);
@@ -648,6 +650,8 @@ string MDEdBase::checkText()
          out << inputText(task);
       }
       stageForCheck(task, dir->path());
+      staged->list();
+      if (kept != 0) *kept = staged;
       vector<string> argv = Spawn::script(Ecce::codeFile(Ecce::CodeParsers, checker));
       argv.push_back("-c");
       argv.push_back(name);
@@ -666,29 +670,25 @@ string MDEdBase::checkText()
    } catch (EcceException& ex) {
       said = string("The input could not be written: ") + ex.what();
    }
-   dir->remove();
    delete dir;
    return said;
 }
 
-wxWindow *MDEdBase::makeRemoteCheck(wxWindow *parent, wxTextCtrl *text)
+//  The window is modal, so the staged files stay those of the task; the check
+//  copies them in its thread and asks the data server for nothing.
+wxWindow *MDEdBase::makeRemoteCheck(wxWindow *parent, wxTextCtrl *text,
+                                    std::shared_ptr<RemoteInputCheck::Staged> staged)
 {
    MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
    const JCode *codecap = task != 0 ? task->application() : 0;
    if (codecap == 0 || codecap->remoteCheckScript().empty()) return 0;
-   return new RemoteCheckRow(parent, text, codecap->getCodeName(), task->launchdata().machine,
-                             [this](RemoteInputCheck::Job& job) {
+   return new RemoteCheckRow(parent, text, codecap->getCodeName(), task->launchdata(),
+                             [this, staged](RemoteInputCheck::Job& job) {
       MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
       const JCode *codecap = task != 0 ? task->application() : 0;
-      std::unique_ptr<SDirectory> dir(TempStorage::getTempDirectory("ECCEverify"));
-      if (codecap == 0 || !dir) throw std::runtime_error("no task or no temporary folder");
-      job.dir = dir->path();
+      if (codecap == 0 || !staged) throw std::runtime_error("the checks above have no files");
+      job.inputs = staged;
       job.input = checkName(*codecap);
-      {
-         ofstream out((job.dir + "/" + job.input).c_str(), std::ios::binary);
-         out << inputText(task);
-      }
-      stageForCheck(task, job.dir);
       string launchpp;
       codecap->get_string("LaunchPreprocessor", launchpp);
       launchpp.erase(launchpp.find_last_not_of(' ') + 1);
@@ -696,6 +696,9 @@ wxWindow *MDEdBase::makeRemoteCheck(wxWindow *parent, wxTextCtrl *text)
       job.reader = Spawn::script(Ecce::codeFile(Ecce::CodeParsers, codecap->remoteCheckReader()));
       job.gensub = Spawn::script(string(Ecce::ecceHome()) + "/scripts/gensub");
       job.checkScript = Ecce::codeFile(Ecce::CodeParsers, codecap->remoteCheckScript());
+      std::unique_ptr<SDirectory> dir(TempStorage::getTempDirectory("ECCEverify"));
+      if (!dir) throw std::runtime_error("no temporary folder");
+      job.dir = dir->path();
    });
 }
 
@@ -704,12 +707,13 @@ void MDEdBase::OnVerifyClick(wxCommandEvent&)
    wxDialog dlg(this, wxID_ANY, _("Verify"), wxDefaultPosition, wxSize(640, 360),
                 wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
    wxBoxSizer *col = new wxBoxSizer(wxVERTICAL);
+   std::shared_ptr<RemoteInputCheck::Staged> staged;
    wxTextCtrl *text = new wxTextCtrl(&dlg, wxID_ANY,
-       wxString::FromUTF8(checkText().c_str()), wxDefaultPosition, wxDefaultSize,
+       wxString::FromUTF8(checkText(&staged).c_str()), wxDefaultPosition, wxDefaultSize,
        wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP);
    text->SetInsertionPoint(0);
    col->Add(text, 1, wxEXPAND | wxALL, 8);
-   if (wxWindow *row = makeRemoteCheck(&dlg, text)) col->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT, 8);
+   if (wxWindow *row = makeRemoteCheck(&dlg, text, staged)) col->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT, 8);
    col->Add(dlg.CreateStdDialogButtonSizer(wxCLOSE), 0, wxEXPAND | wxALL, 8);
    dlg.SetSizer(col);
    dlg.SetEscapeId(wxID_CLOSE);

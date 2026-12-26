@@ -62,6 +62,7 @@ bool FindSymmetryCmd::execute()
 
    // set useSymmetry flag for benefit of calced
    frag->useSymmetry(true);
+   frag->drawn(Fragment::Drawn::WHOLE);
 
 
    frag->touchNumbers();

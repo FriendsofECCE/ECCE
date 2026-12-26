@@ -42,7 +42,18 @@ Ref part(const Ref& m, const std::string& name) {
   return c;
 }
 
+// Two numbers of the file that this program keeps as one; NaN is not equal.
+void same(const std::vector<double>& a, const std::vector<double>& b, const std::string& what) {
+  if (a != b) damaged("it has two different values for " + what + ".");
+}
+
 std::string shortName(const Ref& m) { return m->s.substr(m->s.rfind('.') + 1); }
+
+// About ten times what the published models need: 64 hidden values and 51
+// combinations of paths; 1.4e7 numbers (2.5e7 in "large"); 5e7 terms.
+constexpr int kMaxWidth = 640;
+constexpr int kMaxCopies = 16 * kMaxChannels;  // paths that end in one l, joined into one number
+constexpr double kMaxModelNumbers = 2e8, kMaxTerms = 5e8;
 
 struct Irrep { int mul, l; };
 
@@ -57,11 +68,18 @@ std::vector<Irrep> irreps(const Ref& m, const std::string& name) {
     const int l = f[1]->fields()[0]->integer(0, 100), p = f[1]->fields()[1]->integer(-1, 1);
     if (l > kMaxEll) unsupported("it uses l > 3.");
     if (p != (l % 2 ? -1 : 1)) unsupported("it has pseudo-tensor features.");
-    out.push_back({f[0]->integer(1, kMaxChannels), l});
+    out.push_back({f[0]->integer(1, kMaxCopies), l});
     if (out.size() > 256) damaged("\"" + name + "\" is too long.");
   }
   return out;
 }
+
+// The numbers a model keeps in memory.  A file may name one tensor many times,
+// so each use counts, not the size of the file.
+struct Budget {
+  double left = kMaxModelNumbers;
+  void take(double n) { if ((left -= n) < 0) damaged("its contents are larger than any model."); }
+};
 
 Mat matrix(const Tensor& t, int64_t offset, int in, int out, double scale) {
   if (in < 1 || out < 1 || offset + int64_t(in) * out > t.size()) damaged("a weight matrix has an unexpected size.");
@@ -70,7 +88,7 @@ Mat matrix(const Tensor& t, int64_t offset, int in, int out, double scale) {
 }
 
 // An e3nn Linear between the same l's: one matrix per output irrep.
-std::vector<Mat> linear(const Ref& m) {
+std::vector<Mat> linear(const Ref& m, Budget& budget) {
   const auto in = irreps(m, "irreps_in"), out = irreps(m, "irreps_out");
   const Tensor& w = *need(m, "weight");
   const Ref ins = m->attr("instructions");
@@ -85,7 +103,10 @@ std::vector<Mat> linear(const Ref& m) {
     const auto& f = i->fields();
     const size_t a = size_t(f.at(0)->integer(0, int(in.size()) - 1)), b = size_t(f.at(1)->integer(0, int(out.size()) - 1));
     if (in[a].l != out[b].l) unsupported("a linear layer has an unknown form.");
-    if (r[b].size() == 0) r[b] = Mat::Zero(out[b].mul, width[size_t(in[a].l)]);
+    if (r[b].size() == 0) {
+      budget.take(double(out[b].mul) * width[size_t(in[a].l)]);
+      r[b] = Mat::Zero(out[b].mul, width[size_t(in[a].l)]);
+    }
     r[b].middleCols(start[a], in[a].mul) += matrix(w, at, in[a].mul, out[b].mul, f.at(3)->number());
     at += int64_t(in[a].mul) * out[b].mul;
   }
@@ -95,28 +116,34 @@ std::vector<Mat> linear(const Ref& m) {
   return r;
 }
 
-RadialNet network(const Ref& m) {
+RadialNet network(const Ref& m, Budget& budget) {
   RadialNet n;
   const int layers = m->children();
   if (layers < 1 || layers > kMaxLayers) damaged("a radial network has " + std::to_string(layers) + " layers.");
+  // All sizes before the first copy: refused without taking the memory.
+  for (int k = 0; k < layers; ++k)
+    budget.take(double(need(part(m, "layer" + std::to_string(k)), "weight")->size()));
   for (int k = 0; k < layers; ++k) {
     const Ref l = part(m, "layer" + std::to_string(k));
     const Tensor& w = *need(l, "weight");
     const double in = scalar(l, "h_in") * scalar(l, "var_in"), out = scalar(l, "var_out");
-    if (w.shape.size() != 2 || w.size() > (1 << 28)) damaged("a weight matrix has an unexpected size.");
+    if (w.shape.size() != 2) damaged("a weight matrix has an unexpected size.");
+    if (k + 1 < layers && w.shape[1] > kMaxWidth) damaged("a radial network is wider than that of any model.");
     n.w.push_back(matrix(w, 0, int(w.shape[0]), int(w.shape[1]), std::sqrt(out / in)));
     if (k + 1 == layers) break;
     Ref act = l->attr("act");
     if (!act || act->kind == Node::None) act = l->child("act");
     if (!act) unsupported("a radial network has no activation function.");
-    n.gain = scalar(act, "cst");
+    const double gain = scalar(act, "cst");
+    if (k > 0) same({n.gain}, {gain}, "the gain of a radial network");
+    n.gain = gain;
     const Ref f = act->attr("f");
     if (!f || f->s.find("silu") == std::string::npos) unsupported("a radial network has another activation than SiLU.");
   }
   return n;
 }
 
-Interaction interaction(const Ref& m, int channels, size_t elements) {
+Interaction interaction(const Ref& m, int channels, size_t elements, Budget& budget) {
   Interaction I;
   const std::string kind = shortName(m);
   if (kind == "RealAgnosticDensityInteractionBlock") I.density = true;
@@ -124,7 +151,7 @@ Interaction interaction(const Ref& m, int channels, size_t elements) {
   else if (kind == "RealAgnosticResidualInteractionBlock") I.residual = true;
   else if (kind != "RealAgnosticInteractionBlock") unsupported("its interaction layer is a " + kind + ".");
   I.neighbours = scalar(m, "avg_num_neighbors");
-  I.up = linear(part(m, "linear_up"));
+  I.up = linear(part(m, "linear_up"), budget);
   I.lIn = static_cast<int>(I.up.size()) - 1;
 
   const Ref tp = part(m, "conv_tp");
@@ -152,13 +179,13 @@ Interaction interaction(const Ref& m, int channels, size_t elements) {
       if (c[k] != 0) p.terms.push_back({a, b, d, c[k] * w});
     I.paths.push_back(p);
   }
-  I.net = network(part(m, "conv_tp_weights"));
+  I.net = network(part(m, "conv_tp_weights"), budget);
   if (I.density) {
-    const RadialNet d = network(part(m, "density_fn"));
+    const RadialNet d = network(part(m, "density_fn"), budget);
     if (d.w.size() != 1 || d.w[0].rows() != 1) unsupported("its density network has several layers.");
     I.densityWeights = d.w[0].row(0).transpose();
   }
-  I.linear = linear(part(m, "linear"));
+  I.linear = linear(part(m, "linear"), budget);
 
   const Ref sk = part(m, "skip_tp");
   const auto sIn = irreps(sk, "irreps_in1"), sEl = irreps(sk, "irreps_in2"), sOut = irreps(sk, "irreps_out");
@@ -175,6 +202,7 @@ Interaction interaction(const Ref& m, int channels, size_t elements) {
     // The 3j tensor of l x 0 -> l is the unit matrix / sqrt(2l + 1).
     const double s = f.at(5)->number() / std::sqrt(2.0 * a.l + 1);
     if (at + int64_t(a.mul) * int64_t(elements) * b.mul > w.size()) damaged("its skip connection has an unexpected size.");
+    budget.take(double(elements) * a.mul * b.mul);
     std::vector<Mat> per(elements, Mat(b.mul, a.mul));
     for (int u = 0; u < a.mul; ++u) for (size_t e = 0; e < elements; ++e) for (int v = 0; v < b.mul; ++v)
       per[e](v, u) = s * w.data[size_t(at++)];
@@ -184,9 +212,9 @@ Interaction interaction(const Ref& m, int channels, size_t elements) {
   return I;
 }
 
-Product product(const Ref& m, int channels, size_t elements, int lMax) {
+Product product(const Ref& m, int channels, size_t elements, int lMax, Budget& budget) {
   Product P;
-  P.linear = linear(part(m, "linear"));
+  P.linear = linear(part(m, "linear"), budget);
   P.lOut = static_cast<int>(P.linear.size()) - 1;
   if (const Ref a = m->attr("use_agnostic_product")) if (a->i) unsupported("its products do not depend on the element.");
   const int nlm = (lMax + 1) * (lMax + 1);
@@ -195,8 +223,10 @@ Product product(const Ref& m, int channels, size_t elements, int lMax) {
 
   // (sorted factors, output component) -> coefficient of every weight.
   struct Entry { std::array<int, 3> f; int lm; bool operator<(const Entry& o) const { return f != o.f ? f < o.f : lm < o.lm; } };
-  struct Weight { const Tensor* w; int64_t eta; double c; };
-  std::map<Entry, std::vector<Weight>> table;
+  // An entry belongs to one L and one number of factors, so to one tensor.
+  struct Weights { const Tensor* w = nullptr; std::vector<double> c; };
+  std::map<Entry, Weights> table;
+  double terms = 0;
   for (int L = 0; L <= P.lOut; ++L) {
     const Ref c = part(all, std::to_string(L));
     const int nM = 2 * L + 1;
@@ -207,6 +237,7 @@ Product product(const Ref& m, int channels, size_t elements, int lMax) {
       const Tensor& W = nu == order ? *need(c, "weights_max") : *need(c, "weights." + std::to_string(int(order) - 1 - nu));
       const int64_t nEta = U.shape.empty() ? 0 : U.shape.back();
       if (nEta < 1) damaged("its symmetric contraction has an unexpected size.");
+      if (nEta > kMaxWidth) damaged("its symmetric contraction is wider than that of any model.");
       int64_t expected = nM * nEta;
       for (int k = 0; k < nu; ++k) expected *= nlm;
       if (U.size() != expected || W.shape != std::vector<int64_t>{int64_t(elements), nEta, channels}) damaged("its symmetric contraction has an unexpected size.");
@@ -220,9 +251,11 @@ Product product(const Ref& m, int channels, size_t elements, int lMax) {
         e.lm = L * L + int(q);
         for (size_t k = 1; k < size_t(nu); ++k) for (size_t q = k; q > 0 && f[q] < f[q - 1]; --q) std::swap(f[q], f[q - 1]);
         for (int j = 0; j < nu; ++j) e.f[size_t(j)] = f[size_t(j)];
-        auto& list = table[e];
-        auto it = std::find_if(list.begin(), list.end(), [&](const Weight& x) { return x.w == &W && x.eta == k % nEta; });
-        if (it == list.end()) list.push_back({&W, k % nEta, u}); else it->c += u;
+        Weights& sum = table[e];
+        if (!sum.w) { budget.take(double(nEta)); sum.w = &W; sum.c.assign(size_t(nEta), 0.0); }
+        double& c = sum.c[size_t(k % nEta)];
+        if (c == 0) ++terms;
+        c += u;
       }
     }
   }
@@ -235,13 +268,16 @@ Product product(const Ref& m, int channels, size_t elements, int lMax) {
     C.monos.back().lm.push_back(t.first.lm);
     ++n;
   }
-  if (double(elements) * channels * n > double(1 << 28)) damaged("its symmetric contraction is too large.");
+  budget.take(double(elements) * channels * n);
+  if (double(elements) * channels * terms > kMaxTerms) damaged("its symmetric contraction is larger than that of any model.");
   C.coef.assign(elements, Mat::Zero(channels, n));
   for (size_t e = 0; e < elements; ++e) {
     int k = 0;
     for (const auto& t : table) {
-      for (const Weight& w : t.second)
-        C.coef[e].col(k) += w.c * Eigen::Map<const Vec>(w.w->data.data() + (int64_t(e) * w.w->shape[1] + w.eta) * channels, channels);
+      const Weights& s = t.second;
+      for (size_t eta = 0; eta < s.c.size(); ++eta)
+        if (s.c[eta] != 0)
+          C.coef[e].col(k) += s.c[eta] * Eigen::Map<const Vec>(s.w->data.data() + (int64_t(e) * s.w->shape[1] + int64_t(eta)) * channels, channels);
       ++k;
     }
   }
@@ -359,6 +395,7 @@ void Model::check() const {
 
 void Model::read(const std::string& path) {
   const Ref m = readTorchFile(path);
+  Budget budget;
   if (!m || m->kind != Node::Object) unsupported("the file holds only weights, not a whole model.");
   if (shortName(m) != "ScaleShiftMACE") unsupported("it is a " + shortName(m) + ".");
   for (const char* extra : {"joint_embedding", "embedding_readout", "les"})
@@ -372,7 +409,7 @@ void Model::read(const std::string& path) {
   const Tensor& e = *need(m, "atomic_energies_fn.atomic_energies");
   if (e.data.size() != ne) unsupported("it has several heads.");
   e0 = e.data;
-  embedding = linear(part(m, "node_embedding.linear")).at(0);
+  embedding = linear(part(m, "node_embedding.linear"), budget).at(0);
   channels = static_cast<int>(embedding.rows());
 
   const Ref rad = part(m, "radial_embedding");
@@ -383,6 +420,7 @@ void Model::read(const std::string& path) {
   numBasis = static_cast<int>(besselWeights.size());
   besselPrefactor = scalar(bessel, "prefactor");
   cutoffPower = scalar(rad, "cutoff_fn.p");
+  for (const char* r : {"bessel_fn.r_max", "cutoff_fn.r_max"}) same({rMax}, {scalar(rad, r)}, "the cutoff radius");
   if (const Ref a = rad->attr("apply_cutoff")) cutoffOnBasis = a->i != 0;
   if (const Ref t = rad->child("distance_transform")) {
     if (shortName(t) != "AgnesiTransform") unsupported("its distance transform is a " + shortName(t) + ".");
@@ -396,7 +434,9 @@ void Model::read(const std::string& path) {
     if (c.size() != 4) unsupported("its pair repulsion has an unknown form.");
     std::copy(c.data.begin(), c.data.end(), zblC);
     zblExp = scalar(z, "a_exp"); zblPrefactor = scalar(z, "a_prefactor"); zblPower = scalar(z, "p");
-    covalentRadii = need(z, "covalent_radii")->data;
+    const std::vector<double>& radii = need(z, "covalent_radii")->data;
+    if (agnesi) same(covalentRadii, radii, "the covalent radii");
+    covalentRadii = radii;
   }
   const auto sh = irreps(part(m, "spherical_harmonics"), "irreps_out");
   lMax = static_cast<int>(sh.size()) - 1;
@@ -409,17 +449,17 @@ void Model::read(const std::string& path) {
   if (prods->children() != layers || reads->children() != layers) unsupported("its readouts have an unknown form.");
   for (int k = 0; k < layers; ++k) {
     const std::string n = std::to_string(k);
-    interactions.push_back(interaction(part(ints, n), channels, ne));
-    products.push_back(product(part(prods, n), channels, ne, lMax));
+    interactions.push_back(interaction(part(ints, n), channels, ne, budget));
+    products.push_back(product(part(prods, n), channels, ne, lMax, budget));
     const Ref r = part(reads, n);
     Readout R;
     if (shortName(r) == "LinearReadoutBlock") {
-      const Mat w = linear(part(r, "linear")).at(0);
+      const Mat w = linear(part(r, "linear"), budget).at(0);
       if (w.rows() != 1) unsupported("it has several heads.");
       R.linear = w.row(0).transpose();
     } else if (shortName(r) == "NonLinearReadoutBlock") {
-      R.hidden = linear(part(r, "linear_1")).at(0);
-      const Mat w = linear(part(r, "linear_2")).at(0);
+      R.hidden = linear(part(r, "linear_1"), budget).at(0);
+      const Mat w = linear(part(r, "linear_2"), budget).at(0);
       if (w.rows() != 1) unsupported("it has several heads.");
       R.out = w.row(0).transpose();
       const Ref act = part(r, "non_linearity");

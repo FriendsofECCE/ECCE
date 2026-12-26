@@ -16,9 +16,9 @@ static void check(const char* what, bool ok) {
 }
 
 // Without the cubic symmetry of the k-points nothing but the energy says where the minimum is.
-static void constantSet(const std::string& pseudo) {
+// full: also that the end is the minimum.
+static void constantSet(const std::string& pseudo, double a, bool full) {
   Crystal c;
-  const double a = 10.45;
   Eigen::Matrix3d rows;
   rows << 0, a / 2, a / 2, a / 2, 0, a / 2, a / 2, a / 2, 0;
   c.cell = Cell(rows);
@@ -42,8 +42,10 @@ static void constantSet(const std::string& pseudo) {
   const Relaxation r = relax(std::make_unique<PlaneWaveSystem>(c, o), o, options, {{}, {}, [&](const RelaxStep& s) {
     if (s.accepted) best = *s.crystal;
   }});
-  std::printf("Si at 20 kbar: %d steps, volume %.4f from %.4f bohr^3\n", r.steps, best.cell.volume, c.cell.volume);
+  std::printf("Si at 20 kbar from a = %.3f: %d steps, volume %.4f from %.4f bohr^3\n", a, r.steps, best.cell.volume, c.cell.volume);
+  if (!r.trouble.empty()) std::printf("  %s\n", r.trouble.c_str());
   check("the cell relaxes", r.converged && r.fresh);
+  if (!full) return;
   auto enthalpy = [&](const Eigen::Matrix3d& e) {
     Crystal x = best;
     const Eigen::Matrix3d m = Eigen::Matrix3d::Identity() + e;
@@ -68,6 +70,70 @@ static void constantSet(const std::string& pseudo) {
     worst = std::max(worst, std::fabs(vertex));
   }
   check("no strained cell with the same waves is lower", worst < 1e-4);
+}
+
+// The energy must be smooth where a cell is all but symmetric: the waves of a shell then have
+// nearly equal lengths, and each needs the value at its own.
+static void almostSymmetric() {
+  const double a = 10.2;
+  Eigen::Matrix3d rows;
+  rows << 0, a / 2, a / 2, a / 2, 0, a / 2, a / 2, a / 2, 0;
+  const Cell cubic(rows);
+  const Fft fft(fftDimensions(cubic, 8));
+  double worst = 0;
+  for (const double strain : {0.0, 1e-13, 1e-11, 1e-10, 2e-10, 1e-9, 1e-8}) {
+    Eigen::Matrix3d m = Eigen::Matrix3d::Identity();
+    m(2, 2) += strain;
+    m(0, 1) = m(1, 0) = strain / 2;
+    const PlaneWaves g(Cell(rows * m), fft, Vector3d::Zero(), 8, cubic);
+    const auto f = [](double q) { return 100 * std::exp(-q * q / 4); };
+    const Eigen::VectorXd v = onShells(g, f);
+    for (Eigen::Index i = 0; i < v.size(); ++i) worst = std::max(worst, std::fabs(v[i] - f(std::sqrt(g.q2[i]))));
+  }
+  std::printf("a cell all but symmetric: values wrong by up to %.1e\n", worst);
+  check("every wave has the value at its own length", worst < 1e-11);
+}
+
+// Water with the oxygen held. The net force comes from the FFT grid; with an atom held it
+// belongs to the slope of the energy, and without it a tight limit is never reached.
+static void heldAtom(const std::string& pseudo) {
+  Crystal c;
+  c.cell = Cell(Eigen::Matrix3d(12 * Eigen::Matrix3d::Identity()));
+  for (const char* name : {"O", "H"}) {
+    Species s;
+    s.name = name;
+    s.pseudo = readUpf(pseudo + "/pbe/" + name + ".upf");
+    s.form = std::make_shared<FormFactors>(s.pseudo);
+    c.species.push_back(s);
+  }
+  c.atoms = {{0, {6, 6, 6}}, {1, {7.45, 6, 7.1}}, {1, {4.55, 6, 7.15}}};
+  ScfOptions o;
+  o.cutoff = 18;
+  o.kpoints = monkhorstPack({1, 1, 1}, Vector3d::Zero());
+  o.tolerance = 1e-12;
+  const PlaneWaveSystem system(c, o);
+  const Forces f = forces(system, system.run({}), true);
+  const double h = 0.005;
+  auto energy = [&](double by) {
+    Crystal moved = c;
+    moved.atoms[1].r[2] += by;
+    return PlaneWaveSystem(moved, o).run({}).energy.total();
+  };
+  const double slope = (8 * (energy(h) - energy(-h)) - energy(2 * h) + energy(-2 * h)) / (12 * h);
+  std::printf("Water, oxygen held: force %.8f, from the energy %.8f, net force %.1e Hartree/bohr\n", f.total[1][2], -slope, f.net.norm());
+  check("the force on a free atom is the slope of the energy", std::fabs(f.total[1][2] + slope) < 3e-6 && !f.netRemoved);
+  RelaxOptions options;
+  options.atoms = true;
+  options.energy = 1e-8;
+  options.force = 1e-6;
+  options.fixed = {true, false, false};
+  o.tolerance = 1e-11;
+  for (const double x : {1.392, 1.5225}) {
+    c.atoms[1].r[0] = 6 + x;
+    c.atoms[2].r[0] = 6 - x;
+    const Relaxation r = relax(std::make_unique<PlaneWaveSystem>(c, o), o, options, {});
+    check("with an atom held the others relax", r.converged && !r.forces.netRemoved);
+  }
 }
 
 int main(int argc, char** argv) {
@@ -103,6 +169,17 @@ int main(int argc, char** argv) {
     check("a stiff and a soft direction", steps < 30 && std::fabs(x[0] - 1) < 1e-7);
     check("a direction without force is never moved", x[1] == 0);
   }
-  constantSet(argv[1]);
+  {
+    // At the minimum energy and gradient are noise: no reason to go back.
+    TrustBfgs m(Eigen::VectorXd::Zero(1), Eigen::VectorXd::Ones(1), 0.3, 0.6, 1e-10);
+    m.report(0, Eigen::VectorXd::Constant(1, 1e-8), true);
+    const double radius = m.radius();
+    check("noise at the minimum is not a step uphill", m.report(5e-12, Eigen::VectorXd::Constant(1, 2e-8), true) && m.radius() == radius);
+    check("a step uphill is", !m.report(1e-9, Eigen::VectorXd::Constant(1, 1e-8), true));
+  }
+  almostSymmetric();
+  heldAtom(argv[1]);
+  // The last three once ended in a refused step at the minimum.
+  for (const double a : {10.45, 10.44, 10.51, 10.57}) constantSet(argv[1], a, a == 10.45);
   return failures ? 1 : 0;
 }

@@ -340,6 +340,13 @@ args:    '.' 'Energy' 'QS' 'GPW' '0'
       values: -2.73E-11
       units: Hartree
 
+[CP2KSTARTGEOM]  Script=cp2k.startgeom  Freq=all  Skip=0  Lines=-
+  Begin=^\s+1\s+\d+\s+[A-Z][a-z]?\s+\d+(\s+-?\d+\.\d+){5}\s*$
+  End=^\s*$
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=337 fed=3 rc=0 first-fed='      1    1 Si   14      0.000000      0.000000      0.000000   4.0000  28.0855'
+    (script emitted no property)
+
 [SCFITERVEC][SCFCONVVEC]  Script=cp2k.scfhist  Freq=all  Skip=0  Lines=-
   Begin=^\s+(\*\*\* SCF run converged|Leaving inner SCF loop after reaching)
   End=^\s+Total energy:\s+-?\d

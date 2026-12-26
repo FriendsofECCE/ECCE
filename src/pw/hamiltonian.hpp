@@ -24,6 +24,7 @@ struct Crystal {
   Cell cell;
   std::vector<Species> species;
   std::vector<Atom> atoms;
+  double charge = 0;   // of the cell, made neutral by a uniform background
   double electrons() const;
 };
 
@@ -56,9 +57,15 @@ class Hamiltonian {
   // The local potential on the FFT grid; kept by reference.
   void setPotential(const Eigen::VectorXd& v);
   Eigen::MatrixXcd apply(const Eigen::MatrixXcd& psi) const;
+  Eigen::MatrixXcf applySingle(const Eigen::MatrixXcf& psi) const;   // in single precision; not from two threads at once
 
   const PlaneWaves& waves() const { return waves_; }
   const Eigen::VectorXd& kinetic() const { return kinetic_; }
+  const Eigen::MatrixXcd& projectors() const { return beta_; }
+  const Eigen::MatrixXd& coupling() const { return d_; }   // D / V
+  const Eigen::VectorXd& potential() const { return *v_; }
+  double volume() const { return volume_; }
+  const Fft& fft() const { return fft_; }
   Eigen::VectorXd diagonal() const { return (kinetic_ + nonlocalDiagonal_).array() + mean_; }
 
   // Adds weight |psi_n(r)|^2 / V summed over the columns.
@@ -81,9 +88,24 @@ class Hamiltonian {
   Eigen::VectorXd kinetic_, nonlocalDiagonal_;
   Eigen::MatrixXcd beta_;
   Eigen::MatrixXd d_;               // D / V
+  // Few elements of D are not zero: 1 to 2 of each column.
+  struct Entry { Eigen::Index p, q; double value; };
+  std::vector<Entry> entries_;
+  // D x.
+  template <class R>
+  Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> coupled(const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& x) const;
+  Eigen::MatrixXcd overlaps(const Eigen::MatrixXcd& psi) const;   // of the projectors
+  Eigen::MatrixXcd weighed(const Eigen::MatrixXcd& psi, const Eigen::MatrixXcd& c, const Eigen::VectorXd& weights) const;
   std::vector<std::size_t> owner_;  // the atom of each column of beta_
   const Eigen::VectorXd* v_ = nullptr;
   double mean_ = 0;
+  // In single precision, made when first asked for.
+  mutable Eigen::MatrixXcf betaSingle_;
+  mutable Eigen::VectorXf vSingle_;
+  template <class R, class Potential>
+  Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> applyIn(
+      const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& psi, const Potential& v,
+      const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& beta) const;
 };
 
 }  // namespace pw

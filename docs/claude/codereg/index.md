@@ -124,6 +124,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM excited states (CIS, TDA): exchange of a density that is not symmetric, weights by label](ecceqm-excited-states-454.md)
 - [ECCE-QM D3(BJ): C++ code, upstream data converted at build time, where it is wired](ecceqm-d3bj-dispersion-453.md)
 - [ECCE-QM analytic RHF Hessian: libcint derivative sign, ordered-pair double counting, scope](ecceqm-analytic-hessian-conventions.md)
+- [ECCE-QM core potentials in the analytic Hessian: which charge, which derivatives, what each check sees](ecceqm-ecp-second-derivatives.md)
 - [ECCE-QM analytic RKS Hessian: moving grid, what it agrees with, which functionals](ecceqm-analytic-rks-hessian.md)
 - [ECCE-QM: screen Fock derivatives with one density, not with a product of two](ecceqm-fock-derivative-screening.md)
 - [ECCE-QM analytic UHF/UKS Hessian: spin channels, polarised fxc, why ROHF/ROKS stay numerical (#394)](ecceqm-analytic-uhf-uks-hessian.md)
@@ -145,11 +146,16 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [MD energies and frames are written at different intervals: pair them by time (FRAMETIME), never by number (#1181)](md-frames-have-their-own-times-1181.md)
 - [ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack that comes with ECCE (#1189)](ecce-pw-code-registration-1189.md)
 - [ECCE-PW D3(BJ): one library with ECCE-QM, cutoffs of Quantum ESPRESSO, where it is wired](eccepw-d3bj-dispersion.md)
+- [ECCE-PW vibrations: the grid error sits in each atom's block with itself](eccepw-vibrations-sum-rule.md) - why the sum rule is applied to the diagonal blocks, rotations of a molecule in a box
+- [ECCE-PW: kernels_avx2.cpp must use no inline function of the standard library, Eigen or pocketfft (#1544)](eccepw-avx2-file-uses-no-std.md) - an AVX2 copy would reach older processors
+- [ECCE-PW on a card: one iteration, one device](eccepw-card-one-iteration-one-device.md) - occupations and density after a failure, what counts as converged (#1544)
+- [ECCE-PW: a relaxation fails when the forces are not the exact slope of the energy (#1544)](eccepw-energy-is-the-minimisers.md) - held atoms and the net force, bands with little charge
 - [ECCE-PW examples (Al, Si, NaCl bands): made by make_pw_bands.py, stored by preparse.py; metals with fixed occupations (#1191)](ecce-pw-examples-1191.md)
 - [ECCE-MD as a code: what can be set up, parameters from the recognised molecules, a pack that comes with ECCE (#1181)](ecce-md-code-registration-1181.md)
 - [ECCE-MD class examples: made in src/md/examples, shipped as imports in General Chemistry (#1183)](ecce-md-examples-1183.md)
 - [ECCE-SE is a built-in code from a pack: <BuiltInProgram>, ecce-qm's output format, and the optimiser both programs share (#1520)](ecce-se-built-in-code-1520.md)
 - [ECCE-SE's conformer search: torsion starts, one thread per start, and what makes two structures one conformer (#1535)](ecce-se-conformer-search-1535.md)
+- [ECCE-SE's solvent: ECCE-QM's CPCM cavity around GFN2's charges, dipoles and quadrupoles](ecce-se-solvent.md)
 - [ECCE-QM is a bundled code: where it is wired, and the per-code flags it introduced](ecce-qm-is-a-bundled-code.md)
 - [Native ecce-dialog engine (pilot): a .dlg per Details dialog, same wire protocol as the Python dialog](native-dialog-engine-pilot.md)
 - [.dlg grammar and the engine behind it (src/wxgui/details, #411): lines, expressions, build time vs live rules, oracle](dlg-grammar.md)
@@ -353,6 +359,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS run settings that follow the force field (#1507)](gromacs-settings-follow-the-force-field-1507.md) - one table, two families used; the two comparisons of Verify; AllBonds beside UseSHAKE; an extra .mdp line shown in the field it replaces.
 - [The PME grid in an MD task is NWChem's; GROMACS inputs never carry it](gromacs-pme-grid-is-grompps-choice-1527.md)
 - [GROMACS Prepare SOURCE=built and the ; ECCE-RUN lines (#1204)](gromacs-prepare-built-source-and-run-lines-1204.md) - a finished system from a pack, its settings in the topology; what grompp does not catch.
+- [gmx solvate puts water between the ions of a salt crystal (#543)](gmx-solvate-fills-a-salt-crystal-543.md) - the job script removes those whose O lies in the crystal.
 - [An analysis from a pack: `<name>.mdanalysis` (#1205, #1208)](a-packs-own-md-analysis-mdanalysis-1205.md) - offered only if the run fits; ps on the command line, ns in the panel; why it can be missing without a message.
 - [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.
 - [Quantum ESPRESSO NEB (#182): neb.x beside pw.x, the path from <prefix>.path; ends in a crystal are never rotated](qe-neb-182.md)

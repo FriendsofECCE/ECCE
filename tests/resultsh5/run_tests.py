@@ -36,6 +36,12 @@ FIXTURES = {
     "g16_hocl_def2tzvp_trimmed": (["g16_hocl_def2tzvp_trimmed.fchk"], []),
     # Cartesian d, f and g on O and F, no symmetry; 20 of the 125 orbitals kept
     "g16_hoof_cart_g_trimmed": (["g16_hoof_cart_g_trimmed.fchk"], []),
+    # Orthonormal Slater functions; more about them in mopac_aux_test.py
+    "mopac_ch2fcl": (["mopac_ch2fcl.aux"], []),
+    "mopac_o2": (["mopac_o2.aux"], []),
+    "mopac_co2_cosmo": (["mopac_co2_cosmo.aux"], []),
+    "mopac_co2_bent": (["mopac_co2_bent.aux"], []),
+    "mopac_n2o": (["mopac_n2o.aux"], []),
 }
 
 

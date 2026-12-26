@@ -194,6 +194,26 @@ static void earlyForces(const Crystal& c) {
   check("correction halves the error at least", with < 0.5 * without, 1, 0);
 }
 
+// Bands with little charge count too: none of it may be left out of the density.
+static void electronsOfAMetal(const std::string& folder) {
+  Crystal c;
+  const double a = 5.87;
+  c.cell = Cell(rows({a, 0, 0, -a / 2, a * std::sqrt(3) / 2, 0, 0, 0, 1.6 * a}));
+  Species s;
+  s.name = "Mg";
+  s.pseudo = readUpf(folder + "/pbe/Mg.upf");
+  s.form = std::make_shared<FormFactors>(s.pseudo);
+  c.species.push_back(s);
+  c.atoms = {{0, c.cell.cartesian({1 / 3., 2 / 3., .25})}, {0, c.cell.cartesian({2 / 3., 1 / 3., .75})}};
+  ScfOptions o;
+  o.cutoff = 10;
+  o.smearing = Smearing::Cold;
+  o.width = 0.02;
+  o.kpoints = monkhorstPack({4, 4, 2}, Vector3d(0, 0, 0.5));
+  const PlaneWaveSystem system(c, o);
+  check("electrons in the density of a metal", system.run({}).rho[0].real() * c.cell.volume, c.electrons(), 1e-11);
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) { std::fprintf(stderr, "usage: pw_scf_unit_test PSEUDODOJO_DIR\n"); return 2; }
   ewald();
@@ -201,6 +221,7 @@ int main(int argc, char** argv) {
   harmonics();
   kpoints();
   smearing();
+  electronsOfAMetal(argv[1]);
   const Crystal c = silicon(argv[1]);
   functionalDerivative(c);
   bands(c);

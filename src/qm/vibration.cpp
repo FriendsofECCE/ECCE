@@ -1,5 +1,6 @@
 #include "vibration.hpp"
 #include "util/VibFrequency.H"
+#include <Eigen/Geometry>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -31,13 +32,24 @@ constexpr double kAtm = 101325.0;                  // Pa
 constexpr double kBohrA = 0.529177210903;          // bohr in angstrom
 }  // namespace
 
+// Beyond krypton: NIST, Atomic Weights and Isotopic Compositions (version 4.1).
+// Tc, Pm, Po, At and Rn have no natural abundance: 98, 145, 209, 210 and 222.
 double isotope_mass(int Z) {
   static const double m[] = {0, 1.00782503207, 4.00260325415, 7.016004548, 9.012182201, 11.009305406, 12.0,
                              14.00307400478, 15.99491461956, 18.99840322, 19.9924401754, 22.9897692809,
                              23.985041700, 26.98153863, 27.9769265325, 30.97376163, 31.97207100, 34.96885268,
                              39.9623831225, 38.96370668, 39.96259098, 44.9559119, 47.9479463, 50.9439595,
                              51.9405075, 54.9380451, 55.9349375, 58.9331950, 57.9353429, 62.9295975,
-                             63.9291422, 68.9255736, 73.9211778, 74.9215965, 79.9165213, 78.9183371, 83.911507};
+                             63.9291422, 68.9255736, 73.9211778, 74.9215965, 79.9165213, 78.9183371, 83.911507,
+                             84.9117897379, 87.9056125, 88.9058403, 89.9046977, 92.9063730, 97.90540482,
+                             97.9072124, 101.9043441, 102.9054980, 105.9034804, 106.9050916, 113.90336509,
+                             114.903878776, 119.90220163, 120.9038120, 129.906222748, 126.9044719, 131.9041550856,
+                             132.9054519610, 137.90524700, 138.9063563, 139.9054431, 140.9076576, 141.9077290,
+                             144.9127559, 151.9197397, 152.9212380, 157.9241123, 158.9253547, 163.9291819,
+                             164.9303288, 165.9302995, 168.9342179, 173.9388664, 174.9407752, 179.9465570,
+                             180.9479958, 183.95093092, 186.9557501, 191.9614770, 192.9629216, 194.9647917,
+                             196.96656879, 201.97064340, 204.9744278, 207.9766525, 208.9803991, 208.9824308,
+                             209.9871479, 222.0175782};
   if (Z < 1 || Z >= static_cast<int>(sizeof(m) / sizeof(m[0]))) throw Error("no isotope mass for Z = " + std::to_string(Z));
   return m[Z];
 }
@@ -171,13 +183,20 @@ Mat transrot_space(const Centered& c) {
     for (int a = 0; a < na; ++a) v(3 * a + k) = std::sqrt(c.m[a]);
     raw.push_back(v);
   }
+  // About the principal axes, where the three norms are the roots of the
+  // moments of inertia: about the coordinate axes the test below would depend
+  // on how the molecule lies.
+  Eigen::Matrix3d inertia = Eigen::Matrix3d::Zero();
+  for (int a = 0; a < na; ++a) {
+    const Eigen::Vector3d r(c.r[a][0], c.r[a][1], c.r[a][2]);
+    inertia += c.m[a] * (r.squaredNorm() * Eigen::Matrix3d::Identity() - r * r.transpose());
+  }
+  const Eigen::Matrix3d axes = Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(inertia).eigenvectors();
   for (int k = 0; k < 3; ++k) {
     Vec v = Vec::Zero(n);
-    const int i = (k + 1) % 3, j = (k + 2) % 3;
     for (int a = 0; a < na; ++a) {
-      // e_k x r
-      v(3 * a + i) = -c.r[a][j] * std::sqrt(c.m[a]);
-      v(3 * a + j) = c.r[a][i] * std::sqrt(c.m[a]);
+      const Eigen::Vector3d r(c.r[a][0], c.r[a][1], c.r[a][2]);
+      v.segment<3>(3 * a) = Eigen::Vector3d(axes.col(k)).cross(r) * std::sqrt(c.m[a]);
     }
     raw.push_back(v);
   }

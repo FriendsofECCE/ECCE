@@ -71,6 +71,6 @@ Thermo thermochemistry(const Molecule& mol, const VibResult& v, double temperatu
                        int symmetry_number);
 
 int rotational_symmetry_number(const Molecule& mol);
-double isotope_mass(int Z);  // most abundant isotope, amu; throws beyond Kr
+double isotope_mass(int Z);  // most abundant isotope, amu; throws beyond Rn
 
 }  // namespace qm

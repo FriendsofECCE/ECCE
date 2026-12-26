@@ -50,7 +50,9 @@ on its run state.
     After a finished transition-state search from a reactant and a product, the
     copy is an ordinary calculation of the transition state: reactant and
     product are not carried over, and the run type is IRC when the frequencies
-    are known, otherwise Vibration. NEB and NEB-CI give the highest image.
+    are known, otherwise Vibration. NEB and NEB-CI give the highest
+    image between the ends; if an end is as high, no barrier was found and no
+    copy is made.
   - **Continue from Final Orbitals**: as the previous item, and the copy also
     starts from the final orbitals.
 - **Cut** (Ctrl+X), **Copy** (Ctrl+C), **Paste** (Ctrl+V): move or copy the

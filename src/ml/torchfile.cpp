@@ -363,7 +363,7 @@ class Unpickler {
     auto r = make(Node::TensorK);
     int64_t n = 1;
     std::vector<int64_t> stride;
-    for (auto& x : a->items[2]->items) { r->t.shape.push_back(x->i); if (x->i < 0 || (x->i > 0 && n > (int64_t(1) << 40) / x->i)) bad("a tensor has an impossible size."); n *= x->i; }
+    for (auto& x : a->items[2]->items) { r->t.shape.push_back(x->i); if (x->i < 0 || x->i > (int64_t(1) << 40) || (x->i > 0 && n > (int64_t(1) << 40) / x->i)) bad("a tensor has an impossible size."); n *= x->i; }
     for (auto& x : a->items[3]->items) stride.push_back(x->i);
     if (stride.size() != r->t.shape.size()) bad("a tensor has an unknown form.");
     if (n > static_cast<int64_t>(it->second.size)) bad("tensor " + key + " is too short.");
@@ -372,8 +372,8 @@ class Unpickler {
     const int64_t have = static_cast<int64_t>(it->second.size) / width;
     int64_t at = a->items[1]->i;
     if (n > 0) {
-      int64_t left = have - 1 - at;  // elements behind the first one
       bool ok = at >= 0 && at < have;
+      int64_t left = ok ? have - 1 - at : 0;  // elements behind the first one
       for (size_t d = 0; ok && d < stride.size(); ++d) {
         const int64_t steps = r->t.shape[d] - 1;
         if (steps == 0) { stride[d] = 0; continue; }

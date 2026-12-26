@@ -13,6 +13,10 @@ struct AoValues {
   Mat d3[10];              // third derivatives, deriv >= 3, indexed by ao_d3_index
 };
 
+// libcint's matrix from the Cartesian to the spherical functions of one l
+// (rows Cartesian).  s and p functions need none.
+const Mat& cart_to_spherical(int l);
+
 // Index into AoValues::d3 of d^3/(di dj dk), any order of i, j, k (0 = x):
 // xxx xxy xxz xyy xyz xzz yyy yyz yzz zzz.
 int ao_d3_index(int i, int j, int k);

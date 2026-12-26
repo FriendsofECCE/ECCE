@@ -53,6 +53,15 @@ inline bool tsImagesOnly(const std::string& runtype)
           runtype.find("NEB-TS") == std::string::npos;
 }
 
+/** True for a run that has ended with its results: Completed, or Loaded from
+ *  an output file.  A search from two ends has then found what it can. */
+bool tsSearchEnded(PropertyTask* calc);
+
+/** Why an ended band (tsImagesOnly()) has no transition state to go on from:
+ *  the highest point is an end, or its images are not stored.  "" when the
+ *  highest interior image can be taken, and for every other calculation. */
+std::string bandWithoutTs(PropertyTask* calc);
+
 /** Makes calc, whose structure is now the transition state, an ordinary
  *  calculation: no reactant, product, guess or images, and the run type of
  *  runTypeAfterTs().  Returns that run type, "" when calc was left alone. */
@@ -127,13 +136,17 @@ bool nebWriteStructureFiles(ICalculation* self, std::string& status,
                             std::string& warning, std::string* detail = 0,
                             std::string* table = 0);
 
+/** "true" when the user's atom order is kept in every TS search (#1541). */
+extern const char *const kTsKeepKey;
+
 /** The same matching as the two functions above, from the reactant, product
  *  and TS guess URLs as picked, with nothing written: the mapping needs only
- *  the structures, not a saved deck or a basis set (#464). */
+ *  the structures, not a saved deck or a basis set (#464).  keepOrder stands
+ *  for the stored kTsKeepKey, which the other two read. */
 bool tsMatchStructures(ICalculation* self, bool neb, const std::string picks[3],
                        std::string& status, std::string& warning,
                        std::string* detail = 0, std::string* table = 0,
-                       std::string* pathWarning = 0);
+                       std::string* pathWarning = 0, bool keepOrder = false);
 
 /** The level of theory a calculation was set up with (#468). */
 struct TsLevel

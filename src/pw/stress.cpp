@@ -88,7 +88,7 @@ Stress stress(const PlaneWaveSystem& system, const ScfResult& scf) {
   const int nk = static_cast<int>(k.size());
   out.kinetic.setZero();
   out.nonlocal.setZero();
-#pragma omp parallel for schedule(dynamic) if (nk >= threads())
+#pragma omp parallel for schedule(static, 1) ordered if (nk >= threads())
   for (int i = 0; i < nk; ++i) {
     Eigen::Index filled = scf.occupations[i].size();
     while (filled > 0 && scf.occupations[i][filled - 1] == 0) --filled;
@@ -99,7 +99,7 @@ Stress stress(const PlaneWaveSystem& system, const ScfResult& scf) {
     Matrix3d kinetic = Matrix3d::Zero();
     for (Eigen::Index n = 0; n < each.size(); ++n) kinetic -= each[n] * h.waves().q[n] * h.waves().q[n].transpose();
     const Matrix3d nonlocal = h.nonlocalStrain(crystal, system.tables(), psi, w);
-#pragma omp critical(pw_stress)
+#pragma omp ordered   // the same digits in every run
     {
       out.kinetic += kinetic;
       out.nonlocal += nonlocal;

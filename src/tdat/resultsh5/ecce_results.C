@@ -31,9 +31,10 @@ static string tail(const string& p) { size_t k = p.find_last_of('/'); return k =
 static bool readAny(const string& in, Model& m, string& err) {
   if (ends(in, ".molden") || ends(in, ".molden.input") || ends(in, ".input")) return readMolden(in, m, err);
   if (ends(in, ".fchk") || ends(in, ".fch")) return readFchk(in, m, err);
+  if (ends(in, ".aux")) return readMopacAux(in, m, err);
   if (ends(in, ".hess")) return readOrcaHess(in, m, err);
   if (ends(in, ".out") || ends(in, ".cp2kout")) return readCp2kOutput(in, m, err);
-  err = "unknown input type (expected .molden, .fchk, .hess, CP2K .out): " + in;
+  err = "unknown input type (expected .molden, .fchk, .hess, MOPAC .aux, CP2K .out): " + in;
   return false;
 }
 
@@ -103,13 +104,17 @@ static int dump(const Model& m) {
   dumpArr("dos/energy", m.dos.energy); dumpArr("dos/density", m.dos.density); dumpArr("dos/integral", m.dos.integral);
   for (size_t k = 0; k < m.gradient.size(); k++) dumpArr("gradient/" + std::to_string(k), m.gradient[k].g);
   for (size_t k = 0; k < m.tensor.size(); k++) dumpArr("tensors/" + m.tensor[k].name, m.tensor[k].data);
-  vector<double> nuc, ang, nprim, expo;
+  dumpArr("nucleus/charge", m.nuclearCharge); dumpArr("nucleus/mass", m.mass);
+  for (const Charges& c : m.charges) dumpArr("charges/" + c.scheme, c.q);
+  for (const Multipoles& p : m.multipoles) dumpArr("multipoles/dipole", p.dipole);
+  vector<double> nuc, ang, nprim, expo, qn;
   for (size_t k = 0; k < m.basis.shells.size(); k++) {
     const Shell& s = m.basis.shells[k];
-    nuc.push_back(s.atom); ang.push_back(s.l); nprim.push_back(double(s.exponent.size()));
+    qn.push_back(s.n); nuc.push_back(s.atom); ang.push_back(s.l); nprim.push_back(double(s.exponent.size()));
     expo.insert(expo.end(), s.exponent.begin(), s.exponent.end());
   }
   dumpArr("basis/shell_nucleus", nuc); dumpArr("basis/shell_ang_mom", ang);
+  if (m.basis.type == "STO") dumpArr("basis/shell_n", qn);
   dumpArr("basis/shell_nprim", nprim); dumpArr("basis/exponent", expo);
   for (size_t k = 0; k < m.hessian.size(); k++) dumpArr("hessian/" + std::to_string(k), m.hessian[k].upper);
   for (size_t k = 0; k < m.vib.size(); k++) {
@@ -175,6 +180,12 @@ static int selftest(int argc, char** argv) {
   if (m.mos.size() != r.mos.size() || d != 0 || maxDiff(m.coord, r.coord) != 0) { printf("FAIL h5 round trip (diff %g)\n", d); fails++; }
   for (size_t k = 0; k < m.hessian.size(); k++)
     if (k >= r.hessian.size() || maxDiff(m.hessian[k].upper, r.hessian[k].upper) != 0) { printf("FAIL hessian round trip\n"); fails++; }
+  if (m.basis.type != r.basis.type || m.basis.orthonormal != r.basis.orthonormal || m.mass != r.mass || m.nelectron[0] != r.nelectron[0]) {
+    printf("FAIL basis or masses round trip\n"); fails++;
+  }
+  for (size_t k = 0; k < m.basis.shells.size(); k++)
+    if (k >= r.basis.shells.size() || m.basis.shells[k].n != r.basis.shells[k].n || m.basis.shells[k].l != r.basis.shells[k].l ||
+        m.basis.shells[k].exponent != r.basis.shells[k].exponent) { printf("FAIL shell round trip\n"); fails++; break; }
   if (m.nuclearCharge != r.nuclearCharge || m.ecp.atom != r.ecp.atom || m.ecp.ncore != r.ecp.ncore || m.ecp.name != r.ecp.name) {
     printf("FAIL ecp round trip\n"); fails++;
   }
@@ -269,7 +280,7 @@ int main(int argc, char** argv) {
     printf("%s%s\n", inv.report.c_str(), inv.ok ? "OK" : "FAILED");
     return inv.ok ? 0 : 1;
   }
-  fprintf(stderr, "usage: ecce-results convert <in.molden|in.fchk|in.hess|cp2k.out> <results.h5>\n"
+  fprintf(stderr, "usage: ecce-results convert <in.molden|in.fchk|in.hess|mopac.aux|cp2k.out> <results.h5>\n"
                   "       ecce-results export molden <results.h5> <out.molden>\n"
                   "       ecce-results show|check|dump <results.h5>\n"
                   "       ecce-results write <calculation folder or URL> [out.h5]\n"

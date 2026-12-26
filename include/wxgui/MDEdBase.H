@@ -20,6 +20,7 @@
 #include "wxgui/MDEdBaseGUI.H"
 #include "wxgui/MDPanelHelper.H"
 #include "wxgui/FeedbackSaveHandler.H"
+#include "wxgui/RemoteInputCheck.H"
 
 class JCode;
 class JMSMessage;
@@ -108,10 +109,11 @@ class MDEdBase: public MDEdBaseGUI,
       /** Puts what a launch would stage into dir. */
       virtual void stageForCheck(MdTask *task, const string& dir);
       /** What the code's <InputChecker> says of the run, for the user. */
-      string checkText();
+      string checkText(std::shared_ptr<RemoteInputCheck::Staged> *kept = nullptr);
       /** The row under the checks that asks the code itself on a compute
        *  machine; 0 when the code has no such check.  text shows the answer. */
-      wxWindow *makeRemoteCheck(wxWindow *parent, wxTextCtrl *text);
+      wxWindow *makeRemoteCheck(wxWindow *parent, wxTextCtrl *text,
+                                std::shared_ptr<RemoteInputCheck::Staged> staged);
       virtual void OnVerifyClick(wxCommandEvent& event);
       virtual void saveModelAndInputFile(MdTask *task);
       virtual void resetPanel();

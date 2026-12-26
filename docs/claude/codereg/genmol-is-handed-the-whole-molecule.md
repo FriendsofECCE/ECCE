@@ -26,13 +26,24 @@ input for water, methane, benzene) and `tests/apps/symmetry_find_test.py`
 (the real Builder Find and Calculation Editor).
 
 genmol only knows the standard position, so a whole molecule that was moved,
-turned or edited still came back with extra atoms. No stored mark tells a
-whole molecule from the part that Find Irreducible leaves:
-`generateFullMolecule()` decides by what the images do (`isIrreduciblePart`
-in `Fragment.C`) and returns a whole molecule unchanged, as C1 with a warning
-when it lacks the stored group (#1541, `tests/pointgroup/expansion_test.C`).
-Planar parts have Cs of their own (N, F, H of NH2F): the group alone does not
-show a whole molecule.
+turned or edited still came back with extra atoms. The shape cannot
+tell a whole molecule from the part that Find Irreducible leaves (planar parts
+have Cs of their own, OH has C2v), so it is stored: `Fragment::drawn()`, the
+`drawn_atoms` entry of the MVM file. `SymmetryOps::findIrreducible()` sets
+`UNIQUE_PART`; `clear()`, Gen. Molecule, Find, C1, and atoms added in the
+Builder make it `WHOLE`. Do not add shape rules to `generateFullMolecule()`.
+
+- Part: expanded, in the standard position only. A part that was moved still
+  expands wrongly.
+- Whole: never gets atoms. Its group stands if genmol adds nothing or if
+  `groupContains()` finds it in the group of the drawn atoms, else C1.
+- `UNKNOWN`, a file without the entry: a part only if the drawn atoms lack the
+  group and the images are bonded to them without lying on them. This misses
+  parts that have the group themselves (O and H of water, N and H of ammonia,
+  planar Cs parts), which are whole with a sentence that gives the number of
+  atoms, and parts not bonded to their images, which become C1.
+
+Tests: `tests/pointgroup/expansion_test.C`, `pointgroup_commands_test.C`.
 
 **The expansion never reaches the input's coordinates.** `DeckWriter` writes
 the stored structure; only the formula, the electron count, the spin and the

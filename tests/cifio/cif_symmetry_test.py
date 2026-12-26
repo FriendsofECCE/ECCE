@@ -19,6 +19,9 @@ PARSERS = REPO / 'scripts/parsers'
 PSEUDO = REPO / 'third_party/pseudodojo/pbe'
 PARAM = {'title': 'test', 'Category': 'PW', 'Theory': 'PW', 'RunType': 'Energy', 'Charge': 0,
          'ES.Theory.PW.Occupations': 'Smearing (metal)'}
+# The names ai.cp2k looks up, so that the test needs no installed CP2K data.
+LIBRARY = {'BASIS_MOLOPT': 'DZVP-MOLOPT-SR-GTH', 'GTH_POTENTIALS': 'GTH-PBE'}
+VALENCE = {'Li': 3, 'S': 6, 'Ti': 12}
 failures = 0
 
 
@@ -57,7 +60,11 @@ def main():
         top = Path(top)
         status, said = run([cifio, '--mvm', str(REPO / 'tests/fixtures/cif/litis2.cif'), 'x.frag'], top)
         check(status == 0 and said.count('exact fraction') == 1, 'litis2: read, one line', said)
-        (top / 'x.param').write_text(''.join('%s: %s\n' % kv for kv in PARAM.items()))
+        for name, family in LIBRARY.items():
+            (top / name).write_text(''.join('%s %s %s-q%d\n' % (el, family, family, q)
+                                            for el, q in VALENCE.items()))
+        param = dict(PARAM, **{'ES.Theory.PW.PseudoDir': PSEUDO, 'ES.Theory.GPW.LibraryDir': top})
+        (top / 'x.param').write_text(''.join('%s: %s\n' % kv for kv in param.items()))
         deck = written(top, 'eccepw', 'epwin', 'eccepw.tpl')
         # ECCE-PW compares positions to 1e-5 bohr, Quantum ESPRESSO to 1e-5 of the cell.
         for code, text in (('eccepw', deck), ('qe', written(top, 'qe', 'pwin', 'qe.tpl')),

@@ -86,6 +86,47 @@ with tempfile.TemporaryDirectory(prefix='eccese_') as work:
         Path(work, name).write_bytes(done.stdout.replace(b'\r\n', b'\n'))
         return done.returncode, keys(Path(work, name))
 
+    # Solvent: from the dialog's settings to the results and back.
+    def wet(name, choice, more=''):
+        text, said = deck(work, 'Energy', extra='ES.Theory.ECCESE.Solvent:\t%s\n%s' % (choice, more))
+        os.replace(Path(work, 'a.sein'), Path(work, name + '.sein'))
+        return text, script('verifyinput', '-f', name + '.sein', '-c', 'ECCE-SE', cwd=work), said
+    text, report, said = wet('gas', 'None')
+    check('solvent' not in text and 'epsilon' not in text, 'gas phase: no solvent line', text + said)
+    energy = {'gas': float(run('gas.seout', 'gas.sein')[1]['TE'][-1][0])}
+    for name, choice, more, line, model in (
+            ('water', 'Water', '', 'solvent water', 'CPCM, Water'), ('dmso', 'DMSO', '', 'solvent dmso', 'CPCM, DMSO'),
+            ('own', 'Custom', 'ES.Theory.ECCESE.Epsilon:\t4.5\n', 'epsilon 4.5', 'CPCM, ε = 4.5')):
+        text, report, said = wet(name, choice, more)
+        check(line in text.splitlines() and 'BAD' not in report, name + ': the input names the solvent', text + report + said)
+        rc, got = run(name + '.seout', name + '.sein')
+        energy[name] = float(got['TE'][-1][0])
+        printed = Path(work, name + '.seout').read_text(encoding='utf-8')
+        check(rc == 0 and 'EPCM' in got and 'SOLVMODEL' in got and 'solvent_model ' + model in printed,
+              name + ': polarisation energy and model', sorted(got))
+        script('ECCE-SE.expt', name + '.seout', cwd=work)
+        param = Path(work, name + '.param').read_text()
+        check('ES.Theory.ECCESE.Solvent:\t' + choice in param and more in param, name + ': the import keeps the solvent', param)
+    check(energy['water'] < energy['dmso'] < energy['own'] < energy['gas'] - .004, 'the energy falls with the dielectric constant', energy)
+    # Glycine: a zwitterion in water; in the gas phase the proton moves to the oxygen.
+    glycine = ('N -1.2 .6 .05\nC 0 -.27 0\nC 1.33 .52 .02\nO 1.28 1.76 .1\nO 2.36 -.17 -.08\nH -1.05 1.62 .12\n'
+               'H -1.8 .4 .86\nH -1.76 .46 -.8\nH -.07 -.92 .87\nH -.06 -.9 -.89\n')
+    for name, extra, bonds in (('gly-gas', '', 2), ('gly-water', 'solvent water\n', 3)):
+        Path(work, name + '.sein').write_text('runtype optimize\n%sgeometry\n%send\n' % (extra, glycine))
+        rc, got = run(name + '.seout', name + '.sein')
+        rows = re.search(r'begin atoms.*\n([\s\S]*?)end atoms', Path(work, name + '.seout').read_text()).group(1).splitlines()
+        places = [(row.split()[1], [float(x) for x in row.split()[3:6]]) for row in rows]
+        near = sum(1 for s, x in places if s == 'H' and sum((a - b) ** 2 for a, b in zip(x, places[0][1])) < 1.25 ** 2)
+        check(rc == 0 and near == bonds, '%s: %d hydrogen atoms on nitrogen' % (name, bonds), near)
+    # What the program refuses, the Input Checker names first.
+    for name, head, atom, words in (('both', 'solvent water\nepsilon 4\n', 'He', 'both solvent and epsilon'),
+                                    ('iron', 'solvent water\n', 'Fe', 'no radius for Fe'),
+                                    ('name', 'solvent brine\n', 'He', 'solvent takes one of')):
+        Path(work, name + '.sein').write_text('%sgeometry\n%s 0 0 0\nend\n' % (head, atom))
+        report = script('verifyinput', '-f', name + '.sein', '-c', 'ECCE-SE', cwd=work)
+        rc, got = run(name + '.seout', name + '.sein')
+        check(rc == 1 and 'TE' not in got and words in report, 'refused: ' + words, report)
+
     # Conformers: the ensemble as Properties > Conformers and ScanPoint::finalFrame read it.
     chain = [('C', -1.9, .1, 0), ('C', -.6, -.7, 0), ('C', .6, .25, 0), ('C', 1.9, -.55, 0), ('H', -2.77, -.56, 0),
              ('H', -1.95, .74, .88), ('H', -1.95, .74, -.88), ('H', -.57, -1.34, .88), ('H', -.57, -1.34, -.88),
@@ -119,12 +160,13 @@ with tempfile.TemporaryDirectory(prefix='eccese_') as work:
     table = re.findall(r'^\d+ -\S+ \S+ \S+ ([12]) (\S+)$', Path(work, 'meso.seout').read_text(), re.M)
     check(rc == 0 and [x[0] for x in table] == ['1', '2'] and .06 < float(table[1][1]) < .08,
           'meso-2,3-difluorobutane: gauche counts twice', table)
-    # No isotope mass beyond krypton: said before anything is computed.
+    # Isotope masses beyond krypton: HI, measured 2309 cm-1 (harmonic).
     Path(work, 'hi.xyz').write_text('2\n\nH 0 0 0\nI 0 0 1.6\n')
     rc, got = run('hi.seout', 'hi.xyz', '--opt', '--hess')
     text = Path(work, 'hi.seout').read_text()
-    check(rc == 1 and 'no frequencies for a molecule with I:' in text and 'progress' not in text,
-          'frequencies of HI are refused at the start', text[-300:])
+    rows = re.search(r'^begin vibrations.*\n((?:.*\n)*?)end vibrations', text, re.M)
+    last = float(rows.group(1).split('\n')[-2].split()[1]) if rc == 0 and rows else 0
+    check(2280 < last < 2460, 'the frequency of HI', (rc, last, text[-300:]))
     script('ECCE-SE.expt', 'butane.seout', cwd=work)
     param = Path(work, 'butane.param').read_text()
     check('RunType:\tConformer Search' in param and 'ConformerWindow:\t30' in param and 'ConformerStarts:\t50' in param,

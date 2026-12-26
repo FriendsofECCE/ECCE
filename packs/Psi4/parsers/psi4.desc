@@ -1,4 +1,4 @@
-# Every entry hands its lines, the Begin line included, to psi4.results.
+# Every property entry hands its lines, the Begin line included, to psi4.results.
 # The energy is a line the input of ai.psi4 prints: the last SCF energy of the
 # output is a monomer's in a SAPT run and the reference's in an MP2 run.
 [TE]
@@ -55,4 +55,105 @@ Begin=^\s+SAPT Results
 Frequency=last
 Skip=0
 End=^\s+Total SAPT0
+[END]
+
+# The SCF limits, printed before each SCF.
+[PROGRESS]
+Begin=^\s+Energy threshold\s+=\s+(\S+)
+Remember=etol
+[END]
+
+[PROGRESS]
+Begin=^\s+Density threshold\s+=\s+(\S+)
+Remember=dtol
+[END]
+
+# Not the SAD line nor iteration 0, whose energy change is the energy itself.
+[PROGRESS]
+Begin=^\s+@\S+ iter\s+([1-9]\d*):\s+(-?\d+\.\d+)\s+(-?\d\.\d+e[-+]\d+)\s+(\d\.\d+e[-+]\d+)
+Progress=scf cycle=$1 energy=$2 dE=$3/{etol} grad=$4/{dtol}
+History=dE
+[END]
+
+[PROGRESS]
+Begin=^\s+Energy and wave function converged\.
+Progress=scf converged=yes
+[END]
+
+[PROGRESS]
+Begin=^PsiException: Could not converge SCF iterations
+Progress=scf converged=no
+[END]
+
+# The limits stand in a line above the step; "o" is one that does not count.
+[PROGRESS]
+Begin=^\s+Convergence Criteria(?:\s+(?:o|\S+ \*))\s+(\S+) \*
+Remember=gmax
+[END]
+
+[PROGRESS]
+Begin=^\s+Convergence Criteria(?:\s+(?:o|\S+ \*)){2}\s+(\S+) \*
+Remember=grms
+[END]
+
+[PROGRESS]
+Begin=^\s+Convergence Criteria(?:\s+(?:o|\S+ \*)){3}\s+(\S+) \*
+Remember=smax
+[END]
+
+[PROGRESS]
+Begin=^\s+Convergence Criteria(?:\s+(?:o|\S+ \*)){4}\s+(\S+) \*
+Remember=srms
+[END]
+
+[PROGRESS]
+Begin=^\s+(\d+)\s+(-?\d+\.\d{8})\s+-?\d\.\d+e[-+]\d+(?: [o*])?\s+(\d\.\d+e[-+]\d+)(?: [o*])?\s+(\d\.\d+e[-+]\d+)(?: [o*])?\s+(\d\.\d+e[-+]\d+)(?: [o*])?\s+(\d\.\d+e[-+]\d+)
+Progress=opt step=$1 energy=$2 maxgrad=$3/{gmax} rmsgrad=$4/{grms} maxstep=$5/{smax} rmsstep=$6/{srms}
+History=energy,maxgrad,rmsgrad
+[END]
+
+[PROGRESS]
+Begin=^\s+Final optimized geometry and variables:
+Progress=opt converged=yes
+[END]
+
+# SAPT0: a part is under way once the line of the one before it is there.
+[PROGRESS]
+Begin=^\s+//\s+Dimer HF\s+//
+Progress=SAPT0 point=1/7 part=dimer
+[END]
+
+[PROGRESS]
+Begin=^\s+//\s+Monomer A HF\s+//
+Progress=SAPT0 point=2/7 part=monomer-A
+[END]
+
+[PROGRESS]
+Begin=^\s+//\s+Monomer B HF\s+//
+Progress=SAPT0 point=3/7 part=monomer-B
+[END]
+
+[PROGRESS]
+Begin=^\s+//\s+SAPT0\s+//
+Progress=SAPT0 point=4/7 part=electrostatics
+[END]
+
+[PROGRESS]
+Begin=^\s+Elst10,r\s+=\s+\S+ \[Eh\]
+Progress=SAPT0 point=5/7 part=exchange
+[END]
+
+[PROGRESS]
+Begin=^\s+Exch10 \(S\^2\)\s+=\s+\S+ \[Eh\]
+Progress=SAPT0 point=6/7 part=induction
+[END]
+
+[PROGRESS]
+Begin=^\s+Exch-Ind20,r\s+=\s+\S+ \[Eh\]
+Progress=SAPT0 point=7/7 part=dispersion
+[END]
+
+[PROGRESS]
+Begin=^\s+SAPT Results
+Progress=SAPT0 done=yes
 [END]

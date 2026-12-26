@@ -103,9 +103,7 @@ def run(cmd, env, cwd, restoreLines, ov, flag="GUIValues", timeout=40, shot=None
         #  A dialog that lost the display may also end without a word (#474).
         #  One that fails for its own reason fails all three times.
         silent = not r[0] and not r[1].strip()
-        if r[2] or not (silent or any(m in r[1] for m in (
-                "initialize GTK", "Unable to access the X Display",
-                "without a display connection"))):
+        if r[2] or not (silent or any(m in r[1] for m in harness.NO_DISPLAY)):
             break
         print("start %d of %s: %s" % (attempt + 1, os.path.basename(cmd[-1]),
                                       "no answer, no message" if silent else "no X display"))

@@ -37,6 +37,9 @@ import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import patience  # noqa: E402
+
 # Line-buffered so a run killed by a timeout keeps its last lines in the log;
 # block buffering lost up to 8 KB and pointed at the wrong case.
 try:
@@ -316,6 +319,22 @@ def organizer_done(script):
     # A command can occur several times: wait for all its answers.
     return log_has(r"^ECCE_TEST_ORGANIZER: %s: .*\n" % re.escape(lines[-1]),
                    lines.count(lines[-1]))
+
+
+def tell(display, script, line, seconds=60, then=0.0):
+    """Give the Organizer a hook command and wait for its answer, longer on a
+    busy machine; for `inspect`. Returns the answer, None without one."""
+    key = "ECCE_TEST_ORGANIZER: %s: " % line
+
+    def said():
+        return [l[len(key):] for l in display.appLog().split("\n")[:-1]
+                if l.startswith(key)]
+    before = len(said())
+    with open(script, "a") as handle:
+        handle.write(line + "\n")
+    patience.waitFor(lambda: len(said()) > before, seconds, every=0.05)
+    time.sleep(then)
+    return said()[before] if len(said()) > before else None
 
 
 def waited_note(result):

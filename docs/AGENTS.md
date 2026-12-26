@@ -101,14 +101,15 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandopen` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
 `bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
-`calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cell`
-`cellunits` `charge` `chooser` `clean` `click` `comparewith` `constraints`
-`contacts` `context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
-`debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
-`drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
-`emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets`
-`focus` `fold` `fragment` `fragmentpanel` `fragments` `framesize` `gmxa`
-`hbonds` `hover` `import` `info` `inview` `ionsites` `ircadd` `ircaxes`
+`calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cancelwait`
+`cell` `cellunits` `charge` `chooser` `clean` `click` `comparewith`
+`constraints` `contacts` `context` `coords` `coordsraw` `counterpoise` `ctrlz`
+`cutcluster` `dclick` `debye` `delete` `delkey` `diffraction`
+`diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds` `drawnstyles`
+`dummy` `element` `elementdata` `ellipsoid` `emptyclick` `energyunit` `expect`
+`exportclick` `fetchdlg` `findpockets` `focus` `fold` `fragment`
+`fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover` `import`
+`importcalc` `importend` `info` `inview` `ionsites` `ircadd` `ircaxes`
 `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
 `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
 `library` `libsearch` `ligand` `ligands` `manipulator` `markclean` `mdcompare`
@@ -634,7 +635,9 @@ test `tests/apps/viewer_lab_test.py line flat`.
 GROMACS Verify, "Also check with GROMACS on MACHINE" (#371): `RemoteInputCheck`
 (wx-free; `RemoteCheckRow` is its row in the window) runs the scripts of the launch
 check (`gromacs.launchpp`, `gensub -k gromacs.remotecheck`) in a temporary folder
-`ecce-verify-*` on the machine, off the GUI thread, and removes it. Limit
+`ecce-verify-*` on the machine, off the GUI thread, and removes it; one left by a lost
+connection goes at the first check there after a day. The login is the one Launch fills in
+for the task. Limit
 `ECCE_REMOTE_CHECK_TIMEOUT` (30 s). It never asks for a password. Test
 `gromacs_verify_remote`.
 
@@ -669,7 +672,8 @@ cluster around the selected atoms. Builder script:
 `cutcluster R [center N] [whole none|molecules|units] [cap none|H|OH]` (R in
 Angstrom, N from 1; without `center` the selection is the centre). It prints one
 `BUILDER: clusteratom EL X Y Z` line per atom and `BUILDER: cluster atoms=N
-caps=M`; undo restores the periodic structure. The geometry is in the wx-free
+caps=M`; undo restores the periodic structure, with the repeated cells and the
+selection that were shown in the Periodic Builder. The geometry is in the wx-free
 `tdat/ClusterCut.H`; test `tests/apps/builder_cut_cluster_test.py`.
 
 Build > Rotamers (#643) turns the OH, SH, NH2, OMe, CHO, COOH and similar end
@@ -988,9 +992,9 @@ what is wrong. If the last kind does not fit, the box is made with fewer and the
 Optimize next. Test: `gromacs_box_of_molecules`.
 Crystals: `BoxKIND1=ice` (ice Ih, disordered protons, no net dipole, 0.92 g/cm³) or `crystal` (NaCl, or KCl with the
 positive ion `K`), size `BoxCELLS` = "a b c" unit cells; then `BoxKIND2`, the amounts and the density don't count. `BoxGAP`
-(nm, default 1.0) is the water on every side of the salt crystal, from `gmx solvate`; 0 = none. For any kind `BoxVACUUM` (nm) lengthens
+(nm, default 1.0) is the water on every side of the salt crystal, from `gmx solvate`; 0 = none. Waters it places between the ions are taken out again (the output gives the number). For any kind `BoxVACUUM` (nm) lengthens
 the box along z: a slab. Use constant volume, no dispersion correction, and a vacuum of at least twice the slab's thickness; not `ewald-geometry = 3dc`, at which grompp warns without walls
-(ECCE does not set these; the check of the later runs, `slab_checks` in `gmx_check.py`, warns where one is missing). Water model `tip4pice` (TIP4P/Ice) exists for this source only; ECCE writes its topology.
+(ECCE does not set these; the check of the later runs, `slab_checks` in `gmx_check.py`, warns where one is missing; it knows the slab by the line `; ECCE-SLAB thickness T vacuum V` in the topology, and in older ones by a gap of 2 nm or more). The box with its vacuum: 999 nm at most. Water model `tip4pice` (TIP4P/Ice) exists for this source only; ECCE writes its topology.
 Coordinates: `scripts/parsers/gmx_crystal.py`. Test: `gromacs_crystals` (no GROMACS).
 
 GROMACS Prepare, capped chain ends (#1508): nothing to set. ACE at the start and NME/NAC/CT3/NMA or NH2 at the
@@ -1935,7 +1939,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; no solvent, constraints, TS or orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); no constraints, TS or orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -1978,14 +1982,17 @@ no sign of it: the Stuttgart potentials rightly have none.
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
 ECCE-SE (#1520): `theory=SE:GFN2-xTB`, `ecce-se FILE.sein > FILE.seout`, or
-`ecce-se FILE.xyz [--chrg N] [--uhf N] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--starts N] [--xyz OUT.xyz]`
+`ecce-se FILE.xyz [--chrg N] [--uhf N] [--solvent NAME] [--epsilon X] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--starts N] [--xyz OUT.xyz]`
 (`--uhf`: unpaired electrons). Threads: `OMP_NUM_THREADS`. Exit status 0 done,
 1 refused or failed, 2 ended without converging: the output then has
 `not_converged geometry`, or `not_converged charges` and no final energy.
 Never compare its total energies with DFT ones (valence electrons only); don't
 use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
 (`Normal`, `Tight`), `ES.Runtype.ECCESE.MaxSteps`,
-`ES.Theory.SCF.ElectronicTemperature` (K).
+`ES.Theory.SCF.ElectronicTemperature` (K), `ES.Theory.ECCESE.Solvent` (`None`,
+`Water`, ..., `Custom` as in ECCE-QM) and `ES.Theory.ECCESE.Epsilon`; in the input
+`solvent`, `epsilon`, `cavity_scale`, `cavity_points`. The energy difference to the gas
+phase is electrostatic only (`EPCM` is the polarisation energy, not that difference).
 
 ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
 `ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and
@@ -2096,8 +2103,11 @@ library (no `basis_data`) uses the set's own ECP, e.g. def2-SVP on I, Ag, Pt.
 With `basis_data`, add a block `ecp` ... `end`: `core I 28`, then `potential
 local` and `potential s|p|d|f`, each followed by `power exponent coefficient`
 rows (difference potentials, as in the library's `.POT` files). The output then
-has `begin core_potentials`. Energy, gradient, optimisation and scans only;
-`frequency`, `optfreq`, `ts`, `irc` and `raman` are refused. The
+has `begin core_potentials`. Every runtype works, `frequency`, `optfreq`, `ts`
+(also from `reactant`/`product`), `irc` and `raman` included; the Hessian is
+analytic where it is without an ECP, isotope masses reach radon.
+`density_fitting` and `solvent` stop for elements beyond Kr (no fitting set, no
+cavity radius), and the library has no def2 potentials for Ce to Lu. The
 Calculation Editor writes the block for every basis set with an ECP, and the
 input check reads it. Importing a run with `basis custom` leaves the
 potentials out and says so. Format: `help/src/ecce-qm-files.md`.
@@ -2167,6 +2177,11 @@ Point group stored with a structure (#1541): an edit in the Builder that breaks 
 deleted, changed, or moved relative to each other) sets it to C1; moving or turning the whole
 molecule keeps it, and Undo and Redo restore it. Run Find again after an edit to use the
 symmetry. An edit of the symmetry-unique part (Find Irreducible) and periodic structures keep theirs.
+Find Irreducible stores with the structure that it is only a part (`drawn_atoms: symmetry_unique` in the
+MVM file, under `fragment_attributes:`; otherwise `whole`). A script that writes such a part by hand must write the
+entry too. Gen. Molecule, Find and added atoms make it whole. Files without the entry (before 9.8) count as a
+part only if the drawn atoms lack the point group and their images are bonded to them; O and H of water have
+C2v themselves, so they count as whole and the editor says how many atoms it uses.
 The Calculation Editor adds atoms only to such a symmetry-unique part. A whole molecule keeps its atoms
 wherever it lies; when it lacks its stored point group (older calculations), the editor counts atoms and
 electrons as drawn, uses C1 and warns once. Symmetry > Find in the Builder stores the group again.
@@ -2190,6 +2205,12 @@ ECCE-QM TS search from reactant and product (#1480): run type `Transition State
 (Two Ends)`, frequencies included. The calculation's own structure is the reactant;
 `ES.Runtype.NEB.Reactant`, `.Product` and the optional `.Guess` hold the URLs of the
 picked calculations. ECCE renumbers product and guess onto the reactant's atom order
+(an equal element order is kept unless another numbering changes fewer bonds; it is
+also kept when the other changes none and it changes at most six itself, a reaction
+between equal places; read the warning, `The atoms were renumbered`
+or `The match is not certain`, before the launch; `ES.Runtype.KeepNumbering` = `true`, the box
+`Keep my numbering` or `ts-keep on` in a CalcEd script, keeps the order in every TS search
+and only compares the elements)
 and stages `neb_product.xyz` and `neb_guess.xyz`. In a CalcEd script: `ts-source other`,
 then `ts-pick reactant|product|guess NAME`, on a calculation without a structure; in a
 workflow, a join of the two calculations with ECCE-QM (code packs: `<TwoEndsRunType>`
@@ -2377,7 +2398,10 @@ This > Continue in Another Code...; `new-series`): the first new
 calculation opens in the Calculation Editor, then "Make the Others" copies
 its setup to the rest, each with its source's final geometry, charge and
 multiplicity (the same code as `ecce-series`; test hooks `anothercode`,
-`anothercodefinish`). For a list of
+`anothercodefinish`). The first one, and a workflow step made from a step of another
+code, takes over the implicit solvent between ECCE-SE, ECCE-QM, ORCA, Gaussian 16, xTB
+and CREST (`SolventCarry`); a sentence says when the other code lacks it. A solvent given
+by its dielectric constant goes only to ECCE-SE and ECCE-QM. For a list of
 structures or xyz files: Tools > Batch Add from SMILES (`batch-from-smiles`). You:
 `ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] <template> <folder> <file.xyz>...` makes one Ready calculation
 per structure with the template's setup; `ecce-batch-smiles` does the
@@ -2549,11 +2573,21 @@ energy above the lowest. Tests: `cif_order` (Madelung constants of NaCl and
 CsCl, small cells), `cif_choices`.
 Oxygen atoms without hydrogens: `hydrogens=h2o` (or `oh`) completes every oxygen
 that has no hydrogen and no bond to a non-metal, `hydrogens=OW:h2o,O5:oh` only
-those sites (`none` leaves a site). Without the option nothing is added and a
+those sites (`none` leaves a site). `@3:h2o` names the site in row 3 of the
+file's atom list; if its copies have valences on both sides of 0.65, `@3.1` is
+those below and `@3.2` the others. A label that fits several of these is refused
+with the list of ids (`CifIO::Choices::bare[].ids`). The ids and valences depend
+on `disorder=` and `arrangement=`: `CifIO::bareOxygens(in, options, choices)`
+gives them for the structure those options build. Without the option nothing is added and a
 message gives the number of atoms, the sites and the valence the metals give them
 (bond-valence sum: water near 0 to 0.5, hydroxide near 1; 1.3 or more, or over
 four metals, is an oxide ion and is not offered). `CifIO::Choices::bare` lists
-them. The hydrogens (O-H 0.96 A, H-O-H 104.5 degrees) point to the nearest
+them. An oxygen with one bond of valence 1.1 or more, for the highest common
+oxidation state of the metal, is an oxo ligand (chromate, vanadyl, orthovanadate, uranyl) and is
+not offered; a very short M-OH, such as Re-OH below 1.93 A, is then missed. No hydrogens are added, and a message (`Choices::doubts`) says why,
+if the oxygen or an atom next to it is partly occupied or on a mixed position (an
+ordered cell or a chosen disorder group settles that), if another oxygen is
+within 2.2 A, or if a metal next to it has no bond-valence parameter. The hydrogens (O-H 0.96 A, H-O-H 104.5 degrees) point to the nearest
 acceptors at 2.5 to 3.2 A, images included, at least 1.5 A from other atoms
 (`CifWater`, no wx); they are a starting geometry, so optimise them. An oxygen
 without room gets none and is counted in a message. Every CIF import also checks
@@ -3216,10 +3250,24 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   `ECCE-ML (included)`, the default of a new calculation, runs on `localhost`
   without registration; it needs only the published model file, in
   `~/.cache/mace`, `~/ecce-mlp/venv/cache/mace` or `$ECCE_ML_MODELS` (a missing
-  file is named in the output with its page). On another machine it is
+  file is named in the output with its page). The file must be the published one
+  (SHA-256, read once, remembered in `~/.cache/ecce/checked-models.txt`; Launch
+  and the Input Checker say it before the run, through `ecce-mlp-driver --check
+  DECK`: exit status 1 and the reason on standard output); a
+  model of one's own is `model=/path/to/file.model` in line 1 of the `.mlpin`,
+  no spaces, and the output calls it "own model file". On another machine it is
   `$ECCE_HOME/bin/ecce-mlp-driver` there, or the line
   `ecce-mlp-driver: /path/to/ecce-mlp-driver` in `CONFIG.<machine>`, which also
-  makes the machine offer MLP. It has no D3 dispersion and no GPU.
+  makes the machine offer MLP. It has no GPU.
+  `ES.Theory.MLP.Dispersion` `1` (`dispersion=on`) adds D3(BJ) with either
+  program, in every run type, with the parameters of the model'"'"'s training data:
+  r2SCAN for `mace-matpes-r2scan-0`, PBE for the others; the output says which
+  (`Dispersion:   on, D3(BJ), parameters of PBE`, ECCE-ML). A model file of
+  one'"'"'s own also needs `functional=pbe` or `functional=r2scan` in line 1.
+  `ES.Theory.MLP.Device` (**Compute on**, ECCE-ML only) is `Automatic`,
+  `Processor` or `Graphics card (NVIDIA)`: `device=auto|cpu|card` in line 1.
+  The card computes in `float32`; without a usable card the processor computes
+  and the output says why. `Computed on:` in the output names the place.
   `Python environment`, also the meaning of a stored model without the
   Program key, uses the registered Program: a Python with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
@@ -3267,9 +3315,10 @@ collects no passwords, but names hosts and users, so the user reads it first.
   listed at https://docs.hpc2n.umu.se/software/apps/ and by `module spider`.
   Allocations are a rolling 30-day window.
 - **This project's own calculations** (examples, course labs, manual figures;
-  ORCA, Gaussian and other QM or MD runs) go to Kebnekaise under the course
-  allocation `hpc2ncourses2026-002`, launched through ECCE
-  (`ecce-launch on=Kebnekaise ...`), not to local workstations. Local machines
+  ORCA, Gaussian and other QM or MD runs) go to a cluster, launched through ECCE
+  (`ecce-launch on=MACHINE profile=ACCOUNT ...`), not to local workstations.
+  Course work and other work have different accounts: ask the owner which one,
+  and read the account line of the job script before the launch. Local machines
   are for builds and the test suites.
 - **Local Slurm on a Linux workstation** (single node, `select/cons_tres` with
   `CR_Core_Memory`, a `DefMemPerCPU`, cgroup enforcement) makes ECCE queue and
@@ -3573,6 +3622,16 @@ state="core|experimental" text=/>` beside it; without it the code's name and gre
 has a workflow button and a row in Preferences > Codes; like other codes it is
 then hidden until ticked or registered on a machine. Test: `packs_code_entry`.
 
+**MOPAC and `results.h5`:** new MOPAC inputs carry `AUX(PRECISION=9,MOS=99999,XP,XS)`
+(`MOS=0` without Print molecular orbitals or above 2000 functions). `mopac.aux` is stored with the
+outputs and supplies the Slater basis, orbitals, Hessian and masses of `results.h5`.
+`basis/orthonormal` = 1 means S = 1: do not compute an overlap for these coefficients.
+The energy is the heat of formation. The run log states when a `mopac.aux` was not
+used and why. Existing inputs are not changed. By hand:
+`ecce-results convert mopac.aux results.h5`. CP2K: ECCE does not request `&MO_MOLDEN`;
+a run that has it is converted with `ecce-results convert X.molden results.h5`, then
+`ecce-results convert X.out results.h5`.
+
 **MOPAC is a pack** in a flag-ON build too, one that comes with ECCE (`packs/MOPAC/pack.txt`,
 `<build>/packs/MOPAC-1.0.1.zip`): the install has none of its files and its
 `<ResourceType>` is gone from the installed `ResourceDescriptor*.xml` (the
@@ -3809,9 +3868,14 @@ of the wrong parity.
 Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
-Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
+Normal, High, Own value), `.Device` (**Compute on**: `Automatic`, `Processor`,
+`Graphics card (NVIDIA)`; input `compute_on automatic|processor|card`, absent = processor; the card does early iterations only, the results are the same); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; `.DosByElement`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
-`ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, neutral cells.
+`ES.Runtype.ECCEPW.Pressure` in GPa), Vibration and GeoVib (`ES.Runtype.ECCEPW.VibStep`, the displacement in
+Angstrom, 0.01): Gamma-point modes of the cell as `VIBFREQ` and `VIB`, the three translations first with frequency 0,
+then the 2 or 3 rotations of a single molecule in vacuum, also 0 (images at least 4.5 Angstrom apart; the output has their values before);
+no infrared intensities, no LO-TO splitting. 28 elements. A `Charge` is made neutral by a uniform background
+(input `charge`); the energy depends on the cell size, and the stress and `OptimizeCell` are refused with it.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
 the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners; with spin the spin-up block, the majority spin), and with spin `TOTALMAG`, `ABSMAG` (Bohr magnetons per cell, scalars).
@@ -3821,6 +3885,8 @@ The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`, `
 `bandcsv <path>`, `bandpng <path>`, `bandwindow <from> <to>` (eV, relative to the plot's
 zero; `to` <= `from` shows all) export and set the window without a dialog, `bandopen` is **Open in window...**
 (energy window and export are under **Options**). Blue is filled, orange empty: whole bands when there is a gap, else every curve (the `DOS` too) is cut at `EFERMI`; the exported tables are not cut. With two spins (`BANDSBETA`) spin down is dashed, and `bandcsv` writes it to `<name>-down.csv`. With a `DOS` the plot is drawn beside the bands on one energy axis, `bandcsv` writes it to `<name>-dos.csv` too, and a calculation with only `DOS` opens the panel too (the zero is `EFERMI`, else as stored).
+The early SCF iterations run in single precision, the last ones and all results in double; `ECCE_PW_SINGLE=0` in the environment of the run keeps
+everything in double (for tests). In a relaxation with atoms marked `fixed` the net force stays in the forces (`Net force kept` in the output): they do not add up to zero.
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,
@@ -4007,6 +4073,8 @@ geometry trace, and its annotation begins `continued from <name> (last
 geometry)`. The copy of a finished search from two ends (QST, NEB, Two Ends) has
 no reactant and product and the run type IRC (frequencies known) or Vibration;
 with `launch` such a calculation is refused, as its run type has to be chosen.
+An NEB or NEB-CI copy starts from the highest image between the ends; when an end
+is as high as every image, no copy is made and the command says why.
 A Submitted, Running or Waiting calculation is ended first, as
 `ecce-terminate` does; the result is the same copy as for a killed run. With no
 stored geometry yet the command says so (`not rerun: no stored geometry yet`),
@@ -5024,7 +5092,10 @@ ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1
 for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types
 `Transition State (NEB)` and `(NEB-CI)` beside `(NEB-TS)`; the final PATH SUMMARY
 (`orca.nebpath`) and `orca.orcain_MEP_trj.xyz` (`orca.nebgeom`) fill IRCCOORD,
-IRCENERGY and IRCGEOM, so the IRC Path panel shows the path.
+IRCENERGY and IRCGEOM, so the IRC Path panel shows the path. The energy of an NEB
+or NEB-CI calculation (any code) is that of its highest image between the ends. If
+an end is as high as every image, there is no TS energy: "the highest point of the
+band is its end: no barrier was found".
 
 CP2K hybrids (#589): `ES.Theory.GPW.Functional` = `PBE0` or `HSE06`, with
 `.ExchangeFraction` (0.25), `.CoulombCutoff` (Å, PBE0 only; 0: just below half the
@@ -5101,4 +5172,7 @@ one of them, closed shells; otherwise the input is not written and the message s
 the setting `ES.Theory.SAPT.Basis` (default jun-cc-pVDZ), not ECCE's basis set. Memory
 (`ES.Theory.SCF.Memory`) is in GB for the whole job. Results: `SAPTELST`, `SAPTEXCH`, `SAPTIND`, `SAPTDISP`
 and the sum `SAPTTOT`; a SAPT0 run has no total energy `TE`. There are no orbitals or frequencies.
+Progress (`ecce:progress`): `scf`, `opt step=` (sent when the step is finished) and
+`SAPT0 point=4/7 part=electrostatics` (parts `dimer`, `monomer-A`, `monomer-B`, `electrostatics`, `exchange`,
+`induction`, `dispersion`; `done=yes` at the end).
 The program is the one registered for the machine, or `ECCE_PSI4`. Help: `psi4.md`.

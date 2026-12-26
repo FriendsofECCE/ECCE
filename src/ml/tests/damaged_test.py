@@ -55,9 +55,9 @@ def refused(what, folder, model, reason, structure=SILICON):
     print("%-4s %-34s %s" % ("ok" if good else "FAIL", what, "" if good else "%d %s" % (code, text[:300])))
 
 
-def pack(changes):
+def pack(changes, how=zipfile.ZIP_STORED):
     out = io.BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+    with zipfile.ZipFile(out, "w", how) as z:
         for name, content in dict(PARTS, **changes).items():
             z.writestr(name, content)
     return out.getvalue()
@@ -72,6 +72,51 @@ def after(name, test):
 def pickled(k, code):
     """The model with operation k of its pickle replaced."""
     return pack({ROOT + "data.pkl": PICKLE[:OPS[k][2]] + code + PICKLE[OPS[k + 1][2]:]})
+
+
+def chars(s):
+    return b"X" + struct.pack("<I", len(s)) + s
+
+
+def exchanged(tensors, share=()):
+    """A small file with other tensors of ones: {(name, which one): shape}.
+    The names in SHARE get the first of them again, by reference."""
+    new, cuts = {}, []
+    for (name, which), shape in list(tensors.items()) + [(s, None) for s in share]:
+        first = next(k for k, o in enumerate(OPS) if o[0] == "BINUNICODE" and o[1] == name)
+        again = [k for k, o in enumerate(OPS) if o[0].endswith("BINGET") and o[1] == OPS[first + 1][1]]
+        key = ([first] + again)[which]
+        value = key + 2 if key == first else key + 1
+        # A buffer is made by one call, a parameter by one more around it, each with an OrderedDict.
+        calls = 2 if OPS[value][1] == 9 else 4
+        end = [k for k in range(value, value + 60) if OPS[k][0] == "REDUCE"][calls - 1] + 1
+        if shape is None:
+            code = b"0j" + struct.pack("<I", 1000000)
+        else:
+            size, whole = 1, lambda v: b"\x8a\x08" + struct.pack("<q", v)
+            strides = []
+            for n in reversed(shape):
+                strides.insert(0, min(size, 2**62))
+                size *= n
+            part = "ones%d" % len(new)
+            code = (b"0ctorch._utils\n_rebuild_tensor_v2\n((" + chars(b"storage") + b"ctorch\nBoolStorage\n" + chars(part.encode()) +
+                    chars(b"cpu") + b"K\1tQK\0(" + b"".join(map(whole, shape)) + b"t(" + b"".join(map(whole, strides)) + b"t\x89)tR")
+            if not new:
+                code += b"r" + struct.pack("<I", 1000000)
+            new[ROOT + "data/" + part] = b"\1" * size
+        cuts.append((OPS[end][2], code))
+    pickle = PICKLE
+    for at, code in sorted(cuts, reverse=True):
+        pickle = pickle[:at] + code + pickle[at:]
+    return pack(dict(new, **{ROOT + "data.pkl": pickle}), zipfile.ZIP_DEFLATED)
+
+
+def weight(layer):
+    """The number of the tensor "weight" of layer LAYER of the first radial network."""
+    first = next(k for k, o in enumerate(OPS) if o[0] == "BINUNICODE" and o[1] == "weight")
+    keys = [first] + [k for k, o in enumerate(OPS) if o[0].endswith("BINGET") and o[1] == OPS[first + 1][1]]
+    at = next(k for k, o in enumerate(OPS) if o[1] == "layer0") if layer == 0 else after("layer0", lambda o: o[1] == "layer%d" % layer)
+    return next(n for n, k in enumerate(keys) if k > at)
 
 
 def values(name, *new):
@@ -135,6 +180,29 @@ def damaged(d):
     refused("NaN energy of an atom", d, values("atomic_energies", nan), "not a number")
     refused("infinite weight", d, pack({weights: struct.pack("<d", inf) + PARTS[weights][8:]}), "not a number")
     refused("element number -3", d, pack({ROOT + "data/0": struct.pack("<q", -3) + PARTS[ROOT + "data/0"][8:]}), "elements")
+
+    # Small files that would need days or all memory.
+    refused("6 million combinations", d, exchanged({("U_matrix_1", 0): (1, 6000000), ("weights_max", 0): (1, 6000000, 1)}), "wider than")
+    refused("6 million hidden values", d, exchanged({("weight", weight(0)): (1, 6000000), ("weight", weight(1)): (6000000, 1)}), "wider than")
+    refused("a wide tensor many times", d, exchanged({("weight", weight(0)): (1000, 10000)}, [("weight", weight(k)) for k in (1, 2)]), "wider than")
+    refused("a long tensor many times", d, exchanged({("weight", weight(0)): (105000, 640)}, [("weight", weight(k)) for k in (1, 2)]), "larger than any")
+
+    # Values that are stored twice.  The layers share one activation: the second gets its own.
+    act = after("layer1", lambda o: o[1] == OPS[after("layer0", lambda q: q[1] == "act") + 1][1])
+    own = b"ce3nn.math._normalize_activation\nnormalize2mom\n)\x81}(" + chars(b"cst") + b"G" + struct.pack(">d", 1.6791767923989418) + \
+        chars(b"f") + b"ctorch.nn.functional\nsilu\nub"
+    gain = after("cst", lambda o: o[0] == "BINFLOAT")
+    for what, first in (("another gain", 1.5), ("gain that is not a number", nan)):
+        pickle = PICKLE[:OPS[gain][2]] + b"G" + struct.pack(">d", first) + PICKLE[OPS[gain + 1][2]:OPS[act + 1][2]] + own + PICKLE[OPS[act + 2][2]:]
+        refused(what, d, pack({ROOT + "data.pkl": pickle}), "two different values for the gain")
+    for what, first in (("other covalent radii", 7.0), ("radius that is not a number", nan)):
+        refused(what, d, values("covalent_radii", first), "two different values for the covalent radii")
+    refused("another cutoff radius", d, values("r_max", 4.0), "two different values for the cutoff radius")
+
+    # Numbers that overflow; seen with -fsanitize=undefined only.
+    offset = after("bessel_weights", lambda o: o[0] == "BINPERSID") + 1
+    refused("offset of -2^63", d, pickled(offset, b"\x8a\x08" + struct.pack("<q", -2**63)), "too short")
+    refused("no rows of 2^63 - 1 numbers", d, exchanged({("U_matrix_1", 0): (0, 2**63 - 1)}), "impossible size")
 
     refused("two atoms at one place", d, MODEL, "Atoms 1 (Si) and 2 (Si)", "2\n\nSi 0 0 0\nSi 0 0 0.000001\n")
     refused("an atom and its image", d, MODEL, "Atoms 1 (Si) and 2 (Si)", crystal("2.7 2.7 0"))

@@ -22,4 +22,12 @@ Mat ecp_matrix(const Basis& b, const EcpQuadrature& q = {});
 // Adds dE/dR = tr(D dV/dR) to g (3 per atom); D is the total density.
 void ecp_gradient(const Basis& b, const Mat& D, std::vector<double>& g, const EcpQuadrature& q = {});
 
+// Integrals of the potential on atom C with differentiated functions, over all
+// pairs of AOs: d1[a](i, j) = (grad_a i|V_C|j), ii[3a+b] = (grad_a grad_b i|V_C|j)
+// and ij[3a+b] = (grad_a i|V_C|grad_b j).
+struct EcpDerivatives {
+  std::vector<Mat> d1, ii, ij;
+};
+EcpDerivatives ecp_derivatives(const Basis& b, int C, const EcpQuadrature& q = {});
+
 }  // namespace qm

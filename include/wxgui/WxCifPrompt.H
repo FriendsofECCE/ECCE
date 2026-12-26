@@ -9,6 +9,7 @@
 #include "tdat/CifIO.H"
 
 class wxChoice;
+class wxPanel;
 
 /**
  * What a small-molecule CIF leaves open, asked once when it is imported
@@ -34,12 +35,16 @@ public:
 
 private:
   std::string disorderOption() const;
+  std::string structureOptions() const;  // disorder group and ordered cell
+  void fillHydrogens();                  // the questions for p_choices.bare
+  void structureChanged();
 
   std::string            p_cif;
   CifIO::Choices         p_choices;
   std::vector<wxChoice*> p_groups;       // one per assembly with a choice
   std::vector<size_t>    p_assembly;     // its index in p_choices
   wxChoice              *p_order = nullptr;   // ordered cells, when there are any
+  wxPanel               *p_hydrogens = nullptr;
   std::vector<wxChoice*> p_bare;         // one per entry of p_choices.bare
 };
 

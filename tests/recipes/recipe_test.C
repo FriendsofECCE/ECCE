@@ -7,11 +7,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "util/Filesystem.H"
+#include <fstream>
 #include <string>
 
 #include "CompareEnergies.H"
 #include "KeyData.H"
 #include "Recipe.H"
+#include "dsm/SolventCarry.H"
+#include "tdat/GUIValues.H"
 #include "tdat/Fragment.H"
 #include <sstream>
 
@@ -219,6 +223,30 @@ int main(int argc, char **argv)
   check(near(sn[0].term.state.gibbs, -3071.918268, 1e-6) &&
         near(sn[1].term.state.gibbs, -3071.922962, 1e-6) &&
         near(sn[2].term.state.gibbs, -3071.908499, 1e-6), "stored free energies read back");
+  // A band whose first image is its highest: the IRC example, which starts at
+  // the top and runs down, stored as an NEB.  No TS energy, and no TE instead.
+  {
+    namespace fs = ecce::fs;
+    const fs::path dir = fs::absolute("recipe-test-neb");
+    fs::remove_all(dir);
+    fs::copy(root + "/data/client/examples/workflows/sn2-cl-ch3br/g16-irc/stored/sn2_irc", dir,
+             fs::copy_options::recursive);
+    std::ifstream in(dir / ".ecce-meta");
+    std::stringstream buf;
+    buf << in.rdbuf();
+    in.close();
+    std::string meta = buf.str();
+    const std::string key = "ecce:runtype\t\tIRC";
+    const size_t at = meta.find(key);
+    check(at != std::string::npos, "the example is an IRC");
+    if (at != std::string::npos) meta.replace(at, key.size(), "ecce:runtype\t\tTransition State (NEB)");
+    fs::permissions(dir / ".ecce-meta", fs::perms::owner_write, fs::perm_options::add);
+    std::ofstream(dir / ".ecce-meta") << meta;
+    const EnergyTerm band = gatherEnergyTerm("file://" + dir.string(), 1);
+    printf("band: %s\n", band.state.problem.c_str());
+    check(has(band.state.problem, "no barrier was found"), "a band highest at its end has no TS energy");
+    fs::remove_all(dir);
+  }
   k = keyData(sn);
   printf("level: %s\n", k.level.c_str());
   check(k.shown && has(k.level, "B3LYP") && has(k.level, "6-31+G") && has(k.level, "Gaussian"), "SN2: one code and level, shown");
@@ -367,6 +395,46 @@ int main(int argc, char **argv)
     check(got.find('(') == std::string::npos, ("different molecules keep the plain formula: " + got).c_str());
     got = named("3\nCl3\nCl 0 0 0\nCl 5 0 0\nCl 0 5 0\n");
     check(got == "Cl3", ("separate atoms keep the plain formula: " + got).c_str());
+  }
+
+  {
+    // Every pair of codes: the shared name survives, in the spelling of the
+    // other editor; a solvent the other code lacks leaves it in the gas phase.
+    auto set = [](GUIValues& g, const std::string& key, const std::string& value) {
+      GUIValue *v = new GUIValue();
+      v->m_key = key;
+      v->m_type = "menu_input";
+      g.set(key, v);
+      v->setValue(value);
+    };
+    const char *codes[] = {"ECCE-SE", "ECCE-QM", "ORCA", "Gaussian-16", "xTB"};
+    for (const char *a : codes)
+      for (const char *b : codes)
+        for (const std::string& s : SolventCarry::names()) {
+          if (SolventCarry::nameIn(a, s).empty()) continue;
+          GUIValues from, to;
+          for (const auto& kv : SolventCarry::settings(a, s)) set(from, kv.first, kv.second);
+          const std::string said = SolventCarry::carry(a, from, b, to);
+          const SolventCarry::Choice got = SolventCarry::read(b, to);
+          const bool has = !SolventCarry::nameIn(b, s).empty();
+          check(has ? got.name == s && said.find("is taken over") != std::string::npos
+                    : got.model == "None" && said.find("does not have the solvent " + s) != std::string::npos,
+                (std::string(a) + " to " + b + ", " + s + ": " + said).c_str());
+        }
+    GUIValues from, to, orca, gas, none;
+    set(from, "ES.Theory.ECCESE.Solvent", "Custom");
+    set(from, "ES.Theory.ECCESE.Epsilon", "9.1");
+    SolventCarry::carry("ECCE-SE", from, "ECCE-QM", to);
+    check(to.get("ES.Theory.ECCEQM.Solvent")->getValueAsString() == "Custom" &&
+          SolventCarry::read("ECCE-QM", to).epsilon == "9.1", "a dielectric constant goes to ECCE-QM");
+    check(SolventCarry::carry("ECCE-SE", from, "ORCA", orca).find("not taken over") != std::string::npos &&
+          orca.empty(), "a dielectric constant alone is not a set-up for ORCA, and that is said");
+    set(gas, "ES.Theory.ECCESE.Solvent", "None");
+    check(SolventCarry::carry("ECCE-SE", gas, "ORCA", none).empty() && none.empty() &&
+          SolventCarry::carry("NWChem", from, "ECCE-SE", none).empty(), "the gas phase adds nothing");
+    check(SolventCarry::carry("ECCE-SE", to, "NWChem", none).empty() &&
+          SolventCarry::carry("ECCE-QM", to, "NWChem", none).find("not taken over") != std::string::npos,
+          "a code without a mapped solvent model is named in the sentence");
   }
 
   printf(failures ? "FAILED\n" : "PASSED\n");

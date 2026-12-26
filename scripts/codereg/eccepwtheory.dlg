@@ -58,3 +58,8 @@ float name=ES.Theory.ECCEPW.StartMoment label="Start moment:" unit="muB per atom
 check name=ES.Theory.ECCEPW.FixMoment label=" Fix the total moment" default=0 export=1 enable_if="ES.Theory.ECCEPW.Spin"
 float name=ES.Theory.ECCEPW.TotalMoment label="Total moment:" unit="muB per cell" default=0.0 hard="[0..)" enable_if="ES.Theory.ECCEPW.FixMoment" export=1
 note label="Start moment 0: the value per element.  A multiplicity above 1 sets the total moment to multiplicity - 1.  No density of states with spin."
+
+# The early iterations only; the last ones, forces and stress are always the processor's.
+box label="Computer"
+combo name=ES.Theory.ECCEPW.Device label="Compute on:" choices="Automatic|Processor|Graphics card (NVIDIA)" default=Automatic export=1
+note label="Automatic uses an NVIDIA card for the early iterations of larger calculations.  The results are the same."

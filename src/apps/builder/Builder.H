@@ -487,6 +487,7 @@ class Builder: public BuilderGUI,
       // WxCalcImportClient virtuals
       TaskJob *getContainer(const string& name);
       void importValidationComplete(TaskJob *ipc, bool status, string message);
+      bool importCalcFile(const string& path);
 
       SGContainer*    getSG();
       //  Whether calc is the calculation in the viewer now.

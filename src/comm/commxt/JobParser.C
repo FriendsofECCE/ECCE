@@ -170,7 +170,8 @@ string JobParser::importCode(const string& path, string& message, const ReadFn& 
  * Import a task from an output file.
  */
 bool JobParser::importCalculation(const char* parseFile,
-                                  TaskJob* task,
+                                  const MakeTaskFn& makeTask,
+                                  TaskJob*& task,
                                   const string& importName,
                                   string& message,
                                   const ReadFn& readFn)
@@ -198,7 +199,7 @@ bool JobParser::importCalculation(const char* parseFile,
 
   // Determine the code from the output file
   // Everything the reading needs: it may run in another thread, and on
-  // alone after a Cancel, so nothing here is this function's or the task's.
+  // alone after a Cancel, so nothing here is this function's.
   struct Reading {
     explicit Reading(const string& d) : sh("system"), dir(d), guard(d) {}
     RCommand sh;
@@ -210,8 +211,10 @@ bool JobParser::importCalculation(const char* parseFile,
   // create a /tmp directory for importing to avoid problems with the
   // parseFile directory not being writable and simultaneous imports
   // taking place in the same directory overwriting files like eccejobmonitor
-  SDirectory* dir = TempStorage::getTempJobDirectory(
-                                task->getURL().getFilePathTail().c_str());
+  string folder = importName;
+  for (char& c : folder)
+    if (!isalnum((unsigned char)c) && !strchr("._-", c)) c = '_';
+  SDirectory* dir = TempStorage::getTempJobDirectory(folder.c_str());
   auto r = std::make_shared<Reading>(dir->path());
   if (!r->sh.isOpen()) {
     message = "Unable to create local command shell for importing.";
@@ -286,7 +289,6 @@ bool JobParser::importCalculation(const char* parseFile,
 
   const string code = r->code;
   const JCode* jcode = CodeFactory::lookup(code.c_str());
-  task->application(jcode);
 
   string parseSetupScript = jcode->getScript("CalcImport");
   string runScript = parseSetupScript;
@@ -322,6 +324,14 @@ bool JobParser::importCalculation(const char* parseFile,
   } else if (oput != "") {
     message = oput + ".";
   }
+
+  // Only now: nothing below waits, so nothing can end it half-made.
+  task = makeTask(importName);
+  if (!task) {
+    message = "Can't access or write to the specified parent project for the import.";
+    return ret;
+  }
+  task->application(jcode);
 
   try {
     message = task->import(dir->path(), parseFileName);

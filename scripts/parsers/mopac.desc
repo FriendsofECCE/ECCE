@@ -71,6 +71,16 @@ Skip=0
 Lines=1
 [END]
 
+# The energy of the input geometry, kept until the FINAL line pairs it with
+# the first structure.  With the keyword BFGS cycle 1 is one step later.
+[MOPSTARTHEAT]
+Script=mopac.startheat
+Begin=^\s*CYCLE:\s+1\s.*HEAT:
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
 # MOPAC prints two DIFFERENT "CARTESIAN COORDINATES" table layouts --
 # the 4-decimal input echo (with a "NO.  ATOM  X  Y  Z" sub-header) and
 # the 9-decimal final geometry (no sub-header) -- so Skip cannot land

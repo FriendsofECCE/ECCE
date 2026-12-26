@@ -53,8 +53,14 @@ class JobParser
       static string importCode(const string& path, string& message,
                                const ReadFn& read = nullptr);
 
+      // Makes the calculation an import goes into; 0 when that is refused.
+      using MakeTaskFn = std::function<TaskJob*(const string& name)>;
+
+      // task: what makeTask made, or 0. It is made once the output has been
+      // read: a cancel, a closed window or an ended program leaves nothing.
       static bool importCalculation(const char* parseFile,
-            TaskJob* task,
+            const MakeTaskFn& makeTask,
+            TaskJob*& task,
             const string& importName,
             string& message,
             const ReadFn& read = nullptr);

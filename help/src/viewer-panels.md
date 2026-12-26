@@ -51,6 +51,12 @@ each other, for example O and one H of water. **Gen. Molecule** adds the others
 again. A calculation needs the whole molecule: with atoms left out, the
 Calculation Editor says **Not ready** and no input file is written.
 
+ECCE saves with the structure that only this part is drawn. Atoms added to the
+part, for example by Paste, make it an ordinary structure in C1. Structures
+saved before version 9.8 do not say it: if the Calculation Editor writes that
+it uses the drawn atoms as the whole molecule, and atoms are missing, press
+**Gen. Molecule**.
+
 Some groups cannot be used everywhere:
 
 - NWChem has no tables for D7h, D8d and most other groups with a sevenfold

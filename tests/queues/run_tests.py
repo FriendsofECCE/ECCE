@@ -1072,14 +1072,35 @@ class Live(object):
             if rep.check(url is not None, "calculation created"):
                 rc, out = s.driver("launch", url, extra={"ECCE_SUBMIT_TIMEOUT": "3"})
                 rep.check(rc == 0, "launchjob succeeded: %s" % out.strip()[-300:])
-                rep.check("found in the queue after the submit gave no answer" in out
-                          or rc == 0, "the job was found by name")
+                rep.check("found in the queue after the submit gave no answer" in out,
+                          "the job was found by name")
                 state = s.waitState(url, 60, want=("submitted", "running", "completed"))
                 rep.check(state in ("submitted", "running", "completed"),
                           "calculation is Submitted (last: %s)" % state)
                 rep.check(open(logPath).read().count("bsub") == before + 1,
                           "bsub ran once for this calculation")
             rep.done()
+
+            #  The list before the submit is no clear answer: the one job there
+            #  may be an earlier one, so it is named and nothing is sent again.
+            rep.row(self.suite, "lsf", "stdio", "lost-submit-unclear")
+            os.unlink(os.path.join(spool, "named"))
+            open(os.path.join(spool, "bjobs_unnamed"), "w").close()
+            url, out = s.create("qlost1%d" % (int(time.time()) % 100000), "mopac_es",
+                                MOPAC_DECK, "mopac.mop", rundir, machine=machine,
+                                extra=[queue])
+            before = open(logPath).read().count("bsub") if os.path.exists(logPath) else 0
+            if rep.check(url is not None, "calculation created"):
+                rc, out = s.driver("launch", url, extra={"ECCE_SUBMIT_TIMEOUT": "3"})
+                rep.check(rc != 0 and "may be there from an earlier submit" in out,
+                          "launchjob names the job and the doubt: %s" % out.strip()[-300:])
+                rep.check(open(logPath).read().count("bsub") == before + 1,
+                          "bsub ran once for this calculation")
+                state = s.state_of(url)
+                rep.check(state not in ("submitted", "running", "completed"),
+                          "calculation stays Ready (state: %s)" % state)
+            rep.done()
+            os.unlink(os.path.join(spool, "bjobs_unnamed"))
 
             rep.row(self.suite, "lsf", "stdio", "lost-submit-query-fails")
             os.unlink(os.path.join(spool, "named"))
@@ -1097,6 +1118,7 @@ class Live(object):
             rep.done()
         finally:
             for f in flags + [os.path.join(spool, "bjobs_fails"),
+                              os.path.join(spool, "bjobs_unnamed"),
                               os.path.join(spool, "named")]:
                 if os.path.exists(f):
                     os.unlink(f)

@@ -44,19 +44,27 @@ def registered():
     return codes
 
 
+def find(name, *folders):
+    """The file in ECCE's own folder, or in the pack that brings it (#475)."""
+    own = [os.path.join(f, name) for f in folders if os.path.isabs(f)]
+    packed = [p for f in folders if not os.path.isabs(f)
+              for p in glob.glob(os.path.join(ROOT, "packs", "*", f, name))]
+    return next((p for p in own + packed if os.path.exists(p)), own[0])
+
+
 def main():
     failures = []
     codes = registered()
     if len(codes) < 5:
         failures.append("only %d registered codes found; registry not read?" % len(codes))
     for edml, types in sorted(codes.items()):
-        text = open(os.path.join(CAP, edml), encoding="utf-8").read()
+        text = open(find(edml, CAP, "cap"), encoding="utf-8").read()
         m = re.search(r"<ParseSpecification>\s*([^<\s]+)\s*</ParseSpecification>", text)
         if not m:
             failures.append("%s: no ParseSpecification" % edml)
             continue
         desc = m.group(1)
-        with open(os.path.join(PARSERS, desc), encoding="utf-8", errors="replace") as fh:
+        with open(find(desc, PARSERS, "parsers"), encoding="utf-8", errors="replace") as fh:
             n = sum(1 for line in fh if line.strip() == "[PROGRESS]")
         if edml in PENDING:
             ok = n == 0

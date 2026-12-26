@@ -288,6 +288,8 @@ Fragment& Fragment::operator=(const Fragment& frag)
 
       pointGroup(frag.pointGroup());
 
+      p_drawn = frag.p_drawn;
+
       p_constraints = frag.p_constraints;
       p_potentials = frag.p_potentials;
       p_QMMMTerms = frag.p_QMMMTerms;
@@ -490,6 +492,7 @@ void Fragment::absorb(Fragment& frag, bool clear)
 
   charge(frag.charge());
   pointGroup(frag.pointGroup());
+  p_drawn = numAtoms() == 0 ? frag.p_drawn : Drawn::WHOLE;
   name(frag.name());
 
   int idx;
@@ -4340,7 +4343,19 @@ void Fragment::clear()
 { clearState(); }
 
 void Fragment::pointGroup(const string& group)
-{ p_pointGroup = finitePointGroup(group); }
+{
+  p_pointGroup = finitePointGroup(group);
+  if (p_pointGroup == "C1") p_drawn = Drawn::WHOLE;   // no images
+}
+
+void Fragment::drawn(Drawn what)
+{ p_drawn = what; }
+
+Fragment::Drawn Fragment::drawn() const
+{ return p_drawn; }
+
+bool Fragment::needsExpansion() const
+{ return p_useSymmetry || p_drawn == Drawn::UNIQUE_PART; }
 
 string Fragment::pointGroup() const
 { return p_pointGroup; }
@@ -4485,6 +4500,7 @@ void Fragment::clearState()
   p_siteHistory.clear();
   p_pointGroup = "C1";
   p_useSymmetry = false;
+  p_drawn = Drawn::WHOLE;
   clearFirstSolventAtomIndex();
   p_DoF = 0;
 
@@ -6194,6 +6210,10 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       outfile << "fragment_attributes:\n";
       if (p_pointGroup != "C1") outfile << "  point_group: "
         << p_pointGroup << "\n";
+      // Versions before 9.8 skip this line; without it the reader has to test.
+      if (p_pointGroup != "C1" && !p_lattice && p_drawn != Drawn::UNKNOWN)
+        outfile << "  drawn_atoms: "
+          << (p_drawn == Drawn::WHOLE ? "whole" : "symmetry_unique") << "\n";
       if (p_charge != 0.0) outfile << "  charge: "
         << (int)p_charge << "\n";
       if (p_firstSolventAtomIndex != -1)
@@ -6952,6 +6972,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         }
       } else if (STLUtil::compareString(key,"fragment_attributes") == 0) {
       // Get fragment attributes if available
+        bool marked = false;
         readRecordLine(infile, bufStore, 1023);
         line = bufStore.data();
         key = STLUtil::stripKey(line);
@@ -6973,6 +6994,12 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             for (size_t i = 0; i < line.length(); i++)
               if (line[i] != ' ') tmpgrp += line[i];
             pointGroup(tmpgrp);
+            if (p_pointGroup != "C1" && !marked) p_drawn = Drawn::UNKNOWN;
+          }
+          if (STLUtil::containsString(key,"drawn_atoms")) {
+            marked = true;
+            p_drawn = STLUtil::containsString(line,"symmetry_unique")
+                      ? Drawn::UNIQUE_PART : Drawn::WHOLE;
           }
           //  A file cut off before end_fragment_attributes ends the block
           //  instead of reading empty lines forever.
@@ -7345,193 +7372,136 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   return (!error && numAtoms() > 0);
 }
 
-// Atoms that a bond could join, for the elements in the table; 0 otherwise.
-static double bondReach(int z1, int z2)
+// Whether the images join on to the drawn atoms as the rest of a molecule
+// does: at least one bond between them, and no two atoms on top of each other.
+// genmol writes the atoms it was given first.
+static bool imagesJoin(size_t drawn, const Fragment& full)
 {
-  auto radius = [](int z) {
-    switch (z) {
-      case 1: return 0.31;   case 6: return 0.76;   case 7: return 0.71;
-      case 8: return 0.66;   case 9: return 0.57;   case 16: return 1.05;
-      case 17: return 1.02;  case 35: return 1.20;  default: return 0.0;
-    }
-  };
-  const double r1 = radius(z1), r2 = radius(z2);
-  return r1 > 0.0 && r2 > 0.0 ? 1.15 * (r1 + r2) : 0.0;
-}
-
-// Whether H, C, N or O has more non-metal neighbours than it can hold.
-static bool overcrowded(const vector<int>& z, const vector<double>& x)
-{
-  for (size_t i = 0; i < z.size(); i++) {
-    const int most = z[i] == 1 ? 2 : z[i] == 6 ? 5 : z[i] == 7 ? 4
-                   : z[i] == 8 ? 3 : 0;
-    if (most == 0) continue;
-    int near = 0;
-    for (size_t j = 0; j < z.size(); j++)
-      if (j != i && std::hypot(x[3*i] - x[3*j], x[3*i+1] - x[3*j+1],
-                               x[3*i+2] - x[3*j+2]) < bondReach(z[i], z[j]))
-        near++;
-    if (near > most) return true;
+  TPerTab table;
+  vector<double> radius, x;
+  const double* xyz = full.coordinates();
+  size_t part = 0;
+  for (size_t i = 0; i < full.numAtoms(); i++) {
+    const int z = full.atomRef(i)->atomicNumber();
+    if (z <= 0) continue;     // ghost atoms
+    radius.push_back(std::max(0.0, table.covalentRadius(z)));
+    x.insert(x.end(), xyz + 3*i, xyz + 3*i + 3);
+    if (i < drawn) part++;
   }
-  return false;
-}
-
-// Find and Find Irreducible leave the same marks on a structure, so what the
-// images do has to tell the symmetry-unique part of a molecule from a whole
-// molecule that is not in the standard position.  `ownGroup`: `part` has the
-// stored group by itself.
-static bool isIrreduciblePart(const Fragment& part, const Fragment& full,
-                              const string& group, bool ownGroup)
-{
-  auto read = [](const Fragment& f, vector<int>& z, vector<double>& x) {
-    const double* xyz = f.coordinates();
-    for (size_t i = 0; i < f.numAtoms(); i++) {
-      const int number = f.atomRef(i)->atomicNumber();
-      if (number <= 0) continue;     // ghost atoms
-      z.push_back(number);
-      x.insert(x.end(), xyz + 3*i, xyz + 3*i + 3);
-    }
-    delete [] xyz;
-  };
-  vector<int> zp, zf;
-  vector<double> xp, xf;
-  read(part, zp, xp);
-  read(full, zf, xf);
-  auto distance = [&xf](size_t i, size_t j) {
-    return std::hypot(xf[3*i] - xf[3*j], xf[3*i+1] - xf[3*j+1],
-                      xf[3*i+2] - xf[3*j+2]);
-  };
-
-  // genmol writes the atoms it was given first, so every new image is
-  // compared with all atoms before it.
+  delete [] xyz;
   bool bonded = false;
-  for (size_t i = zp.size(); i < zf.size(); i++)
+  for (size_t i = part; i < radius.size(); i++)
     for (size_t j = 0; j < i; j++) {
-      const double d = distance(i, j);
-      if (d < 0.6) return false;
-      if (j < zp.size() && d < bondReach(zf[i], zf[j])) bonded = true;
+      const double d = std::hypot(x[3*i] - x[3*j], x[3*i+1] - x[3*j+1],
+                                  x[3*i+2] - x[3*j+2]);
+      const double bond = radius[i] + radius[j];
+      if (d < 0.7*bond) return false;
+      if (j < part && d < 1.15*bond) bonded = true;
     }
-  if (overcrowded(zf, xf) && !overcrowded(zp, xp)) return false;
-  if (!ownGroup) return true;
-
-  // Any planar part has a mirror plane of its own (N, H and F of NH2F), so
-  // with Cs the group alone does not show a whole molecule.  Atoms in the
-  // stored plane, or an electron missing without the images, show a part.
-  if (group != "CS") return false;
-  const size_t inPlane = 2*zp.size() - zf.size();
-  return inPlane >= 2 ||
-         ((inPlane == 1 || bonded) && part.numElectrons() % 2 != 0 &&
-          full.numElectrons() % 2 == 0);
+  return bonded;
 }
 
 bool Fragment::generateFullMolecule(string* warning)
 {
-  bool ok = true;
-  string symmetry = pointGroup();
-  string symmorig = symmetry;
-  for (int i=0; i<symmetry.size(); i++) {
-    symmetry[i] = toupper(symmetry[i]);
+  const string stored = pointGroup();
+  string symmetry = stored;
+  for (char& c : symmetry) c = toupper(c);
+  // A cell has a space group, which genmol does not know.
+  if (symmetry == "C1" || (getLattice() && p_drawn != Drawn::UNIQUE_PART))
+    return true;
+
+  SFile* inFile = TempStorage::getTempFile();
+  FILE* fp = fopen((char*)inFile->path().c_str(), "w");
+  if (fp == (FILE*)0) return false;
+  const double threshold = 0.01;
+  fprintf(fp, "%zu\n%G\n%-8s\n", numAtoms(), threshold, symmetry.c_str());
+  // %.17G: genmol reads list-directed and its output replaces the atoms.
+  double* coords = coordinates();
+  for (int index=0; index<numAtoms(); index++) {
+    TAtm* aref = atomRef(index);
+    fprintf(fp, "%-16s\n%d %.17G %.17G %.17G\n",
+            (char*)aref->atomicSymbol().c_str(),
+            aref->atomicNumber(), coords[3*index],
+            coords[3*index+1], coords[3*index+2]);
+  }
+  fclose(fp);
+  delete [] coords;
+
+  SFile* outFile = TempStorage::getTempFile();
+  const int istatus = SymmetryOps::runHelper(SymmetryOps::helperCommand("genmol"),
+                                             inFile->path(), outFile->path());
+  inFile->remove();
+  if (istatus != 0) {
+    outFile->remove();
+    std::cerr << "genmol failed (status " << istatus << ") for point group "
+         << symmetry << "; full molecule not generated" << endl;
+    return false;
+  }
+  ifstream ifs(outFile->path().c_str());
+  Fragment full;
+  const bool read = ifs && full.restoreXYZ(ifs, 1.0, false);
+  if (!read) {
+    ifs.close();
+    outFile->remove();
+    return false;
   }
 
-  if (symmetry != "C1") {
-    string thename = name();
-    int thecharge = charge();
-    bool symmetryFlag = useSymmetry();
-
-    // Create input file
-    SFile* inFile = TempStorage::getTempFile();
-    FILE* fp = fopen((char*)inFile->path().c_str(), "w");
-
-    if (fp != (FILE*)0) {
-      double threshold = 0.01;
-      fprintf(fp, "%zu\n%G\n%-8s\n", numAtoms(), threshold, symmetry.c_str());
-
-      // %.17G: genmol reads list-directed and its output replaces the atoms.
-      double* coords = coordinates();
-      TAtm* aref;
-      for (int index=0; index<numAtoms(); index++) {
-        aref = atomRef(index);
-        fprintf(fp, "%-16s\n%d %.17G %.17G %.17G\n",
-                (char*)aref->atomicSymbol().c_str(),
-                aref->atomicNumber(), coords[3*index],
-                coords[3*index+1], coords[3*index+2]);
+  if (p_drawn != Drawn::UNIQUE_PART && full.numAtoms() <= numAtoms()) {
+    ifs.close();
+    outFile->remove();
+    p_drawn = Drawn::WHOLE;
+    return true;
+  }
+  if (p_drawn != Drawn::UNIQUE_PART) {
+    // Not in the standard position, or without the group, or a part from
+    // before the mark was stored.  Only the last can get atoms, and only when
+    // the images complete it and the drawn atoms lack the group.
+    const bool joins = p_drawn == Drawn::UNKNOWN && imagesJoin(numAtoms(), full);
+    bool has = false;
+    try {
+      Fragment probe(*this);   // find() turns what it is given
+      has = groupContains(SymmetryOps::find(probe, threshold), symmetry);
+    } catch (EcceException&) {
+    }
+    if (has || !joins) {
+      ifs.close();
+      outFile->remove();
+      p_drawn = Drawn::WHOLE;
+      const string count = std::to_string(numAtoms());
+      if (!has) {
+        pointGroup("C1");
+        useSymmetry(false);
+        if (warning)
+          *warning = "The structure does not have its stored point group " +
+            stored + ". Its " + count + " atoms are used as drawn, without "
+            "symmetry (C1). Symmetry > Find in the Builder stores the point "
+            "group again.";
+      } else if (joins && warning) {
+        *warning = "The " + count + " atoms drawn are used as the whole "
+          "molecule. If they are only its symmetry-unique part (point group " +
+          stored + "), press Gen. Molecule in the Builder's Symmetry panel.";
       }
-      fclose(fp);
-      delete [] coords;
-
-      SFile* outFile = TempStorage::getTempFile();
-
-      int istatus = SymmetryOps::runHelper(SymmetryOps::helperCommand("genmol"),
-                                           inFile->path(), outFile->path());
-      inFile->remove();
-
-      if (istatus == 0) {
-        // read in new file
-        ifstream ifs(outFile->path().c_str());
-        if (ifs) {
-          Fragment full;
-          if (!getLattice() && full.restoreXYZ(ifs, 1.0, false) &&
-              full.numAtoms() > numAtoms()) {
-            full.charge(thecharge);
-            Fragment probe(*this);   // find() turns what it is given
-            string own;
-            try {
-              // Read back: C*v and D*h are stored under other names.
-              probe.pointGroup(SymmetryOps::find(probe, threshold));
-              own = probe.pointGroup();
-            } catch (EcceException&) {
-              own = "";
-            }
-            for (char& c : own) c = toupper(c);
-            const bool ownGroup = own == symmetry;
-            if (!isIrreduciblePart(*this, full, symmetry, ownGroup)) {
-              ifs.close();
-              outFile->remove();
-              if (!ownGroup) {
-                pointGroup("C1");
-                useSymmetry(false);
-                if (warning)
-                  *warning = "The structure does not have its stored point "
-                    "group " + symmorig + ". It is used as drawn, without "
-                    "symmetry (C1). Symmetry > Find in the Builder stores "
-                    "the point group again.";
-              }
-              return true;
-            }
-          }
-          ifs.clear();
-          ifs.seekg(0);
-
-          // delete current fragment
-          clear();
-
-          bool status = restoreXYZ(ifs, 1.0, false);
-          if (status) {
-            addCovalentBonds(true);
-
-            pointGroup(symmorig);
-            name(thename);
-            charge(thecharge);
-            useSymmetry(symmetryFlag);
-          }
-
-          ifs.close();
-          outFile->remove();
-          ok = status;
-        } else {
-          ok = false;
-        }
-      } else {
-        outFile->remove();
-        std::cerr << "genmol failed (status " << istatus << ") for point group "
-             << symmetry << "; full molecule not generated" << endl;
-        ok = false;
-      }
-    } else {
-      ok = false;
+      return true;
     }
   }
-  return ok;
+
+  const string thename = name();
+  const int thecharge = charge();
+  const bool symmetryFlag = useSymmetry();
+  clear();     // also: whole from here on
+  ifs.clear();
+  ifs.seekg(0);
+  const bool status = restoreXYZ(ifs, 1.0, false);
+  if (status) {
+    addCovalentBonds(true);
+    pointGroup(stored);
+    name(thename);
+    charge(thecharge);
+    useSymmetry(symmetryFlag);
+  }
+  ifs.close();
+  outFile->remove();
+  return status;
 }
 
 void Fragment::generateIrreducibleFragment(void)

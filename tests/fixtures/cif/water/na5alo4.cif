@@ -1,0 +1,34 @@
+# Na5AlO4, COD 7117899: cell, symmetry and positions
+data_na5alo4
+_cell_angle_alpha                90
+_cell_angle_beta                 90
+_cell_angle_gamma                90
+_cell_length_a                   5.894
+_cell_length_b                   17.87
+_cell_length_c                   10.095
+loop_
+_symmetry_equiv_pos_as_xyz
+'x,y,z'
+'-x+1/2,-y,z+1/2'
+'x+1/2,-y+1/2,-z'
+'-x,y+1/2,-z+1/2'
+'-x,-y,-z'
+'x-1/2,y,-z-1/2'
+'-x-1/2,y-1/2,z'
+'x,-y-1/2,z-1/2'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+O4 O 0.3805 0.1192 0.0458
+Na4 Na 0.895 0.2503 0.9166
+O3 O 0.7642 0.2079 1.1223
+Na2 Na 1.0897 0.0643 0.9383
+Na5 Na 0.0836 0.1372 0.1986
+Na3 Na 0.9121 0.0011 1.3397
+Na1 Na 0.894 0.1734 0.6732
+O2 O 0.8037 0.0487 1.1258
+Al1 Al 0.6787 0.12417 1.0391
+O1 O 0.7652 0.1266 0.8697

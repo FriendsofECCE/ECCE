@@ -297,6 +297,17 @@ int main()
     check(db.size() == 1 && db[0].fraction == 1.0, "a finished Prepare's bar is full");
   }
 
+  // The samples of a conformer search and the best of them, optimised again.
+  {
+    JobProgress cs;
+    cs.parse("# seq=1\nsamples point=104/104\n# seq=2\nrefine point=20/20\n");
+    string all;
+    for (const string& l : cs.summary(true)) all += l + "\n";
+    check(all.find("Conformers: 104 of 104 samples") != string::npos &&
+          all.find("Best conformers optimised again: 20 of 20\n") != string::npos,
+          "conformers: samples and second optimisation apart: " + all);
+  }
+
   // Rounds that start again (ORCA's GOAT): the round and the count, no time.
   {
     JobProgress gr;
@@ -585,6 +596,22 @@ int main()
           "windows: 2 of 4 done");
     check(g.shortLine() == "2 of 4 windows done", "windows: short line");
     check(has(g.summary(false), "2 of 4 umbrella windows done"), "windows: summary");
+  }
+
+  // A run of named parts (Psi4's SAPT0): the title is the stage's own name.
+  {
+    JobProgress g;
+    g.parse("SAPT0 point=6/7 part=induction eta=9\n");
+    vector<JobProgress::Block> b = g.running(0);
+    check(b.size() == 1 && b[0].title == "SAPT0" && b[0].bar &&
+          std::fabs(b[0].fraction - 5.0 / 7) < 1e-9 && !b[0].lines.empty() &&
+          b[0].lines[0] == "step 6 of 7 \xc2\xb7 induction",
+          "parts: the one under way, and no time left");
+    g.parse("SAPT0 point=7/7 part=dispersion done=yes\n");
+    b = g.running(0);
+    check(b.size() == 1 && b[0].fraction == 1.0 && !b[0].lines.empty() &&
+          b[0].lines[0] == "step 7 of 7 \xc2\xb7 done", "parts: done");
+    check(has(g.summary(true), "SAPT0: 7 of 7 steps"), "parts: summary");
   }
 
   cout << (failures ? "FAILED" : "PASSED") << endl;

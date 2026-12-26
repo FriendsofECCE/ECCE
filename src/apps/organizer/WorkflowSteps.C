@@ -37,6 +37,7 @@
 #include "dsm/ResourceType.H"
 #include "dsm/QstStructures.H"
 #include "dsm/ScanPoint.H"
+#include "dsm/SolventCarry.H"
 #include "dsm/Session.H"
 #include "tdat/GUIValues.H"
 #include "tdat/TRunType.H"
@@ -228,6 +229,7 @@ namespace {
 string nsKey(const char *suffix);
 void applyDefaultTheory(Resource *step);
 void carryMethod(Resource *source, Resource *made);
+string carrySolvent(Resource *source, Resource *made);
 bool isMethodKey(const string& key);
 bool holdsLaunch(Resource *step, Resource *source, const string& link);
 }
@@ -431,6 +433,7 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
       }
     }
     if (carry.method) carryMethod(source, made);
+    carrySolvent(source, made);
     if (carry.hessian && canCarryHessian(source, rt)) {
       TaskJob *target = dynamic_cast<TaskJob*>(made);
       string hessWhy;
@@ -521,8 +524,15 @@ string WorkflowSteps::methodNote(Resource *source, ResourceType *toType)
   if (canCarryMethod(source, toType)) return "From " + source->getName() + ": " + text + ".";
   if (source->getDescriptor() && source->getDescriptor()->getName() == toType->getName())
     return "";
+  string solvent;
+  ICalculation *calc = dynamic_cast<ICalculation*>(source);
+  std::unique_ptr<GUIValues> g(calc ? calc->guiparams() : 0);
+  if (g && source->getDescriptor())
+    solvent = SolventCarry::note(source->getDescriptor()->getCodeEntry().code, *g,
+                                 toType->getCodeEntry().code);
   return "The method is not taken over, because " + source->getName() + " is of another code: " +
-         text + ". Choose the method in the Calculation Editor.";
+         text + ". Choose the method in the Calculation Editor." +
+         (solvent.empty() ? "" : " " + solvent);
 }
 
 
@@ -832,6 +842,7 @@ Resource *WorkflowSteps::createJoin(Session *wf, ResourceType *rt,
       for (const JoinSource& js : sources) from.push_back(js.step);
       carryMethod(methodSource(from, rt), made);
     }
+    carrySolvent(reactant->step, made);
     const char *keys[3] = {
       neb ? "ES.Runtype.NEB.Reactant" : "ES.Runtype.GeomOpt.QSTReactant",
       neb ? "ES.Runtype.NEB.Product" : "ES.Runtype.GeomOpt.QSTProduct",
@@ -1097,6 +1108,9 @@ string WorkflowSteps::info(Session *wf)
         solvent = value("ES.Theory.SCF.Solvent");
       } else if (code->code == "ECCE-QM") {
         solvent = value("ES.Theory.ECCEQM.Solvent");
+        model = solvent == "None" || solvent.empty() ? "None" : "CPCM";
+      } else if (code->code == "ECCE-SE") {
+        solvent = value("ES.Theory.ECCESE.Solvent");
         model = solvent == "None" || solvent.empty() ? "None" : "CPCM";
       }
       if (!model.empty()) out << " solvent-model=" << model << " solvent=" << solvent;
@@ -1382,6 +1396,24 @@ void carryMethod(Resource *source, Resource *made)
   }
   std::unique_ptr<Fragment> was(from->fragment()), is(to->fragment());
   if (code->theoryNeedsBasis(*theory)) carryBasis(from, to, was.get(), is.get());
+}
+
+// The solvent of a source of another code, whose method cannot be carried.
+string carrySolvent(Resource *source, Resource *made)
+{
+  if (!source || !made || !source->getDescriptor() || !made->getDescriptor() ||
+      source->getDescriptor()->getName() == made->getDescriptor()->getName())
+    return "";
+  ICalculation *from = dynamic_cast<ICalculation*>(source);
+  ICalculation *to = dynamic_cast<ICalculation*>(made);
+  std::unique_ptr<GUIValues> had(from ? from->guiparams() : 0);
+  if (!had || !to) return "";
+  std::unique_ptr<GUIValues> g(to->guiparams());
+  if (!g) g.reset(new GUIValues());
+  const string said = SolventCarry::carry(source->getDescriptor()->getCodeEntry().code, *had,
+                                          made->getDescriptor()->getCodeEntry().code, *g);
+  if (!g->empty()) to->guiparams(g.get());
+  return said;
 }
 
 // True while `step` must wait for `source`.  The guess of a hand-made join
@@ -2056,6 +2088,8 @@ string WorkflowSteps::resultLine(Resource *step, const string& progress)
     string e = number("%.3f", hartree);
     if (e[0] == '-') e = "\xe2\x88\x92" + e.substr(1);
     line = (fe.ts ? "TS E " : "E ") + e + " Eh";
+  } else if (!fe.none.empty()) {
+    line = "no barrier found";
   }
   PropVector *vf = dynamic_cast<PropVector*>(task->getProperty("VIBFREQ"));
   if (vf && !vf->values().empty()) {

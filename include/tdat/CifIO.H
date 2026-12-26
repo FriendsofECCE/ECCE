@@ -33,7 +33,8 @@ public:
   // Oxygen atoms that lack hydrogens, by what the metals round them give:
   // near 0 to 0.5 for water, near 1 for hydroxide.
   struct Bare {
-    std::vector<std::string> labels;     // sites of the file
+    std::vector<std::string> labels;     // sites of the file, to show
+    std::vector<std::string> ids;        // the same, unique: for hydrogens=
     int atoms = 0;                       // in the unit cell
     double low = 0, high = 0;            // valence sums
   };
@@ -45,8 +46,11 @@ public:
     std::vector<std::string> orderings;
     std::string orderNote;
     std::vector<Bare> bare;              // for option hydrogens=
+    std::vector<std::string> doubts;     // oxygens not offered, and why
   };
   static bool choices(std::istream& in, Choices& out);
+  // bare and doubts again, for the structure these options build.
+  static bool bareOxygens(std::istream& in, const std::string& options, Choices& out);
 
   // options: words "key=value".  disorder=A:2,B:1 keeps group 2 of assembly
   // A and 1 of B (".:2" for an unnamed assembly, "2" for every assembly that
@@ -54,7 +58,9 @@ public:
   // (1 = lowest energy) orders the partly occupied sites in a cell of up to 8
   // unit cells, as Choices::orderings lists; without it the majority species.
   // hydrogens=h2o or oh completes every such oxygen, hydrogens=OW:h2o,O5:oh
-  // those sites; without it they stay as they are and a warning counts them.
+  // those sites.  @3 is the site in row 3 of the file's atom list; @3.1 and @3.2
+  // are its copies with a valence below and from 0.65 when it has both.  A
+  // label that fits several of these is refused.  Without the option they stay as they are and a warning counts them.
   static bool read(Fragment& frag, std::istream& in, bool genBonds,
                    const std::string& options = "");
   static bool write(Fragment& frag, std::ostream& out);

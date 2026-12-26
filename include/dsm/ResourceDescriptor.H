@@ -108,6 +108,9 @@ class ResourceDescriptor
 
     static ResourceDescriptor& getResourceDescriptor();
 
+    /** Adds the blocks of these pack fragments to a parsed descriptor. */
+    static void mergeCodeFragments(DOMDocument* doc, const vector<string>& files);
+
     virtual ~ResourceDescriptor();
 
     enum RESOURCETYPE 

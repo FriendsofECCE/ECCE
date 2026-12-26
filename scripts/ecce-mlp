@@ -118,7 +118,10 @@ def make_calculator(opts):
             fail("dispersion=on needs torch-dftd in this Python environment: "
                  "pip install torch-dftd")
     try:
-        calc = mace_mp(model=model, default_dtype=dtype, dispersion=disp)
+        # D3(BJ) for PBE is mace_mp's default.  "bjm" has the same formula, and
+        # is where torch-dftd keeps the parameters of r2SCAN.
+        d3 = {"damping": "bjm", "dispersion_xc": "r2scan"} if disp and "r2scan" in model else {}
+        calc = mace_mp(model=model, default_dtype=dtype, dispersion=disp, **d3)
     except Exception as err:  # download or load failure
         fail("could not load model %s: %s" % (model, err))
     try:

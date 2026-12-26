@@ -76,6 +76,9 @@ A code gets progress in the Organizer by `.desc` entries alone:
   numerical ones (ORCA `NumFreq`) `point=k/n`. Gaussian: the freq job of
   `Opt Freq` repeats "Step number 1 out of a maximum of 2", which would
   restart the opt record, so that wording is skipped.
+- **Named parts: `point=k/n part=<word>`.** For a run of a few unlike parts
+  (Psi4's SAPT0): part k is under way, so the bar counts k - 1, and no time
+  left is given. The stage's name is the title, so no C++ names the code.
 - **MOPAC** prints SCF iterations only with `PL` (ECCE's inputs do not set
   it), so an SCF is normally just `scf converged=yes` and the summary says
   "SCF converged" without a count; the opt history is the gradient, so

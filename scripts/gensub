@@ -1405,7 +1405,7 @@ class Gensub:
 @@CC@@ - Read the recipe; md.gmxprep has checked every value.
 SOURCE=protein FF=amber99sb-ildn WATER=tip3p HIS=auto IGNH=1 MERGE=1 NEUT=1
 BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1
-EDGE= NOTE= VACUUM=0 SOLVATE=0
+EDGE= NOTE= VACUUM=0 SOLVATE=0 GAP=0
 rm -f box.top box.mols box.placed box?.gro run.lines
 while IFS='=' read -r k v; do
   case "$k" in
@@ -1413,7 +1413,7 @@ while IFS='=' read -r k v; do
     IGNH) IGNH=$v;; NEUT) NEUT=$v;; MERGE) MERGE=$v;; BOX) BOX=$v;; DIST) DIST=$v;; CENTER) CENTER=$v;; SIZE) SIZE=$v;;
     CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;
     EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf '%s\n' "$v" >> box.top;;
-    VACUUM) VACUUM=$v;; SOLVATE) SOLVATE=$v;; PLACED) printf '%s\n' "$v" >> box.placed;;
+    VACUUM) VACUUM=$v;; SOLVATE) SOLVATE=$v;; GAP) GAP=$v;; PLACED) printf '%s\n' "$v" >> box.placed;;
     MOL) printf '%s\n' "$v" >> box.mols;; GRO) printf '%s\n' "${v#? }" >> "box${v%% *}.gro";;
     RUN) printf '; ECCE-RUN %s\n' "$v" >> run.lines;;
   esac
@@ -1568,7 +1568,25 @@ GENION_RMIN=""
         : > box.mols
         if [ "$SOLVATE" = 1 ]; then
           prepRun "$gmx" solvate -cp step1.gro -cs "$WBOX" -o box.next.gro || exit 1
-          mv box.next.gro step1.gro
+          # Between the ions of KCl there is room enough for a water by the radii
+          # of gmx solvate.  A water with O in the crystal's own box goes.
+          rm -f box.inside
+          awk -v gap="$GAP" '
+            function inside(   k, c) {
+              for (k = 1; k <= 3; k++) {
+                c = substr($0, 13 + 8 * k, 8) + 0
+                if (c < gap || c > box[k] - gap) return 0 }
+              return gap > 0 }
+            NR == FNR { if (FNR > 2 && NF) split($0, box); next }
+            FNR == 1 { title = $0; next }
+            FNR == 2 { last = $1 + 2; next }
+            FNR > last { end = $0; next }
+            substr($0, 6, 5) ~ /^SOL/ && substr($0, 11, 5) ~ /^ *OW/ { drop = inside(); gone += drop }
+            !drop { line[++n] = substr($0, 1, 15) sprintf("%5d", n % 100000) substr($0, 21) }
+            END { print title; print n
+                  for (i = 1; i <= n; i++) print line[i]
+                  print end; print gone + 0 > "box.inside" }' box.next.gro box.next.gro > step1.gro || exit 1
+          echo "Water molecules removed from inside the crystal: `cat box.inside`." >> @@OUT@@
           awk 'NR > 2 && substr($0, 6, 5) ~ /^SOL/ && substr($0, 11, 5) ~ /^ *OW/ { n++ }
                END { if (n) print "SOL", n }' step1.gro >> box.counts
         fi

@@ -470,7 +470,7 @@ if(ECCE_HAVE_RESULTSH5)
   target_sources(eccetdat PRIVATE
     src/tdat/resultsh5/ResultsBasis.C src/tdat/resultsh5/ResultsH5Io.C
     src/tdat/resultsh5/ResultsConvert.C src/tdat/resultsh5/FragmentAnalysis.C
-    src/tdat/resultsh5/NaturalPopulation.C)
+    src/tdat/resultsh5/NaturalPopulation.C src/tdat/resultsh5/MopacAux.C)
   target_include_directories(eccetdat PRIVATE ${HDF5_INCLUDE_DIRS})
   target_link_libraries(eccetdat PUBLIC ${HDF5_LIBRARIES})
 endif()
@@ -1033,8 +1033,9 @@ ecce_app(metadyn src/apps/metadyn WX
   LINK eccecomm eccercmd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 set(ECCE_ORGANIZER_LINK eccewxguicomm eccecommxt eccecomm eccercmd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 # Organizer sources the Builder uses too ("New Calculation from Selected"
-# makes workflow steps, #708): compiled once, linked into both.
-set(ECCE_ORGANIZER_SHARED WorkflowSteps.C Recipe.C KeyData.C
+# makes workflow steps, #708; the wait of an import, #628): compiled once,
+# linked into both.
+set(ECCE_ORGANIZER_SHARED WorkflowSteps.C Recipe.C KeyData.C ReconnectSelected.C
   CompareEnergies.C CompareEnergiesGather.C)
 list(TRANSFORM ECCE_ORGANIZER_SHARED PREPEND ${CMAKE_SOURCE_DIR}/src/apps/organizer/
   OUTPUT_VARIABLE _org_shared)
@@ -4579,6 +4580,16 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_port_test.py)
   set_tests_properties(parsers_cp2k_port PROPERTIES TIMEOUT 300)
 
+  add_test(NAME parsers_cp2k_start_frame
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_start_frame_test.py)
+  set_tests_properties(parsers_cp2k_start_frame PROPERTIES TIMEOUT 60)
+
+  add_test(NAME parsers_mopac_trace
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/mopac_trace_test.py)
+  set_tests_properties(parsers_mopac_trace PROPERTIES TIMEOUT 60)
+
   add_test(NAME parsers_cp2k_neb
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_neb_test.py)
@@ -5479,6 +5490,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_nosym PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # What the editor waits for and starts until its window shows (#628).
+  add_test(NAME apps_calced_start
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_start_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_start PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Save asks before regenerating an input that was edited by hand (#622).
   add_test(NAME apps_calced_hand_edit
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5863,6 +5881,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_large_result_stalls PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Cancel while an output is read for an import (#628).
+  foreach(_program organizer builder)
+    add_test(NAME apps_import_cancel_${_program}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/import_cancel_test.py ${_program}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(apps_import_cancel_${_program} PROPERTIES TIMEOUT 900
+                         SKIP_RETURN_CODE 77)
+  endforeach()
   # Every action that asks a machine that is slow, or never answers (#628).
   add_test(NAME apps_remote_stalls_slow
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -6371,6 +6398,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_organizer_menus PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # Continue from Last Geometry after a band; the items of a table row's menu.
+  add_test(NAME apps_table_row_menu
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/table_row_menu_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_table_row_menu PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # SSH folder root: the right-click menu on a slow link (#1273).
   add_test(NAME apps_ssh_root_menu
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -6433,6 +6468,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_autorefresh_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_autorefresh PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+
+  # Project table: calculations deleted and replaced while it is shown.
+  add_test(NAME apps_organizer_table_removed
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_table_removed_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_table_removed PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
 
   # Project table: Ctrl/Shift multi-selection through the grid's handlers (#925).
@@ -8828,6 +8871,25 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/list_order_test.py
                    --program $<TARGET_FILE:listOrderTest>)
+  # Merging the packs' blocks gives the document it always gave, without
+  # searching all of it again for each block (#628).
+  add_executable(packMergeTest tests/packs/pack_merge.C)
+  # Exported, so that Xerces calls the test's counting function.
+  set_target_properties(packMergeTest PROPERTIES ENABLE_EXPORTS ON)
+  # A group: these libraries need each other, and GNU ld reads each once.
+  if(APPLE)   # ld64 resolves the cycles itself and has no RESCAN group
+    target_link_libraries(packMergeTest PRIVATE
+      eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+      ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
+  else()
+    target_link_libraries(packMergeTest PRIVATE
+      "$<LINK_GROUP:RESCAN,eccercmd;eccedsi;eccedav;eccecipc;eccefaces;eccexml;eccetdat;ecceutil>"
+      ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
+  endif()
+  add_test(NAME packs_merge
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/pack_merge_test.py
+                   --program $<TARGET_FILE:packMergeTest>)
   # What those lists say about a code, from its <CodeEntry> (#475).
   add_executable(codeEntryTest tests/packs/code_entry.C)
   target_include_directories(codeEntryTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -9908,7 +9970,8 @@ set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
 
 # These measure how long the program takes: a neighbour would be measured too.
 foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
-           apps_organizer_stalls apps_large_result_stalls apps_remote_stalls_slow apps_remote_stalls_silent
+           apps_organizer_stalls apps_large_result_stalls
+           apps_import_cancel_organizer apps_import_cancel_builder apps_remote_stalls_slow apps_remote_stalls_silent
            apps_vina_save_timing)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)

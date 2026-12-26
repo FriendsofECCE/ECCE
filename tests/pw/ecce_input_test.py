@@ -61,6 +61,7 @@ METAL = {'Theory.PW.Occupations': 'Smearing (metal)'}
 BANDS = {'Runtype.ECCEPW.Bands': 1}
 CASES = {
     'si-energy': (SI, 'Energy', {}),
+    'si-vib': (SI, 'Vibration', {}),
     'si-bands': (SI, 'Energy', dict(BANDS, **{'Runtype.ECCEPW.BandSteps': 10})),
     'si-dos': (SI, 'Energy', {'Runtype.ECCEPW.Dos': 1, 'Runtype.ECCEPW.DosGrid': '6 6 6', 'Runtype.ECCEPW.DosWidth': 0.15}),
     'si-lda-own-path': (SI, 'Energy', dict(BANDS, **{
@@ -78,6 +79,8 @@ CASES = {
         'Theory.PW.KPointsNk1': 4, 'Theory.PW.KPointsNk2': 4, 'Theory.PW.KPointsNk3': 4})),
     'o2-triplet': (([('O', [0, 0, 0]), ('O', [0, 0, 1.2])], cube(6.0)), 'Energy', {
         'Multiplicity': 3, 'Theory.PW.KPointScheme': 'Gamma point only', 'Theory.ECCEPW.CutoffLevel': 'Low'}),
+    'si-card': (SI, 'Energy', {'Theory.ECCEPW.Device': 'Graphics card (NVIDIA)'}),
+    'si-automatic': (SI, 'Energy', {'Theory.ECCEPW.Device': 'Automatic'}),
     'si-d3': (SI, 'Energy', D3),
     'graphite-d3': (GRAPHITE, 'Geometry', dict(D3, **{'Runtype.PW.OptimizeCell': 1, 'Theory.PW.KPointsNk3': 2})),
     'graphene-bands': (GRAPHENE, 'Energy', dict(BANDS, **{'Theory.PW.KPointsNk3': 1})),
@@ -88,13 +91,17 @@ REFUSED = [
     ('LDA for another element than Si', AL, 'Energy', dict(METAL, **{'Theory.ECCEPW.Functional': 'LDA'}), 'Use PBE'),
     ('dispersion with LDA', SI, 'Energy', dict(D3, **{'Theory.ECCEPW.Functional': 'LDA'}), 'parameters for PBE and none for LDA'),
     ('another dispersion correction', SI, 'Energy', {'Theory.PW.Dispersion': 'Grimme D2'}, "'Grimme D2' is not offered"),
+    ('another device', SI, 'Energy', {'Theory.ECCEPW.Device': 'GPU'}, "'GPU' is not offered"),
     ('no lattice', (SI[0], None), 'Energy', {}, 'has no lattice'),
     ('a flat cell', (SI[0], [[1, 0, 0], [0, 1, 0], [1, 1, 0]]), 'Energy', {}, 'do not span a cell'),
     ('an odd number of electrons', AL, 'Energy', {}, '3 valence electrons, an odd number: choose Smearing'),
     # What the editor sends for one aluminium atom with a density of states: a doublet.
     ('a metal with the default occupations', AL, 'Energy', {'Multiplicity': 2, 'Runtype.ECCEPW.Dos': 1},
      '3 valence electrons, an odd number: choose Smearing'),
-    ('a charge', SI, 'Energy', {'Charge': 1}, 'neutral cells only'),
+    ('an odd charge', SI, 'Energy', {'Charge': 1}, '7 valence electrons, an odd number'),
+    ('a charge and the stress', SI, 'Energy', {'Charge': 2, 'Runtype.PW.PrintStress': 1}, 'no stress for a charged cell'),
+    ('a charge and the cell', SI, 'Geometry', {'Charge': 2, 'Runtype.PW.OptimizeCell': 1}, 'cell of a charged structure'),
+    ('a displacement of nothing', SI, 'Vibration', {'Runtype.ECCEPW.VibStep': 0}, 'displacement of the atoms must be'),
     ('a doublet of an even cell', SI, 'Energy', {'Multiplicity': 2}, 'needs 1 unpaired electrons'),
     ('spin of an insulator without a moment', SI, 'Energy', {'Theory.ECCEPW.Spin': 1}, 'needs a total moment'),
     ('a density of states with spin', SI, 'Energy', {'Theory.ECCEPW.Spin': 1, 'Theory.ECCEPW.FixMoment': 1,
@@ -179,6 +186,9 @@ def checker(top):
     cases = (
         ('an unknown keyword', si.replace('cutoff', 'cutof', 1), 'has no keyword "cutof"'),
         ('a pressure without cell relaxation', si + 'pressure 10 gpa\n', 'the cell is not relaxed'),
+        ('a charge with the stress', si.replace('stress no', 'stress yes') + 'charge 2\n', 'gives no stress and does not relax'),
+        ('an odd charge', si + 'charge 1\n', '7 valence electrons'),
+        ('a step without vibrations', si + 'vibration_step 0.01 angstrom\n', 'without "vibrations yes"'),
         ('dispersion with LDA', si.replace('functional pbe', 'functional lda\ndispersion d3bj'), 'none for LDA'),
         ('no k-points', re.sub(r'^kpoints .*\n', '', si, flags=re.M), 'There are no k-points'),
         ('k-points twice', si + 'kpoints 2 2 2\n', 'given twice'),

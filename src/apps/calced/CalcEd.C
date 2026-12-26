@@ -65,6 +65,7 @@
 #include "dsm/OrbitalGuess.H"
 #include "dsm/OrcaRIFitting.H"
 #include "dsm/ResourceTool.H"
+#include "dsm/SolventCarry.H"
 #include "dsm/ResourceType.H"
 #include "dsm/SummaryIterator.H"
 #include "dsm/CodeFactory.H"
@@ -976,7 +977,7 @@ void CalcEd::doSetContext(const string& codeName)
   if (p_frag) {
     p_ESPCnstrnt = new ESPConstraintModel(*p_frag);
     p_fullFrag = new Fragment(*p_frag);
-    if (p_frag->useSymmetry()) {
+    if (p_frag->needsExpansion()) {
       expandFragment();
     }
 
@@ -1018,6 +1019,13 @@ void CalcEd::doSetContext(const string& codeName)
     }
 
     p_GUIValues = new GUIValues();
+    // The solvent is the user's choice of the system, as in New Calculation
+    // in Another Code.
+    if (const std::unique_ptr<GUIValues> had{p_iCalc->guiparams()}) {
+      const string said = SolventCarry::carry(currApp->name(), *had,
+                                              p_code->name(), *p_GUIValues);
+      if (!said.empty()) p_feedback->setMessage(said, WxFeedback::INFO);
+    }
     if (raman) {
       GUIValue *entry = new GUIValue();
       entry->m_key = to;
@@ -2325,10 +2333,8 @@ void CalcEd::OnCheckboxCalcedIrreducibleClick( wxCommandEvent& event )
   if (p_frag) {
     if (p_fullFrag) delete p_fullFrag;
     p_fullFrag = new Fragment(*p_frag);
-    if (event.IsChecked()) {
-      expandFragment();
-    }
     p_frag->useSymmetry(event.IsChecked());
+    if (p_frag->needsExpansion()) expandFragment();
 
     updateChemSysFields();
     updateBasisSetFields();
@@ -3574,7 +3580,7 @@ void CalcEd::subjectMCB(wxCommandEvent& event)
   if (p_frag) {
 
     p_fullFrag = new Fragment(*p_frag);
-    if (p_frag->useSymmetry()) {
+    if (p_frag->needsExpansion()) {
       expandFragment();
     }
   }
@@ -6580,6 +6586,9 @@ void CalcEd::startTheoryApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::THEORY, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::THEORY);
+    if (getenv("ECCE_DIAG"))
+      cerr << "CALCED: theory dialog " << (embedded ? "embedded" : "started")
+           << (localInitFlag ? " for its defaults" : "") << endl;
     if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke theory details dialog",
                              WxFeedback::ERROR);
@@ -6678,6 +6687,9 @@ void CalcEd::startRuntypeApp(const bool& localInitFlag)
         p_setupArea->showDetails(SetupArea::RUNTYPE, cmd);
     if (!embedded && !localInitFlag && p_setupArea)
       p_setupArea->external(SetupArea::RUNTYPE);
+    if (getenv("ECCE_DIAG"))
+      cerr << "CALCED: runtype dialog " << (embedded ? "embedded" : "started")
+           << (localInitFlag ? " for its defaults" : "") << endl;
     if (!embedded && !Spawn::start(cmd)) {
       p_feedback->setMessage("Unable to invoke runtype details dialog",
                              WxFeedback::ERROR);
@@ -7004,6 +7016,14 @@ void CalcEd::createTsControls()
     g->Add(p_tsChoice[k], 1, wxEXPAND);
   }
   v->Add(g, 0, wxEXPAND);
+  p_tsKeep = new wxCheckBox(p_tsPanel, wxID_ANY, "Keep my numbering");
+  p_tsKeep->SetToolTip("The atoms of the product and the TS guess stay in the "
+                       "order of their calculations. ECCE only checks that the "
+                       "elements agree with the reactant's.");
+  p_tsKeep->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) {
+    tsKeepChanged(e.IsChecked());
+  });
+  v->Add(p_tsKeep, 0, wxTOP, 4);
   wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
   p_tsLine = new wxStaticText(p_tsPanel, wxID_ANY, "");
   v->Add(p_tsLine, 0, wxEXPAND | wxTOP, 4);
@@ -7020,6 +7040,7 @@ void CalcEd::createTsControls()
 void CalcEd::loadTsKeys()
 {
   p_tsSource = false;
+  p_tsKeepOrder = false;
   for (int k = 0; k < 3; k++) p_tsPick[k].clear();
   p_qstStatus.clear();
   p_qstDetail.clear();
@@ -7035,6 +7056,8 @@ void CalcEd::loadTsKeys()
     p_tsPick[1] = val(neb ? kTsKeys[4] : kTsKeys[1]);
     p_tsPick[2] = val(neb ? kTsKeys[5] : kTsKeys[2]);
     p_tsSource = !p_tsPick[0].empty();
+    GUIValue *keep = g->get(kTsKeepKey);
+    p_tsKeepOrder = keep && keep->getValueAsString() == "true";
     delete g;
     matchTsStructures(neb);
   }
@@ -7053,7 +7076,8 @@ void CalcEd::matchTsStructures(bool neb)
     return;
   string warning;
   tsMatchStructures(p_iCalc, neb, p_tsPick, p_qstStatus, warning,
-                    &p_qstDetail, &p_qstTable, &p_tsPathWarning);
+                    &p_qstDetail, &p_qstTable, &p_tsPathWarning,
+                    p_tsKeepOrder);
   if (p_qstStatus.empty()) p_qstStatus = warning;
   for (int k = 0; k < 2; k++) p_tsPickLevel[k] = tsLevelOfCalculation(p_tsPick[k]);
 }
@@ -7106,8 +7130,8 @@ void CalcEd::syncTsKeys()
       p_GUIValues->erase(it);
     }
   }
-  {
-    GUIValues::iterator it = p_GUIValues->find(kTsLevelKey);
+  for (const char *key : {kTsLevelKey, kTsKeepKey}) {
+    GUIValues::iterator it = p_GUIValues->find(key);
     if (it != p_GUIValues->end()) {
       delete it->second;
       p_GUIValues->erase(it);
@@ -7115,26 +7139,20 @@ void CalcEd::syncTsKeys()
   }
   if (!p_tsSource || !tsRuntypeSelected()) return;
   const bool neb = tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ;
-  if (neb) {
-    // ai.orca's "Automatic" end-point re-optimisation reads this.
+  auto store = [this](const char *key, const string& value) {
     GUIValue *e = new GUIValue();
-    e->m_key = kTsLevelKey;
+    e->m_key = key;
     e->m_type = "menu_input";
     e->m_sensitive = true;
     e->m_write = true;
     p_GUIValues->set(e->m_key, e);
-    e->setValue(tsLevelsDiffer() ? "true" : "false");
-  }
-  for (int k = 0; k < 3; k++) {
-    if (p_tsPick[k].empty()) continue;
-    GUIValue *e = new GUIValue();
-    e->m_key = kTsKeys[(neb ? 3 : 0) + k];
-    e->m_type = "menu_input";
-    e->m_sensitive = true;
-    e->m_write = true;
-    p_GUIValues->set(e->m_key, e);
-    e->setValue(p_tsPick[k]);
-  }
+    e->setValue(value);
+  };
+  // ai.orca's "Automatic" end-point re-optimisation reads this.
+  if (neb) store(kTsLevelKey, tsLevelsDiffer() ? "true" : "false");
+  if (p_tsKeepOrder) store(kTsKeepKey, "true");
+  for (int k = 0; k < 3; k++)
+    if (!p_tsPick[k].empty()) store(kTsKeys[(neb ? 3 : 0) + k], p_tsPick[k]);
 }
 
 void CalcEd::refreshTsBox()
@@ -7177,6 +7195,9 @@ void CalcEd::refreshTsBox()
     }
     p_tsChoice[k]->SetSelection(sel);
   }
+  p_tsKeep->SetValue(p_tsKeepOrder);
+  p_tsKeep->Enable(!p_iCalc ||
+                   p_iCalc->getState() <= ResourceDescriptor::STATE_READY);
   string line = p_qstStatus;
   if (line.empty())
     line = p_tsPick[0].empty() ? "Pick the reactant."
@@ -7224,6 +7245,15 @@ void CalcEd::tsPicked(int role, int sel)
     p_feedback->setMessage("The reactant calculation has no structure.",
                            WxFeedback::WARNING);
   }
+  matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
+  enableSave();
+  refreshTsBox();
+}
+
+void CalcEd::tsKeepChanged(bool keep)
+{
+  if (!p_iCalc || p_iCalc->getState() > ResourceDescriptor::STATE_READY) return;
+  p_tsKeepOrder = keep;
   matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
   enableSave();
   refreshTsBox();

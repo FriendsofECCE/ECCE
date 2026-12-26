@@ -267,7 +267,21 @@ ECCE does not decide this for you, but it shows the valence that the surrounding
 metal atoms give the oxygen, calculated from the bond lengths. The valence is
 near 0 to 0.5 for water and near 1 for a hydroxide ion. An oxide ion, as in MgO,
 has a valence near 2 and is not listed. If the file holds atoms of both kinds,
-there is one choice for each. Compare your answer with the chemical formula, and
+there is one choice for each. If you select another disorder group or an ordered
+cell above, the list is calculated again for that structure and starts from
+**Leave as in the file**.
+
+Some oxygen atoms are never offered hydrogens. An oxygen with a bond shorter than
+a single bond, as in chromate, permanganate or the uranyl ion, needs none. For
+these ECCE offers none because the answer is uncertain, and tells you so:
+
+- The oxygen or a metal next to it is partly occupied, or shares its position
+  with another element. Select an ordered cell if the window lists one.
+- Another oxygen lies within 2.2 Å. The two are alternatives and cannot both be
+  present.
+- ECCE has no bond-valence parameter for a metal next to the oxygen.
+
+Compare your answer with the chemical formula, and
 check that the charges add up.
 
 The O-H distance is 0.96 Å and the H-O-H angle is 104.5°. The hydrogens point
@@ -409,7 +423,8 @@ severed, along the direction of that bond. An atom outside the radius that is bo
 to two or more cluster atoms is taken into the cluster first, so each cap
 replaces a different atom; the cluster can therefore reach about two bonds
 past the radius. The result replaces the structure,
-without a lattice, and **Edit > Undo** brings the periodic structure back.
+without a lattice, and **Edit > Undo** brings the periodic structure back,
+with the repeated cells if the Periodic Builder showed them.
 
 ## Fill a box with solvent
 

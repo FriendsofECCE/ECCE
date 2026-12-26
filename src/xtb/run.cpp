@@ -4,6 +4,7 @@
 #include "../qm/geomout.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -21,18 +22,6 @@ namespace {
 const double kLooseTolerance = 1e-6;
 const double kHessianStep = 0.005;  // bohr
 
-qm::Molecule toQm(const Molecule& m) {
-  qm::Molecule out;
-  out.charge = m.charge;
-  out.multiplicity = 1 + m.unpaired;
-  for (int a = 0; a < m.size(); ++a) {
-    qm::Atom atom;
-    atom.Z = m.z[a];
-    for (int k = 0; k < 3; ++k) atom.x[k] = m.xyz(k, a);
-    out.atoms.push_back(atom);
-  }
-  return out;
-}
 
 void setPositions(Molecule& m, const qm::Molecule& from) {
   for (int a = 0; a < m.size(); ++a)
@@ -41,9 +30,21 @@ void setPositions(Molecule& m, const qm::Molecule& from) {
 
 std::vector<double> flat(const Eigen::Matrix3Xd& g) { return {g.data(), g.data() + g.size()}; }
 
-void writeResult(std::ostream& os, const Molecule& mol, const Result& r) {
+void writeResult(std::ostream& os, const Molecule& mol, const Options& opt, const Result& r) {
   os << std::fixed << std::setprecision(12);
   os << "energy_total " << r.e.total() << "\nenergy_dispersion " << r.e.dispersion << "\n";
+  if (opt.epsilon > 0) {  // the keys of ecce-qm
+    std::ostringstream eps;
+    eps << std::fixed << std::setprecision(1) << opt.epsilon;
+    std::string name = opt.solvent;
+    if (name == "epsilon") name = "\xCE\xB5 = " + eps.str();
+    else name[0] = char(std::toupper(static_cast<unsigned char>(name[0])));
+    if (opt.solvent == "dmso") name = "DMSO";
+    std::ostringstream full;
+    full << opt.epsilon;
+    os << "solvent " << opt.solvent << "\nsolvent_epsilon " << full.str() << "\nsolvation_energy " << r.e.solvation
+       << "\nsolvation_energy_kjmol " << r.e.solvation * 2625.4996394799 << "\nsolvent_model CPCM, " << name << "\n";
+  }
   os << "dipole_debye";
   for (int k = 0; k < 3; ++k) os << " " << r.dipole[k] * qm::kDebyePerAu;
   os << " " << r.dipole.norm() * qm::kDebyePerAu << "\n";
@@ -135,7 +136,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     for (int z : mol.z) {
       try { qm::isotope_mass(z); } catch (const std::exception&) {
         throw std::runtime_error("no frequencies for a molecule with " + std::string(qm::element_symbol(z)) +
-                                 ": the program has isotope masses up to krypton (Kr) only");
+                                 ": its isotope mass is not known");
       }
     }
 
@@ -172,7 +173,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
   }
 
   const Result r = settled(mol, opt, state, os);
-  writeResult(os, mol, r);
+  writeResult(os, mol, opt, r);
   if (!run.xyzFile.empty()) {
     std::ofstream xyz(run.xyzFile);
     const auto frame = [&](const Molecule& m, double energy) {

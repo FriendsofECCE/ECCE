@@ -358,7 +358,12 @@ def main():
             return 1
         named = os.path.join(SPOOL, mgr, "named")
         if not os.path.exists(named):
-            print("No unfinished job found", file=sys.stderr)
+            #  LSF names the job it was asked for; Launch::lookForJob takes the
+            #  empty list before a submit for an answer only then (#1518).
+            #  <spool>/<mgr>/bjobs_unnamed: an answer that names no job.
+            unnamed = os.path.exists(os.path.join(SPOOL, mgr, "bjobs_unnamed"))
+            print("No unfinished job found" if unnamed else
+                  "Job <%s> is not found" % args[args.index("-J") + 1], file=sys.stderr)
             return 255
         sys.stdout.write(open(named).read())
         return 0

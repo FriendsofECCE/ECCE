@@ -43,6 +43,14 @@ class EcceSe(Generator):
         temperature = self.value('ES.Theory.SCF.ElectronicTemperature')
         if re.match(rb'^\s*\d*\.?\d+\s*$', temperature) and numeric(temperature) not in (0, 300):
             lines.append(b'electronic_temperature ' + temperature.strip())
+        solvent = self.value('ES.Theory.ECCESE.Solvent').strip()
+        if solvent == b'Custom':
+            epsilon = self.value('ES.Theory.ECCESE.Epsilon').strip()
+            if not re.match(rb'^\d+\.?\d*$', epsilon) or numeric(epsilon) < 1:
+                self.error(b'the dielectric constant of the solvent is a number of 1 or more')
+            lines.append(b'epsilon ' + epsilon)
+        elif solvent not in (b'', b'None'):
+            lines.append(b'solvent ' + solvent.lower())
         return b'\n'.join(lines)
 
     def chemsys(self, *args):

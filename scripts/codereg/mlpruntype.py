@@ -139,8 +139,10 @@ class MlpRunTypePanel(EccePanel):
 
     def CheckDependency(self):
         if EcceGlobals.RunType == "Geometry":
-            self.pressure.Enable(os.environ.get("ECCE_CELL", "1") == "1" and
-                                 self.relaxCell.GetValue())
+            cell = os.environ.get("ECCE_CELL", "1") == "1"
+            # Ticked for a structure that lost its cell: can be unticked.
+            self.relaxCell.Enable(cell or self.relaxCell.GetValue())
+            self.pressure.Enable(cell and self.relaxCell.GetValue())
 
 
 frame = MlpRunTypeFrame(None,

@@ -2,6 +2,8 @@
 #include "CompareEnergies.H"
 
 
+#include "dsm/BandTop.H"
+#include "dsm/CodeFactory.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
 #include "dsm/PropertyTask.H"
@@ -80,6 +82,11 @@ FinalEnergy finalEnergyOf(PropertyTask *task)
   const int at = ircE && ircC
       ? pathResultPoint(task->getProp(VDoc::getEcceNamespace() + ":runtype"),
                         ircC->values(), ircE->values()) : -1;
+  // No fall back to TE: the last SCF of a band belongs to an arbitrary image.
+  if (at == PATH_NO_BARRIER) {
+    r.none = bandNoTopText();
+    return r;
+  }
   if (at >= 0) {
     r.found = true;
     r.ts = true;
@@ -125,9 +132,10 @@ EnergyTerm gatherEnergyTerm(const string& url, int coeff)
     return s;
   }
   s.state.name = t->getName();
-  s.code = t->getProp(VDoc::getEcceNamespace() + ":application");
+  s.code = CodeFactory::displayName(t->getProp(VDoc::getEcceNamespace() + ":application"));
   const FinalEnergy fe = finalEnergyOf(t);
-  if (!fe.found) s.state.problem = "it has no final energy.";
+  if (!fe.none.empty()) s.state.problem = fe.none + ".";
+  else if (!fe.found) s.state.problem = "it has no final energy.";
   else if (!finalEnergyHartree(fe, &s.state.energy))
     s.state.problem = "its energy is in " + fe.units + ", which cannot be converted.";
   s.heat = fe.heat;

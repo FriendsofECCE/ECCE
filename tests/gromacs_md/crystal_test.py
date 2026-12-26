@@ -12,6 +12,7 @@ its lattice and its margin of water; a vacuum is announced with its warnings.
 import math
 import os
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts", "parsers"))
@@ -182,11 +183,30 @@ check(all(w in text for w in ("closes the vacuum", "same density", "twice")), "a
 check(not any(grave for _, grave in gmx_check.slab_checks(bad, Frame(ice_gro, 3))), "a slab: said, not forbidden")
 check(gmx_check.slab_checks(good, Frame(ice_gro, 5)) == [], "a slab with the settings it needs")
 check(gmx_check.slab_checks(bad, Frame(ice_gro, 0)) == [], "bulk ice is not a slab")
+
+# A slab Prepare made is known by what it stored, however thin the vacuum
+with tempfile.TemporaryDirectory(dir=HERE) as work:
+    for vacuum, thin in (("0.5", True), ("1.5", True), ("4", True), ("4.4", False), ("0", None)):
+        _, gro, top, _ = built(KIND1="ice", CELLS="5 3 3", VACUUM=vacuum)
+        with open(os.path.join(work, "topol.top"), "w") as f:
+            f.write("; ECCE-RUN x\n" + "\n".join(top) + "\n")
+        frame = Frame(gro, float(vacuum))
+        with open(os.path.join(work, "conf.gro"), "w") as f:
+            f.write("\n".join(gro[:2] + [l[:20] + "%8.3f%8.3f%8.3f" % tuple(x) for l, x in zip(gro[2:-1], frame.xyz)] +
+                              ["%10.5f%10.5f%10.5f" % tuple(frame.box[i][i] for i in range(3))]) + "\n")
+        with open(os.path.join(work, "run.mdp"), "w") as f:
+            f.write("integrator = md\npcoupl = C-rescale\nDispCorr = EnerPres\ncoulombtype = PME\nrvdw = 0.9\nrcoulomb = 0.9\n")
+        text = " ".join(w for w, _ in gmx_check.check(work, "run.mdp"))
+        check(all((w in text) == (thin is not None) for w in ("closes the vacuum", "same density")) and
+              ("twice the thickness" in text) == bool(thin), "ice with %s nm of vacuum: %s" % (vacuum, text))
 drop = Frame(built("spce", KIND1="crystal", CELLS="2 2 2", GAP="2")[1], 0)
 check(gmx_check.slab_checks(bad, drop) == [], "a cluster with empty space all round is not a slab")
 
 for keys, words in ((dict(CELLS="3 3"), "three whole"), (dict(CELLS="0 3 3"), "three whole"), (dict(CELLS="90 90 90"), "most"),
                     (dict(VACUUM="-1"), "number"), (dict(KIND1="crystal", GAP="x"), "thickness"),
+                    (dict(KIND1="crystal", CELLS="1 1 999", GAP="0", VACUUM="500"), "1063 nm long with the vacuum"),
+                    (dict(KIND1="lj", SIZEBY="edge", EDGE="600", VACUUM="500"), "1100 nm long with the vacuum"),
+                    (dict(KIND1="lj", SIZEBY="edge", EDGE="999.5"), "999 nm is the most"),
                     (dict(KIND1="water", KIND2="ice"), "as the first")):
     try:
         gmx_box.build(dict(dict(KIND1="ice"), **keys))

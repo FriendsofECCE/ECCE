@@ -222,6 +222,20 @@ static void testReaction(const std::string& root)
    // same order: stays identity although H moved
    const AtomMapResult same = AtomMap::map(hcn.el, hcn.c, hnc.el, hnc.c);
    CHECK(same.ok && same.identity, "HCN/HNC in the same order must stay identity");
+   // The projects of calced_qst_test.py and calced_neb_test.py: product as
+   // H, N, C, bent from the log and on one axis.  One match only: no warning.
+   Xyz l, e;
+   l.el = e.el = hcn.el;
+   l.c = {0,0,0, 0,0,1.153, 0,0,-1.065};
+   e.c = {0,0,0, 0,0,1.170, 0,0,2.180};
+   const Xyz* ends[2][2] = {{&hcn, &hnc}, {&l, &e}};
+   for (const auto& x : ends) {
+      const Xyz back = scramble(*x[1], order, false);
+      const AtomMapResult n = AtomMap::map(x[0]->el, x[0]->c, back.el, back.c);
+      const AtomMapResult k = AtomMap::map(x[0]->el, x[0]->c, x[1]->el, x[1]->c);
+      CHECK(n.map == order && n.warning.empty(), "HCN to HNC as H, N, C: %s", n.warning.c_str());
+      CHECK(k.identity && k.warning.empty(), "HCN to HNC as C, N, H: %s", k.warning.c_str());
+   }
 
    // Bond change with equivalent atoms: propane with one H of a CH2 pulled
    // half way to the neighbouring carbon, atoms shuffled.  Every atom but
@@ -388,6 +402,8 @@ struct Groups {
    bool same(int i, int j) const { return of[i] >= 0 && of[i] == of[j] && nb[of[i]] == 4; }
 };
 
+static void equalPlaces(const char* name, const Xyz& r, const Xyz& p, int bonds);
+
 static bool backInPlace(const Xyz& ref, const Xyz& prod, const std::vector<int>& order,
                         const AtomMapResult& r, std::string& what)
 {
@@ -432,6 +448,7 @@ static void testReactions(const std::string& root)
       const std::string name = std::string(t.r) + " -> " + t.p;
       const AtomMapResult id = AtomMap::map(a.el, a.c, b.el, b.c);
       if (!id.ok || !id.identity) fail(name + ": the given order was changed");
+      if (!id.warning.empty()) fail(name + ": " + id.warning);
       std::vector<int> order(a.el.size());
       for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
       int wrong = 0;
@@ -451,15 +468,16 @@ static void testReactions(const std::string& root)
       if (wrong) fail(name + ": " + std::to_string(wrong) + " of 50 wrong, " + first);
    }
 
-   // Equal places: no bond has to change, yet the numbering says one does.
+   // Equal places: another order changes no bond, but then nothing reacts.
    Xyz a, b;
    if (readXyz(dir + "h-shift-degenerate-r.xyz", a) && readXyz(dir + "h-shift-degenerate-p.xyz", b)) {
       const AtomMapResult r = AtomMap::map(a.el, a.c, b.el, b.c);
       if (!r.identity) fail("the shift between equal places was renumbered");
-      if (r.warning.find("H6 moves from C5 to C1") == std::string::npos)
+      if (r.warning.find("broken C5-H6, formed C1-H6") == std::string::npos)
          fail("the shift between equal places is not named: " + r.warning);
    }
    else fail("cannot read the 1,5-hydrogen shift");
+   equalPlaces("1,5-hydrogen shift", a, b, 2);
 
    // Two hydrogens on the wrong carbons in the given order are put right.
    if (readXyz(dir + "diels-alder-r.xyz", a) && readXyz(dir + "diels-alder-p.xyz", b)) {
@@ -513,6 +531,309 @@ static void testLarge(const std::string& root)
    if (sec > 60) fail("large case: too slow");
 }
 
+static void add(Xyz& s, const char* el, double x, double y, double z)
+{
+   s.el.push_back(el);
+   s.c.push_back(x); s.c.push_back(y); s.c.push_back(z);
+}
+
+static void append(Xyz& s, const Xyz& t, double x, double y, double z)
+{
+   for (size_t i = 0; i < t.el.size(); i++)
+      add(s, t.el[i].c_str(), t.c[3*i] + x, t.c[3*i+1] + y, t.c[3*i+2] + z);
+}
+
+static std::vector<int> shuffled(size_t n)
+{
+   std::vector<int> o(n);
+   for (size_t i = 0; i < n; i++) o[i] = (int)i;
+   std::shuffle(o.begin(), o.end(), rng);
+   return o;
+}
+
+static void exchange(Xyz& s, int i, int j)
+{
+   for (int k = 0; k < 3; k++) std::swap(s.c[3*i+k], s.c[3*j+k]);
+}
+
+// C6H5-X in the plane, X on the x axis: C1..C6, X, H on C2..C6.
+static Xyz ring(const char* x, double d)
+{
+   Xyz s;
+   for (int i = 0; i < 6; i++) add(s, "C", 1.39*cos(i*M_PI/3), 1.39*sin(i*M_PI/3), 0);
+   add(s, x, 1.39 + d, 0, 0);
+   for (int i = 1; i < 6; i++) add(s, "H", 2.47*cos(i*M_PI/3), 2.47*sin(i*M_PI/3), 0);
+   return s;
+}
+
+static bool says(const AtomMapResult& r, const char* what)
+{
+   return r.warning.find(what) != std::string::npos;
+}
+
+static size_t changes(const AtomMapResult& r) { return r.broken.size() + r.formed.size(); }
+
+// H, D and T are never taken for each other, wherever they sit.
+// Only the search is tested: no exchanged pair is taken for a reaction.
+static AtomMapOptions copyOfOneEnd()
+{
+   AtomMapOptions o;
+   o.reaction = false;
+   return o;
+}
+
+static void testIsotopes()
+{
+   Xyz a;
+   add(a, "C", 0, 0, 0.76); add(a, "C", 0, 0, -0.76);
+   for (int i = 0; i < 6; i++)
+      add(a, i < 3 ? "H" : "D", 1.02*cos(i*M_PI/3), 1.02*sin(i*M_PI/3), i % 2 ? 1.15 : -1.15);
+   for (int kind = 0; kind < 2; kind++) {
+      Xyz b = a;               // H2DC-CHD2 as built, CH3-CD3 the second time
+      if (kind) for (int i = 0; i < 6; i++) b.el[2+i] = i % 2 ? "H" : "D";
+      for (int trial = 0; trial < 20; trial++) {
+         const std::vector<int> o = shuffled(8);
+         const Xyz m = scramble(b, o, true);
+         const AtomMapResult same = AtomMap::map(b.el, b.c, m.el, m.c, copyOfOneEnd());
+         const AtomMapResult other = AtomMap::map(a.el, a.c, m.el, m.c, copyOfOneEnd());
+         bool good = same.ok && other.ok;
+         for (int i = 0; good && i < 8; i++)
+            good = m.el[i] == b.el[same.map[i]] && m.el[i] == a.el[other.map[i]];
+         CHECK(good, "an isotope was taken for another one");
+         CHECK(changes(same) == 0, "ethane with deuterium: %d bonds", (int)changes(same));
+         CHECK(changes(other) == (kind ? 4u : 0u), "H/D exchange: %d bonds", (int)changes(other));
+      }
+   }
+}
+
+// More equal matches than are tried: the answer says that it is not certain.
+static void testCutShort()
+{
+   Xyz rings, water, one = ring("F", 1.35), w;
+   add(w, "O", 0, 0, 0); add(w, "H", 0.76, 0.59, 0); add(w, "H", -0.76, 0.59, 0);
+   for (int i = 0; i < 12; i++) append(rings, one, 9.0*(i % 4), 9.0*(i / 4), 0.7*i);
+   for (int i = 0; i < 7; i++) append(water, w, 4.0*(i % 3), 4.0*(i / 3), 0.7*i);
+   const Xyz* set[2] = {&rings, &water};
+   for (const Xyz* s : set) {
+      const Xyz m = scramble(*s, shuffled(s->el.size()), true);
+      const AtomMapResult r = AtomMap::map(s->el, s->c, m.el, m.c);
+      CHECK(r.ok && changes(r) == 0, "equal molecules: %d bonds", (int)changes(r));
+      CHECK(says(r, "not certain"), "equal molecules: %s", r.warning.c_str());
+      CHECK(AtomMap::map(s->el, s->c, s->el, s->c).warning.empty(), "unchanged, yet a warning");
+   }
+   // Many loose hydrogens: the time limit holds here as well.
+   for (int i = 0; i < 400; i++) add(water, "H", 3.0*(i % 20), 3.0*(i / 20), 12 + 0.01*i);
+   const Xyz m = scramble(water, shuffled(water.el.size()), true);
+   const std::clock_t t0 = std::clock();
+   const AtomMapResult r = AtomMap::map(water.el, water.c, m.el, m.c);
+   const double sec = double(std::clock() - t0)/CLOCKS_PER_SEC;
+   printf("400 loose hydrogens: %.1f s\n", sec);
+   CHECK(r.ok && sec < 60 && says(r, "not certain"), "loose hydrogens: %g s, %s", sec,
+         r.warning.c_str());
+}
+
+// The given order is kept and says so; shuffled atoms are renumbered, which
+// leaves no reaction, and the user is told how to keep one.
+static void equalPlaces(const char* name, const Xyz& r, const Xyz& p, int bonds)
+{
+   const AtomMapResult k = AtomMap::map(r.el, r.c, p.el, p.c);
+   CHECK(k.ok && k.identity && (int)changes(k) == bonds && says(k, "numbering was kept") &&
+         says(k, "the same molecule"), "%s: %d changes, %s", name, (int)changes(k),
+         k.warning.c_str());
+   for (int t = 0; t < 10; t++) {
+      std::vector<int> o = shuffled(p.el.size());
+      const Xyz m = scramble(p, o, true);
+      if (m.el == r.el) continue;
+      const AtomMapResult s = AtomMap::map(r.el, r.c, m.el, m.c);
+      CHECK(s.ok && changes(s) == 0 && says(s, "between equal places needs your own") &&
+            says(s, "Keep my numbering"), "%s, shuffled: %d changes, %s", name,
+            (int)changes(s), s.warning.c_str());
+   }
+}
+
+// The order of the file stays when no other one changes fewer bonds.
+static void testOwnOrder()
+{
+   // Styrene: the ring turned by half a turn, then the two H of =CH2.
+   Xyz a = ring("C", 1.47);
+   add(a, "H", 3.4, -0.94, 0); add(a, "C", 3.53, 1.16, 0);
+   add(a, "H", 2.98, 2.1, 0); add(a, "H", 4.61, 1.18, 0);
+   Xyz turned = a, twisted = a;
+   exchange(turned, 1, 5); exchange(turned, 2, 4); exchange(turned, 7, 11); exchange(turned, 8, 10);
+   exchange(twisted, 14, 15);
+   const AtomMapResult t = AtomMap::map(a.el, a.c, turned.el, turned.c);
+   CHECK(t.identity && says(t, "much less") && says(t, "C2, C3, C5, C6"), "turned ring: %s",
+         t.warning.c_str());
+   const AtomMapResult h = AtomMap::map(a.el, a.c, twisted.el, twisted.c);
+   CHECK(h.identity && says(h, "H15, H16."), "turned =CH2: %s", h.warning.c_str());
+
+   // Reactions between equal places: another order changes no bond.
+   Xyz r, p;
+   for (int s = 1; s >= -1; s -= 2) {
+      add(r, "C", 1.9*s, 0.1*s, 0); add(r, "H", 3.0*s, 0.12*s, 0);
+      add(r, "O", 1.25*s, 1.13*s, 0); add(r, "O", 1.32*s, -1.08*s, 0);
+      add(r, "H", 0.33*s, -1.1*s, 0);
+      add(p, "C", 1.9*s, -0.1*s, 0); add(p, "H", 3.0*s, -0.12*s, 0);
+      add(p, "O", 1.32*s, 1.08*s, 0); add(p, "O", 1.25*s, -1.13*s, 0);
+      add(p, "H", -0.33*s, -1.1*s, 0);
+   }
+   equalPlaces("formic acid dimer", r, p, 4);
+
+   Xyz cope[2];
+   for (int k = 0; k < 2; k++)
+      for (int s = 0; s < 2; s++)
+         for (int i = -1; i <= 1; i++) {
+            const double z = s*(2.05 + (k ? 0.45 : -0.45)*i), x = 1.22*i;
+            add(cope[k], "C", x, i ? 0 : 0.7, z);
+            add(cope[k], "H", x, i ? -1.08 : 1.78, z);
+            if (i) add(cope[k], "H", x + 0.94*i, 0.54, z);
+         }
+   equalPlaces("Cope rearrangement", cope[0], cope[1], 2);
+
+   Xyz sn[2];
+   for (int k = 0; k < 2; k++) {
+      const double s = k ? -1 : 1;
+      add(sn[k], "F", k ? -1.40 : -2.6, 0, 0);
+      add(sn[k], "C", 0, 0, 0);
+      for (int h = 0; h < 3; h++)
+         add(sn[k], "H", -0.36*s, 1.03*cos(2.0944*h), 1.03*sin(2.0944*h));
+      add(sn[k], "F", k ? 2.6 : 1.40, 0, 0);
+   }
+   equalPlaces("F- + CH3F", sn[0], sn[1], 2);
+
+   // The other copy of one end is no reaction: it is put right.
+   const AtomMapResult c = AtomMap::map(sn[0].el, sn[0].c, sn[1].el, sn[1].c, copyOfOneEnd());
+   CHECK(!c.identity && changes(c) == 0, "copy of one end: %d changes", (int)changes(c));
+}
+
+// The box: the order stays whatever it changes, and only elements are compared.
+static void testKeepOrder(const std::string& root)
+{
+   AtomMapOptions keep;
+   keep.keepOrder = true;
+   Xyz a, b;
+   const std::string dir = root + "/tests/atommap/reactions/";
+   if (!readXyz(dir + "diels-alder-r.xyz", a) || !readXyz(dir + "diels-alder-p.xyz", b)) {
+      fail("cannot read the Diels-Alder reaction");
+      return;
+   }
+   int c = -1, h = -1;
+   for (size_t i = 0; i < b.el.size(); i++) {
+      if (b.el[i] == "C" && c < 0) c = (int)i;
+      if (b.el[i] == "H") h = (int)i;
+   }
+   std::vector<int> far;
+   for (size_t i = 0; i < b.el.size(); i++) if (b.el[i] == "H") far.push_back((int)i);
+   exchange(b, far.front(), far.back());
+   const AtomMapResult r = AtomMap::map(a.el, a.c, b.el, b.c, keep);
+   CHECK(r.ok && r.identity && r.warning.empty() && r.nChanged == 0,
+         "kept order: %s%s", r.error.c_str(), r.warning.c_str());
+   CHECK(r.alignment.rmsdAfter <= r.alignment.rmsdBefore + 1e-9, "kept order is still aligned");
+
+   exchange(b, c, h);
+   std::swap(b.el[c], b.el[h]);
+   const AtomMapResult e = AtomMap::map(a.el, a.c, b.el, b.c, keep);
+   const std::string first = "Atom " + std::to_string(std::min(c, h) + 1) + " is ";
+   CHECK(!e.ok && e.error.compare(0, first.size(), first) == 0, "first atom that differs: %s",
+         e.error.c_str());
+
+   // In a crystal: two atoms exchanged, which the matching would undo.
+   const double cell[9] = {10,0,0, 0,10,0, 0,0,10};
+   const std::vector<std::string> el{"Na", "Na", "Cl"};
+   const std::vector<double> ref{0,0,0, 4,0,0, 0,4,0};
+   std::vector<double> m1{4,0,0, 0,0,0, 0,4,0}, m2(m1);
+   CHECK(!AtomMap::mapPeriodic(el, ref, el, m1, cell).identity, "crystal: exchange undone");
+   CHECK(AtomMap::mapPeriodic(el, ref, el, m2, cell, keep).identity, "crystal: order kept");
+   CHECK(!AtomMap::mapPeriodic(el, ref, {"Na", "Cl", "Na"}, m2, cell, keep).ok,
+         "crystal: elements in another order");
+}
+
+// The reacting molecule among twelve that stay: 3-fluoro-1,5-hexadiene (Cope)
+// and the 1,5-hydrogen shift, where the counts of bonds do not change.
+static void testSpectators(const std::string& root)
+{
+   const std::string dir = root + "/tests/atommap/reactions/";
+   Xyz cope[2], shift[2], stay;
+   for (int k = 0; k < 2; k++)
+      for (int s = 0; s < 2; s++)
+         for (int i = -1; i <= 1; i++) {
+            const double z = s*(2.05 + (k ? 0.45 : -0.45)*i), x = 1.22*i;
+            add(cope[k], "C", x, i ? 0 : 0.7, z);
+            if (!i) { add(cope[k], "H", x, 1.78, z); continue; }
+            add(cope[k], "H", x, -1.08, z);
+            if (i > 0 && !s) add(cope[k], "F", x + 1.17, 0.67, z);
+            else add(cope[k], "H", x + 0.94*i, 0.54, z);
+         }
+   if (!readXyz(dir + "h-shift-r.xyz", shift[0]) || !readXyz(dir + "h-shift-p.xyz", shift[1]) ||
+       !readXyz(dir + "aspirin-a.xyz", stay)) { fail("cannot read the spectator case"); return; }
+   for (int t = 0; t < 2; t++) {
+      Xyz* s = t ? shift : cope;
+      const size_t own = s[0].el.size();
+      for (int k = 0; k < 2; k++)
+         for (int c = 1; c <= 12; c++) append(s[k], stay, 14.0*(c % 4), 14.0*(c / 4), 0);
+      const std::vector<int> o = shuffled(s[0].el.size());
+      const Xyz m = scramble(s[1], o, true);
+      const std::clock_t t0 = std::clock();
+      const AtomMapResult r = AtomMap::map(s[0].el, s[0].c, m.el, m.c);
+      const double sec = double(std::clock() - t0)/CLOCKS_PER_SEC;
+      int wrong = 0;
+      for (size_t i = 0; i < o.size(); i++)
+         if (m.el[i] != "H") wrong += r.map[i] != o[i];
+      printf("%d atoms, %d react: %.1f s\n", (int)o.size(), (int)own, sec);
+      CHECK(r.broken.size() == 1 && r.formed.size() == 1 && !wrong && sec < 60,
+            "%s among twelve: %d broken, %d formed, %d heavy atoms wrong, %g s",
+            t ? "hydrogen shift" : "Cope", (int)r.broken.size(), (int)r.formed.size(), wrong, sec);
+   }
+}
+
+// H2 stays whole, and one that is used up leaves the others whole.
+static void testHydrogenMolecules()
+{
+   std::uniform_real_distribution<double> u(-0.6, 0.6);
+   for (int trial = 0; trial < 100; trial++) {
+      Xyz s[2];
+      for (int k = 0; k < 2; k++)
+         for (int i = 0; i < 3; i++) {
+            const double an = 5*u(rng), x = u(rng), y = 2.0*i + u(rng)/2;
+            for (int e = -1; e <= 1; e += 2)
+               add(s[k], i == 2 && e > 0 ? "D" : "H", x + e*0.37*cos(an), y, 2*e*0.185*sin(an));
+         }
+      const Xyz m = scramble(s[1], shuffled(6), true);
+      const AtomMapResult r = AtomMap::map(s[0].el, s[0].c, m.el, m.c, copyOfOneEnd());
+      CHECK(r.ok && changes(r) == 0, "H2: %d bonds changed", (int)changes(r));
+   }
+   // Two of them turned beside a molecule: single atoms would fit nearer.
+   Xyz a = ring("F", 1.35), b = a;
+   for (int i = 0; i < 4; i++) {
+      const double x = i % 2 ? 0.37 : -0.37, y = i / 2 ? 0.7 : -0.7;
+      add(a, "H", x, y, 4);
+      add(b, "H", y, x, 4);
+   }
+   const Xyz m = scramble(b, shuffled(b.el.size()), true);
+   const AtomMapResult r = AtomMap::map(a.el, a.c, m.el, m.c);
+   CHECK(r.ok && changes(r) == 0, "turned H2: %d bonds changed", (int)changes(r));
+}
+
+// R-CH2-Cl -> R-CH2 + Cl with the chlorine drawn on the other side: the two
+// hydrogens are not exchanged.
+static void testLeavingGroup()
+{
+   Xyz a;
+   add(a, "C", 0, 0, 0); add(a, "H", -0.5, 0.9, -0.3); add(a, "H", -0.5, -0.9, -0.3);
+   add(a, "C", 1.45, 0, -0.3); add(a, "O", 2.1, 1.05, -0.3);
+   add(a, "C", 2.2, -1.3, -0.3); add(a, "Br", 4.1, -1.1, -0.3); add(a, "S", 1.6, -2.95, -0.3);
+   add(a, "H", 2.5, -3.95, -0.3);
+   Xyz b = a;
+   add(a, "Cl", -0.3, 0, 1.75); add(b, "Cl", -0.3, 0, -3.3);
+   b.c[2] = -0.3;
+   for (int trial = 0; trial < 20; trial++) {
+      const std::vector<int> o = shuffled(a.el.size());
+      const Xyz m = scramble(b, o, true);
+      const AtomMapResult r = AtomMap::map(a.el, a.c, m.el, m.c);
+      CHECK(r.ok && r.map == o, "leaving group: %s", r.warning.c_str());
+   }
+}
+
 int main(int argc, char** argv)
 {
    const std::string root = argc > 1 ? argv[1] : ".";
@@ -525,6 +846,13 @@ int main(int argc, char** argv)
    testCrystal();
    testReactions(root);
    testLarge(root);
+   testIsotopes();
+   testCutShort();
+   testOwnOrder();
+   testKeepOrder(root);
+   testSpectators(root);
+   testHydrogenMolecules();
+   testLeavingGroup();
    printf(failures ? "%d FAILURES\n" : "all atommap tests passed\n", failures);
    return failures ? 1 : 0;
 }

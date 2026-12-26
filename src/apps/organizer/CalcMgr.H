@@ -206,6 +206,7 @@ public:
                        const string& answer);
   // "yes" or "cancel" stands in for the reset/terminate confirm dialog.
   string p_dlgAnswer;
+  string p_lastMessage;   // for tests: the message area has no getter
   int askOrAnswer(wxDialog& dlg);
   int askWhichStructure(const std::string& name);
 
@@ -789,7 +790,7 @@ protected:
   string moveIntoWorkflow(Resource *calc, Session *wf, const string& name,
                           EcceURL *wfUrl);
   void showInWorkflow(const EcceURL& wfUrl, const EcceURL& step);
-  void makeWorkflowFromSelection(Session *into);
+  void makeWorkflowFrom(const EcceURL& url, Session *into);
   // Make Workflow from Selected... / Move Selected into Workflow > (#874).
   struct WorkflowLinkSpec { EcceURL from, to; string name; };
   string severalWorkflowRefusal(const vector<EcceURL>& calcs, Session *into,

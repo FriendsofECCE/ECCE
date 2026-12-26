@@ -1,4 +1,5 @@
-# Levien, Prewitt & Weidner (1980) Am. Mineral. 65, 920-930: alpha-quartz at 1 atm, a = 4.9134, c = 5.4052 A.
+# Alpha-quartz.  Atom positions: Levien, Prewitt & Weidner (1980) Am. Mineral. 65, 920-930 (COD 9000775), another
+# choice of origin.  Not that paper's cell, which is a = 4.916, c = 5.4054 A; the source of the cell below is not recorded.
 # Hand-written test fixture for ECCE (#358); symmetry operations from gemmi's tables.
 data_quartz
 _cell_length_a 4.9134

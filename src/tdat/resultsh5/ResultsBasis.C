@@ -150,15 +150,51 @@ bool rawAos(const Model& m, int g, vector<EspBasisFunction>& aos, string& err) {
   return true;
 }
 
-void rawOverlap(const vector<EspBasisFunction>& a, vector<double>& S) {
+void rawOverlap(const Model& m, const vector<EspBasisFunction>& a, vector<double>& S) {
   size_t n = a.size();
   S.assign(n*n, 0.0);
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j <= i; j++)
-      S[i*n+j] = S[j*n+i] = EspField::overlapOf(a[i], a[j]);
+      S[i*n+j] = S[j*n+i] = cellOverlap(m, a[i], a[j]);
 }
 
 }  // namespace
+
+double cellOverlap(const Model& m, const EspBasisFunction& a, const EspBasisFunction& b) {
+  //  exp(-46) = 1e-20: pairs further apart than this add nothing
+  double x = 1e30, y = 1e30;
+  for (double e : a.exponent) x = std::min(x, e);
+  for (double e : b.exponent) y = std::min(y, e);
+  const double reach2 = 46*(x + y)/(x*y);
+  auto at = [&](const EspBasisFunction& f) {
+    double r2 = 0;
+    for (int k = 0; k < 3; k++) r2 += (a.center[k] - f.center[k])*(a.center[k] - f.center[k]);
+    return r2 > reach2 ? 0.0 : EspField::overlapOf(a, f);
+  };
+  if (!m.hasCell || !(m.pbc[0] || m.pbc[1] || m.pbc[2])) return at(b);
+  //  Images along a vector are |V|/area apart; the atoms may lie in
+  //  different cells, so count from the distance in cells between them.
+  const double* L = m.lattice;
+  int lo[3] = {0,0,0}, hi[3] = {0,0,0};
+  for (int k = 0; k < 3; k++) {
+    if (!m.pbc[k]) continue;
+    const double *u = L + 3*((k+1)%3), *v = L + 3*((k+2)%3);
+    double c[3] = {u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]};
+    const double vol = c[0]*L[3*k] + c[1]*L[3*k+1] + c[2]*L[3*k+2];
+    if (std::fabs(vol) < 1e-9) return at(b);
+    double d = 0, area = 0;
+    for (int q = 0; q < 3; q++) { d += c[q]*(a.center[q] - b.center[q])/vol; area += c[q]*c[q]; }
+    const double w = std::sqrt(reach2*area)/std::fabs(vol);
+    lo[k] = int(std::ceil(d - w)); hi[k] = int(std::floor(d + w));
+  }
+  double s = 0;
+  for (int i = lo[0]; i <= hi[0]; i++) for (int j = lo[1]; j <= hi[1]; j++) for (int k = lo[2]; k <= hi[2]; k++) {
+    EspBasisFunction f = b;
+    for (int q = 0; q < 3; q++) f.center[q] += i*L[q] + j*L[3+q] + k*L[6+q];
+    s += at(f);
+  }
+  return s;
+}
 
 bool buildAos(const Model& m, int g, vector<EspBasisFunction>& aos, string& err) {
   if (!rawAos(m, g, aos, err)) return false;
@@ -173,11 +209,12 @@ bool overlapMatrix(const Model& m, int g, vector<double>& S, string& err) {
   vector<EspBasisFunction> aos;
   if (m.basis.orthonormal) { err = "orthonormal basis: S = 1"; return false; }
   if (!buildAos(m, g, aos, err)) return false;
-  rawOverlap(aos, S);
+  rawOverlap(m, aos, S);
   return true;
 }
 
 // max |C S C^T - 1| over MOs with occupation > 0
+//  An empty S is the unit matrix.
 static double orthoError(const Mos& mo, const vector<double>& S) {
   size_t n = mo.nao;
   double worst = 0;
@@ -187,7 +224,8 @@ static double orthoError(const Mos& mo, const vector<double>& S) {
   for (size_t a = 0; a < occ.size(); a++) {
     vector<double> sc(n, 0.0);
     const double* ca = &mo.coef[occ[a]*n];
-    for (size_t i = 0; i < n; i++) {
+    if (S.empty()) sc.assign(ca, ca + n);
+    else for (size_t i = 0; i < n; i++) {
       double x = 0;
       for (size_t j = 0; j < n; j++) x += S[i*n+j]*ca[j];
       sc[i] = x;
@@ -219,7 +257,7 @@ bool normaliseSource(Model& m, string& note, string& err) {
     vector<EspBasisFunction> aos;
     if (!rawAos(t, 0, aos, err)) return false;
     vector<double> S;
-    rawOverlap(aos, S);
+    rawOverlap(m, aos, S);
     size_t n = aos.size();
     vector<double> N(n);
     for (size_t i = 0; i < n; i++) N[i] = std::sqrt(S[i*n+i]);
@@ -254,7 +292,7 @@ bool normaliseSource(Model& m, string& note, string& err) {
     vector<EspBasisFunction> aos;
     vector<double> S;
     if (!foff.empty() && rawAos(best, 0, aos, err)) {
-      rawOverlap(aos, S);
+      rawOverlap(m, aos, S);
       size_t n = aos.size();
       for (size_t i = 0; i < n; i++)
         for (size_t j = 0; j < n; j++) if (i != j) S[i*n+j] /= std::sqrt(S[i*n+i]*S[j*n+j]);
@@ -297,7 +335,8 @@ const double kStd[19] = {0,1.008,4.0026,6.94,9.0122,10.81,12.011,14.007,15.999,1
 const double kIso[19] = {0,1.007825,4.002603,7.016004,9.012182,11.009305,12.0,14.003074,15.994915,
   18.998403,19.992440,22.989770,23.985042,26.981539,27.976927,30.973762,31.972071,34.968853,39.962383};
 
-void jacobi(vector<double>& A, size_t n, vector<double>& ev) {
+void jacobi(vector<double>& A, size_t n, vector<double>& ev, vector<double>* V = 0) {
+  if (V) { V->assign(n*n, 0.0); for (size_t i = 0; i < n; i++) (*V)[i*n+i] = 1; }
   for (int sweep = 0; sweep < 100; sweep++) {
     double off = 0;
     for (size_t i = 0; i < n; i++) for (size_t j = 0; j < i; j++) off += A[i*n+j]*A[i*n+j];
@@ -317,6 +356,10 @@ void jacobi(vector<double>& A, size_t n, vector<double>& ev) {
           double pk = A[p*n+k], qk = A[q*n+k];
           A[p*n+k] = c*pk - s*qk; A[q*n+k] = s*pk + c*qk;
         }
+        for (size_t k = 0; V && k < n; k++) {
+          double kp = (*V)[k*n+p], kq = (*V)[k*n+q];
+          (*V)[k*n+p] = c*kp - s*kq; (*V)[k*n+q] = s*kp + c*kq;
+        }
       }
   }
   ev.resize(n);
@@ -324,7 +367,46 @@ void jacobi(vector<double>& A, size_t n, vector<double>& ev) {
 }
 }  // namespace
 
-bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& freq) {
+//  The rotations are taken about the principal axes, where the norms are the
+//  roots of the moments of inertia: about the coordinate axes the test for a
+//  linear molecule would depend on how it lies.  Linear means atoms within
+//  about 1e-3 bohr of the axis, as in ECCE-QM; an optimiser leaves them off it.
+vector<vector<double> > rigidMotions(const vector<double>& x, const vector<double>& mass, double offAxis) {
+  const size_t N = mass.size(), n = 3*N;
+  double com[3] = {0,0,0}, total = 0;
+  for (size_t a = 0; a < N; a++) { for (int c = 0; c < 3; c++) com[c] += mass[a]*x[3*a+c]; total += mass[a]; }
+  for (int c = 0; c < 3; c++) com[c] /= total;
+  vector<vector<double> > ob;
+  vector<double> I(9, 0.0), moment, axes;
+  for (int c = 0; c < 3; c++) {
+    vector<double> v(n, 0.0);
+    for (size_t a = 0; a < N; a++) v[3*a+c] = std::sqrt(mass[a]/total);
+    ob.push_back(v);
+  }
+  for (size_t a = 0; a < N; a++)
+    for (int p = 0; p < 3; p++) for (int q = 0; q < 3; q++) {
+      const double rp = x[3*a+p] - com[p], rq = x[3*a+q] - com[q];
+      I[3*p+q] -= mass[a]*rp*rq;
+      for (int c = 0; p == q && c < 3; c++) I[3*p+q] += mass[a]*(x[3*a+c]-com[c])*(x[3*a+c]-com[c]);
+    }
+  jacobi(I, 3, moment, &axes);
+  for (int k = 0; k < 3; k++) {
+    if (moment[k] <= offAxis*offAxis*total) continue;
+    vector<double> v(n, 0.0);
+    double nn = 0;
+    for (size_t a = 0; a < N; a++)
+      for (int c = 0; c < 3; c++) {
+        const int c1 = (c+1)%3, c2 = (c+2)%3;
+        v[3*a+c] = std::sqrt(mass[a])*(axes[3*c1+k]*(x[3*a+c2]-com[c2]) - axes[3*c2+k]*(x[3*a+c1]-com[c1]));
+        nn += v[3*a+c]*v[3*a+c];
+      }
+    for (double& e : v) e /= std::sqrt(nn);
+    ob.push_back(v);
+  }
+  return ob;
+}
+
+bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& freq, double offAxis) {
   size_t N = m.natoms(), n = 3*N;
   if (N == 0 || h.upper.size() != n*(n+1)/2) return false;
   std::map<string,string>::const_iterator it = m.provenance.find("code");
@@ -332,6 +414,7 @@ bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& fr
   vector<double> mass(N);
   for (size_t a = 0; a < N; a++) {
     int z = m.atomicNumber[a];
+    if (m.mass.size() == N && m.mass[a] > 0) { mass[a] = m.mass[a]; continue; }
     if (z < 1 || z > 18) return false;
     mass[a] = mt[z];
   }
@@ -341,40 +424,7 @@ bool frequenciesFromHessian(const Model& m, const Hessian& h, vector<double>& fr
     for (size_t j = i; j < n; j++, k++) H[i*n+j] = H[j*n+i] = h.upper[k];
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j < n; j++) H[i*n+j] /= std::sqrt(mass[i/3]*mass[j/3]);
-  // translation/rotation vectors, mass-weighted, orthonormalised
-  const double* x = &m.coord[0];
-  double com[3] = {0,0,0}, mt_ = 0;
-  for (size_t a = 0; a < N; a++) { for (int c = 0; c < 3; c++) com[c] += mass[a]*x[3*a+c]; mt_ += mass[a]; }
-  for (int c = 0; c < 3; c++) com[c] /= mt_;
-  vector<vector<double> > vs;
-  for (int c = 0; c < 3; c++) {
-    vector<double> v(n, 0.0);
-    for (size_t a = 0; a < N; a++) v[3*a+c] = std::sqrt(mass[a]);
-    vs.push_back(v);
-  }
-  for (int c = 0; c < 3; c++) {
-    vector<double> v(n, 0.0);
-    for (size_t a = 0; a < N; a++) {
-      double r[3] = {x[3*a]-com[0], x[3*a+1]-com[1], x[3*a+2]-com[2]};
-      int c1 = (c+1)%3, c2 = (c+2)%3;
-      v[3*a+c1] = -r[c2]*std::sqrt(mass[a]);
-      v[3*a+c2] =  r[c1]*std::sqrt(mass[a]);
-    }
-    vs.push_back(v);
-  }
-  vector<vector<double> > ob;
-  for (size_t i = 0; i < vs.size(); i++) {
-    vector<double> v = vs[i];
-    for (size_t j = 0; j < ob.size(); j++) {
-      double d = 0; for (size_t q = 0; q < n; q++) d += v[q]*ob[j][q];
-      for (size_t q = 0; q < n; q++) v[q] -= d*ob[j][q];
-    }
-    double nn = 0; for (size_t q = 0; q < n; q++) nn += v[q]*v[q];
-    if (nn < 1e-10) continue;
-    nn = std::sqrt(nn);
-    for (size_t q = 0; q < n; q++) v[q] /= nn;
-    ob.push_back(v);
-  }
+  const vector<vector<double> > ob = rigidMotions(m.coord, mass, offAxis);
   vector<double> P(n*n, 0.0);
   for (size_t i = 0; i < n; i++) P[i*n+i] = 1;
   for (size_t j = 0; j < ob.size(); j++)
@@ -407,15 +457,23 @@ Invariants check(const Model& m) {
     const Mos& mo = m.mos[k];
     vector<double> S;
     string err;
-    if (m.basis.orthonormal) { r.report += "MOs: orthonormal basis, no overlap check\n"; continue; }
-    if (!overlapMatrix(m, mo.geometry, S, err)) { r.report += "MOs: " + err + "\n"; r.ok = false; continue; }
+    if (m.basis.orthonormal) {
+      if (k == 0) r.report += "MOs: Loewdin-orthonormal functions, so S = 1\n";
+      double have = 0, want = 0;       // against the electrons the code counts
+      for (const Mos& o : m.mos) if (m.mos.size() == 1 || o.spin == mo.spin) for (double q : o.occupation) have += q;
+      want = m.mos.size() == 1 ? m.nelectron[0] + m.nelectron[1] : m.nelectron[mo.spin & 1];
+      if (m.nelectron[0] >= 0 && std::fabs(have - want) > 1e-6) {
+        r.report += "MOs: the occupations add up to another number of electrons\n"; r.ok = false;
+      }
+    } else if (!overlapMatrix(m, mo.geometry, S, err)) { r.report += "MOs: " + err + "\n"; r.ok = false; continue; }
     size_t n = mo.nao;
     double tr = 0, nocc = 0;
     for (size_t i = 0; i < mo.nmo; i++) {
       double o = mo.occupation.empty() ? 0 : mo.occupation[i];
       nocc += o;
       double x = 0;
-      for (size_t a = 0; a < n; a++) for (size_t b = 0; b < n; b++)
+      if (S.empty()) for (size_t a = 0; a < n; a++) x += mo.coef[i*n+a]*mo.coef[i*n+a];
+      else for (size_t a = 0; a < n; a++) for (size_t b = 0; b < n; b++)
         x += mo.coef[i*n+a]*S[a*n+b]*mo.coef[i*n+b];
       tr += o*x;
     }
@@ -452,10 +510,24 @@ Invariants check(const Model& m) {
       vector<double> s = m.vib[v].frequency;
       if (s.empty() || m.vib[v].geometry != m.hessian[k].geometry) continue;
       std::sort(s.begin(), s.end());
-      size_t cnt = std::min(s.size(), f.size());
+      //  A source may leave out or add a free rotation, not a vibration.
+      auto extra = [&s](const vector<double>& g) {
+        const vector<double>& more = s.size() > g.size() ? s : g;
+        double x = 0;
+        for (size_t i = 0; i < more.size() - std::min(s.size(), g.size()); i++) x = std::max(x, std::fabs(more[i]));
+        return x;
+      };
+      //  Whether a nearly linear molecule is linear, its program decides.
+      vector<double> g = f;
+      if (extra(g) > 100) frequenciesFromHessian(m, m.hessian[k], g, 1e-2);
+      if (extra(g) > 100) {
+        snprintf(buf, sizeof buf, "  %zu frequencies stored, the Hessian gives %zu\n", s.size(), g.size());
+        r.report += buf; r.ok = false;
+      }
+      size_t cnt = std::min(s.size(), g.size());
       double worst = 0;
       for (size_t i = 0; i < cnt; i++)   // compare from the high end (modes the source omits are the low ones)
-        worst = std::max(worst, std::fabs(s[s.size()-1-i] - f[f.size()-1-i]));
+        worst = std::max(worst, std::fabs(s[s.size()-1-i] - g[g.size()-1-i]));
       r.haveFreq = true;
       r.freqDiff = worst;
       snprintf(buf, sizeof buf, "  against the code's own %zu frequencies: max difference %.3f cm-1\n", cnt, worst);

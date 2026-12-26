@@ -25,6 +25,9 @@ struct PlaneWaves {
 };
 
 // Values of f(|q|), f called once for neighbours of equal length: once per length in a sorted set.
+// Neighbours of nearly equal length, as in a cell all but symmetric, share a straight line between
+// the shortest and the longest: one value for all would put a jump of 1e-10 Hartree into the energy
+// where the cell crosses the limit, more than a relaxation can take near its minimum.
 template <class F>
 Eigen::VectorXd onShells(const PlaneWaves& w, F f) {
   Eigen::VectorXd out(static_cast<Eigen::Index>(w.size()));
@@ -34,8 +37,11 @@ Eigen::VectorXd onShells(const PlaneWaves& w, F f) {
   start.push_back(out.size());
 #pragma omp parallel for schedule(dynamic, 16)
   for (std::ptrdiff_t s = 0; s < static_cast<std::ptrdiff_t>(start.size()) - 1; ++s) {
-    const double v = f(std::sqrt(w.q2[start[s]]));
-    for (Eigen::Index i = start[s]; i < start[s + 1]; ++i) out[i] = v;
+    const auto q2 = w.q2.segment(start[s], start[s + 1] - start[s]);
+    const double low = q2.minCoeff(), width = q2.maxCoeff() - low, v = f(std::sqrt(low));
+    // Below this the lengths differ by rounding only.
+    const double slope = width > 1e-13 * (1 + low) ? (f(std::sqrt(low + width)) - v) / width : 0;
+    for (Eigen::Index i = start[s]; i < start[s + 1]; ++i) out[i] = v + slope * (w.q2[i] - low);
   }
   return out;
 }

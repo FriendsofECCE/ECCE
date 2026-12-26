@@ -304,6 +304,12 @@ void EDSIFactory::createPoolResource(const EcceURL &url)
 
 
 
+bool EDSIFactory::inPool(const EcceURL& url)
+{
+  return p_pool.find(url.toString()) != p_pool.end();
+}
+
+
 /**
  * Pool maintenance function: Removes resource from the pool.
  *

@@ -43,6 +43,26 @@ Skip=0
 End=^end geometry
 [END]
 
+# Implicit solvent (CPCM): the polarisation energy of the surface charges and
+# the model name; neither line is written for a vacuum run.
+[EPCM]
+Script=ecceqm.parse
+Begin=^solvation_energy\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[SOLVMODEL]
+Script=ecceqm.parse
+Begin=^solvent_model\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
 [EGRAD][EGRADVEC]
 Script=ecceqm.parse
 Begin=^begin gradient\b
@@ -222,6 +242,12 @@ End=^end conformer
 [END]
 
 [PROGRESS]
-Begin=^progress conformers stage=\S+ start=(\d+)/(\d+)
+Begin=^progress conformers stage=coarse start=(\d+)/(\d+)
 Progress=samples point=$1/$2
+[END]
+
+# The best of the samples, optimised again with tight limits.
+[PROGRESS]
+Begin=^progress conformers stage=tight start=(\d+)/(\d+)
+Progress=refine point=$1/$2
 [END]

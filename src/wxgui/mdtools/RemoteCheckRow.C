@@ -63,9 +63,9 @@ struct RemoteCheckRow::Shared {
 };
 
 RemoteCheckRow::RemoteCheckRow(wxWindow *parent, wxTextCtrl *text, const string& code,
-                               const string& machine,
+                               const Launchdata& launch,
                                std::function<void(RemoteInputCheck::Job&)> prepare)
-  : wxPanel(parent), p_text(text), p_code(code), p_prepare(prepare), p_timer(this)
+  : wxPanel(parent), p_text(text), p_code(code), p_launch(launch), p_prepare(prepare), p_timer(this)
 {
   SetName("remote-check");
   for (MachinePreferences *m : MachinePreferences::itemsForCode(code)) {
@@ -78,7 +78,7 @@ RemoteCheckRow::RemoteCheckRow(wxWindow *parent, wxTextCtrl *text, const string&
   if (p_machines.size() > 1) {
     p_choice = new wxChoice(this, wxID_ANY);
     for (const string& m : p_machines) p_choice->Append(U(m));
-    const auto at = std::find(p_machines.begin(), p_machines.end(), machine);
+    const auto at = std::find(p_machines.begin(), p_machines.end(), launch.machine);
     p_choice->SetSelection(at == p_machines.end() ? 0 : at - p_machines.begin());
     p_choice->SetToolTip(_("The machine that checks the input"));
     p_choice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { showName(); });
@@ -138,7 +138,7 @@ void RemoteCheckRow::start()
   RemoteInputCheck::Job job;
   string why;
   try {
-    if (!JobCatchUp::loginForMachine(on, login, why)) {
+    if (!JobCatchUp::loginForMachine(on, login, why, &p_launch)) {
       say(why);
       return;
     }
@@ -184,7 +184,7 @@ void RemoteCheckRow::cancel()
   if (!p_shared) return;
   p_shared->cancelled = true;
   p_cancel->Disable();
-  say("Cancelled. The temporary folder on " + machine() + " is being removed.");
+  say("Cancelled. What was copied to " + machine() + " is being removed.");
 }
 
 void RemoteCheckRow::answered()
