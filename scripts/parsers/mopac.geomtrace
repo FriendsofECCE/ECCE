@@ -53,3 +53,8 @@ if coords:
                 stream.write(symbol + " " + row + "\n")
     except OSError:
         pass
+    # An echo begins a new run: a start energy left by a killed one is not its.
+    try:
+        os.remove(os.path.join(sys.argv[1], "mopacStartHeat"))
+    except OSError:
+        pass
