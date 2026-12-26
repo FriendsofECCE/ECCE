@@ -52,6 +52,8 @@ class EDSIFactory {
     //////////////////////
     static void createPoolResource(const EcceURL& url);
     static void removePoolResource(const EcceURL& url);
+    /** Whether getResource() would answer from the pool, without the store. */
+    static bool inPool(const EcceURL& url);
     static void renamePoolResource(const EcceURL& oldUrl,const EcceURL& newUrl);
     static void changePoolResource(const EcceURL& url);
 

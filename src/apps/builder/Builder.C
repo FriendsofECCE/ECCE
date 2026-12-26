@@ -10745,9 +10745,11 @@ void Builder::importValidationComplete(TaskJob *ipc, bool status,
 {
   if (!status) {
     if (ipc != 0) {
-      // remove the problem calculation
-      EDSI *edsi = EDSIFactory::getEDSI(ipc->getURL());
-      edsi->removeResource();
+      // Remove the problem calculation, here too: the next import of the same
+      // name would get this one's stored properties.
+      const EcceURL url = ipc->getURL();
+      EDSI *edsi = EDSIFactory::getEDSI(url);
+      if (edsi->removeResource()) EDSIFactory::removePoolResource(url);
     }
     showMessage(message, true);
   } else {

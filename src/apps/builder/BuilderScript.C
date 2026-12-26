@@ -170,7 +170,10 @@
 #include "viz/CoordPolyhedra.H"
 #include "viz/TranslateCmd.H"
 #include "DisplayPanel.H"
+#include <wx/filename.h>
 #include "ReconnectSelected.H"
+#include "dsm/EDSIFactory.H"
+#include "dsm/EDSIServerCentral.H"
 #include "tdat/ElementData.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
@@ -1635,7 +1638,12 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         CallAfter([this, path, ended]() {
           if (!importCalcFile(path)) return;
           *ended = true;
-          fprintf(stderr, "BUILDER: import ended, context %s\n",
+          //  Whether this program remembers a calculation of the file's name.
+          const EcceURL made = EDSIServerCentral().getDefaultUserHome()
+                                 .getChild(wxFileName(path).GetName().utf8_string());
+          fprintf(stderr, "BUILDER: import ended, %s %s, context %s\n",
+                  made.getPath().c_str(),
+                  EDSIFactory::inPool(made) ? "remembered" : "not remembered",
                   p_calculation ? p_calculation->getURL().toString().c_str() : "-");
         });
       } else if (w[0] == "cancelwait" || w[0] == "importend") {
