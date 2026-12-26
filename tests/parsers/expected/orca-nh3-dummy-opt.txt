@@ -334,9 +334,9 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
 
 [EGRAD][EGRADVEC]  Script=orca.egradvec  Freq=all  Skip=3  Lines=-
   Begin=^CARTESIAN GRADIENT\s*$
-  End=TIMINGS
+  End=^MAX gradient\s+\.\.\.|TIMINGS
   begins=7 delivered=7 buffered_away=0
-  block 1: begin-line=750 fed=18 rc=0 first-fed='   1   N   :   -0.000019665   -0.001840954    0.027677623'
+  block 1: begin-line=750 fed=15 rc=0 first-fed='   1   N   :   -0.000019665   -0.001840954    0.027677623'
     key: EGRAD
       size: 1
       values: 0.0322639277
@@ -347,7 +347,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000019665 -0.001840954 0.027677623 0.000006776 0.003698965 -0.009746488 0.000427955 -0.000929126 -0.008965435 -0.000415065 -0.000928886 -0.008965700 0.000000000 0.000000000 0.000000000
       units: Hartree/Bohr
-  block 2: begin-line=1087 fed=18 rc=0 first-fed='   1   N   :    0.000112972    0.000623196    0.021126337'
+  block 2: begin-line=1087 fed=15 rc=0 first-fed='   1   N   :    0.000112972    0.000623196    0.021126337'
     key: EGRAD
       size: 1
       values: 0.0248274480
@@ -358,7 +358,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: 0.000112972 0.000623196 0.021126337 -0.000042405 -0.002920831 -0.006885261 -0.002236704 0.001144055 -0.007107810 0.002166137 0.001153581 -0.007133266 0.000000000 0.000000000 0.000000000
       units: Hartree/Bohr
-  block 3: begin-line=1431 fed=18 rc=0 first-fed='   1   N   :    0.000111189    0.003038568    0.008010545'
+  block 3: begin-line=1431 fed=15 rc=0 first-fed='   1   N   :    0.000111189    0.003038568    0.008010545'
     key: EGRAD
       size: 1
       values: 0.0166064184
@@ -369,7 +369,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: 0.000111189 0.003038568 0.008010545 0.000076446 -0.010310900 -0.001792976 -0.004941277 0.003716589 -0.002996951 0.004753642 0.003555744 -0.003220618 0.000000000 0.000000000 0.000000000
       units: Hartree/Bohr
-  block 4: begin-line=1775 fed=18 rc=0 first-fed='   1   N   :   -0.000356241    0.001437338    0.001794389'
+  block 4: begin-line=1775 fed=15 rc=0 first-fed='   1   N   :   -0.000356241    0.001437338    0.001794389'
     key: EGRAD
       size: 1
       values: 0.0107205779
@@ -380,7 +380,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000356241 0.001437338 0.001794389 0.000354721 -0.007832363 -0.000064979 -0.003605250 0.003384473 -0.000759751 0.003606770 0.003010551 -0.000969659 0.000000000 0.000000000 0.000000000
       units: Hartree/Bohr
-  block 5: begin-line=2118 fed=18 rc=0 first-fed='   1   N   :   -0.000527932   -0.000269868    0.000598964'
+  block 5: begin-line=2118 fed=15 rc=0 first-fed='   1   N   :   -0.000527932   -0.000269868    0.000598964'
     key: EGRAD
       size: 1
       values: 0.0028873428
@@ -391,7 +391,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000527932 -0.000269868 0.000598964 0.000364319 -0.001968037 -0.000183256 -0.000598035 0.001280730 -0.000264243 0.000761648 0.000957174 -0.000151464 0.000000000 0.000000000 0.000000000
       units: Hartree/Bohr
-  block 6: begin-line=2459 fed=18 rc=0 first-fed='   1   N   :   -0.000299969   -0.000470369    0.000266409'
+  block 6: begin-line=2459 fed=15 rc=0 first-fed='   1   N   :   -0.000299969   -0.000470369    0.000266409'
     key: EGRAD
       size: 1
       values: 0.0007848483
@@ -402,7 +402,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000299969 -0.000470369 0.000266409 0.000189499 -0.000033157 -0.000182387 0.000109744 0.000333118 -0.000104976 0.000000726 0.000170408 0.000020954 0.000000000 0.000000000 0.000000000
       units: Hartree/Bohr
-  block 7: begin-line=2797 fed=18 rc=0 first-fed='   1   N   :   -0.000123671   -0.000181140    0.000078790'
+  block 7: begin-line=2797 fed=15 rc=0 first-fed='   1   N   :   -0.000123671   -0.000181140    0.000078790'
     key: EGRAD
       size: 1
       values: 0.0003083746
@@ -425,9 +425,9 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
 
 [DIPOLE]  Script=orca.dipole  Freq=last  Skip=-  Lines=-
   Begin=Total Dipole Moment
-  End=Rotational spectrum
+  End=^Magnitude \(Debye\)|Rotational spectrum
   begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=3440 fed=9 rc=0 first-fed='Total Dipole Moment    :     -0.056848787      -0.032958836      -0.685647261'
+  block 1: begin-line=3440 fed=4 rc=0 first-fed='Total Dipole Moment    :     -0.056848787      -0.032958836      -0.685647261'
     key: DIPOLE
       size: 3
       rowlabels: X Y Z

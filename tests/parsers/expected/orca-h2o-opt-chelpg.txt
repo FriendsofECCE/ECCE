@@ -220,9 +220,9 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
 
 [EGRAD][EGRADVEC]  Script=orca.egradvec  Freq=all  Skip=3  Lines=-
   Begin=^CARTESIAN GRADIENT\s*$
-  End=TIMINGS
+  End=^MAX gradient\s+\.\.\.|TIMINGS
   begins=4 delivered=4 buffered_away=0
-  block 1: begin-line=736 fed=16 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000    0.060752479'
+  block 1: begin-line=736 fed=13 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000    0.060752479'
     key: EGRAD
       size: 1
       values: 0.0809206526
@@ -233,7 +233,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000000000 -0.000000000 0.060752479 -0.022492849 0.000000000 -0.030376239 0.022492849 -0.000000000 -0.030376239
       units: Hartree/Bohr
-  block 2: begin-line=1088 fed=16 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000   -0.002789748'
+  block 2: begin-line=1088 fed=13 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000   -0.002789748'
     key: EGRAD
       size: 1
       values: 0.0120865722
@@ -244,7 +244,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: -0.000000000 -0.000000000 -0.002789748 0.008197902 0.000000000 0.001394874 -0.008197902 -0.000000000 0.001394874
       units: Hartree/Bohr
-  block 3: begin-line=1440 fed=16 rc=0 first-fed='   1   O   :    0.000000000   -0.000000000   -0.000848202'
+  block 3: begin-line=1440 fed=13 rc=0 first-fed='   1   O   :    0.000000000   -0.000000000   -0.000848202'
     key: EGRAD
       size: 1
       values: 0.0011510847
@@ -255,7 +255,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       columnlabels: X Y Z
       values: 0.000000000 -0.000000000 -0.000848202 0.000350589 0.000000000 0.000424101 -0.000350589 -0.000000000 0.000424101
       units: Hartree/Bohr
-  block 4: begin-line=1791 fed=16 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000   -0.000016280'
+  block 4: begin-line=1791 fed=13 rc=0 first-fed='   1   O   :   -0.000000000   -0.000000000   -0.000016280'
     key: EGRAD
       size: 1
       values: 0.0000200007
@@ -278,9 +278,9 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
 
 [DIPOLE]  Script=orca.dipole  Freq=last  Skip=-  Lines=-
   Begin=Total Dipole Moment
-  End=Rotational spectrum
+  End=^Magnitude \(Debye\)|Rotational spectrum
   begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=2422 fed=9 rc=0 first-fed='Total Dipole Moment    :      0.000000000       0.000000000       0.672452986'
+  block 1: begin-line=2422 fed=4 rc=0 first-fed='Total Dipole Moment    :      0.000000000       0.000000000       0.672452986'
     key: DIPOLE
       size: 3
       rowlabels: X Y Z
