@@ -34,6 +34,7 @@
 
 #include "Builder.H"
 #include "MullikenPanel.H"
+#include "inv/ChemKit/ChemColor.H"
 #include "PartialCharges.H"
 #include "PropertyPanel.H"
 
@@ -64,8 +65,9 @@ bool Builder::shotHookCommand(SceneScript& s, const vector<string>& w,
 {
   const string& c = w[0];
 
-  if (c == "assigncharges") {
-    const string name = join(w, 1);
+  // assigncharges PANEL..., or chargediff URL PANEL...: the change from the calculation at URL (#704).
+  if (c == "assigncharges" || (c == "chargediff" && w.size() > 2)) {
+    const string name = join(w, c == "chargediff" ? 2 : 1);
     wxAuiPaneInfo &pane = p_mgr.GetPane(wxString(name));
     if (!pane.IsOk()) return s.fail("assigncharges: no panel named '" + name + "'");
     pane.Show(true);
@@ -81,6 +83,16 @@ bool Builder::shotHookCommand(SceneScript& s, const vector<string>& w,
     }
     if (!mul && !part) return s.fail("assigncharges: '" + name + "' is no charge panel");
     (mul ? static_cast<PropertyPanel*>(mul) : part)->ensureInitialized();
+    if (c == "chargediff") {
+      if (!mul) return s.fail("chargediff: '" + name + "' does not compare");
+      const bool good = mul->compareWith(w[1]);
+      settle(300);
+      fprintf(stderr, "CHARGEDIFF %s\n%s\nCHARGEDIFF-END\n", good ? "ok" : "refused", mul->comparison().c_str());
+      ChemColor *colours = getSG()->getColorNode();
+      for (int i = 0; colours && i < (int)getSG()->getFragment()->numAtoms() && i < colours->atomColor.getNum(); i++)
+        fprintf(stderr, "CHARGEDIFF-COLOUR %d %.3f %.3f %.3f\n", i + 1, colours->atomColor[i][0], colours->atomColor[i][1], colours->atomColor[i][2]);
+      return true;
+    }
     if (mul) mul->assignCharges();
     else part->assignCharges();
     SGFragment *frag = getSG()->getFragment();

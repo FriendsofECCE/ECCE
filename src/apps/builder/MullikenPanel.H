@@ -47,6 +47,12 @@ class MullikenPanel : public VizPropertyPanel,
     /// What the Assign Charges button does (script hook, #860).
     void assignCharges() { wxCommandEvent none; OnAssign(none); }
 
+    /// B - A on the structure and in a list: A is the calculation at url, B
+    /// this one (#704).  False with the reason in the text.
+    bool compareWith(const string& url);
+    void showCharges();
+    string comparison() const;
+
    protected:
      // Listener virtuals
      virtual void eventMCB(const Event& event);
@@ -96,6 +102,9 @@ class MullikenPanel : public VizPropertyPanel,
 
      // property shown, from the descriptor entry (MULLIKEN, LOEWDIN, ...)
      string p_key;
+     ewxButton *p_compare = nullptr;      // periodic cells only
+     ewxButton *p_charges = nullptr;
+     wxTextCtrl *p_changes = nullptr;
 
 
 

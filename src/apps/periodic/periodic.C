@@ -9,13 +9,10 @@
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/IPropCalculation.H"
+#include "dsm/PeriodicCell.H"
 #include "dsm/Resource.H"
-#include "tdat/Fragment.H"
-#include "tdat/LatticeDef.H"
 #include "tdat/PropTable.H"
 #include "tdat/PropValue.H"
-#include "tdat/PropVector.H"
-#include "tdat/TAtm.H"
 #include "util/EcceURL.H"
 #include "util/Filesystem.H"
 #include "util/PeriodicParts.H"
@@ -102,26 +99,6 @@ static int dos(IPropCalculation *calc, Split split, const string& element, const
   return 0;
 }
 
-static Cell cell(IPropCalculation *calc, const string& key)
-{
-  std::unique_ptr<Fragment> frag(calc->fragment());
-  LatticeDef *lattice = frag ? frag->getLattice() : 0;
-  if (!lattice) throw std::runtime_error("a calculation has no unit cell");
-  PropVector *q = dynamic_cast<PropVector*>(calc->getProperty(key.c_str()));
-  if (!q || q->rows() != (int)frag->numAtoms()) throw std::runtime_error("no " + key + " charges for every atom are stored in both calculations");
-  Cell out;
-  std::unique_ptr<vector<MPoint>> axes(lattice->toVectors());
-  for (int i = 0; i < 3; i++) out.rows[i] = {{(*axes)[i].x(), (*axes)[i].y(), (*axes)[i].z()}};
-  for (int i = 0; i < q->rows(); i++) {
-    const TAtm *atom = frag->atomRef(i);
-    const double *x = atom->coordinates();
-    const string label = atom->siteLabel();
-    out.atoms.push_back(Atom{atom->atomicSymbol(), label.empty() ? atom->atomicSymbol() + std::to_string(i + 1) : label,
-                             {{x[0], x[1], x[2]}}, q->value(i)});
-  }
-  return out;
-}
-
 int main(int argc, char **argv)
 {
   const string what = argc > 1 ? argv[1] : "";
@@ -146,7 +123,7 @@ int main(int argc, char **argv)
     EDSIServerCentral central;
     if (what == "dos") return dos(calculation(calcs[0]), by == "site" ? SITE : by == "shell" ? SHELL : ELEMENT, element, format);
     const string key = scheme == "mulliken" ? "MULLIKEN" : "HIRSHFELD";
-    const Cell a = cell(calculation(calcs[0]), key), b = cell(calculation(calcs[1]), key);
+    const Cell a = storedCell(calculation(calcs[0]), key), b = storedCell(calculation(calcs[1]), key);
     const Difference d = chargeDifference(a, b, tolerance);
     if (format == "--csv" && !d.problem.empty()) { std::cerr << d.problem << "\n"; return 1; }
     std::cout << (format == "--json" ? json(d, a, b) : format == "--csv" ? csv(d, a, b) : text(d, a, b));

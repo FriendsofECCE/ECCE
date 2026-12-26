@@ -24,5 +24,7 @@ after the levels and appends the projections, summed per species by awk, as `ECC
 - Column labels are `Element/Site/shell`, taken apart by `periodicparts::column` (`include/util/PeriodicParts.H`); older runs have the
   species alone. `ai.qe` writes the site of each atom as `! ecce-sites`, behind the `! ecce-pdos` line that gensub starts the file with.
 - CP2K: `cp2k.pdos` reads the files beside the output through `cp2k.wholeout`. The site names are comments in the deck (`! ecce-site`):
-  neither the output nor the header of a list file has them. The names of the files of an unrestricted run are from the CP2K source, not
-  from a run.
+  neither the output nor the header of a list file has them. The names of the
+  files of an unrestricted run (`PROJECT-ALPHA_k1-1.pdos`) are an assumption: no run and no source has confirmed them.
+- `src/pw/upf.cpp` reads `PP_PSWFC` and all files in `third_party/pseudodojo` have it, so ECCE-PW could project its states too
+  (`Hamiltonian::atomicOrbitals`); these orbitals are not orthogonal, so the overlap matrix must be inverted first.
