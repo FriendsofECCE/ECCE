@@ -14,6 +14,7 @@ const char* symbolOf(int z);
 struct Published {
   bool own = false;             // a file given by its path, not checked
   std::string licence, folder;  // "MIT" or "ASL"; where the file was found, UTF-8
+  std::string functional;       // of the training data, "pbe" or "r2scan"; "" for a file of one's own
   std::unique_ptr<Evaluator> evaluator;
 };
 

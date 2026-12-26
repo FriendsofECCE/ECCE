@@ -1,0 +1,32 @@
+# D3(BJ) dispersion energy (hartree) with r2SCAN's parameters, rounded to four decimals, from ORCA 6.1.1
+# (! r2SCAN D3BJ def2-SVP); the geometries of tests/qm/d3bj_orca.txt, angstrom
+case ar_dimer r2scan
+energy -0.000160295
+atom Ar 0.000000 0.000000 0.000000
+atom Ar 0.000000 0.000000 3.800000
+case benzene r2scan
+energy -0.003015467
+atom C 1.390000 0.000000 0.000000
+atom C 0.695000 1.203775 0.000000
+atom C -0.695000 1.203775 0.000000
+atom C -1.390000 0.000000 0.000000
+atom C -0.695000 -1.203775 0.000000
+atom C 0.695000 -1.203775 0.000000
+atom H 2.480000 0.000000 0.000000
+atom H 1.240000 2.147743 0.000000
+atom H -1.240000 2.147743 0.000000
+atom H -2.480000 0.000000 0.000000
+atom H -1.240000 -2.147743 0.000000
+atom H 1.240000 -2.147743 0.000000
+case h2o_dimer r2scan
+energy -0.000390382
+atom O 0.000000 0.000000 0.000000
+atom H 0.965000 0.000000 0.000000
+atom H -0.240000 0.930000 0.000000
+atom O 2.910000 0.000000 0.000000
+atom H 3.229000 0.491000 0.757000
+atom H 3.229000 0.491000 -0.757000
+case nacl r2scan
+energy -0.000182901
+atom Na 0.000000 0.000000 0.000000
+atom Cl 0.000000 0.000000 2.360000
