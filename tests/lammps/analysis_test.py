@@ -199,7 +199,9 @@ def test_reduced(program, top):
     write_dump(folder / 'lammps.lammpstrj', rng, np.arange(N) + 1, ['X'] * N, x, v, cells, [np.zeros(3)] * frames, np.arange(frames) * 100, 'xu yu zu')
     said, records = mdanalysis(program, folder)
     check(not records and 'not written: the run is in reduced units' in said, 'melt: no file for the panels', said)
-    check(not any(u in said for u in ('m/s', 'nm', ' ps', ' K')) and 'sigma2/tau (reduced)' in said, 'melt: no physical unit', said)
+    #  Without the folder: its random name may hold "nm".
+    text = said.replace(str(folder), '')
+    check(not any(u in text for u in ('m/s', 'nm', ' ps', ' K')) and 'sigma2/tau (reduced)' in said, 'melt: no physical unit', said)
     line = next(l for l in said.splitlines() if l.startswith('speeds'))
     check('T_ref 1:' in line and abs(float(line.split('mean ')[1].split()[0]) - np.linalg.norm(v, axis=2).mean()) < 1e-4 and
           '(MB %.4f)' % math.sqrt(8 / math.pi) in line, 'melt: reduced speeds', line)
