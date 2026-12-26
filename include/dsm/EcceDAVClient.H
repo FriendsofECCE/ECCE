@@ -30,6 +30,9 @@ class AuthEvent;
 class EcceDAVClient 
 {
   public:
+    /// Requests this program has sent so far; each is a round trip (#675).
+    static unsigned long requests();
+
 
     enum AuthStatus { 
       AUTHRETRY,              // new auth provided - try again

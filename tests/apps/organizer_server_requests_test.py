@@ -7,7 +7,8 @@
 A folder of N (320) copies of a stored calculation on a data server of its own
 is selected, once with one calculation and once with N, and the server's log
 tells how many requests each calculation added.  The table must show the same
-values as the calculation has.
+values as the calculation has.  The table must not wait for the energies: of
+the requests, only a fixed few may come before it is shown.
 
 Same installed tree and isolation as run_tests.py (ECCE_TEST_HOME). Exit 77
 (skip) without an install, a data server or Xvfb.
@@ -33,6 +34,8 @@ N = 320
 CALC = os.path.join(HERE, "fixtures", "calc-water-vib")
 #  Requests one more calculation in the folder may add: its energy, no more.
 LIMIT = float(os.environ.get("ECCE_REQUESTS_LIMIT", "1.2"))
+#  Requests before the table of N calculations is shown.
+FIRST = int(os.environ.get("ECCE_FIRST_REQUESTS_LIMIT", "10"))
 failures = []
 
 
@@ -41,7 +44,8 @@ def accessLog():
 
 
 def folder(display, work, count):
-    """(requests by kind, seconds, table rows) of opening `count` copies."""
+    """(requests by kind, seconds, table rows, requests before the table was
+    shown) of opening `count` copies."""
     user = fixture.realUser()
     name = "requests-%d" % count
     project = os.path.join(fixture.stateDir(), "htdocs", "Ecce", "users",
@@ -100,7 +104,10 @@ def folder(display, work, count):
                 kinds["%s %s %s" % (m.group(1), below or "/", m.group(3))] += 1
     with open(snapshot) as handle:
         rows = list(csv.DictReader(handle, delimiter="\t"))
-    return kinds, float(found.group(2)), rows
+    # A program that does not count them has read everything before.
+    first = re.search(r"table-profile rows=%d .*requests=(\d+)" % count, log)
+    before = int(first.group(1)) if first else sum(kinds.values())
+    return kinds, float(found.group(2)), rows, before
 
 
 def case(display, results):
@@ -121,9 +128,14 @@ def case(display, results):
         if each > LIMIT:
             failures.append("%.1f requests per calculation (limit %g)"
                             % (each, LIMIT))
+        print("      %d of them before the table is shown" % many[3])
+        if many[3] > FIRST:
+            failures.append("the table waits for %d requests (limit %d)"
+                            % (many[3], FIRST))
         values = dict(one[2][0], Name="")
         print("      %s" % values)
-        for key, value in {"Formula": "H2O", "State": "Complete"}.items():
+        for key, value in {"Formula": "H2O", "State": "Complete",
+                           "Total energy": "\u221276.276327"}.items():
             if values.get(key) != value:
                 failures.append("%s shows %r" % (key, values.get(key)))
         if any(dict(row, Name="") != values for row in many[2]):

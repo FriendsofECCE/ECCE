@@ -113,7 +113,8 @@ The table shows the type and application of each calculation in one column
 theory, run type and machine. **Total energy** is the final energy of a
 finished calculation in Eh, as the Progress box shows it; it is empty
 when the calculation has none, and for a MOPAC calculation, whose result is a
-heat of formation.
+heat of formation. In a folder on a data server the table appears first and
+the energies follow, those in view before the others.
 
 Some functions are only on the command line; see
 [Scripting and AI assistants](scripting-and-ai.md).

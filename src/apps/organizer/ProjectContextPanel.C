@@ -4,6 +4,12 @@
  *
  */
 #include <chrono>
+#include "wx/evtloop.h"
+#include "wx/stopwatch.h"
+#include "wx/weakref.h"
+#include "dsm/EcceDAVClient.H"
+#include "dsm/PropertyTask.H"
+#include "util/ResourceUtils.H"
 #include "dsm/SftpEDSI.H"
 #include <fstream>
 #include <algorithm>
@@ -65,6 +71,8 @@ ProjectContextPanel::ProjectContextPanel(CalcMgr *calcmgr,
   p_project = 0;
   p_projectView = 0;
   p_initialized = false;
+  p_energyTimer.SetOwner(this);
+  Bind(wxEVT_TIMER, &ProjectContextPanel::energyTick, this, p_energyTimer.GetId());
 
   // First make sure that this is a collection resource
   EE_RT_ASSERT(((project->getResource()->getResourceType() == ResourceDescriptor::RT_COLLECTION) ||
@@ -221,6 +229,7 @@ vector<string> ProjectContextPanel::columnHeadings()
 
 vector<string> ProjectContextPanel::energyCells(int sort)
 {
+  readEnergies(-1);
   if (sort && p_projectView)
     for (int col = 0; col < p_projectView->getColCount(); ++col) {
       GridElement *cell = p_projectView->getElement(0, col);
@@ -320,6 +329,22 @@ void ProjectContextPanel::updateProgress(const EcceURL &url)
 }
 
 
+// A finished calculation on a data server whose energy is not in memory. An
+// SSH folder is not meant: one script answers for all its calculations.
+static bool energyNeedsServer(Resource *resource)
+{
+  const string protocol = resource->getURL().getProtocol();
+  if (protocol != "http" && protocol != "https") return false;
+  const PropertyTask *task = dynamic_cast<PropertyTask*>(resource);
+  if (!task || ResourceUtils::stringToState(resource->getProp(
+          VDoc::getEcceNamespace() + ":state")) < ResourceDescriptor::STATE_COMPLETED)
+    return false;
+  for (const char *name : {"TE", "HFENERGY", "SCANENERGY", "IRCENERGY"})
+    if (task->isLoaded(name)) return false;
+  return true;
+}
+
+
 /**
  * Initialize the grid using the default property view.
  */
@@ -329,6 +354,10 @@ void ProjectContextPanel::initialize()
   SftpEDSI::Batch sftpBatch;
   const auto started = Clock::now();
   double energySeconds = 0;
+  const unsigned long requests = EcceDAVClient::requests();
+  p_energyTimer.Stop();
+  p_energyPending.clear();
+  p_tableBuilds++;
   p_propertyView = ResourceDescriptor::getResourceDescriptor().
     getPropertyView(p_calcMgr->getProjectViewId());
 
@@ -396,8 +425,11 @@ void ProjectContextPanel::initialize()
                 p_calcMgr->progressCellText(resource).c_str()));
           } else if (property->getType() == GridProperty::PT_TOTAL_ENERGY) {
             const auto energyStarted = Clock::now();
-            cellValue->setValue(wxString::FromUTF8(
-                p_calcMgr->totalEnergyCellText(resource).c_str()));
+            if (energyNeedsServer(resource))
+              p_energyPending.insert(resource);
+            else
+              cellValue->setValue(wxString::FromUTF8(
+                  p_calcMgr->totalEnergyCellText(resource).c_str()));
             energySeconds += std::chrono::duration<double>(Clock::now() - energyStarted).count();
           } else if (property->getType() == GridProperty::PT_RUNSTATE_ICON) {
             cellValue->setValue(wxString::FromUTF8(
@@ -428,11 +460,25 @@ void ProjectContextPanel::initialize()
 
   // Restore sort settings
   restoreSortSettings();
+  writeSnapshot();
+  if (!p_energyPending.empty()) p_energyTimer.StartOnce(15);
+
+  if (getenv("ECCE_TEST_ORGANIZER_TIMING"))
+    cerr << "table-profile rows=" << p_projectView->getRowCount()
+         << " fill=" << std::chrono::duration<double>(filled - started).count()
+         << " energy=" << energySeconds
+         << " requests=" << EcceDAVClient::requests() - requests
+         << " grid=" << std::chrono::duration<double>(Clock::now() - filled).count() << endl;
+}
+
+
+void ProjectContextPanel::writeSnapshot()
+{
   if (const char *path = getenv("ECCE_TEST_ORGANIZER_TABLE_SNAPSHOT")) {
     std::ofstream out(path);
     for (int col = 0; col < p_projectView->getColCount(); ++col) {
       if (col) out << '\t';
-      out << string(gridModel->GetColLabelValue(col).ToUTF8());
+      out << string(p_projectView->getModel()->GetColLabelValue(col).ToUTF8());
     }
     out << '\n';
     for (int row = 0; row < p_projectView->getRowCount(); ++row) {
@@ -447,12 +493,78 @@ void ProjectContextPanel::initialize()
       out << '\n';
     }
   }
+}
 
-  if (getenv("ECCE_TEST_ORGANIZER_TIMING"))
-    cerr << "table-profile rows=" << p_projectView->getRowCount()
-         << " fill=" << std::chrono::duration<double>(filled - started).count()
-         << " energy=" << energySeconds
-         << " grid=" << std::chrono::duration<double>(Clock::now() - filled).count() << endl;
+
+/**
+ * Reads the energies still missing, from the first visible row on, for about
+ * the given time (at least one; < 0: all of them).
+ */
+void ProjectContextPanel::readEnergies(long milliseconds)
+{
+  if (!p_projectView || p_energyPending.empty()) return;
+  int column = -1;
+  for (int col = 0; col < p_projectView->getColCount() && column < 0; col++) {
+    GridElement *head = p_projectView->getElement(0, col);
+    if (head && head->getPropertyType() == GridProperty::PT_TOTAL_ENERGY) column = col;
+  }
+  if (column < 0) {
+    p_energyPending.clear();
+    return;
+  }
+  // A read can wait for a login, and the table be rebuilt meanwhile.
+  wxWeakRef<ProjectContextPanel> self(this);
+  const int build = p_tableBuilds;
+  const int rows = p_projectView->getRowCount();
+  const int top = firstVisibleRow();
+  wxStopWatch watch;
+  for (int i = 0; i < rows && !p_energyPending.empty(); i++) {
+    const int row = (top + i) % rows;
+    GridPropElement *cell =
+        dynamic_cast<GridPropElement*>(p_projectView->getElement(row, column));
+    if (!cell || !p_energyPending.erase(cell->getResource())) continue;
+    const wxString text = wxString::FromUTF8(
+        p_calcMgr->totalEnergyCellText(cell->getResource()).c_str());
+    if (!self || build != p_tableBuilds || !p_project) return;
+    if (!text.empty()) {
+      cell->setValue(text);
+      wxGrid *grid = p_projectView->getGrid();
+      const int need = grid->GetTextExtent(text).GetWidth() + grid->FromDIP(12);
+      if (grid->GetColSize(column) < need) grid->SetColSize(column, need);
+      grid->RefreshBlock(row, column, row, column);
+    }
+    if (milliseconds >= 0 && watch.Time() >= milliseconds) return;
+  }
+  p_energyPending.clear();
+}
+
+
+void ProjectContextPanel::energyTick(wxTimerEvent& event)
+{
+  // Code that yields may hold rows of this table.
+  wxEventLoopBase *loop = wxEventLoopBase::GetActive();
+  if (loop && loop->IsYielding()) {
+    p_energyTimer.StartOnce(200);
+    return;
+  }
+  wxWeakRef<ProjectContextPanel> self(this);
+  const int build = p_tableBuilds;
+  readEnergies(50);
+  if (!self || build != p_tableBuilds || !p_project || !p_projectView) return;
+  if (!p_energyPending.empty()) {
+    p_energyTimer.StartOnce(15);   // the window draws and answers in between
+    return;
+  }
+  // Sorted by energy, the rows have found their order only now.
+  GridElement *sorted = p_projectView->getRowCount() > 0
+      ? p_projectView->getElement(0, p_projectView->getSortCol()) : 0;
+  if (sorted && sorted->getPropertyType() == GridProperty::PT_TOTAL_ENERGY) {
+    const int top = firstVisibleRow();
+    refresh();
+    scrollToRow(top);
+  } else {
+    writeSnapshot();
+  }
 }
 
 
@@ -740,6 +852,7 @@ void ProjectContextPanel::gridOnKeyDown(wxKeyEvent& event)
 
 void ProjectContextPanel::onExport(wxCommandEvent& event)
 {
+  readEnergies(-1);   // the file must not lack those still to come
   p_projectView->getGrid()->doExport();
 }
 
