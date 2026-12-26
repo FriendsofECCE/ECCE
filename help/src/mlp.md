@@ -107,7 +107,7 @@ medium-mpa-0 in `float32`, on a computer with this card and four processor cores
 
 | Atoms | Graphics card | Processor |
 |---|---|---|
-| 64 | 0.0095 | 0.041 |
+| 64 | 0.0095 | 0.025 |
 | 512 | 0.051 | 0.31 |
 | 1728 | 0.17 | 0.84 |
 

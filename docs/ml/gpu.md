@@ -51,7 +51,7 @@ Magnesium oxide, medium-mpa-0, seconds for energy and forces. Card and processor
 
 | Atoms | Card | Processor, single precision, 8 threads | Processor, double, 8 threads |
 |---|---|---|---|
-| 64 | 0.0095 | 0.096 (0.041 with 4 threads) | 0.123 |
+| 64 | 0.0095 | 0.025 (0.096 on a busier machine) | 0.123 |
 | 512 | 0.051 | 0.313 | 0.545 |
 | 1728 | 0.166 | 0.837 | 1.538 |
 
