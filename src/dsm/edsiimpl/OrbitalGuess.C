@@ -37,9 +37,10 @@ EcceURL keptOrbitals(const TaskJob *calc)
   if (code == 0) return none;
   vector<TypedFile> declared = code->getCodeFiles(JCode::AUXILIARY_OUTPUT);
   //  A code with several auxiliary outputs (Gaussian's fort.7 as well)
-  //  names the one that holds the orbitals.
+  //  names the one that holds the orbitals, first if it keeps several.
   string only;
   code->get_string("RetainOutputFile", only);
+  std::istringstream(only) >> only;
   vector<EcceURL> stored = calc->getDataFiles(JCode::AUXILIARY_OUTPUT);
   for (size_t i = 0; i < stored.size(); i++) {
     if (!only.empty()) {
