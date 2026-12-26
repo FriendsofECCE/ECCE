@@ -187,6 +187,9 @@ check(gmx_check.slab_checks(bad, drop) == [], "a cluster with empty space all ro
 
 for keys, words in ((dict(CELLS="3 3"), "three whole"), (dict(CELLS="0 3 3"), "three whole"), (dict(CELLS="90 90 90"), "most"),
                     (dict(VACUUM="-1"), "number"), (dict(KIND1="crystal", GAP="x"), "thickness"),
+                    (dict(KIND1="crystal", CELLS="1 1 999", GAP="0", VACUUM="500"), "1063 nm long with the vacuum"),
+                    (dict(KIND1="lj", SIZEBY="edge", EDGE="600", VACUUM="500"), "1100 nm long with the vacuum"),
+                    (dict(KIND1="lj", SIZEBY="edge", EDGE="999.5"), "999 nm is the most"),
                     (dict(KIND1="water", KIND2="ice"), "as the first")):
     try:
         gmx_box.build(dict(dict(KIND1="ice"), **keys))

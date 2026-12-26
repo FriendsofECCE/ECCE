@@ -42,6 +42,7 @@ TIP4PICE = (0.31668, 0.88216, 0.5897)
 ICE_DENSITY = 0.92
 SALT_CELL = {('NA', 'CL'): 0.5640, ('K', 'CL'): 0.6293}     # nm, 25 °C
 MAX_ATOMS = 1000000
+MAX_EDGE = 999                # nm; the columns of a .gro run together at 1000
 MAX_PLACED = 100000           # these travel in the recipe
 NUMBER = r'\d+(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?'
 
@@ -275,14 +276,21 @@ def crystal(k, ff, water, ions, comb):
             species.append(dict(sol, n=int(free * PER_NM3 / WATER_MASS)))
             note += ' in water, %g nm on every side' % gap
     box = [round(v, 5) for v in box]
-    if max(box) > 999:
-        raise BoxError('The box would be longer than 999 nm.')
     if sum(s['n'] * s['atoms'] for s in species) > MAX_ATOMS:
         raise BoxError('The box would hold more than %d atoms.' % MAX_ATOMS)
     start = ['Crystal', str(len(lines))] + lines + ['%10.5f%10.5f%10.5f' % tuple(box)]
     mass = sum(s['n'] * s['mass'] for s in species)
     return species, box, mass / PER_NM3 / (box[0] * box[1] * box[2]), dict(
         note=note, start=start, solvate=solvate, gap=gap)
+
+
+def fits(box, vacuum):
+    """Refuses a box that is too long with its vacuum."""
+    longest = max(box[0], box[1], box[2] + vacuum)
+    if longest > MAX_EDGE:
+        raise BoxError('The box would be %.0f nm long%s; %d nm is the most a GROMACS file holds.%s' % (
+            longest, ' with the vacuum' if vacuum else '', MAX_EDGE,
+            ' A vacuum of twice the thickness of the slab is enough.' if vacuum else ''))
 
 
 def topology(species, ff, own_rule):
@@ -308,6 +316,7 @@ def build(keys, ff='amber99sb-ildn', water='spce', pion='NA', nion='CL'):
         raise BoxError('The vacuum is in nm, 500 at most.')
     if k['KIND1'] in ('ice', 'crystal'):
         species, box, rho, more = crystal(k, ff, water, (pion, nion), 1 if ff.startswith('gromos') else 2)
+        fits(box, vacuum)
         return species, box, rho, topology(species, ff, False), dict(more, vacuum=vacuum)
     kinds = [k['KIND1']] + ([k['KIND2']] if k['KIND2'] != 'none' else [])
     # Alone, Lennard-Jones kinds have a [ defaults ] of their own (rule 2: σ and ε);
@@ -356,8 +365,7 @@ def build(keys, ff='amber99sb-ildn', water='spce', pion='NA', nion='CL'):
     edge = round(edge, 5)
     if edge < 0.5:
         raise BoxError('The box edge would be %.3f nm, smaller than a molecule needs; use more molecules.' % edge)
-    if edge > 1000:
-        raise BoxError('The box edge would be %.0f nm; GROMACS files hold up to 999 nm.' % edge)
+    fits([edge] * 3, vacuum)
     return (species, edge, mass / PER_NM3 / edge ** 3, topology(species, ff, all(kind == 'lj' for kind in kinds)),
             dict(vacuum=vacuum))
 
