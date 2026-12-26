@@ -71,6 +71,9 @@ def main():
         check(len(up) == len(down) == len(f['DOS'][1]) and
               max(abs(a[1] + b[1] - t[1]) for a, b, t in zip(up, down, total)) < 1e-4, 'both spins add up to the total')
         check(f['DOSELEMENTALPHA'][0] == names and abs(f['VALENCETOP'][1][0][0] - top) < 1e-4, 'both spins: the same columns and top')
+        for path in Path(name).glob('*BETA*'):
+            path.unlink()
+        check(not run(name, 'mgo'), 'one spin alone gives no density of states')
 
     print('FAILED' if failures else 'PASSED')
     return 1 if failures else 0

@@ -76,13 +76,14 @@ def curve(levels, weights, width, first, count):
 def main(text):
     m = re.findall(r'^ GLOBAL\| Project name\s+(\S+)', text, re.M)
     prefix = (m[-1] if m else '') + '-'
-    kinds, lists = {}, {}
+    kinds, lists, named = {}, {}, set()
     for path in glob.glob('*.pdos'):
         name = os.path.basename(path)
         m = re.match(r'%s(?:(ALPHA|BETA)_)?(k|list)(\d+)-' % re.escape(prefix), name)
         found = read(path) if m else None
         if not found:
             continue
+        named.add(m[1])
         where = (kinds if m[2] == 'k' else lists).setdefault(1 if m[1] == 'BETA' else 0, {})
         if int(m[3]) not in where or where[int(m[3])][0] <= found[0]:
             where[int(m[3])] = found
@@ -91,7 +92,8 @@ def main(text):
     width, sites = deck()
     width = max(width, 0.01)
     spins = sorted(kinds)
-    if spins not in ([0], [0, 1]):
+    if spins == [1] or (spins == [0] and 'ALPHA' in named):     # one spin alone is not the density
+        sys.stderr.write('cp2k.pdos: the .pdos files of one spin are missing; no density of states\n')
         return
     use = lists if sites and all(sorted(lists.get(s, {})) == list(range(1, len(sites) + 1)) for s in spins) else kinds
     parts, levels, filled = [], [], []      # by spin: {label: weights}, energies, occupations
