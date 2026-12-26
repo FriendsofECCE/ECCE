@@ -1,4 +1,5 @@
 #include "hessian.hpp"
+#include "ecp.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -187,7 +188,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
       if (A == B) continue;
       double d[3], r2 = 0;
       for (int k = 0; k < 3; ++k) { d[k] = mol.atoms[A].x[k] - mol.atoms[B].x[k]; r2 += d[k] * d[k]; }
-      const double rr = std::sqrt(r2), zz = mol.atoms[A].Z * mol.atoms[B].Z;
+      const double rr = std::sqrt(r2), zz = mol.atoms[A].nuclear_charge() * mol.atoms[B].nuclear_charge();
       for (int c1 = 0; c1 < 3; ++c1)
         for (int c2 = 0; c2 < 3; ++c2) {
           const double v = zz * (3 * d[c1] * d[c2] - (c1 == c2 ? r2 : 0.0)) / (r2 * r2 * rr);
@@ -207,10 +208,15 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
                pair_ints(basis, sp ? int1e_ipkinip_sph : int1e_ipkinip_cart, 9), aoatom, -1);
     for (int C = 0; C < natm; ++C) {
       for (int k = 0; k < 3; ++k) basis.env()[PTR_RINV_ORIG + k] = mol.atoms[C].x[k];
-      const double Z = mol.atoms[C].Z;
+      const double Z = mol.atoms[C].nuclear_charge();
       add_first(hx, pair_ints(basis, sp ? int1e_iprinv_sph : int1e_iprinv_cart, 3), Z, aoatom, C);
       add_second(H, -Z * Dt, pair_ints(basis, sp ? int1e_ipiprinv_sph : int1e_ipiprinv_cart, 9),
                  pair_ints(basis, sp ? int1e_iprinvip_sph : int1e_iprinvip_cart, 9), aoatom, C);
+    }
+    for (const auto& e : basis.ecps()) {
+      const EcpDerivatives d = ecp_derivatives(basis, e.first);
+      add_first(hx, d.d1, -1.0, aoatom, e.first);
+      add_second(H, Dt, d.ii, d.ij, aoatom, e.first);
     }
   }
   // Fx[c][p]: derivative Fock matrix of spin channel c at fixed orbitals
@@ -730,7 +736,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
               if (aoatom[i] == A) fix += dij * ((c == k ? r.S(i, j) : 0.0) + t);
               if (aoatom[j] == A) fix -= dij * t;
             }
-          d.dmu(c, p) = mol.atoms[A].Z * (c == k ? 1.0 : 0.0) - Dyt.cwiseProduct(oe.dip[c]).sum() - fix;
+          d.dmu(c, p) = mol.atoms[A].nuclear_charge() * (c == k ? 1.0 : 0.0) - Dyt.cwiseProduct(oe.dip[c]).sum() - fix;
         }
       }
   }

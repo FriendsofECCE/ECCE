@@ -137,10 +137,6 @@ def main():
                 check(abs(g[atom][c] - num) < tol, "%s %s %s gradient of %s along %s: %.8f, differences %.8f, off by %.1e"
                       % (name, basis, method, atoms[atom][0], "xyz"[c], g[atom][c], num, g[atom][c] - num))
 
-    for rt in ("frequency", "ts"):
-        p, out = run(CASES["hi"][1], runtype=rt)
-        check(p.returncode != 0 and "not available with core potentials" in p.stderr, "runtype %s is refused" % rt)
-
     for x, y, d, ref in LANL2DZ:
         es = [energy(*run("%s 0 0 0\n%s %.12f %.12f %.12f" % (x, y, d * u[0], d * u[1], d * u[2]), basis="LANL2DZ"))
               for u in ((0, 0, 1), (0.6, 0, 0.8), (0.36, 0.48, 0.8))]

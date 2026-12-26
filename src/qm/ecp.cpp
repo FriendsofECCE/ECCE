@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include "ao.hpp"
 #include "cint_wrap.hpp"
 #include "timing.hpp"
@@ -71,27 +72,32 @@ void as_gaussians(const EcpTerm& t, std::vector<Gaussian>& out) {
   }
 }
 
-// The local part, analytic: three-centre overlaps with s functions on the
-// centre.  use(I, J, buf) gets the block of shells I and J, comp blocks of
-// nao(I) x nao(J), first index fastest.
-template <class Use>
-void local_part(const Basis& b, int C, const EcpDef& e, int comp, bool lower, const Use& use) {
+// Appends the local potential to libcint's arrays as s functions on the centre.
+void add_potential_shells(const EcpDef& e, int C, std::vector<int>& bas, std::vector<double>& env) {
   std::vector<Gaussian> g;
   for (const auto& t : e.local) as_gaussians(t, g);
-  Basis x = b;  // for its libcint arrays
-  const int ns = b.nshl();
   for (size_t i = 0; i < g.size(); i += 32) {
     const int np = static_cast<int>(std::min<size_t>(32, g.size() - i));
     int s[BAS_SLOTS] = {0};
     s[ATOM_OF] = C;
     s[NPRIM_OF] = np;
     s[NCTR_OF] = 1;
-    s[PTR_EXP] = static_cast<int>(x.env().size());
+    s[PTR_EXP] = static_cast<int>(env.size());
     s[PTR_COEFF] = s[PTR_EXP] + np;
-    for (int k = 0; k < np; ++k) x.env().push_back(g[i + k].exp);
-    for (int k = 0; k < np; ++k) x.env().push_back(g[i + k].coef * std::sqrt(4 * kPi));
-    x.bas().insert(x.bas().end(), s, s + BAS_SLOTS);
+    for (int k = 0; k < np; ++k) env.push_back(g[i + k].exp);
+    for (int k = 0; k < np; ++k) env.push_back(g[i + k].coef * std::sqrt(4 * kPi));
+    bas.insert(bas.end(), s, s + BAS_SLOTS);
   }
+}
+
+// The local part, analytic: three-centre overlaps with s functions on the
+// centre.  use(I, J, buf) gets the block of shells I and J, comp blocks of
+// nao(I) x nao(J), first index fastest.
+template <class Use>
+void local_part(const Basis& b, int C, const EcpDef& e, int comp, bool lower, const Use& use) {
+  Basis x = b;  // for its libcint arrays
+  const int ns = b.nshl();
+  add_potential_shells(e, C, x.bas(), x.env());
   const int nall = static_cast<int>(x.bas().size() / BAS_SLOTS);
   auto* f = comp == 1 ? (b.spherical() ? int3c1e_sph : int3c1e_cart) : (b.spherical() ? int3c1e_ip1_sph : int3c1e_ip1_cart);
 #pragma omp parallel
@@ -113,6 +119,123 @@ void local_part(const Basis& b, int C, const EcpDef& e, int comp, bool lower, co
           for (size_t i = 0; i < n; ++i) sum[i] += buf[i];
         }
         use(I, J, sum.data());
+      }
+  }
+}
+
+// Derivatives of a shell are shells again: each one takes x^n exp(-a r^2) to
+// n x^(n-1) - 2a x^(n+1).  After `order` of them, term k has l - order + 2k and
+// the coefficients times (2a)^k; t[component][k] turns that Cartesian shell
+// into the derivatives of the AOs of l.
+struct Raised {
+  std::vector<std::vector<Mat>> t;
+};
+
+int cart_index(const int* p) { return (p[1] + p[2]) * (p[1] + p[2] + 1) / 2 + p[2]; }
+
+Raised raised(int l, int order, bool sph) {
+  auto fac = [](int l) { return l == 0 ? 0.282094791773878143 : l == 1 ? 0.488602511902919921 : 1.0; };  // libcint's s and p
+  auto ncart = [](int l) { return (l + 1) * (l + 2) / 2; };
+  struct Term { int p[3], k; double c; };
+  Raised r;
+  const int ncomp = order == 0 ? 1 : order == 1 ? 3 : 9;
+  for (int comp = 0; comp < ncomp; ++comp) {
+    std::vector<Mat> t(order + 1);
+    for (int k = 0; k <= order; ++k)
+      if (l - order + 2 * k >= 0) t[k] = Mat::Zero(ncart(l - order + 2 * k), ncart(l));
+    for (int lx = l; lx >= 0; --lx)
+      for (int ly = l - lx; ly >= 0; --ly) {
+        std::vector<Term> v{{{lx, ly, l - lx - ly}, 0, 1.0}};
+        const int col = cart_index(v[0].p);
+        for (int o = 0, c = comp; o < order; ++o, c /= 3) {
+          const int x = c % 3;
+          std::vector<Term> w;
+          for (Term a : v) {
+            Term up = a;
+            ++up.p[x], ++up.k, up.c = -a.c;
+            w.push_back(up);
+            if (!a.p[x]) continue;
+            a.c *= a.p[x], --a.p[x];
+            w.push_back(a);
+          }
+          v = w;
+        }
+        for (const Term& a : v) t[a.k](cart_index(a.p), col) += a.c * fac(l) / fac(l - order + 2 * a.k);
+      }
+    if (sph && l >= 2)
+      for (Mat& m : t)
+        if (m.size()) m = Mat(m * cart_to_spherical(l));
+    r.t.push_back(t);
+  }
+  return r;
+}
+
+// The local part of ecp_derivatives' ii and ij, added to d.
+void local_second(const Basis& b, int C, const EcpDef& e, EcpDerivatives& d) {
+  const auto& sh = b.shells();
+  const int ns = b.nshl();
+  Basis x = b;
+  auto& bas = x.bas();
+  auto& env = x.env();
+  std::map<int, std::array<Raised, 3>> tr;
+  std::vector<std::array<std::array<int, 3>, 3>> id(ns);  // [order][k]: libcint shell, -1 none
+  for (int i = 0; i < ns; ++i) {
+    const Shell& s = sh[i];
+    if (!tr.count(s.l))
+      for (int o = 0; o < 3; ++o) tr[s.l][o] = raised(s.l, o, b.spherical());
+    for (int o = 0; o < 3; ++o)
+      for (int k = 0; k <= o; ++k) {
+        const int l = s.l - o + 2 * k;
+        id[i][o][k] = l < 0 ? -1 : static_cast<int>(bas.size() / BAS_SLOTS);
+        if (l < 0) continue;
+        std::vector<int> row(bas.begin() + i * BAS_SLOTS, bas.begin() + (i + 1) * BAS_SLOTS);
+        row[ANG_OF] = l;
+        row[PTR_COEFF] = static_cast<int>(env.size());
+        for (size_t p = 0; p < s.exps.size(); ++p) env.push_back(s.coefs[p] * std::pow(2 * s.exps[p], k));
+        bas.insert(bas.end(), row.begin(), row.end());
+      }
+  }
+  const int first = static_cast<int>(bas.size() / BAS_SLOTS);
+  add_potential_shells(e, C, bas, env);
+  const int nall = static_cast<int>(bas.size() / BAS_SLOTS);
+#pragma omp parallel
+  {
+    std::vector<double> buf, cache;
+    // Adds the integrals of derivative orders oi and oj to out[ncomp(oj) ci + cj].
+    auto pair = [&](int I, int J, int oi, int oj, std::vector<Mat>& out) {
+      const auto& ti = tr.at(sh[I].l)[oi].t;
+      const auto& tj = tr.at(sh[J].l)[oj].t;
+      for (int ki = 0; ki <= oi; ++ki)
+        for (int kj = 0; kj <= oj; ++kj) {
+          const int si = id[I][oi][ki], sj = id[J][oj][kj];
+          if (si < 0 || sj < 0) continue;
+          const int ni = static_cast<int>(ti[0][ki].rows()), nj = static_cast<int>(tj[0][kj].rows());
+          Mat X = Mat::Zero(ni, nj);
+          buf.resize(X.size());
+          bool any = false;
+          for (int K = first; K < nall; ++K) {
+            int shls[3] = {si, sj, K};
+            auto call = [&](double* o, double* c) {
+              return int3c1e_cart(o, nullptr, shls, x.atm().data(), x.natm(), bas.data(), nall, env.data(), nullptr, c);
+            };
+            cache.resize(static_cast<size_t>(call(nullptr, nullptr)) + 16);
+            if (!call(buf.data(), cache.data())) continue;
+            any = true;
+            X += Eigen::Map<const Eigen::MatrixXd>(buf.data(), ni, nj);
+          }
+          if (!any) continue;
+          for (size_t cj = 0; cj < tj.size(); ++cj) {
+            const Mat half = X * tj[cj][kj];
+            for (size_t ci = 0; ci < ti.size(); ++ci)
+              out[tj.size() * ci + cj].block(sh[I].ao0, sh[J].ao0, sh[I].nao, sh[J].nao).noalias() += ti[ci][ki].transpose() * half;
+          }
+        }
+    };
+#pragma omp for schedule(dynamic)
+    for (int I = 0; I < ns; ++I)
+      for (int J = 0; J < ns; ++J) {
+        pair(I, J, 2, 0, d.ii);
+        pair(I, J, 1, 1, d.ij);
       }
   }
 }
@@ -182,8 +305,11 @@ Centre centre_of(const Basis& b, int C, const EcpDef& e, double step) {
   return c;
 }
 
-// Projections of the AOs (deriv 0) and of their gradients (deriv 1) on the
-// harmonics of every sphere: rows (radial point, l, m).  u is the weight of a
+// Value; and first; and second derivatives.
+constexpr int kParts[3] = {1, 4, 10};
+
+// Projections of the AOs (deriv 0), of their gradients (1) and of their second
+// derivatives (2), in the order of AoValues, on the harmonics of every sphere: rows (radial point, l, m).  u is the weight of a
 // row.  A steep function of another atom is a narrow spot on the sphere that
 // no fixed set of points resolves, so each shell has its own points around the
 // axis to its atom: panels in 1 - cos(theta) that start at the width of the
@@ -193,7 +319,7 @@ void project(const Basis& b, int C, const EcpDef& e, const Centre& c, const EcpQ
   for (const auto& t : e.semilocal) lmax = std::max(lmax, t.first);
   const auto gl = legendre(q.polar);
   const int nr = static_cast<int>(c.r.size()), n = static_cast<int>(c.ao.size());
-  for (int d = 0; d < (deriv ? 4 : 1); ++d) Q[d] = Mat::Zero(nr * c.nproj, n);
+  for (int d = 0; d < kParts[deriv]; ++d) Q[d] = Mat::Zero(nr * c.nproj, n);
   u = Vec::Zero(nr * c.nproj);
   const double* R = b.molecule().atoms[C].x;
 #pragma omp parallel for schedule(dynamic)
@@ -231,7 +357,7 @@ void project(const Basis& b, int C, const EcpDef& e, const Centre& c, const EcpQ
         if (to > 1.4) to = 2;
         for (const auto& g : gl) polar.push_back({from + g[0] * (to - from), g[1] * (to - from)});
       }
-      const int nphi = s.l + (deriv ? 1 : 0) + lmax + 1, np = nphi * static_cast<int>(polar.size());
+      const int nphi = s.l + deriv + lmax + 1, np = nphi * static_cast<int>(polar.size());
       xyz.resize(3 * np);
       Y.resize(np, c.nproj);
       int i = 0;
@@ -250,8 +376,8 @@ void project(const Basis& b, int C, const EcpDef& e, const Centre& c, const EcpQ
         }
       const std::vector<int> one(1, is);
       eval_ao(b, xyz.data(), np, deriv, ao, &one);
-      const Mat* part[4] = {&ao.phi, &ao.dx, &ao.dy, &ao.dz};
-      for (int x = 0; x < (deriv ? 4 : 1); ++x)
+      const Mat* part[10] = {&ao.phi, &ao.dx, &ao.dy, &ao.dz, &ao.dxx, &ao.dxy, &ao.dxz, &ao.dyy, &ao.dyz, &ao.dzz};
+      for (int x = 0; x < kParts[deriv]; ++x)
         Q[x].block(k * c.nproj, first, c.nproj, s.nao).noalias() = Y.transpose() * *part[x];
     }
   }
@@ -313,6 +439,40 @@ void ecp_gradient(const Basis& b, const Mat& D, std::vector<double>& g, const Ec
       }
     }
   }
+}
+
+EcpDerivatives ecp_derivatives(const Basis& b, int C, const EcpQuadrature& q) {
+  Timed tm("core potential second derivatives");
+  const EcpDef& e = b.ecps().at(C);
+  const auto& sh = b.shells();
+  EcpDerivatives d;
+  d.d1.assign(3, Mat::Zero(b.nbf(), b.nbf()));
+  d.ii.assign(9, Mat::Zero(b.nbf(), b.nbf()));
+  d.ij = d.ii;
+  local_part(b, C, e, 3, false, [&](int I, int J, const double* v) {
+    for (int a = 0; a < 3; ++a)
+      for (int j = 0; j < sh[J].nao; ++j)
+        for (int i = 0; i < sh[I].nao; ++i, ++v) d.d1[a](sh[I].ao0 + i, sh[J].ao0 + j) += *v;
+  });
+  local_second(b, C, e, d);
+  const Centre c = centre_of(b, C, e, q.step);
+  const int n = static_cast<int>(c.ao.size());
+  Mat Q[10];
+  Vec u;
+  project(b, C, e, c, q, 2, Q, u);
+  auto add = [&](Mat& out, const Mat& block) {
+    for (int j = 0; j < n; ++j)
+      for (int i = 0; i < n; ++i) out(c.ao[i], c.ao[j]) += block(i, j);
+  };
+  const Mat right = u.asDiagonal() * Q[0];
+  static const int second[9] = {4, 5, 6, 5, 7, 8, 6, 8, 9};
+  for (int a = 0; a < 3; ++a) add(d.d1[a], Q[a + 1].transpose() * right);
+  for (int k = 0; k < 9; ++k) add(d.ii[k], Q[second[k]].transpose() * right);
+  for (int bb = 0; bb < 3; ++bb) {
+    const Mat r1 = u.asDiagonal() * Q[bb + 1];
+    for (int a = 0; a < 3; ++a) add(d.ij[3 * a + bb], Q[a + 1].transpose() * r1);
+  }
+  return d;
 }
 
 }  // namespace qm

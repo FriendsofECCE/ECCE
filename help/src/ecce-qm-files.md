@@ -195,10 +195,15 @@ example is shortened: iodine has four potentials.
 Total energies with an ECP lack the energy of the inner electrons. Compare them
 only with energies that use the same ECP.
 
-Energies, gradients, geometry optimisations and scans work with ECPs.
-Frequencies, transition states, reaction paths and Raman intensities do not
-yet: the job stops before it computes anything and says so. Spin–orbit
-coupling is not included.
+All run types work with ECPs. The second derivatives of the potential are
+analytic, so frequencies, transition states and reaction paths cost about as
+much as for a molecule of light atoms with the same number of basis functions.
+Raman intensities, restricted open shells, meta-GGAs and range-separated
+hybrids use finite differences of the gradient, as they do without an ECP.
+Vibrational analysis and thermochemistry use the mass of the most abundant
+isotope up to radon (NIST, Atomic Weights and Isotopic Compositions); Tc, Pm,
+Po, At and Rn, which have none, use the mass numbers 98, 145, 209, 210 and 222.
+Spin–orbit coupling is not included.
 
 ### Example: water, B3LYP, 6-31G*
 

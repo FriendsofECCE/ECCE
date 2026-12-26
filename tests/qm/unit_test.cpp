@@ -372,7 +372,21 @@ static void check_xc_hessian_sum(BasisLibrary& lib) {
   }
 }
 
+// NIST, Atomic Weights and Isotopic Compositions: one mass from each row.
+static void check_isotope_masses() {
+  const struct { int Z; double m; } want[] = {{37, 84.9117897379}, {46, 105.9034804}, {47, 106.9050916}, {50, 119.90220163}, {53, 126.9044719},
+                                              {54, 131.9041550856}, {71, 174.9407752}, {78, 194.9647917}, {79, 196.96656879}, {82, 207.9766525},
+                                              {86, 222.0175782}};
+  double worst = 0;
+  for (const auto& w : want) worst = std::max(worst, std::fabs(isotope_mass(w.Z) - w.m));
+  bool rising = true;  // only Ar-K, Co-Ni, Se-Br and Te-I go down
+  for (int Z = 2; Z <= 86; ++Z)
+    if (isotope_mass(Z) < isotope_mass(Z - 1)) rising = rising && (Z == 19 || Z == 28 || Z == 35 || Z == 53);
+  check(worst < 1e-9 && rising, "isotope masses up to radon", worst);
+}
+
 int main(int argc, char** argv) {
+  check_isotope_masses();
   check_partition();
   check_partition_sum();
   check_kernels(kernels_base);

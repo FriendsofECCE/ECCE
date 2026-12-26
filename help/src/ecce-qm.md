@@ -5,8 +5,8 @@ Hartree-Fock and density functional calculations on small molecules, on the
 computer you are sitting at, with nothing to install and nothing to register:
 choose **File > New > ECCE-QM Calculation...** in the Organizer, build or import a
 molecule, and launch. It is meant for teaching and for quick looks at molecules
-of up to a few tens of atoms. For larger systems, other basis sets, effective
-core potentials, correlated methods or anything that must run for hours, use
+of up to a few tens of atoms. For larger systems, other basis sets,
+correlated methods or anything that must run for hours, use
 one of the other codes ECCE sets up (ORCA, Gaussian, NWChem, MOPAC).
 
 ECCE-QM is part of ECCE and is maintained with it, so a problem with it is a
@@ -47,10 +47,35 @@ Elements beyond krypton need a basis set with an effective core potential
 (ECP), for example def2-SVP or def2-TZVP: a formula takes the place of the
 inner electrons (28 of the 53 in iodine), and only the outer ones are
 calculated. The potential comes with the basis set and is written into the
-input. With a core potential ECCE-QM does energies, geometry optimisations and
-scans; it refuses frequencies, transition states, reaction paths and Raman
-intensities. A total energy with a core potential cannot be compared with one
+input. All run types work with core potentials: energies, geometry
+optimisations, scans, frequencies with thermochemistry, transition states,
+reaction paths and Raman intensities. Frequencies use analytic second
+derivatives, as for lighter elements. A total energy with a core potential cannot be compared with one
 where all electrons are calculated.
+
+Harmonic wavenumbers in cm⁻¹, each at the geometry optimised with the same
+method and basis set. The measured values are the harmonic constants ωₑ of
+Huber and Herzberg, as listed in the NIST Chemistry WebBook.
+
+| Molecule | Basis set | HF | B3LYP | PBE | Measured |
+|---|---|---|---|---|---|
+| HI | def2-SVP | 2461 | 2287 | 2250 | 2309 |
+| HI | def2-TZVP | 2457 | 2298 | 2257 | 2309 |
+| I₂ | def2-SVP | 228 | 206 | 207 | 214.5 |
+| I₂ | def2-TZVP | 234 | 211 | 212 | 214.5 |
+| AgCl | def2-SVP | 327 | 336 | 337 | 343.5 |
+| AgCl | def2-TZVP | 308 | 324 | 329 | 343.5 |
+| AuH | def2-SVP | 2088 | 2224 | 2248 | 2305 |
+| AuH | def2-TZVP | 2093 | 2209 | 2232 | 2305 |
+
+B3LYP and PBE lie 0.5 to 6 % below the measured values; Hartree-Fock lies up
+to 10 % above or below them. The larger basis set brings HI and I₂ closer to
+the measured values with B3LYP and PBE, but not AgCl and AuH.
+
+Not available for elements beyond krypton: density fitting (the auxiliary
+basis sets end at Kr), the implicit solvent (no cavity radii), and the
+lanthanides Ce to Lu and the elements after Rn (def2-SVP and def2-TZVP in
+ECCE's library do not contain them). Spin-orbit coupling is not included.
 
 ## Run types
 

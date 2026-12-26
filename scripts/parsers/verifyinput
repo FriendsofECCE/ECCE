@@ -1637,15 +1637,9 @@ def ecceqm():
                     'If the calculation is from an older ECCE, choose the basis set again.'.format(el))
             bad += 1
     potentials = [el for el in cores if el in set(atomSymbols)]
-    if potentials:
-        if wantsRaman or re.search(r'^(frequency|freq|optfreq|ts|irc)$', runtypeGiven, re.ASCII):
-            finding('BAD', ecpOpen, 'keywords', 'The basis puts an effective core potential on ' + ', '.join(potentials) +
-                    ', and ecce-qm has no frequencies, transition states, reaction paths or Raman intensities with one yet; it '
-                    'stops. Energies, geometry optimisations and scans work.')
-            bad += 1
-        elif ecpRows and ecpClose:
-            finding('GOOD', '{}-{}'.format(ecpOpen, ecpClose), 'basis',
-                    'Effective core potentials for ' + ', '.join(potentials) + '.')
+    if potentials and ecpRows and ecpClose:
+        finding('GOOD', '{}-{}'.format(ecpOpen, ecpClose), 'basis',
+                'Effective core potentials for ' + ', '.join(potentials) + '.')
     if ends:
         bad += ecceqmEnds(ends, guessSymbols if geomOpen else None, runtypeGiven)
     if not badKeyword:
