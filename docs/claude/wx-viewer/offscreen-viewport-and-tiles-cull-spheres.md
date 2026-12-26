@@ -11,5 +11,6 @@ issues: [1059]
 - **The octree files items by a point.** A node whose box lies just outside the view volume used to be skipped with the parts of its spheres that reach in: a cut sphere at a tile border (and at the window's edge). `getIndexes` takes `drawnReach()`, the largest sphere radius, or half the longest bond plus its radius, or 4 Angstrom with residues. A new item drawn further from its point must be added there.
 - A node wholly inside is accepted as before, so a scene that fits the window costs the same; only the nodes along the edge are added.
 - Force tiles in a test with `COIN_OFFSCREENRENDERER_TILEWIDTH` and `..._TILEHEIGHT`: `tests/apps/image_tiles_test.py`.
+- **Near and far planes are set by a paint.** A picture made after a turn that no paint has followed (scripts: `rotate`, `saveimage`) must fit them first, `SGViewer::fitClippingPlanes()`, or the old near plane cuts the nearest atoms open.
 
 Not handled: a label whose anchor is outside the tile is not drawn in it (`pointInScreen`, and GL itself drops a `glRasterPos` outside the view), so a label can be cut at a border. A sphere whose square covers a whole tile is skipped (`n == viewsize`).

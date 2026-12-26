@@ -81,6 +81,10 @@ public:
   void initializeText(void);
   void showTextLabels(bool show);
   bool textLabelsShown() const { return p_showText; }
+
+  /* Near and far planes for the camera as it stands now; a paint does the
+     same. For a picture made before the turned view has been painted. */
+  void fitClippingPlanes();
   void setText(const string& lleft, const string& lright, const string& uleft, const string& uright);
   void setLLeftText(const string& text);
   void setLRightText(const string& text);
