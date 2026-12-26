@@ -20,8 +20,9 @@ Cartesian from the first l >= 2 shell: a Cartesian function is one monomial)
 and maps each flat function onto a canonical one by overlap (a permutation,
 a sign and a scale; cosine must exceed 1 - 1e-8 or no file is made). So no
 code has its own table and a code ECCE reads gets a file, unless its basis
-is a Slater one (MOPAC): those return "no Gaussian shells" and any older
-file is removed. The basis centres in the file are the flat functions' own
+is a Slater one (MOPAC): there `addAuxFile` adds basis, orbitals and force
+constants from the stored mopac.aux; without a usable one the file has
+vibrations and traces only, or is removed when there are none. The basis centres in the file are the flat functions' own
 (bohr per Angstrom 1/0.52917724924, BasisFlatten's constant, not the 092
 one DensityPlane uses for query points).
 

@@ -5,6 +5,27 @@ add_test(NAME resultsh5 COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/resultsh5/run_
 set_tests_properties(resultsh5 PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=resultsh5;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/resultsh5-home")
 
+# MOPAC's .aux: overlap matrix, turned molecules, linear molecules, C.I. (#690).
+add_test(NAME resultsh5_mopac
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/resultsh5/mopac_aux_test.py $<TARGET_FILE:ecce-results>)
+set_tests_properties(resultsh5_mopac PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=resultsh5;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/resultsh5-home")
+add_executable(mopac_turn_test tests/resultsh5/mopac_turn_test.C)
+target_link_libraries(mopac_turn_test PRIVATE
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES} Threads::Threads)
+add_test(NAME resultsh5_mopac_turn COMMAND mopac_turn_test
+  ${CMAKE_SOURCE_DIR}/tests/resultsh5/fixtures/mopac_ch2fcl_a.aux
+  ${CMAKE_SOURCE_DIR}/tests/resultsh5/fixtures/mopac_ch2fcl_b.aux)
+add_executable(cell_overlap_test tests/resultsh5/cell_overlap_test.C)
+target_link_libraries(cell_overlap_test PRIVATE
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES} Threads::Threads)
+add_test(NAME resultsh5_cell_overlap COMMAND cell_overlap_test)
+
+add_test(NAME resultsh5_mopac_calc
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/resultsh5/mopac_calc_test.py $<TARGET_FILE:ecce-results>)
+
 # results.h5 written from parsed calculations (#690).
 add_executable(results_calc_test tests/resultsh5/results_calc_test.C)
 target_include_directories(results_calc_test PRIVATE ${XercesC_INCLUDE_DIRS})

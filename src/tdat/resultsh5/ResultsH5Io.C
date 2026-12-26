@@ -190,12 +190,15 @@ hid_t openObj(hid_t f, const string& p) { return H5Oopen(f, p.c_str(), H5P_DEFAU
 }  // namespace
 
 bool writeFile(const string& path, const Model& m, string& err) {
+  hid_t fcpl = H5Pcreate(H5P_FILE_CREATE);     // the root group carries no time either
+  H5Pset_obj_track_times(fcpl, 0);
   hid_t fapl = H5Pcreate(H5P_FILE_ACCESS);
   H5Pset_libver_bounds(fapl, H5F_LIBVER_LATEST, H5F_LIBVER_LATEST);
   // The default 2 kB metadata/small-data blocks are most of a small file.
   H5Pset_meta_block_size(fapl, 1);
   H5Pset_small_data_block_size(fapl, 1);
-  hid_t f = H5Fcreate(path.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, fapl);
+  hid_t f = H5Fcreate(path.c_str(), H5F_ACC_TRUNC, fcpl, fapl);
+  H5Pclose(fcpl);
   H5Pclose(fapl);
   if (f < 0) { err = "cannot create " + path; return false; }
   size_t N = m.natoms();
@@ -213,6 +216,7 @@ bool writeFile(const string& path, const Model& m, string& err) {
     hid_t g = grp(f, "nucleus");
     putI(g, "atomic_number", m.atomicNumber);
     putD(g, "charge", m.nuclearCharge);
+    putD(g, "mass", m.mass);
     putStrs(g, "label", m.label);
     H5Gclose(g);
     g = grp(f, "geometry");
@@ -473,6 +477,7 @@ bool readFile(const string& path, Model& m, string& err) {
     hid_t g = H5Gopen2(f, "nucleus", H5P_DEFAULT);
     getI(g, "atomic_number", m.atomicNumber);
     getD(g, "charge", m.nuclearCharge);
+    if (H5Lexists(g, "mass", H5P_DEFAULT) > 0) getD(g, "mass", m.mass);
     getStrs(g, "label", m.label);
     H5Gclose(g);
     g = H5Gopen2(f, "geometry", H5P_DEFAULT);

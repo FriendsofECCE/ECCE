@@ -177,7 +177,6 @@ Flexible molecules require more steps than rigid ones of the same size.
 
 - Constraints, transition-state searches and molecular
   dynamics are not available.
-- Frequencies are available for the elements hydrogen to krypton.
 - The output contains no orbitals.
 - Molecules with unpaired electrons are described with one set of orbitals for
   both spins. The energy does not include the preference for parallel spins, and

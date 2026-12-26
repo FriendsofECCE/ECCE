@@ -470,7 +470,7 @@ if(ECCE_HAVE_RESULTSH5)
   target_sources(eccetdat PRIVATE
     src/tdat/resultsh5/ResultsBasis.C src/tdat/resultsh5/ResultsH5Io.C
     src/tdat/resultsh5/ResultsConvert.C src/tdat/resultsh5/FragmentAnalysis.C
-    src/tdat/resultsh5/NaturalPopulation.C)
+    src/tdat/resultsh5/NaturalPopulation.C src/tdat/resultsh5/MopacAux.C)
   target_include_directories(eccetdat PRIVATE ${HDF5_INCLUDE_DIRS})
   target_link_libraries(eccetdat PUBLIC ${HDF5_LIBRARIES})
 endif()
@@ -8888,7 +8888,7 @@ if(PYTHON3_EXECUTABLE)
       ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
   else()
     target_link_libraries(packMergeTest PRIVATE
-      "$<LINK_GROUP:RESCAN,eccedsi;eccedav;eccecipc;eccefaces;eccexml;eccetdat;ecceutil>"
+      "$<LINK_GROUP:RESCAN,eccercmd;eccedsi;eccedav;eccecipc;eccefaces;eccexml;eccetdat;ecceutil>"
       ${XercesC_LIBRARIES} ${CMAKE_DL_LIBS})
   endif()
   add_test(NAME packs_merge

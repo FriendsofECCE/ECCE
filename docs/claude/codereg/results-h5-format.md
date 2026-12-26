@@ -24,7 +24,8 @@ Empty datasets are never written.
 - `provenance` (attributes): code, code_version, method, basis_name,
   source_file, source_sha256, converter_version, ao_convention (which
   source normalisation the converter detected), and anything else.
-- `nucleus`: atomic_number, charge (only if an ECP/GTH changes it), label.
+- `nucleus`: atomic_number, charge (only if an ECP/GTH or a
+  valence-only method changes it), label, mass (amu, optional: the code's own; MOPAC).
 - `geometry`: coord [nframes, natoms, 3], energy [nframes]. Scans, IRC and
   optimisation paths are further frames; MOs, Hessians, charges attach to
   a frame by a `geometry` attribute. TREXIO `nucleus/coord` is frame 0.
@@ -85,6 +86,7 @@ the gates below fail it.
 | Molden (xtb --molden, orca_2mkl -molden) | yes, 5D/7F/9G flags, Cartesian too | yes |
 | Gaussian .fchk | yes: basis (incl. SP), MOs, force constants, gradient, charges, dipole, Vib-E2/Vib-Modes | no |
 | CP2K Molden (`&MO_MOLDEN`) + main output | yes: Molden has no `Sym=` lines (the reader starts an MO at `Ene=`); the output merges energy, forces, Mulliken, GTH potential names, effective charge (`nucleus/charge`, `ecp` kind GTH, ncore = Z - q) | no |
+| MOPAC .aux | yes, below | no |
 | ORCA .hess | yes: merges Hessian, frequencies, modes, IR into an existing file | no |
 Molden: `[Pseudo]` (label, atom, charge left) and `[Core]` (atom: electrons
 removed) give `ecp`; xtb writes neither, though its orbitals are valence only.
@@ -96,7 +98,24 @@ rounded to 1e-9 eV on reading, which gives back the parsed decimals exactly;
 `tests/resultsh5/bands_test.py`. Spin-polarised QE levels of the SCF (KEIGEN)
 are not parsed, so `bands_scf` then has k-points only.
 
-Not done: MOPAC (STO), CP2K run hook (a job does not write the Molden file yet), GROMACS references, NWChem, ECCE-QM
+### MOPAC's .aux (`MopacAux.C`, `addAuxFile` in ResultsFromCalc.C)
+`ai.mopac` adds `AUX(PRECISION=9,MOS=99999|0,XP,XS)` to new inputs,
+`RetainOutputFile` (now a list; the first name is the orbital guess) keeps it.
+- Coefficients refer to Loewdin-orthonormal functions: `orthonormal` = 1,
+  S = 1. Never compute the STO overlap for them. `ResultsFromCalc::stored`
+  hides such a model from the views, which keep the parsed orbitals (mopac.mgf).
+- The Hessian and the modes are in `ORIENTATION_ATOM_X`, not in the frame of
+  the orbitals; the Hessian is mass-weighted. Both are turned back.
+- Several data sets share one file; the last one counts and must be complete.
+- MOPAC lists 3N frequencies, vibrations first. A nearly linear molecule may
+  count as linear: the zero-point energy decides.
+- C.I. (`NUMBER_MICROSTATES` > 1): no orbitals. `AO_CHARGES` must be reproduced.
+- The file is refused when it is cut off, or when its atoms, rigid structure
+  or heat of formation (2e-5 Eh) are not the parsed ones: a rerun at one
+  geometry with another method leaves the first two unchanged.
+Tests: `resultsh5_mopac`, `resultsh5_mopac_turn`, `resultsh5_calc`.
+
+Not done: CP2K run hook (a job does not write the Molden file yet), GROMACS references, NWChem, ECCE-QM
 (writes h5 natively later).
 
 ### Gates every converter must pass (tests/resultsh5)
