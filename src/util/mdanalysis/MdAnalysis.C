@@ -293,17 +293,15 @@ bool displacement(const MdSource& traj, const MdTopology& top, int maxLags,
     std::vector<double> com(3 * nmol);
     for (int m = 0; m < nmol; m++) {
       const float *r0 = &fr.x[3 * first[m]];
-      double acc[3] = {0, 0, 0};
+      double acc[3] = {0, 0, 0}, d[3] = {0, 0, 0};
+      //  Made whole from atom to atom: a chain can be longer than half the box,
+      //  and then the nearest image of its first atom is the wrong one.
       for (int a = 0; a < cnt[m]; a++) {
         const float *r = &fr.x[3 * (first[m] + a)];
-        double d[3] = {r[0] - r0[0], r[1] - r0[1], r[2] - r0[2]};
-        if (!fr.image.empty()) {
-          //  A chain can be longer than half the box, so not the nearest image.
-          for (int k = 0; k < 3; k++) {
-            const int n = fr.image[3 * (first[m] + a) + k] - fr.image[3 * first[m] + k];
-            for (int j = 0; j <= k; j++) d[j] += n * (double)fr.box[k][j];
-          }
-        } else if (!fr.unwrapped) mdMinimumImage(d, fr.box);
+        const float *before = a ? r - 3 : r;
+        double step[3] = {r[0] - before[0], r[1] - before[1], r[2] - before[2]};
+        if (!fr.unwrapped) mdMinimumImage(step, fr.box);
+        for (int k = 0; k < 3; k++) d[k] += step[k];
         const double w = mass[first[m] + a];
         for (int k = 0; k < 3; k++) acc[k] += w * (r0[k] + d[k]);
       }
