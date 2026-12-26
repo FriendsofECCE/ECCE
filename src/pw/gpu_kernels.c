@@ -233,19 +233,208 @@ GPU_INLINE void band_out(const BandArgs* a, GPU_LOCAL F2* s, int longest, int bl
     ((F2*)a->out)[at] = z;
   }
 }
+/* Lengths n = r1 r2 with factors in FAST_FIRST and FAST_SECOND: two passes, each thread
+   one butterfly in registers.  Memory of the card -> r1 -> shared memory -> r2
+   -> memory of the card, so one barrier (two there and back) and nothing copied.
+   With i = j + r2 k and f = k1 + r1 k2 only the factor w^(j k1) is left between
+   the passes.  Needs threads >= 8 max(r1, r2); radix = {r1, r2}. */
+GPU_INLINE void coprime(F2* v, int p, int q, float sign) {   /* p q points, no factors between */
+  F2 x[15], y[7];
+  GPU_UNROLL for (int b = 0; b < q; ++b) {
+    GPU_UNROLL for (int a = 0; a < p; ++a) y[a] = v[(q * a + p * b) % (p * q)];
+    butterfly(y, p, sign);
+    GPU_UNROLL for (int a = 0; a < p; ++a) x[a * q + b] = y[a];
+  }
+  GPU_UNROLL for (int a = 0; a < p; ++a) butterfly(x + a * q, q, sign);
+  GPU_UNROLL for (int k = 0; k < p * q; ++k) v[k] = x[k % p * q + k % q];
+}
+GPU_INLINE void eight(F2* v, float sign) {
+  const float h = 0.707106781f;
+  F2 e[4] = {v[0], v[2], v[4], v[6]}, o[4] = {v[1], v[3], v[5], v[7]};
+  four(e, e + 1, e + 2, e + 3, sign); four(o, o + 1, o + 2, o + 3, sign);
+  o[1] = f2(h * (o[1].x - sign * o[1].y), h * (o[1].y + sign * o[1].x));
+  o[2] = turn(o[2], sign);
+  o[3] = f2(-h * (o[3].x + sign * o[3].y), h * (sign * o[3].x - o[3].y));
+  GPU_UNROLL for (int k = 0; k < 4; ++k) { v[k] = add(e[k], o[k]); v[k + 4] = sub(e[k], o[k]); }
+}
+GPU_INLINE void nine(F2* v, float sign) {
+  const float c[5] = {1.f, 0.766044443f, 0.173648178f, 0.f, -0.939692621f}, s[5] = {0.f, 0.642787610f, 0.984807753f, 0.f, 0.342020143f};
+  F2 x[9];
+  GPU_UNROLL for (int b = 0; b < 3; ++b) {
+    F2 y[3] = {v[b], v[b + 3], v[b + 6]};
+    butterfly(y, 3, sign);
+    GPU_UNROLL for (int a = 0; a < 3; ++a) x[a * 3 + b] = a * b ? mul(y[a], f2(c[a * b], sign * s[a * b])) : y[a];
+  }
+  GPU_UNROLL for (int a = 0; a < 3; ++a) { butterfly(x + 3 * a, 3, sign); GPU_UNROLL for (int k = 0; k < 3; ++k) v[a + 3 * k] = x[3 * a + k]; }
+}
+GPU_INLINE void points(F2* v, int r, float sign) {
+  if (r == 6) coprime(v, 2, 3, sign);
+  else if (r == 8) eight(v, sign);
+  else if (r == 9) nine(v, sign);
+  else if (r == 10) coprime(v, 2, 5, sign);
+  else if (r == 12) coprime(v, 4, 3, sign);
+  else if (r == 15) coprime(v, 3, 5, sign);
+  else butterfly(v, r, sign);
+}
+/* The first and second factors of the lengths up to 64, and of those from 65 to
+   128; twoPasses() in gpu_bands.cpp has the same lists.  Two lists keep the
+   program for the card short: the driver compiles it at the first start. */
+#define FAST_FIRST(L, r, f) if (L == 64) switch (r) { \
+  case 4: f(4); break; case 5: f(5); break; case 6: f(6); break; case 7: f(7); break; case 8: f(8); break; case 9: f(9); break; default: f(10); break; } \
+  else switch (r) { case 9: f(9); break; case 10: f(10); break; case 12: f(12); break; default: f(15); break; }
+#define FAST_SECOND(L, r, f) if (L == 64) switch (r) { \
+  case 3: f(3); break; case 4: f(4); break; case 5: f(5); break; case 6: f(6); break; case 7: f(7); break; default: f(8); break; } \
+  else switch (r) { case 5: f(5); break; case 7: f(7); break; case 8: f(8); break; case 9: f(9); break; default: f(10); break; }
+
+enum { FAST_IN, FAST_UP, FAST_V, FAST_DOWN, FAST_OUT, FAST_RHO };
+/* One of the 8 lines of a block: where its points are read and written. */
+typedef struct {
+  const F2 *from, *x;
+  F2* to;
+  const int* index;
+  const float* v;
+  int band, on;
+} Line;
+GPU_INLINE Line line_of(const BandArgs* a, int kind, int block, int l) {
+  Line z = {0, 0, 0, 0, 0, 0, 0};
+  if (kind == FAST_IN || kind == FAST_OUT) {
+    const int q = block * FFT_LINES + l, b = q / a->count;
+    z.on = b < a->bands;
+    z.index = a->wave + (long long)(q - b * a->count) * a->n2;
+    z.from = z.to = (F2*)a->sticks + (long long)q * a->n2;
+    z.x = (const F2*)a->psi + (long long)b * a->ld;
+    if (kind == FAST_OUT) z.to = (F2*)a->out + (long long)b * a->ld;
+  } else if (kind == FAST_UP || kind == FAST_DOWN) {
+    const int q = block * FFT_LINES + l, plane = q / a->n2, k = q - plane * a->n2, b = plane / a->planes;
+    z.on = b < a->bands;
+    z.index = a->stick + (plane - b * a->planes) * a->n1;
+    z.from = (const F2*)a->sticks + (long long)b * a->count * a->n2 + k;
+    z.to = (F2*)a->box + (long long)plane * a->n1 * a->n2 + k;
+  } else {
+    const int each = a->n1 * a->n2, blocks = (each + FFT_LINES - 1) / FFT_LINES, b = kind == FAST_V ? block / blocks : 0, q = (block - b * blocks) * FFT_LINES + l;
+    z.on = q < each;
+    z.v = a->v + q;
+    z.from = z.to = (F2*)a->box + (long long)b * a->planes * each + q;
+    if (kind == FAST_RHO) z.to = (F2*)(a->out + q);
+  }
+  return z;
+}
+GPU_INLINE F2 fetch(const BandArgs* a, int kind, const Line* z, int i) {
+  const F2 zero = {0, 0};
+  if (kind == FAST_IN) { const int g = z->index[i]; return g < 0 ? zero : z->x[g]; }
+  if (kind == FAST_UP) { const int c = z->index[i]; return c < 0 ? zero : z->from[(long long)c * a->n2]; }
+  if (kind == FAST_DOWN) return z->to[(long long)i * a->n2];
+  if (kind == FAST_OUT) return z->from[i];
+  const int gap = a->n0 - a->planes;
+  if (i >= a->up && i < a->up + gap) return zero;
+  return z->from[(long long)(i < a->up ? i : i - gap) * (a->n1 * a->n2)];
+}
+GPU_INLINE void store(const BandArgs* a, int kind, const Line* z, int i, F2 f) {
+  if (kind == FAST_IN) z->to[i] = f;
+  else if (kind == FAST_UP) z->to[(long long)i * a->n2] = f;
+  else if (kind == FAST_DOWN) { const int c = z->index[i]; if (c >= 0) ((F2*)z->from)[(long long)c * a->n2] = f; }
+  else if (kind == FAST_OUT) {
+    const int g = z->index[i];
+    if (g >= 0) { const F2 x = z->x[g]; const float t = a->kinetic[g]; const F2 y = {f.x + t * x.x, f.y + t * x.y}; z->to[g] = y; }
+  } else {
+    const int gap = a->n0 - a->planes;
+    if (i < a->up || i >= a->up + gap) z->to[(long long)(i < a->up ? i : i - gap) * (a->n1 * a->n2)] = f;
+  }
+}
+GPU_INLINE F2 factor(const BandArgs* a, int at, float sign) { const F2 w = ((const F2*)a->twiddle)[at]; return f2(w.x, sign * w.y); }
+/* First pass: line l, j < r2. */
+GPU_INLINE void pass_one(const BandArgs* a, GPU_LOCAL F2* s, int kind, const Line* z, int l, int j, int r1, float sign) {
+  const int r2 = a->radix[1];
+  F2 v[15];
+  GPU_UNROLL for (int k = 0; k < r1; ++k) v[k] = fetch(a, kind, z, j + r2 * k);
+  points(v, r1, sign);
+  GPU_UNROLL for (int k = 1; k < r1; ++k) v[k] = mul(v[k], factor(a, j * k, sign));
+  GPU_UNROLL for (int k = 0; k < r1; ++k) { const int at = (k * r2 + j) * FFT_LINES + l; s[at].x = v[k].x; s[at].y = v[k].y; }
+}
+/* Second pass: line l, k1 < r1; V and the way back at once, or the density. */
+GPU_INLINE void pass_two(const BandArgs* a, GPU_LOCAL F2* s, int kind, const Line* z, float* sum, float weight, int l, int k1, int r2, float sign) {
+  const int r1 = a->radix[0];
+  F2 v[15];
+  GPU_UNROLL for (int j = 0; j < r2; ++j) { const int at = (k1 * r2 + j) * FFT_LINES + l; v[j].x = s[at].x; v[j].y = s[at].y; }
+  points(v, r2, sign);
+  if (kind == FAST_RHO) { GPU_UNROLL for (int k = 0; k < r2; ++k) sum[k] += weight * (v[k].x * v[k].x + v[k].y * v[k].y); return; }
+  if (kind != FAST_V) { GPU_UNROLL for (int k = 0; k < r2; ++k) store(a, kind, z, k1 + r1 * k, v[k]); return; }
+  GPU_UNROLL for (int k = 0; k < r2; ++k) { const float f = z->v[(long long)(k1 + r1 * k) * (a->n1 * a->n2)] * a->factor; v[k].x *= f; v[k].y *= f; }
+  points(v, r2, -sign);
+  GPU_UNROLL for (int j = 0; j < r2; ++j) { const int at = (k1 * r2 + j) * FFT_LINES + l; s[at].x = v[j].x; s[at].y = v[j].y; }
+}
+GPU_INLINE void pass_back(const BandArgs* a, GPU_LOCAL F2* s, const Line* z, int l, int j, int r1, float sign) {
+  const int r2 = a->radix[1];
+  F2 v[15];
+  GPU_UNROLL for (int k = 0; k < r1; ++k) { const int at = (k * r2 + j) * FFT_LINES + l; v[k].x = s[at].x; v[k].y = s[at].y; }
+  GPU_UNROLL for (int k = 1; k < r1; ++k) v[k] = mul(v[k], factor(a, j * k, sign));
+  points(v, r1, sign);
+  GPU_UNROLL for (int k = 0; k < r1; ++k) store(a, FAST_V, z, j + r2 * k, v[k]);
+}
+#define ONE(r) pass_one(a, s, kind, &z, l, j, r, sign)
+#define TWO(r) pass_two(a, s, kind, &z, 0, 0, l, j, r, sign)
+#define BACK(r) pass_back(a, s, &z, l, j, r, -sign)
+GPU_INLINE void fast(const BandArgs* a, GPU_LOCAL F2* s, int longest, int kind, int block, int threads) {
+  const float sign = kind == FAST_DOWN || kind == FAST_OUT ? -1.f : 1.f;
+  GPU_THREADS(t) if (t < FFT_LINES * a->radix[1]) {
+    const int l = t % FFT_LINES, j = t / FFT_LINES;
+    const Line z = line_of(a, kind, block, l);
+    if (z.on) { FAST_FIRST(longest, a->radix[0], ONE) }
+  }
+  GPU_THREADS(t) if (t < FFT_LINES * a->radix[0]) {
+    const int l = t % FFT_LINES, j = t / FFT_LINES;
+    const Line z = line_of(a, kind, block, l);
+    if (z.on) { FAST_SECOND(longest, a->radix[1], TWO) }
+  }
+  if (kind == FAST_V) GPU_THREADS(t) if (t < FFT_LINES * a->radix[1]) {
+    const int l = t % FFT_LINES, j = t / FFT_LINES;
+    const Line z = line_of(a, kind, block, l);
+    if (z.on) { FAST_FIRST(longest, a->radix[0], BACK) }
+  }
+}
+#define ONE_RHO(r) pass_one(a, s, FAST_RHO, &z, l, j, r, 1.f)
+#define TWO_RHO(r) pass_two(a, s, FAST_RHO, &z, GPU_P(sum, t), a->weights[b], l, j, r, 1.f)
+GPU_INLINE void fast_density(const BandArgs* a, GPU_LOCAL F2* s, int longest, int block, int threads) {
+  const int each = a->n1 * a->n2;
+  GPU_PRIVATE(float, sum, 15);
+  GPU_THREADS(t) GPU_UNROLL for (int k = 0; k < 15; ++k) GPU_P(sum, t)[k] = 0;
+  for (int b = 0; b < a->bands; ++b) {
+    GPU_THREADS(t) if (t < FFT_LINES * a->radix[1]) {
+      const int l = t % FFT_LINES, j = t / FFT_LINES;
+      Line z = line_of(a, FAST_RHO, block, l);
+      z.from += (long long)b * a->planes * each;
+      if (z.on) { FAST_FIRST(longest, a->radix[0], ONE_RHO) }
+    }
+    GPU_THREADS(t) if (t < FFT_LINES * a->radix[0]) {
+      const int l = t % FFT_LINES, j = t / FFT_LINES;
+      const Line z = line_of(a, FAST_RHO, block, l);
+      if (z.on) { FAST_SECOND(longest, a->radix[1], TWO_RHO) }
+    }
+  }
+  GPU_THREADS(t) if (t < FFT_LINES * a->radix[0]) {
+    const Line z = line_of(a, FAST_RHO, block, t % FFT_LINES);
+    if (z.on) for (int k = 0; k < a->radix[1]; ++k) ((float*)z.to)[(long long)(t / FFT_LINES + a->radix[0] * k) * each] += GPU_P(sum, t)[k];
+  }
+}
+
 /* The shared memory is reserved for the longest line, and decides how many
-   blocks a multiprocessor holds: hence three sizes. */
-#define BAND_KERNELS(L) \
+   blocks a multiprocessor holds: hence two sizes, and one for other lengths. */
+#define BAND_DECLARE(L) \
   GPU_DECLARE(pw_in_##L, BandArgs) GPU_DECLARE(pw_up_##L, BandArgs) GPU_DECLARE(pw_v_##L, BandArgs) \
-  GPU_DECLARE(pw_down_##L, BandArgs) GPU_DECLARE(pw_out_##L, BandArgs) GPU_DECLARE(pw_rho_##L, BandArgs) \
+  GPU_DECLARE(pw_down_##L, BandArgs) GPU_DECLARE(pw_out_##L, BandArgs) GPU_DECLARE(pw_rho_##L, BandArgs)
+#define FAST_KERNEL(name, L, kind) GPU_KERNEL(name##_##L, BandArgs) { GPU_SHARED F2 s[L * FFT_LINES]; fast(&a, s, L, kind, block, threads); }
+#define FAST_KERNELS(L) BAND_DECLARE(L) \
+  FAST_KERNEL(pw_in, L, FAST_IN) FAST_KERNEL(pw_up, L, FAST_UP) FAST_KERNEL(pw_v, L, FAST_V) FAST_KERNEL(pw_down, L, FAST_DOWN) FAST_KERNEL(pw_out, L, FAST_OUT) \
+  GPU_KERNEL(pw_rho_##L, BandArgs) { GPU_SHARED F2 s[L * FFT_LINES]; fast_density(&a, s, L, block, threads); }
+#define BAND_KERNELS(L) BAND_DECLARE(L) \
   GPU_KERNEL(pw_in_##L, BandArgs) { GPU_SHARED F2 s[2 * L * FFT_LINES]; band_in(&a, s, L, block, threads); } \
   GPU_KERNEL(pw_up_##L, BandArgs) { GPU_SHARED F2 s[2 * L * FFT_LINES]; band_plane(&a, s, L, 0, block, threads); } \
   GPU_KERNEL(pw_v_##L, BandArgs) { GPU_SHARED F2 s[2 * L * FFT_LINES]; band_v(&a, s, L, block, threads); } \
   GPU_KERNEL(pw_down_##L, BandArgs) { GPU_SHARED F2 s[2 * L * FFT_LINES]; band_plane(&a, s, L, 1, block, threads); } \
   GPU_KERNEL(pw_out_##L, BandArgs) { GPU_SHARED F2 s[2 * L * FFT_LINES]; band_out(&a, s, L, block, threads); } \
   GPU_KERNEL(pw_rho_##L, BandArgs) { GPU_SHARED F2 s[2 * L * FFT_LINES]; GPU_SHARED float sum[L * FFT_LINES]; band_density(&a, s, sum, L, block, threads); }
-BAND_KERNELS(64)
-BAND_KERNELS(128)
+FAST_KERNELS(64)
+FAST_KERNELS(128)
 BAND_KERNELS(256)
 
 /* A^T X in pieces of the inner dimension, one result per piece: a few bands

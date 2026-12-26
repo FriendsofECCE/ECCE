@@ -43,7 +43,17 @@ Eigen::Index even(Eigen::Index n) { return n + (n & 1); }   // the matrix produc
 int chunks(Eigen::Index n) { return static_cast<int>((n + CHUNK - 1) / CHUNK); }
 constexpr int kBatch = 64;   // bands that go through the grid together
 
-struct Axis { std::vector<int> radix; const float* twiddle = nullptr; int longest = 0; };
+struct Axis { std::vector<int> radix; const float* twiddle = nullptr; int longest = 0, threads = 256; };
+
+// {r1, r2} with r1 r2 = n for the kernels with two passes (FAST_FIRST and
+// FAST_SECOND in gpu_kernels.c), as equal as possible; empty when there is none.
+std::vector<int> twoPasses(int n) {
+  if (n > 128) return {};
+  const std::vector<int> first = n <= 64 ? std::vector<int>{4, 5, 6, 7, 8, 9, 10} : std::vector<int>{9, 10, 12, 15};
+  const std::vector<int> second = n <= 64 ? std::vector<int>{3, 4, 5, 6, 7, 8} : std::vector<int>{5, 7, 8, 9, 10};
+  for (int a : first) for (int b : second) if (a * b == n && a >= b) return {a, b};
+  return {};
+}
 
 }  // namespace
 
@@ -160,7 +170,7 @@ struct CardBands::Impl {
       case kV: count = a.bands * blocks(a.n1 * a.n2); break;
       case kRho: count = blocks(a.n1 * a.n2); break;
     }
-    d->launch(int(step) + (x.longest == 64 ? k_pw_in_64 : x.longest == 128 ? k_pw_in_128 : k_pw_in_256), count, x.longest == 64 ? 128 : 256, a);
+    d->launch(int(step) + (x.longest == 64 ? k_pw_in_64 : x.longest == 128 ? k_pw_in_128 : k_pw_in_256), count, x.threads, a);
   }
   void local(const Point& p, const float* x, int bands, float* out) {
     for (int b = 0; b < bands; b += kBatch) {
@@ -256,8 +266,10 @@ std::unique_ptr<CardBands> CardBands::make(const std::array<int, 3>& grid, bool 
     const int n = grid[x];
     std::vector<float> w(2 * n);
     for (int j = 0; j < n; ++j) { w[2 * j] = float(std::cos(2 * kPi * j / n)); w[2 * j + 1] = float(std::sin(2 * kPi * j / n)); }
-    i->axis[x].radix = radix[x];
-    i->axis[x].longest = n <= 64 ? 64 : n <= 128 ? 128 : 256;
+    const std::vector<int> two = twoPasses(n);
+    i->axis[x].radix = two.empty() ? radix[x] : two;
+    i->axis[x].longest = two.empty() ? 256 : n <= 64 ? 64 : 128;
+    if (!two.empty()) i->axis[x].threads = BAND_LINES * two[0];
     i->axis[x].twiddle = i->twiddles[x].put(*i->d, w);
   }
   return std::unique_ptr<CardBands>(new CardBands(std::move(i)));
