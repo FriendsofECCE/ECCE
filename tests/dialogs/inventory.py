@@ -8,6 +8,7 @@ one run does not see the whole dialog.  This runs it once per
 the union, recording for each offered string which contexts offered it.
 """
 
+import re
 import collections
 
 import harness
@@ -33,6 +34,14 @@ class Offer(object):
             self.labels.add(label)
         if site:
             self.sites.add(site)
+
+
+def singleBars(path):
+    """Conditions like "runtype==A|B": they compare with the text "A|B", never
+    true.  A list of values is a named one ("runtype in @AB")."""
+    with open(path, encoding="utf-8") as handle:
+        return sorted(set("a condition compares with a list: " + c for c in re.findall(
+            r'(?:when|enable_if)="([^"]*[^|"]\|[^|"][^"]*)"', handle.read())))
 
 
 def collect(display, code, verbose=False):
@@ -70,6 +79,8 @@ def collect(display, code, verbose=False):
                 context += "/" + extra["runType"]
             try:
                 if path.endswith(".dlg"):
+                    for wrong in singleBars(path):
+                        failures.append("%s %s: %s" % (code.name, _base(path), wrong))
                     inv = harness.runNative(path, category=category,
                                             theory=theory, **extra)
                 else:
