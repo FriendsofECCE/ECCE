@@ -1032,9 +1032,12 @@ void CalcEd::doSetContext(const string& codeName)
     p_GUIValues = new GUIValues();
     enableSave();
   } else if (isReady() && p_iCalc->isFragmentNew()) {
-    p_feedback->setMessage("Chemical system has changed since the "
-            "Electronic Structure Editor was last up.  Resetting runtype "
-            "details dialog values to defaults; theory details are kept.", WxFeedback::WARNING);
+    // A new calculation has no saved details that could be reset.
+    const std::unique_ptr<GUIValues> saved(p_iCalc->guiparams());
+    if (saved && saved->containsKeyPrefix("ES.Runtype"))
+      p_feedback->setMessage("The structure has changed since the Calculation "
+              "Editor was last open.  The runtype details are back at their "
+              "defaults; the theory details are kept.", WxFeedback::WARNING);
     p_GUIValues = storedTheoryValues(p_iCalc);
     enableSave();
   } else if (isReady() && !p_iCalc->isInputFileNew()) {
@@ -4533,6 +4536,7 @@ void CalcEd::resetTheoryDetails()
     delete p_GUIValues;
   }
   p_GUIValues = new GUIValues();
+  p_runtypeEdited = false;
   storeUseSymmetry(useSymmetry);
 
   if (!p_startUp) {
@@ -4554,8 +4558,15 @@ void CalcEd::resetRuntypeDetails()
   }
 
   if (!p_startUp) {
-    p_feedback->setMessage("Changing the runtype overrides all runtype detail "
-            "field changes.", WxFeedback::WARNING);
+    // A warning only when there was something to lose.
+    if (p_runtypeEdited)
+      p_feedback->setMessage("Changing the runtype overrides all runtype detail "
+              "field changes.", WxFeedback::WARNING);
+    else
+      p_feedback->setMessage("The runtype details are the defaults of " +
+                             getRuntypeName().ToStdString() + ".",
+                             WxFeedback::INFO);
+    p_runtypeEdited = false;
     startRuntypeApp(true);
   }
 }
@@ -6810,6 +6821,7 @@ void CalcEd::processRuntypeInput(const char* databuf)
 
   if (p_GUIValues->append(databuf)) {
     p_runtypeInFlag = true;
+    if (p_runtypeInitFlag) p_runtypeEdited = true;
     if (box != NULL)
       for (GUIValues::const_iterator it = box->begin();
            it != box->end(); ++it)

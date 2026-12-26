@@ -673,6 +673,8 @@ class CalcEd: public CalcEdGUI,
     bool              p_runtypeInFlag;
     bool              p_runtypeHoldFlag;
     bool              p_runtypeInitFlag;
+    // The user changed a runtype detail since the dialog's defaults came.
+    bool              p_runtypeEdited = false;
 };
 
 #endif // _CALCED_H_
