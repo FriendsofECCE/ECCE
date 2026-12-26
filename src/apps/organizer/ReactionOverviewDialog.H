@@ -52,11 +52,17 @@ public:
   std::string profileText() const;
   /** Every profile's export layout, lines prefixed "layout p ". */
   std::string layoutText() const;
-  /** Reaction n's (1-based) part of the text: numbers, soft modes, rates. */
+  /** Reaction n's (1-based) part of the text in kJ/mol: numbers, soft modes, rates. */
   std::string clickText(int n);
+  /** The same in the unit shown, for every reaction (Copy Details). */
+  std::string detailsText() const;
   /** All profiles, one under the other; false when there is none. */
   bool savePng(const std::string& file) const;
-  bool saveCsv(const std::string& file) const;
+  bool saveCsv(const std::string& file, EnergyUnitChoice::Unit u = EnergyUnitChoice::KJ) const;
+  /** The table as shown: one line per row, cells separated by tabs (test hook). */
+  std::string shownTable() const;
+  /** Test hook: draws in this unit without changing the setting. */
+  void showUnit(EnergyUnitChoice::Unit u);
   /** One line per transition-state reaction: its barrier and k at the dialog's T. */
   std::string rateText() const;
   void setTemperature(const std::string& kelvin);
@@ -82,8 +88,7 @@ private:
   };
   void update();
   std::string p_base;
-  std::string reactionText(int n) const;
-  std::string detailsText() const;
+  std::string reactionText(int n, EnergyUnitChoice::Unit u) const;
   void showProfiles();
   void fitContent(bool wantChart);
   wxScrolledWindow *p_body;
@@ -126,7 +131,13 @@ private:
   std::vector<int> p_profileRow;   ///< profile -> p_rows index
   std::string p_csv, p_error;
   bool p_anyTs = false;
-  std::string rateLines(int n) const;
+  std::string rateLines(int n, EnergyUnitChoice::Unit u) const;
+  std::string p_shownT, p_shownTreatment;   ///< what p_rows were computed with
+  EnergyUnitChoice::Unit p_unit = EnergyUnitChoice::KJ;
+  wxChoice *p_unitChoice = 0;
+  /** Rows and profiles stay in kJ/mol; this writes one of them in the unit shown. */
+  std::string energy(double kJ, int kjDecimals = 2) const
+  { return EnergyUnitChoice::textFromKJ(kJ, p_unit, kjDecimals); }
 };
 
 #endif

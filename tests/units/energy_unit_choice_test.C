@@ -24,5 +24,15 @@ int main()
   // A script that names no unit gets kJ/mol, whatever the setting.
   assert(fromWord("") == KJ && fromWord("kcal") == KCAL && fromWord("hartree") == HARTREE);
   assert(choices().size() == 3 && choices()[0] == KJ);
+
+  // Text keeps the resolution of the kJ/mol number it comes from.
+  assert(textFromKJ(41.84, KJ, 2) == "41.84" && textFromKJ(41.84, KCAL, 2) == "10.00");
+  assert(textFromKJ(2625.4996394799, HARTREE, 2) == "1.00000");
+
+  // An exported table: only the energy columns change, and their names say so.
+  const std::string csv = "# note, 1\nr,dG_kJ_mol,dS_J_mol_K,F_kJ/mol/nm\n\"a, b\",41.840,41.840,41.840\nc,,1,2\n\nr,Gcorr_kJ_mol\na,41.84\n";
+  assert(csvFromKJ(csv, KJ) == csv);
+  assert(csvFromKJ(csv, KCAL) == "# note, 1\nr,dG_kcal_mol,dS_J_mol_K,F_kJ/mol/nm\n\"a, b\",10.000,41.840,41.840\nc,,1,2\n\nr,Gcorr_kJ_mol\na,41.84\n");
+  assert(csvFromKJ("x,pmf_kJ_per_mol\n1,2625.500", HARTREE) == "x,pmf_hartree\n1,1.000000");
   puts("ok");
 }

@@ -61,7 +61,11 @@ def run(display):
         png = os.environ.get("ECCE_OVERVIEW_PNG") or os.path.join(work, "chart.png")
         csvOut = os.path.join(work, "chart.csv")
         cmds = os.path.join(work, "commands")
-        open(cmds, "w").write("reactionoverview %s qrrho-grimme:100 %s %s\n" % (rx, png, csvOut))
+        inUnit = {u: os.path.join(work, u + ".csv") for u in ("kcal", "hartree")}
+        with open(cmds, "w") as f:
+            f.write("reactionoverview %s qrrho-grimme:100 %s %s\n" % (rx, png, csvOut))
+            for u, path in inUnit.items():
+                f.write("reactionoverview %s qrrho-grimme:100 - %s 298.15 - %s\n" % (rx, path, u))
         home = tempfile.mkdtemp(prefix="ecce-overview-home-")
         try:
             env = dict(os.environ, ECCE_HOME=apps.INSTALL, ECCE_REALUSERHOME=home)
@@ -79,7 +83,7 @@ def run(display):
             check(False, "the Organizer ran", "CRASHED (%s)" % result.signalName)
             return
         got = re.findall(r"ECCE_TEST_ORGANIZER: reactionoverview .*?: (ok.*)", log)
-        if not check(len(got) == 1, "the command answered", run_tests._tail(log, 30)):
+        if not check(len(got) == 3, "the commands answered", run_tests._tail(log, 30)):
             return
         lines = got[0].split(" | ")
         rows = list(csv.DictReader(io.StringIO(cli.split("\n\n")[0])))
@@ -114,6 +118,26 @@ def run(display):
         check(any(l.startswith(("Soft modes (< 100 cm-1)", "Soft modes (< 100 cm⁻¹)")) for l in lines), "the click names the 100 cm-1 limit")
         exp = open(csvOut).read() if os.path.exists(csvOut) else ""
         check(exp.split("\n\n")[0].strip() == cli.split("\n\n")[0].strip(), "the CSV export is the CLI's table")
+        # The energy unit (#520): same reactions, other unit in the table, the copied text and the CSV.
+        for k, (u, head, column, factor, dec) in enumerate((
+                ("kcal", "kcal mol⁻¹", "dG_kcal_mol", 1 / 4.184, 2),
+                ("hartree", "Hartree", "dG_hartree", 1 / 2625.4996394799, 5)), 1):
+            other = got[k].split(" | ")
+            table = [l[len("shown "):].split("\t") for l in other if l.startswith("shown ")]
+            check(table and table[0][5] == "ΔG / " + head, u + ": the column names the unit", str(table[:1]))
+            want = "%.*f" % (dec, float(rows[0]["dG_kJ_mol"]) * factor)
+            check(len(table) == 3 and abs(float(table[1][5].replace("−", "-")) - float(want)) < 1.5 * 10 ** -dec,
+                  u + ": the table's ΔG", str(table[1:2]) + " " + want)
+            check(len(table) == 3 and table[1][4].replace("−", "-") == "%.2f" % float(rows[0]["dS_J_mol_K"]),
+                  u + ": ΔS stays in J/(mol K)")
+            copied = "\n".join(l for l in other if l.startswith("copied "))
+            check({"kcal": "kcal/mol", "hartree": "Hartree"}[u] in copied and "kJ/mol" not in copied,
+                  u + ": the copied text is in that unit", copied[:300])
+            out = list(csv.DictReader(io.StringIO(open(inUnit[u]).read().split("\n\n")[0])))
+            check(len(out) == 2 and abs(float(out[0][column]) - float(rows[0]["dG_kJ_mol"]) * factor) < 1e-3
+                  and out[0]["dS_J_mol_K"] == rows[0]["dS_J_mol_K"], u + ": the CSV", str(out[:1]))
+            check([l for l in other if l.startswith("reaction ")] == [l for l in lines if l.startswith("reaction ")],
+                  u + ": the numbers for scripts stay in kJ/mol")
         check("png failed" in lines and not os.path.exists(png),
               "no PNG without a reaction with [ts]", str(lines[-3:]))
     finally:
