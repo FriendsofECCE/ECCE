@@ -77,7 +77,7 @@
       &HF
         FRACTION 0.25
         &SCREENING
-          EPS_SCHWARZ 1.0E-7
+          EPS_SCHWARZ 1.0E-6
         &END SCREENING
         &INTERACTION_POTENTIAL
           POTENTIAL_TYPE SHORTRANGE

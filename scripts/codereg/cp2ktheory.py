@@ -97,7 +97,7 @@ class Cp2kTheoryPanel(EccePanel):
         hybSizer.AddWidget(self.coulombCutoff)
         self.epsSchwarz = EcceExpInput(
             self, name="ES.Theory.GPW.EpsSchwarz",
-            default=1e-7, hardRange="(0..)",
+            default=1e-6, hardRange="(0..)",
             label="Schwarz screening:", export=1)
         hybSizer.AddWidget(self.epsSchwarz)
         self.exMemory = EcceFloatInput(

@@ -321,6 +321,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [H2 curves (#858): ORCA has no rigid scan, GuessMix per point, closed-shell CCSD gradients; Fit Morse = ecce-morse --json](h2-curves-morse-fit-and-orca-scan-facts-858.md)
 - [ORCA RI summaries need legacy keys and effective output settings (#894)](orca-ri-summary-follows-input-and-output.md)
 - [CP2K hybrid: the user's CP2K command runs twice, first in cp2k-pbe/ on a copy of the input (#589)](cp2k-hybrid-runs-the-command-twice-589.md)
+- [CP2K hybrids: EPS_SCHWARZ 1.0E-6 is the default, from CP2K's own examples; CP2K itself has 1.0E-10 (#589)](cp2k-eps-schwarz-default-589.md)
 - [MOPAC and CP2K final orbitals: density staging and restart retention (#407)](mopac-cp2k-final-orbitals-407.md)
 
 - [ORCA scan point orbitals: select converged final evaluations, not optimizer iterations (#549)](orca-scan-point-orbitals-549.md)

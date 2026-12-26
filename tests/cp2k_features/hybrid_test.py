@@ -80,6 +80,9 @@ def main():
         text, err = golden("water-pbe0", BOX, PBE0)
         r.check("CUTOFF_RADIUS [angstrom] 4.9500" in text and not err,
                 "PBE0: the automatic radius is below half of 10 angstrom, no warning (%s)" % err.strip())
+        own, _, _ = deck(BOX, PBE0 + [K + "EpsSchwarz: 1e-07"])
+        r.check("EPS_SCHWARZ 1.0E-6" in text and "EPS_SCHWARZ 1e-07" in own,
+                "Schwarz screening: 1.0E-6, and a value of the calculation is kept")
         text, err = golden("water-pbe0-noadmm", BOX, PBE0 + [K + "UseADMM: FALSE", K + "StartFromPBE: FALSE"])
         r.check("ADMM" not in text and "AUX_FIT" not in text and "@" not in text,
                 "without ADMM and without the PBE start neither is in the input")

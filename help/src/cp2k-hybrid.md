@@ -13,7 +13,9 @@ The settings are in the box **Hybrid Functional (PBE0, HSE06)**:
   It must be less than half the smallest width of the cell. With 0, ECCE takes
   the largest radius that fits, at most 6 Å.
 - **Schwarz screening** is the size below which an exchange integral is
-  left out.
+  left out: 1.0E-6, as in CP2K's own examples. A smaller value is more accurate and
+  slower. Use 1.0E-7 or 1.0E-8 to check a result, when the calculation does
+  not converge, or when CP2K warns that the Kohn-Sham matrix is not 100 % occupied.
 - **Integral memory per process** is in GB. Integrals that do not fit are
   calculated again in every SCF step, which is slower.
 - **Auxiliary basis (ADMM)** and **Auxiliary basis file** are explained below.
@@ -62,6 +64,24 @@ The PBE run for the starting orbitals adds about 17 s to each hybrid
 calculation. For one small molecule the auxiliary basis costs more than it
 saves. The time and memory of exact exchange grow quickly with the number of
 atoms and with the size of the basis set, so try a small cell first.
+
+A supercell of 64 silicon atoms with the auxiliary basis and Schwarz screening
+1.0E-6, on 28 processor cores:
+
+| Calculation | Band gap | Time |
+|---|---|---|
+| PBE | 0.76 eV | |
+| HSE06 | 1.42 eV | 14 min |
+| PBE0 | 1.92 eV | 6 min |
+
+The measured gap of silicon is 1.17 eV. The calculation has one k-point in this
+supercell, so none of these gaps is converged with the size of the cell.
+
+A dense crystal costs more, not less: 64 atoms of diamond did not finish one step
+in 40 minutes on the same 28 cores, because more atoms lie within the reach of
+the exchange. The first step takes most of the time, as it calculates the
+integrals, and **Integral memory per process** decides whether the later steps can
+use them again.
 
 ## Limits
 

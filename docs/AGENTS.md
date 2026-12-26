@@ -5099,7 +5099,7 @@ band is its end: no barrier was found".
 
 CP2K hybrids (#589): `ES.Theory.GPW.Functional` = `PBE0` or `HSE06`, with
 `.ExchangeFraction` (0.25), `.CoulombCutoff` (Å, PBE0 only; 0: just below half the
-smallest width of the cell, at most 6), `.EpsSchwarz` (1e-7), `.ExchangeMemory` (GB per
+smallest width of the cell, at most 6), `.EpsSchwarz` (1e-6), `.ExchangeMemory` (GB per
 process, 2), `.UseADMM` (1), `.ADMMBasisFile` (`BASIS_ADMM_UZH`) and `.StartFromPBE`
 (1). `ai.cp2k` writes `@SET ECCE_PBE_START 0` at the top of the input; the job script
 then runs the same CP2K command first in `cp2k-pbe/` on a copy with 1 there (a PBE

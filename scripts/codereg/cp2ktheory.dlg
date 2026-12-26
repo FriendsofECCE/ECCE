@@ -15,7 +15,7 @@ combo name=ES.Theory.GPW.Dispersion label="Dispersion:" choices="None|DFT-D3 (ze
 box label="Hybrid Functional (PBE0, HSE06)" cols=2
 float name=ES.Theory.GPW.ExchangeFraction label="Exact exchange fraction:" default=0.25 hard="(0..1]" soft="[0.1..0.5]" export=1 enable_if="ES.Theory.GPW.Functional in @HYBRIDS"
 float name=ES.Theory.GPW.CoulombCutoff label="PBE0 cutoff radius (0 = automatic):" unit=Angstrom default=0.0 hard="[0..)" soft="[0..10]" export=1 enable_if="ES.Theory.GPW.Functional==PBE0"
-float name=ES.Theory.GPW.EpsSchwarz label="Schwarz screening:" default=1e-07 exp=1 hard="(0..)" export=1 enable_if="ES.Theory.GPW.Functional in @HYBRIDS"
+float name=ES.Theory.GPW.EpsSchwarz label="Schwarz screening:" default=1e-06 exp=1 hard="(0..)" export=1 enable_if="ES.Theory.GPW.Functional in @HYBRIDS"
 float name=ES.Theory.GPW.ExchangeMemory label="Integral memory per process:" unit=GB default=2.0 hard="(0..)" soft="[0.5..64]" export=1 enable_if="ES.Theory.GPW.Functional in @HYBRIDS"
 check name=ES.Theory.GPW.UseADMM label=" Auxiliary basis (ADMM)" default=1 export=1 enable_if="ES.Theory.GPW.Functional in @HYBRIDS"
 text name=ES.Theory.GPW.ADMMBasisFile label="Auxiliary basis file:" default=BASIS_ADMM_UZH export=1 enable_if="ES.Theory.GPW.Functional in @HYBRIDS && ES.Theory.GPW.UseADMM"

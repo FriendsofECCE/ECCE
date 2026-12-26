@@ -424,7 +424,7 @@ class CP2K(Generator):
             potential = [b'POTENTIAL_TYPE SHORTRANGE', b'OMEGA 0.11']
         memory = numeric(self.numOr('ES.Theory.GPW.ExchangeMemory', b'2.0'))
         hf = ([b'&HF', b'  FRACTION ' + part, b'  &SCREENING',
-               b'    EPS_SCHWARZ ' + self.numOr('ES.Theory.GPW.EpsSchwarz', b'1.0E-7'), b'  &END SCREENING',
+               b'    EPS_SCHWARZ ' + self.numOr('ES.Theory.GPW.EpsSchwarz', b'1.0E-6'), b'  &END SCREENING',
                b'  &INTERACTION_POTENTIAL'] + indent(4, potential) + [b'  &END INTERACTION_POTENTIAL',
                b'  &MEMORY', b'    MAX_MEMORY %d' % max(1, round(memory * 1024)), b'  &END MEMORY', b'&END HF'])
         return [b'&XC_FUNCTIONAL'] + indent(2, functional) + [b'&END XC_FUNCTIONAL'] + hf
