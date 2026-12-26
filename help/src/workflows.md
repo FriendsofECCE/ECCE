@@ -309,9 +309,24 @@ as for any other TS Search,
 so sources that list their atoms in different orders are handled there.
 
 The atoms of the product are matched to those of the reactant so that the
-fewest bonds are broken and formed; between equal matches the handedness of the
-centres and then the shortest distances decide. A warning under the structures
-names the atoms when hydrogens change place or when the match is not certain.
+fewest bonds are broken and formed. When both structures list the elements in
+the same order, that numbering is kept unless another one changes fewer bonds.
+A ring or a methyl group that you turned therefore stays turned. If the lists
+differ, the handedness of the centres and then the shortest distances decide
+between equal matches. Deuterium and tritium are never matched to hydrogen.
+
+A warning under the structures appears in these cases:
+
+- The atoms were renumbered because this changes fewer bonds. The warning lists
+  the bonds that your own numbering would break and form. A reaction between
+  equal places, such as the double proton transfer in the formic acid dimer,
+  is an example: with other numbers no bond changes at all.
+- Your numbering was kept, but another one changes as many bonds and moves the
+  atoms much less. The warning names the atoms.
+- Two matches with different bonds are about equally good.
+- The match is not certain, because there were too many possible matches to try
+  them all.
+
 Compare the numbering of these atoms in both structures before the launch.
 
 The join takes over the method of its reactant (or of another source of the same
