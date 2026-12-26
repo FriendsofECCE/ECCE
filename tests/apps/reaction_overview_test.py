@@ -112,7 +112,7 @@ def run(display):
                   "reaction %d: dH and dS equal the CLI" % n, str(hs))
             check(abs(float(r["dH_kJ_mol"]) - 298.15e-3 * float(r["dS_J_mol_K"])
                       - float(r["dG_kJ_mol"])) < 0.01, "reaction %d: dG = dH - T dS" % n, str(r))
-        click = [l for l in lines if ("cm-1" in l or "cm⁻¹" in l) and "soft-" in l]
+        click = [l for l in lines if ("cm-1" in l or "cm⁻¹" in l) and "soft-" in l and not l.startswith("copied ")]
         check(len(click) == 4, "a click lists the four soft modes (a: 25, 60; b: 40, 90)",
               " | ".join(lines))
         check(any(l.startswith(("Soft modes (< 100 cm-1)", "Soft modes (< 100 cm⁻¹)")) for l in lines), "the click names the 100 cm-1 limit")
