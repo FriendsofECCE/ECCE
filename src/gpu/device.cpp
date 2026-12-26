@@ -51,7 +51,11 @@ class Card : public Device {
   explicit Card(const Module& m) : d_(driver()) {
     int count = 0;
     CUdevice dev = 0;
-    if (d_.Init(0) || d_.DeviceGetCount(&count) || count < 1) throw Error("No NVIDIA graphics card is ready for computing.");
+    if (d_.Init(0) || d_.DeviceGetCount(&count) || count < 1) {
+      Error e("No NVIDIA graphics card is ready for computing.");
+      e.absent = true;
+      throw e;
+    }
     char name[128] = "";
     size_t bytes = 0;
     check(d_.DeviceGet(&dev, 0), "be opened");
@@ -146,10 +150,13 @@ class Host : public Device {
   std::string name() const override { return "the processor in place of a graphics card"; }
   bool isCard() const override { return false; }
   size_t freeMemory() const override { return size_t(2) << 30; }
-  void* allocate(size_t n) override { void* p = std::malloc(std::max<size_t>(n, 4)); if (!p) throw Error("Not enough memory."); return p; }
+  void* allocate(size_t n) override {
+    if (memory_ && (used_ += n) > memory_) throw Error("The graphics card has not enough free memory.");
+    return allocateHost(n);
+  }
   void release(void* p) noexcept override { std::free(p); }
   void upload(void* to, const void* from, size_t n) override { if (n) std::memcpy(to, from, n); }
-  void* allocateHost(size_t n) override { return allocate(n); }
+  void* allocateHost(size_t n) override { void* p = std::malloc(std::max<size_t>(n, 4)); if (!p) throw Error("Not enough memory."); return p; }
   void releaseHost(void* p) noexcept override { std::free(p); }
   void send(void* to, const void* from, size_t n) override { upload(to, from, n); }
   void download(void* to, const void* from, size_t n) override { if (n) std::memcpy(to, from, n); }
@@ -158,11 +165,17 @@ class Host : public Device {
 
  protected:
   void run(int k, int blocks, int threads, const void* args) override {
+    if (fails_ && ++launches_ >= fails_) throw Error("The graphics card could not start the calculation: simulated failure.");
     const auto f = kernels_[size_t(k)].host;
 #pragma omp parallel for schedule(static)
     for (int b = 0; b < blocks; ++b) f(args, b, threads);
   }
   std::vector<Kernel> kernels_;
+  // For tests of what follows a failure of the card: the launch that fails,
+  // and the bytes that can be asked for in all.
+  static size_t number(const char* name) { const char* v = std::getenv(name); return v ? size_t(std::strtoull(v, nullptr, 10)) : 0; }
+  const size_t fails_ = number("ECCE_GPU_HOST_FAILS"), memory_ = number("ECCE_GPU_HOST_MEMORY");
+  size_t launches_ = 0, used_ = 0;
 };
 
 }  // namespace

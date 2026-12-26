@@ -673,16 +673,22 @@ const std::vector<Edge>& NeighbourList::update(const Structure& s, double rc, co
   if (!near) {
     // A structure seen once, or a cell that changes, has no use for the wide list.
     wide_ = false;
-    std::vector<Edge>& v = same ? kept_ : edges_;
-    v = neighbours(s, same ? rc + skin : rc);
+    bool wide = same;
+    std::vector<Edge> found;
+    if (wide) try {
+      found = neighbours(s, rc + skin);
+    } catch (const std::runtime_error&) { wide = false; }  // too dense for the wide list only, or refused below
+    if (!wide) found = neighbours(s, rc);
     ++built;
-    std::vector<int>& first = same ? firstKept_ : first_;
+    std::vector<Edge>& v = wide ? kept_ : edges_;
+    v.swap(found);
+    std::vector<int>& first = wide ? firstKept_ : first_;
     starts(v, first);
     if (order)
 #pragma omp parallel for schedule(static)
       for (int i = 0; i < int(n); ++i) std::stable_sort(v.begin() + first[size_t(i)], v.begin() + first[size_t(i) + 1], [&](const Edge& p, const Edge& q) { return (*order)[size_t(p.from)] < (*order)[size_t(q.from)]; });
     at_ = s; cutoff_ = rc; order_ = order ? *order : std::vector<int>();
-    if (!same) return edges_;
+    if (!wide) return edges_;
     wide_ = true;
     moved.assign(n, {{0, 0, 0}});
   }

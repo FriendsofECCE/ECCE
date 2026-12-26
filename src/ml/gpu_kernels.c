@@ -97,8 +97,7 @@ GPU_KERNEL(ml_sums_back, MlArgs) {
    one tile.  The radial weights of a path are made in registers and used at
    once: written out they would be 5 kB per edge. */
 GPU_INLINE void ml_weights_fill(const MlArgs* a, const MlPath* p, int p0, int block, int t, GPU_LOCAL float* w, GPU_LOCAL float* h, const float* H) {
-  const int tile = block * ML_TILES + t % 64 / 8, e = tile < a->nTiles && t % 8 < a->tileCount[tile] ? a->tileEdge[tile] + t % 8 : -1;
-  const float *x = e < 0 ? 0 : H + (long long)e * a->K + p0, *v = t % 128 < a->C ? a->W + (p->weight * a->C + t % 128) + (long long)p0 * a->nPaths * a->C : 0;
+  const float* v = t % 128 < a->C ? a->W + (p->weight * a->C + t % 128) + (long long)p0 * a->nPaths * a->C : 0;
   const int threads = a->C / 8 * ML_TILES;
   if (w) for (int c = t; c < a->C; c += threads) for (int q = 0; q < GEMM_DEPTH; q += 8) {
     const float* u = v + (c - t);
@@ -106,10 +105,15 @@ GPU_INLINE void ml_weights_fill(const MlArgs* a, const MlPath* p, int p0, int bl
     GPU_UNROLL for (int i = 0; i < 8; ++i) got[i] = p0 + q + i < a->K ? u[(long long)(q + i) * a->nPaths * a->C] : 0.f;
     GPU_UNROLL for (int i = 0; i < 8; ++i) w[(q + i) * ML_MAX_C + c] = got[i];
   }
-  if (t < 64) for (int q = 0; q < GEMM_DEPTH; q += 8) {
-    float got[8];
-    GPU_UNROLL for (int i = 0; i < 8; ++i) got[i] = x && p0 + q + i < a->K ? x[q + i] : 0.f;
-    GPU_UNROLL for (int i = 0; i < 8; ++i) h[(q + i) * 64 + t] = got[i];
+  /* With less than 64 channels there are fewer threads than edges. */
+  for (int j = t; j < 64; j += threads) {
+    const int tile = block * ML_TILES + j / 8, e = tile < a->nTiles && j % 8 < a->tileCount[tile] ? a->tileEdge[tile] + j % 8 : -1;
+    const float* x = e < 0 ? 0 : H + (long long)e * a->K + p0;
+    for (int q = 0; q < GEMM_DEPTH; q += 8) {
+      float got[8];
+      GPU_UNROLL for (int i = 0; i < 8; ++i) got[i] = x && p0 + q + i < a->K ? x[q + i] : 0.f;
+      GPU_UNROLL for (int i = 0; i < 8; ++i) h[(q + i) * 64 + j] = got[i];
+    }
   }
 }
 
@@ -217,12 +221,12 @@ GPU_KERNEL(ml_gather_back, MlArgs) {
       }
     } else {
       GPU_THREADS(t) { GPU_UNROLL for (int j = 0; j < 8; ++j) part[t % wide * 64 + t / wide * 8 + j] = GPU_P(along, t)[j]; }
-      GPU_THREADS(t) if (t < 64) {
-        const int tile = block * ML_TILES + t / 8;
-        if (tile < a.nTiles && t % 8 < a.tileCount[tile]) {
+      GPU_THREADS(t) for (int j = t; j < 64; j += threads) {
+        const int tile = block * ML_TILES + j / 8;
+        if (tile < a.nTiles && j % 8 < a.tileCount[tile]) {
           float v = 0;
-          for (int i = 0; i < wide; ++i) v += part[i * 64 + t];
-          a.radial[a.tileEdge[tile] + t % 8] += v;
+          for (int i = 0; i < wide; ++i) v += part[i * 64 + j];
+          a.radial[a.tileEdge[tile] + j % 8] += v;
         }
       }
     }
