@@ -961,7 +961,7 @@ target_link_libraries(ecce-force-compare PRIVATE
 add_executable(ecce-periodic src/apps/periodic/periodic.C)
 target_include_directories(ecce-periodic PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(ecce-periodic PRIVATE
-  eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
+  eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
 
 # flock(1) for the session scripts where util-linux is absent (macOS).
 if(NOT WIN32)   # the Windows client has no session scripts (#133)
