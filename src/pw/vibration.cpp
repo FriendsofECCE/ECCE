@@ -18,6 +18,16 @@ Matrix3d cartesian(const SymmetryOperation& o, const Cell& cell) {
 
 double wavenumber(double square) { return std::copysign(std::sqrt(std::fabs(square)), square) * kWavenumber; }
 
+// Without symmetry the list of a system is empty.
+std::vector<SymmetryOperation> withIdentity(const PlaneWaveSystem& system) {
+  std::vector<SymmetryOperation> all = system.operations();
+  if (all.empty()) {
+    all.push_back({Eigen::Matrix3i::Identity(), Vector3d::Zero(), {}});
+    for (std::size_t a = 0; a < system.crystal().atoms.size(); ++a) all[0].to.push_back(static_cast<int>(a));
+  }
+  return all;
+}
+
 struct Direction {
   Vector3d d;
   const SymmetryOperation* back = nullptr;   // turns d into -d; without one both are calculated
@@ -70,6 +80,7 @@ std::vector<Direction> directions(const std::vector<const SymmetryOperation*>& s
 std::vector<Eigen::MatrixXcd> orbitalsAt(const PlaneWaveSystem& from, const ScfResult& r, const PlaneWaveSystem& to) {
   const std::vector<KPoint>&source = from.kpoints(), &target = to.kpoints();
   const Cell& cell = from.crystal().cell;
+  const std::vector<SymmetryOperation> operations = withIdentity(from);
   std::vector<Eigen::MatrixXcd> out(target.size());
   const auto waves = [&](const PlaneWaveSystem& s, const KPoint& k) {
     return PlaneWaves(cell, s.fft(), k.f, s.options().cutoff, s.options().waveCell ? *s.options().waveCell : cell);
@@ -77,7 +88,7 @@ std::vector<Eigen::MatrixXcd> orbitalsAt(const PlaneWaveSystem& from, const ScfR
   for (std::size_t t = 0; t < target.size(); ++t) {
     for (std::size_t s = 0; s < source.size() && !out[t].size(); ++s) {
       if (from.spinOf(s) != to.spinOf(t)) continue;
-      for (const SymmetryOperation& o : from.operations()) {
+      for (const SymmetryOperation& o : operations) {
         const Eigen::Matrix3i turn = Eigen::Matrix3i(o.w.cast<double>().inverse().transpose().array().round().cast<int>());
         const Vector3d image = turn.cast<double>() * source[s].f;
         double sign = 0;
@@ -136,7 +147,7 @@ Vibrations vibrations(const PlaneWaveSystem& system, const ScfResult& scf, const
                       const std::function<void(const Displacement&)>& report) {
   const auto t0 = std::chrono::steady_clock::now();
   const Crystal& crystal = system.crystal();
-  const std::vector<SymmetryOperation>& operations = system.operations();
+  const std::vector<SymmetryOperation> operations = withIdentity(system);
   const int n = static_cast<int>(crystal.atoms.size());
   Vibrations out;
   for (const Atom& a : crystal.atoms) out.masses.push_back(atomicMass(crystal.species[a.species].pseudo.element));

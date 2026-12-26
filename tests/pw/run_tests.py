@@ -994,12 +994,12 @@ def vibrations(exe, pseudo):
     good = True
     sic = [["Si", 0, 0, 0], ["C", 0.25, 0.25, 0.25]]
     third = 1 / 3
-    cases = {"Si": (crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (3, 3, 3)), 28.0855, 28.0855, 2),
-             "SiC": (crystal(FCC(8.24), sic, 40, 5, (2, 2, 2)), 28.0855, 12.0107, 2),
-             # hexagonal: a screw axis, and the modes along the axis differ from those across it
-             "BN-like": (crystal([[4.74, 0, 0], [-2.37, 4.74 * 0.75 ** 0.5, 0], [0, 0, 9]],
-                                 [["C", third, 2 * third, 0.5], ["C", 2 * third, third, 0.5]], 40, 5, (3, 3, 1)), 12.0107, 12.0107, None)}
-    for name, (c, m1, m2, runs) in cases.items():
+    cases = {"Si": (crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]], 20, 5, (3, 3, 3)), 28.0855, 28.0855),
+             "SiC": (crystal(FCC(8.24), sic, 40, 5, (2, 2, 2)), 28.0855, 12.0107),
+             # one layer: the modes along the axis differ from those across it
+             "SiC layer": (crystal([[5.85, 0, 0], [-2.925, 5.85 * 0.75 ** 0.5, 0], [0, 0, 10]],
+                                   [["Si", third, 2 * third, 0.5], ["C", 2 * third, third, 0.5]], 40, 5, (3, 3, 1)), 28.0855, 12.0107)}
+    for name, (c, m1, m2) in cases.items():
         w, modes, rule = read_vibrations(scf(exe, scf_input(c, pseudo, "vibrations yes\n"))["text"])
         r = scf(exe, scf_input(c, pseudo, "vibrations yes\nsymmetry no\n"))
         plain = read_vibrations(r["text"])[0]
@@ -1020,7 +1020,7 @@ def vibrations(exe, pseudo):
         mass = 1822.888486209 * sum(m * sum(x * x for x in u) for m, u in zip((m1, m2), d))
         curved = ((e[0] - 2 * e[1] + e[2]) / size ** 2 / mass) ** 0.5 * 219474.6313632
         ok = apart < 0.5 and abs(curved - w[-1]) < 2 and found == 12 and w[:3] == [0, 0, 0]
-        print("%-8s %s cm-1; without symmetry %.3f apart; from the energy %.2f; sum rule %.2f%s" % (
+        print("%-9s %s cm-1; without symmetry %.3f apart; from the energy %.2f; sum rule %.2f%s" % (
             name, " ".join("%.2f" % x for x in w[3:]), apart, curved, max(map(abs, rule)), "" if ok else "  FAIL"))
         good &= ok
     return good
