@@ -14,8 +14,8 @@ Found by running CP2K 2025.1 (Debian `cp2k` 2025.1-1.1), not from the manual:
   so one `.desc` entry (`[GEOMTRACE][TEVEC]`, End = blank line) reads geometry and energy
   together and the two vectors have the same length. The starting geometry is not a frame
   (`cp2k.startgeom` keeps it from the table of atoms; its section has a first name
-  of its own, see `desc-first-name-picks-the-script.md`. Up to 2023.1 the energy line
-  says `(a.u.):` or `[a.u.]:` for `[hartree]`; and it is stored before frame 1):
+  of its own, see `desc-first-name-picks-the-script.md`; it is stored before frame 1. Up to 2023.1 the
+  energy line says `(a.u.):` or `[a.u.]:` for `[hartree]`):
   the first is printed after the first move (the same offset as in `-pos-1.xyz`). The
   energy on a frame line is that of the frame's own geometry.
 - **An SCF that does not converge in `MAX_SCF` stops the whole run** (`[ABORT] SCF run NOT
