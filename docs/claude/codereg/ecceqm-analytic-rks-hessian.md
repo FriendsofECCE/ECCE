@@ -1,6 +1,6 @@
 ---
 type: pitfall
-title: "ECCE-QM analytic RKS Hessian: fixed grid, what it agrees with, which functionals"
+title: "ECCE-QM analytic RKS Hessian: moving grid, what it agrees with, which functionals"
 area: codereg
 section: "ECCE-QM engine"
 paths: ["src/qm/hessian.cpp", "src/qm/xc.cpp", "src/qm/ao.cpp", "tests/qm/unit_test.cpp", "tests/qm/dft_hessian_check.cpp"]
@@ -21,15 +21,12 @@ the CPKS denominators assume canonical) stay on finite differences.
   derivatives (`AoValues::d3`, `ao_d3_index`).
 * libxc must be built with fxc: the vendored build sets `DISABLE_FXC OFF`;
   Debian's libxc-dev has it.
-* No grid-weight derivatives here (the gradient has them since #1250). The
-  finite-difference oracle moves the grid with the atoms, the analytic Hessian
-  holds it fixed, so their difference is the grid response: H2O/PBE/6-31G* max
-  |dH| 3.2e-3 at 50/194, 6e-5 at 75/302, 4.6e-6 at the default 99/590
-  (frequencies 0.26, 0.03, 0.015 cm-1); CH2O/B3LYP and C2H4/PBE at the default
-  4e-5 and 3e-5 (0.11 and 0.14 cm-1). Do not judge the code on a coarse grid.
+* Points and weights move with the atoms, as in the gradient (since #1539; see
+  ecceqm-fock-derivative-screening.md), so analytic and finite differences
+  agree on any grid; only the smaller response grid is left (below 0.1 cm-1).
 * Benchmark program: `qm_dft_hessian_check` (EXCLUDE_FROM_ALL; `ninja
   qm_dft_hessian_check`), arguments in its header.
-* Reference numbers (99/590 pruned, step 0.002 bohr, H2O/NH3/C2H4/CH2O x
+* Reference numbers with the grid still held fixed (99/590 pruned, step 0.002 bohr, H2O/NH3/C2H4/CH2O x
   SVWN/PBE/B3LYP x 6-31G*/def2-SVP): max |dH| 1.7e-6 to 7.2e-5 (largest for
   CH2O), frequencies within 0.06 cm-1, dipole derivatives within 1.7e-5 au.
   Benzene B3LYP/6-31G* frequency run on 4 threads: 191 s analytic, 594 s
