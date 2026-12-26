@@ -86,7 +86,8 @@ def main():
         text, err = golden("si8-hse06", SI, HSE + DIAG + [K + "PrintHomoLumoGap: TRUE", K + "ExchangeMemory: 1.5"],
                            runtype="Geometry")
         r.check("MAX_MEMORY 1536" in text, "1.5 GB is 1536 MiB")
-        r.check("PURIFICATION_METHOD NONE" in text, "diagonalisation takes no purification")
+        r.check(all("PURIFICATION_METHOD NONE" in t for t in (text, stored["water-pbe0"])),
+                "OT and diagonalisation have the same ADMM form, so the same energy")
         r.check("5.43 angstrom" in err and "Gamma" in err, "a small cell is warned about")
         text, err = golden("na-water-hse06-d3", SALT, HSE + [K + "BasisLevel: TZVP-MOLOPT-SR-GTH",
                            K + "Dispersion: DFT-D3 (Becke-Johnson damping)"])

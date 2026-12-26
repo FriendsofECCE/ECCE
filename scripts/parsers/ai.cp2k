@@ -429,14 +429,13 @@ class CP2K(Generator):
                b'  &MEMORY', b'    MAX_MEMORY %d' % max(1, round(memory * 1024)), b'  &END MEMORY', b'&END HF'])
         return [b'&XC_FUNCTIONAL'] + indent(2, functional) + [b'&END XC_FUNCTIONAL'] + hf
 
-    # MO_DIAG needs the orbitals of OT; with diagonalisation, and with the
-    # partly filled orbitals of a smeared run, only NONE applies.
+    # No purification: it is the one form OT and diagonalisation, forces and
+    # smeared orbitals all have.  MO_DIAG, for OT only, gives another energy.
     def admmLines(self):
         if not self.usesAdmm():
             return []
-        purify = b'MO_DIAG' if self.flag('ES.Theory.GPW.UseOT', 1) else b'NONE'
         lines = [b'&AUXILIARY_DENSITY_MATRIX_METHOD', b'  METHOD BASIS_PROJECTION',
-                 b'  ADMM_PURIFICATION_METHOD ' + purify, b'  EXCH_CORRECTION_FUNC PBEX',
+                 b'  ADMM_PURIFICATION_METHOD NONE', b'  EXCH_CORRECTION_FUNC PBEX',
                  b'&END AUXILIARY_DENSITY_MATRIX_METHOD']
         return [b'@IF ( ${' + START + b'} == 0 )'] + lines + [b'@ENDIF'] if self.startsFromPbe() else lines
 
