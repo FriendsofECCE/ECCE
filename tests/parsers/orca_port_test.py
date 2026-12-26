@@ -170,6 +170,9 @@ def main():
         if args.artifacts:
             artifacts(args.artifacts / "perl", name, want)
             artifacts(args.artifacts / "python", name, got)
+        # The spin populations came after the port: compare what Perl knew.
+        if script == "orca.mulliken" and not args.capture:
+            got["stdout"] = got["stdout"].partition(b"key: SPINMOM".hex())[0]
         assert got == want, "{}\nPerl: {}\nPython: {}".format(name, want, got)
         if os.name != "nt" and script not in dispatched:
             direct = execute(script, data, argv, SCRIPTS, None)

@@ -18,7 +18,6 @@
 #include "util/TempStorage.H"
 #include "util/TypedFile.H"
 #include "tdat/DynamicsModel.H"
-#include "tdat/FragmentSummary.H"
 #include "tdat/InteractionModel.H"
 #include "tdat/PropVector.H"
 #include "dsm/GromacsCalc.H"
@@ -92,13 +91,21 @@ static bool markFits(MdTask *task, MDCompositeModel& model)
                            markOf(settingsText(task, model)) == mark);
 }
 
-//  ECCE's defaults for a task, as its editor starts with.
+//  ECCE's defaults for a task.  The PME grid stays unset, so that grompp picks
+//  it from the box: one guessed from a structure without its water is too coarse.
 static void prepareModel(MdTask *task, MDCompositeModel& model)
 {
   model.setUrl(task->getURL().toString());
-  FragmentSummary summary;
-  task->getFragmentSummary(summary);
-  model.getInteractionModel()->setDefaultGrid(summary);
+}
+
+//  The grid has no field for GROMACS, and the editors guess it from the structure
+//  of the moment: a step made before the structure was there is still untouched.
+static string withoutGrid(string text)
+{
+  const string end = "</GridDimensions>";
+  const string::size_type from = text.find("<GridDimensions>"), to = text.find(end);
+  if (from != string::npos && to != string::npos) text.erase(from, to + end.size() - from);
+  return text;
 }
 
 static string inputName(MdTask *task)
@@ -181,7 +188,7 @@ bool GromacsRunSettings::untouched(MdTask *task, MDCompositeModel& model)
   if (markFits(task, model)) return true;
   GromacsMDModel fresh(task->getContentType());
   prepareModel(task, fresh);
-  return plainText(task, model) == plainText(task, fresh);
+  return withoutGrid(plainText(task, model)) == withoutGrid(plainText(task, fresh));
 }
 
 bool GromacsRunSettings::followsTopology(MdTask *task)
@@ -241,11 +248,8 @@ GromacsRunSettings::take(MdTask *task, MDCompositeModel& model, bool store)
                   "compare them with the tabs before you launch.";
     } else if (!xml.empty()) {
       const bool resume = model.getDynamicsModel() != 0 && model.getDynamicsModel()->getResumeOpt();
-      FragmentSummary summary;
-      task->getFragmentSummary(summary);
       model.reset();
       InteractionModel *im = model.getInteractionModel();
-      im->setDefaultGrid(summary);
       EcceMap props;
       NWChemMDModelXMLizer().deserialize(xml, model, props);
       GromacsRun run = im->getGromacsRun();

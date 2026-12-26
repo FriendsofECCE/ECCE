@@ -207,8 +207,9 @@ int main(int argc, char** argv)
   mgr->jobIdParseLeadingText("Submitted batch job ");
 
   const int batch = 5;
-  // What a job may open: a change that adds a session shows here.
-  const int firstMost = 14, nextMost = 10;
+  // What a job may open: a change that adds a session shows here.  One of
+  // them tests the connection just before the submit, which goes out once.
+  const int firstMost = 15, nextMost = 11;
   map<string, string> kept;
   int before = 0;
   for (int n = 1; n <= batch; n++) {

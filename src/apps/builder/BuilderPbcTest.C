@@ -113,6 +113,7 @@ bool Builder::pbcTestCommand(SceneScript& s, const vector<string>& w,
     else if (b == "generate") id = PBCGUI::ID_PBC_GENERATE;
     else if (b == "replicate") id = PBCGUI::ID_BUTTON_PBC_REPLICATE;
     else if (b == "restore") id = PBCGUI::ID_BUTTON_PBC_RESTORE;
+    else if (b == "primitive") id = PBCGUI::ID_BUTTON_PBC_PRIMITIVE;
     else if (b == "super") id = PBCGUI::ID_BUTTON_PBC_SUPER;
     else if (b == "fold") id = PBCGUI::ID_BUTTON_PBC_FOLD;
     else if (b == "delete") id = PBCGUI::ID_BUTTON_PBC_DELETE;

@@ -149,6 +149,19 @@ def angle_count(out):
     return len(mt.itp_edges(os.path.join(out, "min.itp")))
 
 
+def itp_angles(itp):
+    """{(i, centre, k): equilibrium angle} of an itp, i < k."""
+    found, section = {}, ""
+    for line in open(itp):
+        w = line.split(";")[0].split()
+        if w and w[0] == "[":
+            section = w[1]
+        elif w and section == "angles" and w[0][0] != "#":
+            i, j, k = map(int, w[:3])
+            found[min(i, k), j, max(i, k)] = float(w[4])
+    return found
+
+
 def box_c(out):
     return mt.read_gro_z(os.path.join(out, "conf.gro"))[1]
 
@@ -201,6 +214,12 @@ def main():
         check(len(ref) == len(got) and all(
             a[0] == b[0] and abs(a[1] - b[1]) < 1e-4 for a, b in zip(got, ref)),
             "montmorillonite: types and charges equal the MATLAB min27.itp")
+        # MINFF takes each angle's equilibrium value from the structure, not a mean per type
+        ref = itp_angles(os.path.join(ffdir, "Systems", "itp", "min27.itp"))
+        got = itp_angles(os.path.join(out, "min.itp"))
+        check(ref and ref.keys() == got.keys()
+              and all(abs(got[t] - ref[t]) < 0.015 for t in ref),
+              "montmorillonite: equilibrium angles equal the MATLAB min27.itp (#363)")
         check(s["total_charge"] == -48.0 and not s["untyped_atoms"],
               "montmorillonite: charge -48 (48 Mg), no untyped atoms")
         top = open(os.path.join(out, "topol.top")).read()

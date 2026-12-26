@@ -2169,7 +2169,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       size: 1
       values: 7.6
 
-[MULLIKEN]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
   Begin= Mulliken (atomic )?charges( and spin densities)?\:
   End= Sum of Mulliken
   begins=2 delivered=2 buffered_away=0

@@ -6,20 +6,9 @@ import re
 from ai_common import GeneratorError, numeric, scalar
 
 
-# The runs follow '# ecce-run <name>' comments; gensub splits the single deck.
-# mode per atom: 0 real, 1 ghost, 2 left out. name_of supplies atomic numbers
-# for electron parity when the Builder has not stored fragment states.
-def cpPlan(frag_file, abi, total_charge, name_of):
-    if abi.get(b'ES.Runtype.Counterpoise') != b'1':
-        return []
-    def fail(message, status=255):
-        raise GeneratorError(b'ai.counterpoise error: ' + message + b'\n', status)
-    if abi.get(b'RunType') != b'Energy':
-        fail(b'the counterpoise correction is for Energy runs')
-    try:
-        lines = iter(Path(frag_file).read_bytes().split(b'\n'))
-    except OSError as exc:
-        fail(b'cannot read ' + str(frag_file).encode(), exc.errno)
+# Fragment number of each atom, and {number: [charge, multiplicity]}.
+def readFragments(frag_file):
+    lines = iter(Path(frag_file).read_bytes().split(b'\n'))
     natoms, ids, state = 0, [], {}
     for line in lines:
         match = re.match(rb'num_atoms:\s*(\d+)', line)
@@ -33,6 +22,61 @@ def cpPlan(frag_file, abi, total_charge, name_of):
                 state[row[0]] = row[1:3]
         elif line.startswith(b'atom_fragment_list:'):
             ids.extend(re.sub(rb'\s+', b'', next(lines, b'')) for _ in range(natoms))
+    return ids, state
+
+
+# The starting guess from fragments: [(charge, signed multiplicity)] in the
+# order of the tags 1..N, and the tag of each atom (0: in no fragment). A
+# negative multiplicity is spin down. The molecule's own charge and
+# multiplicity stay the state asked for, so sums that differ only give a
+# warning. Returns ([], [], ...) when there is nothing to start from.
+def fragmentGuess(frag_file, total_charge, multiplicity, name_of):
+    try:
+        ids, state = readFragments(frag_file)
+    except OSError:
+        ids, state = [], {}
+    order = []
+    for ident in ids:
+        if numeric(ident) != 0 and ident not in order:
+            order.append(ident)
+    if len(order) < 2:
+        return [], [], [b'the structure has fewer than two fragments; the starting guess from fragments is left out']
+    warnings, states = [], []
+    for ident in order:
+        q, m = (int(numeric(v)) for v in state.get(ident, [b'0', b'0']))
+        n = int(sum(name_of(i) for i, atom in enumerate(ids) if atom == ident)) - q
+        if m == 0:
+            m = 2 if n % 2 else 1
+        elif (n - abs(m)) % 2 == 0:
+            warnings.append(b'fragment %s has %d electrons, which cannot give multiplicity %d' % (ident, n, abs(m)))
+        states.append((q, 1 if m == -1 else m))
+    unpaired = sum(m - 1 if m > 0 else m + 1 for _, m in states)
+    # The codes take a molecule with at least as many electrons up as down.
+    if unpaired < 0:
+        states = [(q, -m if abs(m) > 1 else m) for q, m in states]
+        unpaired = -unpaired
+    charge = sum(q for q, _ in states)
+    if charge != int(numeric(total_charge)):
+        warnings.append(b"the fragment charges add up to %d, the molecule's charge is %d" % (charge, int(numeric(total_charge))))
+    if unpaired + 1 != int(numeric(multiplicity)):
+        warnings.append(b"the fragment spins add up to multiplicity %d, the molecule's is %d (a negative multiplicity makes a fragment spin down)" % (unpaired + 1, int(numeric(multiplicity))))
+    return states, [order.index(ident) + 1 if ident in order else 0 for ident in ids], warnings
+
+
+# The runs follow '# ecce-run <name>' comments; gensub splits the single deck.
+# mode per atom: 0 real, 1 ghost, 2 left out. name_of supplies atomic numbers
+# for electron parity when the Builder has not stored fragment states.
+def cpPlan(frag_file, abi, total_charge, name_of):
+    if abi.get(b'ES.Runtype.Counterpoise') != b'1':
+        return []
+    def fail(message, status=255):
+        raise GeneratorError(b'ai.counterpoise error: ' + message + b'\n', status)
+    if abi.get(b'RunType') != b'Energy':
+        fail(b'the counterpoise correction is for Energy runs')
+    try:
+        ids, state = readFragments(frag_file)
+    except OSError as exc:
+        fail(b'cannot read ' + str(frag_file).encode(), exc.errno)
     order = []
     for ident in ids:
         if numeric(ident) != 0 and ident not in order:
@@ -48,7 +92,8 @@ def cpPlan(frag_file, abi, total_charge, name_of):
         if m in (b'', b'0'):
             n = sum(name_of(i) for i, atom in enumerate(ids) if numeric(atom) == numeric(ident))
             m = b'2' if int(n - numeric(q)) % 2 else b'1'
-        state[ident] = [q, m]
+        # A spin-down fragment (negative multiplicity) has the same energy alone.
+        state[ident] = [q, m.lstrip(b'-')]
         charge += numeric(q)
     if charge != numeric(total_charge):
         fail(b'the fragment charges add up to ' + scalar(charge) + b", the calculation's charge is " + total_charge)

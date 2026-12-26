@@ -30,7 +30,7 @@ MARK = os.path.join(HOME, ".ECCE", "prewarmed")
 # then the tools in about the order they are opened.
 FIRST = ["organizer", "ecce-localdata", "ecce-first-start",
          "builder", "eccejobmaster", "eccejobstore", "vizthumbnail", "calced",
-         "launcher", "machregister", "ecce-qm", "ecce-md", "ecce-pw"]
+         "launcher", "machregister", "ecce-qm", "ecce-md", "ecce-pw", "ecce-se"]
 WORKERS = 1
 
 CREATE_SUSPENDED = 0x4

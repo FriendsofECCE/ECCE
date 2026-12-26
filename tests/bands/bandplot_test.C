@@ -121,6 +121,29 @@ int main(int argc, char **argv)
   m.energies.pop_back();
   check(!BandPlot(m).problem().empty() && BandPlot(m).points() == 0 && !BandPlot(m).csv().empty(), "tables that do not match are refused");
   check(!BandPlot(BandPlotInput()).problem().empty(), "nothing stored");
+
+  //  Filled and empty (#1524).
+  check(si.fillLevel(3) == HUGE_VAL && si.fillLevel(4) == -HUGE_VAL &&
+        near(si.fillLevel(), si.zeroEnergy() + si.gap() / 2), "Si: whole bands filled or empty, the level in mid gap");
+  m = model({0, 1, 2, 1, 0}, {3, 2, 1, 3, 4});
+  m.fermi = 1.5;
+  const BandPlot halfFull(m);
+  check(halfFull.fillLevel() == 1.5 && halfFull.fillLevel(0) == 1.5, "metal: filled to the Fermi level");
+  m.fermi = NAN;
+  check(std::isnan(BandPlot(m).fillLevel()) && BandPlot(m).fillLevel(1) == HUGE_VAL, "nothing known: one colour");
+  typedef std::vector<double> V;
+  auto cut = BandPlot::split({0, 1, 2, 3, 4}, {0, 1, 2, 1, 0}, 1.25);
+  check(cut.size() == 3 && cut[0].filled && !cut[1].filled && cut[2].filled, "over the level and back: three pieces");
+  check(cut.size() == 3 && cut[0].x == V({0, 1, 1.25}) && cut[1].x == V({1.25, 2, 2.75}) && cut[2].x == V({2.75, 3, 4}) &&
+        cut[1].y == V({1.25, 2, 1.25}), "the pieces meet at the interpolated crossing");
+  cut = BandPlot::split({0, 1, 2}, {0, 1, 2}, 1);
+  check(cut.size() == 2 && cut[0].x == V({0, 1}) && cut[1].x == V({1, 2}), "a point on the level is where it is cut");
+  cut = BandPlot::split({0, 1, 2}, {1, 2, 0}, 1);
+  check(cut.size() == 2 && !cut[0].filled && cut[0].x == V({0, 1, 1.5}) && cut[1].filled, "a curve that starts on the level");
+  cut = BandPlot::split({0, 1, 2}, {1, 1, 1}, 1);
+  check(cut.size() == 1 && cut[0].filled, "a flat band on the level is filled");
+  check(BandPlot::split({0, 1}, {0, 1}, HUGE_VAL).size() == 1 && !BandPlot::split({0, 1}, {0, 1}, -HUGE_VAL)[0].filled &&
+        BandPlot::split({}, {}, 0).empty(), "wholly filled, wholly empty, nothing");
   std::printf(bad ? "%d FAILED\n" : "PASSED\n", bad);
   return bad != 0;
 }

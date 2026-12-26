@@ -65,7 +65,8 @@ public:
 	bool nodeContains(const SbVec3f &v) const;
 	bool nodeContainsAABB(const SbVec3f &c,const SbVec3f& hs) const;
 	void render() const;
-	void getIndexes(const ChemData* chemData,
+	//  reach: how far an item is drawn beyond the point it is filed under
+	void getIndexes(const ChemData* chemData, float reach,
 		MFVec2i &nbondedAtomIndex, MFVec2i &nnonBondedAtomIndex, MFVec2i &nbondIndex, MFVec2i &nresidueIndex,
 		MFVec2i &hbondedAtomIndex, MFVec2i &hnonBondedAtomIndex, MFVec2i &hbondIndex, MFVec2i &hresidueIndex,
 		MFVec2i &natomLabelIndex, MFVec2i &nbondLabelIndex, MFVec2i &nresidueLabelIndex,
@@ -75,7 +76,7 @@ public:
 
 protected:
 	// culling methods
-	void traverse(const ChemData* chemData, const SbPlane* planes,
+	void traverse(const ChemData* chemData, const SbPlane* planes, float reach,
 		MFVec2i &nbondedAtomIndex, MFVec2i &nnonBondedAtomIndex, MFVec2i &nbondIndex, MFVec2i &nresidueIndex,
 		MFVec2i &hbondedAtomIndex, MFVec2i &hnonBondedAtomIndex, MFVec2i &hbondIndex, MFVec2i &hresidueIndex,
 		MFVec2i &natomLabelIndex, MFVec2i &nbondLabelIndex, MFVec2i &nresidueLabelIndex,
@@ -89,7 +90,7 @@ protected:
 		int globalNumberOfResidues);
 
 // aabb methods
-	int overlap(const SbPlane &plane) const;
+	int overlap(const SbPlane &plane, float reach) const;
 
 // render methods
 	void renderBox() const;

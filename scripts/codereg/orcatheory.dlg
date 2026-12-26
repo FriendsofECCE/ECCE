@@ -6,7 +6,8 @@
 
 dialog title="ECCE ORCA Editor: Theory Details" minwidth=380
 
-box label="SCF Convergence" cols=2
+# The GFN methods (category SE) are xtb's: of these boxes only Memory applies.
+box label="SCF Convergence" cols=2 when="category!=SE"
 int name=ES.Theory.SCF.ConvergenceIterations label="Max. Iterations:" default=64 hard="[0..)"
 combo name=ES.Theory.SCF.ConvergenceTolerance label="Convergence:" choices="Normal|Loose|Tight|Very Tight" default=Normal export=1
 
@@ -15,8 +16,9 @@ combo name=ES.Theory.SCF.ConvergenceTolerance label="Convergence:" choices="Norm
 list UNRESTRICTED = UHF|UDFT
 box label="Initial Guess" cols=1 when="theory in @UNRESTRICTED"
 check name=ES.Theory.SCF.BrokenSymmetryGuess label=" Broken-symmetry guess (mix HOMO and LUMO)" default=0 export=1
+check name=ES.Theory.SCF.FragmentGuess label=" Starting guess from fragments (their charges and spins)" default=0 export=1 when="fragments>=2"
 
-box label="RI Approximation" cols=2
+box label="RI Approximation" cols=2 when="category!=SE"
 combo name=ES.Theory.SCF.RIMode label="RI approximation:" choices="None|RIJCOSX|RIJONX" default=None export=1
 combo name=ES.Theory.SCF.RIJCOSXAuxBasis label="Auxiliary Basis:" choices="def2/J|def2/JK|SARC/J|x2c/J" default=def2/J export=1 enable_if="ES.Theory.SCF.RIMode!=None"
 
@@ -42,7 +44,7 @@ combo name=ES.Theory.SCF.Dispersion label="Correction:" choices="None|D3BJ|D3(0)
 box label="Integration Grid" cols=1 when="category==DFT"
 combo name=ES.Theory.DFT.Grid label="Grid:" choices="Default|DefGrid1|DefGrid2|DefGrid3" default=Default export=1
 
-box label="Solvation" cols=2
+box label="Solvation" cols=2 when="category!=SE"
 check name=ES.Theory.SCF.UseSolvation label=" Use implicit solvation" default=0 export=1
 combo name=ES.Theory.SCF.SolvationModel label="Model:" choices="CPCM|SMD" default=CPCM export=1 enable_if="ES.Theory.SCF.UseSolvation==1"
 combo name=ES.Theory.SCF.Solvent label="Solvent:" choices="water|acetonitrile|acetone|ammonia|benzene|CCl4|CH2Cl2|chloroform|cyclohexane|DMF|DMSO|ethanol|heptane|hexane|methanol|nitromethane|octanol|pyridine|THF|toluene|Custom" default=water export=1 enable_if="ES.Theory.SCF.UseSolvation==1"
@@ -58,7 +60,7 @@ combo name=ES.Theory.TDDFT.Spin label="Spin:" choices="Singlets|Singlets and tri
 check name=ES.Theory.TDDFT.TDA label=" Tamm-Dancoff approximation" default=0 export=1 enable_if="ES.Theory.TDDFT.Use==1"
 
 # ai.orca writes ZORA/DKH2/X2C on the route line; the basis set is the user's pick (a mismatch is only a warning).
-box label="Relativistic Hamiltonian" cols=1
+box label="Relativistic Hamiltonian" cols=1 when="category!=SE"
 combo name=ES.Theory.SCF.Relativistic label="Hamiltonian:" choices="None|ZORA|DKH2|X2C" default=None export=1
 
 # ai.orca writes a %eprnmr block; needs an open-shell reference.

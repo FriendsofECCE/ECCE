@@ -1,6 +1,7 @@
 #include "comm/OpenSshTransport.H"
 #include "comm/RemoteSteps.H"
 #include "comm/SecretStore.H"
+#include "comm/SendFile.H"
 #ifndef _WIN32
 #include <pwd.h>
 #endif
@@ -30,6 +31,11 @@
 
 #include "comm/DirectTransport.H"
 #include "util/PipeCloexec.H"
+
+// On Windows a file is text unless asked otherwise: each LF written becomes CR LF.
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 
 namespace {
 
@@ -136,7 +142,7 @@ OpenSshTransport::OpenSshTransport(const std::string& host, int port,
                                    const std::string& user)
   : p_host(host), p_user(user), p_program("ssh"), p_port(port), p_jumpPort(0),
     p_connectTimeout(15), p_askTimeout(120), p_connected(false),
-    p_cancelled(false), p_refused(false), p_unreachable(false), p_prompted(false), p_usedIdx(0)
+    p_cancelled(false), p_refused(false), p_unreachable(false), p_prompted(false)
 {
   const char* t = getenv("ECCE_SSH_ASK_TIMEOUT");
   if (t && atoi(t) > 0) p_askTimeout = atoi(t);
@@ -481,10 +487,21 @@ std::vector<std::string> OpenSshTransport::sshArgs(const std::string& remoteCmd)
     a.push_back("-o"); a.push_back("ServerAliveCountMax=3");
   }
   std::vector<std::string> t = targetArgs();
+  p_runIdx = p_usedIdx;
   a.insert(a.end(), t.begin(), t.end());
   a.push_back("--");
   a.push_back(p_host);
   a.push_back(remoteCmd);
+  return a;
+}
+
+// For the command that follows a check: another process may move the index in
+// between, to a master whose login is still being asked for.
+std::vector<std::string> OpenSshTransport::checkedArgs(const std::string& remoteCmd) const
+{
+  p_pinIdx = p_usedIdx;
+  std::vector<std::string> a = sshArgs(remoteCmd);
+  p_pinIdx = -1;
   return a;
 }
 
@@ -514,7 +531,7 @@ std::vector<std::string> OpenSshTransport::controlArgs() const
     for (size_t i = 0; i < persist.size(); i++)
       if (!isalnum((unsigned char)persist[i])) persist = "8h";
     a.push_back("-o"); a.push_back("ControlMaster=auto");
-    p_usedIdx = overflowIndex();
+    p_usedIdx = p_pinIdx >= 0 ? p_pinIdx : overflowIndex();
     a.push_back("-o"); a.push_back("ControlPath=" + socketFor(p_usedIdx));
     a.push_back("-o"); a.push_back("ControlPersist=" + persist);
   } else if (legacyOwnsControl()) {
@@ -677,7 +694,7 @@ bool OpenSshTransport::nextOverflowMaster(const TransportResult& r)
     // again with the shared login, never by the libssh fallback.
     HostLock lk(base + ".lock");
     int cur = overflowIndex();
-    if (cur == p_usedIdx)
+    if (cur == p_runIdx)
       writeSmall(base + ".idx", std::to_string((cur + 1) % (kMaxOverflow + 1)) + "\n");
   }
   // A master another process opened is joined; otherwise open one.
@@ -778,21 +795,6 @@ bool OpenSshTransport::wantsMaster(const TransportResult& r) const
   // with no master up is then all there is.  With one up, 255 is the
   // script's own status and must not run it again.
   return ownsControl() && !masterAlive();
-}
-
-// "permission denied (" is ssh's own line, with the methods it tried; without
-// the bracket it can be a message of the login shell.  A master that refused a
-// session says nothing by itself: ssh then logs in on its own and runs the
-// script.
-bool OpenSshTransport::neverSent(const TransportResult& r)
-{
-  static const char* const text[] = {
-    "permission denied (", "no more authentication methods",
-    "too many authentication failures", "stdio forwarding failed",
-    "ssh: connect to host", "could not resolve hostname", 0 };
-  const std::string low = lower(r.err);
-  return r.status == 255 && !r.timedOut && r.out.empty() &&
-         (mentions(low, text) || mentions(low, kHostKeyText));
 }
 
 bool OpenSshTransport::openMaster()
@@ -1063,7 +1065,7 @@ void OpenSshTransport::explain(TransportResult& r) const
 }
 
 TransportResult OpenSshTransport::runImpl(const std::string& script, int timeoutSec,
-                                          bool useDir)
+                                          bool useDir, Send how)
 {
   TransportResult res;
   std::string err;
@@ -1071,39 +1073,32 @@ TransportResult OpenSshTransport::runImpl(const std::string& script, int timeout
   if (!err.empty()) { res.error = err; return res; }
   // The script is read from fd 3 and stdin is /dev/null, as in DirectTransport.
   std::string full = "exec 3<&-\n" + envp + (useDir ? withDir(script) : script);
-  if (p_once && ownsControl() && !masterAlive()) {
-    // A script that must not run twice gets its login beforehand, from one
-    // that may.
-    p_once = false;
-    res = runImpl("exit 0\n", p_connectTimeout + 15, false);
-    p_once = true;
-    if (res.status != 0) { res.timedOut = false; return res; }
-  }
-  res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
-  if (p_once && (res.timedOut || (res.status == 255 && !neverSent(res)))) {
-    // 255 without a word from ssh, over a master that is up, is the script's
-    // own status.
-    p_lost = res.timedOut || !res.err.empty() || !ownsControl() || !masterAlive();
+  if (how == Once) {
+    // Whatever has to be repeated or opened (a master that has ended, one
+    // that is full, a login) is done for a command that does nothing.  ssh's
+    // messages can't be told from the login shell's, so they decide nothing.
+    res = runImpl("exit 0\n", p_connectTimeout + 15, false, MayRepeat);
+    if (res.status != 0) return notSent(res, p_host);
+    res = DirectTransport::runProcess(checkedArgs(kScriptExec), full, -1, -1, timeoutSec);
+    res.lost = unanswered(res);
     explain(res);
     return res;
   }
+  res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1, timeoutSec);
   if (wantsMaster(res) && openMaster())
-    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
+    res = DirectTransport::runProcess(checkedArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
   noteForwardingRefused(res);
-  for (int n = 0; n < kMaxOverflow && (!p_once || neverSent(res)) &&
-                  nextOverflowMaster(res); n++)
-    res = DirectTransport::runProcess(sshArgs(kScriptExec), full, -1, -1,
+  for (int n = 0; n < kMaxOverflow && nextOverflowMaster(res); n++)
+    res = DirectTransport::runProcess(checkedArgs(kScriptExec), full, -1, -1,
                                       timeoutSec);
-  if (p_once)
-    p_lost = res.timedOut || (res.status == 255 && !neverSent(res));
   explain(res);
   return res;
 }
 
-TransportResult OpenSshTransport::run(const std::string& script, int timeoutSec)
+TransportResult OpenSshTransport::run(const std::string& script, int timeoutSec, Send how)
 {
-  return runImpl(script, timeoutSec, true);
+  return runImpl(script, timeoutSec, true, how);
 }
 
 TransportResult OpenSshTransport::runWithData(const std::string& script, int inFd,
@@ -1117,14 +1112,14 @@ TransportResult OpenSshTransport::runWithData(const std::string& script, int inF
       (inFd < 0 || lseek(inFd, 0, SEEK_SET) == 0) &&
       (outFd < 0 || (lseek(outFd, 0, SEEK_SET) == 0 && ftruncate(outFd, 0) == 0)) &&
       openMaster())
-    res = DirectTransport::runProcess(sshArgs(kDataExec), oneLine(script), inFd,
+    res = DirectTransport::runProcess(checkedArgs(kDataExec), oneLine(script), inFd,
                                       outFd, timeoutSec);
   noteForwardingRefused(res);
   for (int n = 0; n < kMaxOverflow && nextOverflowMaster(res) &&
        (inFd < 0 || lseek(inFd, 0, SEEK_SET) == 0) &&
        (outFd < 0 || (lseek(outFd, 0, SEEK_SET) == 0 && ftruncate(outFd, 0) == 0));
        n++)
-    res = DirectTransport::runProcess(sshArgs(kDataExec), oneLine(script), inFd,
+    res = DirectTransport::runProcess(checkedArgs(kDataExec), oneLine(script), inFd,
                                       outFd, timeoutSec);
   explain(res);
   return res;
@@ -1149,24 +1144,10 @@ bool OpenSshTransport::connect(std::string& error)
 }
 
 long OpenSshTransport::spawnDetached(const std::string& script, std::string& error,
-                                     const std::string& logFile)
+                                     const std::string& logFile, bool* lost)
 {
-  std::string target = logFile.empty() ? "/dev/null" : shQuote(logFile);
-  //  macOS has no setsid command; nohup alone keeps the job past the
-  //  connection there.  sh -c because the login shell may be csh.
-  TransportResult r = run("sh -c " + shQuote(
-      "s=$(command -v setsid); $s nohup sh -c " + shQuote(script) + " >>" +
-      target + " 2>&1 </dev/null & echo $!") + "\n", 30);
-  if (r.status != 0 || !r.error.empty()) {
-    error = r.error.empty() ? "spawn failed: " + r.err : r.error;
-    return -1;
-  }
-  long pid = strtol(r.out.c_str(), 0, 10);
-  if (pid <= 0) {
-    error = "no process id returned: " + r.out;
-    return -1;
-  }
-  return pid;
+  TransportResult r = run(spawnScript(script, logFile), 30, Once);
+  return spawnedPid(r, error, lost);
 }
 
 // ---- files: streamed through cat, so the mode and every byte survive ----
@@ -1174,32 +1155,10 @@ long OpenSshTransport::spawnDetached(const std::string& script, std::string& err
 bool OpenSshTransport::put(const std::string& localPath, const std::string& remotePath,
                            std::string& error)
 {
-  int in = open(localPath.c_str(), O_RDONLY | O_CLOEXEC);
-  if (in < 0) { error = "cannot read " + localPath + ": " + strerror(errno); return false; }
-  struct stat sb;
-  fstat(in, &sb);
-  char mode[16];
-  snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
-  std::string p = shPath(remotePath);
-  // The server's umask trimmed nothing here: chmod restores what was asked.
-  // cat takes a read error here and a lost connection for the end of the file:
-  // what is too short is removed, or it would pass for the whole one.  More
-  // than expected is a file that grew.  The ":" ends the shell, with the old
-  // file untouched, when it may not be written.
-#ifdef _WIN32
-  const long long size = 0;   // read as text: fewer bytes than the file has
-#else
-  const long long size = sb.st_size;
-#endif
-  TransportResult r = runWithData(
-      "( : > " + p + " ) || exit 1\n"
-      "if cat > " + p + " && { ! [ -f " + p + " ] || "
-      "[ \"$(($(wc -c < " + p + ")))\" -ge " +
-      std::to_string(size) + " ]; }; then\n"
-      "chmod " + mode + " " + p + "\nelse\n"
-      "echo 'the file did not arrive whole' >&2\n"
-      "[ -f " + p + " ] && rm -f " + p + "\nexit 1\nfi\n", in, -1, 120);
-  close(in);
+  const SendFile in(localPath);
+  if (in.fd < 0) { error = in.error; return false; }
+  TransportResult r = runWithData(in.storeScript(shPath(remotePath), "cat"), in.fd,
+                                  -1, 120);
   if (r.status != 0 || !r.error.empty()) {
     std::string why = r.error.empty() ? r.err : r.error;
     error = "cannot write " + remotePath + ": " + why;
@@ -1220,7 +1179,7 @@ bool OpenSshTransport::get(const std::string& remotePath, const std::string& loc
     return false;
   }
   mode_t mode = (mode_t)strtol(m.out.c_str(), 0, 8);
-  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY | O_CLOEXEC, 0600);
   if (out < 0) { error = "cannot write " + localPath + ": " + strerror(errno); return false; }
   TransportResult r = runWithData("cat < " + p + "\n", -1, out, 600);
   bool ok = r.status == 0 && r.error.empty();
@@ -1354,12 +1313,12 @@ RemoteTransport::PutAll OpenSshTransport::putAll(
   for (size_t i = 0; i < files.size(); i++) {
     const std::string n = std::to_string(i + 1);
     const std::string name = baseName(files[i]);
-    const int in = open(files[i].c_str(), O_RDONLY | O_CLOEXEC);
-    struct stat sb;
-    ssize_t got = in >= 0 && fstat(in, &sb) == 0 ? 1 : -1;
+    const SendFile in(files[i]);
+    if (in.fd < 0) { error = in.error; close(fd); return PUT_FAILED; }
+    ssize_t got = 1;
     Cksum sum;
     while (got > 0) {
-      got = read(in, &buf[0], buf.size());
+      got = read(in.fd, &buf[0], buf.size());
       if (got < 0 && errno == EINTR) { got = 1; continue; }
       if (got <= 0) break;
       sum.add(&buf[0], got);
@@ -1367,18 +1326,16 @@ RemoteTransport::PutAll OpenSshTransport::putAll(
         const ssize_t w = write(fd, &buf[done], got - done);
         if (w > 0) done += w;
         else if (w < 0 && errno == EINTR) continue;
-        else { close(in); close(fd); return PUT_NOT_HERE; }   // no room here
+        else { close(fd); return PUT_NOT_HERE; }   // no room here
       }
     }
     if (got < 0) {
       error = "cannot read " + files[i] + ": " + strerror(errno);
-      if (in >= 0) close(in);
       close(fd);
       return PUT_FAILED;
     }
-    close(in);
     char mode[16];
-    snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
+    snprintf(mode, sizeof mode, "%04o", (unsigned)in.mode);
     const std::string crc = sum.text();
     take += "take " + n + " " + std::to_string(at + 1) + " " +
             std::to_string(sum.size) + " " + crc.substr(0, crc.find(' ')) +
@@ -1632,8 +1589,9 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
     close(sp[0]); close(sp[1]);
     return 0;
   }
-  long pid = DirectTransport::spawnProcess(sshArgs(kDataExec), sp[1], sp[1],
-                                           devnull, error);
+  long pid = DirectTransport::spawnProcess(
+    attempt ? checkedArgs(kDataExec) : sshArgs(kDataExec), sp[1], sp[1],
+    devnull, error);
   close(sp[1]);
   if (pid < 0) { close(devnull); close(sp[0]); return 0; }
 

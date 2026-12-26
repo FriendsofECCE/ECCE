@@ -51,11 +51,13 @@ def deck(folder):
 
 def study(s, name, top, rundir):
     pdb = os.path.join(FIXTURES, "1l2y.pdb")
-    rc, out = s.driver("gromacsprepstudy", s.userUrl(), name, pdb, "bare", "equilibrate", "dynamics")
+    rc, out = s.driver("gromacsprepstudy", s.userUrl(), name, pdb, "frag=" + pdb, "unopened", "equilibrate", "dynamics")
     found = [line.strip() for line in out.splitlines() if line.startswith("file://")]
     if not check(rc == 0 and len(found) == 5, "study %s was made" % name):
         raise SystemExit(1)
     urls = dict(zip(STEPS, found[2:]))
+    check(all(deck(u.replace("file://", "").rstrip("/")) is None for u in urls.values()),
+          "its steps have no .mdp yet, as New leaves them")
     gro = os.path.join(s.state, "start.gro")
     with open(gro, "w") as f:
         f.write("one water\n    3\n" + "".join(
@@ -95,6 +97,13 @@ def compare(s, w, kind, top, rundir):
             check(said.count(TAKEN) == 1, "%s, %s: the launch says so once" % (kind, step))
             check(deck(there[step]) is not None and deck(there[step]) == deck(here[step]),
                   "%s, %s: never opened gives the .mdp of an opened one" % (kind, step))
+            has = pps.mdp(there[step])
+            check("fourier-nx" not in has, "  and leaves the PME grid to grompp")
+            if kind == "gromos":
+                want = {"rcoulomb": 1.4, "rvdw": 1.4}
+                check(all(float(has.get(k, 0)) == v for k, v in want.items()) and
+                      (step == "optimize" or has.get("constraints") == "all-bonds"),
+                      "  with the cut-offs and constraints of GROMOS")
             check(TAKEN not in launch(s, never[step]), "  and a second launch has nothing to take over")
         else:
             check(TAKEN not in said and deck(there[step]) is None, "plain, %s: nothing is taken over or written" % step)

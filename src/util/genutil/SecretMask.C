@@ -54,6 +54,12 @@ static bool secretName(string word)
 {
   word.erase(0, std::min(word.find_first_not_of('-'), word.size()));
   if (word == "pwd" || word == "oldpwd") return false;   // folders
+  // Apache's modules, [authz_core:error], in front of its messages
+  static const std::set<string> modules = {
+    "basic", "core", "digest", "file", "groupfile", "host", "user"};
+  for (const char* part : {"auth_", "authn_", "authz_"})
+    if (word.rfind(part, 0) == 0 && modules.count(word.substr(strlen(part))))
+      return false;
   for (size_t i = 0; i < word.size(); i++) {
     size_t end = i;
     while (end < word.size() && std::isalpha((unsigned char)word[end])) end++;

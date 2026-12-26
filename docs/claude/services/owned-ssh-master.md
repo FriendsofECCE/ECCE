@@ -86,6 +86,12 @@ host instead of one each, across all sessions of the state directory. Unset, inv
   streams ssh first prints the refusal and then tries a direct connection
   of its own, which is why `openStream` reads the message after 250 ms
   instead of waiting for EOF.
+  **The index can move between any two ssh runs of one process.** The
+  command that follows a successful `masterAlive()`/`openMaster()` must name
+  the master that was checked (`checkedArgs()`, not `sshArgs()`): read anew,
+  the index may name a master whose login another process is still asking for,
+  and the BatchMode command is then "refused". `nextOverflowMaster` compares
+  with `p_runIdx` (the last command's), as a check in between sets `p_usedIdx`.
 - **Session end.** The directory outlives any one session. The gateway
   sends `ssh -O stop` to each socket when its session ends only if no other
   ECCE program of the state directory lives (`SessionLease::otherPrograms()`;

@@ -162,6 +162,11 @@ def main():
     kind = m[1]
     spin = match(b'^begin ' + kind + rb'\s+(\w+)', first)
     beta = spin is not None and spin[1] == b'beta'
+    if kind == b'conformer':  # "begin conformer 2 relative_kcal 0.596": one member of the ensemble
+        relative = match(rb'^begin conformer \S+ relative_kcal (\S+)', first)
+        if relative and lines:
+            emit(b'CONFREL', relative[1], b'kcal/mol')
+        kind = b'geometry'
     if kind in (b'geometry', b'scan_geometry', b'irc_geometry', b'gradient'):
         # index symbol x y z (angstrom): one geometry of the trace
         # gradient: index symbol dE/dx dE/dy dE/dz (hartree/bohr)

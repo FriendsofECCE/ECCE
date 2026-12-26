@@ -56,6 +56,9 @@ moving while the difference you want has settled.
 - A cell optimisation (**Optimize cell** in **Runtype Details...**) needs a
   higher cutoff than a single energy, about 30 % more. Too low a cutoff makes
   the stress wrong and the cell too small.
+- With **Optimize cell** ticked, **Pressure Convergence:** says how small the
+  pressure that is left must be before the run stops, in kbar. The default is
+  0.5. Use a smaller value for exact cell sizes; the run then takes more steps.
 
 ## k-points
 
@@ -93,6 +96,12 @@ covers more of the crystal.
   need a finer grid than the energy.
 
 ## Band structure
+
+Use the smallest cell that repeats: in the Builder, make the crystal and click
+**Primitive Cell** in **Tools > Periodic Builder**
+(see [The smallest cell of a crystal](importing-a-structure.md#the-smallest-cell-of-a-crystal)).
+In the cube of silicon, with 8 atoms, the bands of four small cells lie on top of
+each other.
 
 To plot the bands of a crystal along a path, choose the run type `Energy`, and in
 **Runtype Details** tick **Bands along a path** under **Band Structure**.

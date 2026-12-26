@@ -2,6 +2,7 @@
 // export -> import round trip, malformed input.
 // Usage: cifio <fixture dir>
 //        cifio --convert in.cif out.cif   (read, write as P1; for the oracle test)
+//        cifio --mvm in.cif out.frag      (what a calculation's input is made from)
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -97,9 +98,82 @@ static int count(Fragment& f, const string& el)
 
 struct Case { const char *name; int atoms; double a, b, c; };
 
+// One sulfur in a trigonal cell, without operations.
+static string oneSite(const string& x, const string& y, const string& z)
+{
+  return "data_x\n_cell_length_a 3.4\n_cell_length_b 3.4\n_cell_length_c 6\n"
+    "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 120\n"
+    "loop_\n_symmetry_equiv_pos_as_xyz\n'x, y, z'\nloop_\n_atom_site_label\n"
+    "_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
+    "_atom_site_fract_z\nS1 S " + x + " " + y + " " + z + "\n";
+}
+
+static bool noted(const vector<string>& w)
+{
+  for (const string& t : w) if (t.find("exact fraction") != string::npos) return true;
+  return false;
+}
+
+// Rounded thirds and sixths become exact; refined and other values stay.
+static void exactFractions(const string& dir)
+{
+  struct { const char *text; double value; bool changed; } cases[] = {
+    {"0.333", 1/3., true}, {"0.3333", 1/3., true}, {"0.33333", 1/3., true}, {".6667", 2/3., true},
+    {"0.66666", 2/3., true}, {"0.1667", 1/6., true}, {"0.8333", 5/6., true},
+    {"0.33333333", 1/3., true}, {"0.3336(5)", 0.3336, false}, {"0.3333(2)", 0.3333, false},
+    {"0.3336", 0.3336, false}, {"0.3334", 0.3334, false}, {"0.33330", 0.3333, false},
+    {"0.6668", 0.6668, false}, {"0.33", 0.33, false}, {"0.17", 0.17, false},
+    {"0.2500", 0.25, false}, {"0.5001", 0.5001, false}, {"0.0001", 0.0001, false}};
+  for (const auto& c : cases) {
+    istringstream is(oneSite(c.text, "0", "0"));
+    Fragment f;
+    const bool ok = CifIO::read(f, is, false);
+    const vector<string> w = CifIO::takeWarnings();
+    const double x = ok ? fractions(f)[0].second[0] : -1;
+    check(fabs(x - c.value) < 1e-12 && noted(w) == c.changed, string("position ") + c.text);
+  }
+  {
+    istringstream is(oneSite("-0.3333", "1.3333", "0.2380(5)"));
+    Fragment f;
+    check(CifIO::read(f, is, false), "negative and above one: read");
+    const vector<double> v = fractions(f)[0].second;
+    check(fabs(v[0] - 2/3.) < 1e-12 && fabs(v[1] - 1/3.) < 1e-12 && fabs(v[2] - 0.238) < 1e-12,
+          "negative and above one");
+    CifIO::takeWarnings();
+  }
+
+  // From the Crystallography Open Database: S on (1/3, 2/3, z) and its image.
+  struct { const char *file; int atoms; double z; } cod[] = {{"tis2", 3, 0.25}, {"litis2", 4, 0.238}};
+  for (const auto& c : cod) {
+    ifstream in((dir + "/" + c.file + ".cif").c_str());
+    Fragment f;
+    const bool ok = in.good() && CifIO::read(f, in, false);
+    check(ok && f.numAtoms() == c.atoms && noted(CifIO::takeWarnings()), string(c.file) + ": read, one line");
+    if (!ok) continue;
+    Atoms want;
+    want.push_back(make_pair(string("S"), vector<double>{1/3., 2/3., c.z}));
+    want.push_back(make_pair(string("S"), vector<double>{2/3., 1/3., 1 - c.z}));
+    Atoms got;
+    for (const auto& a : fractions(f)) if (a.first == "S") got.push_back(a);
+    check(sameAtoms(got, want, 1e-12), string(c.file) + ": sulfur on the threefold axes");
+  }
+  ifstream in((dir + "/srtio3.cif").c_str());
+  Fragment f;
+  check(CifIO::read(f, in, false) && f.numAtoms() == 5 && !noted(CifIO::takeWarnings()),
+        "srtio3: cubic, nothing to change");
+}
+
 int main(int argc, char **argv)
 {
   Ecce::initialize();
+  if (argc == 4 && string(argv[1]) == "--mvm") {
+    ifstream in(argv[2]);
+    Fragment f;
+    if (!CifIO::read(f, in, false)) { cerr << CifIO::lastError() << endl; return 2; }
+    for (const string& w : CifIO::takeWarnings()) cout << w << endl;
+    ofstream out(argv[3]);
+    return f.dumpMVM(out) ? 0 : 3;
+  }
   if (argc == 4 && string(argv[1]) == "--convert") {
     ifstream in(argv[2]);
     Fragment f;
@@ -139,9 +213,12 @@ int main(int argc, char **argv)
       check(warn.size() == 1 && warn[0].find("Partially") != string::npos &&
             warn[0].find("Na1") != string::npos, name + ": partial-occupancy warning");
     }
-    if (name == "quartz" || name == "quartz_esd")
-      check(warn.size() == 1 && warn[0].find("no hydrogen") != string::npos,
+    if (name == "quartz" || name == "quartz_esd") {
+      // z of Si is 0.33333 in one and 0.33333(2) in the other.
+      check(noted(warn) == (name == "quartz"), name + ": exact fraction or refined value");
+      check(!warn.empty() && warn.back().find("no hydrogen") != string::npos,
             name + ": no-hydrogen warning");
+    }
     if (name == "nacl") check(warn.empty(), name + ": no warnings");
 
     // Export, import again: same atoms and cell.
@@ -160,6 +237,8 @@ int main(int argc, char **argv)
             fabs(be - be2) + fabs(ga - ga2) < 1e-4, name + ": round-trip cell");
     }
   }
+
+  exactFractions(dir);
 
   // Multiple data blocks: the first is read, with a warning.
   {

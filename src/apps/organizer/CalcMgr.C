@@ -126,6 +126,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "QsarWindow.H"
 #include "BatchSmilesDialog.H"
 #include "dsm/SiteScreen.H"
+#include "dsm/ScanPoint.H"
 #include <wx/spinctrl.h>
 #include <wx/radiobox.h>
 #include "dsm/DeckWriter.H"
@@ -167,6 +168,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "SessionProjectContextPanel.H"
 #include "RecipePanel.H"
 #include "FragOrbDetailsDialog.H"
+#include "RateDetailsDialog.H"
 #include "WorkflowPanel.H"
 #include "ReconnectSelected.H"
 #include <future>
@@ -1410,9 +1412,10 @@ void CalcMgr::runTestCommand(const string& line)
       //     (flag autorun: tick "Run the remaining steps automatically")
       //   workflowrecipecreate WF       Create boxes in the open panel
       //   workflowkeydata WF            the key-data box as text, "|" for newlines
-      //   workflowrate WF [T=K] [png=FILE] [csv=FILE] [range=LOW:HIGH:STEP]
+      //   workflowrate WF [T=K] [png=FILE] [details=PNG] [csv=FILE] [range=LOW:HIGH:STEP]
       //     the Rate box as text ("|" for newlines); the picture of the window;
-      //     the Details table for the range (default 250:400:25) as CSV
+      //     with details or csv, the Temperature range window for the range: what
+      //     it shows after " details: ", its picture, and its Save as CSV
       //   workflowfragorb WF [png=FILE] [details=PNG] [csv=FILE]
       //     the Fragment orbitals box as text ("|" for newlines); the picture
       //     of the window; its Details window's picture, report and CSV
@@ -1434,7 +1437,7 @@ void CalcMgr::runTestCommand(const string& line)
         args >> wfUrl >> rid >> vid >> src;
       else args >> wfUrl;
       bool autorun = false;
-      string rateT, ratePng, rateCsv, rateRange = "250:400:25", fragSpec, detailsPng;
+      string rateT, ratePng, rateCsv, rateRange, fragSpec, detailsPng;
       while (args >> flag) {
         if (flag.compare(0, 10, "fragments=") == 0) fragSpec = flag.substr(10);
         if (flag.compare(0, 8, "details=") == 0) detailsPng = flag.substr(8);
@@ -1556,9 +1559,22 @@ void CalcMgr::runTestCommand(const string& line)
           for (size_t i = 0; i < t.size(); i++) if (t[i] == '\n') t[i] = '|';
           outcome = "ok " + t;
           if (!ratePng.empty()) outcome += ecceWindowShot(ToolTabs::screenWindow(this), ratePng) ? " png saved" : " png failed";
-          if (!rateCsv.empty()) {
-            const string why = wp->rateDetailsCsv(rateCsv, rateRange);
-            outcome += why.empty() ? " csv saved" : " csv failed: " + why;
+          if (!detailsPng.empty() || !rateCsv.empty()) {
+            RateDetailsDialog *d = wp->rateWindow(rateRange);
+            if (!d) outcome += " details: none";
+            else {
+              string shown = d->report();
+              for (int i = 0; i < 10; i++) wxYield();
+              if (!detailsPng.empty())
+                outcome += ecceWindowShot(d, detailsPng) ? " details-png saved" : " details-png failed";
+              if (!rateCsv.empty()) {
+                d->saveCsv(rateCsv);
+                shown = d->report();
+              }
+              for (char &c : shown) if (c == '\n') c = '|';
+              outcome += " details: " + shown;
+              d->Destroy();
+            }
           }
         } else if (command == "workflowfragorb") {
           ToolTabs::screenWindow(this)->SetSize(1500, 900);
@@ -3268,7 +3284,7 @@ void CalcMgr::runTestCommand(const string& line)
       // use for Gibbs energies, after setting it when a name is given.
       std::istringstream args(calcName);
       string name;
-      args >> name;
+      if (line != command) args >> name;   // calcName is "calc" without one
       if (!name.empty() && thermoTreatmentIndex(name) < 0) {
         outcome = "error: no treatment " + name + "; one of";
         for (const ThermoTreatmentInfo& t : thermoTreatments()) outcome += string(" ") + t.cli;
@@ -6614,7 +6630,7 @@ static bool lastGeometryDiffers(PropertyTask *calc)
   vector<const double*> from;
   for (int i = 0; i < (int)frag->numAtoms(); i++)
     if (!frag->atomRef(i)->isDummy()) from.push_back(frag->atomRef(i)->coordinates());
-  const vector<double>& to = trace->values(trace->tables() - 1);
+  const vector<double>& to = trace->values(ScanPoint::finalFrame(calc, trace));
   if (to.size() == 3 * frag->numAtoms() && from.size() != frag->numAtoms()) {
     from.clear();
     for (int i = 0; i < (int)frag->numAtoms(); i++)
@@ -16044,10 +16060,10 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
     PropTSVecTable *geotrace = (PropTSVecTable*)calc->getProperty("GEOMTRACE");
     if (geotrace) {
 
-      // Reset the Fragment coords with the last step
-      int numSteps = geotrace->tables();
+      // Reset the Fragment coords with the last step (ensemble: the lowest)
+      const int finalStep = ScanPoint::finalFrame(calc, geotrace);
       int numRows = frag->numAtoms();
-      const vector<double>& values = geotrace->values(numSteps-1);
+      const vector<double>& values = geotrace->values(finalStep);
       // A trace without the dummy atoms (MOPAC, Gaussian) maps onto the
       // other atoms in order.
       std::vector<int> target;
@@ -16073,7 +16089,7 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
 
       // A cell optimisation's last frame is in its last cell.
       MdTrace::putInCellOfStep(frag, dynamic_cast<PropTSVecTable*>(
-                                         calc->getProperty("LATTICEVEC")), numSteps - 1);
+                                         calc->getProperty("LATTICEVEC")), finalStep);
 
       // Set the Fragment
       calc->fragment(frag);

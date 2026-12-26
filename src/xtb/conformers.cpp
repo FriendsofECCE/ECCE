@@ -1,0 +1,537 @@
+// SPDX-License-Identifier: ECL-2.0
+#include "conformers.hpp"
+
+#include "../qm/molecule.hpp"
+#include "../qm/vibration.hpp"
+#include "data.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <iomanip>
+#include <map>
+#include <queue>
+#include <random>
+#include <set>
+#include <stdexcept>
+#include <utility>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+namespace eccextb {
+namespace {
+const double kDegree = 3.14159265358979323846 / 180;
+const double kKjPerHartree = 2625.4996;
+const double kKcalPerHartree = 627.5094740631;
+const double kSameRmsd = 0.2;      // angstrom, of two results that are one conformer
+const double kSameEnergy = 0.4;    // kJ/mol
+const double kCoarseMargin = 15;   // kJ/mol above the window that a rough structure may lie
+
+double covalentSum(int zi, int zj) {  // bohr; the table holds 4/3 of the radii
+  const Element *a = findElement(zi), *b = findElement(zj);
+  if (!a || !b) throw std::runtime_error(std::string("no parameters for ") + qm::element_symbol(a ? zj : zi));
+  return 0.75 * (a->rCov + b->rCov);
+}
+double distance(const Molecule& m, int i, int j) { return (m.xyz.col(i) - m.xyz.col(j)).norm(); }
+double angle(const Molecule& m, int i, int j, int k) {
+  const Eigen::Vector3d u = m.xyz.col(i) - m.xyz.col(j), v = m.xyz.col(k) - m.xyz.col(j);
+  return std::acos(std::clamp(u.dot(v) / (u.norm() * v.norm()), -1.0, 1.0)) / kDegree;
+}
+bool chalcogen(int z) { return z == 8 || z == 16 || z == 34; }
+
+// The bonds from every atom; -1 where no path leads (or none without a-b).
+std::vector<int> steps(const Graph& g, int from, int a = -1, int b = -1) {
+  std::vector<int> d(g.bonds.size(), -1);
+  std::queue<int> todo;
+  d[from] = 0;
+  todo.push(from);
+  while (!todo.empty()) {
+    const int i = todo.front();
+    todo.pop();
+    for (int j : g.bonds[i]) {
+      if (d[j] >= 0 || (i == a && j == b) || (i == b && j == a)) continue;
+      d[j] = d[i] + 1;
+      todo.push(j);
+    }
+  }
+  return d;
+}
+
+enum Shape { Round, Flat, Rod, Other };  // sp3-like, sp2-like, sp
+
+class Shapes {
+ public:
+  Shapes(const Molecule& m, const Graph& g) : mol(m), graph(g) {
+    for (int i = 0; i < m.size(); ++i) shape.push_back(own(i));
+    // The lone pair of N next to a flat carbon belongs to it (amide, aniline).
+    const auto first = shape;
+    for (int i = 0; i < m.size(); ++i)
+      if (m.z[i] == 7 && g.bonds[i].size() == 3 && first[i] == Round)
+        for (int j : g.bonds[i])
+          if (m.z[j] == 6 && first[j] == Flat) shape[i] = Flat;
+  }
+  Shape operator[](int i) const { return shape[i]; }
+  // Of O and S with two bonds: flat towards a flat neighbour (ester, phenol).
+  bool conjugated(int i, int j) const {
+    const auto takes = [&](int a, int b) {
+      return shape[a] == Flat || (chalcogen(mol.z[a]) && graph.bonds[a].size() == 2 && shape[b] == Flat);
+    };
+    return takes(i, j) && takes(j, i);
+  }
+  bool doubleBond(int i, int j) const {
+    if (shape[i] != Flat || shape[j] != Flat) return false;
+    const double d = distance(mol, i, j) * kBohrInAngstrom;
+    if (mol.z[i] == 6 && mol.z[j] == 6) return d < 1.40;
+    const bool longer = (mol.z[i] == 7 && graph.bonds[i].size() == 3) || (mol.z[j] == 7 && graph.bonds[j].size() == 3);
+    return d < (longer ? 1.31 : 1.33);
+  }
+
+ private:
+  Shape own(int i) const {
+    const auto& n = graph.bonds[i];
+    const int z = mol.z[i];
+    if (n.size() < 2 || n.size() > 4) return Other;
+    if (n.size() == 2) {
+      if (angle(mol, n[0], i, n[1]) > 165) return Rod;
+      return z == 6 || z == 7 ? Flat : Round;
+    }
+    if (n.size() == 3 && (z == 5 || z == 6 || z == 7)) {
+      const double sum = angle(mol, n[0], i, n[1]) + angle(mol, n[1], i, n[2]) + angle(mol, n[2], i, n[0]);
+      return sum > 350 ? Flat : Round;
+    }
+    return Round;
+  }
+  const Molecule& mol;
+  const Graph& graph;
+  std::vector<Shape> shape;
+};
+
+// The heaviest neighbour of end that is not on the axis.
+int reference(const Molecule& m, const Graph& g, int end, int axis) {
+  int best = -1;
+  for (int j : g.bonds[end])
+    if (j != axis && (best < 0 || m.z[j] > m.z[best])) best = j;
+  return best;
+}
+// How many of the neighbours beside the axis are alike, if all are.
+int alike(const Graph& g, int end, int axis) {
+  int n = 0, kind = -1;
+  for (int j : g.bonds[end]) {
+    if (j == axis) continue;
+    if (kind >= 0 && g.kind[j] != kind) return 1;
+    kind = g.kind[j];
+    ++n;
+  }
+  return n;
+}
+
+// Rotation (or, mirror, rotation and reflection) of the columns of b onto a.
+Eigen::Matrix3d superpose(const Eigen::Matrix3Xd& a, const Eigen::Matrix3Xd& b, bool mirror) {
+  const Eigen::JacobiSVD<Eigen::Matrix3d> svd(a * b.transpose(), Eigen::ComputeFullU | Eigen::ComputeFullV);
+  Eigen::Vector3d sign(1, 1, 1);
+  const double det = (svd.matrixU() * svd.matrixV().transpose()).determinant();
+  if ((det < 0) != mirror) sign[2] = -1;
+  return svd.matrixU() * sign.asDiagonal() * svd.matrixV().transpose();
+}
+
+// The shortest distance between atoms more than two bonds apart, in sums of
+// their covalent radii.
+const double kClash = 1.4;  // below: no start
+const double kTight = 1.9;  // below: opened first (H-H 1.2 angstrom, C-H 2.0)
+double closest(const Molecule& m, const std::vector<std::vector<int>>& apart) {
+  double least = 9;
+  for (int i = 0; i < m.size(); ++i)
+    for (int j = 0; j < i; ++j)
+      if (apart[i][j] < 0 || apart[i][j] > 2)
+        least = std::min(least, distance(m, i, j) / covalentSum(m.z[i], m.z[j]));
+  return least;
+}
+}  // namespace
+
+Graph bondGraph(const Molecule& m) {
+  const int n = m.size();
+  Graph g;
+  g.bonds.resize(n);
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < n; ++j)
+      if (i != j && distance(m, i, j) < 1.25 * covalentSum(m.z[i], m.z[j])) g.bonds[i].push_back(j);
+  // Tell atoms apart by their element, then by their neighbours, until nothing new is found.
+  g.kind = m.z;
+  for (std::size_t count = 0;;) {
+    std::vector<std::vector<int>> key(n);
+    for (int i = 0; i < n; ++i) {
+      for (int j : g.bonds[i]) key[i].push_back(g.kind[j]);
+      std::sort(key[i].begin(), key[i].end());
+      key[i].insert(key[i].begin(), g.kind[i]);
+    }
+    std::map<std::vector<int>, int> number;
+    for (const auto& k : key) number.emplace(k, 0);
+    int next = 0;
+    for (auto& k : number) k.second = next++;
+    for (int i = 0; i < n; ++i) g.kind[i] = number[key[i]];
+    if (number.size() == count) return g;
+    count = number.size();
+  }
+}
+
+double torsion(const Molecule& m, const std::array<int, 4>& t) {
+  const Eigen::Vector3d axis = (m.xyz.col(t[2]) - m.xyz.col(t[1])).normalized();
+  const Eigen::Vector3d u = m.xyz.col(t[0]) - m.xyz.col(t[1]), v = m.xyz.col(t[3]) - m.xyz.col(t[2]);
+  const Eigen::Vector3d p = u - axis * axis.dot(u), q = v - axis * axis.dot(v);
+  return std::atan2(axis.dot(p.cross(q)), p.dot(q)) / kDegree;
+}
+
+void setTorsion(Molecule& m, const Rotor& r, double degrees) {
+  const Eigen::Vector3d at = m.xyz.col(r.atoms[2]);
+  const Eigen::Vector3d axis = (at - m.xyz.col(r.atoms[1])).normalized();
+  const Eigen::Matrix3d turn = Eigen::AngleAxisd((degrees - torsion(m, r.atoms)) * kDegree, axis).toRotationMatrix();
+  for (int i : r.side) m.xyz.col(i) = at + turn * (m.xyz.col(i) - at);
+}
+
+std::vector<Rotor> findRotors(const Molecule& m, const Graph& g) {
+  const Shapes shape(m, g);
+  std::vector<Rotor> out;
+  for (int a = 0; a < m.size(); ++a) {
+    if (g.bonds[a].size() < 2 || shape[a] == Rod || shape[a] == Other) continue;
+    for (int b : g.bonds[a]) {
+      const std::vector<int> beyond = steps(g, b, a, b);
+      if (beyond[a] >= 0) continue;  // a ring
+      int before = a, c = b;
+      while (shape[c] == Rod) {  // through a triple bond to its other end
+        const int next = g.bonds[c][0] == before ? g.bonds[c][1] : g.bonds[c][0];
+        before = c;
+        c = next;
+      }
+      if (a > c || g.bonds[c].size() < 2 || shape[c] == Other) continue;
+      const bool rod = c != b;
+      if (!rod && shape.doubleBond(a, c)) continue;
+      const int atA = alike(g, a, b), atC = alike(g, c, before);
+      std::vector<double> angles;
+      if (!rod && chalcogen(m.z[a]) && chalcogen(m.z[c])) {
+        angles = {90, -90};
+      } else if (!rod && shape.conjugated(a, c)) {
+        const auto inRing = [&](int i) {
+          for (int j : g.bonds[i])
+            if (steps(g, j, i, j)[i] >= 0) return true;
+          return false;
+        };
+        // Slightly out of the plane, where the forces of a planar start vanish by symmetry.
+        if (inRing(a) && inRing(c)) angles = {40, -40, 140, -140};
+        else if ((inRing(a) || inRing(c)) && m.z[reference(m, g, a, b)] > 1 && m.z[reference(m, g, c, before)] > 1)
+          angles = {10, 90, 190, -90};  // an ortho group turns an aryl ether or ester out of the plane
+        else angles = {10, 190};
+        if (atA == 2 || atC == 2) angles.resize(angles.size() / 2);
+      } else if (atA == 3 || atC == 3) {
+        continue;
+      } else if (!rod && (shape[a] == Flat || shape[c] == Flat)) {
+        if ((shape[a] == Flat && atA == 2) || (shape[c] == Flat && atC == 2)) angles = {90, 10};
+        else angles = {60, 120, 180, 240, 300, 5};
+      } else {
+        angles = {180, 60, -60};
+      }
+      if (angles.size() < 2) continue;
+      Rotor r;
+      r.atoms = {reference(m, g, a, b), a, c, reference(m, g, c, before)};
+      r.angles = angles;
+      const std::vector<int> turning = steps(g, c, before, c);
+      for (int i = 0; i < m.size(); ++i)
+        if (turning[i] >= 0) r.side.push_back(i);
+      out.push_back(r);
+    }
+  }
+  return out;
+}
+
+int fragments(const Graph& g) {
+  std::vector<bool> seen(g.bonds.size());
+  int n = 0;
+  for (std::size_t i = 0; i < seen.size(); ++i) {
+    if (seen[i]) continue;
+    ++n;
+    const auto d = steps(g, int(i));
+    for (std::size_t j = 0; j < seen.size(); ++j)
+      if (d[j] >= 0) seen[j] = true;
+  }
+  return n;
+}
+
+bool flexibleRing(const Graph& g) {  // two neighbours with four bonds each in a ring of five or more
+  for (int i = 0; i < int(g.bonds.size()); ++i)
+    for (int j : g.bonds[i])
+      if (i < j && g.bonds[i].size() == 4 && g.bonds[j].size() == 4 && steps(g, i, i, j)[j] >= 4) return true;
+  return false;
+}
+
+bool stereocentre(const Graph& g) {
+  for (const auto& n : g.bonds) {
+    std::set<int> kinds;
+    for (int j : n) kinds.insert(g.kind[j]);
+    if (n.size() == 4 && kinds.size() == 4) return true;
+  }
+  return false;
+}
+
+Eigen::Vector3d rotationalConstants(const Molecule& m) {
+  Eigen::VectorXd w(m.size());
+  for (int i = 0; i < m.size(); ++i) w[i] = m.z[i] <= 36 ? qm::isotope_mass(m.z[i]) : 2.5 * m.z[i];  // only compared, never printed
+  const Eigen::Vector3d centre = m.xyz * w / w.sum();
+  Eigen::Matrix3d inertia = Eigen::Matrix3d::Zero();
+  for (int i = 0; i < m.size(); ++i) {
+    const Eigen::Vector3d r = m.xyz.col(i) - centre;
+    inertia += w[i] * (r.squaredNorm() * Eigen::Matrix3d::Identity() - r * r.transpose());
+  }
+  const Eigen::Vector3d i = Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(inertia).eigenvalues();
+  // h / (8 pi^2 c) in cm-1 dalton angstrom^2
+  return i.unaryExpr([](double x) { return x > 1e-3 ? 16.857629 / (x * kBohrInAngstrom * kBohrInAngstrom) : 0.0; });
+}
+
+double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirror) {
+  const int n = a.size();
+  Eigen::Matrix3Xd x = a.xyz * kBohrInAngstrom, y = b.xyz * kBohrInAngstrom;
+  x.colwise() -= x.rowwise().mean().eval();
+  y.colwise() -= y.rowwise().mean().eval();
+  if (n < 3) return n < 2 || !(g == bondGraph(b)) ? 0 : std::fabs((x.col(0) - x.col(1)).norm() - (y.col(0) - y.col(1)).norm()) / 2;
+  const double reach = 0.5;  // angstrom
+  std::map<int, std::vector<int>> members;
+  for (int i = 0; i < n; ++i) members[g.kind[i]].push_back(i);
+  // Three atoms fix the position: those with the fewest like atoms, far from one line.
+  std::vector<int> order(n);
+  for (int i = 0; i < n; ++i) order[i] = i;
+  std::stable_sort(order.begin(), order.end(), [&](int i, int j) {
+    return members[g.kind[i]].size() < members[g.kind[j]].size();
+  });
+  int t[3] = {order[0], -1, -1};
+  double best = 0;
+  for (int i : order) {
+    const double v = (x.col(i) - x.col(t[0])).norm() / members[g.kind[i]].size();
+    if (v > best + 1e-6) { best = v; t[1] = i; }
+  }
+  if (t[1] < 0) return -1;
+  best = 0;
+  for (int i : order) {
+    const double v = (x.col(i) - x.col(t[0])).cross(x.col(t[1]) - x.col(t[0])).norm() / members[g.kind[i]].size();
+    if (v > best + 1e-6) { best = v; t[2] = i; }
+  }
+  const bool line = best < 1e-3;
+  if (line) t[2] = t[1];
+  const auto apart = [&](int i, int j, int k, int l) {
+    return std::fabs((x.col(i) - x.col(j)).norm() - (y.col(k) - y.col(l)).norm()) > 2 * reach;
+  };
+  double least = -1;
+  Eigen::Matrix3Xd p(3, 3), q(3, 3), moved(3, n), other(3, n);
+  for (int i : members[g.kind[t[0]]])
+    for (int j : members[g.kind[t[1]]]) {
+      if (j == i || apart(t[0], t[1], i, j)) continue;
+      for (int k : members[g.kind[t[2]]]) {
+        if ((k == j) != line || k == i || apart(t[0], t[2], i, k) || apart(t[1], t[2], j, k)) continue;
+        const int u[3] = {i, j, k};
+        for (int c = 0; c < 3; ++c) { p.col(c) = x.col(t[c]); q.col(c) = y.col(u[c]); }
+        const Eigen::Vector3d cp = p.rowwise().mean(), cq = q.rowwise().mean();
+        const Eigen::Matrix3d turn = superpose(p.colwise() - cp, q.colwise() - cq, mirror);
+        moved = (turn * (y.colwise() - cq)).colwise() + cp;
+        // Each atom takes the nearest free one of its kind.
+        std::vector<bool> used(n);
+        bool ok = true;
+        for (int e = 0; e < n && ok; ++e) {
+          int near = -1;
+          double d = 2 * reach;
+          for (int f : members[g.kind[e]])
+            if (!used[f] && (x.col(e) - moved.col(f)).norm() < d) { d = (x.col(e) - moved.col(f)).norm(); near = f; }
+          if ((ok = near >= 0)) { used[near] = true; other.col(e) = y.col(near); }
+        }
+        if (!ok) continue;
+        const Eigen::RowVectorXd off = (x - superpose(x, other, mirror) * other).colwise().norm();
+        if (off.maxCoeff() > reach) continue;  // one turned OH hides in the mean of many atoms
+        const double rmsd = std::sqrt(off.squaredNorm() / n);
+        if (least < 0 || rmsd < least) least = rmsd;
+        if (least < 0.02) return least;
+      }
+    }
+  return least;
+}
+
+std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptions& opt, const Optimiser& optimise,
+                                        std::ostream& os) {
+  const auto loop = [&](const char* stage, int n, const std::function<void(int)>& body) {
+    int done = 0;
+    std::exception_ptr error;
+#pragma omp parallel for schedule(dynamic)
+    for (int i = 0; i < n; ++i) {
+      std::exception_ptr mine;
+      try { body(i); } catch (...) { mine = std::current_exception(); }
+#pragma omp critical(ecce_conformer_progress)
+      {
+        ++done;
+        if (mine) error = mine;
+        os << "progress conformers stage=" << stage << " start=" << done << "/" << n << "\n";
+        os.flush();
+      }
+    }
+    if (error) std::rethrow_exception(error);
+  };
+  // Each optimisation runs on one thread, so that its sums, and with them the
+  // path it takes, are the same whatever the number of threads.
+#ifdef _OPENMP
+  omp_set_max_active_levels(1);
+#endif
+  os << std::fixed;
+  // The bonds are those of the relaxed structure: a drawn one may have rough lengths.
+  Optimised first;
+  loop("structure", 1, [&](int) { first = optimise(given, true); });
+  const Graph g = bondGraph(first.mol);
+  if (!(g == bondGraph(given)))
+    os << "# The bonds changed when the given structure was optimised. The search uses the new ones.\n";
+  if (const int parts = fragments(g); parts > 1)
+    os << "# The structure consists of " << parts << " molecules. Their places are not searched, only the shape of each.\n";
+  if (flexibleRing(g))
+    os << "# A ring of this molecule can have more than one shape. The search keeps the shape of the given structure.\n";
+
+  const std::vector<Rotor> rotors = findRotors(first.mol, g);
+  double all = 1;
+  for (const Rotor& r : rotors) all *= double(r.angles.size());
+  os << "begin rotors  # index atom1 atom2 atom3 atom4 start_values(degree)\n" << std::setprecision(0);
+  for (std::size_t k = 0; k < rotors.size(); ++k) {
+    os << k + 1;
+    for (int a : rotors[k].atoms) os << " " << a + 1;
+    for (double v : rotors[k].angles) os << " " << v;
+    os << "\n";
+  }
+  os << "end rotors\n";
+
+  std::vector<std::vector<int>> apart;
+  for (int i = 0; i < first.mol.size(); ++i) apart.push_back(steps(g, i));
+  const bool systematic = all <= opt.starts;
+  std::mt19937_64 random(static_cast<unsigned long long>(opt.seed));  // its numbers are the same everywhere
+  const auto fraction = [&] { return double(random() >> 11) / 9007199254740992.0; };
+  std::vector<Molecule> starts, second;
+  std::set<std::vector<int>> tried;
+  int clashing = 0;
+  const long long most = systematic ? (long long)(all) : 20LL * opt.starts;
+  for (long long c = 0; c < most && int(starts.size()) < opt.starts && !rotors.empty(); ++c) {
+    std::vector<int> pick;
+    long long rest = c;
+    for (const Rotor& r : rotors) {
+      const int n = int(r.angles.size());
+      pick.push_back(systematic ? int(rest % n) : int(random() % n));
+      rest /= n;
+    }
+    if (!tried.insert(pick).second) continue;
+    Molecule m = first.mol;
+    for (std::size_t k = 0; k < rotors.size(); ++k) setTorsion(m, rotors[k], rotors[k].angles[pick[k]]);
+    std::vector<std::pair<double, Molecule>> made;
+    const double d = closest(m, apart);
+    if (d >= kTight) {
+      made.emplace_back(-d, m);
+    } else {
+      // Two neighbouring torsions of 60 and -60 degrees avoid each other: one of
+      // them opens to about 95, and which one makes two conformers.
+      for (std::size_t k = 0; k < rotors.size(); ++k)
+        for (double by : {35.0, -35.0}) {
+          Molecule other = m;
+          setTorsion(other, rotors[k], rotors[k].angles[pick[k]] + by);
+          if (const double free = closest(other, apart); free >= kClash) made.emplace_back(-free, other);
+        }
+      std::stable_sort(made.begin(), made.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+      if (made.size() > 2) made.resize(2);
+      if (made.empty() && d >= kClash) made.emplace_back(-d, m);
+      if (made.empty()) ++clashing;
+    }
+    for (auto& start : made) {
+      // A symmetric start would stay on a saddle point.
+      for (Eigen::Index v = 0; v < start.second.xyz.size(); ++v) start.second.xyz.data()[v] += 0.04 * (fraction() - 0.5);
+    }
+    if (!made.empty()) starts.push_back(made[0].second);
+    if (made.size() > 1) second.push_back(made[1].second);
+  }
+  // The second way out of a clash only where the limit leaves room.
+  for (const Molecule& m : second)
+    if (int(starts.size()) < opt.starts) starts.push_back(m);
+  os << "conformer_combinations " << std::setprecision(0) << all << "\nconformer_sampling "
+     << (systematic ? "systematic" : "random") << "\n";
+  if (!systematic) os << "conformer_seed " << opt.seed << "\n";
+  os << "conformer_starts " << starts.size() + 1 << "\nconformer_clashing " << clashing << "\n";
+
+  std::vector<Optimised> found(starts.size() + 1);
+  found[0] = first;
+  loop("coarse", int(starts.size()), [&](int i) { found[i + 1] = optimise(starts[i], true); });
+  int failed = 0, changed = 0, high = 0, twice = 0;
+
+  const auto usable = [&](const Optimised& o, bool needConverged) {
+    if (!std::isfinite(o.energy) || o.energy == 0 || (needConverged && !o.converged)) { ++failed; return false; }
+    if (!(bondGraph(o.mol) == g)) { ++changed; return false; }
+    return true;
+  };
+  // Keeps the lowest of each group of equal structures, in the order of the energy.
+  const auto reduce = [&](const std::vector<Optimised>& in, bool last, double limit) {
+    std::vector<int> order;
+    for (int i = 0; i < int(in.size()); ++i)
+      if (usable(in[i], last)) order.push_back(i);
+    std::stable_sort(order.begin(), order.end(), [&](int i, int j) { return in[i].energy < in[j].energy; });
+    std::vector<Conformer> kept;
+    std::vector<Eigen::Vector3d> constants;
+    for (int i : order) {
+      const Optimised& o = in[i];
+      if ((o.energy - in[order[0]].energy) * kKjPerHartree > limit) { ++high; continue; }
+      const Eigen::Vector3d b = rotationalConstants(o.mol);
+      bool known = false;
+      for (std::size_t k = 0; k < kept.size() && !known; ++k) {
+        if ((o.energy - kept[k].energy) * kKjPerHartree > (last ? 1 : 2) * kSameEnergy) continue;
+        if (((b - constants[k]).array().abs() > 0.03 * constants[k].array()).any()) continue;
+        const double same = matchRmsd(kept[k].mol, o.mol, g, false);
+        known = same >= 0 && same < kSameRmsd;
+        if (known) continue;
+        const double image = matchRmsd(kept[k].mol, o.mol, g, true);
+        known = image >= 0 && image < kSameRmsd;
+        if (known) kept[k].mirrorImages = 2;
+      }
+      if (known) { ++twice; continue; }
+      Conformer c;
+      c.mol = o.mol;
+      c.energy = o.energy;
+      kept.push_back(c);
+      constants.push_back(b);
+    }
+    return kept;
+  };
+
+  const std::vector<Conformer> rough = reduce(found, false, opt.window + kCoarseMargin);
+  std::vector<Optimised> fine(rough.size());
+  loop("tight", int(rough.size()), [&](int i) { fine[i] = optimise(rough[i].mol, false); });
+  std::vector<Conformer> out = reduce(fine, true, opt.window);
+  if (out.empty()) throw std::runtime_error("no start structure gave a conformer with the bonds of the molecule");
+
+  const bool fixed = stereocentre(g);
+  double sum = 0;
+  for (Conformer& c : out) {
+    // With a stereocentre the mirror image is another molecule.
+    const double image = fixed ? 0 : matchRmsd(c.mol, c.mol, g, true);
+    if (!fixed) c.mirrorImages = image >= 0 && image < kSameRmsd ? 1 : 2;
+    c.population = c.mirrorImages * std::exp(-(c.energy - out[0].energy) * kKcalPerHartree / (0.0019872043 * 298.15));
+    sum += c.population;
+  }
+  for (Conformer& c : out) c.population /= sum;
+  os << "conformer_duplicates " << twice << "\nconformer_above_window " << high << "\nconformer_bonds_changed "
+     << changed << "\nconformer_not_converged " << failed << "\nconformers_found " << out.size() << "\n";
+  os << "# Two mirror images count as one conformer; mirror_images 2 marks such a pair.\n"
+        "# Populations: Boltzmann weights of the energies at 298.15 K, with both mirror images.\n"
+        "begin conformer_table  # rank energy(hartree) relative(kJ/mol) relative(kcal/mol) mirror_images population\n";
+  for (std::size_t k = 0; k < out.size(); ++k) {
+    const double rel = out[k].energy - out[0].energy;
+    os << k + 1 << std::setprecision(10) << " " << out[k].energy << std::setprecision(3) << " " << rel * kKjPerHartree
+       << " " << rel * kKcalPerHartree << " " << out[k].mirrorImages << " " << std::setprecision(4) << out[k].population << "\n";
+  }
+  os << "end conformer_table\n";
+  for (std::size_t k = 0; k < out.size(); ++k) {
+    os << "begin conformer " << k + 1 << " relative_kcal " << std::setprecision(4)
+       << (out[k].energy - out[0].energy) * kKcalPerHartree << "  # index symbol x y z (angstrom)\n" << std::setprecision(10);
+    for (int i = 0; i < out[k].mol.size(); ++i) {
+      os << i + 1 << " " << qm::element_symbol(out[k].mol.z[i]);
+      for (int c = 0; c < 3; ++c) os << " " << out[k].mol.xyz(c, i) * kBohrInAngstrom;
+      os << "\n";
+    }
+    os << "end conformer\n";
+  }
+  return out;
+}
+}  // namespace eccextb

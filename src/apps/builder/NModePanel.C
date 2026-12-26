@@ -2881,7 +2881,8 @@ void NModePanel::wrapText(wxStaticText *label, const wxString& full)
       label->SetMinSize(wxSize(50, h));
       //  A layout inside this size event would run before the label knows
       //  its new height.
-      CallAfter([this]() { if (p_graphBox) p_graphBox->GetParent()->Layout(); });
+      //  The whole panel: the pane must grow, or the plot pays for the text.
+      CallAfter([this]() { Layout(); });
    }
 }
 

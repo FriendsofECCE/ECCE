@@ -57,6 +57,7 @@ const wxWindowID PBCGUI::ID_CHECKBOX_PBC_UNIFORM = wxNewId();
 const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_BETA = wxNewId();
 const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_A2Y = wxNewId();
 const wxWindowID PBCGUI::ID_BUTTON_PBC_RESTORE = wxNewId();
+const wxWindowID PBCGUI::ID_BUTTON_PBC_PRIMITIVE = wxNewId();
 const wxWindowID PBCGUI::ID_BUTTON_PBC_REPLICATE = wxNewId();
 const wxWindowID PBCGUI::ID_PANEL_PBC = wxNewId();
 const wxWindowID PBCGUI::ID_TEXTCTRL_PBC_A3X = wxNewId();
@@ -148,6 +149,8 @@ BEGIN_EVENT_TABLE( PBCGUI, ewxPanel )
     EVT_BUTTON( ID_BUTTON_PBC_REPLICATE, PBCGUI::OnButtonPbcReplicateClick )
 
     EVT_BUTTON( ID_BUTTON_PBC_RESTORE, PBCGUI::OnButtonPbcRestoreClick )
+
+    EVT_BUTTON( ID_BUTTON_PBC_PRIMITIVE, PBCGUI::OnButtonPbcPrimitiveClick )
 
     EVT_BUTTON( ID_BUTTON_PBC_SUPER, PBCGUI::OnButtonPbcSuperClick )
 
@@ -362,7 +365,7 @@ void PBCGUI::CreateControls()
     ewxChoice* systemChoice = new ewxChoice( p_latticePanel, ID_CHOICE_PBC_SYSTEM, wxDefaultPosition, wxDefaultSize, 7, systems, 0 );
     systemChoice->SetSelection(0);
     if (ShowToolTips())
-        systemChoice->SetToolTip(_("Keeps the lengths and angles of a crystal system together: in a tetragonal cell b follows a and all angles are 90 degrees. Values that follow others are grey."));
+        systemChoice->SetToolTip(wxString::FromUTF8("Keeps the lengths and angles of a crystal system together: in a tetragonal cell b follows a and all angles are 90°. Values that follow others are grey."));
     systemSizer->Add(systemChoice, 0, wxALIGN_CENTER_VERTICAL|wxALL, 2);
 
     wxBoxSizer* itemBoxSizer37Rows = new wxBoxSizer(wxVERTICAL);
@@ -455,15 +458,24 @@ void PBCGUI::CreateControls()
 
     itemBoxSizer62->Add(5, 5, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
+    ewxButton* itemButton67 = new ewxButton( p_latticePanel, ID_BUTTON_PBC_SUPER, _("Super Lattice"), wxDefaultPosition, wxDefaultSize, 0 );
+    itemBoxSizer62->Add(itemButton67, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
+
+    // Own row: four buttons in one are wider than the pane.
+    wxBoxSizer* itemBoxSizer68 = new wxBoxSizer(wxHORIZONTAL);
+    itemStaticBoxSizer53->Add(itemBoxSizer68, 0, wxALIGN_CENTER_HORIZONTAL|wxALL, 0);
+
     ewxButton* itemButton65 = new ewxButton( p_latticePanel, ID_BUTTON_PBC_RESTORE, _("Unit Cell"), wxDefaultPosition, wxDefaultSize, 0 );
     if (ShowToolTips())
         itemButton65->SetToolTip(_("Restore unit cell"));
-    itemBoxSizer62->Add(itemButton65, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
+    itemBoxSizer68->Add(itemButton65, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
-    itemBoxSizer62->Add(5, 5, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
+    itemBoxSizer68->Add(5, 5, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
-    ewxButton* itemButton67 = new ewxButton( p_latticePanel, ID_BUTTON_PBC_SUPER, _("Super Lattice"), wxDefaultPosition, wxDefaultSize, 0 );
-    itemBoxSizer62->Add(itemButton67, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
+    ewxButton* itemButton70 = new ewxButton( p_latticePanel, ID_BUTTON_PBC_PRIMITIVE, _("Primitive Cell"), wxDefaultPosition, wxDefaultSize, 0 );
+    if (ShowToolTips())
+        itemButton70->SetToolTip(_("Smallest cell of the crystal, as band structures need"));
+    itemBoxSizer68->Add(itemButton70, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
 
 ////@end PBCGUI content construction
@@ -856,6 +868,18 @@ void PBCGUI::OnButtonPbcRestoreClick( wxCommandEvent& event )
     // Before editing this code, remove the block markers.
     event.Skip();
 ////@end wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_PBC_RESTORE in PBCGUI. 
+}
+
+/*!
+ * wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_PBC_PRIMITIVE
+ */
+
+void PBCGUI::OnButtonPbcPrimitiveClick( wxCommandEvent& event )
+{
+////@begin wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_PBC_PRIMITIVE in PBCGUI.
+    // Before editing this code, remove the block markers.
+    event.Skip();
+////@end wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_PBC_PRIMITIVE in PBCGUI. 
 }
 
 /*!

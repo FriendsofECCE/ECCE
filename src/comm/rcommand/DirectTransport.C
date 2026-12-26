@@ -353,7 +353,8 @@ std::string findProgram(const std::string& name)
 
 }  // namespace
 
-TransportResult DirectTransport::run(const std::string& script, int timeoutSec)
+TransportResult DirectTransport::run(const std::string& script, int timeoutSec,
+                                     Send how)
 {
   // sh reads the script through its own descriptor for /dev/fd/3, so fd 3
   // itself can be closed: commands and daemons then never inherit it.
@@ -365,7 +366,9 @@ TransportResult DirectTransport::run(const std::string& script, int timeoutSec)
   cs.argv.push_back(a0);
   cs.argv.push_back(a1);
   cs.argv.push_back(0);
-  return runChild(cs, full, -1, -1, true, timeoutSec);
+  TransportResult res = runChild(cs, full, -1, -1, true, timeoutSec);
+  res.lost = how == Once && unanswered(res);
+  return res;
 }
 
 TransportResult DirectTransport::runProcess(const std::vector<std::string>& args,
@@ -442,8 +445,9 @@ long DirectTransport::spawnProcess(const std::vector<std::string>& args, int in,
 }
 
 long DirectTransport::spawnDetached(const std::string& script, std::string& error,
-                                    const std::string& logFile)
+                                    const std::string& logFile, bool* lost)
 {
+  if (lost) *lost = false;   // a fork that fails starts nothing
   // The script is one argv element; execve caps that at 128 KiB.
   std::string full = withDir(script);
   if (full.size() > 100000) {

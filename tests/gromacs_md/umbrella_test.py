@@ -76,12 +76,19 @@ def build(gmx, tmp):
 
 
 def umbrella(*args):
+    # Without it the script in the source tree takes the program of an ECCE
+    # installed on this computer, which may be older.
+    if args[0] == "extract" and not os.environ.get("ECCE_MDANALYSIS"):
+        out = "set ECCE_MDANALYSIS to the build's mdanalysis"
+        check(False, "ecce-umbrella extract: " + out)
+        return {"error": out}
     rc, out = run([sys.executable, UMB, "--json"] + list(args))
     try:
-        return json.loads(out)
+        res = json.loads(out)
     except ValueError:
-        print(out)
-        return {"error": out}
+        res = {"error": out}
+    check("error" not in res, "ecce-umbrella %s: %s" % (args[0], res.get("error", "ok")))
+    return res
 
 
 def main():
@@ -125,6 +132,8 @@ def main():
         gaps = [b["distance"] - a["distance"] for a, b in zip(ws, ws[1:])]
         check(gaps and max(gaps) < 2 * SPACING, "no gap of twice the spacing (largest %.3f)"
               % (max(gaps) if gaps else 0))
+        if not ws:
+            return 1
 
         prods = []
         for i, w in enumerate(ws):

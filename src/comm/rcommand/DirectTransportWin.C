@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -370,6 +371,7 @@ TransportResult runProc(Spawn& sp, const std::string& input, int inFd, int outFd
 
   std::atomic<ULONGLONG> wrote(tick());
   HANDLE hin = inP;
+  std::atomic<int> readError(0);
   std::thread writer([&]() {
     size_t done = 0;
     bool ok2 = true;
@@ -383,6 +385,8 @@ TransportResult runProc(Spawn& sp, const std::string& input, int inFd, int outFd
     char buf[65536];
     while (ok2 && inFd >= 0) {
       int got = _read(inFd, buf, sizeof buf);
+      // The other side sees a plain end of the data; the result says it was not.
+      if (got < 0) readError = errno ? errno : EIO;
       if (got <= 0) break;
       for (int off = 0; off < got && ok2;) {
         DWORD w = 0;
@@ -434,6 +438,8 @@ TransportResult runProc(Spawn& sp, const std::string& input, int inFd, int outFd
   // A writer stuck on a child that never reads must not outlive us.
   CancelIoEx(hin, 0);
   writer.join();
+  if (readError && res.error.empty())
+    res.error = std::string("cannot read the data to send: ") + strerror(readError);
 
   DWORD code = 0;
   if (GetExitCodeProcess(pi.hProcess, &code) && code != STILL_ACTIVE)
@@ -567,7 +573,8 @@ bool DirectTransport::killTree(long pid, unsigned exitCode)
   return any;
 }
 
-TransportResult DirectTransport::run(const std::string& script, int timeoutSec)
+TransportResult DirectTransport::run(const std::string& script, int timeoutSec,
+                                     Send how)
 {
   TransportResult res;
   std::wstring shell = findShell();
@@ -579,6 +586,7 @@ TransportResult DirectTransport::run(const std::string& script, int timeoutSec)
   std::wstring env;
   if (shellSpawn(*this, shell, quoteArg(file), p_env, p_unset, p_dir, sp, env, res))
     res = runProc(sp, "", -1, -1, timeoutSec);
+  res.lost = how == Once && unanswered(res);
   if (!getenv("ECCE_KEEP_SCRIPTS")) DeleteFileW(file.c_str());
   return res;
 }
@@ -632,8 +640,9 @@ long DirectTransport::spawnProcess(const std::vector<std::string>& args, int in,
 // (`kill -TERM -- -pgid`) and `ps -p` work on it unchanged.  A Windows pid
 // would name a wrapper that is gone by the time the job script runs.
 long DirectTransport::spawnDetached(const std::string& script, std::string& error,
-                                    const std::string& logFile)
+                                    const std::string& logFile, bool* lost)
 {
+  if (lost) *lost = false;   // a process that fails starts nothing
   std::wstring shell = findShell();
   if (shell.empty()) { error = kNoShell; return -1; }
   // The script travels in the environment (about 32 KiB for the block).

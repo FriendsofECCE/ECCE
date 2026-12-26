@@ -38,10 +38,11 @@ public static class Res {
   }
 }
 "@
-foreach ($a in "organizer", "builder", "calced", "machregister", "launcher") {
+if (-not ("Res" -as [type])) { Check $false "the icon resources: not measured (the C# helper did not compile)" }
+else { foreach ($a in "organizer", "builder", "calced", "machregister", "launcher") {
   $f = "$Ecce\bin\$a.exe"
   if (Test-Path $f) { Check ([Res]::Icons($f) -gt 0) "$a.exe has an icon resource" }
-}
+} }
 
 # The environment ecce.cmd gives, with HOST the real computer name as there.
 $sys = "$env:SystemRoot\System32;$env:SystemRoot"

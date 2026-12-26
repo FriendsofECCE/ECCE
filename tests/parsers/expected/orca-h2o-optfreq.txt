@@ -320,7 +320,7 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       values: -4.554279009 -0.000000000 0.000000000 -3.334921215 -0.000000000 -3.822777869
       units: au
 
-[MULLIKEN]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
   Begin=MULLIKEN ATOMIC CHARGES
   End=Sum of atomic charges
   begins=2 delivered=1 buffered_away=1

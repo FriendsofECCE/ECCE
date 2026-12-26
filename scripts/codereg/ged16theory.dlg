@@ -15,6 +15,10 @@ combo name=ES.Theory.SCF.Direct label="SCF Computed:" choices="Direct|In Core|To
 combo name=ES.Theory.SCF.InitialGuess label="Orbital Initial Guess:" choices="Gaussian Guess|Core Hamiltonian|Extended Huckel" default="Gaussian Guess" when="category!=SE"
 combo name=ES.Theory.SCF.InitialGuess label="Orbital Initial Guess:" choices="Gaussian Guess|Extended Huckel" default="Gaussian Guess" when="category==SE"
 
+list UNRESTRICTED = UHF|UDFT
+box label="Initial Guess" cols=1 when="theory in @UNRESTRICTED && fragments>=2"
+check name=ES.Theory.SCF.FragmentGuess label=" Starting guess from fragments (their charges and spins)" default=0 export=1
+
 box label="General Options" cols=2
 check name=ES.Theory.CreateCheckpoint label=" Create Checkpoint File" default=1 export=1
 check name=ES.Theory.UseCartesian label=" Use Cartesian Coordinates" default=0 export=1

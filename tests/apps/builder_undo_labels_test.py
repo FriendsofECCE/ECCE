@@ -90,7 +90,8 @@ def main():
             return text, shown(text)
 
         #  Carbons are 1-6, hydrogens 7-12.
-        ring = {"3-4": 1.395, "3-4-5": 120.0, "2-3-4-5": 0.0}
+        #  The ring of benzene.car is not quite flat: this torsion is 0.075°.
+        ring = {"3-4": 1.395, "3-4-5": 120.0, "2-3-4-5": 0.075}
         text, got = builder("steps", [
             "measure dist 3 4", "measure angle 3 4 5", "measure torsion 2 3 4 5",
             "select 1 2", "manipulator sphere", "manipulator wheel",

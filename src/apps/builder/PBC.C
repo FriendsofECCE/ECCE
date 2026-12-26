@@ -33,6 +33,7 @@ using namespace ecce;
 #include "viz/PBCEditLatticeCmd.H"
 #include "viz/PBCFoldCmd.H"
 #include "viz/PBCEquivRectCmd.H"
+#include "viz/PBCPrimitiveCmd.H"
 #include "viz/PBCSuperCmd.H"
 #include "viz/PBCCreateCmd.H"
 #include "viz/PBCDeleteCmd.H"
@@ -444,6 +445,8 @@ void PBC::updateReadOnly()
       win->Enable(changeable);
       win = FindWindow(ID_PBC_GENERATE);
       win->Enable(changeable);
+      win = FindWindow(ID_BUTTON_PBC_PRIMITIVE);
+      win->Enable(changeable);
       win = FindWindow(ID_BUTTON_PBC_DELETE);
       win->Enable(changeable);
       win = FindWindow(ID_COMBO_SPACE_GROUP);
@@ -555,6 +558,19 @@ void PBC::refresh()
    onlyShowLattice(false);
    updateReadOnly();
    if (!p_noStashFlag) stashFragment();
+   // Undo and Redo of Primitive Cell: the field follows the crystal, or an
+   // edit would bend the small cell to the angles of the large one's group.
+   // Only when the crystal's group changed: a group just picked stays.
+   if (!p_undoneGroup.empty()) {
+      SGFragment *shown = getFW().getSceneGraph().getFragment();
+      if (shown && shown->getLattice()) {
+         const string group = shown->pointGroup();
+         if (group != p_followedGroup && (group == p_undoneGroup || group == "P1")) {
+            updateSpaceGroup();
+            p_followedGroup = group;
+         }
+      }
+   }
    //showReplication();
 
    SGFragment *frag = getFW().getSceneGraph().getFragment();
@@ -1328,6 +1344,35 @@ void PBC::OnButtonPbcRestoreClick( wxCommandEvent& event )
    event.Skip();
 }
 
+void PBC::OnButtonPbcPrimitiveClick( wxCommandEvent& event )
+{
+   SGContainer &sg = getFW().getSceneGraph();
+   const int before = PBCPrimitiveCmd::count(sg.getFragment());
+   string message;
+   if (before == 0) {
+      message = "Primitive Cell needs atoms and a cell.";
+   } else if (!PBCPrimitiveCmd::search(sg.getFragment()).smaller) {
+      message = "This is already the smallest cell. Nothing was changed.";
+   } else {
+      const string group = sg.getFragment()->pointGroup();
+      getFW().execute(new PBCPrimitiveCmd("Primitive Cell", &sg));
+      updateSpaceGroup();
+      p_undoneGroup = group;
+      p_followedGroup = sg.getFragment()->pointGroup();
+      message = "Primitive cell: " + std::to_string(before) + " -> "
+              + std::to_string(PBCPrimitiveCmd::count(sg.getFragment()))
+              + " atoms. The space group is now P1.";
+   }
+   //  Second line of the panel's own text, until the next change.
+   showFormulaUnits();
+   if (p_unitsText) {
+      const wxString units = p_unitsText->GetValue();
+      p_unitsText->SetValue(units.BeforeFirst('\n') + "\n" + message + "\n"
+                            + units.AfterFirst('\n'));
+   }
+   event.Skip();
+}
+
 void PBC::OnCheckboxPbcUniformClick( wxCommandEvent& event )
 {
    // No action - handled as spin controls change
@@ -1348,7 +1393,7 @@ void PBC::OnButtonPbcEquivrectClick( wxCommandEvent& event )
 /**
  * ECCE_BUILDER_SCRIPT commands for this panel, each doing what the user's
  * click or Enter in the same control does:
- *   create | delete | fold | generate | unitcell   the buttons
+ *   create | delete | fold | generate | unitcell | primitive   the buttons
  *   type Lattice|"Lattice Vectors"                 Cell Type:
  *   cell a b c alpha beta gamma                    the fields, each Enter
  *   system NAME [yes|no]                           Keep cell, and the answer
@@ -1367,6 +1412,7 @@ string PBC::scriptCommand(const vector<string>& w)
    else if (what == "fold") buttonId = ID_BUTTON_PBC_FOLD;
    else if (what == "generate") buttonId = ID_PBC_GENERATE;
    else if (what == "unitcell") buttonId = ID_BUTTON_PBC_RESTORE;
+   else if (what == "primitive") buttonId = ID_BUTTON_PBC_PRIMITIVE;
    if (buttonId) {
       wxWindow *b = FindWindow(buttonId);
       if (!b || !b->IsEnabled()) return what + ": button missing or disabled";
@@ -1466,6 +1512,9 @@ string PBC::scriptCommand(const vector<string>& w)
               a->GetValue().ToStdString().c_str(),
               cc->GetValue().ToStdString().c_str(),
               CrystalSystem::name(p_system));
+      wxString text = p_unitsText ? p_unitsText->GetValue() : wxString();
+      text.Replace("\n", " | ");
+      fprintf(stderr, "PBC: text=%s\n", (const char*)text.utf8_str());
       return "";
    }
    return "unknown or malformed pbc command";

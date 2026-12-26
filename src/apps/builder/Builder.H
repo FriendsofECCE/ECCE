@@ -2,6 +2,7 @@
 #define _BUILDER_H_
 
 namespace PocketFinder { struct Result; }
+#include <functional>
 #include <deque>
 #include <map>
 #include <memory>
@@ -61,6 +62,7 @@ class ContextHistory;
 class GeomConstraintModel;
 class GeomConstraintUse;
 class GeomConstraintsPanel;
+class FragmentsPanel;
 class TearableContent;
 class ContextPanel;
 class ewxButton;
@@ -287,6 +289,7 @@ class Builder: public BuilderGUI,
     const static string NAME_TOOL_POLYMER;
     const static string NAME_TOOL_SLICER;
     const static string NAME_TOOL_CONSTRAINTS;
+    const static string NAME_TOOL_FRAGMENTS;
 
     const static string NAME_TOOLBAR_FILE;
     const static string NAME_TOOLBAR_MODE;
@@ -379,6 +382,8 @@ class Builder: public BuilderGUI,
       // Geometry constraints of the open structure (#306), kept per context
       // and saved with the calculation when the structure is saved.
       void showConstraints();
+      /// As its item in the Tools menu does.
+      void showTool(const string& name, bool show = true);
       GeomConstraintModel *constraintModel(bool create);
       /// Bring the constraints in line with the atoms; says what changed.
       void constraintsFollowStructure();
@@ -449,6 +454,14 @@ class Builder: public BuilderGUI,
       string libraryFragmentText(int hydrogen, string& text,
                                  vector<int>& choices, vector<string>& names);
       GeomConstraintsPanel *constraintsPanel() { return p_constraintsPanel; }
+      /// The one way to change the fragments (tdat/Counterpoise.H), for the
+      /// script and the Fragments panel.  Undoable; in a finished calculation
+      /// only the definitions change, without undo.  <edit> returns whether it
+      /// changed anything and is run again by Redo: capture by value.
+      bool editFragments(const string& name,
+                         const std::function<bool(Fragment&, string&)>& edit,
+                         string& error);
+      IPropCalculation *shownCalculation() const { return p_calculation; }
       virtual void center();
       void startView();
       virtual bool isAutoCenter() const;
@@ -1061,6 +1074,7 @@ class Builder: public BuilderGUI,
       map<string, GeomConstraintModel*> p_constraintModels;
       map<string, bool> p_constraintsDirty;
       GeomConstraintsPanel *p_constraintsPanel;
+      FragmentsPanel *p_fragmentsPanel = 0;
       class DistortBondsDialog *p_distortDlg = 0;
       class StructureFetchDialog *p_fetchDlg = 0;   // hidden when closed
       wxPoint p_rightDownAt;

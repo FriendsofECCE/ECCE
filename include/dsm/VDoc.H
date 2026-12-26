@@ -190,24 +190,7 @@ class VDoc {
     void loadFileCollection();
     void loadPropertyCollection();
 
-    void createMoleculeName();
-    void createOriginalMoleculeName();
-    void createEspConstraintsName();
-    void createGeometryConstraintsName();
-    void createMetaPotentialsName();
-    void createQMMMTermsName();
-    void createBasisSetName();
-    void createRunLogName();
-    void createSetupParametersName();
-    void createMdPrepareName();
-    void createMdOptimizeName();
-    void createMdEnergyName();
-    void createMdDynamicsName();
-    void createThumbnailName();
-    void createConfigurationCollection();
-    void createInputCollection();
-    void createOutputCollection();
-    void createPropertyCollection();
+    void createProperties();
 
     vector<string> parseDoc(const string& document);
     vector<string> getDocItems(DOMDocument *domDocument);

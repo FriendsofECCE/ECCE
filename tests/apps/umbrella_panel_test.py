@@ -33,8 +33,10 @@ sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 
 import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
-sys.path.append(os.path.join(REPO, "tests", "gromacs_md"))
+#  In front for this import only: this folder has a run_tests.py of its own.
+sys.path.insert(0, os.path.join(REPO, "tests", "gromacs_md"))
 import windows_script as ws  # noqa: E402
+sys.path.remove(os.path.join(REPO, "tests", "gromacs_md"))
 from harness import say  # noqa: E402
 
 check = bo.check
@@ -348,6 +350,8 @@ def main():
     for exe in bo.GUI:
         harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
     harness.link(UMB, os.path.join(s.home, "bin", "ecce-umbrella"))
+    #  Else ecce-umbrella takes that of an ECCE installed on the computer.
+    harness.link(os.path.join(build, "mdanalysis"), os.path.join(s.home, "bin", "mdanalysis"))
     gw = os.path.join(REPO, "packaging", "gateway")
     for name in os.listdir(gw):
         if name.startswith("ecce-"):

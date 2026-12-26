@@ -110,9 +110,6 @@ KNOWN_UNMAPPED = {
     ('Gaussian-16', 'ES.Runtype.GeomOpt.SearchFor'): {
         'Minimum': _FALLBACK,
     },
-    ('Gaussian-16', 'ES.Runtype.Gradient.Method'): {
-        'Analytic': _FALLBACK,
-    },
     ('Gaussian-16', 'ES.Runtype.IRC.Direction'): {
         'Both': _FALLBACK,
     },

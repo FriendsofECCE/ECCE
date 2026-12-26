@@ -198,6 +198,10 @@ def main():
         if args.case is not None:
             expected = {k: v for k, v in expected.items() if k == args.case}
         assert set(actual) == set(expected), 'case set differs from Perl golden'
+        # The spin densities came after the port: compare what Perl knew.
+        for label, record in actual.items():
+            if label.endswith('/mulliken') or label.startswith('mulliken/'):
+                record['stdout'] = record['stdout'].partition(b'key: SPINMOM'.hex())[0]
         failures = [label for label in actual if actual[label] != expected[label]]
         for label in failures[:20]:
             print('FAIL', label, '\n expected', expected[label], '\n actual', actual[label])

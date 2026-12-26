@@ -10,7 +10,7 @@ import sys
 
 from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
 from atom_basis import gaussianAtomBasis
-from cpfrag import cpPlan
+from cpfrag import cpPlan, fragmentGuess
 from pertab import symbol_to_number
 import rigidscan
 from xtb_parse import options
@@ -38,6 +38,7 @@ class Gaussian16(Generator):
         self.rigid, self.rigid_values, self.point = None, [], 0
         self.behavior = []
         self.cp_fragments = []
+        self.guess_fragments = []
         self.cp_tags = []
         self.qst_blocks = []
         self.basis_data = b''
@@ -126,9 +127,9 @@ class Gaussian16(Generator):
         route += self.RunType(self.value('RunType')) + self.SCFOptions() + (self.SCRFOptions() or b'') + self.TDOptions()
         # Gaussian finds the symmetry from the elements alone and stops with
         # "Error in orthogonal basis" when equivalent atoms differ in basis.
-        route += b'NoSymm ' if self.isQstRunType(self.value('RunType')) or self.atom_basis else self.Symmetry(self.value('UseSymmetry'), self.value('Symmetry'))
+        route += b'NoSymm ' if self.isQstRunType(self.value('RunType')) or self.atom_basis or self.guess_fragments else self.Symmetry(self.value('UseSymmetry'), self.value('Symmetry'))
         route += b'GFInput ' + self.IntOptions()
-        route += (b'Guess=Read ' if self.point else b'Guess=Cards ' if self.OrbitalGuessCards() else b'Guess=Read ' if self.OrbitalGuessFile() else self.InitialGuess(self.d.get(b'SCF.InitialGuess')))
+        route += (b'Guess=Read ' if self.point else b'Guess=Cards ' if self.OrbitalGuessCards() else b'Guess=Read ' if self.OrbitalGuessFile() else b'Guess=(Fragment=%d) ' % len(self.guess_fragments) if self.guess_fragments else self.InitialGuess(self.d.get(b'SCF.InitialGuess')))
         route += self.MaxDisk(self.d.get(b'DiskSize'))
         if self.value('Category') != b'SE':
             route += b' Punch=(MO)'
@@ -445,11 +446,12 @@ class Gaussian16(Generator):
             sys.stderr.buffer.write(b'ai.gauss16 warning [Freq=]: Gaussian cannot run an anharmonic analysis on projected frequencies (Freq=(Anharmonic,Projected) fails on a normal-mode count mismatch). Clear "Anharmonic Frequencies" or "Project Out Translation/Rotation".\n')
 
     # Analytic gradients need no method option. Finite Difference accepts
-    # a step size in units of 1.e-4 au, rounded to the nearest integer.
+    # a step size in units of 0.0001 Angstrom, rounded to the nearest integer;
+    # StepSize is valid only with EnOnly.
     def GradientOptions(self, *args):
         result = b'=(' + (b'EnOnly ' if self.value('ES.Runtype.Gradient.Method') == b'Finite Difference' else b'')
         step = numeric(self.value('ES.Runtype.Gradient.FiniteStepSize'))
-        if step != 0:
+        if step != 0 and self.value('ES.Runtype.Gradient.Method') != b'Analytic':
             result += b'StepSize = %d' % int(10000 * step + 0.5)
         return result + b') '
 
@@ -517,7 +519,7 @@ class Gaussian16(Generator):
             self.fail(b'ai.gauss09 error:  Fragment has no atoms!')
         qst = self.qstStructures()
         for i, (symbol, coords) in enumerate(self.atoms):
-            if self.cp_fragments:
+            if self.cp_fragments or self.guess_fragments and not self.point:
                 symbol += b'(Fragment=%d)' % self.cp_tags[i]
             xyz = self.qst_blocks[0]['xyz'][i] if qst else b'     '.join(coords)
             self.output.write(b' ' + symbol + b'     ' + xyz + b'\n')
@@ -664,7 +666,25 @@ class Gaussian16(Generator):
         return self._fit(value, b'xc')
 
     def ChargeAndMultiplicity(self, *args):
-        return (self.value('Charge') or b'0') + b' ' + self.Multiplicity() + b''.join(b' ' + f[1] + b' ' + f[2] for f in self.cp_fragments)
+        return (self.value('Charge') or b'0') + b' ' + self.Multiplicity() + b''.join(b' ' + f[1] + b' ' + f[2] for f in self.cp_fragments) + (b'' if self.point else b''.join(b' %d %d' % f for f in self.guess_fragments))
+
+    # Spin down is a negative fragment multiplicity, which Gaussian accepts in
+    # this guess only, so later scan points (Guess=Read) carry no fragments.
+    def planFragmentGuess(self):
+        if self.value('ES.Theory.SCF.FragmentGuess') != b'1':
+            return
+        why = (b'needs an unrestricted calculation' if not self.value('Theory').startswith(b'U') else
+               b'is not used with a counterpoise correction' if self.cp_fragments else
+               b'is not used when the orbitals of another calculation are read' if self.OrbitalGuessFile() else
+               b'is not used for a QST search' if self.isQstRunType(self.value('RunType')) else b'')
+        states, tags, warnings = ([], [], [b'the starting guess from fragments ' + why + b'; it is left out']) if why else fragmentGuess(
+            self.base + '.frag', self.value('Charge') or b'0', self.Multiplicity(), lambda i: symbol_to_number.get(self.atoms[i][0].decode('latin1'), 0))
+        if 0 in tags:
+            states, warnings = [], [b'%d atom(s) belong to no fragment; the starting guess from fragments is left out' % tags.count(0)]
+        for text in warnings:
+            sys.stderr.buffer.write(b'ai.gauss16 note [charge and multiplicity]: ' + text + b'.\n')
+        if states:
+            self.guess_fragments, self.cp_tags = states, tags
 
     # Multiplicity is the numeric spin multiplicity carried by the structure.
     def Multiplicity(self, *args):
@@ -1078,6 +1098,7 @@ class Gaussian16(Generator):
             for i, mode in enumerate(fragment[3]):
                 if mode == 0:
                     self.cp_tags[i] = f
+        self.planFragmentGuess()
         self.readCnstrntFile()
         try:
             template = Path(values['t']).read_bytes()

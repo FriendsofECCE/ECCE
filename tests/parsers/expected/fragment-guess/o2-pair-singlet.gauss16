@@ -1,0 +1,11 @@
+#P uB3LYP/def2SVP 6D 10F  NoSymm GFInput Guess=(Fragment=2)  Punch=(MO)
+Pop=(full) 
+
+
+0 1 0 3 0 -3 ! charge and multiplicity
+ O(Fragment=1)     0     0     0
+ O(Fragment=1)     1.21     0     0
+ O(Fragment=2)     0     0     3.2
+ O(Fragment=2)     1.21     0     3.2
+
+

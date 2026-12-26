@@ -238,6 +238,34 @@ static void runUser(const std::string& user)
     std::string e2;
     check("sftp get missing file fails", !t.get("/nonexistent-ecce", back, e2) && !e2.empty());
     t.run("rm -f " + remote);
+
+    // Over an older file: beside it and renamed, or in place for a link and
+    // in a folder where nothing can be made.
+    const std::string d = "/tmp/ecce-ssh-put-" + user, f = d + "/it's", q = "\"" + f + "\"";
+    const std::string sum = "cksum < " + q, left = "ls -A " + d + " | wc -l | tr -d ' '";
+    t.run("rm -rf " + d + "; mkdir " + d + "; echo old > " + q + "; ln -s \"it's\" " + d + "/link");
+    t.run("ls -i " + q + " > " + d + "/was");
+    err = "";
+    p = t.put(local, f, err);
+    const std::string want = t.run(sum).out;
+    check("put over an old file: replaced by a new one, nothing beside it",
+          p && t.run("ls -i " + q + " | cmp -s - " + d + "/was || echo new").out == "new\n" &&
+          t.run(left).out == "3\n" && want.find(" 1048576") != std::string::npos &&
+          t.run("test -x " + q + " && echo x").out == "x\n", err);
+    t.run("echo old > " + q);
+    p = t.put(local, d + "/link", err);
+    check("put through a link: the link stays", p && t.run(sum).out == want &&
+          t.run("test -L " + d + "/link && echo x").out == "x\n", err);
+    t.run("echo old > " + q + "; chmod 555 " + d);
+    p = t.put(local, f, err);
+    check("put in place in a folder where nothing can be made", p && t.run(sum).out == want, err);
+    t.run("chmod 755 " + d + "; echo old > " + q);
+    check("a read error here leaves the old file, nothing beside it",
+          !t.put(dir, f, e2) && t.run("cat " + q).out == "old\n" && t.run(left).out == "3\n", e2);
+    t.run("chmod 444 " + q);
+    check("a protected file is left as it is",
+          !t.put(local, f, e2) && t.run("cat " + q).out == "old\n" && t.run(left).out == "3\n", e2);
+    t.run("rm -rf " + d);
   }
 
   // 7. changed host key

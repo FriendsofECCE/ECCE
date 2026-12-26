@@ -109,8 +109,8 @@ bool write_results_h5(const std::string& path, const Input& in, const Basis& b, 
   }
   const std::vector<int> perm = canonicalOrder(b);
   // As in ECCE's parsed properties: one spin-0 set with occupations 0..2
-  // for a restricted calculation, alpha and beta otherwise.
-  if (r.reference == Reference::Restricted) {
+  // for a restricted calculation (open shell included), alpha and beta otherwise.
+  if (r.reference != Reference::Unrestricted) {
     m.mos.push_back(mosOf(0, r.C_a, r.eps_a, r.occ_a + r.occ_b, perm));
   } else {
     m.mos.push_back(mosOf(0, r.C_a, r.eps_a, r.occ_a, perm));

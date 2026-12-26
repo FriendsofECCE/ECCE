@@ -126,6 +126,8 @@ def treeHome(state, install, build):
         REPO, "packaging", "dataserver", "ecce-dataserver-adduser")
     overrides["ecce-diagnose"] = os.path.join(REPO, "packaging",
                                               "ecce-diagnose")
+    overrides["ecce_report.py"] = os.path.join(REPO, "packaging",
+                                               "ecce_report.py")
     #  The access rules the broker scripts read from server/ are installed;
     #  scripts this change adds are not in the install at all yet.
     entries = set(os.listdir(os.path.join(install, "bin"))) | set(overrides)

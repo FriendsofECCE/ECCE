@@ -667,7 +667,7 @@ void ChemOctreeNode::renderBox() const
 	glPopMatrix();
 }
 
-void ChemOctreeNode::traverse(const ChemData* chemData, const SbPlane* planes,
+void ChemOctreeNode::traverse(const ChemData* chemData, const SbPlane* planes, float reach,
 		MFVec2i &nbondedAtomIndex, MFVec2i &nnonBondedAtomIndex, MFVec2i &nbondIndex, MFVec2i &nresidueIndex,
 		MFVec2i &hbondedAtomIndex, MFVec2i &hnonBondedAtomIndex, MFVec2i &hbondIndex, MFVec2i &hresidueIndex,
 		MFVec2i &natomLabelIndex, MFVec2i &nbondLabelIndex, MFVec2i &nresidueLabelIndex,
@@ -677,7 +677,7 @@ void ChemOctreeNode::traverse(const ChemData* chemData, const SbPlane* planes,
 	cullingType=INSIDE;
 	for (i=0;i<6;i++)
 	{
-		overlapValue=overlap(planes[i]);
+		overlapValue=overlap(planes[i], reach);
 		if (overlapValue==OUTSIDE)
 		{
 			cullingType=OUTSIDE;
@@ -744,7 +744,7 @@ void ChemOctreeNode::traverse(const ChemData* chemData, const SbPlane* planes,
 	if (cullingType==OVERLAP)
 	{
 		for (i=0;i<8;i++)
-			childs[i].traverse(chemData,planes,
+			childs[i].traverse(chemData,planes,reach,
 			nbondedAtomIndex,nnonBondedAtomIndex,nbondIndex,nresidueIndex,
 			hbondedAtomIndex,hnonBondedAtomIndex,hbondIndex,hresidueIndex,
 			natomLabelIndex,nbondLabelIndex,nresidueLabelIndex,
@@ -752,7 +752,7 @@ void ChemOctreeNode::traverse(const ChemData* chemData, const SbPlane* planes,
 	}
 }
 
-int ChemOctreeNode::overlap(const SbPlane &plane) const
+int ChemOctreeNode::overlap(const SbPlane &plane, float reach) const
 {
 	int q;
 	SbVec3f vmin,vmax;
@@ -774,7 +774,7 @@ int ChemOctreeNode::overlap(const SbPlane &plane) const
 	if(distance>=0.0f) return INSIDE;//full inside
 
 	distance = POINT_PLANE_DIST(plane,center+vmax);
-	if(distance<0.0f) return OUTSIDE;//full outside
+	if(distance<-reach) return OUTSIDE;//full outside
 	else return OVERLAP;//overlaps
 	
 	return OUTSIDE;
@@ -856,7 +856,7 @@ void ChemOctreeNode::computeFrustumPlanes(SbPlane* planes)
 	planes[5]=SbPlane(normal*norma, -d*norma);
 }
 
-void ChemOctreeNode::getIndexes(const ChemData* chemData,
+void ChemOctreeNode::getIndexes(const ChemData* chemData, float reach,
 		MFVec2i &nbondedAtomIndex, MFVec2i &nnonBondedAtomIndex, MFVec2i &nbondIndex, MFVec2i &nresidueIndex,
 		MFVec2i &hbondedAtomIndex, MFVec2i &hnonBondedAtomIndex, MFVec2i &hbondIndex, MFVec2i &hresidueIndex,
 		MFVec2i &natomLabelIndex, MFVec2i &nbondLabelIndex, MFVec2i &nresidueLabelIndex,
@@ -901,7 +901,7 @@ void ChemOctreeNode::getIndexes(const ChemData* chemData,
 	hbondLabelIndex.setNum(0);
 	hresidueLabelIndex.setNum(0);
 	
-	traverse(chemData,planes,
+	traverse(chemData,planes,reach,
 		nbondedAtomIndex,nnonBondedAtomIndex,nbondIndex,nresidueIndex,
 		hbondedAtomIndex,hnonBondedAtomIndex,hbondIndex,hresidueIndex,
 		natomLabelIndex,nbondLabelIndex,nresidueLabelIndex,

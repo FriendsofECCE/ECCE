@@ -18,17 +18,10 @@ SHELL = {
     # Fixed text, nothing from a user in it.
     "src/apps/gateway/Gateway.C": (2, "stops the session's services"),
     "src/apps/organizer/CalcMgr.C": (3, "the same, and a test hook that reads the environment"),
-    # Still to move.
-    "src/dock/DockObabel.C": (2, "words quoted; its library is linked without ecceutil"),
-    "src/wxgui/wxdialogs/WxDavAuth.C": (1, "account set-up; the name is checked first"),
 }
 
 # Ecce::readCommand and Ecce::runCommand: a command line, on Linux for sh.
 COMMAND = {
-    # A helper program reading and writing temporary files, in double quotes.
-    "src/tdat/chemistry/SymmetryOps.C": (5, "temporary files only"),
-    "src/tdat/chemistry/Fragment.C": (2, "temporary files only"),
-    "src/tdat/chemistry/MoFragments.C": (1, "a group name, letters and digits only"),
     # Sign-in and job submission; every word goes through a quoting function.
     "src/comm/rcommand/RCommand.C": (2, "sign-in dialogs; words quoted for each system"),
     "src/comm/commxt/Launch.C": (3, "sign-in and job id dialogs; words quoted or fixed text"),
@@ -43,7 +36,6 @@ WXEXECUTE = {
     "src/wxgui/wxdialogs/GlobalPrefs.C": (1, "a list"),
     "src/wxgui/wxtools/WxEditSessionMgr.C": (1, "a list"),
     "src/wxgui/mdtools/GromacsPreparePanel.C": (1, "a list"),
-    "src/wxgui/ewxClasses/ewxReportProblem.C": (1, "fixed text"),
     "src/wxgui/wxdialogs/WxDavAuth.C": (1, "sign-in window; the program's own path and fixed text"),
     "src/apps/builder/BuilderPbcTest.C": (1, "test hook"),
 }

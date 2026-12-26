@@ -11,8 +11,8 @@ body:
     attributes:
       label: Bug report archive
       description: |
-        Run `ecce --bug`, reproduce the problem, and close the Organizer. It writes `~/ecce-bug-<time>.zip` with the logs, service logs and `ecce-diagnose` output; drag it into this box. It contains no passwords, but it does contain host names, user names and paths, so look through it first.
-        If ECCE won't start at all, attach the output of `ecce-diagnose` instead (`ecce-diagnose /path/to/run/dir` for one job).
+        Run `ecce --bug`, reproduce the problem, and close the Organizer. It writes `~/ecce-bug-<time>.zip` with the logs, service logs and `ecce-diagnose` output; drag it into this box. Passwords, names and addresses are masked, but no program finds them all and this page is public, so read the files first.
+        If ECCE won't start at all, attach the file that `ecce-diagnose` writes instead (Windows: double-click `ecce-diagnose.cmd` in the folder of ECCE; `ecce-diagnose /path/to/run/dir` for one job).
     validations:
       required: false
   - type: textarea

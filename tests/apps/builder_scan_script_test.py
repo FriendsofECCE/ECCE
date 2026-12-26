@@ -70,7 +70,7 @@ def main():
             check(all("Select 2, 3 or 4" in r or "Scan steps" in r or "step size" in r
                       for r in res[2:5]) and len(res) == 7,
                   "1 atom, 0 steps and 0 step size are refused with the dialog's text", tail)
-            check(len(res) == 7 and "not bonded" in res[5] and res[6].startswith("Added Bond"),
+            check(len(res) == 7 and "not bonded" in res[5] and res[6].startswith("Added Distance"),
                   "an unbonded pair is refused, and added with a trailing yes: %s" % res[5:], tail)
             check(len(re.findall(r"ECCE_BUILDER_SCRIPT.*constraints scan.*FAIL", log)) == 4 or
                   log.count("FAIL: ") >= 4, "the refused script lines FAIL", tail)

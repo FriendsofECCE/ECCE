@@ -156,6 +156,7 @@
 {"foldclick", SCENE_SCRIPT},
 {"fragdump", SCENE_SCRIPT},
 {"fragment", TAB_SCRIPT},
+{"fragmentpanel", TAB_SCRIPT},
 {"fragments", TAB_SCRIPT},
 {"framesize", TAB_SCRIPT},
 {"gmxa", TAB_SCRIPT},

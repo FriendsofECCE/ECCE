@@ -82,6 +82,10 @@ issues: [762, 410, 1146]
   equilibration holds the pair at 0.28 nm, or it can drift to 0.5 nm and
   the pull leaves no windows at contact and runs past half the box; `--quick`
   for minutes, full run about an hour on 4 threads).
+- A test that runs `scripts/ecce_umbrella.py` from the source tree must give it the
+  build's `mdanalysis` (`ECCE_MDANALYSIS`, or a link in `$ECCE_HOME/bin`). Else the
+  script takes `ecce-mdanalysis` of an ECCE installed on the computer; one without
+  `--gro` answers with its usage text and no window is cut.
 - Windows added later (a gap filled) are numbered after the existing ones:
   `UmbrellaWindows::create` starts at the highest `window` property of the
   pull run's -eq/prod tasks plus one, as `-w01` again would collide with the
@@ -92,11 +96,11 @@ issues: [762, 410, 1146]
   300 K whatever the reference temperature was.
 - Whole-lab replay: `tests/launch/umbrella_2beg_test.py` (ctest
   `launch_umbrella_2beg`, label `long`) runs 2BEG (fixture `2beg_model1.pdb`,
-  model 1) through Prepare, Optimize, NPT, a 0.05 nm/ps pull along z, the
+  model 1) through Prepare, Optimize, NPT, a 0.4 nm/ps pull along z, the
   windows and WHAM, all launched with the real Launch; lengths come from the
   environment (see the file's docstring). `--host USER@HOST --rundir DIR`
   sends the jobs through Slurm on another machine. The short windows only
-  prove the chain: overlap at 40 ps per window is marginal, and the PMF is not
+  prove the chain: windows of 6 ps hardly overlap, and the PMF is not
   a result (Na+ Cl- is the science check). The lab itself ran on a cluster
   with SAMSON's batch scripts; ECCE's Launch replaces them, so the lab's
   hand edits of `.top` paths and copying `.cpt` do not exist here.

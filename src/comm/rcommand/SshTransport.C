@@ -1,4 +1,5 @@
 #include "comm/SshTransport.H"
+#include "comm/SendFile.H"
 
 #include <algorithm>
 #include <cerrno>
@@ -36,7 +37,13 @@
 #include <libssh/server.h>   // ssh_send_keepalive
 #include <libssh/sftp.h>
 #include "util/PipeCloexec.H"
+#include "comm/RemoteSteps.H"
 #include "comm/SshMaster.H"
+
+// On Windows a file is text unless asked otherwise: each LF written becomes CR LF.
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 
 namespace {
 
@@ -900,15 +907,23 @@ std::string SshTransport::envPrefix(std::string& error) const
   return s;
 }
 
-TransportResult SshTransport::run(const std::string& script, int timeoutSec)
+TransportResult SshTransport::run(const std::string& script, int timeoutSec, Send how)
 {
-  return runImpl(script, timeoutSec, true);
+  return runImpl(script, timeoutSec, true, how);
 }
 
 TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
-                                      bool useDir)
+                                      bool useDir, Send how)
 {
   TransportResult res;
+  if (how == Once) {
+    // A login that has ended shows in a command that does nothing.
+    res = runImpl("exit 0\n", 30, false, MayRepeat);
+    if (res.status != 0) return notSent(res, p_host);
+    res = runImpl(script, timeoutSec, useDir, MayRepeat);
+    res.lost = res.lost || unanswered(res);
+    return res;
+  }
   if (p_masterCtl) {
     std::string err;
     std::string envp = envPrefix(err);
@@ -984,7 +999,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
 
   ssh_set_blocking(p_session, 1);
   if (res.timedOut || failed) {
-    p_lost = sent > 0;
+    res.lost = sent > 0;
     if (failed) res.error = std::string("connection error: ") + ssh_get_error(p_session);
     ssh_channel_close(ch);
     ssh_channel_free(ch);
@@ -993,7 +1008,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
 
   // The exit status arrives just before the channel closes.
   res.status = -1;
-  p_lost = true;   // until the status is here
+  res.lost = true;   // until the status is here
   ssh_set_blocking(p_session, 0);
   Clock::time_point until = Clock::now() + std::chrono::seconds(5);
   for (;;) {
@@ -1002,7 +1017,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
     char* sig = 0;
     int got = ssh_channel_get_exit_state(ch, &code, &sig, 0);
     if (got == SSH_OK) {
-      p_lost = false;
+      res.lost = false;
       // A signal name, without the "SIG" prefix, as in the exit-signal request.
       static const struct { const char* n; int v; } sigs[] = {
         {"HUP", 1}, {"INT", 2}, {"QUIT", 3}, {"ABRT", 6}, {"KILL", 9},
@@ -1019,7 +1034,7 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
 #else
     // 0.10 has no exit-signal accessor: a killed command reads as -1.
     int st = ssh_channel_get_exit_status(ch);
-    if (st != -1) { res.status = st; p_lost = false; break; }
+    if (st != -1) { res.status = st; res.lost = false; break; }
 #endif
     if (ssh_channel_is_closed(ch) || Clock::now() >= until) break;
     struct timeval tv = { 0, 20000 };
@@ -1033,24 +1048,10 @@ TransportResult SshTransport::runImpl(const std::string& script, int timeoutSec,
 }
 
 long SshTransport::spawnDetached(const std::string& script, std::string& error,
-                                 const std::string& logFile)
+                                 const std::string& logFile, bool* lost)
 {
-  std::string target = logFile.empty() ? "/dev/null" : shQuote(logFile);
-  //  macOS has no setsid command; nohup alone keeps the job past the
-  //  connection there.  sh -c because the login shell may be csh.
-  TransportResult r = run("sh -c " + shQuote(
-      "s=$(command -v setsid); $s nohup sh -c " + shQuote(script) + " >>" +
-      target + " 2>&1 </dev/null & echo $!") + "\n", 30);
-  if (r.status != 0 || !r.error.empty()) {
-    error = r.error.empty() ? "spawn failed: " + r.err : r.error;
-    return -1;
-  }
-  long pid = strtol(r.out.c_str(), 0, 10);
-  if (pid <= 0) {
-    error = "no process id returned: " + r.out;
-    return -1;
-  }
-  return pid;
+  TransportResult r = run(spawnScript(script, logFile), 30, Once);
+  return spawnedPid(r, error, lost);
 }
 
 bool SshTransport::sftp(std::string& error)
@@ -1071,45 +1072,84 @@ bool SshTransport::put(const std::string& localPath, const std::string& remotePa
                        std::string& error)
 {
   if (p_nested || p_masterCtl) return nestedPut(localPath, remotePath, error);
-  int in = open(localPath.c_str(), O_RDONLY);
-  if (in < 0) { error = "cannot read " + localPath + ": " + strerror(errno); return false; }
-  struct stat sb;
-  fstat(in, &sb);
-  if (!sftp(error)) { close(in); return false; }
-  sftp_file f = sftp_open(p_sftp, remotePath.c_str(), O_WRONLY | O_CREAT | O_TRUNC,
-                          sb.st_mode & 07777);
-  if (!f) {
-    error = "cannot create " + remotePath + ": " + ssh_get_error(p_session);
-    close(in);
-    return false;
-  }
-  bool ok = true;
-  char buf[32768];
-  for (;;) {
-    ssize_t n = read(in, buf, sizeof buf);
-    if (n < 0) { error = "read error on " + localPath; ok = false; break; }
-    if (n == 0) break;
-    for (ssize_t off = 0; off < n;) {
-      ssize_t w = sftp_write(f, buf + off, n - off);
-      if (w < 0) {
-        error = "write to " + remotePath + " failed: " + ssh_get_error(p_session);
-        ok = false;
-        break;
-      }
-      off += w;
+  const SendFile in(localPath);
+  if (in.fd < 0) { error = in.error; return false; }
+  if (!sftp(error)) return false;
+  auto send = [&](const std::string& to, int how, mode_t mode) {
+    sftp_file f = sftp_open(p_sftp, to.c_str(), O_WRONLY | O_CREAT | how, mode);
+    if (!f) {
+      error = "cannot create " + remotePath + ": " + ssh_get_error(p_session);
+      return false;
     }
-    if (!ok) break;
+    bool ok = lseek(in.fd, 0, SEEK_SET) == 0;
+    if (!ok) error = "read error on " + localPath;
+    char buf[32768];
+    while (ok) {
+      ssize_t n = read(in.fd, buf, sizeof buf);
+      if (n < 0) { error = "read error on " + localPath; ok = false; }
+      if (n <= 0) break;
+      for (ssize_t off = 0; ok && off < n;) {
+        ssize_t w = sftp_write(f, buf + off, n - off);
+        if (w < 0) {
+          error = "write to " + remotePath + " failed: " + ssh_get_error(p_session);
+          ok = false;
+        }
+        else off += w;
+      }
+    }
+    // A full disk can show only here.
+    if (sftp_close(f) != SSH_NO_ERROR && ok) {
+      error = "write to " + remotePath + " failed: " + ssh_get_error(p_session);
+      ok = false;
+    }
+    // The server's umask trimmed the creation mode; restore what was asked.
+    if (ok && sftp_chmod(p_sftp, to.c_str(), in.mode) != SSH_OK) {
+      error = "cannot set mode of " + remotePath + ": " + ssh_get_error(p_session);
+      ok = false;
+    }
+    // A cut-off file would pass for the whole one.
+    if (!ok) sftp_unlink(p_sftp, to.c_str());
+    return ok;
+  };
+
+  // Beside the target and renamed over it, as SendFile::storeScript does.
+  sftp_attributes old = sftp_lstat(p_sftp, remotePath.c_str());
+  const bool absent = !old;
+  const bool plain = absent || old->type == SSH_FILEXFER_TYPE_REGULAR;
+  const uint32_t gid = absent ? 0 : old->gid;
+  if (old) sftp_attributes_free(old);
+  if (plain) {
+    if (!absent) {
+      sftp_file f = sftp_open(p_sftp, remotePath.c_str(), O_WRONLY, 0);
+      if (!f) {
+        error = "cannot write " + remotePath + ": " + ssh_get_error(p_session);
+        return false;
+      }
+      sftp_close(f);
+    }
+    const std::string beside = remotePath.substr(0, remotePath.rfind('/') + 1) +
+                               ".ecceput." + RemoteSteps::randomWord();
+    sftp_file f = sftp_open(p_sftp, beside.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (f) {
+      sftp_close(f);
+      if (!send(beside, 0, 0600)) return false;
+      sftp_attributes made = absent ? 0 : sftp_lstat(p_sftp, beside.c_str());
+      if (made) {
+        // Others may read the old file through its group.  A new group can
+        // clear mode bits.
+        if (made->gid != gid && sftp_chown(p_sftp, beside.c_str(), made->uid, gid) == SSH_OK)
+          sftp_chmod(p_sftp, beside.c_str(), in.mode);
+        sftp_attributes_free(made);
+      }
+      if (sftp_rename(p_sftp, beside.c_str(), remotePath.c_str()) == SSH_OK) return true;
+      // Without posix-rename the server refuses a name that is taken.
+      TransportResult r = runImpl("mv -f " + shPath(beside) + " " + shPath(remotePath) +
+                                  "\n", 60, false);
+      if (r.status == 0 && r.error.empty()) return true;
+      sftp_unlink(p_sftp, beside.c_str());
+    }
   }
-  sftp_close(f);
-  close(in);
-  // A cut-off file would pass for the whole one.
-  if (!ok) sftp_unlink(p_sftp, remotePath.c_str());
-  // The server's umask trimmed the creation mode; restore what was asked.
-  if (ok && sftp_chmod(p_sftp, remotePath.c_str(), sb.st_mode & 07777) != SSH_OK) {
-    error = "cannot set mode of " + remotePath + ": " + ssh_get_error(p_session);
-    ok = false;
-  }
-  return ok;
+  return send(remotePath, O_TRUNC, in.mode);
 }
 
 bool SshTransport::get(const std::string& remotePath, const std::string& localPath,
@@ -1129,7 +1169,7 @@ bool SshTransport::get(const std::string& remotePath, const std::string& localPa
     error = "cannot open " + remotePath + ": " + ssh_get_error(p_session);
     return false;
   }
-  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  int out = open(localPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
   if (out < 0) {
     error = "cannot write " + localPath + ": " + strerror(errno);
     sftp_close(f);
@@ -1160,20 +1200,15 @@ bool SshTransport::get(const std::string& remotePath, const std::string& localPa
 bool SshTransport::nestedPut(const std::string& local, const std::string& remote,
                              std::string& error)
 {
-  int in = open(local.c_str(), O_RDONLY);
-  if (in < 0) { error = "cannot read " + local + ": " + strerror(errno); return false; }
-  struct stat sb;
-  fstat(in, &sb);
+  const SendFile in(local);
+  if (in.fd < 0) { error = in.error; return false; }
   std::string data;
   char buf[32768];
-  for (ssize_t n; (n = read(in, buf, sizeof buf)) > 0;) data.append(buf, n);
-  close(in);
-  char mode[16];
-  snprintf(mode, sizeof mode, "%04o", (unsigned)(sb.st_mode & 07777));
-  std::string p = shPath(remote);
-  TransportResult r = runImpl("base64 -d > " + p + " <<'ECCE_B64_END'\n" +
-    b64Encode(data) + "ECCE_B64_END\nrc=$?\n[ $rc = 0 ] && chmod " + mode + " " + p +
-    "\nexit $?\n", 120, false);
+  ssize_t n;
+  while ((n = read(in.fd, buf, sizeof buf)) > 0) data.append(buf, n);
+  if (n < 0) { error = "cannot read " + local + ": " + strerror(errno); return false; }
+  TransportResult r = runImpl("{\n" + in.storeScript(shPath(remote), "base64 -d") +
+    "} <<'ECCE_B64_END'\n" + b64Encode(data) + "ECCE_B64_END\n", 120, false);
   if (r.status != 0 || !r.error.empty()) {
     error = "cannot write " + remote + ": " + (r.error.empty() ? r.err : r.error);
     return false;
@@ -1196,7 +1231,7 @@ bool SshTransport::nestedGet(const std::string& remote, const std::string& local
   size_t nl = r.out.find('\n');
   mode_t mode = nl == std::string::npos ? 0644 : (mode_t)strtol(r.out.c_str(), 0, 8);
   std::string data = nl == std::string::npos ? "" : b64Decode(r.out.substr(nl + 1));
-  int out = open(local.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  int out = open(local.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
   if (out < 0) { error = "cannot write " + local + ": " + strerror(errno); return false; }
   bool ok = true;
   for (size_t off = 0; off < data.size();) {
@@ -1777,7 +1812,7 @@ TransportResult SshTransport::masterRun(const std::string& full, int timeoutSec)
     res.error = "ECCE's shared login to " + p_host + " has ended (" + err + ")";
     return res;
   }
-  p_lost = true;   // until the login's owner answers
+  res.lost = true;   // until the login's owner answers
   if (!c.writeAll("RUN " + std::to_string(cmd.size()) + " " +
                   std::to_string(full.size()) + "\n" + cmd + full) ||
       !c.readLine(line, 60000)) {
@@ -1785,7 +1820,7 @@ TransportResult SshTransport::masterRun(const std::string& full, int timeoutSec)
     return res;
   }
   if (line.compare(0, 3, "OK ") != 0) {
-    p_lost = false;
+    res.lost = false;
     res.error = line.compare(0, 4, "ERR ") == 0 ? line.substr(4) : line;
     return res;
   }
@@ -1804,7 +1839,7 @@ TransportResult SshTransport::masterRun(const std::string& full, int timeoutSec)
       else if (type == 'E') res.err += data;
       else if (type == 'F') { res.error = data; return res; }
       else if (type == 'X') {
-        p_lost = false;
+        res.lost = false;
         res.status = -1;
         if (data.compare(0, 4, "sig:") == 0) {
           static const struct { const char* n; int v; } sigs[] = {

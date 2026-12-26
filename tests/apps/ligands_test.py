@@ -41,7 +41,10 @@ EXPECT = {
     "Oxalate": ("O", 2),
 }
 # pi ligands carry no nubs (bonded with the Metal order, builder_metal_test)
-PI = ("Cyclopentadienyl", "Benzene", "Butadiene", "Allyl", "Ethene")
+PI = ("Cyclopentadienyl", "Benzene", "Butadiene", "Allyl", "Ethene",
+      "Pentamethylcyclopentadienyl", "Indenyl", "Hexamethylbenzene", "p_Cymene",
+      "Tropylium", "Cyclooctatetraenide", "Cyclooctadiene", "Norbornadiene",
+      "Dibenzylideneacetone", "Acetylene", "Diphenylacetylene")
 
 failures = []
 
@@ -85,6 +88,9 @@ SEARCH = {
     "steroids c27h46o": (1, ["Cholesterol  C27H46O  (Steroids_and_hormones)"]),
     "acac": (1, ["Acetylacetonate  C5H7O2  (Ligands)"]),
     "en": (None, ["Ethylenediamine  C2H8N2  (Ligands)"]),    # first, before every name with "en" in it
+    "cp*": (1, ["Pentamethylcyclopentadienyl  C10H15  (Ligands)"]),
+    "cod": (None, ["Cyclooctadiene  C8H12  (Ligands)"]),
+    "p-cymene": (1, ["p_Cymene  C10H14  (Ligands)"]),
     "no such molecule": (0, []),
     "": (len([f for f in os.listdir(LIGANDS) if f.endswith(".mvm")]), ["Benzene"]),
 }

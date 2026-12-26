@@ -162,9 +162,10 @@ bool mapAtoms(const resultsh5::Model& complex, const resultsh5::Model& frag,
 //
 // Which levels are drawn is one fixed rule on the data: the complex MO levels
 // of the window (occupiedLevels from the HOMO level down, virtualLevels from
-// the LUMO level up); then, repeated until nothing changes, every MO level
-// that shares an FO level (share >= threshold) with a drawn occupied MO level,
-// so the partner of a drawn occupied level is never hidden; then every FO
+// the LUMO level up); then, for every FO level with a line (share >= threshold)
+// to an occupied level of the window, the empty MO level with the largest share
+// of it, so the antibonding partner is never hidden, and for an FO level with
+// lines to empty levels only, the occupied one with the largest share; then every FO
 // level with a line to a drawn MO level.  Degenerate orbitals (within
 // degenerateEh) form one level; the share of an FO level in an MO level is the
 // sum over its FOs averaged over the MOs, which does not depend on how a

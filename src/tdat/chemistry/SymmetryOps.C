@@ -27,6 +27,7 @@
 
 #include "util/TempStorage.H"
 #include "util/SFile.H"
+#include "util/Spawn.H"
 
 #include "tdat/SymmetryOps.H"
 #include "tdat/LatticeDef.H"
@@ -49,8 +50,20 @@ string SymmetryOps::helperCommand(const string& name)
 {
    const char* value = getenv("ECCE_CXX_SYMMETRY");
    const bool cpp = !value || !*value || strcmp(value, "1") == 0;
-   return Ecce::ecceBinCommand(cpp ? name + "_cpp" : name);
+   return Spawn::tool(cpp ? name + "_cpp" : name);
 }
+
+int SymmetryOps::runHelper(const string& program, const string& in,
+                           const string& out)
+{
+   Spawn::Options o;
+   o.inputFile = in;
+   o.outputFile = out;
+   const Spawn::Result r = Spawn::run({program}, o);
+   if (!r.started) std::cerr << r.problem << std::endl;
+   return r.status;
+}
+
 static string cleanCmd        = SymmetryOps::helperCommand("cleansym");
 static string autosymCmd      = SymmetryOps::helperCommand("autosym");
 static string genFrag         = SymmetryOps::helperCommand("genmol");
@@ -170,10 +183,7 @@ void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string
 
    SFile* outFile = TempStorage::getTempFile();
 
-   // create command line
-   string cmd = getIFrag + " < \"" + inFile.path() + "\" >\"" + outFile->path() + "\"";
-
-   int istatus = Ecce::runCommand(cmd);
+   int istatus = runHelper(getIFrag, inFile.path(), outFile->path());
    inFile.remove();
 
    if (istatus == 0) {
@@ -234,11 +244,7 @@ void SymmetryOps::generateLatticeFragment(Fragment& frag, double threshold)
 
    SFile* outFile = TempStorage::getTempFile();
 
-   // create command line
-   string cmd = genLatticeFrag + " < \"" + inFile.path() + "\" >\"" + outFile->path() + "\"";
-   //cout << "cmd " << cmd << endl;
-
-   int istatus = Ecce::runCommand(cmd);
+   int istatus = runHelper(genLatticeFrag, inFile.path(), outFile->path());
    inFile.remove();
 
    if (istatus == 0) {
@@ -314,11 +320,7 @@ void SymmetryOps::generateFragment(Fragment& frag, double threshold)
 
    SFile* outFile = TempStorage::getTempFile();
 
-   // create command line
-   string cmd = genFrag + " < \"" + inFile.path() + "\" >\"" + outFile->path() + "\"";
-   //cout << "cmd " << cmd << endl;
-
-   int istatus = Ecce::runCommand(cmd);
+   int istatus = runHelper(genFrag, inFile.path(), outFile->path());
    inFile.remove();
 
    if (istatus == 0) {
@@ -399,11 +401,7 @@ void SymmetryOps::clean(Fragment& frag, double threshold, const string& group)
 
    SFile* outFile = TempStorage::getTempFile();
 
-   // create command line
-   string cmd = cleanCmd + " < \"" + inFile.path() + "\" >\"" + outFile->path() + "\"";
-
-//   cout << "executing " << cmd << endl;
-   int istatus = Ecce::runCommand(cmd);
+   int istatus = runHelper(cleanCmd, inFile.path(), outFile->path());
    inFile.remove();
 
    if (istatus == 0) {
@@ -455,10 +453,7 @@ string SymmetryOps::find(Fragment& frag, double threshold)
 
    SFile* outFile = TempStorage::getTempFile();
 
-   // create command line
-   string cmd = autosymCmd + " < \"" + inFile.path() + "\" >\"" + outFile->path() + "\"";
-
-   int istatus = Ecce::runCommand(cmd);
+   int istatus = runHelper(autosymCmd, inFile.path(), outFile->path());
    inFile.remove();
 
    if (istatus == 0) {

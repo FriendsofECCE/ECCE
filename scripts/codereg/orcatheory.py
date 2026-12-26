@@ -33,6 +33,12 @@ class OrcaTheoryPanel(EccePanel):
     def __init__(self, parent, helpURL=""):
         EccePanel.__init__(self, parent, helpURL)
 
+        # The GFN methods are xtb's: no SCF, RI or solvation setting reaches it.
+        if EcceGlobals.Category == "SE":
+            self.AddMemory()
+            self.AddButtons()
+            return
+
         # SCF CONVERGENCE -- ConvergenceTolerance maps to one of ORCA's
         # own simple-input convergence keywords (e.g. "! TightSCF") on
         # the route line; "Normal" emits nothing (ORCA's own default).
@@ -82,6 +88,13 @@ class OrcaTheoryPanel(EccePanel):
                                         default=False,
                                         export=1)
             guessSizer.AddWidget(self.bsGuess)
+            if int(os.environ.get("ECCE_FRAGMENTS") or 0) >= 2:
+                self.fragGuess = EcceCheckBox(self,
+                                              label=" Starting guess from fragments (their charges and spins)",
+                                              name="ES.Theory.SCF.FragmentGuess",
+                                              default=False,
+                                              export=1)
+                guessSizer.AddWidget(self.fragGuess)
             self.panelSizer.Add(guessSizer)
 
         # Both RI modes share the Coulomb-fitting auxiliary basis.
@@ -114,20 +127,7 @@ class OrcaTheoryPanel(EccePanel):
         # nedtheory.py. Entered value is per-core GB; ai.orca's
         # ORCABlocks converts it to the MB/core ORCA's own %maxcore
         # directive actually needs.
-        memSizer = EcceBoxSizer(self, label="Memory", cols=1)
-        # Upper bound of 512 GB/core: nothing real needs more, and it
-        # stops a legacy MB-era stored value (this field meant MB until
-        # 78bb8d0, with default=1000) from being accepted as gigabytes.
-        # ai.orca has a matching guard for values that slip past this.
-        self.memSize = EcceSpinCtrl(self,
-                                    hardRange="[0..512]",
-                                    unit="Gigabytes / core",
-                                    name="ES.Theory.SCF.MemorySize",
-                                    default=1,
-                                    label="Memory Per Core:",
-                                    export=1)
-        memSizer.AddWidget(self.memSize)
-        self.panelSizer.Add(memSizer)
+        self.AddMemory()
 
 
         # DFT FUNCTIONAL -- keep in sync with ai.orca's DFTXCFun map
@@ -384,7 +384,25 @@ class OrcaTheoryPanel(EccePanel):
 
         self.AddButtons()
 
+    def AddMemory(self):
+        memSizer = EcceBoxSizer(self, label="Memory", cols=1)
+        # Upper bound of 512 GB/core: nothing real needs more, and it
+        # stops a legacy MB-era stored value (this field meant MB until
+        # 78bb8d0, with default=1000) from being accepted as gigabytes.
+        # ai.orca has a matching guard for values that slip past this.
+        self.memSize = EcceSpinCtrl(self,
+                                    hardRange="[0..512]",
+                                    unit="Gigabytes / core",
+                                    name="ES.Theory.SCF.MemorySize",
+                                    default=1,
+                                    label="Memory Per Core:",
+                                    export=1)
+        memSizer.AddWidget(self.memSize)
+        self.panelSizer.Add(memSizer)
+
     def CheckDependency(self):
+        if EcceGlobals.Category == "SE":
+            return
         comp = (EcceGlobals.Category == "DFT" and
                 self.xcFunc.GetValue() in COMPOSITES_3C)
         if EcceGlobals.Category == "DFT":

@@ -6,6 +6,7 @@
 #include "basis.hpp"
 #include "charges.hpp"
 #include "excited.hpp"
+#include "geomout.hpp"
 #include <vector>
 #include "input.hpp"
 #include "optimizer.hpp"
@@ -13,15 +14,6 @@
 #include "vibration.hpp"
 
 namespace qm {
-
-// What a frequency run adds to the output.
-struct FrequencyOutput {
-  VibResult vib;
-  Thermo thermo;
-  double step = 0;          // finite-difference step, bohr
-  double max_gradient = 0;  // at the geometry the Hessian belongs to, hartree/bohr
-  Mat hessian;              // 3N x 3N, hartree/bohr^2 (for results.h5)
-};
 
 // Static polarisability tensor of the final geometry (bohr^3).
 struct PolarOutput {
@@ -42,9 +34,6 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
 // write_text_output with more_follows (#602).
 void write_frequency_tail(std::ostream& os, const FrequencyOutput& f, const Basis& b, const ScfResult& r, double seconds);
 
-// One geometry with its energy and gradient, written as soon as it is known
-// and before the final output, so a running job shows its trace.
-void write_opt_step(std::ostream& os, const OptStep& st);
 // Final orbitals as a plain-text file, and back: the starting guess of a later
 // run in the same basis.  read_orbitals returns false (reason in why) when the
 // file does not belong to this basis and these atoms.
@@ -98,11 +87,6 @@ std::string second_start_note(const ScfResult& r);
 std::string broken_symmetry_note(const ScfResult& r, bool elsewhere);
 void write_progress_scf(std::ostream& os, const ScfCycle& c, const ScfOptions& opt);
 void write_progress_scf_failed(std::ostream& os, int cycles);
-void write_progress_opt(std::ostream& os, const OptStep& st, const OptOptions& opt);
-void write_progress_opt_end(std::ostream& os, int step, bool converged);
-void write_progress_freq(std::ostream& os, int point, int points, bool analytic = false);
-void write_progress_hessian(std::ostream& os, int done, int total, int pass, bool assembling);
-void write_progress_freq_end(std::ostream& os, int points, const FrequencyOutput& f);
 
 // ORCA-style AO label for each basis function: "0O 1s", "1H 2pz", "0C 1dxy".
 std::vector<std::string> ao_labels(const Basis& b, const Molecule* full = nullptr);

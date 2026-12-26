@@ -10,7 +10,7 @@
   ibrav = 0
   nat = 2
   ntyp = 1
-  ecutwfc = 30.0
+  ecutwfc = 30
   ecutrho = 240
   occupations = 'fixed'
 /
@@ -29,4 +29,4 @@ ATOMIC_POSITIONS angstrom
   Si      0.0000000000     0.0000000000     0.0000000000
   Si     -1.3000000000     1.4000000000     1.3500000000
 K_POINTS automatic
-  4 4 4 0 0 0
+  7 7 7 0 0 0

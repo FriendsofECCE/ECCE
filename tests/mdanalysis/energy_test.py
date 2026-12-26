@@ -305,7 +305,10 @@ def without_gmx(tmp):
     check(ok and [s["unit"] for s in got["series"]] == ["kg m⁻³", "kJ/mol"] and "gmx" not in got,
           "units, and no gmx was started")
     check("no term 'Nonsense'" in cli("energy", "--terms", "Nonsense").get("error", ""), "an unknown term is named")
-    check("energy" not in cli("groups").get("needs_gmx", {"energy": 1}), "the panel is not told that energy needs gmx")
+    got = cli("groups")
+    check("energy" not in got.get("needs_gmx", {"energy": 1}), "the panel is not told that energy needs gmx")
+    # Energies without a trajectory are a run that can be analysed.
+    check("Only the energies" in got.get("error", ""), "no trajectory: what can be analysed %s" % got.get("error", ""))
     data = open(os.path.join(FILES, "single.edr"), "rb").read()
     with open(os.path.join(run, "ener.edr"), "wb") as h:
         h.write(data[:-100])

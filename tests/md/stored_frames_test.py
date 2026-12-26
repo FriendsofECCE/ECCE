@@ -79,7 +79,8 @@ def test_nothing(program, top):
     one = top / 'nobox'
     shutil.copytree(str(example('argon_liquid')), str(one))
     (one / 'Props' / 'LATTICEVEC').unlink()
-    check('periodic box' in tool(program, one, 'groups').get('error', ''), 'frames without a box are not used')
+    said = tool(program, one, 'groups').get('error', '')
+    check('Only the energies can be analysed' in said, 'frames without a box are not used', said)
     slab = top / 'slab'
     shutil.copytree(str(example('argon_liquid')), str(slab))
     (slab / 'Outputs' / 'argon_liquid.mdout').unlink()

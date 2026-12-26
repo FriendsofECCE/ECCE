@@ -184,6 +184,12 @@ std::string checkFragments(const std::vector<RecipeFragment>& fragments,
                            const std::vector<int>& z, int charge,
                            std::string *warning = 0);
 
+/// A note when a lone metal atom in its complex state is a fragment of a
+/// variant without the "field" step, naming the variant that has it; else "".
+std::string metalFieldNote(const Recipe& recipe, const RecipeVariant& variant,
+                           const std::vector<RecipeFragment>& fragments,
+                           const std::vector<int>& z);
+
 /// A code label is usable when `registered` holds it (empty: all are).
 bool codeAvailable(const std::string& code,
                    const std::set<std::string>& registered);

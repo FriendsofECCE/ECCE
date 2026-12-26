@@ -135,6 +135,11 @@ public:
         void adoptConnection(RCommand* connection) { p_connection = connection; }
         bool generateJobMonitoringFiles(void);
         bool moveJobMonitoringFiles(void);
+  // Whether the run folder is there and still has one of these files, with
+  // data in it (no name asked for: any folder will do); the message says what is
+  // gone.  none: it has none of them, which is no fault while the job is active.
+        bool runFolderHolds(const std::vector<std::string>& names, bool active,
+                            bool& none);
         void writeRunFolderCopy(void);
         bool startJobStore(const string& importDir);
   // startJobStore's remote part, for a caller that runs it off the GUI
@@ -215,7 +220,20 @@ private:
         bool validateScratchDir(void);
         bool moveFiles(void);
         bool launchNormal(void);
-        bool findQueuedJob(void);
+        struct QueueLook {
+          bool complete = false;   // the queue was asked, and answered to the end
+          vector<string> ids;      // jobs of that name in the run directory
+          string unread;           // a line that is no job, or has no directory
+          string elsewhere;        // a job of that name with another directory
+          string older;            // a job there from before the submit
+          bool askedBefore = false;  // the submit's session got to its list of
+          bool knowsBefore = false;  // earlier jobs, and that list is complete
+          string otherName;        // the script's line that names the job otherwise
+          string ran;              // a file only a job that started leaves
+        };
+        string queueByNameCommand(void) const;
+        QueueLook lookForJob(const string& command, const string& word = "");
+        bool findQueuedJob(const string& word);
         void markUncertain(const string& where);
         bool remoteSubmit(void);
 

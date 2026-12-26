@@ -10,6 +10,13 @@
 # longer than the states worth seeing.
 param([string]$Name = "", [int]$ProcId = 0, [int]$Seconds = 8, [int]$Ms = 25,
       [string]$Out = "", [string]$Dump = "")
+# The C# needs System.Drawing, which PowerShell 7 keeps in other assemblies in
+# each version: there Windows PowerShell, part of every Windows, runs this file.
+if ($PSVersionTable.PSEdition -eq "Core") {
+  $a = @(); foreach ($k in $PSBoundParameters.Keys) { $a += "-$k", "$($PSBoundParameters[$k])" }
+  & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @a
+  exit $LASTEXITCODE
+}
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing @"
 using System; using System.Text; using System.Collections.Generic; using System.Diagnostics;
@@ -98,5 +105,10 @@ public static class F {
   }
 }
 "@
+if (-not ("F" -as [type])) {
+  $t = "not measured: the C# helper did not compile"
+  if ($Out) { $t | Set-Content $Out } else { $t }
+  exit 2
+}
 $lines = [F]::Run($Name, $ProcId, $Seconds, $Ms, $Dump)
 if ($Out) { $lines | Set-Content $Out } else { $lines }

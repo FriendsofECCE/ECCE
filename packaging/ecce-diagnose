@@ -23,12 +23,11 @@
 #
 # Installed as "ecce-diagnose" (ecce-client package; also in the Windows
 # and macOS bundles, where it needs a POSIX shell and will note what is
-# missing instead of failing).  It deliberately does NOT collect any
-# password or credential file (per-session authcache_*, ServerLogin*,
-# the data server's user files), and it masks anything password-shaped
-# out of the environment dump and out of every log it quotes.  The
-# output is still yours to read before sending: it contains host names,
-# user names and full paths.
+# missing instead of failing).  It does not collect any password or
+# credential file, and ecce_report.py takes secrets, user, computer and
+# calculation names, addresses and folders out of the whole text at the
+# end: people attach it to a public page.  Windows has no shell for this;
+# there ecce_report.py collects by itself.
 
 set -u
 
@@ -53,10 +52,11 @@ while [ $# -gt 0 ]; do
 Usage: ecce-diagnose [-o directory] [run-directory]
 
 Collects what is needed to diagnose an ECCE problem into one file,
-ecce-diagnostics-<host>-<time>.txt (in the current directory unless -o
-says otherwise). It changes nothing and masks passwords, but the
-file contains host names, user names and paths: read it before
-attaching it to an issue.
+ecce-diagnostics-<time>.txt (in the current directory unless -o says
+otherwise). It works when ECCE does not start, changes nothing and sends
+nothing. Passwords, user and computer names, addresses, folders and
+calculation names are masked, but no program finds them all: read the
+file before attaching it to an issue.
 
   -o directory    write the file there (created if missing)
   run-directory   a job's run directory on this machine, for a job that
@@ -79,7 +79,23 @@ USAGE
   esac
 done
 mkdir -p "$OUTDIR" || { echo "ecce-diagnose: cannot create $OUTDIR" >&2; exit 1; }
-OUT="$OUTDIR/ecce-diagnostics-$(hostname -s 2>/dev/null || echo host)-$(date +%Y%m%d-%H%M%S).txt"
+# Collected in a folder only the user can read; nothing reaches $OUTDIR
+# before it is masked, not even when this is stopped half-way.
+umask_was=$(umask)
+umask 077
+DEST=$OUTDIR
+OUTDIR=$(mktemp -d "${TMPDIR:-/tmp}/ecce-diagnose.XXXXXX") || exit 1
+trap 'rm -rf "$OUTDIR"' EXIT
+trap 'exit 1' HUP INT TERM
+umask "$umask_was"
+NAME="ecce-diagnostics-$(date +%Y%m%d-%H%M%S).txt"
+OUT="$OUTDIR/$NAME"
+HERE=$(cd "$(dirname "$0")" && pwd)
+CLEAN="$HERE/ecce_report.py"
+PY=python3
+for p in "${ECCE_PYTHON:-}" "$HERE/../../python/bin/python3"; do
+  [ -n "$p" ] && [ -x "$p" ] && { PY=$p; break; }
+done
 RUNDIR="${1:-}"
 
 say()  { printf '\n===== %s =====\n' "$1" >> "$OUT"; }
@@ -89,65 +105,7 @@ run()  { printf '\n$ %s\n' "$*" >> "$OUT"; T 20 "$@" >> "$OUT" 2>&1 || true; }
 shell_run() { printf '\n$ %s\n' "$1" >> "$OUT"; eval "$1" >> "$OUT" 2>&1 || true; }
 note() { printf '%s\n' "$*" >> "$OUT"; }
 have() { command -v "$1" >/dev/null 2>&1; }
-# Shell startup files and the environment are where people keep API
-# tokens.  Everything from either is passed through this before it is
-# written, so a diagnostic file can be sent to someone else.
-# util/SecretMask.H holds the same rules for the archive ECCE makes;
-# tests/reportproblem/masking.txt runs through both.
-#
-# awk takes out private keys, also one whose first line was cut off, and
-# lines too long for sed. In sed, \001 inside a harmless word (author, compass,
-# PWD) and \002 after one keep the rules below from matching it; its first line
-# passes on at once what no rule can match, most of a log. LC_ALL=C: the
-# sed of macOS stops at a byte that is not UTF-8.
-mask() (
-  set -o pipefail
-  export LC_ALL=C
-  m=$'\001' e=$'\002' b='[[:blank:]]' w=$'[A-Za-z0-9_\001-]' n=$'[^A-Za-z0-9_\001-]'
-  secret="((pass|secret|token|credential|cookie|auth)$w*|pwd|pw|key)"
-  pw='(password|passwd|passphrase)'
-  # one argument as a shell reads it; a quote left open runs to the end
-  dq='"([^"\]|\\.)*(\\?$|")' sq="'[^']*('|\$)"
-  arg="($dq|$sq|\\\\$b|[^[:blank:]\"'=:])($dq|$sq|\\\\$b|[^[:blank:]\"'])*"
-  plain="s/(^|[^A-Za-z])(au|pa|bypa|compa|bypas|compas|monk|donk|turk|hock|jock|np|ap|lap|flap)(thor|thors|thored|thoring|thority|thorities|thoritative|s|ssed|sses|ssing|ssive|ssively|ssage|ssages|ssivated|ssivation|ey|w)([^A-Za-z]|\$)/\\1\\2$m\\3\\4/Ig"
-  words='is|are|was|were|has|have|had|for|of|on|in|to|or|and|not|no|from|with|by|at|as|if|the|must|may|can|cannot|will|should|needs|required|incorrect|wrong|invalid|expired|changed|accepted|rejected|failed|missing|empty|protected|authentication|auth|file|files|prompt|dialog|field|entry|login'
-  prose="s/(^|$n)$pw($b+($words)($n|\$))/\\1\\2$e\\3/Ig"
-  awk '
-    function release(as,  i) {
-      for (i = 1; i <= held; i++) print (as == "" ? line[i] : as)
-      held = 0
-    }
-    BEGIN { gone = "<masked>" }
-    length($0) > 65536 {
-      release(index($0, "PRIVATE KEY") ? gone : "")
-      print "(a line of " length($0) " characters, left out)"; next
-    }
-    inkey { print gone; if (/----[- ]END .*PRIVATE KEY/) inkey = 0; next }
-    /----[- ]BEGIN .*PRIVATE KEY/ {
-      release(""); print gone
-      inkey = !/----[- ]BEGIN .*----[- ]END .*PRIVATE KEY/; next
-    }
-    /----[- ]END .*PRIVATE KEY/ { release(gone); print gone; next }
-    length($0) < 200 && /^[ \t]*[A-Za-z0-9+\/=][A-Za-z0-9+\/=]+[ \t\r]*$/ {
-      line[++held] = $0; next
-    }
-    { release("") }
-    { print }
-    END { release("") }' |
-  sed -E \
-    -e '/:\/\/|sk-|hf_|gh[a-z]_|github_pat_|glpat-|xox|akia|eyj|pass|secret|token|credential|cookie|auth|bearer|pw|key/I!b' \
-    -e "s#(://[^/:[:blank:]]*:)[^/[:blank:]]+@#\\1<masked>@#g" \
-    -e 's#(^|[^A-Za-z0-9])(sk-|hf_|gh[a-z]_|github_pat_|glpat-|xox[a-z]-|AKIA|eyJ)[A-Za-z0-9_/+.-]{8,}#\1<masked>#g' \
-    -e "s/^([^A-Za-z0-9_-]*$pw$b+)[^[:blank:]=:].*/\\1<masked>/I" \
-    -e "$plain" -e "$plain" \
-    -e "s/(^|[^A-Za-z])(pa|pubkey|preferred)(sswordau|au)(thentications?)/\\1\\2$m\\3$m\\4/Ig" \
-    -e "s/(^|[^A-Za-z0-9_-])(-*(old)?pw)(d)([^A-Za-z0-9_-]|\$)/\\1\\2$m\\4\\5/Ig" \
-    -e "$prose" -e "$prose" \
-    -e "s/([A-Za-z0-9_])(::~?[A-Za-z0-9_]+[(])/\\1$e\\2/g" \
-    -e "s/($secret\\\\*[\"']?$b*[=:]$b*)[^[:blank:]].*/\\1<masked>/I" \
-    -e "s/((^|$n)(-$w*$secret|bearer|$pw)$b+)$arg/\\1<masked>/Ig" \
-    -e "s/[$m$e]//g"
-)
+mask() { "$PY" "$CLEAN" --secrets; }
 # The last 2 MiB of a log, as in the Windows version. Never from the middle of
 # a line: the name that marks a secret may be in the half that is gone.
 LOG_MAX=2097152
@@ -280,11 +238,7 @@ for f in .cshrc .tcshrc .login .bashrc .bash_profile .profile .kshrc; do
   [ -r "$HOME/$f" ] || { note "~/$f: absent"; continue; }
   note ""
   note "--- ~/$f ($(wc -l < "$HOME/$f" 2>/dev/null) lines)"
-  grep -vE '^\s*#|^\s*$' "$HOME/$f" | mask >> "$OUT" 2>&1
 done
-note ""
-note "(secret-shaped assignments above are masked, but read them anyway"
-note " before sending this file on)"
 note ""
 note "--- does a non-login shell print anything before the marker?"
 note "    (anything other than the marker alone ends up in the output of"
@@ -369,11 +323,15 @@ done
 
 # -------------------------------------------------------------- environment
 say "Environment"
-# Dumped whole, deliberately.  A stray LD_LIBRARY_PATH, a module system's
-# leftovers, an ECCE_* override someone set years ago and forgot -- none
-# of these would be asked for by name, and any of them can be the cause.
-# Anything password-shaped is masked.
-shell_run "env | sort | LC_ALL=C sed -E 's/^([^=]*(PASS|PASSWD|PASSWORD|SECRET|TOKEN|KEY|AUTH)[^=]*)=.*/\\1=<masked>/I' | mask"
+# Chosen names only: an environment holds tokens under any name.
+for v in LANG LC_ALL SHELL DISPLAY WAYLAND_DISPLAY XDG_SESSION_TYPE \
+         XDG_CURRENT_DESKTOP GDK_BACKEND GDK_SCALE LD_LIBRARY_PATH LD_PRELOAD \
+         LIBGL_ALWAYS_SOFTWARE PYTHONPATH PYTHONHOME TMPDIR ECCE_HOME \
+         ECCE_TMPDIR ECCE_SOFTWARE_GL ECCE_BROKER ECCE_GATEWAY_WINDOW; do
+  eval "[ -n \"\${$v+set}\" ] && note \"$v=\${$v}\""
+done
+note "names (no values) of the other ECCE settings:"
+shell_run "env | sed -n 's/^\(ECCE_[A-Z_0-9]*\)=.*/\1/p' | sort | tr '\n' ' '"
 
 # ---------------------------------------------------------------- security
 say "Security frameworks"
@@ -482,10 +440,12 @@ if have ss; then
 elif have netstat; then
   shell_run "netstat -ltnp 2>/dev/null | grep -E 'httpd|apache2|mosquitto|:8096|:1883|:8883' || echo 'no ECCE listening sockets seen'"
 fi
-shell_run "pgrep -a -u \"\$(id -un)\" -f 'httpd|apache2|mosquitto|ecce-gateway|eccejobstore|eccejobmaster|eccejobcontrol' || echo 'no ECCE service processes for this user'"
+# Program names without arguments: other programs match too, and an argument
+# may hold anything.
+shell_run "pgrep -l -u \"\$(id -un)\" -f 'httpd|apache2|mosquitto|ecce-gateway|eccejobstore|eccejobmaster|eccejobcontrol' || echo 'no ECCE service processes for this user'"
 note ""
 note "--- full ECCE process tree"
-shell_run "ps -u \"\$(id -un)\" -o pid,ppid,stat,etime,rss,args --forest 2>/dev/null | grep -iE 'ecce|mosquitto|httpd|apache2|nwchem|orca|mopac|g16|PID' | cut -c1-220 | head -60 || ps -u \"\$(id -un)\" -f | head -40"
+shell_run "ps -u \"\$(id -un)\" -o pid,ppid,stat,etime,rss,comm --forest 2>/dev/null | grep -iE 'ecce|mosquitto|httpd|apache2|nwchem|orca|mopac|g16|PID' | cut -c1-220 | head -60"
 
 # --------------------------------------------------------- desktop
 say "Desktop and graphics"
@@ -794,19 +754,18 @@ else
   recent_jobs
 fi
 
-# Again over everything: the sections above quote configuration files, job
-# logs and process lists as they are.
-if ! { mask < "$OUT" > "$OUT.masked" && mv -f "$OUT.masked" "$OUT"; }; then
-  rm -f "$OUT" "$OUT.masked"
-  [ -e "$OUT" ] && echo "ecce-diagnose: delete $OUT yourself: it may hold passwords" >&2
-  echo "ecce-diagnose: passwords cannot be masked, so no file was written" >&2
+say "End"
+
+# Over everything: the sections above quote configuration files, job logs and
+# process lists as they are.
+if ! ECCE_HOME="$HOME_DIR" "$PY" "$CLEAN" --clean "$OUTDIR" || ! cp -R "$OUTDIR/." "$DEST/"; then
+  echo "ecce-diagnose: the text cannot be masked, so no file was written" >&2
   exit 1
 fi
 
-say "End"
-printf '\nWrote %s\n' "$OUT"
-printf 'Please review it (it contains host names, user names and paths)\n'
-printf 'and attach it to your report.\n'
+printf '\nWrote %s\n' "$DEST/$NAME"
+printf 'Nothing was sent. Read the file before you attach it to a public page:\n'
+printf 'passwords, names and addresses are masked, but no program finds them all.\n'
 printf '\n'
 printf 'If your problem is a crash or a window that does not appear, it\n'
 printf 'also helps to capture a whole session with logging on:\n'

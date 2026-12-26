@@ -111,7 +111,7 @@ args:    '.' 'Energy' 'SCF' 'RHF' '0'
       values: 2.04654067223735 0.163092465733176 0
       units: Debye
 
-[MULLIKEN]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
+[MULLIKEN][SPINMOM]  Script=orca.mulliken  Freq=last  Skip=2  Lines=-
   Begin=MULLIKEN ATOMIC CHARGES
   End=Sum of atomic charges
   begins=1 delivered=1 buffered_away=0

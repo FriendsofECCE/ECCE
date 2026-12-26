@@ -14,13 +14,13 @@ levels separate and the text does not grow. A line on the right meets its MO
 level through the level's label.
 
 - **What is drawn is the library's answer** (`fragorb::diagram`), the GUI only
-  places it. One rule, no per-case exceptions: window levels, then the closure
-  "MO level sharing an FO level (>= threshold) with a drawn occupied MO level",
-  then FO levels with a line. Do not add special cases for a molecule; change
-  the threshold or window instead.
-- The closure can reach far: on Cr(CO)6 the 13.5 % Cr 4p share of MO 49-51
-  pulls in MO 86-88, 97-99 and 151-153 (up to +57 eV). Hence the axis breaks
-  (empty stretches > 5 eV, never between HOMO and LUMO) in FragOrbDiagram.C.
+  places it. One rule, no per-case exceptions: window levels, then per FO level
+  with a line in the window its STRONGEST partner only (empty for an occupied
+  level, else occupied; no repetition), then FO levels with a line (#930).
+  Drawing every partner, repeated, gave 32 MO levels and 81 lines for
+  Co(NH3)5(OSO3)+ (now 10 and 20). A note counts the partners left out.
+- Axis breaks (empty stretches > 5 eV, never between HOMO and LUMO) are in
+  FragOrbDiagram.C: a partner can lie far up (Cr(CO)6 MO 86-88, 20.6 eV).
 - Level-level share = sum over the FO level, mean over the MO level (invariant
   to mixing within degenerate sets). Degeneracy 1e-4 Eh (CLI --levels); the
   box's FragOrbBox uses 0.003 eV, nearly the same but not identical.

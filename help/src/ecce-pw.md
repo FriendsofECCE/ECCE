@@ -48,10 +48,10 @@ Bands need the smallest cell that repeats, with 2 atoms. The cube above holds fo
 of them: its bands are folded on top of each other, the gap seems to be in another
 place, and the run takes minutes instead of seconds.
 
-1. Make a new calculation, `si-bands`. In the Builder, place one `Si` atom at
-   0, 0, 0 and one at 1.920, 1.109, 0.784 Å. Then **Tools > Periodic Builder**,
-   **Create Lattice**, `3.84` for a, b and c and `60` for the three angles
-   (3.84 is 5.43 divided by √2). Do not choose a space group. Save.
+1. Make a new calculation, `si-bands`. In the Builder, make the cube as above:
+   one `Si` atom, `5.43` for a, b and c, space group `Fd-3m`, **Generate**. Then
+   click **Primitive Cell**. The cell now has 2 atoms, a, b and c are 3.84 Å
+   (5.43 divided by √2) and the three angles 60°. Save.
 2. In **Runtype Details**, under **Band Structure**, tick **Bands along a path**.
    Leave **Path** empty: ECCE knows the path of a cubic lattice (Γ, X, L, ...)
    and takes the one that suits the cell. For another lattice, type one in the
@@ -69,8 +69,9 @@ when the calculation has no path.
 
 ### A metal: aluminium
 
-1. In the Builder, place one `Al` atom at 0, 0, 0, and make a lattice of `2.864` for
-   a, b and c and `60` for the three angles (4.05 Å divided by √2).
+1. In the Builder, place one `Al` atom and make the cube: `4.05` for a, b and c,
+   space group `Fm-3m`, **Generate**. Click **Primitive Cell**: 1 atom is left, with
+   a, b and c 2.864 Å and the three angles 60°.
 2. In **Theory Details** choose **Smearing (metal)** under Occupations. Keep the
    width of 0.02 Ry. Leave **k-points** at `Automatic`: it takes 16 x 16 x 16
    here.
@@ -95,7 +96,8 @@ holds only metal atoms.
 
 ### Spin: iron
 
-1. Make a bcc iron cell (lattice constant 2.83 Å, one atom).
+1. Make a bcc iron cell: one `Fe` atom, `2.83` for a, b and c, space group `Im-3m`,
+   **Generate**, then **Primitive Cell**. 1 atom is left.
 2. In **Theory Details** choose **Smearing (metal)** under Occupations, tick
    **Spin polarised** under Spin and set **Start moment** to 2.2 (Bohr magnetons
    per atom; 0 keeps the value for each element: Fe 3, Co 2, Ni 1, Mn 4, Cr 3,

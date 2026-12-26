@@ -175,6 +175,9 @@ public:
     /// wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_PBC_RESTORE
     virtual    void OnButtonPbcRestoreClick( wxCommandEvent& event );
 
+    /// wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_PBC_PRIMITIVE
+    virtual    void OnButtonPbcPrimitiveClick( wxCommandEvent& event );
+
     /// wxEVT_COMMAND_BUTTON_CLICKED event handler for ID_BUTTON_PBC_SUPER
     virtual    void OnButtonPbcSuperClick( wxCommandEvent& event );
 
@@ -216,6 +219,7 @@ public:
     static const wxWindowID ID_TEXTCTRL_PBC_BETA;
     static const wxWindowID ID_TEXTCTRL_PBC_A2Y;
     static const wxWindowID ID_BUTTON_PBC_RESTORE;
+    static const wxWindowID ID_BUTTON_PBC_PRIMITIVE;
     static const wxWindowID ID_BUTTON_PBC_REPLICATE;
     static const wxWindowID ID_PANEL_PBC;
     static const wxWindowID ID_TEXTCTRL_PBC_A3X;

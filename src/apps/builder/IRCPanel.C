@@ -321,7 +321,7 @@ void IRCPanel::fill()
   // The unit stays ASCII in the CSV; the Unicode form is for display only.
   p_coordUnit = c->units() == "Point" ? "point" : "sqrt(amu)*bohr";
   const bool mw = p_coordUnit != "point";
-  const wxString xUnit = wxString::FromUTF8("amu\xC2\xBD\xC2\xB7" "bohr");
+  const wxString xUnit = wxString::FromUTF8("bohr\xC2\xB7\xE2\x88\x9A" "amu");
 
   PropTSVecTable *geom =
       calc ? dynamic_cast<PropTSVecTable*>(ResultsFromCalc::property(calc, "IRCGEOM")) : 0;

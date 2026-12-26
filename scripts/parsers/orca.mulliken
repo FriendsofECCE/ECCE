@@ -10,6 +10,9 @@
 #    2 H :    0.177479
 #   Sum of atomic charges:   -0.0000000
 #
+# An unrestricted run has a second column, the spin population (spin up
+# minus spin down), read as SPINMOM.
+#
 ################################################################################
 
 import re
@@ -19,12 +22,16 @@ from xtb_parse import configure_streams
 
 configure_streams()
 
-values = []
+values, spins = [], []
 for line in sys.stdin:
     if re.search(r"Sum of atomic charges", line, re.ASCII):
         break
-    m = re.search(r"^\s*\d+\s+\S+\s*:\s*(-?\d+\.\d+)", line, re.ASCII)
+    m = re.search(r"^\s*\d+\s+\S+\s*:\s*(-?\d+\.\d+)(?:\s+(-?\d+\.\d+))?", line, re.ASCII)
     if m:
         values.append(m.group(1))
+        if m.group(2):
+            spins.append(m.group(2))
 if values:
     print("key: MULLIKEN\nsize:\n{}\nvalues:\n{}\nunits:\ne\nEND".format(len(values), " ".join(values)))
+if spins and len(spins) == len(values):
+    print("key: SPINMOM\nsize:\n{}\nvalues:\n{}\nunits:\ne\nEND".format(len(spins), " ".join(spins)))
