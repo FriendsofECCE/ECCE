@@ -340,13 +340,27 @@ static string recipeValue(const string& recipe, const string& key,
    return dflt;
 }
 
+// The recipe without the coordinates of a crystal, which run to thousands of lines.
+static string shortRecipe(const string& recipe)
+{
+   std::istringstream in(recipe);
+   string line, out;
+   size_t left = 0;
+   while (std::getline(in, line)) {
+      if (line.compare(0, 6, "GRO=0 ") == 0) left++;
+      else out += line + "\n";
+   }
+   if (left > 0) out += "# and " + std::to_string(left) + " lines GRO=0 with the coordinates of the crystal\n";
+   return out;
+}
+
 // The raw recipe, as the expander at the bottom of the dialog shows it.
 string GmxPrepare::verifyRecipeText()
 {
    MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
    if (task == 0) return "No task is open.";
    try {
-      return recipeText(task);
+      return shortRecipe(recipeText(task));
    } catch (IOException& e) {
       return e.what();
    }
@@ -358,7 +372,7 @@ string GmxPrepare::verifyText()
    if (task == 0) return "No task is open.";
    string recipe;
    try {
-      recipe = recipeText(task);
+      recipe = shortRecipe(recipeText(task));
    } catch (IOException& e) {
       return e.what();
    }
@@ -374,7 +388,8 @@ string GmxPrepare::verifyText()
              "Force field: " + m->forceField() + " (not used by Lennard-Jones atoms alone)\n"
              "Water model: " + w + "\n\n"
              "Each kind is packed with gmx insert-molecules -box <edge> on the compute "
-             "machine, ions first and water last. No solvate; genion only if a molecule "
+             "machine, ions first and water last. A crystal is placed instead, and gmx "
+             "solvate puts water round it when asked for. genion only if a molecule "
              "of your own leaves a charge and there is water to replace.\n\nRecipe:\n\n" + recipe;
    if (m->source() == "built")
       return "Source:      " + p_panel->sourceLabel() + "\n\n" +

@@ -93,17 +93,17 @@ def refusals():
 
 
 def arithmetic():
-    species, edge, rho, top = gmx_box.build(dict(N1="500", RHO="1.40"))
+    species, edge, rho, top, _ = gmx_box.build(dict(N1="500", RHO="1.40"))
     want = (500 * 39.948 / AVOGADRO / 1.40) ** (1 / 3) * 1e7
     check(abs(edge - want) < 1e-4 and abs(rho - 1.4) < 1e-3, "500 Ar at 1.40 g/cm3: edge %.4f nm" % edge)
-    species, _, _, _ = gmx_box.build(dict(KIND2="lj", AMOUNT="fraction", N1="400", X2="0.25"))
+    species, _, _, _, _ = gmx_box.build(dict(KIND2="lj", AMOUNT="fraction", N1="400", X2="0.25"))
     check([(s["name"], s["n"]) for s in species] == [("AR", 300), ("HE", 100)], "a mole fraction of 0.25 in 400")
-    _, _, _, top = gmx_box.build(dict(KIND1="lj", KIND2="water"), ff="gromos54a7", water="spc")
+    _, _, _, top, _ = gmx_box.build(dict(KIND1="lj", KIND2="water"), ff="gromos54a7", water="spc")
     v, w = [float(x) for x in [l for l in top if l.startswith("LJ_AR")][0].split()[-2:]]
     check(abs((w / v) ** (1 / 6) - 0.3405) < 1e-5 and abs(v * v / 4 / w - 0.996) < 1e-4,
           "a GROMOS force field gets C6 and C12")
     for extra in (dict(), dict(KIND2="lj")):
-        _, _, _, top = gmx_box.build(dict(ATOM1="AR 0.5 1 39.948", **extra), ff="gromos54a7", water="spc")
+        _, _, _, top, _ = gmx_box.build(dict(ATOM1="AR 0.5 1 39.948", **extra), ff="gromos54a7", water="spc")
         rule = top[top.index("[ defaults ]") + 1].split()[1]
         v, w = [float(x) for x in [l for l in top if l.startswith("LJ_AR")][0].split()[-2:]]
         check((rule, v, w) == ("2", 0.5, 1.0), "Lennard-Jones atoms alone: rule 2 with σ and ε, whatever the force field")
@@ -156,6 +156,76 @@ def simulate(gmx, rundir, name, mdp, start):
 MINIMISE = "integrator = steep\nnsteps = 2000\nemtol = 100\nrvdw = 1.0\nrcoulomb = 1.0\n"
 LIQUID = ("integrator = md\ndt = 0.002\nnsteps = 10000\ntcoupl = v-rescale\ntc-grps = System\ntau-t = 0.5\n"
           "ref-t = 94\ngen-vel = yes\ngen-temp = 94\ngen-seed = 7\nrvdw = 1.0\nrcoulomb = 1.0\n")
+
+
+COLD = LIQUID.replace("ref-t = 94", "ref-t = 250").replace("gen-temp = 94", "gen-temp = 250") + \
+    "coulombtype = PME\nconstraints = h-bonds\n"
+
+
+def oxygen_shells(path):
+    """g(r) of the oxygens at the first two distances of ice and between them."""
+    lines = open(path).read().splitlines()
+    box = [float(x) for x in lines[-1].split()[:3]]
+    at = [[float(l[20 + 8 * i:28 + 8 * i]) for i in range(3)] for l in lines[2:-1] if l[10:15].strip() == "OW"]
+    n = [0, 0, 0]
+    shells = ((0.265, 0.290), (0.33, 0.37), (0.43, 0.47))
+    for i, p in enumerate(at):
+        for q in at[:i]:
+            r = math.sqrt(sum((a - b - e * round((a - b) / e)) ** 2 for a, b, e in zip(p, q, box)))
+            for k, (low, high) in enumerate(shells):
+                n[k] += low < r < high
+    rho = len(at) / (box[0] * box[1] * box[2])
+    return [2 * m / len(at) / (4 / 3 * math.pi * (high ** 3 - low ** 3) * rho) for m, (low, high) in zip(n, shells)]
+
+
+def quiet(rundir, name):
+    log = open(os.path.join(rundir, name + ".log"), errors="replace").read()
+    return "LINCS WARNING" not in log and "can not be settled" not in log
+
+
+def crystals(gmx, make):
+    d, log = make("ice", "WATER=tip4pice\nBOXKIND1=ice\nBOXCELLS=5 3 3\n")
+    if d:
+        check(rt.molecules(os.path.join(d, "ecceSession.gmxtop")) == {"SOL": 360} and "no net dipole" in log,
+              "ice: 360 molecules")
+        if simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro") and simulate(gmx, d, "cold", COLD, "em.gro"):
+            first, gap, second = oxygen_shells(os.path.join(d, "cold.gro"))
+            check(first > 3 and gap < 0.3 and second > 1.5 and quiet(d, "cold"),
+                  "ice stays ice for 20 ps at 250 K: g(r) %.1f at 0.276 nm, %.2f at 0.35, %.1f at 0.45"
+                  % (first, gap, second))
+
+    d, log = make("ice-slab", "WATER=tip4pice\nBOXKIND1=ice\nBOXCELLS=5 3 3\nBOXVACUUM=5\n")
+    if d:
+        thick, box, low, high = slab(os.path.join(d, "ecceSession_prepare.gro"))
+        check(abs(box[2] - 7.21) < 0.02 and thick < 2.3 and abs(low + high - box[2]) < 0.1 and "3dc" in log,
+              "ice slab: %.2f nm thick in the middle of %.2f nm" % (thick, box[2]))
+        if simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro") and \
+                simulate(gmx, d, "cold", COLD + "ewald-geometry = 3dc\n", "em.gro"):
+            thick, after, _, _ = slab(os.path.join(d, "cold.gro"))
+            check(thick < 2.6 and after == box and quiet(d, "cold"), "the slab holds for 20 ps, 3dc: %.2f nm" % thick)
+
+    d, log = make("water-slab", "WATER=spce\nBOXKIND1=water\nBOXN1=400\nBOXRHO=0.997\nBOXVACUUM=5\n")
+    if d:
+        thick, box, _, _ = slab(os.path.join(d, "ecceSession_prepare.gro"))
+        check(abs(box[2] - 5 - box[0]) < 1e-3 and thick < box[0] + 0.3, "liquid slab: %.2f of %.2f nm" % (thick, box[2]))
+
+    d, log = make("salt", "WATER=tip4pice\nBOXKIND1=crystal\nBOXCELLS=2 2 2\nBOXGAP=0.8\n")
+    if d:
+        mols = rt.molecules(os.path.join(d, "ecceSession.gmxtop"))
+        # 33.4 molecules per nm3 of the space the crystal leaves
+        room = (2 * 0.564 + 1.6) ** 3 - (2 * 0.564) ** 3
+        check(mols["NA"] == mols["CL"] == 32 and 0.85 < mols["SOL"] / room / 33.4 < 1.05 and "total charge 0" in log,
+              "NaCl in water: %s" % mols)
+        warm = COLD.replace("250", "300")
+        if simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro") and simulate(gmx, d, "warm", warm, "em.gro"):
+            check(quiet(d, "warm"), "NaCl in water runs for 20 ps")
+
+
+def slab(path):
+    """How thick the oxygens lie along z, the box, and their lowest and highest z."""
+    lines = open(path).read().splitlines()
+    z = [float(l[36:44]) for l in lines[2:-1] if l[10:15].strip() == "OW"]
+    return max(z) - min(z), [float(v) for v in lines[-1].split()[:3]], min(z), max(z)
 
 
 def boxes(gmx, tmp):
@@ -212,6 +282,7 @@ def boxes(gmx, tmp):
     if d:
         check("only" in log and "WARNING: the density is lower than asked for" in log,
               "a density that cannot be reached is said, and the box made as dense as it gets")
+    crystals(gmx, make)
 
 
 def main():

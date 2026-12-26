@@ -1405,14 +1405,15 @@ class Gensub:
 @@CC@@ - Read the recipe; md.gmxprep has checked every value.
 SOURCE=protein FF=amber99sb-ildn WATER=tip3p HIS=auto IGNH=1 MERGE=1 NEUT=1
 BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1
-EDGE= NOTE=
-rm -f box.top box.mols box?.gro run.lines
+EDGE= NOTE= VACUUM=0 SOLVATE=0
+rm -f box.top box.mols box.placed box?.gro run.lines
 while IFS='=' read -r k v; do
   case "$k" in
     SOURCE) SOURCE=$v;; FF) FF=$v;; WATER) WATER=$v;; HIS) HIS=$v;;
     IGNH) IGNH=$v;; NEUT) NEUT=$v;; MERGE) MERGE=$v;; BOX) BOX=$v;; DIST) DIST=$v;; CENTER) CENTER=$v;; SIZE) SIZE=$v;;
     CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;
     EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf '%s\n' "$v" >> box.top;;
+    VACUUM) VACUUM=$v;; SOLVATE) SOLVATE=$v;; PLACED) printf '%s\n' "$v" >> box.placed;;
     MOL) printf '%s\n' "$v" >> box.mols;; GRO) printf '%s\n' "${v#? }" >> "box${v%% *}.gro";;
     RUN) printf '; ECCE-RUN %s\n' "$v" >> run.lines;;
   esac
@@ -1444,7 +1445,7 @@ prepRun() {
 
 case "$WATER" in
   tip3p|tips3p|spc|spce|opc3|tip3p-fb) WBOX=spc216.gro;;
-  tip4p|tip4pew|opc|tip4p-fb)   WBOX=tip4p.gro;;
+  tip4p|tip4pew|tip4pice|opc|tip4p-fb) WBOX=tip4p.gro;;
   tip5p|tip5pe)   WBOX=tip5p.gro;;
   *) echo "No water box is known for the water model $WATER" >> @@OUT@@; WBOX="";;
 esac
@@ -1552,7 +1553,7 @@ GENION_RMIN=""
         d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
         mkdir -p "`dirname "$d"`" && mv "$f" "$d"
       done
-      if [ ! -s box.top ] || [ ! -s box.mols ]; then
+      if [ ! -s box.top ] || { [ ! -s box.mols ] && [ ! -s box.placed ]; }; then
         echo "The recipe names no molecules for the box." >> @@OUT@@
         exit 1
       fi
@@ -1560,6 +1561,18 @@ GENION_RMIN=""
       # Each kind is packed at random; what does not fit is tried again with
       # atoms allowed closer together, which Optimize then moves apart.
       rm -f step1.gro box.counts
+      if [ -s box.placed ]; then
+        # A crystal comes with its coordinates; water fills the rest of its box.
+        cp box.placed box.counts
+        mv box0.gro step1.gro
+        : > box.mols
+        if [ "$SOLVATE" = 1 ]; then
+          prepRun "$gmx" solvate -cp step1.gro -cs "$WBOX" -o box.next.gro || exit 1
+          mv box.next.gro step1.gro
+          awk 'NR > 2 && substr($0, 6, 5) ~ /^SOL/ && substr($0, 11, 5) ~ /^ *OW/ { n++ }
+               END { if (n) print "SOL", n }' step1.gro >> box.counts
+        fi
+      fi
       while read -r i name want radius; do
         left=$want
         pass=0
@@ -1592,6 +1605,12 @@ GENION_RMIN=""
         echo "$name $put" >> box.counts
       done < box.mols
       [ -s step1.gro ] || exit 1
+      if [ "`echo "$VACUUM" | awk '{print ($1 > 0)}'`" = 1 ]; then
+        # the molecules are whole, so nothing is cut at the new faces
+        slab=`tail -n 1 step1.gro | awk -v v="$VACUUM" '{ printf "%.5f %.5f %.5f", $1, $2, $3 + v }'`
+        prepRun "$gmx" editconf -f step1.gro -o box.next.gro -c -bt triclinic -box $slab || exit 1
+        mv box.next.gro step1.gro
+      fi
       { cat box.top; printf '\n[ system ]\nBox of molecules\n\n[ molecules ]\n'; cat box.counts; } > topol.top
       : > prep.pdb2gmx
       ;;

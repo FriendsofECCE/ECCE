@@ -18,7 +18,8 @@ first. A protein needs hydrogens only if you clear **Ignore hydrogens**.
 
 **Structure**
 
-- **Source:** *Protein (pdb2gmx)*, *Mineral* or *Coarse-grained (Martini 3)*
+- **Source:** *Protein (pdb2gmx)*, *Mineral*, *Box of molecules* (gases,
+  liquids, ice, a salt crystal; below) or *Coarse-grained (Martini 3)*
   (a lipid membrane, below). Choosing the mineral
   hides the settings that belong to a protein (structure, force field,
   histidines, box type); see "A mineral" below.
@@ -191,6 +192,49 @@ lithium, calcium, copper(II) and others); the salt concentration is added on top
 The job has the same four steps as for a protein: the first reads the stored
 mineral instead of running pdb2gmx. The tasks after it run with periodic
 molecules switched on, because the mineral is bonded across the cell.
+
+## A box of molecules, ice or a crystal
+
+*Box of molecules* makes a system without a structure file. Choose one or two
+kinds of molecules, how many, and the density or the box edge. They are placed
+at random in a cube. The panel shows the box that follows from the numbers, or
+what is wrong with them.
+
+The first kind can also be a crystal, which is built molecule by molecule:
+
+- **Ice (Ih)** is ordinary ice. **Unit cells** gives its size along x, y and z;
+  one cell is 0.45 × 0.78 × 0.74 nm and holds 8 molecules, and z is the
+  hexagonal axis. The density is 0.92 g/cm³. Each oxygen atom has two hydrogen
+  atoms of its own and accepts two from its neighbours; which neighbours is
+  random, as in real ice, with a total dipole of zero.
+- **NaCl crystal** and **KCl crystal** are cubes or blocks of the solid salt.
+  **Water on each side** is the thickness of water round it. With 0 there is
+  no water, and the crystal goes on without end in all directions.
+
+**Water model.** Ice sets the water model to *TIP4P/Ice*, which was made for ice
+and melts near 270 K, close to the real 273 K. Most other models melt lower:
+SPC/E near 215 K. TIP4P/Ice has a fourth site that carries the negative charge,
+0.0158 nm from the oxygen. ECCE writes its topology, so GROMACS need not know it.
+Whether a salt crystal dissolves, and how fast, depends on the ion parameters of
+the force field as much as on the water.
+
+**Vacuum along z** adds empty space to the box, for a slab with two surfaces: ice
+or a liquid in contact with its vapour. A slab needs three settings in the runs that
+follow:
+
+1. Constant volume. Under constant pressure the box shrinks until the vacuum is gone.
+2. No dispersion correction, because it assumes the same density everywhere.
+3. The line `ewald-geometry = 3dc` in the extra .mdp lines. The electrostatic
+   forces (PME) are calculated for a system repeated in all three directions,
+   and the slab would feel the dipole of its copies above and below. The line
+   corrects for this when the vacuum is at least twice as thick as the slab.
+
+ECCE says this in the panel and in the output, and **Verify** reminds you when a later
+run of a slab lacks one of the three. It does not change the settings.
+
+Run Optimize next. Start ice at the temperature you want to study, for example
+250 K, and look at g(r) of the oxygen atoms: ice has sharp peaks at 0.276 nm and
+0.45 nm with almost nothing between them; in liquid water the space between fills up.
 
 ## A membrane of beads (Martini 3)
 

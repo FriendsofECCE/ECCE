@@ -84,7 +84,7 @@ void GromacsPrepareModelXMLizer::deserialize(const string& data,
    if (!(v = getTagValue(root, "MinffStructure")).empty()) m->minffStructure(v);
    m->minffSummary(getTagValue(root, "MinffSummary"));
    static const char *BOX[] = { "KIND1", "KIND2", "AMOUNT", "N1", "N2", "X2", "SIZEBY",
-                                "RHO", "EDGE", "ATOM1", "ATOM2", "MOL1", "MOL2" };
+                                "RHO", "EDGE", "CELLS", "GAP", "VACUUM", "ATOM1", "ATOM2", "MOL1", "MOL2" };
    for (size_t i = 0; i < sizeof(BOX) / sizeof(BOX[0]); i++)
       if (!(v = getTagValue(root, (string("Box") + BOX[i]).c_str())).empty())
          m->boxKey(BOX[i], v);

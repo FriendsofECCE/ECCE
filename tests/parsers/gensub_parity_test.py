@@ -368,6 +368,19 @@ genionRun() {
     ('B', b'[ -z "$EXTENT" ] && KEEPBOX=1;;\n', b'[ -z "$EXTENT" ] && KEEPBOX=1\n         [ "$BOX" = cell ] && [ "$PRESOLV" -eq 0 ] && [ -z "$SIZE" ] && OWNCELL=1 && KEEPBOX=1;;\n'),
     ('B', b'  [ "$SOURCE" = box ] && KEEPNOTE=', b'  [ $OWNCELL = 1 ] && KEEPNOTE="The structure\'s own cell is the box."\n  [ "$SOURCE" = box ] && KEEPNOTE='),
     ('B', b'  prepStep 2 editconf\n', b'  prepStep 2 editconf\n  if [ "$SOURCE" = protein ] && [ "$BOX" = cell ] && [ -z "$SIZE$EXTENT" ] && [ $KEEPBOX = 0 ]; then\n    echo "The structure has no cell to use as the box; choose a box type with a distance to the edge." >> @@OUT@@\n    exit 1\n  fi\n'),
+    # #543: ice, a crystal in water, and a vacuum along z.
+    ('B', b'EDGE= NOTE=\nrm -f box.top box.mols box?.gro run.lines\n',
+            b'EDGE= NOTE= VACUUM=0 SOLVATE=0\nrm -f box.top box.mols box.placed box?.gro run.lines\n'),
+    ('B', b'    EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf \'%s\\n\' "$v" >> box.top;;\n',
+            b'    EDGE) EDGE=$v;; NOTE) NOTE=$v;; TOP) printf \'%s\\n\' "$v" >> box.top;;\n    VACUUM) VACUUM=$v;; SOLVATE) SOLVATE=$v;; PLACED) printf \'%s\\n\' "$v" >> box.placed;;\n'),
+    ('B', b'  tip4p|tip4pew|opc|tip4p-fb)   WBOX=tip4p.gro;;\n',
+            b'  tip4p|tip4pew|tip4pice|opc|tip4p-fb) WBOX=tip4p.gro;;\n'),
+    ('B', b'      if [ ! -s box.top ] || [ ! -s box.mols ]; then\n',
+            b'      if [ ! -s box.top ] || { [ ! -s box.mols ] && [ ! -s box.placed ]; }; then\n'),
+    ('B', b'      rm -f step1.gro box.counts\n',
+            b'      rm -f step1.gro box.counts\n      if [ -s box.placed ]; then\n        # A crystal comes with its coordinates; water fills the rest of its box.\n        cp box.placed box.counts\n        mv box0.gro step1.gro\n        : > box.mols\n        if [ "$SOLVATE" = 1 ]; then\n          prepRun "$gmx" solvate -cp step1.gro -cs "$WBOX" -o box.next.gro || exit 1\n          mv box.next.gro step1.gro\n          awk \'NR > 2 && substr($0, 6, 5) ~ /^SOL/ && substr($0, 11, 5) ~ /^ *OW/ { n++ }\n               END { if (n) print "SOL", n }\' step1.gro >> box.counts\n        fi\n      fi\n'),
+    ('B', b'      [ -s step1.gro ] || exit 1\n',
+            b'      [ -s step1.gro ] || exit 1\n      if [ "`echo "$VACUUM" | awk \'{print ($1 > 0)}\'`" = 1 ]; then\n        # the molecules are whole, so nothing is cut at the new faces\n        slab=`tail -n 1 step1.gro | awk -v v="$VACUUM" \'{ printf "%.5f %.5f %.5f", $1, $2, $3 + v }\'`\n        prepRun "$gmx" editconf -f step1.gro -o box.next.gro -c -bt triclinic -box $slab || exit 1\n        mv box.next.gro step1.gro\n      fi\n'),
 )
 
 

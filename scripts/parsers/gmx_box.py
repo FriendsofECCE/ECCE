@@ -6,9 +6,14 @@ packing in the job (gensub).
     gmx_box.py FILE     FILE holds the box keys as KEY=value lines; prints the
                         sentence the editor shows (status 1: what is wrong)
 
-Keys: KIND1 KIND2   lj | water | salt | mol (KIND2 also none)
+Keys: KIND1 KIND2   lj | water | salt | mol (KIND2 also none); KIND1 also
+                    ice | crystal, built in place, for which only CELLS, GAP and
+                    VACUUM count
       AMOUNT        numbers (N1, N2) | fraction (N1 in all, X2 of kind 2)
       SIZEBY        density (RHO, g/cm3) | edge (EDGE, nm)
+      CELLS         "a b c": unit cells of the ice or the salt crystal
+      GAP           water on every side of the salt crystal, nm (0: none)
+      VACUUM        empty space added along z, nm (0: none)
       ATOM1 ATOM2   for lj: name, sigma (nm), epsilon (kJ/mol), mass (g/mol)
       MOL1 MOL2     for mol: base64 of the .itp, a line =GRO=, and the .gro
 """
@@ -18,17 +23,26 @@ import math
 import re
 import sys
 
+import gmx_crystal
+
 KEYS = ('KIND1', 'KIND2', 'AMOUNT', 'N1', 'N2', 'X2', 'SIZEBY', 'RHO', 'EDGE',
-        'ATOM1', 'ATOM2', 'MOL1', 'MOL2')
+        'CELLS', 'GAP', 'VACUUM', 'ATOM1', 'ATOM2', 'MOL1', 'MOL2')
 DEFAULT = dict(KIND1='lj', KIND2='none', AMOUNT='numbers', N1='500', N2='10', X2='0.1',
-               SIZEBY='density', RHO='1.40', EDGE='3.0', ATOM1='AR 0.3405 0.996 39.948',
+               SIZEBY='density', RHO='1.40', EDGE='3.0',
+               CELLS='5 4 4', GAP='1.0', VACUUM='0', ATOM1='AR 0.3405 0.996 39.948',
                ATOM2='HE 0.2556 0.0845 4.0026', MOL1='', MOL2='')
 PER_NM3 = 602.214076          # g/mol per nm3 at 1 g/cm3
 WATER_MASS = 18.0154
 ION_MASS = {'NA': 22.99, 'K': 39.0983, 'CL': 35.453}
 ATOMIC_NUMBER = {'HE': 2, 'NE': 10, 'AR': 18, 'KR': 36, 'XE': 54, 'RN': 86}
-WATERS = ('tip3p', 'tip4p', 'tip4pew', 'tip5p', 'tip5pe', 'tips3p', 'spc', 'spce')
+WATERS = ('tip3p', 'tip4p', 'tip4pew', 'tip5p', 'tip5pe', 'tips3p', 'spc', 'spce', 'tip4pice')
+# J. L. F. Abascal et al., J. Chem. Phys. 122, 234511 (2005): σ and ε of O, the
+# charge of H.  No force field of GROMACS has it, so the topology holds it whole.
+TIP4PICE = (0.31668, 0.88216, 0.5897)
+ICE_DENSITY = 0.92
+SALT_CELL = {('NA', 'CL'): 0.5640, ('K', 'CL'): 0.6293}     # nm, 25 °C
 MAX_ATOMS = 1000000
+MAX_PLACED = 100000           # these travel in the recipe
 NUMBER = r'\d+(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?'
 
 
@@ -65,7 +79,7 @@ def water_atoms(model):
     x, y = bond * math.sin(half), bond * math.cos(half)
     atoms = [('OW', 0, 0, 0), ('HW1', x, y, 0), ('HW2', -x, y, 0)]
     if model.startswith('tip4p'):
-        atoms.append(('MW', 0, 0.015 if model == 'tip4p' else 0.0125, 0))
+        atoms.append(('MW', 0, {'tip4p': 0.015, 'tip4pice': 0.01577}.get(model, 0.0125), 0))
     elif model.startswith('tip5p'):
         lone = math.radians(109.47 / 2)
         y, z = -0.07 * math.cos(lone), 0.07 * math.sin(lone)
@@ -83,7 +97,7 @@ def lj_kind(text, comb, which):
     mass = number(fields[3], 'The mass of ' + name)
     if sigma > 2:
         raise BoxError('σ of %s is %g nm; give it in nm (argon has 0.34 nm).' % (name, sigma))
-    v, w = (4 * eps * sigma ** 6, 4 * eps * sigma ** 12) if comb == 1 else (sigma, eps)
+    v, w = well(sigma, eps, comb)
     # its own type name, so that it never replaces a type of the force field
     types = ['LJ_%s %d %g 0.0 A %.8g %.8g' % (name, ATOMIC_NUMBER.get(name, 0), mass, v, w)]
     top = ['[ moleculetype ]', name + ' 1', '[ atoms ]', '1 LJ_%s 1 %s %s 1 0.0 %g' % (name, name, name, mass)]
@@ -173,17 +187,134 @@ def user_kind(blob, which):
                 gro=gro(atoms[0][3], [(f[4], *p) for f, p in zip(atoms, xyz)]))
 
 
+def well(sigma, eps, comb):
+    """The two numbers of [ atomtypes ] under a force field's combination rule."""
+    return (4 * eps * sigma ** 6, 4 * eps * sigma ** 12) if comb == 1 else (sigma, eps)
+
+
+def tip4pice(comb):
+    """The atom types and the molecule type of TIP4P/Ice."""
+    sigma, eps, q = TIP4PICE
+    types = ['OW_ice 8 15.9994 0.0 A %.8g %.8g' % well(sigma, eps, comb),
+             'HW_ice 1 1.008 0.0 A 0.0 0.0', 'MW_ice 0 0.0 0.0 D 0.0 0.0']
+    top = ['[ moleculetype ]', 'SOL 2', '[ atoms ]', '1 OW_ice 1 SOL OW 1 0.0 15.9994',
+           '2 HW_ice 1 SOL HW1 1 %g 1.008' % q, '3 HW_ice 1 SOL HW2 1 %g 1.008' % q,
+           '4 MW_ice 1 SOL MW 1 %g 0.0' % (-2 * q),
+           '#ifndef FLEXIBLE', '[ settles ]', '1 1 0.09572 0.15139', '#else',
+           '[ bonds ]', '1 2 1 0.09572 502416.0', '1 3 1 0.09572 502416.0',
+           '[ angles ]', '2 1 3 1 104.52 628.02', '#endif',
+           # M at 0.01577 nm from O on the bisector
+           '[ virtual_sites3 ]', '4 1 2 3 1 0.134583 0.134583',
+           '[ exclusions ]', '1 2 3 4', '2 1 3 4', '3 1 2 4', '4 1 2 3']
+    return dict(types=[('atomtypes', types)], top=top)
+
+
+def water_kind(water, ff, comb):
+    if water not in WATERS:
+        raise BoxError('The water model ' + water + ' is not available for this source.')
+    atoms = water_atoms(water)
+    s = dict(name='SOL', mass=WATER_MASS, types=[], order=3, radius=0, charge=0.0,
+             top=['#include "%s.ff/%s.itp"' % (ff, water)], gro=gro('SOL', atoms), atoms=len(atoms))
+    if water == 'tip4pice':
+        s.update(tip4pice(comb))
+    return s
+
+
+def salt_kinds(ions, ff):
+    for ion in ions:
+        if ion not in ION_MASS:
+            raise BoxError('The ion ' + ion + ' is not available for this source.')
+    return [dict(name=ion, mass=ION_MASS[ion], types=[], order=0, radius=0, atoms=1, charge=q,
+                 top=['#include "%s.ff/ions.itp"' % ff] if q > 0 else [], gro=gro(ion, [(ion, 0, 0, 0)]))
+            for ion, q in zip(ions, (1.0, -1.0))]
+
+
+def crystal(k, ff, water, ions, comb):
+    """The species of an ice or a salt crystal, the box, its density (g/cm3), and
+    what is particular to it: note, start (lines of a .gro) and solvate."""
+    cells = k['CELLS'].split()
+    if len(cells) != 3 or not all(re.fullmatch(r'\d{1,3}', c) and int(c) for c in cells):
+        raise BoxError('The size of the crystal must be three whole numbers of unit cells, for example 5 4 4.')
+    cells = [int(c) for c in cells]
+    number_of_cells = cells[0] * cells[1] * cells[2]
+    shape = '%d × %d × %d cells' % tuple(cells)
+    sol = water_kind(water, ff, comb)
+    placed = number_of_cells * 8 * (sol['atoms'] if k['KIND1'] == 'ice' else 1)
+    if placed > MAX_PLACED:
+        raise BoxError('The crystal would hold %d atoms; %d is the most this source builds.' % (placed, MAX_PLACED))
+    lines = []
+
+    def put(name, molecule, atoms):
+        for atom, x, y, z in atoms:
+            lines.append('%5d%-5s%5s%5d%8.3f%8.3f%8.3f'
+                         % (molecule % 100000, name, atom, (len(lines) + 1) % 100000, x, y, z))
+
+    if k['KIND1'] == 'ice':
+        box, waters, dipole = gmx_crystal.ice(cells, ICE_DENSITY, WATER_MASS)
+        frame = water_atoms(water)
+        for i, w in enumerate(waters):
+            put('SOL', i + 1, gmx_crystal.place_water(*w, frame))
+        note = 'ice Ih, ' + shape + ', disordered protons, ' + (
+            'no net dipole' if dipole < 1e-6 else 'net dipole that of %.2g molecules' % dipole)
+        if water != 'tip4pice':
+            note += '. TIP4P/Ice is the water model made for ice (it melts near 270 K); others melt lower'
+        species, solvate = [dict(sol, n=len(waters))], False
+    else:
+        gap = number(k['GAP'], 'The thickness of water', zero=True)
+        a = SALT_CELL.get(tuple(ions))
+        if a is None:
+            raise BoxError('The lattice constant is known for NaCl and KCl only.')
+        box, first, second = gmx_crystal.salt(cells, a, gap)
+        for name, at in zip(ions, (first, second)):
+            for x in at:
+                put(name, len(lines) + 1, [(name, *x)])
+        species, solvate = [dict(s, n=len(first)) for s in salt_kinds(ions, ff)], gap > 0
+        note = 'crystal of ' + shape
+        if solvate:
+            free = box[0] * box[1] * box[2] - number_of_cells * a ** 3
+            species.append(dict(sol, n=int(free * PER_NM3 / WATER_MASS)))
+            note += ' in water, %g nm on every side' % gap
+    box = [round(v, 5) for v in box]
+    if max(box) > 999:
+        raise BoxError('The box would be longer than 999 nm.')
+    if sum(s['n'] * s['atoms'] for s in species) > MAX_ATOMS:
+        raise BoxError('The box would hold more than %d atoms.' % MAX_ATOMS)
+    start = ['Crystal', str(len(lines))] + lines + ['%10.5f%10.5f%10.5f' % tuple(box)]
+    mass = sum(s['n'] * s['mass'] for s in species)
+    return species, box, mass / PER_NM3 / (box[0] * box[1] * box[2]), dict(note=note, start=start, solvate=solvate)
+
+
+def topology(species, ff, own_rule):
+    top = ['[ defaults ]', '1 2 no 1.0 1.0'] if own_rule else ['#include "%s.ff/forcefield.itp"' % ff]
+    seen = set()
+    for s in species:
+        for section, lines in s['types']:
+            fresh = [l for l in lines if section != 'atomtypes' or l.split()[0] not in seen]
+            seen.update(l.split()[0] for l in lines if section == 'atomtypes')
+            top += ['[ ' + section + ' ]'] + fresh
+    for s in species:
+        top += s['top']
+    return top
+
+
 def build(keys, ff='amber99sb-ildn', water='spce', pion='NA', nion='CL'):
-    """The species to insert, the edge (nm) and the topology's lines."""
+    """The species, the edge (nm; three for a crystal), the density, the
+    topology's lines, and a dict: vacuum (nm), and crystal()'s for a crystal."""
     k = dict(DEFAULT)
     k.update((key, value.strip()) for key, value in keys.items() if value.strip())
+    vacuum = number(k['VACUUM'], 'The vacuum', zero=True)
+    if vacuum > 500:
+        raise BoxError('The vacuum is in nm, 500 at most.')
+    if k['KIND1'] in ('ice', 'crystal'):
+        species, box, rho, more = crystal(k, ff, water, (pion, nion), 1 if ff.startswith('gromos') else 2)
+        return species, box, rho, topology(species, ff, False), dict(more, vacuum=vacuum)
     kinds = [k['KIND1']] + ([k['KIND2']] if k['KIND2'] != 'none' else [])
     # Alone, Lennard-Jones kinds have a [ defaults ] of their own (rule 2: σ and ε);
     # beside a force field they are written as that force field reads them.
     comb = 1 if ff.startswith('gromos') and any(kind != 'lj' for kind in kinds) else 2
     for kind in kinds:
         if kind not in ('lj', 'water', 'salt', 'mol'):
-            raise BoxError(kind + ' is not a kind of molecule (lj, water, salt, mol).')
+            raise BoxError(kind + ' is not a kind of molecule (lj, water, salt, mol; ice and crystal as the first).')
     if len(kinds) == 2 and kinds[0] == kinds[1] and kinds[0] in ('water', 'salt'):
         raise BoxError('Both kinds are the same; choose None for the second.')
     if len(kinds) == 2 and k['AMOUNT'] == 'fraction':
@@ -203,18 +334,9 @@ def build(keys, ff='amber99sb-ildn', water='spce', pion='NA', nion='CL'):
         elif kind == 'mol':
             new = [user_kind(k['MOL' + which], which)]
         elif kind == 'water':
-            if water not in WATERS:
-                raise BoxError('The water model ' + water + ' is not available for this source.')
-            new = [dict(name='SOL', mass=WATER_MASS, types=[], order=3, radius=0, charge=0.0,
-                        top=['#include "%s.ff/%s.itp"' % (ff, water)], gro=gro('SOL', water_atoms(water)),
-                        atoms=len(water_atoms(water)))]
+            new = [water_kind(water, ff, comb)]
         else:
-            for ion in (pion, nion):
-                if ion not in ION_MASS:
-                    raise BoxError('The ion ' + ion + ' is not available for this source.')
-            new = [dict(name=ion, mass=ION_MASS[ion], types=[], order=0, radius=0, atoms=1, charge=q,
-                        top=['#include "%s.ff/ions.itp"' % ff] if q > 0 else [], gro=gro(ion, [(ion, 0, 0, 0)]))
-                   for ion, q in ((pion, 1.0), (nion, -1.0))]
+            new = salt_kinds((pion, nion), ff)
         species += [dict(s, n=n) for s in new]
     names = [s['name'] for s in species]
     for name in names:
@@ -235,37 +357,46 @@ def build(keys, ff='amber99sb-ildn', water='spce', pion='NA', nion='CL'):
         raise BoxError('The box edge would be %.3f nm, smaller than a molecule needs; use more molecules.' % edge)
     if edge > 1000:
         raise BoxError('The box edge would be %.0f nm; GROMACS files hold up to 999 nm.' % edge)
-    top = []
-    if all(kind == 'lj' for kind in kinds):
-        top += ['[ defaults ]', '1 2 no 1.0 1.0']
+    return (species, edge, mass / PER_NM3 / edge ** 3, topology(species, ff, all(kind == 'lj' for kind in kinds)),
+            dict(vacuum=vacuum))
+
+
+def summary(species, edge, rho, more):
+    box = edge if isinstance(edge, list) else [edge] * 3
+    text = ', '.join('%s%d %s' % ('about ' if more.get('solvate') and s['name'] == 'SOL' else '', s['n'],
+                                  'water' if s['name'] == 'SOL' else s['name']) for s in species)
+    if box[0] == box[1] == box[2]:
+        text += ' in a cube of %.3f nm' % box[0]
     else:
-        top.append('#include "%s.ff/forcefield.itp"' % ff)
-    seen = set()
-    for s in species:
-        for section, lines in s['types']:
-            fresh = [l for l in lines if section != 'atomtypes' or l.split()[0] not in seen]
-            seen.update(l.split()[0] for l in lines if section == 'atomtypes')
-            top += ['[ ' + section + ' ]'] + fresh
-    for s in species:
-        top += s['top']
-    return species, edge, mass / PER_NM3 / edge ** 3, top
-
-
-def summary(species, edge, rho):
-    text = ', '.join('%d %s' % (s['n'], 'water' if s['name'] == 'SOL' else s['name']) for s in species)
-    text += ' in a cube of %.3f nm: %.4g g/cm³.' % (edge, rho)
+        text += ' in %.3f × %.3f × %.3f nm' % tuple(box)
+    text += (' (%s)' % more['note'] if more.get('note') else '') + ': %.4g g/cm³.' % rho
+    # the vacuum lengthens z
+    edge = min(box if not more['vacuum'] else box[:2])
     if edge < 2.0:
         text += ' A cut-off must be below half the edge (%.2f nm): use more molecules, or a shorter cut-off.' % (edge / 2)
     charge = sum(s['n'] * s['charge'] for s in species)
     if abs(charge) > 0.01:
         text += ' The net charge is %+.3g e.' % charge
+    if more['vacuum']:
+        text += (' With %g nm of vacuum the box is %.3f nm along z. Run at constant volume: constant pressure closes the '
+                 'vacuum.' % (more['vacuum'], box[2] + more['vacuum']))
+        text += ' Turn the dispersion correction off; it assumes a uniform density.'
+        text += (' PME repeats the slab along z, and a slab with a dipole acts on its images: the extra .mdp line '
+                 'ewald-geometry = 3dc corrects for it.')
+        if more['vacuum'] < 2 * box[2]:
+            text += ' For that, take a vacuum of twice the thickness of the slab, %.1f nm, or more.' % (2 * box[2])
     return text
 
 
-def recipe(species, edge, rho, top):
+def recipe(species, edge, rho, top, more):
     """The recipe lines gensub's job script reads back."""
-    lines = ['EDGE=%.5f' % edge, 'NOTE=' + summary(species, edge, rho)]
+    lines = ['NOTE=' + summary(species, edge, rho, more), 'VACUUM=%g' % more['vacuum']]
     lines += ['TOP=' + l for l in top]
+    if 'start' in more:
+        # the job begins from these coordinates, and adds water when it has to
+        lines += ['PLACED=%s %d' % (s['name'], s['n']) for s in species if not (more['solvate'] and s['name'] == 'SOL')]
+        return lines + ['SOLVATE=%d' % more['solvate']] + ['GRO=0 ' + l for l in more['start']]
+    lines.append('EDGE=%.5f' % edge)
     for i, s in enumerate(species):
         lines.append('MOL=%d %s %d %.4f' % (i + 1, s['name'], s['n'], s['radius']))
         lines += ['GRO=%d %s' % (i + 1, l) for l in s['gro']]
@@ -282,11 +413,11 @@ def main(path):
                 nion=keys.pop('NNAME', ''))
     out = sys.stdout.buffer
     try:
-        species, edge, rho, _ = build(keys, **{k: v for k, v in ions.items() if v})
+        species, edge, rho, _, more = build(keys, **{k: v for k, v in ions.items() if v})
     except BoxError as e:
         out.write((str(e) + '\n').encode('utf-8'))
         return 1
-    out.write((summary(species, edge, rho) + '\n').encode('utf-8'))
+    out.write((summary(species, edge, rho, more) + '\n').encode('utf-8'))
     return 0
 
 
