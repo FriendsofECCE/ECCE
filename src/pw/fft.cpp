@@ -2,18 +2,25 @@
 
 #include "kernels.hpp"
 
+#include <algorithm>
+
 #ifdef _OPENMP
 #include <omp.h>
 #endif
 
 namespace pw {
 
-// The threads are ours, over bands and k-points.
+// Many transforms at once share the threads one each; a single one is split into lines.
 template <class R>
 void Fft::run(std::complex<R>* f, bool forward, const std::array<int, 3>* reach) const {
   const std::size_t n0 = n_[0], n1 = n_[1], n2 = n_[2];
   const std::ptrdiff_t s = sizeof(std::complex<R>);
   const std::ptrdiff_t stride[3] = {static_cast<std::ptrdiff_t>(n1 * n2) * s, static_cast<std::ptrdiff_t>(n2) * s, s};
+#ifdef _OPENMP
+  const bool threaded = !omp_in_parallel() && omp_get_max_threads() > 1 && size() > 30000;
+#else
+  const bool threaded = false;
+#endif
   // The filled indices of one axis: from 0 up, and the negative ones at the end.
   struct Range { std::size_t from, count; };
   auto ranges = [&](int axis) {
@@ -27,7 +34,16 @@ void Fft::run(std::complex<R>* f, bool forward, const std::array<int, 3>* reach)
     if (!i.count || !j.count) return;
     std::complex<R>* p = f + (i.from * n1 + j.from) * n2;
     const std::size_t part[3] = {i.count, j.count, n2};
-    kernels<R>().fftAxis(part, stride, axis, forward, p, static_cast<R>(factor));
+    if (!threaded) { kernels<R>().fftAxis(part, stride, axis, forward, p, static_cast<R>(factor)); return; }
+    const int across = axis == 0 ? 1 : 0;
+    const std::ptrdiff_t pieces = std::min<std::ptrdiff_t>(static_cast<std::ptrdiff_t>(part[across]), 16);
+#pragma omp parallel for schedule(static)
+    for (std::ptrdiff_t t = 0; t < pieces; ++t) {
+      const std::size_t from = part[across] * static_cast<std::size_t>(t) / static_cast<std::size_t>(pieces), to = part[across] * static_cast<std::size_t>(t + 1) / static_cast<std::size_t>(pieces);
+      std::size_t mine[3] = {part[0], part[1], part[2]};
+      mine[across] = to - from;
+      kernels<R>().fftAxis(mine, stride, axis, forward, p + from * (across == 0 ? n1 * n2 : n2), static_cast<R>(factor));
+    }
   };
   const Range all0{0, n0}, all1{0, n1};
   if (!forward) {

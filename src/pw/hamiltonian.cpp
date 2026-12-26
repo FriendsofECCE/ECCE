@@ -2,6 +2,7 @@
 #include "kernels.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #ifdef _OPENMP
 #include <omp.h>
@@ -148,18 +149,16 @@ Hamiltonian::Hamiltonian(const Crystal& crystal, const std::vector<SpeciesTables
     for (const Projector& p : crystal.species[a.species].pseudo.projectors) total += 2 * p.l + 1;
   beta_.resize(n, total);
   d_ = Eigen::MatrixXd::Zero(total, total);
+  std::vector<Eigen::Index> begin;   // of the atoms' columns
   Eigen::Index column = 0;
-  for (const Atom& a : crystal.atoms) {
-    const Pseudopotential& pp = crystal.species[a.species].pseudo;
-    const Eigen::VectorXcd phase = phases(waves_, a.r);
+  for (std::size_t at = 0; at < crystal.atoms.size(); ++at) {
+    const Pseudopotential& pp = crystal.species[crystal.atoms[at].species].pseudo;
+    begin.push_back(column);
     std::vector<Eigen::Index> first;
     for (std::size_t i = 0; i < pp.projectors.size(); ++i) {
       const int l = pp.projectors[i].l;
       first.push_back(column);
-      for (Eigen::Index g = 0; g < n; ++g) {
-        const cplx radial = tables[a.species].projectors[i](std::sqrt(waves_.q2[g])) * phase[g];
-        for (int m = 0; m <= 2 * l; ++m) beta_(g, column + m) = radial * realHarmonic(l, m, waves_.q[g]);
-      }
+      owner_.insert(owner_.end(), 2 * l + 1, at);
       column += 2 * l + 1;
       for (std::size_t j = 0; j <= i; ++j)
         if (pp.projectors[j].l == l)
@@ -167,10 +166,49 @@ Hamiltonian::Hamiltonian(const Crystal& crystal, const std::vector<SpeciesTables
             d_(first[i] + m, first[j] + m) = d_(first[j] + m, first[i] + m) = pp.dij(i, j) / volume_;
     }
   }
-  for (std::size_t a = 0; a < crystal.atoms.size(); ++a)
-    for (const Projector& p : crystal.species[crystal.atoms[a].species].pseudo.projectors) owner_.insert(owner_.end(), 2 * p.l + 1, a);
+  for (Eigen::Index q = 0; q < total; ++q)
+    for (Eigen::Index p = 0; p < total; ++p) if (d_(p, q) != 0) entries_.push_back({p, q, d_(p, q)});
+  // The atoms of a species differ in the phase alone.
+  std::vector<Eigen::MatrixXd> shape;
+  for (std::size_t s = 0; s < crystal.species.size(); ++s) {
+    const std::vector<Projector>& all = crystal.species[s].pseudo.projectors;
+    Eigen::Index columns = 0;
+    for (const Projector& p : all) columns += 2 * p.l + 1;
+    Eigen::MatrixXd one(n, columns);
+#pragma omp parallel for schedule(static) if (!insideParallel())
+    for (Eigen::Index g = 0; g < n; ++g) {
+      Eigen::Index c = 0;
+      for (std::size_t i = 0; i < all.size(); ++i) {
+        const double radial = tables[s].projectors[i](std::sqrt(waves_.q2[g]));
+        for (int m = 0; m <= 2 * all[i].l; ++m) one(g, c++) = radial * realHarmonic(all[i].l, m, waves_.q[g]);
+      }
+    }
+    shape.push_back(std::move(one));
+  }
+#pragma omp parallel for schedule(static) if (!insideParallel())
+  for (std::ptrdiff_t at = 0; at < static_cast<std::ptrdiff_t>(crystal.atoms.size()); ++at) {
+    const Atom& a = crystal.atoms[static_cast<std::size_t>(at)];
+    const Eigen::VectorXcd phase = phases(waves_, a.r);
+    const Eigen::MatrixXd& one = shape[static_cast<std::size_t>(a.species)];
+    for (Eigen::Index c = 0; c < one.cols(); ++c) beta_.col(begin[static_cast<std::size_t>(at)] + c) = one.col(c).cwiseProduct(phase);
+  }
   nonlocalDiagonal_ = Eigen::VectorXd::Zero(n);
-  if (total) nonlocalDiagonal_ = (beta_ * d_).cwiseProduct(beta_.conjugate()).rowwise().sum().real();
+  for (const Entry& e : entries_) nonlocalDiagonal_ += e.value * beta_.col(e.q).cwiseProduct(beta_.col(e.p).conjugate()).real();
+}
+
+template <class R>
+Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> Hamiltonian::coupled(
+    const Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>& x) const {
+  Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> out = Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic>::Zero(x.rows(), x.cols());
+  for (Eigen::Index b = 0; b < x.cols(); ++b)
+    for (const Entry& e : entries_) out(e.p, b) += static_cast<R>(e.value) * x(e.q, b);
+  return out;
+}
+
+Eigen::MatrixXcd Hamiltonian::overlaps(const Eigen::MatrixXcd& psi) const {
+  Eigen::MatrixXcd out(beta_.cols(), psi.cols());
+  kernels<double>().adjointTimes(psi.rows(), beta_.cols(), psi.cols(), beta_.data(), psi.data(), out.data());
+  return out;
 }
 
 void Hamiltonian::setPotential(const Eigen::VectorXd& v) {
@@ -202,7 +240,7 @@ Eigen::Matrix<std::complex<R>, Eigen::Dynamic, Eigen::Dynamic> Hamiltonian::appl
   if (const Eigen::Index m = beta.cols()) {
     Matrix overlap(m, psi.cols());
     kernels<R>().adjointTimes(n, m, psi.cols(), beta.data(), psi.data(), overlap.data());
-    const Matrix scaled = d_.template cast<R>() * overlap;
+    const Matrix scaled = coupled<R>(overlap);
     kernels<R>().addTimes(n, m, psi.cols(), R(1), beta.data(), scaled.data(), out.data());
   }
   return out;
@@ -243,61 +281,85 @@ double Hamiltonian::kineticEnergy(const Eigen::MatrixXcd& psi, const Eigen::Vect
 
 double Hamiltonian::nonlocalEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const {
   if (!beta_.cols()) return 0;
-  const Eigen::MatrixXcd overlap = beta_.adjoint() * psi;
-  return overlap.conjugate().cwiseProduct(d_ * overlap).colwise().sum().real().dot(weights);
+  const Eigen::MatrixXcd overlap = overlaps(psi);
+  return overlap.conjugate().cwiseProduct(coupled<double>(overlap)).colwise().sum().real().dot(weights);
 }
 
 std::vector<Vector3d> Hamiltonian::nonlocalForces(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, std::size_t atoms) const {
   std::vector<Vector3d> out(atoms, Vector3d::Zero());
   if (!beta_.cols()) return out;
-  const Eigen::MatrixXcd scaled = d_ * (beta_.adjoint() * psi) * weights.asDiagonal();
-  for (int c = 0; c < 3; ++c) {
-    Eigen::VectorXcd iq(psi.rows());
-    for (Eigen::Index g = 0; g < iq.size(); ++g) iq[g] = cplx(0, waves_.q[g][c]);
-    const Eigen::MatrixXcd slope = beta_.adjoint() * (iq.asDiagonal() * psi);
-    const Eigen::VectorXd each = scaled.conjugate().cwiseProduct(slope).rowwise().sum().real();
-    for (Eigen::Index p = 0; p < each.size(); ++p) out[owner_[p]][c] -= 2 * each[p];
+  const Eigen::MatrixXcd back = weighed(psi, coupled<double>(overlaps(psi)), weights);
+  std::vector<Vector3d> each(static_cast<std::size_t>(beta_.cols()));
+#pragma omp parallel for schedule(static) if (!insideParallel())
+  for (Eigen::Index p = 0; p < beta_.cols(); ++p) {
+    Vector3d sum = Vector3d::Zero();
+    for (Eigen::Index g = 0; g < psi.rows(); ++g) sum += (std::conj(beta_(g, p)) * back(g, p)).imag() * waves_.q[g];
+    each[static_cast<std::size_t>(p)] = 2 * sum;
   }
+  for (std::size_t p = 0; p < each.size(); ++p) out[owner_[p]] += each[p];
   return out;
 }
 
-// A strain e takes k+G to (1 - e)(k+G): the projectors change by -q_b d/dq_a and
-// their phases not at all.  The energy is even in rotations, so a <= b suffices.
+// psi w c^H: with it a sum over bands of <slope of a projector| X |psi> c* w is
+// a sum over plane waves alone, whatever X and the slope are.
+Eigen::MatrixXcd Hamiltonian::weighed(const Eigen::MatrixXcd& psi, const Eigen::MatrixXcd& c, const Eigen::VectorXd& weights) const {
+  const Eigen::MatrixXcd right = weights.asDiagonal() * c.adjoint();
+  Eigen::MatrixXcd out(psi.rows(), c.rows());
+  kernels<double>().times(psi.rows(), psi.cols(), c.rows(), psi.data(), right.data(), out.data());
+  return out;
+}
+
 Eigen::Matrix3d Hamiltonian::nonlocalStrain(const Crystal& crystal, const std::vector<SpeciesTables>& tables,
                                             const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const {
   Eigen::Matrix3d out = Eigen::Matrix3d::Zero();
   if (!beta_.cols()) return out;
   const Eigen::Index n = psi.rows();
-  std::vector<Eigen::MatrixXcd> slope(3, Eigen::MatrixXcd(n, beta_.cols()));   // of beta by q_a
-  Eigen::Index column = 0;
-  for (const Atom& a : crystal.atoms) {
-    const Pseudopotential& pp = crystal.species[a.species].pseudo;
-    const Eigen::VectorXcd phase = phases(waves_, a.r);
-    for (std::size_t i = 0; i < pp.projectors.size(); ++i) {
-      const int l = pp.projectors[i].l;
-      const RadialTable& table = tables[a.species].projectors[i];
-      for (Eigen::Index g = 0; g < n; ++g) {
-        const Vector3d& q = waves_.q[g];
-        const double length = q.norm(), f = table(length), df = table.slope(length);
-        for (int m = 0; m <= 2 * l; ++m) {
+  const Eigen::MatrixXcd overlap = overlaps(psi), scaled = coupled<double>(overlap), back = weighed(psi, scaled, weights);
+  // Slopes of the projectors without the phase, by q_c: the same for all atoms of a species.
+  std::vector<std::array<Eigen::MatrixXd, 3>> slope(crystal.species.size());
+  for (std::size_t s = 0; s < slope.size(); ++s) {
+    const std::vector<Projector>& all = crystal.species[s].pseudo.projectors;
+    Eigen::Index columns = 0;
+    for (const Projector& p : all) columns += 2 * p.l + 1;
+    for (Eigen::MatrixXd& x : slope[s]) x.resize(n, columns);
+#pragma omp parallel for schedule(static) if (!insideParallel())
+    for (Eigen::Index g = 0; g < n; ++g) {
+      const Vector3d& q = waves_.q[g];
+      const double length = q.norm();
+      Eigen::Index column = 0;
+      for (std::size_t i = 0; i < all.size(); ++i) {
+        const int l = all[i].l;
+        const RadialTable& table = tables[s].projectors[i];
+        const double f = table(length), df = table.slope(length);
+        for (int m = 0; m <= 2 * l; ++m, ++column) {
           Vector3d d = f * realHarmonicGradient(l, m, q);
           if (length > 1e-10) d += df * realHarmonic(l, m, q) / length * q;
-          for (int c = 0; c < 3; ++c) slope[c](g, column + m) = d[c] * phase[g];
+          for (int c = 0; c < 3; ++c) slope[s][c](g, column) = d[c];
         }
       }
-      column += 2 * l + 1;
     }
   }
-  const Eigen::MatrixXcd overlap = beta_.adjoint() * psi;
-  const Eigen::MatrixXcd scaled = d_ * overlap * weights.asDiagonal();
-  for (int b = 0; b < 3; ++b) {
-    Eigen::VectorXcd q(n);
-    for (Eigen::Index g = 0; g < n; ++g) q[g] = waves_.q[g][b];
-    const Eigen::MatrixXcd moved = q.asDiagonal() * psi;
-    for (int a = 0; a <= b; ++a)
-      out(a, b) = out(b, a) = -2 * scaled.conjugate().cwiseProduct(slope[a].adjoint() * moved).sum().real();
+  std::vector<Eigen::Index> begin;
+  Eigen::Index column = 0;
+  for (const Atom& a : crystal.atoms) { begin.push_back(column); column += slope[a.species][0].cols(); }
+  std::vector<Eigen::Matrix3d> each(crystal.atoms.size(), Eigen::Matrix3d::Zero());
+#pragma omp parallel for schedule(static) if (!insideParallel())
+  for (std::ptrdiff_t at = 0; at < static_cast<std::ptrdiff_t>(each.size()); ++at) {
+    const Atom& a = crystal.atoms[static_cast<std::size_t>(at)];
+    const Eigen::VectorXcd phase = phases(waves_, a.r);
+    const std::array<Eigen::MatrixXd, 3>& d = slope[a.species];
+    Eigen::Matrix3d sum = Eigen::Matrix3d::Zero();
+    for (Eigen::Index p = 0; p < d[0].cols(); ++p)
+      for (Eigen::Index g = 0; g < n; ++g) {
+        const double t = (std::conj(phase[g]) * back(g, begin[static_cast<std::size_t>(at)] + p)).real();
+        const Vector3d& q = waves_.q[g];
+        for (int b = 0; b < 3; ++b) for (int c = 0; c <= b; ++c) sum(c, b) += t * d[c](g, p) * q[b];
+      }
+    each[static_cast<std::size_t>(at)] = sum;
   }
-  out -= scaled.conjugate().cwiseProduct(overlap).sum().real() * Eigen::Matrix3d::Identity();   // D/V
+  for (const Eigen::Matrix3d& x : each) out -= 2 * x;
+  out = out.selfadjointView<Eigen::Upper>().toDenseMatrix().eval();
+  out -= scaled.conjugate().cwiseProduct(overlap).colwise().sum().real().dot(weights) * Eigen::Matrix3d::Identity();   // D/V
   return out;
 }
 

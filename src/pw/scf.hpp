@@ -35,6 +35,8 @@ struct ScfOptions {
   int bands = 0;                             // 0 = the occupied ones and one more; with smearing a fifth more, at least 4
   double tolerance = 1e-10;                  // estimated error of the energy, Hartree
   int maxIterations = 60;
+  enum class Device { Processor, Automatic, Card };
+  Device device = Device::Processor;   // of the early iterations (gpu_scf.hpp)
   double mixing = 0.7, kerker = -1;          // kerker -1 = 0 without smearing, else kKerkerMetal
   Smearing smearing = Smearing::None;
   double width = 0;                          // of the smearing, Hartree; 0 = kWidth
@@ -72,6 +74,8 @@ struct ScfResult {
   Eigen::VectorXcd magnetisation;            // rho up - rho down, in G
   double moment = 0, absoluteMoment = 0;     // its integral and that of its size, Bohr magnetons per cell
   Times times;
+  std::string card;          // its name, and how many iterations it calculated
+  int cardIterations = 0;
 };
 
 class PlaneWaveSystem;
@@ -117,8 +121,8 @@ class PlaneWaveSystem {
     Eigen::VectorXd vDown, vhxcDown;   // with spin only; the others are then those of spin up
     double hartree = 0, xc = 0;
   };
-  // magnetisation: empty without spin.
-  Potential potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation = {}) const;
+  // magnetisation: empty without spin.  energiesOnly: no potentials, a third of the time.
+  Potential potential(const Eigen::VectorXcd& rho, const Eigen::VectorXcd& magnetisation = {}, bool energiesOnly = false) const;
 
   ScfResult run(const std::function<void(const Iteration&)>& report, const ScfStart* from = nullptr) const;
 
