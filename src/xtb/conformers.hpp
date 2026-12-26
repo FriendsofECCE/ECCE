@@ -32,7 +32,11 @@ void setTorsion(Molecule& mol, const Rotor& r, double degrees);
 
 int fragments(const Graph& g);
 bool flexibleRing(const Graph& g);
-bool stereocentre(const Graph& g);
+// The mirror image is another molecule; false for a meso compound. Knows
+// centres with four different neighbours only.
+bool chiral(const Molecule& mol, const Graph& g);
+// "H4 moved from N1 to O3, the bond C1-C2 broke"
+std::string bondChanges(const Molecule& mol, const Graph& before, const Graph& after);
 
 // Smallest RMSD (angstrom, all atoms) over the exchanges of like atoms that
 // put every atom within 0.5 angstrom; negative if none does. mirror: b is reflected.

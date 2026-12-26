@@ -1408,6 +1408,9 @@ void Builder::createToolPanels()
 
   p_fragmentsPanel = new FragmentsPanel(this);
   addToolPanel(p_fragmentsPanel, NAME_TOOL_FRAGMENTS, false, false);
+  //  A new window counts as shown until the first layout: the structure
+  //  would fill the unseen panel, and its new width draw the view twice more.
+  p_fragmentsPanel->Hide();
   p_fragmentsPanel->onResize([this]() { updatePanes(); });
 
   p_toolMenu->AppendSeparator();

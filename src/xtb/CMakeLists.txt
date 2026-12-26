@@ -53,6 +53,9 @@ target_link_libraries(ecce-se PRIVATE eccextb)
 
 # --- tests ------------------------------------------------------------------
 get_filename_component(_xtb_tests "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/xtb" ABSOLUTE)
+add_executable(xtb-conformers-test ${_xtb_tests}/conformers_test.cpp)
+target_link_libraries(xtb-conformers-test PRIVATE eccextb)
+add_test(NAME xtb_conformers COMMAND xtb-conformers-test)
 add_executable(xtb-gradient-terms ${_xtb_tests}/gradient_terms.cpp)
 target_link_libraries(xtb-gradient-terms PRIVATE eccextb)
 find_program(XTB_PYTHON3 NAMES python3)
