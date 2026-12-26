@@ -8743,6 +8743,11 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_code_step_test.py)
     set_tests_properties(gensub_code_step PROPERTIES TIMEOUT 120)
+    # #589: the PBE run before a CP2K hybrid run, with a stand-in cp2k.
+    add_test(NAME gensub_cp2k_hybrid
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_cp2k_hybrid_test.py)
+    set_tests_properties(gensub_cp2k_hybrid PROPERTIES TIMEOUT 120)
   endif()
 
   # ECCE-MD as a code (#1181), from the tree whether it is offered or not; the

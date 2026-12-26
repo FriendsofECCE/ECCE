@@ -3216,44 +3216,56 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             deck = read(self.v['inFile'])
         except OSError:
             deck = ''
+        run = self.cp2kRun(cmd)
+        if not re.search('^@SET ECCE_PBE_START 0', deck, re.M):
+            return retval+run
         # A hybrid functional starts from PBE orbitals (ai.cp2k): the same
-        # input with its switch set runs first.  Without them the calculation
-        # starts from atoms, so a failure here does not end the job.
-        if re.search('^@SET ECCE_PBE_START 0', deck, re.M):
-            first, out = 'cp2k-pbe.inp', 'cp2k-pbe.out'
-            retval += self.t("rm -f cp2k-PBE.wfn\n"
-                             "sed 's/^@SET ECCE_PBE_START 0/@SET ECCE_PBE_START 1/' @inFile@ > @first@\n", first=first)
-            text = self.cp2kRun(cmd, first, out)
-            if text:
-                retval += ('(\n'+text+')\n'
-                           + self.t('if [ ! -s cp2k-PBE.wfn ]; then\n'
-                                    '  echo "No PBE starting orbitals (see @out@): the calculation starts from atoms." >> @logfile@\nfi\n', out=out))
-        return retval+self.cp2kRun(cmd, self.v['inFile'], self.v['outFile'])
+        # command runs first in a folder of its own, on a copy of the input
+        # with its switch set.  Nothing in a user's command is rewritten, and
+        # the output of the calculation holds the hybrid run only.  Without the
+        # orbitals the calculation starts from atoms, so a failure here does
+        # not end the job.
+        start = ('\n@CC@ PBE first, for the starting orbitals\n'
+                 'rm -rf cp2k-pbe cp2k-PBE.wfn\n')
+        # A command that goes to the run directory itself would run the
+        # hybrid input there instead of the copy.
+        if re.search(r'(^|[\s;&|(])cd\s|\$\{?(q?runDir|PBS_O_WORKDIR|SLURM_SUBMIT_DIR)\b|'+re.escape(self.v['runDir']), cmd, re.M | re.I):
+            start += 'pbeNote="the CP2K command of this machine names the run directory, so the PBE run was left out"\n'
+        else:
+            # The trap keeps the subshell waiting for the program (#855); a
+            # cancelled PBE run must not be followed by the hybrid one.
+            start += ('mkdir cp2k-pbe && sed "s/^@SET ECCE_PBE_START 0/@SET ECCE_PBE_START 1/" "@inFile@" > "cp2k-pbe/@inFile@"\n'
+                      '(\ntrap "exit 143" INT TERM\ncd cp2k-pbe || exit 1\n@run@)\n'
+                      'pbeStatus=$?\n'
+                      'echo "PBE run for the starting orbitals: exit status = $pbeStatus" >> @logfile@\n'
+                      'case $pbeStatus in 130|143) canceljob ;; esac\n'
+                      'if [ -s cp2k-pbe/cp2k-PBE.wfn ]; then mv cp2k-pbe/cp2k-PBE.wfn . ; fi\n'
+                      'pbeNote="the PBE run left none (exit status $pbeStatus), see cp2k-pbe/@outFile@"\n'
+                      'if [ "$pbeStatus" != 0 ] && [ -s "cp2k-pbe/@outFile@" ]; then tail -n 30 "cp2k-pbe/@outFile@" | sed "s/^/PBE run: /" >> @logfile@; fi\n')
+        end = ('cp2kStatus=$?\n'
+               'if [ ! -s cp2k-PBE.wfn ]; then\n'
+               '  echo "The calculation started from atoms, not from PBE orbitals: $pbeNote" >> @logfile@\n'
+               'fi\n'
+               '(exit $cp2kStatus)\n')
+        return retval+self.t(start, run=run)+'\n'+run+self.t(end)
 
-    def cp2kRun(self, cmd, inFile, outFile):
-        if cmd != '' and inFile != self.v['inFile']:
-            # $inFile and $outFile are still variables here; a command that
-            # names neither cannot be run on another input.
-            for key, name in (('inFile', inFile), ('outFile', outFile)):
-                cmd, n = re.subn(r'\$\{%s\}|\$%s\b|%s' % (key, key, re.escape(self.v[key])), lambda m: name, cmd, flags=re.I | re.ASCII)
-                if not n:
-                    return ''
+    def cp2kRun(self, cmd):
         retval = ''
         if cmd != '':
             retval += cmd+'\n'
         elif number(pstr(self.v['mpiRanks'])) <= 1 and number(pstr(self.v['threads'])) <= 1:
-            retval += self.t('"$cp2k" -i @deck@ > @out@ 2>&1\n', deck=inFile, out=outFile)
+            retval += self.t('"$cp2k" -i @inFile@ > @outFile@ 2>&1\n')
         else:
             retval += self.t('\n@CC@ - a threads-only build (ssmp, sopt) runs once with\n'
                              '@CC@ - @totalprocs@ threads; an MPI build is wrapped in mpirun.\n'
                              'case "$cp2k" in\n'
                              '  *.ssmp|*.sopt)\n'
                              '    OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n'
-                             '    "$cp2k" -i @deck@ > @out@ 2>&1 ;;\n'
+                             '    "$cp2k" -i @inFile@ > @outFile@ 2>&1 ;;\n'
                              '  *)\n'
                              '    OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}; export OMP_NUM_THREADS\n'
-                             '    mpirun -np @mpiRanks@ "$cp2k" -i @deck@ > @out@ 2>&1 < /dev/null ;;\n'
-                             'esac\n', deck=inFile, out=outFile)
+                             '    mpirun -np @mpiRanks@ "$cp2k" -i @inFile@ > @outFile@ 2>&1 < /dev/null ;;\n'
+                             'esac\n')
         return retval
 
     def gamessuk(self):

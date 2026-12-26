@@ -734,7 +734,8 @@ def cases(stage='ABC'):
     for directory in ('tests','data/client/examples'):
         for path in fixtures(REPO/directory):
             #  qe-old came after the goldens; the script doesn't depend on its settings.
-            if path.is_file() and path.suffix in suffixes and path.parent.name != 'qe-old':
+            #  The hybrid inputs of CP2K run twice: gensub_cp2k_hybrid_test.py.
+            if path.is_file() and path.suffix in suffixes and path.parent.name != 'qe-old' and not (path.suffix == '.cp2kin' and b'ECCE_PBE_START' in path.read_bytes()):
                 cadd('deck-'+str(path.relative_to(REPO)),suffixes[path.suffix],deck=path.read_bytes(),extra=['-i input'+path.suffix],files={'input'+path.suffix:path.read_bytes()})
     print('INPUTS stage C fixture/example decks: %d' % sum(c['name'].startswith('C-deck-') for c in result))
 
