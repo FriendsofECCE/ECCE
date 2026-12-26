@@ -299,7 +299,10 @@ bool ChemistryTask::getFragment(Fragment& frag, const bool& taskCheck)
   }
 
   if (! symGrpStr.empty()) {
+    const bool hadGroup = frag.pointGroup() != "C1";
     frag.pointGroup(symGrpStr.c_str());
+    if (!hadGroup && frag.pointGroup() != "C1")
+      frag.drawn(Fragment::Drawn::UNKNOWN);
   }
 
   if (! useSymStr.empty()) {

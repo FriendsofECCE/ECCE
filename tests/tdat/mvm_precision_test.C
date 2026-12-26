@@ -116,6 +116,7 @@ static void symmetryPaths()
       Fragment frag;
       frag.addAtom("C", V);
       frag.pointGroup("CI");
+      frag.drawn(Fragment::Drawn::UNIQUE_PART);
       if (pass) SymmetryOps::generateFragment(frag, 0.01);
       else check(frag.generateFullMolecule(), tag + ": succeeds");
       check(frag.numAtoms() == 2, tag + ": the inversion image is added");

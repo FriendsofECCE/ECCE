@@ -112,6 +112,15 @@ class Fragment
       void editResidueMode(int on_off, int index = -1);
       void pointGroup(const string& group);
       void useSymmetry(const bool& flag);
+
+      /** What the atoms are, of a molecule with a point group.  Find Irreducible
+          sets UNIQUE_PART; it is saved with the structure and never guessed
+          from the shape.  UNKNOWN: read from a file without the entry. */
+      enum class Drawn : char { WHOLE, UNIQUE_PART, UNKNOWN };
+      void drawn(Drawn what);
+      Drawn drawn() const;
+      /** Whether generateFullMolecule() must run before atoms are counted. */
+      bool needsExpansion() const;
       virtual void merge(const Fragment& chemSys);
       virtual void absorbAtoms(Fragment& chemSys,bool clear);
       virtual void absorb(Fragment& chemSys,bool clear);
@@ -137,9 +146,11 @@ class Fragment
       virtual void generateShapes(void);
       virtual bool generateShape(TAtm *atm);
       virtual void generateBondOrders(void);
-      // false if genmol failed; the fragment is then left unchanged.  Only the
-      // symmetry-unique part of a molecule gets atoms.  A whole molecule stays
-      // as it is, and becomes C1, with a warning, when it lacks the group.
+      // false if genmol failed; the fragment is then left unchanged.  Only a
+      // UNIQUE_PART gets atoms.  A WHOLE molecule stays as it is, and becomes
+      // C1, with a warning, when it lacks the group.  UNKNOWN is a part only
+      // if the drawn atoms lack the group and the images are bonded to them
+      // without lying on them; otherwise whole.
       bool generateFullMolecule(string* warning = 0);
       void generateIrreducibleFragment(void);
 
@@ -386,6 +397,7 @@ class Fragment
       LengthUnit                     p_lengthUnit = ANGSTROM;
       string                         p_pointGroup;
       bool                           p_useSymmetry;
+      Drawn                          p_drawn = Drawn::WHOLE;
       vector<TAtm*>                  p_atoms;
       static unsigned long nextAtomsSerial() {
         static std::atomic<unsigned long> last(0);

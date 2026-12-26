@@ -128,7 +128,7 @@ unsigned long coreElectrons(unsigned long atomicNumber)
 Fragment *fullFragment(const Fragment *frag, string& warning)
 {
   Fragment *full = new Fragment(*frag);
-  if (frag->useSymmetry()) {
+  if (frag->needsExpansion()) {
     string binDir = string(Ecce::ecceHome()) + "/";
     const char *sysdir = getenv("ECCE_SYSDIR");
     if (sysdir) binDir += sysdir;
@@ -323,7 +323,7 @@ bool writeParams(ICalculation *calc, const string& file,
   if (frag) {
     os << "Charge: " << frag->charge() << endl;
     Fragment *full = frag;
-    if (frag->useSymmetry()) {
+    if (frag->needsExpansion()) {
       // The editor expands this one in place before NumElectrons.
       string w;
       full = fullFragment(frag, w);
@@ -444,7 +444,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
     theory.reset(new TTheory(opt.category, opt.theory));
   std::unique_ptr<Fragment> structure(calc->fragment());
   string reduced;
-  if (structure && structure->useSymmetry()) {
+  if (structure && structure->needsExpansion()) {
     std::unique_ptr<Fragment> full(fullFragment(structure.get(),
                                                 r.fullMoleculeWarning));
     reduced = refusesReduced(codecap, structure.get(), full.get());
@@ -731,7 +731,7 @@ string DeckWriter::refusesReduced(const JCode *code, const Fragment *frag,
                                   const Fragment *full)
 {
   // A code that declares it can take the symmetry-unique atoms gets them.
-  if (!frag || !full || !frag->useSymmetry() || frag->getLattice() ||
+  if (!frag || !full || !frag->needsExpansion() || frag->getLattice() ||
       (code && code->getIrreducibleFragmentSupported())) return "";
   auto atoms = [](const Fragment *f) {
     int n = 0;

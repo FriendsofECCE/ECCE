@@ -34,10 +34,17 @@ static bool ownsGroup(const Command *cmd)
 }
 
 
-PointGroupKeeper::Before PointGroupKeeper::look(const SGFragment& frag)
+PointGroupKeeper::Before PointGroupKeeper::look(SGFragment& frag)
 {
+   // From a file without the mark: settled once, before the first change.
+   if (frag.drawn() == Fragment::Drawn::UNKNOWN) {
+      Fragment full(frag);
+      const bool part = full.generateFullMolecule() &&
+                        full.numAtoms() > frag.numAtoms();
+      frag.drawn(part ? Fragment::Drawn::UNIQUE_PART : Fragment::Drawn::WHOLE);
+   }
    Before b;
-   b.group = {frag.pointGroup(), frag.useSymmetry()};
+   b.group = {frag.pointGroup(), frag.useSymmetry(), frag.drawn()};
    b.empty = frag.numAtoms() == 0;
    if (b.group.name != "C1") {
       for (size_t i = 0; i < frag.numAtoms(); i++) {
@@ -73,31 +80,13 @@ bool PointGroupKeeper::sameShape(const Before& a, const Before& b)
 }
 
 
-// Whether the structure was only the symmetry-unique part of a molecule (Find
-// Irreducible).  An edit of that part is meant for all its images, and with C1
-// the rest of the molecule would be lost.
-bool PointGroupKeeper::isSymmetryUnique(const Before& before)
-{
-   if (!before.group.use) return false;
-   try {
-      Fragment part;
-      for (size_t i = 0; i < before.symbols.size(); i++)
-         part.addAtom(before.symbols[i], &before.xyz[3*i]);
-      part.pointGroup(before.group.name);
-      Fragment full(part);
-      return full.generateFullMolecule() && full.numAtoms() > part.numAtoms();
-   } catch (EcceException&) {
-      return false;
-   }
-}
-
-
 void PointGroupKeeper::set(const Group& group, SGContainer& sg)
 {
    SGFragment *frag = sg.getFragment();
    const bool shown = frag->pointGroup() == group.name;
    frag->pointGroup(group.name);
    frag->useSymmetry(group.use);
+   frag->drawn(group.drawn);
    // The event of the command itself came before the group was right.
    if (!shown) ecce::EventDispatcher::getDispatcher().publish(ecce::Event("GeomChange"));
 }
@@ -105,13 +94,19 @@ void PointGroupKeeper::set(const Group& group, SGContainer& sg)
 
 void PointGroupKeeper::settle(const Before& before, SGContainer& sg)
 {
-   const SGFragment *frag = sg.getFragment();
+   SGFragment *frag = sg.getFragment();
    // A cell has a space group, which the Periodic Builder looks after.  A
    // structure put into an empty scene brings its own group.
    if (before.empty || frag->pointGroup() == "C1" || frag->getLattice()) return;
-   if (before.group.name != "C1" &&
-       (sameShape(before, look(*frag)) || isSymmetryUnique(before))) return;
-   set({"C1", false}, sg);
+   if (before.group.name != "C1") {
+      const Before after = look(*frag);
+      if (sameShape(before, after)) return;
+      // An edit of the symmetry-unique part is meant for all its images; atoms
+      // that were added are not part of that molecule.
+      if (before.group.drawn == Fragment::Drawn::UNIQUE_PART &&
+          after.symbols.size() <= before.symbols.size()) return;
+   }
+   set({"C1", false, Fragment::Drawn::WHOLE}, sg);
 }
 
 
