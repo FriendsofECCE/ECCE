@@ -232,13 +232,10 @@ void WxCalcImport::importFile(const string& fileSpec, WxCalcImportClient *listen
         name = !read ? nameInOutput(*localconn, fileSpec, name)
                      : named ? *found : name;
 
-        taskJob = listener->getContainer(name);
-        if (taskJob == 0) {
-          message = "Can't access or write to the specified parent project for the import.";
-        } else {
-          status = JobParser::importCalculation(file.path().c_str(),
-                                                taskJob, name, message, read);
-        }
+        status = JobParser::importCalculation(
+            file.path().c_str(),
+            [listener](const string& n) { return listener->getContainer(n); },
+            taskJob, name, message, read);
       }
     }
 
