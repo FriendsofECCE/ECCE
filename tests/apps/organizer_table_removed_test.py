@@ -3,7 +3,7 @@
 
 The pool deletes the object of a removed calculation at once; the table still
 shows its row until it is filled again.  Everything that reads the rows in
-between (selecting, painting, the refill itself, which keeps the cursor and
+between (selecting, painting, the automatic reload, which keeps the cursor and
 the selection) must leave such a row alone.  glibc overwrites freed memory
 here (MALLOC_PERTURB_), so a read of a deleted object fails every time.
 Exit 77 (skip) without an install or Xvfb.
@@ -87,6 +87,11 @@ def case(display, results):
             if names(answer) != want:
                 bad.append("%s: got %r, want %s" % (what, answer, want))
 
+        def shown():
+            """The calculations of the table's rows; "-" for a removed one."""
+            rows = [ask(display, "tablerow %d" % row).split() for row in range(4)]
+            return sorted(os.path.basename(r[3]) for r in rows if len(r) > 3)
+
         # Deleted behind the table; the cursor is on it.
         gone = names(ask(display, "tableclick 0"))
         rest = [n for n in NAMES if n not in gone]
@@ -95,16 +100,15 @@ def case(display, results):
         expect("select beside a removed row", "tableselect %s/%s" % (url, rest[1]),
                [rest[1]])
         expect("select the removed row", "tableselect %s/%s" % (url, gone[0]), [])
-        ask(display, "tableclick 0")
-        if "3 children" not in ask(display, "refresh " + url):
-            bad.append("the table was not filled again after a deletion")
+        if not waitFor(lambda: shown() == rest, 40):
+            bad.append("after a deletion the table shows %s, want %s" % (shown(), rest))
 
         # Deleted and put back under the same name: the row stays selected.
         same = names(ask(display, "tableclick 0"))
         ask(display, "delete %s/%s" % (url, same[0]))
         shutil.copytree(SRC, os.path.join(project, same[0]), symlinks=True)
-        if "3 children" not in ask(display, "refresh " + url):
-            bad.append("the table was not filled again after a replacement")
+        if not waitFor(lambda: shown() == rest, 40):
+            bad.append("after a replacement the table shows %s, want %s" % (shown(), rest))
         expect("the replaced calculation", "tableselected x", same)
 
     try:
