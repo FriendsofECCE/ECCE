@@ -4,7 +4,7 @@ desc:    orca.desc
 fixture: orca/nebts.out (2971 lines)
 args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
 
-[IRCCOORD][IRCENERGY]  Script=orca.nebpath  Freq=last  Skip=-  Lines=-
+[IRCENERGY][IRCCOORD]  Script=orca.nebpath  Freq=last  Skip=-  Lines=-
   Begin=^\s*PATH SUMMARY
   End=^(Straight line distance between images|STATISTICS)
   begins=2 delivered=1 buffered_away=1

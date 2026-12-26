@@ -16,6 +16,8 @@ its active context and documenting the default or inherited ignored value.
 _FALLBACK = "Same fallback/default as nonsense in the recorded active context; Perl and current agree."
 
 KNOWN_UNMAPPED = {
+    ('ECCE-SE', 'ES.Runtype.ECCESE.Convergence'): {
+        'Normal': "The program's default, so the input has no line for it."},
     ('CP2K', 'ES.Runtype.GPW.Optimizer'): {
         'BFGS': _FALLBACK,
     },

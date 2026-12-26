@@ -45,7 +45,7 @@ def fixture(code, special=''):
         if files is not None:
             break
     if files is None:
-        if short not in ('pw.metadyn', 'vina', 'lammps', 'eccemd', 'eccepw') or special:
+        if short not in ('pw.metadyn', 'vina', 'lammps', 'eccemd', 'eccepw', 'eccese') or special:
             raise RuntimeError('%s: no deck fixture for %s' % (code.name, special or source))
         # Same minimal molecule contract as tests/inputgen/title_test.py.
         files = {'x.frag': b'title: water\nnum_atoms: 3\natom_info: symbol cart\natom_list:\nO 0 0 0\nH 0 .76 .59\nH 0 -.76 .59\n',

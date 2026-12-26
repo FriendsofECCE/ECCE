@@ -1298,7 +1298,7 @@ CASES = [
         silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
         parse_args=('.', 'Transition State (NEB-TS)', 'SCF', 'RHF', '0'),
         expect={
-            'IRCCOORD][IRCENERGY': dict(keys={
+            'IRCENERGY][IRCCOORD': dict(keys={
                 'IRCCOORD': {'size': '6', 'values': '0 1 2 3 4 5'},
                 'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27462 '
                               '-92.25214 -92.24605 -92.25656 -92.28429'}}),
@@ -1313,7 +1313,7 @@ CASES = [
         silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
         parse_args=('.', 'Transition State (NEB-CI)', 'SCF', 'RHF', '0'),
         expect={
-            'IRCCOORD][IRCENERGY': dict(keys={
+            'IRCENERGY][IRCCOORD': dict(keys={
                 'IRCENERGY': {'size': '6', 'values': '-92.34348 -92.27487 '
                               '-92.25260 -92.24604 -92.25596 -92.28429'}}),
         },
@@ -3957,7 +3957,7 @@ UNCOVERED = {
     #  gaussian-16: alternate output FORMS. Each has a sibling entry that
     #  fires on the form our fixtures actually contain, so these are only
     #  reachable with different Gaussian input options.
-    ('orca.desc', 'GEOMTRACE][CONFREL][TE'):
+    ('orca.desc', 'CONFREL][GEOMTRACE][TE'):
         "A GOAT ensemble, which gensub appends to the output; "
         "orca_goat_test.py runs this entry on a real one.",
     ('gaussian-16.desc', 'ORBOCC2][ORBOCCBETA'):

@@ -81,7 +81,7 @@ class DescError(Exception):
 class ParseType(object):
     """One stored parse descriptor -- a row of Perl's %gPdTable."""
 
-    __slots__ = ('type', 'rules', 'line', 'keys')
+    __slots__ = ('type', 'rules', 'line', 'keys', 'client_script')
 
     def __init__(self, type_name, rules, line):
         self.type = type_name
@@ -90,6 +90,7 @@ class ParseType(object):
         # "[VIB][VIBFREQ][VIBIR]" declares four property keys; PDFileRead's
         # greedy ^\s*\[(.+)\]\s*$ stores that whole string as the type name.
         self.keys = [k for k in type_name.split('][') if k]
+        self.client_script = self.script
 
     def __repr__(self):
         return '<ParseType [%s] line %d>' % (self.type, self.line)
@@ -198,6 +199,12 @@ def read_desc(path):
 
     if parse_type is not None:
         raise DescError("%s: unterminated parse type [%s]" % (path, parse_type))
+
+    # The client runs one script per first name, the last in the file
+    # (JCode::parseEntry, src/dsm/xml/JCode.C), whatever the section says.
+    scripts = {e.keys[0].lower(): e.script for e in desc.entries if e.script}
+    for e in desc.entries:
+        e.client_script = scripts.get(e.keys[0].lower())
 
     _types_init(desc)
     return desc
@@ -489,7 +496,7 @@ def run_parser(script_dir, entry, block, parse_args=DEFAULT_PARSE_ARGS,
     ``($key, $runtype, $ucCategory, $theory, $openShells) = @ARGV;``.
 
     Returns (stdout, stderr, returncode)."""
-    path = os.path.join(script_dir, entry.script)
+    path = os.path.join(script_dir, entry.client_script)
     if not os.path.exists(path):
         raise FileNotFoundError(path)
     argv = [path] + list(parse_args)

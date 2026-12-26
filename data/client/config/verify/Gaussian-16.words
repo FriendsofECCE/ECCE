@@ -24,6 +24,7 @@ $theory
 --link1--\n
 -demon\n
 .0
+.\n
 .basis
 .cardsin
 .con
@@ -80,6 +81,7 @@ $theory
 [^\n]*\n|[^\n]+$
 [b
 [cds]
+[charge
 \*|inf|oo
 \@guess\.
 \d
@@ -120,6 +122,8 @@ ai.gauss09
 ai.gauss16
 aim
 always
+an
+analytic
 and
 angle
 anharmonic
@@ -205,6 +209,7 @@ calcall
 calcfc
 calcfc|calcall|readfc
 calculate
+calculation
 cam-b3lyp
 can't
 cannot
@@ -251,6 +256,7 @@ convergencetolerance
 convergencetolerancegeom
 coordinants
 core
+correction
 correlationfunctionals
 could
 couldn't
@@ -352,6 +358,7 @@ es.theory.dft.griddensity
 es.theory.dft.usegd3bj
 es.theory.scf.dielectric
 es.theory.scf.direct
+es.theory.scf.fragmentguess
 es.theory.scf.orbitalguessfile
 es.theory.scf.refractiveindex
 es.theory.scf.scrf
@@ -371,6 +378,7 @@ excludedvirtualvalue
 extended
 f
 f[1]
+f[2]
 f\n
 false
 fc
@@ -384,6 +392,7 @@ for
 force
 forward
 fragment
+fragments
 freq
 frequencies
 from
@@ -452,8 +461,10 @@ input
 integral
 iop
 irc
+is
 iscf
 isrelaxedscan
+it
 iterative
 kcis
 key
@@ -463,6 +474,7 @@ latin1
 lc-whpbe
 lc-wpbe
 lee-yang-parr
+left
 len
 library
 listing
@@ -517,6 +529,7 @@ mpw1pw91
 mpw3pbe
 mpwpw91
 multiplicity
+multiplicity]:
 n
 n12
 n12sx
@@ -526,6 +539,7 @@ nbo
 nbo6
 nbo7
 nboversion
+needs
 nmr
 no
 nodiis
@@ -535,6 +549,7 @@ none
 nonlocal
 nosymm
 not
+note
 nstates
 numerical
 o
@@ -642,6 +657,7 @@ sd
 sdd
 sdq
 se
+search
 searchfor
 self.atoms
 self.atoms[i][0]
@@ -650,8 +666,10 @@ self.computehessian
 self.convergenceiterations
 self.convergencestates
 self.convergencetolerance
+self.cp_fragments
 self.d[key]
 self.mpmemorydiskusage
+self.point
 self.value
 semi-direct
 semidirect
@@ -664,6 +682,7 @@ sogga11
 sogga11x
 solvent
 sp
+starting
 state
 stateaverage
 steepest
@@ -734,9 +753,11 @@ ump4
 undefined
 unknown
 unrecognized
+unrestricted
 up:
 uqcisd
 useaim
+used
 usehirshfeld
 usemayer
 usenbo
@@ -763,6 +784,7 @@ wb97
 wb97x
 wb97xd
 windowsection
+with
 wpbeh
 write
 x

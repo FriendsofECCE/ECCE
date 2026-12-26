@@ -38,7 +38,7 @@ End=SUGGESTED CITATIONS FOR THIS RUN
 # NEB, NEB-CI and NEB-TS (#471): the converged path in the IRC Path panel.
 # Energies from the last PATH SUMMARY (not "IRC PATH SUMMARY": the anchor keeps
 # the two apart); it ends where the next section starts.
-[IRCCOORD][IRCENERGY]
+[IRCENERGY][IRCCOORD]
 Script=orca.nebpath
 Begin=^\s*PATH SUMMARY
 Frequency=last
@@ -46,7 +46,7 @@ End=^(Straight line distance between images|STATISTICS)
 [END]
 
 # The images of that path; ORCA names the file after the input.
-[IRCGEOM]
+[NEBGEOM][IRCGEOM]
 Script=orca.nebgeom
 File=orca.orcain_MEP_trj.xyz
 Begin=orca.orcain_MEP_trj.xyz
@@ -128,7 +128,9 @@ End=CARTESIAN COORDINATES \(A\.U\.\)
 [END]
 
 # GOAT: gensub appends the ensemble file in crest.conformers' frame format.
-[GEOMTRACE][CONFREL][TE]
+# ECCE finds the script by a section's first name alone, so each script needs
+# a first name of its own: GEOMTRACE here would replace orca.geomtrace.
+[CONFREL][GEOMTRACE][TE]
 Script=orca.goat
 Begin=^ECCE-ORCA-CONFORMER\s
 Skip=1
