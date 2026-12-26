@@ -105,12 +105,22 @@ namespace DeckWriter {
   /// it can.  To a code that knows none they would be dummy atoms.
   std::string refusesBeads(const JCode *code, const Fragment *frag);
 
+  /// The method chosen in the theory details when it brings a basis set of
+  /// its own (<OwnBasisMethods> in the code's .edml); "" otherwise.
+  std::string ownBasisMethod(const JCode *code, const TTheory *theory,
+                             const GUIValues *gui);
+
+  /// The theory with these details needs a basis set chosen by the user.
+  bool needsBasis(const JCode *code, const TTheory *theory,
+                  const GUIValues *gui);
+
   /// The Calculation Editor's "ready" rule (Launch enabled): a structure
   /// without open bonds, a cell when the code needs one, and a consistent,
   /// complete basis set when the theory needs one.  The editor passes its
   /// unsaved choices, makeReadyIfComplete what a calculation stores.
   bool setupComplete(Fragment *frag, TGBSConfig *basis,
-                     const JCode *code, const TTheory *theory);
+                     const JCode *code, const TTheory *theory,
+                     const GUIValues *gui);
 
   /// When the stored settings pass setupComplete, writes the deck and makes
   /// the calculation ready; otherwise leaves it as it is, with why set.

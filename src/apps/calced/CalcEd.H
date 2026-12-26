@@ -225,6 +225,7 @@ class CalcEd: public CalcEdGUI,
     bool isValidCode(const JCode* code);
     bool isDetailsReady() const;
     bool theoryNeedsBasis() const;
+    void theoryMethodChanged();
     bool isReady() const;
     bool requiresMissingCell() const;
     enum { BOX_NONE, BOX_CHEMSYS, BOX_BASIS };

@@ -9,10 +9,14 @@ counterpoise correction and a dispersion correction. When one is chosen:
 
 - the dialog shows "the composite carries its own basis" and the
   **Dispersion** choice is greyed out;
-- the input file has only the composite keyword on the `!` line, for example
-  `! RKS r2SCAN-3c Opt`. No basis-set keyword, no `%basis` block and no D3 or
-  D4 keyword is written, so the basis set picked in the Basis Set tool is not
-  used.
+- no basis set has to be chosen: the Basis Set buttons are greyed out, the box
+  shows "Own basis set of r2SCAN-3c", and the calculation can be launched. A
+  basis set chosen before is removed. After a change back to an ordinary
+  functional, a basis set has to be chosen again;
+- the input file has the composite keyword on the `!` line, for example
+  `! RKS r2SCAN-3c Opt PrintBasis`. No basis-set keyword, no `%basis` block and
+  no D3 or D4 keyword is written. `PrintBasis` makes ORCA list the basis set in
+  the output, from which ECCE draws the orbitals.
 
 Choose an ordinary functional if you want to pick the basis set or the
 dispersion correction yourself. HF-3c is a Hartree-Fock method and is written

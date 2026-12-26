@@ -388,6 +388,11 @@ def diverged(case, want, applied):
     files = {}
     for name, (data, mode) in want['files'].items():
         raw = base64.b64decode(data)
+        # Without a queue the Perl wrote the number of nodes as "Processors".
+        procs = (re.findall(rb'^-n (.*)$', case['params'], re.M) +
+                 [arg[2:].encode() for arg in case['argv'] if arg.startswith('-n')])
+        raw = re.sub(rb'^(\S+  # Processors: ).*$',
+                     lambda m: m[1] + procs[-1].strip(), raw, count=1, flags=re.M)
         out = re.search(rb'^: > (.*)$', raw, re.M)
         for index, (stage, before, after) in enumerate(DIVERGENCES):
             if out:                           # a Prepare job's output file, named by the case

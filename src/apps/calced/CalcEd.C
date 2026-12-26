@@ -470,6 +470,7 @@ void CalcEd::runTestCommand(const string& line)
       if (key.compare(0, 16, "ES.Runtype.Vina.") == 0 ||
           key == "ES.Runtype.Docking.LigandAtoms")
         publishVinaBox();
+      if (key.compare(0, 9, "ES.Theory") == 0) theoryMethodChanged();
       enableSave();
       outcome = "ok";
     }
@@ -4699,13 +4700,23 @@ bool CalcEd::isDetailsReady() const
 
 bool CalcEd::theoryNeedsBasis() const
 {
-  bool ret = true;
+  if (!p_code) return true;
+  TTheory theory = getTheory();
+  return DeckWriter::needsBasis(p_code, &theory, p_GUIValues);
+}
 
-  if (p_code) {
-    ret = p_code->theoryNeedsBasis(getTheory());
-  }
 
-  return ret;
+/**
+ * A theory detail can decide whether a basis set is needed at all.
+ */
+void CalcEd::theoryMethodChanged()
+{
+  // The Basis Set button still shows what the last method needed.
+  if (p_frag && theoryNeedsBasis() != p_basisSetTool->IsEnabled())
+    updateBasisSetFields();
+  else
+    refreshBasisSetFields();
+  if (p_theoryInitFlag && p_runtypeInitFlag) enableLaunch();
 }
 
 /**
@@ -4736,7 +4747,13 @@ bool CalcEd::isReady() const
   if (p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED) return false;
   // One rule with the Organizer's Duplicate, which applies it to stored data.
   TTheory theory = getTheory();
-  return DeckWriter::setupComplete(p_frag, p_basis, p_code, &theory);
+  if (p_GUIValues)
+    return DeckWriter::setupComplete(p_frag, p_basis, p_code, &theory,
+                                     p_GUIValues);
+  // While the calculation is being opened the details are still the stored ones.
+  std::unique_ptr<GUIValues> stored(p_iCalc->guiparams());
+  return DeckWriter::setupComplete(p_frag, p_basis, p_code, &theory,
+                                   stored.get());
 }
 
 
@@ -5184,7 +5201,17 @@ void CalcEd::refreshBasisSetFields()
 
   applyDefaultBasis();
 
-  if (!theoryNeedsBasis() && p_basis) {
+  // A finished or imported calculation keeps the basis set it is stored with:
+  // its orbitals are drawn from it.
+  TTheory theory = getTheory();
+  const string own = DeckWriter::ownBasisMethod(p_code, &theory, p_GUIValues);
+  const bool submitted = hasCalc &&
+      p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED;
+  if (!theoryNeedsBasis() && p_basis && !(submitted && !own.empty())) {
+    if (!own.empty())
+      p_feedback->setMessage(own + " uses its own basis set; " +
+                             p_basis->name() + " is not used.",
+                             WxFeedback::INFO);
     delete p_basis;
     p_basis = 0;
   }
@@ -5230,7 +5257,7 @@ void CalcEd::refreshBasisSetFields()
     ((ewxCheckBox*)FindWindow(ID_CHECKBOX_CALCED_USE_EXPONENTS))
             ->SetValue(false);
     ((ewxStaticText*)FindWindow(ID_STATICTEXT_CALCED_BASIS_NAME))
-            ->SetLabel("");
+            ->SetLabel(own.empty() ? "" : "Own basis set of " + own);
     ((ewxStaticText*)FindWindow(ID_STATICTEXT_CALCED_POLARIZATION))
             ->SetLabel("");
     ((ewxStaticText*)FindWindow(ID_STATICTEXT_CALCED_FUNCTIONS))->SetLabel("");
@@ -6665,7 +6692,7 @@ void CalcEd::processTheoryInput(const char* databuf)
     if (!p_theoryHoldFlag) {
       // RI auxiliary fitting lives in theory details but is displayed in
       // the Basis Set box, so a live change must refresh both summaries.
-      if (p_codeName == "ORCA") refreshBasisSetFields();
+      theoryMethodChanged();
       populateSummaryField("TheorySummary");
       updateNotes();
       if (p_theoryInitFlag && p_feedback->getEditStatus() !=
@@ -6699,7 +6726,7 @@ void CalcEd::processTheoryInput(const char* databuf)
     delete p_theoryOutFile;
 
     p_theoryInitFlag = true;
-    if (p_codeName == "ORCA") refreshBasisSetFields();
+    theoryMethodChanged();
 
     FindWindow(ID_BUTTON_CALCED_THEORY)->Enable(isDetailsReady() &&
                 (p_theoryInFlag || hasDetailsValues("ES.Theory")));

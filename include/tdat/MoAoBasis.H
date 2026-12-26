@@ -32,12 +32,18 @@ using std::string;
 using std::vector;
 
 class Fragment;
+class ICalculation;
 class IPropCalculation;
+class TGBSConfig;
 namespace resultsh5 { struct Model; }
 
 class MoAoBasis
 {
   public:
+
+    /** The basis set an output lists per element (ORCA's PrintBasis), for a
+     *  run that stores none; the caller's, null when there is no list. */
+    static TGBSConfig *printedBasis(ICalculation *escalc);
 
     /** One basis function: one column of the MO coefficient table. */
     struct Function
