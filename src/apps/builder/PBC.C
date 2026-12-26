@@ -1,4 +1,5 @@
 
+#include <set>
 #include <cmath>
 #include <iostream>
   using namespace std;
@@ -29,6 +30,7 @@ using namespace ecce;
 #include "wxgui/ewxListViewComboPopup.H"
 
 #include "viz/SGLattice.H"
+#include "viz/ClusterCutCmd.H"
 #include "viz/PBCReplicateCmd.H"
 #include "viz/PBCEditLatticeCmd.H"
 #include "viz/PBCFoldCmd.H"
@@ -309,11 +311,25 @@ void PBC::execute(PBCCmd *cmd)
       LatticeDef *lattice = p_baseFrag->getLattice();
       lattice->getReplicationFactors(na,nb,nc);
       //cout << "replication factors are " << na << " " << nb << " " << nc << endl;
+      SGFragment *frag = fw.getSceneGraph().getFragment();
+      const vector<int> picked(frag->m_atomHighLight.begin(), frag->m_atomHighLight.end());
+      const size_t shown = frag->numAtoms();
       restoreUnitCell();
+      //  The cut is centred on the selection, which the restored cell has
+      //  lost.  A copy's atoms follow the cell's own in the same order, and
+      //  the cut treats all images of an atom alike.
+      const size_t own = frag->numAtoms();
+      if (dynamic_cast<ClusterCutCmd*>(cmd) && own > 0 &&
+          shown == own * na * nb * nc) {
+         std::set<int> atoms;
+         for (int i : picked) if (i >= 0) atoms.insert(i % (int)own);
+         frag->m_atomHighLight.assign(atoms.begin(), atoms.end());
+      }
 
       fw.execute(cmd);
       //cout << "now rereplicating " << endl;
-      replicate(na,nb,nc);
+      //  A cluster has no cell to repeat.
+      if (frag->getLattice()) replicate(na,nb,nc);
 
    } else {
      //cout << "NOT auto replicating" << endl;

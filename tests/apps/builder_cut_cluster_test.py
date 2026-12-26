@@ -123,6 +123,21 @@ def main():
                                        if "ECCE_BUILDER_SCRIPT" in l),
               "no script step failed")
 
+        # From the shown copies of the cell, with an atom of the last copy too.
+        for name, factors in (("one-cell", "1 1 1"), ("copies", "2 2 2")):
+            text = eb.runBuilder(
+                s, env, wrappers, name,
+                ["wait 3000", "panel Periodic Builder", "wait 1500",
+                 "pbc replicate " + factors, "wait 1000", "selectelem Si",
+                 "cutcluster 5 cap H", "expect lattice no",
+                 "key viewer undo", "wait 500", "info", "quit"],
+                None, structure=os.path.join(fixtures, "quartz.cif"))
+            got = blocks(text)
+            check(len(got) == 1 and len(got[0]) == len(found[0]),
+                  "%s: the cluster of the plain cell (%s)" % (name, [len(g) for g in got]))
+            check(re.findall(r"BUILDER: atoms=(\d+) lattice=(\w+)", text)[-1:] ==
+                  [("9", "yes")], name + ": undo brings the cell back, shown once")
+
         text = eb.runBuilder(
             s, env, wrappers, "co2",
             ["wait 3000", "selectelem C", "cutcluster 4.5 whole molecules",
