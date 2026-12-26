@@ -42,6 +42,9 @@ lost submit `Launch::findQueuedJob` decides:
 
 LSF's `bjobs -J` exits 255 when it finds no job, so on LSF such a job is always
 marked.
+Its list before the submit counts as an answer when the text names the job
+("Job <name> is not found"), as tests/queues/stubsched.py says it; no real LSF
+was at hand to confirm the wording. Another text only means a marked calculation.
 
 The libssh client does not open an ended login again: the test before the
 submit fails and the launch stops with nothing sent.
