@@ -77,11 +77,10 @@ FinalEnergy finalEnergyOf(PropertyTask *task)
   // last SCF is an arbitrary end of the path, and G16 prints no TE).
   PropVector *ircE = read.path("IRCENERGY");
   PropVector *ircC = read.path("IRCCOORD");
-  if (ircE && ircC && !ircE->values().empty() &&
-      ircE->values().size() == ircC->values().size()) {
-    size_t at = 0;
-    for (size_t i = 1; i < ircC->values().size(); i++)
-      if (fabs(ircC->values()[i]) < fabs(ircC->values()[at])) at = i;
+  const int at = ircE && ircC
+      ? pathResultPoint(task->getProp(VDoc::getEcceNamespace() + ":runtype"),
+                        ircC->values(), ircE->values()) : -1;
+  if (at >= 0) {
     r.found = true;
     r.ts = true;
     r.value = ircE->values()[at];
