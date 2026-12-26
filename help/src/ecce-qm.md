@@ -474,7 +474,9 @@ of the number of basis functions, about 170 MB for 114 functions and about 4 GB
 for 250. The program refuses a calculation whose integrals would need more
 than 12 GB (about 330 functions), and ECCE warns before launching one with more
 than 25 atoms or 150 basis functions. With density fitting the memory grows as
-the third power only: about 0.3 GB for 250 functions. The warning is only a warning; you can launch anyway.
+the third power only: about 0.3 GB for 250 functions. ECCE then warns from about
+300 basis functions, where the fitted integrals need more than 0.5 GB. The
+warning does not prevent the launch.
 The larger basis sets matter here: water has 13 basis functions in 6-31G but
 41 in aug-cc-pVDZ and 58 in cc-pVTZ, so a molecule that is quick with 6-31G*
 can need much more memory and time with aug-cc-pVDZ or cc-pVTZ.

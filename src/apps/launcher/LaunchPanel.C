@@ -1872,9 +1872,13 @@ static string roughRange(double lo, double hi)
  * grows as N^2 * nbf: about 0.06 N^2 nbf s for DFT on 8 idle cores, a third
  * of that for HF (docs/qm/README.md).  A 4-core laptop takes twice as long.
  * Raman activities add a polarisability (six more SCFs) at every displaced
- * geometry, about seven times the frequency run.
+ * geometry, about seven times the frequency run.  With density fitting only
+ * the fitted integrals are kept (src/qm/df.cpp: naux nbf^2 / 2 doubles, naux
+ * at most about 5 nbf), so memory is mentioned from the same 0.5 GB on that
+ * 150 functions need without it.
  */
-static string qmSizeWarning(const string& runType, bool dft, size_t atoms, int nbf, bool raman)
+string LaunchPanel::qmSizeWarning(const string& runType, bool dft, size_t atoms, int nbf,
+                                  bool raman, bool fitted)
 {
     string msg;
     double work = (double)atoms * (double)atoms * (double)nbf;
@@ -1891,9 +1895,9 @@ static string qmSizeWarning(const string& runType, bool dft, size_t atoms, int n
               roughRange(desktop, 2.0 * desktop) +
               " on a typical laptop (the shorter time is for an 8-core desktop).";
     }
-    if (atoms > 25 || nbf > 150)
+    double bytes = fitted ? 20.0 * nbf * nbf * nbf : (double)nbf * nbf * nbf * nbf;
+    if (fitted ? bytes > 0.5e9 : (atoms > 25 || nbf > 150))
     {
-        double bytes = (double)nbf * nbf * nbf * nbf;
         char buf[64];
         if (bytes >= 1.0e9)
             snprintf(buf, sizeof(buf), "%.1f GB", bytes / 1.0e9);
@@ -1901,10 +1905,11 @@ static string qmSizeWarning(const string& runType, bool dft, size_t atoms, int n
             snprintf(buf, sizeof(buf), "%.0f MB", bytes / 1.0e6);
         if (!msg.empty())
             msg += "\n\n";
-        msg += "ECCE-QM keeps the two-electron integrals in memory: " +
+        msg += string("ECCE-QM keeps the ") + (fitted ? "fitted" : "two-electron") +
+               " integrals in memory: " +
                StringConverter::toString((int)atoms) + " atoms and " +
                StringConverter::toString(nbf) + " basis functions need about " + buf +
-               " of RAM (170 MB at 114 functions, 4 GB at 250).";
+               " of RAM" + (fitted ? "." : " (170 MB at 114 functions, 4 GB at 250).");
     }
     return msg;
 }
@@ -1928,7 +1933,7 @@ bool LaunchPanel::confirmQmSize()
     Fragment *frag = calc->fragment();
     TGBSConfig *config = calc->gbsConfig();
     TTheory *theory = calc->theory();
-    bool raman = false;
+    bool raman = false, fitted = false;
     string solventMsg;
     GUIValues *details = calc->guiparams();
     if (details != NULL)
@@ -1936,6 +1941,13 @@ bool LaunchPanel::confirmQmSize()
         GUIValue *solv = details->get("ES.Theory.ECCEQM.Solvent");
         GUIValue *tick = details->get("ES.Runtype.Vibration.UseRaman");
         raman = tick != NULL && tick->getValueAsString() == "1";
+        // As in ai.ecceqm: a stored tick is ignored with a range-separated functional.
+        GUIValue *fit = details->get("ES.Theory.ECCEQM.DensityFitting");
+        GUIValue *xc = details->get("ES.Theory.DFT.XCFunctionals");
+        const string functional = xc != NULL && theory != NULL && theory->category() == "DFT"
+                                      ? xc->getValueAsString() : string();
+        fitted = fit != NULL && fit->getValueAsString() == "1" && functional != "CAM-B3LYP" &&
+                 functional != "wB97X" && functional != "LC-wPBE";
         solventMsg = qmSolventWarning(solv != NULL ? solv->getValueAsString() : string(),
                                       calc->runtype().name(), raman);
         delete details;
@@ -1946,7 +1958,7 @@ bool LaunchPanel::confirmQmSize()
         if (tags != NULL)
         {
             msg = qmSizeWarning(calc->runtype().name(), theory->category() == "DFT",
-                                frag->numAtoms(), config->num_functions(*tags), raman);
+                                frag->numAtoms(), config->num_functions(*tags), raman, fitted);
             delete tags;
         }
     }

@@ -246,6 +246,10 @@ int LauncherScript::runCommand(const vector<string>& w)
     else if (cmd == "sizecheck" && n == 1)
         fprintf(stderr, "[LAUNCHER] sizecheck: %s\n",
                 p_frame->confirmQmSize() ? "go" : "cancel");
+    else if (cmd == "sizetext" && n == 4)
+        fprintf(stderr, "[LAUNCHER] sizetext %s %s %s: %s\n", w[1].c_str(), w[2].c_str(),
+                w[3].c_str(), LaunchPanel::qmSizeWarning("Geometry", true, atoi(w[1].c_str()),
+                atoi(w[2].c_str()), false, w[3] == "fitted").c_str());
     else if (cmd == "launchwarn" && n == 2)
     {
         // a literal \n in the word stands for a newline
