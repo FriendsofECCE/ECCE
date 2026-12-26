@@ -4053,7 +4053,8 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "tablecontextclick") {
       // "tablecontextclick URL PATH": opens that row's menu as
       // tablecontextmenu does and chooses the item ("Run>Launch...");
-      // a dialog it opens is answered with OK.
+      // a dialog it opens is answered with OK, a question with Yes.  The
+      // last message follows after " | ".
       const size_t gap = calcName.find(' ');
       const EcceURL url(calcName.substr(0, gap));
       const string path = gap == string::npos ? "" : calcName.substr(gap + 1);
@@ -4072,6 +4073,7 @@ void CalcMgr::runTestCommand(const string& line)
       if (item) {
         wxTimer answer;
         answer.Bind(wxEVT_TIMER, [](wxTimerEvent&) {
+          ewxModalGuard::answerNative();
           for (wxWindowList::compatibility_iterator n =
                  wxTopLevelWindows.GetFirst(); n; n = n->GetNext()) {
             wxDialog *d = dynamic_cast<wxDialog*>(n->GetData());
@@ -4079,10 +4081,14 @@ void CalcMgr::runTestCommand(const string& line)
           }
         });
         answer.Start(1000);
+        p_lastMessage.clear();
         wxCommandEvent chosen(wxEVT_MENU, item->GetId());
         if (!menu.SafelyProcessEvent(chosen)) GetEventHandler()->ProcessEvent(chosen);
         for (int i = 0; i < 60; i++) { wxYield(); wxMilliSleep(50); }
         answer.Stop();
+        string said = p_lastMessage;
+        std::replace(said.begin(), said.end(), '\n', ' ');
+        if (!said.empty()) outcome += " | " + said;
       }
     } else if (command == "tablecontextmenu") {
       // "tablecontextmenu URL...": selects the URLs' rows in the project
@@ -17517,6 +17523,7 @@ void CalcMgr::setMessage(const string & message,
                          WxFeedback::Severity severity,
                          bool clear)
 {
+  p_lastMessage = message;
   p_feedback->setMessage(message, severity, clear);
 }
 

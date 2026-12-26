@@ -22,6 +22,10 @@ namespace ewxModalGuard {
   // The top-level window's GDK frame counter (frames GTK has painted), -1
   // when there is none; for tests.
   long long frameCounter(wxWindow *win);
+  // For tests: answers an open native message box with Yes, or OK when
+  // it has no Yes.  It is not in wxTopLevelWindows and EndModal does not
+  // end it (gtk_dialog_run).
+  void answerNative();
 }
 
 #endif
