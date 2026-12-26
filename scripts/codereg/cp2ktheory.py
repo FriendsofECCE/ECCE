@@ -12,7 +12,7 @@ from templates import *
 # override that for the few cases that need it (a smaller-core potential,
 # a basis from another file).  The cell is the Builder's lattice only.
 #
-# CP2K has no memory keyword, so there is no memory field to label in GB.
+# CP2K's only memory keyword is the one for the exchange integrals.
 
 DEFAULT_LIB_DIR = "/usr/share/cp2k"
 
@@ -60,7 +60,8 @@ class Cp2kTheoryPanel(EccePanel):
         # which ai.cp2k reads off the label, so keep these in step with
         # its functionalInfo().
         xcSizer = EcceBoxSizer(self, label="Exchange-Correlation", cols=1)
-        xcChoice = ["PBE", "revPBE", "BLYP", "BP86", "LDA (Pade)"]
+        xcChoice = ["PBE", "revPBE", "BLYP", "BP86", "LDA (Pade)",
+                    "PBE0", "HSE06"]
         self.functional = EcceComboBox(self,
                                        choices=xcChoice,
                                        name="ES.Theory.GPW.Functional",
@@ -79,6 +80,45 @@ class Cp2kTheoryPanel(EccePanel):
                                        export=1)
         xcSizer.AddWidget(self.dispersion)
         self.panelSizer.Add(xcSizer)
+
+        # Hybrid functionals.  A radius of 0 is worked out from the cell by
+        # ai.cp2k, which also warns about small cells.
+        hybSizer = EcceBoxSizer(self, label="Hybrid Functional (PBE0, HSE06)",
+                                cols=2)
+        self.exFraction = EcceFloatInput(
+            self, name="ES.Theory.GPW.ExchangeFraction",
+            default=0.25, hardRange="(0..1]", softRange="[0.1..0.5]",
+            label="Exact exchange fraction:", export=1)
+        hybSizer.AddWidget(self.exFraction)
+        self.coulombCutoff = EcceFloatInput(
+            self, unit="Angstrom", name="ES.Theory.GPW.CoulombCutoff",
+            default=0.0, hardRange="[0..)", softRange="[0..10]",
+            label="PBE0 cutoff radius (0 = automatic):", export=1)
+        hybSizer.AddWidget(self.coulombCutoff)
+        self.epsSchwarz = EcceExpInput(
+            self, name="ES.Theory.GPW.EpsSchwarz",
+            default=1e-7, hardRange="(0..)",
+            label="Schwarz screening:", export=1)
+        hybSizer.AddWidget(self.epsSchwarz)
+        self.exMemory = EcceFloatInput(
+            self, unit="GB", name="ES.Theory.GPW.ExchangeMemory",
+            default=2.0, hardRange="(0..)", softRange="[0.5..64]",
+            label="Integral memory per process:", export=1)
+        hybSizer.AddWidget(self.exMemory)
+        self.useADMM = EcceCheckBox(
+            self, label=" Auxiliary basis (ADMM)",
+            name="ES.Theory.GPW.UseADMM", default=True, export=1)
+        hybSizer.AddWidget(self.useADMM)
+        self.admmFile = EcceTextInput(self, size=(200, -1),
+                                      name="ES.Theory.GPW.ADMMBasisFile",
+                                      default="BASIS_ADMM_UZH",
+                                      label="Auxiliary basis file:", export=1)
+        hybSizer.AddWidget(self.admmFile)
+        self.startPBE = EcceCheckBox(
+            self, label=" Start from PBE orbitals",
+            name="ES.Theory.GPW.StartFromPBE", default=True, export=1)
+        hybSizer.AddWidget(self.startPBE)
+        self.panelSizer.Add(hybSizer)
 
         # Basis level.  The names are the MOLOPT families in BASIS_MOLOPT;
         # the short-range (SR) sets are the usual choice for condensed
@@ -377,6 +417,16 @@ class Cp2kTheoryPanel(EccePanel):
             EccePanel.OnChanges(self, e)
 
     def CheckDependency(self):
+        functional = self.functional.GetValue()
+        hybrid = functional in ("PBE0", "HSE06")
+        self.exFraction.Enable(hybrid)
+        self.coulombCutoff.Enable(functional == "PBE0")
+        self.epsSchwarz.Enable(hybrid)
+        self.exMemory.Enable(hybrid)
+        self.useADMM.Enable(hybrid)
+        self.admmFile.Enable(hybrid and self.useADMM.GetValue())
+        self.startPBE.Enable(hybrid)
+
         ot = self.useOT.GetValue()
         self.otMinimizer.Enable(ot)
         self.otPreconditioner.Enable(ot)

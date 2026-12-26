@@ -3212,21 +3212,48 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             cp2k = re.sub(r'\.popt$', '.psmp', cp2k)
         retval = self.pathVar('cp2k', cp2k, 'ECCE_CP2K')
         retval += self.t('echo "Using CP2K path: $cp2k" >> @logfile@\n')
+        try:
+            deck = read(self.v['inFile'])
+        except OSError:
+            deck = ''
+        # A hybrid functional starts from PBE orbitals (ai.cp2k): the same
+        # input with its switch set runs first.  Without them the calculation
+        # starts from atoms, so a failure here does not end the job.
+        if re.search('^@SET ECCE_PBE_START 0', deck, re.M):
+            first, out = 'cp2k-pbe.inp', 'cp2k-pbe.out'
+            retval += self.t("rm -f cp2k-PBE.wfn\n"
+                             "sed 's/^@SET ECCE_PBE_START 0/@SET ECCE_PBE_START 1/' @inFile@ > @first@\n", first=first)
+            text = self.cp2kRun(cmd, first, out)
+            if text:
+                retval += ('(\n'+text+')\n'
+                           + self.t('if [ ! -s cp2k-PBE.wfn ]; then\n'
+                                    '  echo "No PBE starting orbitals (see @out@): the calculation starts from atoms." >> @logfile@\nfi\n', out=out))
+        return retval+self.cp2kRun(cmd, self.v['inFile'], self.v['outFile'])
+
+    def cp2kRun(self, cmd, inFile, outFile):
+        if cmd != '' and inFile != self.v['inFile']:
+            # $inFile and $outFile are still variables here; a command that
+            # names neither cannot be run on another input.
+            for key, name in (('inFile', inFile), ('outFile', outFile)):
+                cmd, n = re.subn(r'\$\{%s\}|\$%s\b|%s' % (key, key, re.escape(self.v[key])), lambda m: name, cmd, flags=re.I | re.ASCII)
+                if not n:
+                    return ''
+        retval = ''
         if cmd != '':
             retval += cmd+'\n'
         elif number(pstr(self.v['mpiRanks'])) <= 1 and number(pstr(self.v['threads'])) <= 1:
-            retval += self.t('"$cp2k" -i @inFile@ > @outFile@ 2>&1\n')
+            retval += self.t('"$cp2k" -i @deck@ > @out@ 2>&1\n', deck=inFile, out=outFile)
         else:
             retval += self.t('\n@CC@ - a threads-only build (ssmp, sopt) runs once with\n'
                              '@CC@ - @totalprocs@ threads; an MPI build is wrapped in mpirun.\n'
                              'case "$cp2k" in\n'
                              '  *.ssmp|*.sopt)\n'
                              '    OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n'
-                             '    "$cp2k" -i @inFile@ > @outFile@ 2>&1 ;;\n'
+                             '    "$cp2k" -i @deck@ > @out@ 2>&1 ;;\n'
                              '  *)\n'
                              '    OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}; export OMP_NUM_THREADS\n'
-                             '    mpirun -np @mpiRanks@ "$cp2k" -i @inFile@ > @outFile@ 2>&1 < /dev/null ;;\n'
-                             'esac\n')
+                             '    mpirun -np @mpiRanks@ "$cp2k" -i @deck@ > @out@ 2>&1 < /dev/null ;;\n'
+                             'esac\n', deck=inFile, out=outFile)
         return retval
 
     def gamessuk(self):

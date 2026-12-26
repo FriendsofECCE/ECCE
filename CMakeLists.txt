@@ -3428,6 +3428,11 @@ add_test(NAME cp2k_features
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/cp2k_features/run_tests.py)
 set_tests_properties(cp2k_features PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800)
 
+# #589: PBE0 and HSE06 with ADMM against stored inputs; needs no CP2K.
+add_test(NAME cp2k_hybrid_inputs
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/cp2k_features/hybrid_test.py)
+set_tests_properties(cp2k_hybrid_inputs PROPERTIES TIMEOUT 300)
+
 # tests/spectrum -- the wx-free IR/Raman spectrum model (#214): ticks, axis
 # reversal and zoom, broadening, sticks.
 add_executable(vibspectrum_test tests/spectrum/vibspectrum_test.C)

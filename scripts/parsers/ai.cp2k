@@ -23,8 +23,8 @@
 # with the same charge state, so the two always agree.  A per-element row in
 # the dialog overrides either one.
 #
-# NO MEMORY FIELD: CP2K has no input keyword for it (it allocates what it
-# needs), so there is nothing to label in GB.
+# MEMORY: CP2K has a keyword for the stored exchange integrals of a hybrid
+# functional only (MAX_MEMORY, MiB per process; the dialog asks in GB).
 #
 # Validation that can refuse to write a deck is in the main flow, never in
 # a ##tag## resolver: the template engine calls resolvers through eval and
@@ -33,6 +33,7 @@
 
 
 import errno
+import math
 import os
 from pathlib import Path
 import re
@@ -42,6 +43,19 @@ from ai_common import Generator, GeneratorError, WS, main, numeric, scalar
 from pertab import symbol_to_number
 
 DEFAULT_LIBDIR = b'/usr/share/cp2k'
+
+# 1 only in the copy of the input the job script makes for the PBE run that
+# comes first (gensub looks for this line).
+START = b'ECCE_PBE_START'
+START_WFN = b'cp2k-PBE.wfn'
+
+# Below this width (angstrom) a cell at the Gamma point is small for exchange.
+SMALL_WIDTH = 10.0
+# The automatic cutoff radius of PBE0 goes no further than this (angstrom).
+LONGEST_CUTOFF = 6.0
+
+METALS = frozenset(b'Li Na K Rb Cs Be Mg Ca Sr Ba Sc Y La Ti Zr Hf V Nb Ta Cr Mo W Mn Tc Re Fe Ru Os '
+                   b'Co Rh Ir Ni Pd Pt Cu Ag Au Zn Cd Hg Al Ga In Tl Sn Pb Bi'.split())
 
 
 def indent(n, lines):
@@ -56,6 +70,8 @@ class CP2K(Generator):
         self.kindPotential = {}
         self.kindPotentialFile = {}
         self.basisFilesInDeck = []
+        self.kindAux = {}
+        self.exactExchange = None
 
     # ECCE atom tags can carry a suffix ("C1", "Ow"); a CP2K kind here is the
     # element, because the library files are looked up by element.
@@ -116,6 +132,9 @@ class CP2K(Generator):
     # the reference name DFT-D3 knows it under ("" if it has none).
     def functionalInfo(self):
         f = self.value('ES.Theory.GPW.Functional') or b'PBE'
+        for name in (b'PBE0', b'HSE06'):
+            if re.match(name + rb'\b', f, re.I):
+                return dict(label=name, family=b'GTH-PBE', d3=name, lines=[])
         for pattern, label, family, d3, lines in [
             (rb'^PBE\b', b'PBE', b'GTH-PBE', b'PBE', [b'&PBE', b'&END PBE']),
             (rb'^revPBE', b'revPBE', b'GTH-PBE', b'revPBE', [b'&PBE', b'  PARAMETRIZATION REVPBE', b'&END PBE']),
@@ -303,6 +322,119 @@ class CP2K(Generator):
         if problems:
             self.error(b'no basis set and potential for\n  ' + b'\n  '.join(problems) + b'\n  Choose another Basis level, or name them in Theory Details ->\n  Per-element Basis and Potential.', 255)
 
+    def isHybrid(self):
+        return self.functionalInfo()['label'] in (b'PBE0', b'HSE06')
+
+    def usesAdmm(self):
+        return self.isHybrid() and self.flag('ES.Theory.GPW.UseADMM', 1)
+
+    # A band has no single wavefunction to start from, and chosen starting
+    # orbitals are better than PBE ones.
+    def startsFromPbe(self):
+        return (self.isHybrid() and self.flag('ES.Theory.GPW.StartFromPBE', 1) and not self.isBand()
+                and self.value('ES.Theory.SCF.OrbitalGuessFile') in (b'', b'0'))
+
+    # The smallest distance between two opposite faces of the cell.
+    def smallestWidth(self):
+        a, b, c = [[numeric(v) for v in vector] for vector in self.cell]
+        def cross(u, v):
+            return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        volume = abs(sum(x * y for x, y in zip(a, cross(b, c))))
+        areas = [math.sqrt(sum(x * x for x in cross(u, v))) for u, v in ((b, c), (c, a), (a, b))]
+        if not volume or not all(areas):
+            self.error(b'the unit cell has no volume.', 255)
+        return min(volume / area for area in areas)
+
+    def warn(self, text):
+        sys.stderr.buffer.write(b'ai.cp2k warning: ' + text + b'\n')
+
+    # The auxiliary basis must have the valence electrons of the potential.
+    # An element without one gets its orbital basis there: exact for that
+    # element and slower, where CP2K would stop.
+    def resolveAuxiliaryBasis(self):
+        if not self.usesAdmm():
+            return
+        auxFile = self.numOr('ES.Theory.GPW.ADMMBasisFile', b'BASIS_ADMM_UZH')
+        lib = self.scanLibrary(self.libraryPath(auxFile))
+        if lib is None:
+            self.warn(b"the auxiliary basis file '" + self.libraryPath(auxFile) + b"' cannot be read here; its names are written unchecked. Set Theory Details -> Hybrid Functional (Auxiliary basis file).")
+        without = []
+        for el in self.species:
+            q = self.qOf(self.kindPotential[el])
+            if q is None:
+                q = self.qOf(self.kindBasis[el])
+            orbital = self.kindBasis[el]
+            sizes = [b'tzp', b'dzp'] if orbital.startswith(b'TZ') else [b'dzp', b'dz']
+            names = [b'admm-' + size + b'-q%d' % q for size in sizes] if q is not None else []
+            if lib is None and names:
+                self.kindAux[el] = names[0]
+                continue
+            found = [name for name in names if any(name in entry for entry in (lib or {}).get(el, []))]
+            self.kindAux[el] = found[0] if found else orbital
+            if not found:
+                without.append(el)
+        if any(self.kindAux[el] != self.kindBasis[el] for el in self.species) and auxFile not in self.basisFilesInDeck:
+            self.basisFilesInDeck.append(auxFile)
+        if without:
+            self.warn(b'no auxiliary basis for ' + b', '.join(without) + b' with the valence electrons of the potential in ' + self.libraryPath(auxFile) + b'; the orbital basis is used in its place, which is correct but slower.')
+
+    def resolveExchange(self):
+        if not self.isHybrid():
+            return
+        width = self.smallestWidth()
+        self.exactExchange = dict(fraction=numeric(self.numOr('ES.Theory.GPW.ExchangeFraction', b'0.25')))
+        if self.functionalInfo()['label'] == b'PBE0':
+            radius = numeric(self.numOr('ES.Theory.GPW.CoulombCutoff', b'0'))
+            if radius <= 0:
+                radius = min(LONGEST_CUTOFF, math.floor(width / 2 * 0.99 * 100) / 100)
+            elif radius >= width / 2:
+                self.warn(b'the Coulomb cutoff radius of %.2f angstrom is not below half the smallest cell width (%.2f angstrom): atoms interact with their own images and the energy is not reliable. Use a smaller radius, 0 for the automatic one, or a larger cell.' % (radius, width / 2))
+            self.exactExchange['radius'] = radius
+        if width < SMALL_WIDTH:
+            self.warn(b'the smallest cell width is %.2f angstrom, and ECCE writes CP2K inputs for the Gamma point only (no k-points): energies and band gaps of a hybrid functional are not converged in so small a cell. Use a supercell at least %.0f angstrom wide.' % (width, SMALL_WIDTH))
+        smeared = not self.flag('ES.Theory.GPW.UseOT', 1) and numeric(self.numOr('ES.Theory.GPW.SmearTemperature', b'0')) > 0
+        if smeared or all(el in METALS for el in self.species):
+            self.warn(b'this looks like a metal: exact exchange converges slowly there and describes metals less well than PBE.')
+        if self.hubbardRows():
+            self.warn(b'DFT+U and a hybrid functional are both set; both correct the same error, and one of them is usually enough.')
+
+    # Lines for the PBE run that comes first and for the calculation itself.
+    def eitherRun(self, first, main):
+        return ([b'@IF ( ${' + START + b'} == 0 )'] + main + [b'@ENDIF', b'@IF ( ${' + START + b'} == 1 )'] + first + [b'@ENDIF'])
+
+    # CP2K's own composition of both functionals: the part of PBE exchange
+    # that exact exchange replaces, and for PBE0 the PBE hole beyond the
+    # cutoff radius in place of the exchange that is cut off there.
+    def hybridLines(self):
+        x = self.exactExchange
+        part = b'%.6g' % x['fraction']
+        if 'radius' in x:
+            radius = b'[angstrom] %.4f' % x['radius']
+            functional = [b'&PBE', b'  SCALE_X %.6g' % (1 - x['fraction']), b'  SCALE_C 1.0', b'&END PBE',
+                          b'&PBE_HOLE_T_C_LR', b'  CUTOFF_RADIUS ' + radius, b'  SCALE_X ' + part, b'&END PBE_HOLE_T_C_LR']
+            potential = [b'POTENTIAL_TYPE TRUNCATED', b'CUTOFF_RADIUS ' + radius, b'T_C_G_DATA t_c_g.dat']
+        else:
+            functional = [b'&PBE', b'  SCALE_X 0.0', b'  SCALE_C 1.0', b'&END PBE',
+                          b'&XWPBE', b'  SCALE_X -' + part, b'  SCALE_X0 1.0', b'  OMEGA 0.11', b'&END XWPBE']
+            potential = [b'POTENTIAL_TYPE SHORTRANGE', b'OMEGA 0.11']
+        memory = numeric(self.numOr('ES.Theory.GPW.ExchangeMemory', b'2.0'))
+        hf = ([b'&HF', b'  FRACTION ' + part, b'  &SCREENING',
+               b'    EPS_SCHWARZ ' + self.numOr('ES.Theory.GPW.EpsSchwarz', b'1.0E-7'), b'  &END SCREENING',
+               b'  &INTERACTION_POTENTIAL'] + indent(4, potential) + [b'  &END INTERACTION_POTENTIAL',
+               b'  &MEMORY', b'    MAX_MEMORY %d' % max(1, round(memory * 1024)), b'  &END MEMORY', b'&END HF'])
+        return [b'&XC_FUNCTIONAL'] + indent(2, functional) + [b'&END XC_FUNCTIONAL'] + hf
+
+    # MO_DIAG needs the orbitals of OT; with diagonalisation, and with the
+    # partly filled orbitals of a smeared run, only NONE applies.
+    def admmLines(self):
+        if not self.usesAdmm():
+            return []
+        purify = b'MO_DIAG' if self.flag('ES.Theory.GPW.UseOT', 1) else b'NONE'
+        lines = [b'&AUXILIARY_DENSITY_MATRIX_METHOD', b'  METHOD BASIS_PROJECTION',
+                 b'  ADMM_PURIFICATION_METHOD ' + purify, b'  EXCH_CORRECTION_FUNC PBEX',
+                 b'&END AUXILIARY_DENSITY_MATRIX_METHOD']
+        return [b'@IF ( ${' + START + b'} == 0 )'] + lines + [b'@ENDIF'] if self.startsFromPbe() else lines
+
     # The U rows of the Theory dialog as ([element, l, U-J in eV], ...), only
     # for elements in the structure.
     def hubbardRows(self):
@@ -320,7 +452,12 @@ class CP2K(Generator):
 
     def CP2KGlobal(self, *args):
         run = b'BAND' if self.isBand() else b'GEO_OPT' if self.value('RunType') == b'Geometry' else (b'ENERGY_FORCE' if self.flag('ES.Runtype.GPW.PrintForces', 1) else b'ENERGY')
-        return b'\n'.join([b'&GLOBAL', b'  PROJECT ' + self.projectName(), b'  RUN_TYPE ' + run, b'  PRINT_LEVEL MEDIUM', b'  ECHO_INPUT', b'&END GLOBAL'])
+        head, runLines = [], [b'  RUN_TYPE ' + run]
+        if self.startsFromPbe():
+            head = [b'# The job runs PBE first, for the starting orbitals: a copy of this input with 1 here.',
+                    b'@SET ' + START + b' 0']
+            runLines = self.eitherRun([b'  RUN_TYPE ENERGY'], runLines)
+        return b'\n'.join(head + [b'&GLOBAL', b'  PROJECT ' + self.projectName()] + runLines + [b'  PRINT_LEVEL MEDIUM', b'  ECHO_INPUT', b'&END GLOBAL'])
 
     def needsForces(self):
         return self.value('RunType') == b'Geometry' or self.flag('ES.Runtype.GPW.PrintForces', 1)
@@ -330,7 +467,12 @@ class CP2K(Generator):
     # Keep one final wavefunction under a fixed name for the stored outputs.
     def scfLines(self):
         guess = b'RESTART' if self.value('ES.Theory.SCF.OrbitalGuessFile') not in (b'', b'0') else b'ATOMIC'
-        lines = [b'&SCF', b'  SCF_GUESS ' + guess,
+        start = self.startsFromPbe()
+        guessLines = self.eitherRun([b'  SCF_GUESS ATOMIC'], [b'  SCF_GUESS RESTART']) if start else [b'  SCF_GUESS ' + guess]
+        saved = [b'      FILENAME =cp2k-RESTART.wfn']
+        if start:
+            saved = self.eitherRun([b'      FILENAME =' + START_WFN], saved)
+        lines = [b'&SCF'] + guessLines + [
                  b'  MAX_SCF ' + self.intOr('ES.Theory.GPW.MaxScf', b'100'),
                  b'  EPS_SCF ' + self.numOr('ES.Theory.GPW.EpsScf', b'1.0E-6')]
         if self.flag('ES.Theory.GPW.UseOT', 1):
@@ -352,12 +494,18 @@ class CP2K(Generator):
                       b'    NBROYDEN ' + self.intOr('ES.Theory.GPW.NBroyden', b'8'), b'  &END MIXING']
             if numeric(temp) > 0:
                 lines += [b'  &SMEAR', b'    METHOD FERMI_DIRAC', b'    ELECTRONIC_TEMPERATURE [K] ' + temp, b'  &END SMEAR']
-        lines += [b'  &PRINT', b'    &RESTART ON', b'      FILENAME =cp2k-RESTART.wfn', b'      BACKUP_COPIES 0', b'    &END RESTART', b'  &END PRINT', b'&END SCF']
+        lines += [b'  &PRINT', b'    &RESTART ON'] + saved + [b'      BACKUP_COPIES 0', b'    &END RESTART', b'  &END PRINT', b'&END SCF']
         return lines
 
     def xcLines(self):
         f = self.functionalInfo()
-        lines = [b'&XC', b'  &XC_FUNCTIONAL'] + indent(4, f['lines']) + [b'  &END XC_FUNCTIONAL']
+        if self.isHybrid():
+            lines = self.hybridLines()
+            if self.startsFromPbe():
+                lines = self.eitherRun([b'&XC_FUNCTIONAL PBE', b'&END XC_FUNCTIONAL'], lines)
+            lines = [b'&XC'] + indent(2, lines)
+        else:
+            lines = [b'&XC', b'  &XC_FUNCTIONAL'] + indent(4, f['lines']) + [b'  &END XC_FUNCTIONAL']
         dispersion = self.dispersionType()
         if dispersion:
             lines += [b'  &VDW_POTENTIAL', b'    POTENTIAL_TYPE PAIR_POTENTIAL', b'    &PAIR_POTENTIAL',
@@ -372,7 +520,8 @@ class CP2K(Generator):
         u = {row[0]: row for row in self.hubbardRows()}
         lines = []
         for el in self.species:
-            lines += [b'&KIND ' + el, b'  BASIS_SET ' + self.kindBasis[el], b'  POTENTIAL ' + self.kindPotential[el]]
+            aux = [b'  BASIS_SET AUX_FIT ' + self.kindAux[el]] if el in self.kindAux else []
+            lines += [b'&KIND ' + el, b'  BASIS_SET ' + self.kindBasis[el]] + aux + [b'  POTENTIAL ' + self.kindPotential[el]]
             if self.kindPotentialFile[el] != self.potentialFileName():
                 lines.append(b'  POTENTIAL_FILE_NAME ' + self.libraryDeckName(self.kindPotentialFile[el]))
             if el in u:
@@ -391,6 +540,8 @@ class CP2K(Generator):
         guess = self.value('ES.Theory.SCF.OrbitalGuessFile')
         if guess not in (b'', b'0'):
             dft.append(b'  WFN_RESTART_FILE_NAME ' + guess)
+        elif self.startsFromPbe():
+            dft.append(b'  WFN_RESTART_FILE_NAME ' + START_WFN)
         dft += [b'  BASIS_SET_FILE_NAME ' + self.libraryDeckName(name) for name in self.basisFilesInDeck]
         dft.append(b'  POTENTIAL_FILE_NAME ' + self.libraryDeckName(self.potentialFileName()))
         charge = self.value('Charge')
@@ -402,7 +553,7 @@ class CP2K(Generator):
                 b'    REL_CUTOFF ' + self.numOr('ES.Theory.GPW.RelCutoff', b'60'), b'  &END MGRID',
                 b'  &QS', b'    METHOD GPW', b'    EPS_DEFAULT 1.0E-10', b'  &END QS',
                 b'  &POISSON', b'    PERIODIC XYZ', b'  &END POISSON']
-        dft += indent(2, self.scfLines()) + indent(2, self.xcLines())
+        dft += indent(2, self.scfLines()) + indent(2, self.xcLines()) + indent(2, self.admmLines())
         # CP2K's default Hirshfeld shape (GAUSSIAN) gives wrong charges for ions
         # such as Na; DENSITY uses atomic reference densities.  The input is
         # echoed (ECHO_INPUT) because the output never names the shape.
@@ -504,6 +655,8 @@ class CP2K(Generator):
         self.verifyPeriodic()
         self.verifyRunType()
         self.resolveLibrary()
+        self.resolveAuxiliaryBasis()
+        self.resolveExchange()
         self.verifyDispersion()
         self.warnOnOddElectronCount()
 
