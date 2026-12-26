@@ -235,7 +235,7 @@ The occupations must be `Smearing (metal)` or `Tetrahedra`: with fixed
 occupations Quantum ESPRESSO requires the total magnetisation of the cell.
 
 **Moment per atom:** after a spin-polarised calculation, **Properties >
-Charges > Spin Moments (Mulliken or atomic sphere)** lists the moment of each
+Charges > Spin Moments (atomic spheres)** lists the moment of each
 atom, spin up minus spin down, and colours the structure by it. For an
 optimisation the values are those of the last step. Quantum ESPRESSO integrates
 the moment in a sphere around each atom. The space between the spheres is not

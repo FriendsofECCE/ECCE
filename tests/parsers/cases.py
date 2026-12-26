@@ -2127,8 +2127,8 @@ CASES = [
             'EHUBBARD': dict(blocks=1, keys={
                 'EHUBBARD': {'values': '0.023003265', 'units': 'Hartree'}}),
             #  The "magn:" column of the fixture, Ni then O.
-            'SPINMOM': dict(blocks=1, keys={
-                'SPINMOM': {'size': '2', 'values': '1.6572 0.3197'}}),
+            'SPHERESPIN': dict(blocks=1, keys={
+                'SPHERESPIN': {'size': '2', 'values': '1.6572 0.3197'}}),
         },
     ),
     dict(
@@ -2139,8 +2139,8 @@ CASES = [
         fixture='qe/spin/fe_scf.pwout',
         parse_args=('.', 'Energy', 'PW', 'PW', '0'),
         expect={
-            'SPINMOM': dict(blocks=1, keys={
-                'SPINMOM': {'size': '1', 'values': '2.2716'}}),
+            'SPHERESPIN': dict(blocks=1, keys={
+                'SPHERESPIN': {'size': '1', 'values': '2.2716'}}),
         },
     ),
     dict(
@@ -2151,8 +2151,8 @@ CASES = [
         fixture='qe/spin/cr2_afm.pwout',
         parse_args=('.', 'Energy', 'PW', 'PW', '0'),
         expect={
-            'SPINMOM': dict(blocks=1, keys={
-                'SPINMOM': {'size': '2', 'values': '1.2117 -1.2119'}}),
+            'SPHERESPIN': dict(blocks=1, keys={
+                'SPHERESPIN': {'size': '2', 'values': '1.2117 -1.2119'}}),
         },
     ),
     dict(
@@ -2166,8 +2166,8 @@ CASES = [
         silent_ok={
             'GEOMTRACE': 'Stashed; qe.energy publishes it with the energy.'},
         expect={
-            'SPINMOM': dict(blocks=14, keys={
-                'SPINMOM': {'size': '2', 'values': '0.0000 -0.0000'}}),
+            'SPHERESPIN': dict(blocks=14, keys={
+                'SPHERESPIN': {'size': '2', 'values': '0.0000 -0.0000'}}),
         },
     ),
     dict(

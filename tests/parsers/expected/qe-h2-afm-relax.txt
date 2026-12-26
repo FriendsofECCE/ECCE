@@ -5,7 +5,7 @@ fixture: qe/spin/h2_afm_relax.pwout (2029 lines)
 args:    '.' 'Geometry' 'PW' 'PW' '0'
 
 [VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
-  Begin=Program PWSCF
+  Begin=Program (?:PWSCF|NEB)
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 26Dec2026 at  2:43: 8'
     key: VERSION
@@ -797,7 +797,7 @@ args:    '.' 'Geometry' 'PW' 'PW' '0'
       units: Hartree/Bohr
 
 [CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
-  Begin=^\s*PWSCF\s*:
+  Begin=^\s*(?:PWSCF|NEB)\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=2022 fed=1 rc=0 first-fed='     PWSCF        :     18.40s CPU     27.75s WALL'
     key: CPUSEC
@@ -992,77 +992,77 @@ args:    '.' 'Geometry' 'PW' 'PW' '0'
   block 14: begin-line=1970 fed=5 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     (script emitted no property)
 
-[SPINMOM]  Script=qe.sitemag  Freq=all  Skip=1  Lines=-
+[SPHERESPIN]  Script=qe.sitemag  Freq=all  Skip=1  Lines=-
   Begin=^\s+Magnetic moment per site
   End=^\s*$
   begins=14 delivered=14 buffered_away=0
   block 1: begin-line=231 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5975    magn:    0.4577    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.4577 -0.4577
       units: e
   block 2: begin-line=351 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5743    magn:    0.4051    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.4051 -0.4050
       units: e
   block 3: begin-line=474 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5481    magn:    0.3348    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.3348 -0.3348
       units: e
   block 4: begin-line=625 fed=3 rc=0 first-fed='     atom:    1    charge:    0.5095    magn:    0.1809    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.1809 -0.1808
       units: e
   block 5: begin-line=800 fed=3 rc=0 first-fed='     atom:    1    charge:    0.4747    magn:    0.0066    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0066 -0.0066
       units: e
   block 6: begin-line=909 fed=3 rc=0 first-fed='     atom:    1    charge:    0.4277    magn:    0.0029    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0029 -0.0029
       units: e
   block 7: begin-line=1026 fed=3 rc=0 first-fed='     atom:    1    charge:    0.3750    magn:    0.0008    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0008 -0.0008
       units: e
   block 8: begin-line=1157 fed=3 rc=0 first-fed='     atom:    1    charge:    0.3132    magn:    0.0001    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0001 -0.0001
       units: e
   block 9: begin-line=1286 fed=3 rc=0 first-fed='     atom:    1    charge:    0.2414    magn:    0.0000    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0000 -0.0000
       units: e
   block 10: begin-line=1413 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1632    magn:    0.0000    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0000 -0.0000
       units: e
   block 11: begin-line=1538 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1314    magn:    0.0000    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0000 -0.0000
       units: e
   block 12: begin-line=1649 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1343    magn:    0.0000    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0000 -0.0000
       units: e
   block 13: begin-line=1760 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1334    magn:    0.0000    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0000 -0.0000
       units: e
   block 14: begin-line=1911 fed=3 rc=0 first-fed='     atom:    1    charge:    0.1334    magn:    0.0000    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 0.0000 -0.0000
       units: e

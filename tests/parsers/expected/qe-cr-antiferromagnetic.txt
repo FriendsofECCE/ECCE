@@ -5,7 +5,7 @@ fixture: qe/spin/cr2_afm.pwout (525 lines)
 args:    '.' 'Energy' 'PW' 'PW' '0'
 
 [VERSION]  Script=qe.version  Freq=first  Skip=0  Lines=1
-  Begin=Program PWSCF
+  Begin=Program (?:PWSCF|NEB)
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=2 fed=1 rc=0 first-fed='     Program PWSCF v.6.7MaX starts on 26Dec2026 at  2:43:37'
     key: VERSION
@@ -157,7 +157,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       units: Hartree/Bohr
 
 [CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
-  Begin=^\s*PWSCF\s*:
+  Begin=^\s*(?:PWSCF|NEB)\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=518 fed=1 rc=0 first-fed='     PWSCF        :      3.81s CPU      4.27s WALL'
     key: CPUSEC
@@ -202,12 +202,12 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: 1
       units: NA
 
-[SPINMOM]  Script=qe.sitemag  Freq=all  Skip=1  Lines=-
+[SPHERESPIN]  Script=qe.sitemag  Freq=all  Skip=1  Lines=-
   Begin=^\s+Magnetic moment per site
   End=^\s*$
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=313 fed=3 rc=0 first-fed='     atom:    1    charge:   12.2805    magn:    1.2117    constr:    0.0000'
-    key: SPINMOM
+    key: SPHERESPIN
       size: 2
       values: 1.2117 -1.2119
       units: e

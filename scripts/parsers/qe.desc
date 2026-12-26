@@ -313,7 +313,7 @@ Lines=1
 
 # Collinear spin: one moment per atom, printed at the end of every SCF cycle.
 # Frequency=all so the last step wins.
-[SPINMOM]
+[SPHERESPIN]
 Script=qe.sitemag
 Begin=^\s+Magnetic moment per site
 Frequency=all

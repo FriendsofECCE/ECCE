@@ -1293,7 +1293,7 @@ The tick in Theory Details shows when the environment
 variable `ECCE_FRAGMENTS` is 2 or more; the Calculation Editor sets it.
 
 Check the result: `SPINMOM` (Mulliken spin per atom, up minus down; panel
-**Spin Moments (Mulliken or atomic sphere)**) has opposite signs on the two ions, and `S2`
+**Mulliken Spin Moments**) has opposite signs on the two ions, and `S2`
 (panel **S\*\*2**; Gaussian: before annihilation) is near 1 for one electron on each, not
 0 (closed shell). ORCA and Gaussian 16 store both for every unrestricted run
 that prints them; calculations finished before this have `SPINMOM` only after
@@ -3140,9 +3140,9 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   total density cube files; they are stored in `Outputs/` and shown in the
   **Cube File** panel, for rectangular cells only.
 - **Quantum ESPRESSO, spin:** a collinear spin-polarised run gives the moment
-  per atom as `SPINMOM` (#181). Here it is the integral in a sphere around the
-  atom, not a Mulliken population as for CP2K, ORCA and Gaussian; do not compare
-  the two as numbers. Starts per element or atom:
+  per atom as `SPHERESPIN` (panel **Spin Moments (atomic spheres)**, #181): the
+  integral in a sphere around the atom, not a Mulliken population (`SPINMOM` of
+  CP2K, ORCA and Gaussian); do not compare the two as numbers. Starts per element or atom:
   `ES.Theory.PW.MagnetizationAtoms1` to `4` (`Fe`, or `1, 3-5`) with
   `ES.Theory.PW.Magnetization1` to `4` (-1 to 1); they need
   `ES.Theory.PW.SpinType: Unrestricted` or a multiplicity above 1, and a later

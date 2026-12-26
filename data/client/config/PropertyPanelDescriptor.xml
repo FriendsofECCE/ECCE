@@ -347,7 +347,7 @@
   </PropertyPanel>
 
   <PropertyPanel>
-    <name>Spin Moments (Mulliken or atomic sphere)</name>
+    <name>Mulliken Spin Moments</name>
     <group>Charges</group>
     <class>MullikenPanel</class>
     <consumer>true</consumer>
@@ -362,6 +362,15 @@
     <consumer>true</consumer>
     <allowPin>false</allowPin>
     <property name="HIRSHFELDSPIN"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Spin Moments (atomic spheres)</name>
+    <group>Charges</group>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="SPHERESPIN"/>
   </PropertyPanel>
 
   <PropertyPanel>
