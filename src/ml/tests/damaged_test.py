@@ -187,6 +187,18 @@ def damaged(d):
     refused("a wide tensor many times", d, exchanged({("weight", weight(0)): (10000, 10000)}, [("weight", weight(k)) for k in (1, 2)]), "wider than")
     refused("a long tensor many times", d, exchanged({("weight", weight(0)): (200000, 640)}, [("weight", weight(k)) for k in (1, 2)]), "larger than any")
 
+    # Values that are stored twice.  The layers share one activation: the second gets its own.
+    act = after("layer1", lambda o: o[1] == OPS[after("layer0", lambda q: q[1] == "act") + 1][1])
+    own = b"ce3nn.math._normalize_activation\nnormalize2mom\n)\x81}(" + text(b"cst") + b"G" + struct.pack(">d", 1.6791767923989418) + \
+        text(b"f") + b"ctorch.nn.functional\nsilu\nub"
+    gain = after("cst", lambda o: o[0] == "BINFLOAT")
+    for what, first in (("another gain", 1.5), ("gain that is not a number", nan)):
+        pickle = PICKLE[:OPS[gain][2]] + b"G" + struct.pack(">d", first) + PICKLE[OPS[gain + 1][2]:OPS[act + 1][2]] + own + PICKLE[OPS[act + 2][2]:]
+        refused(what, d, pack({ROOT + "data.pkl": pickle}), "two different values for the gain")
+    for what, first in (("other covalent radii", 7.0), ("radius that is not a number", nan)):
+        refused(what, d, values("covalent_radii", first), "two different values for the covalent radii")
+    refused("another cutoff radius", d, values("r_max", 4.0), "two different values for the cutoff radius")
+
     refused("two atoms at one place", d, MODEL, "Atoms 1 (Si) and 2 (Si)", "2\n\nSi 0 0 0\nSi 0 0 0.000001\n")
     refused("an atom and its image", d, MODEL, "Atoms 1 (Si) and 2 (Si)", crystal("2.7 2.7 0"))
     refused("Lattice without quotes", d, MODEL, "quotation marks", crystal("1 1 1", "Lattice=[5 0 0 0 5 0 0 0 5]"))

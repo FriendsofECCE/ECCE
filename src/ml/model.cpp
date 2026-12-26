@@ -42,6 +42,11 @@ Ref part(const Ref& m, const std::string& name) {
   return c;
 }
 
+// Two numbers of the file that this program keeps as one; NaN is not equal.
+void same(const std::vector<double>& a, const std::vector<double>& b, const std::string& what) {
+  if (a != b) damaged("it has two different values for " + what + ".");
+}
+
 std::string shortName(const Ref& m) { return m->s.substr(m->s.rfind('.') + 1); }
 
 // About ten times what the published models need: 64 hidden values and 51
@@ -127,7 +132,9 @@ RadialNet network(const Ref& m, Budget& budget) {
     Ref act = l->attr("act");
     if (!act || act->kind == Node::None) act = l->child("act");
     if (!act) unsupported("a radial network has no activation function.");
-    n.gain = scalar(act, "cst");
+    const double gain = scalar(act, "cst");
+    if (k > 0) same({n.gain}, {gain}, "the gain of a radial network");
+    n.gain = gain;
     const Ref f = act->attr("f");
     if (!f || f->s.find("silu") == std::string::npos) unsupported("a radial network has another activation than SiLU.");
   }
@@ -411,6 +418,7 @@ void Model::read(const std::string& path) {
   numBasis = static_cast<int>(besselWeights.size());
   besselPrefactor = scalar(bessel, "prefactor");
   cutoffPower = scalar(rad, "cutoff_fn.p");
+  for (const char* r : {"bessel_fn.r_max", "cutoff_fn.r_max"}) same({rMax}, {scalar(rad, r)}, "the cutoff radius");
   if (const Ref a = rad->attr("apply_cutoff")) cutoffOnBasis = a->i != 0;
   if (const Ref t = rad->child("distance_transform")) {
     if (shortName(t) != "AgnesiTransform") unsupported("its distance transform is a " + shortName(t) + ".");
@@ -424,7 +432,9 @@ void Model::read(const std::string& path) {
     if (c.size() != 4) unsupported("its pair repulsion has an unknown form.");
     std::copy(c.data.begin(), c.data.end(), zblC);
     zblExp = scalar(z, "a_exp"); zblPrefactor = scalar(z, "a_prefactor"); zblPower = scalar(z, "p");
-    covalentRadii = need(z, "covalent_radii")->data;
+    const std::vector<double>& radii = need(z, "covalent_radii")->data;
+    if (agnesi) same(covalentRadii, radii, "the covalent radii");
+    covalentRadii = radii;
   }
   const auto sh = irreps(part(m, "spherical_harmonics"), "irreps_out");
   lMax = static_cast<int>(sh.size()) - 1;
