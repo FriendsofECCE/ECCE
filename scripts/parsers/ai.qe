@@ -580,8 +580,7 @@ class Qe(Generator):
         rows = self.hubbardRows()
         if not rows:
             return []
-        given = {el: u for el, _, u in rows}
-        return [b'  lda_plus_u = .true.', b'  lda_plus_u_kind = 0', b"  U_projection_type = '" + self.hubbardProjector() + b"'"] + [b'  Hubbard_U(%d) = %s' % (i, given[el]) for i, (_, el, _) in enumerate(self.kinds, 1) if el in given]
+        return [b'  lda_plus_u = .true.', b'  lda_plus_u_kind = 0', b"  U_projection_type = '" + self.hubbardProjector() + b"'"] + [b'  Hubbard_U(%d) = %s' % (i, u) for el, orb, u in rows for i, (_, kind, _) in enumerate(self.kinds, 1) if kind == el]
 
     # QE 7.1 and later: the HUBBARD card names the orbital.
     def QEHubbard(self, *args):
