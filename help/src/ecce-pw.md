@@ -107,9 +107,55 @@ which atoms are displaced and in which directions.
    and the output has a warning.
 2. Launch. The modes are in the Viewer under **Properties**, as for a molecule.
 
-- The first three modes are translations of the whole crystal, with frequency
-  0. The output gives the frequencies they had before the acoustic sum rule
-  was applied, as an estimate of the numerical error.
+The first three modes are translations of the whole crystal, with frequency 0.
+The output also gives the frequencies the translations had before the acoustic
+sum rule was applied. They measure the error of the grid on which the
+exchange-correlation energy is calculated.
+
+A single molecule in a box can also turn as a whole. When its images are at least
+4.5 Å apart, its three rotations (two for a linear molecule) follow the
+translations, also with frequency 0. They are not vibrations. The output gives
+the frequencies they had in the box: the grid and the forces between the images
+of a polar molecule make them differ from 0, up to 65 cm⁻¹ for water in a box of
+8 Å. In a layer or a molecular crystal all modes are kept.
+
+Checks with the pseudopotentials delivered with ECCE, in cm⁻¹. The structures
+were relaxed with the same functional; "other programs" are published plane-wave
+calculations with the same functional, at their own relaxed structures. For NaCl
+the relaxed lattice constant is 5.70 Å with ECCE-PW and 5.65 Å in [4]; at 5.65 Å
+ECCE-PW gives 161 cm⁻¹.
+
+| crystal | mode | ECCE-PW | other programs | measured |
+|---|---|---|---|---|
+| silicon, LDA | optical | 514 | 514 [1] | 520 [2] |
+| silicon, PBE | optical | 504 | 502 [1] | 520 [2] |
+| diamond, PBE | optical | 1293 | 1289 [6] | 1332.5 [3] |
+| MgO, PBE | transverse | 366 | 373 [1] | 396 [1] |
+| NaCl, PBE | transverse | 150 | 154 [4] | 164 [5], 167 [4] |
+
+Molecules, relaxed with PBE in a box of 8 Å with 90 Ry, against ECCE-QM (PBE,
+def2-QZVPP), in cm⁻¹:
+
+| molecule | ECCE-PW | ECCE-QM |
+|---|---|---|
+| water | 1604, 3702, 3814 | 1596, 3709, 3813 |
+| carbon dioxide | 643 (twice), 1319, 2346 | 643 (twice), 1321, 2355 |
+
+Between a cutoff of 60 and one of 160 Ry the mode of NaCl at a fixed lattice
+constant changes by 0.7 cm⁻¹, and that of MgO by 17 cm⁻¹, of which 0.1 cm⁻¹
+above 90 Ry. Repeat the calculation with a higher cutoff and more k-points
+before the result is used.
+
+Sources: [1] L. He and others, arXiv 1309.4805, Tables III and VII; the measured
+value is the one cited there. [2] Himanshi and others, arXiv 2001.08458.
+[3] H. Boppart and others, Phys. Rev. B 32, 1423 (1985). [4] M. Pols and
+N. A. Spaldin, arXiv 2606.08820, Table S1, with the measurement of G. Raunio,
+Phys. Rev. 178, 1496 (1969). [5] J. A. Reissland, The Physics of Phonons (1973),
+as cited in arXiv 1601.08107. [6] N. Mounet and N. Marzari, arXiv
+cond-mat/0412643, Table III.
+
+Limits:
+
 - Infrared intensities are not calculated: they need the Born charges.
 - In a polar crystal such as NaCl the frequencies are those of the transverse
   modes. The splitting into longitudinal and transverse modes (LO-TO) is not

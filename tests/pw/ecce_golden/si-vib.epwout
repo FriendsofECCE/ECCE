@@ -28,13 +28,13 @@ Threads              2
 
 Self-consistent field; error: electrostatic energy of the change of the density
  iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
-    1         -8.4530177044            3.031e-02            3.9       0.17
-    2         -8.4556909026            1.253e-03            2.6       0.13
-    3         -8.4557861864            1.697e-05            3.0       0.16
-    4         -8.4557886341            1.836e-07            3.1       0.15
-    5         -8.4557886986            1.643e-08            3.1       0.12
-    6         -8.4557887011            1.369e-09            2.7       0.09
-    7         -8.4557887013            1.578e-11            2.5       0.10
+    1         -8.4530177044            3.031e-02            3.9       0.14
+    2         -8.4556909026            1.253e-03            2.6       0.10
+    3         -8.4557861864            1.697e-05            3.0       0.14
+    4         -8.4557886341            1.836e-07            3.1       0.12
+    5         -8.4557886986            1.643e-08            3.1       0.11
+    6         -8.4557887011            1.369e-09            2.7       0.10
+    7         -8.4557887013            1.578e-11            2.5       0.09
 converged in 7 iterations
 
 Band energies (eV); k in units of the reciprocal lattice vectors
@@ -69,21 +69,21 @@ Energy per cell                 Hartree              Ry
   per atom                  -4.2278943506      -8.4557887013
 Same from the band energies (Harris-Foulkes): -8.4557887013 Hartree
 
-Time (s): setup 0.16, bands 0.72, density 0.11, potential 0.19
+Time (s): setup 0.09, bands 0.62, density 0.10, potential 0.17
 
 Forces (Hartree/bohr)
       1 Si      0.0000000000    0.0000000000   -0.0000000000
       2 Si     -0.0000000000   -0.0000000000    0.0000000000
 End of forces
 Largest force        0.000000 Hartree/bohr = 0.000000 eV/Angstrom
-Net force removed    -0.0000000000 -0.0000000000 -0.0000000000 Hartree/bohr
-Largest correction for the density not fully converged: 4.06e-34 Hartree/bohr
+Net force removed    -0.0000000000 -0.0000000000 0.0000000000 Hartree/bohr
+Largest correction for the density not fully converged: 9.44e-34 Hartree/bohr
 Time for the forces 0.05 s
 
-Displaced structures: finite differences of the forces, step 0.0189 bohr
+Displaced structures: finite differences of the forces, step 0.018897 bohr
 Largest force before the displacements 0.000000 Hartree/bohr
-Displacement 1 of 2: atom 1 Si by 0.0189 0.0000 0.0000 bohr, 5 iterations, 18 k-points, 1.7 s in all
-Displacement 2 of 2: atom 2 Si by 0.0189 0.0000 0.0000 bohr, 5 iterations, 18 k-points, 3.2 s in all
+Displacement 1 of 2: atom 1 Si by 0.0189 0.0000 0.0000 bohr, 5 iterations, 18 k-points, 1.4 s in all
+Displacement 2 of 2: atom 2 Si by 0.0189 0.0000 0.0000 bohr, 5 iterations, 18 k-points, 2.8 s in all
 
 Vibrations (cm-1), 6 modes of 2 atoms, with the period of the cell
 Mode     1        0.000  translation
@@ -95,20 +95,20 @@ Mode     2        0.000  translation
 Mode     3        0.000  translation
       1 Si     0.0000000   0.0000000   0.7071068
       2 Si     0.0000000   0.0000000   0.7071068
-Mode     4      513.306
+Mode     4      513.309
       1 Si    -0.7071068   0.0000000   0.0000000
       2 Si     0.7071068   0.0000000   0.0000000
-Mode     5      513.306
+Mode     5      513.309
       1 Si     0.0000000  -0.7071068   0.0000000
       2 Si     0.0000000   0.7071068   0.0000000
-Mode     6      513.306
+Mode     6      513.309
       1 Si     0.0000000   0.0000000  -0.7071068
       2 Si     0.0000000   0.0000000   0.7071068
 End of vibrations
 Acoustic sum rule: before it the three translations had -1.71, -1.71, -1.71 cm-1 (exact: 0)
-  An estimate of the numerical error of low frequencies; one of w cm-1 is changed by about a^2/2w.
+  It comes from the grid of the exchange-correlation energy; the sum rule takes it from the force of an atom on itself.
 No infrared intensities, and no splitting of longitudinal and transverse modes in polar crystals: the frequencies
   are the transverse ones.
-Time for the vibrations 3.19 s, 2 displaced structures
-Wall time 4.60 s
+Time for the vibrations 2.78 s, 2 displaced structures
+Wall time 3.87 s
 ecce-pw finished normally

@@ -3858,7 +3858,8 @@ as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
 `.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra; `.DosByElement`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
 `ES.Runtype.ECCEPW.Pressure` in GPa), Vibration and GeoVib (`ES.Runtype.ECCEPW.VibStep`, the displacement in
-Angstrom, 0.01): Gamma-point modes of the cell as `VIBFREQ` and `VIB`, the three translations first with frequency 0;
+Angstrom, 0.01): Gamma-point modes of the cell as `VIBFREQ` and `VIB`, the three translations first with frequency 0,
+then the 2 or 3 rotations of a single molecule in vacuum, also 0 (images at least 4.5 Angstrom apart; the output has their values before);
 no infrared intensities, no LO-TO splitting. 28 elements. A `Charge` is made neutral by a uniform background
 (input `charge`); the energy depends on the cell size, and the stress and `OptimizeCell` are refused with it.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,

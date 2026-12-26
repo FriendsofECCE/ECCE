@@ -61,6 +61,18 @@ static void carried(const char* name, const std::string& pseudo, const Eigen::Ma
   failures += !ok;
 }
 
+static void molecule(const char* name, const Vector3d& box, const std::vector<Vector3d>& atoms, bool expected) {
+  Crystal c;
+  c.cell = Cell(Eigen::Matrix3d(box.asDiagonal()));
+  for (const Vector3d& r : atoms) c.atoms.push_back({0, r});
+  const std::vector<Vector3d> at = freeMolecule(c);
+  bool ok = at.empty() != expected;
+  // Joined: every atom within 4 bohr of the first.
+  for (const Vector3d& r : at) ok = ok && (r - at[0]).norm() < 4;
+  std::printf("%-34s %s  %s\n", name, at.empty() ? "a crystal" : "a molecule", ok ? "ok" : "FAIL");
+  failures += !ok;
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) return 2;
   const std::string pseudo = argv[1];
@@ -84,5 +96,10 @@ int main(int argc, char** argv) {
   o.smearing = Smearing::Gaussian;
   o.width = 0.01;
   carried("bcc Fe, spin", pseudo, bcc * 2.71, {{"Fe", {0, 0, 0}}}, o, {3, 3, 3}, Vector3d::Zero(), false);
+  const std::vector<Vector3d> water{{0.1, 0.1, 0.1}, {0.1, 1.5, -1}, {0.1, 13.8, 14}};
+  molecule("water across the border of a box", {15, 15, 15}, water, true);
+  molecule("water in a tight box", {15, 15, 8}, water, false);
+  molecule("a chain", {4, 20, 20}, {{0, 0, 0}, {2, 0, 0}}, false);
+  molecule("two atoms far apart", {40, 20, 20}, {{0, 0, 0}, {15, 0, 0}}, false);
   return failures != 0;
 }

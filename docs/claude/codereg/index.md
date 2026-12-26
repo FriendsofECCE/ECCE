@@ -145,6 +145,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [MD energies and frames are written at different intervals: pair them by time (FRAMETIME), never by number (#1181)](md-frames-have-their-own-times-1181.md)
 - [ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack that comes with ECCE (#1189)](ecce-pw-code-registration-1189.md)
 - [ECCE-PW D3(BJ): one library with ECCE-QM, cutoffs of Quantum ESPRESSO, where it is wired](eccepw-d3bj-dispersion.md)
+- [ECCE-PW vibrations: the grid error sits in each atom's block with itself](eccepw-vibrations-sum-rule.md) - why the sum rule is applied to the diagonal blocks, rotations of a molecule in a box
 - [ECCE-PW examples (Al, Si, NaCl bands): made by make_pw_bands.py, stored by preparse.py; metals with fixed occupations (#1191)](ecce-pw-examples-1191.md)
 - [ECCE-MD as a code: what can be set up, parameters from the recognised molecules, a pack that comes with ECCE (#1181)](ecce-md-code-registration-1181.md)
 - [ECCE-MD class examples: made in src/md/examples, shipped as imports in General Chemistry (#1183)](ecce-md-examples-1183.md)

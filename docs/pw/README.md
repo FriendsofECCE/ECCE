@@ -97,7 +97,7 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
 | `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z`, and `fixed` after them for an atom that `relax` may not move | required |
 | `charge Q` | charge of the cell, with a uniform background; no stress, no `relax cell` | 0 |
-| `vibrations yes` | Gamma-point frequencies from finite differences of the forces, after `relax` if that is given | no |
+| `vibrations yes` | Gamma-point frequencies from finite differences of the forces, after `relax` if that is given; translations, and the rotations of a single molecule in vacuum, are given as 0 | no |
 | `vibration_step X bohr` | displacement of the atoms, at most 0.2 bohr | 0.02 bohr |
 
 ### Metals
@@ -504,8 +504,9 @@ common materials.
   1e-5 Hartree; skipped until `make_relax_reference.py` has made `relax_reference.json`
 - `pw_vibration_unit`: the orbitals carried from the k-points of a crystal with symmetry to
   those of a displaced one solve its Hamiltonian (diamond, wurtzite, iron with spin)
-- `pw_vibrations`: frequencies with symmetry and without within 0.3 cm-1, the highest mode
-  against the curvature of the energy within 2 cm-1: Si, SiC, a layer, iron with spin
+- `pw_vibrations`: frequencies with symmetry and without within 0.2 cm-1, the highest mode
+  against the curvature of the energy within 1.5 cm-1: Si, a layer of SiC, iron with spin;
+  NaCl on two grids within 1 cm-1; the rotations of H2 and H3+ in a box
 - `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
   until `make_forces_reference.py` has made `forces_reference.json`.
 - `pw_stress`: strained Si (all six components), NaCl (xx, yz) and Al (4 atoms, cold
