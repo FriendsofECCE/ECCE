@@ -594,13 +594,14 @@ wxDialog *GmxPrepare::makeVerifyDialog()
    wxStaticText *h0 = new wxStaticText(dlg, wxID_ANY, _("Checks"));
    h0->SetFont(h0->GetFont().Bold());
    col->Add(h0, 0, wxLEFT | wxTOP, 8);
+   std::shared_ptr<RemoteInputCheck::Staged> staged;
    wxTextCtrl *checks = new wxTextCtrl(dlg, wxID_ANY,
-       wxString::FromUTF8(checkText().c_str()), wxDefaultPosition,
+       wxString::FromUTF8(checkText(&staged).c_str()), wxDefaultPosition,
        wxSize(-1, 90), wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP);
    checks->SetName("verify-checks");
    checks->SetInsertionPoint(0);
    col->Add(checks, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 8);
-   if (wxWindow *row = makeRemoteCheck(dlg, checks))
+   if (wxWindow *row = makeRemoteCheck(dlg, checks, staged))
       col->Add(row, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 8);
    const wxFont mono(wxFontInfo().Family(wxFONTFAMILY_TELETYPE));
    const long style = wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP;

@@ -20,8 +20,8 @@ class wxTextCtrl;
 class RemoteCheckRow : public wxPanel
 {
   public:
-    /// prepare puts the inputs into a new folder and fills in the job; an
-    /// exception's text is shown.  launch: the task's machine and login.
+    /// prepare fills in the job on the GUI thread, without waiting for a
+    /// file or a server; an exception's text is shown.  launch: the task's machine and login.
     RemoteCheckRow(wxWindow *parent, wxTextCtrl *text, const std::string& code,
                    const Launchdata& launch,
                    std::function<void(RemoteInputCheck::Job&)> prepare);

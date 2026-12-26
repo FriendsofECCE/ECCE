@@ -184,7 +184,7 @@ void RemoteCheckRow::cancel()
   if (!p_shared) return;
   p_shared->cancelled = true;
   p_cancel->Disable();
-  say("Cancelled. The temporary folder on " + machine() + " is being removed.");
+  say("Cancelled. What was copied to " + machine() + " is being removed.");
 }
 
 void RemoteCheckRow::answered()

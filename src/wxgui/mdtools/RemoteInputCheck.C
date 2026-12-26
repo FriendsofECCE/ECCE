@@ -80,6 +80,13 @@ string check(const RemoteInputCheck::Job& job, RemoteInputCheck::Machine& on,
              const std::atomic<bool>& cancelled)
 {
   const string notRun = "The input was not checked on " + job.machine + ": ";
+  for (const string& f : job.inputs->files) {
+    if (cancelled) return "";
+    std::error_code e;
+    fs::copy_file(fs::u8path(job.inputs->dir + "/" + f), fs::u8path(job.dir + "/" + f), e);
+    if (e) return notRun + f + " could not be copied: " + e.message();
+  }
+  if (cancelled) return "";
   std::ofstream(fs::u8path(job.dir + "/ecce-check.params")) << "inputFile: " << job.input << "\n";
   Spawn::Result r = local(job.launchpp, {"-p", "ecce-check.params"}, job.dir);
   if (!r.ok()) return notRun + "\n" + trimmed(r.out + "\n" + r.problem);
@@ -177,6 +184,20 @@ string check(const RemoteInputCheck::Job& job, RemoteInputCheck::Machine& on,
   return leave(trimmed(answer));
 }
 
+}
+
+void RemoteInputCheck::Staged::list()
+{
+  files.clear();
+  std::error_code e;
+  for (fs::directory_iterator f(fs::u8path(dir), e), end; !e && f != end; f.increment(e))
+    if (f->is_regular_file()) files.push_back(f->path().filename().u8string());
+}
+
+RemoteInputCheck::Staged::~Staged()
+{
+  std::error_code e;
+  if (!dir.empty()) fs::remove_all(fs::u8path(dir), e);
 }
 
 string RemoteInputCheck::run(const Job& job, Machine& on, const std::atomic<bool>& cancelled)

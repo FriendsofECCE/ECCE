@@ -59,9 +59,10 @@ def main():
                                stderr=subprocess.STDOUT, universal_newlines=True)
             if mode == 'gone':
                 shutil.rmtree(str(staged))
+                shutil.rmtree(str(staged) + '-work')
                 return r.stdout
             left = sorted([p.name for p in there.iterdir()] + [p.name for p in work.iterdir()] +
-                          ([folder] if staged.exists() else []))
+                          [p.name for p in tmp.iterdir() if p.name.startswith('staged')])
             check(left == sorted(keep), 'nothing is left', left)
             return r.stdout
 
@@ -78,7 +79,12 @@ def main():
         check('Permission denied' in said and 'from Launch first' in said, 'no login', said)
         (tmp / 'ran').unlink()
         said = verify('exit 0', 'cancel')
-        check(not said.strip() and not (tmp / 'ran').exists(), 'cancelled during the copy', said)
+        check(said.strip() == 'logged in' and not (tmp / 'ran').exists(), 'cancelled during the copy', said)
+
+        said = verify('exit 0', 'stagecancel')
+        check(not said.strip(), 'cancelled before the login, while the inputs are copied', said)
+        said = verify('exit 0')
+        check('logged in' in said and 'is gone' not in said, "the window's own files stay", said)
 
         # A name that is a wildcard pattern, and a file that this pattern means.
         said = verify("grep -q one 'posre[1].itp' && grep -q two posre1.itp || { ls; exit 1; }",

@@ -1,7 +1,9 @@
 // RemoteInputCheck with this computer's sh as the machine; run by
-// verify_remote_test.py: DIR INPUT PARSERS GENSUB [cancel|nologin|drop|gone].
+// verify_remote_test.py: DIR INPUT PARSERS GENSUB [cancel|stagecancel|nologin|drop|gone].
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <thread>
 #include <glob.h>
 #include <unistd.h>
 #include "util/Spawn.H"
@@ -10,12 +12,13 @@
 using std::string;
 
 struct Here : RemoteInputCheck::Machine {
-  bool login = true, drop = false, gone = false, lost = false;
+  bool login = true, drop = false, gone = false, lost = false, opened = false;
   std::atomic<bool> *cancelAt = nullptr;
   bool open(string& why) override
   {
     if (!login) why = "Permission denied";
     lost = false;
+    opened = true;
     return login;
   }
   bool put(const std::vector<string>& files, const string& folder, string& why) override
@@ -60,7 +63,12 @@ int main(int argc, char **argv)
   if (argc < 5) return 2;
   const string parsers = argv[3], mode = argc > 5 ? argv[5] : "";
   RemoteInputCheck::Job job;
-  job.dir = argv[1];
+  auto staged = std::make_shared<RemoteInputCheck::Staged>();
+  staged->dir = argv[1];
+  staged->list();
+  job.inputs = staged;
+  job.dir = staged->dir + "-work";
+  std::filesystem::create_directory(job.dir);
   job.input = argv[2];
   job.code = "GROMACS";
   job.machine = "testhost";
@@ -74,6 +82,19 @@ int main(int argc, char **argv)
   here.drop = mode == "drop";
   here.gone = mode == "gone";
   if (mode == "cancel") here.cancelAt = &cancelled;
+  if (mode == "stagecancel") {
+    // Cancel while the staged files are copied: a large one is the second.
+    std::ofstream(staged->dir + "/large").close();
+    std::filesystem::resize_file(staged->dir + "/large", 200u << 20);
+    staged->files = {"topol.top", "large", "conf.gro"};
+    std::thread([&cancelled, first = job.dir + "/topol.top"] {
+      while (!std::filesystem::exists(first)) std::this_thread::yield();
+      cancelled = true;
+    }).detach();
+  }
   printf("%s\n", RemoteInputCheck::run(job, here, cancelled).c_str());
+  if (here.opened) printf("logged in\n");
+  for (const string& f : staged->files)
+    if (!std::filesystem::exists(staged->dir + "/" + f)) printf("staged %s is gone\n", f.c_str());
   return 0;
 }
