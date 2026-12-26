@@ -991,7 +991,7 @@ what is wrong. If the last kind does not fit, the box is made with fewer and the
 Optimize next. Test: `gromacs_box_of_molecules`.
 Crystals: `BoxKIND1=ice` (ice Ih, disordered protons, no net dipole, 0.92 g/cm³) or `crystal` (NaCl, or KCl with the
 positive ion `K`), size `BoxCELLS` = "a b c" unit cells; then `BoxKIND2`, the amounts and the density don't count. `BoxGAP`
-(nm, default 1.0) is the water on every side of the salt crystal, from `gmx solvate`; 0 = none. For any kind `BoxVACUUM` (nm) lengthens
+(nm, default 1.0) is the water on every side of the salt crystal, from `gmx solvate`; 0 = none. Waters it places between the ions are taken out again (the output gives the number). For any kind `BoxVACUUM` (nm) lengthens
 the box along z: a slab. Use constant volume, no dispersion correction, and a vacuum of at least twice the slab's thickness; not `ewald-geometry = 3dc`, at which grompp warns without walls
 (ECCE does not set these; the check of the later runs, `slab_checks` in `gmx_check.py`, warns where one is missing). Water model `tip4pice` (TIP4P/Ice) exists for this source only; ECCE writes its topology.
 Coordinates: `scripts/parsers/gmx_crystal.py`. Test: `gromacs_crystals` (no GROMACS).

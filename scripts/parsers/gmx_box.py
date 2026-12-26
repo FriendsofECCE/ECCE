@@ -231,7 +231,7 @@ def salt_kinds(ions, ff):
 
 def crystal(k, ff, water, ions, comb):
     """The species of an ice or a salt crystal, the box, its density (g/cm3), and
-    what is particular to it: note, start (lines of a .gro) and solvate."""
+    what is particular to it: note, start (lines of a .gro), solvate and gap (nm)."""
     cells = k['CELLS'].split()
     if len(cells) != 3 or not all(re.fullmatch(r'\d{1,3}', c) and int(c) for c in cells):
         raise BoxError('The size of the crystal must be three whole numbers of unit cells, for example 5 4 4.')
@@ -258,7 +258,7 @@ def crystal(k, ff, water, ions, comb):
             'no net dipole' if dipole < 1e-6 else 'net dipole that of %.2g molecules' % dipole)
         if water != 'tip4pice':
             note += '. TIP4P/Ice is the water model made for ice (it melts near 270 K); others melt lower'
-        species, solvate = [dict(sol, n=len(waters))], False
+        species, solvate, gap = [dict(sol, n=len(waters))], False, 0
     else:
         gap = number(k['GAP'], 'The thickness of water', zero=True)
         a = SALT_CELL.get(tuple(ions))
@@ -281,7 +281,8 @@ def crystal(k, ff, water, ions, comb):
         raise BoxError('The box would hold more than %d atoms.' % MAX_ATOMS)
     start = ['Crystal', str(len(lines))] + lines + ['%10.5f%10.5f%10.5f' % tuple(box)]
     mass = sum(s['n'] * s['mass'] for s in species)
-    return species, box, mass / PER_NM3 / (box[0] * box[1] * box[2]), dict(note=note, start=start, solvate=solvate)
+    return species, box, mass / PER_NM3 / (box[0] * box[1] * box[2]), dict(
+        note=note, start=start, solvate=solvate, gap=gap)
 
 
 def topology(species, ff, own_rule):
@@ -394,7 +395,7 @@ def recipe(species, edge, rho, top, more):
     if 'start' in more:
         # the job begins from these coordinates, and adds water when it has to
         lines += ['PLACED=%s %d' % (s['name'], s['n']) for s in species if not (more['solvate'] and s['name'] == 'SOL')]
-        return lines + ['SOLVATE=%d' % more['solvate']] + ['GRO=0 ' + l for l in more['start']]
+        return lines + ['SOLVATE=%d' % more['solvate'], 'GAP=%g' % more['gap']] + ['GRO=0 ' + l for l in more['start']]
     lines.append('EDGE=%.5f' % edge)
     for i, s in enumerate(species):
         lines.append('MOL=%d %s %d %.4f' % (i + 1, s['name'], s['n'], s['radius']))

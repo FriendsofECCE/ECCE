@@ -209,8 +209,22 @@ def crystals(gmx, make):
         thick, box, _, _ = slab(os.path.join(d, "ecceSession_prepare.gro"))
         check(abs(box[2] - 5 - box[0]) < 1e-3 and thick < box[0] + 0.3, "liquid slab: %.2f of %.2f nm" % (thick, box[2]))
 
+    # by the radii of gmx solvate a water fits between eight ions
+    d, log = make("salt-K", "WATER=spce\nPNAME=K\nBOXKIND1=crystal\nBOXCELLS=3 3 3\nBOXGAP=0.8\n")
+    if d:
+        mols = rt.molecules(os.path.join(d, "ecceSession.gmxtop"))
+        there, within = waters_within(os.path.join(d, "ecceSession_prepare.gro"), 0.8)
+        gone = int(log.split("removed from inside the crystal:")[1].split(".")[0])
+        check(gone > 0 and within == 0 and there == mols["SOL"], "KCl in water: %d waters inside removed, %d left, %s"
+              % (gone, within, mols))
+        if simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro"):
+            _, within = waters_within(os.path.join(d, "em.gro"), 0.9)
+            check(within == 0, "KCl in water: %d inside after minimisation" % within)
+
     d, log = make("salt", "WATER=tip4pice\nBOXKIND1=crystal\nBOXCELLS=2 2 2\nBOXGAP=0.8\n")
     if d:
+        there, within = waters_within(os.path.join(d, "ecceSession_prepare.gro"), 0.8)
+        check(within == 0 and "removed from inside the crystal:" in log, "NaCl in water: %d inside" % within)
         mols = rt.molecules(os.path.join(d, "ecceSession.gmxtop"))
         # 33.4 molecules per nm3 of the space the crystal leaves
         room = (2 * 0.564 + 1.6) ** 3 - (2 * 0.564) ** 3
@@ -219,6 +233,14 @@ def crystals(gmx, make):
         warm = COLD.replace("250", "300")
         if simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro") and simulate(gmx, d, "warm", warm, "em.gro"):
             check(quiet(d, "warm"), "NaCl in water runs for 20 ps")
+
+
+def waters_within(path, gap):
+    """The waters, and those with O more than gap from every wall."""
+    lines = open(path).read().splitlines()
+    box = [float(v) for v in lines[-1].split()[:3]]
+    at = [[float(l[20 + 8 * i:28 + 8 * i]) for i in range(3)] for l in lines[2:-1] if l[10:15].strip() == "OW"]
+    return len(at), sum(all(gap < v < e - gap for v, e in zip(p, box)) for p in at)
 
 
 def slab(path):

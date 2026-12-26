@@ -352,6 +352,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS run settings that follow the force field (#1507)](gromacs-settings-follow-the-force-field-1507.md) - one table, two families used; the two comparisons of Verify; AllBonds beside UseSHAKE; an extra .mdp line shown in the field it replaces.
 - [The PME grid in an MD task is NWChem's; GROMACS inputs never carry it](gromacs-pme-grid-is-grompps-choice-1527.md)
 - [GROMACS Prepare SOURCE=built and the ; ECCE-RUN lines (#1204)](gromacs-prepare-built-source-and-run-lines-1204.md) - a finished system from a pack, its settings in the topology; what grompp does not catch.
+- [gmx solvate puts water between the ions of a salt crystal (#543)](gmx-solvate-fills-a-salt-crystal-543.md) - the job script removes those whose O lies in the crystal.
 - [An analysis from a pack: `<name>.mdanalysis` (#1205, #1208)](a-packs-own-md-analysis-mdanalysis-1205.md) - offered only if the run fits; ps on the command line, ns in the panel; why it can be missing without a message.
 - [ORCA NEB-TS prints partial charges, the parser reads the TS block (#465)](orca-neb-ts-prints-and-parses-partial-charges-465.md) — checked with ORCA 6.1.1; options stay in NEB-TS.
 - [Quantum ESPRESSO NEB (#182): neb.x beside pw.x, the path from <prefix>.path; ends in a crystal are never rotated](qe-neb-182.md)
