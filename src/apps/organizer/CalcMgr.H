@@ -44,6 +44,7 @@
 #include "wxgui/WxResourceTreeCtrl.H"
 #include "wxgui/WxDavAuth.H"
 #include "wxgui/WxAccessControl.H"
+#include "comm/JobParser.H"
 #include "wxgui/WxCalcImportClient.H"
 
 #include "CalcMgrGUI.H"
@@ -914,7 +915,8 @@ protected:
 
   // Import as Calculation (#1092): a file listed in a folder, local or SSH.
   // The code the importer recognises the file as, or "" (message: why not).
-  string importableCode(const EcceURL& file, string& message);
+  string importableCode(const EcceURL& file, string& message,
+                        const JobParser::ReadFn& read = nullptr);
   // One file into the project; "" on success, else why not.
   string importFileAsCalc(const EcceURL& file, const EcceURL& project);
   /// A folder ECCE ran a job in: holds a submit__<name> script.

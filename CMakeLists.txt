@@ -5851,6 +5851,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_stalls PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The window's pauses while a large output is imported and opened (#628).
+  add_test(NAME apps_large_result_stalls
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/large_result_stalls_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_large_result_stalls PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Every action that asks a machine that is slow, or never answers (#628).
   add_test(NAME apps_remote_stalls_slow
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -9891,7 +9898,7 @@ set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
 
 # These measure how long the program takes: a neighbour would be measured too.
 foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
-           apps_organizer_stalls apps_remote_stalls_slow apps_remote_stalls_silent
+           apps_organizer_stalls apps_large_result_stalls apps_remote_stalls_slow apps_remote_stalls_silent
            apps_vina_save_timing)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)

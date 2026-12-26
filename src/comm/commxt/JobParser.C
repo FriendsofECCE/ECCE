@@ -8,6 +8,7 @@
 //#define JSDBTIMER
 #define DEBUG
 
+#include <memory>
 #include <unistd.h>               // getuid()
 #include <limits.h>               // MAX_INPUT
 
@@ -93,26 +94,34 @@ void JobParser::setURL(const EcceURL& url)
  * The code whose import verifypattern matches the output file at path, or
  * "" with the reason in message.
  */
-string JobParser::importCode(const string& path, string& message)
+const char *const JobParser::IMPORT_CANCELLED = "The import was cancelled.";
+
+// (code, the text its outputs have), read from the code registration, which
+// belongs to the GUI thread.
+typedef vector<std::pair<string, string>> CodePatterns;
+
+static CodePatterns codePatterns()
 {
-  RCommand localconn("system");
-  if (!localconn.isOpen()) {
-    message = "Unable to create local command shell for importing.";
-    return "";
+  CodePatterns known;
+  for (const string& name : CodeFactory::getImportCodes()) {
+    const JCode *jcode = CodeFactory::lookup(name.c_str());
+    const string pattern = jcode ? jcode->getParseVerifyPattern() : string();
+    if (!pattern.empty()) known.push_back(std::make_pair(name, pattern));
   }
+  return known;
+}
+
+// Reads the whole file for every code before the right one: any thread.
+static string recognise(RCommand& localconn, const CodePatterns& known,
+                        const string& path, string& message)
+{
   string file = " '";
   for (char c : path) file += (c == '\'') ? string("'\\''") : string(1, c);
   file += "'";
 
-  vector<string> importCodes = CodeFactory::getImportCodes();
-  for (int idx=0; idx<importCodes.size(); idx++) {
-    const JCode *jcode = CodeFactory::lookup(importCodes[idx].c_str());
-    string pattern = jcode->getParseVerifyPattern();
-    if (!pattern.empty() &&
-        localconn.exec("grep -q \"" + pattern + "\"" + file)) {
-      return importCodes[idx];
-    }
-  }
+  for (const auto& code : known)
+    if (localconn.exec("grep -q \"" + code.second + "\"" + file))
+      return code.first;
 
   // This is left over but harmless hardwired code to try to be helpful.
   if (localconn.exec("grep -q \"Northwest Computational Chemistry Package\"" +
@@ -125,6 +134,37 @@ string JobParser::importCode(const string& path, string& message)
   return "";
 }
 
+static bool readHere(const string&, const std::function<bool()>& work, bool& result)
+{
+  result = work();
+  return true;
+}
+
+
+string JobParser::importCode(const string& path, string& message, const ReadFn& read)
+{
+  struct Found { string code, message; };
+  auto found = std::make_shared<Found>();
+  auto localconn = std::make_shared<RCommand>("system");
+  if (!localconn->isOpen()) {
+    message = "Unable to create local command shell for importing.";
+    return "";
+  }
+  const CodePatterns known = codePatterns();
+  bool ok = false;
+  if (!(read ? read : ReadFn(readHere))(
+          "Reading " + path.substr(path.find_last_of('/') + 1) + "...",
+          [found, localconn, known, path]() {
+            found->code = recognise(*localconn, known, path, found->message);
+            return !found->code.empty();
+          }, ok)) {
+    message = IMPORT_CANCELLED;
+    return "";
+  }
+  if (!ok) message = found->message;
+  return ok ? found->code : string();
+}
+
 
 /**
  * Import a task from an output file.
@@ -132,9 +172,11 @@ string JobParser::importCode(const string& path, string& message)
 bool JobParser::importCalculation(const char* parseFile,
                                   TaskJob* task,
                                   const string& importName,
-                                  string& message)
+                                  string& message,
+                                  const ReadFn& readFn)
 {
   bool ret = false;
+  const ReadFn read = readFn ? readFn : ReadFn(readHere);
 
   string whereami = RCommand::whereami();
   RefMachine* refMachine = RefMachine::abbrevLookup(whereami);
@@ -155,76 +197,94 @@ bool JobParser::importCalculation(const char* parseFile,
   string importDir = fullFilePath.substr(0, slash+1);
 
   // Determine the code from the output file
-  RCommand localconn("system");
-  if (!localconn.isOpen()) {
-    message = "Unable to create local command shell for importing.";
-    return ret;
-  }
-
-  string code;
-  string cmd;
-  string companionName;
+  // Everything the reading needs: it may run in another thread, and on
+  // alone after a Cancel, so nothing here is this function's or the task's.
+  struct Reading {
+    explicit Reading(const string& d) : sh("system"), dir(d), guard(d) {}
+    RCommand sh;
+    string dir;
+    TempStorage::JobDirGuard guard;
+    string code, companion, output, problem;
+  };
 
   // create a /tmp directory for importing to avoid problems with the
   // parseFile directory not being writable and simultaneous imports
   // taking place in the same directory overwriting files like eccejobmonitor
   SDirectory* dir = TempStorage::getTempJobDirectory(
                                 task->getURL().getFilePathTail().c_str());
-  TempStorage::JobDirGuard dirGuard(dir->path());
-  if (localconn.cd(dir->path())) {
-    cmd = "ln -s " + RCommand::quotePath(fullFilePath) + " " + RCommand::quotePath(parseFileName);
-    if (!localconn.exec(cmd)) {
-      message = "Cannot create symbolic link to " + fullFilePath +
-                " to perform import.";
-      return ret;
-    }
-
-    code = importCode(fullFilePath, message);
-    if (code.empty()) return ret;
-
-    // NWChem's ecce_print trace (methane.eprint) carries the results but
-    // not the progress lines; those are in the stdout beside it, which a
-    // live run gives the monitor as its second output.
-    if (code == "NWChem") {
-      string base = parseFileName;
-      string::size_type dot = base.rfind('.');
-      if (dot != string::npos) base = base.substr(0, dot);
-      const char* exts[] = { ".out", ".nwout", ".log" };
-      for (size_t i = 0; i < sizeof(exts)/sizeof(exts[0]); i++) {
-        string cand = base + exts[i];
-        if (cand == parseFileName) continue;
-        string candPath = importDir + cand;
-        if (!localconn.exec("grep -q 'Northwest Computational Chemistry "
-                            "Package' " + RCommand::quotePath(candPath)))
-          continue;
-        if (localconn.exec("ln -s " + RCommand::quotePath(candPath) + " " +
-                           RCommand::quotePath(cand))) {
-          companionName = cand;
-          break;
-        }
-      }
-    }
-    // An ECCE-QM output does not echo an inline custom basis; the importer
-    // reads it from the input deck beside the output (#1311).
-    if (code == "ECCE-QM") {
-      string base = parseFileName;
-      string::size_type dot = base.rfind('.');
-      if (dot != string::npos) base = base.substr(0, dot);
-      const string deck = base + ".qmin";
-      if (deck != parseFileName)
-        (void)localconn.exec("test -f " + RCommand::quotePath(importDir + deck) +
-                             " && ln -s " + RCommand::quotePath(importDir + deck) +
-                             " " + RCommand::quotePath(deck));
-    }
+  auto r = std::make_shared<Reading>(dir->path());
+  if (!r->sh.isOpen()) {
+    message = "Unable to create local command shell for importing.";
+    return ret;
   }
 
-  if (!localconn.writable(dir->path())) {
+  const string reading = "Reading " + parseFileName + "...";
+  const CodePatterns known = codePatterns();
+  bool ok = false;
+  if (!read(reading, [r, known, fullFilePath, parseFileName, importDir]() {
+        RCommand& localconn = r->sh;
+        if (!localconn.cd(r->dir)) {
+          r->problem = "Cannot use the folder " + r->dir + " for the import.";
+          return false;
+        }
+        if (!localconn.exec("ln -s " + RCommand::quotePath(fullFilePath) + " " +
+                            RCommand::quotePath(parseFileName))) {
+          r->problem = "Cannot create symbolic link to " + fullFilePath +
+                       " to perform import.";
+          return false;
+        }
+
+        r->code = recognise(localconn, known, fullFilePath, r->problem);
+        if (r->code.empty()) return false;
+
+        string base = parseFileName;
+        string::size_type dot = base.rfind('.');
+        if (dot != string::npos) base = base.substr(0, dot);
+        // NWChem's ecce_print trace (methane.eprint) carries the results but
+        // not the progress lines; those are in the stdout beside it, which a
+        // live run gives the monitor as its second output.
+        if (r->code == "NWChem") {
+          for (const char *ext : { ".out", ".nwout", ".log" }) {
+            const string cand = base + ext;
+            if (cand == parseFileName) continue;
+            const string candPath = importDir + cand;
+            if (!localconn.exec("grep -q 'Northwest Computational Chemistry "
+                                "Package' " + RCommand::quotePath(candPath)))
+              continue;
+            if (localconn.exec("ln -s " + RCommand::quotePath(candPath) + " " +
+                               RCommand::quotePath(cand))) {
+              r->companion = cand;
+              break;
+            }
+          }
+        }
+        // An ECCE-QM output does not echo an inline custom basis; the importer
+        // reads it from the input deck beside the output (#1311).
+        if (r->code == "ECCE-QM") {
+          const string deck = base + ".qmin";
+          if (deck != parseFileName)
+            (void)localconn.exec("test -f " + RCommand::quotePath(importDir + deck) +
+                                 " && ln -s " + RCommand::quotePath(importDir + deck) +
+                                 " " + RCommand::quotePath(deck));
+        }
+        return true;
+      }, ok)) {
+    message = IMPORT_CANCELLED;
+    return ret;
+  }
+  if (!ok) {
+    message = r->problem;
+    return ret;
+  }
+
+  if (!r->sh.writable(dir->path())) {
     message = "Directory " + dir->path() + " is not writable--cannot import.";
     return ret;
   }
 
   // Do the import
 
+  const string code = r->code;
   const JCode* jcode = CodeFactory::lookup(code.c_str());
   task->application(jcode);
 
@@ -235,18 +295,23 @@ bool JobParser::importCalculation(const char* parseFile,
     parseSetupScript = packed, runScript = RCommand::quotePath(packed);
 
   string oput;
-  if (!localconn.which(parseSetupScript, oput)) {
+  if (!r->sh.which(parseSetupScript, oput)) {
     message = "Setup parse script " + parseSetupScript +
               " does not exist or is not executable.";
     return ret;
   }
 
-  cmd = runScript + " " + parseFileName;
+  string cmd = runScript + " " + parseFileName;
   // xtb's side files sit next to the original output; on Windows the import
   // is a plain copy with no link to resolve, so pass the source directory.
   if (code == "xTB")
     cmd += " " + RCommand::quotePath(importDir);
-  if (!localconn.execout(cmd, oput)) {
+  if (!read(reading, [r, cmd]() { return r->sh.execout(cmd, r->output); }, ok)) {
+    message = IMPORT_CANCELLED;
+    return ret;
+  }
+  oput = r->output;
+  if (!ok) {
     message = "Failed to execute setup parse script command \"" + cmd + "\"";
     if (oput != "")
       message += ":" + oput + ".";
@@ -282,7 +347,7 @@ bool JobParser::importCalculation(const char* parseFile,
 
   EcceMap kvargs;
   kvargs["##parse##"] = parseFileName;
-  kvargs["##output##"] = companionName.empty() ? parseFileName : companionName;
+  kvargs["##output##"] = r->companion.empty() ? parseFileName : r->companion;
 
   delete refMachine;
 
@@ -293,7 +358,7 @@ bool JobParser::importCalculation(const char* parseFile,
       launch->moveJobMonitoringFiles() &&
       launch->startJobStore(importDir)) {
     ret = true;
-    dirGuard.keep();   // eccejobmaster removes it when the parse is done
+    r->guard.keep();   // eccejobmaster removes it when the parse is done
   } else {
     message = "Unable to import--";
     message += launch->message();

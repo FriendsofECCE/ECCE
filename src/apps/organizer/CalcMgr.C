@@ -8977,8 +8977,11 @@ void CalcMgr::OnImportClick( wxCommandEvent& event )
   startDisabler();
 
   WxCalcImport *dlg = new WxCalcImport(this);
-  dlg->registerListener(this);
-  dlg->importCalc();
+  const string path = dlg->chooseFile();
+  dlg->Destroy();
+  if (!path.empty() && !waitFor([&](ReconnectSelected::Wait& wait) {
+        WxCalcImport::importFile(path, this, wait.remote());
+      })) return;
 
   stopDisabler();
 }
@@ -17537,7 +17540,8 @@ string originOf(const EcceURL& url)
 }
 
 
-string CalcMgr::importableCode(const EcceURL& file, string& message)
+string CalcMgr::importableCode(const EcceURL& file, string& message,
+                               const JobParser::ReadFn& read)
 {
   if (!isPlainFile(file)) { message = "not a file"; return ""; }
   const string key = file.toString();
@@ -17545,7 +17549,8 @@ string CalcMgr::importableCode(const EcceURL& file, string& message)
   if (seen != p_importCodes.end()) return seen->second;
   string code;
   if (file.getProtocol() == "file") {
-    code = JobParser::importCode(file.getPath(), message);
+    code = JobParser::importCode(file.getPath(), message, read);
+    if (code.empty() && message == JobParser::IMPORT_CANCELLED) return code;
   } else {
     SDirectory *dir = TempStorage::getTempDirectory("ecce-recognise");
     TempStorage::JobDirGuard guard(dir->path());
@@ -17634,7 +17639,10 @@ string CalcMgr::importFileAsCalc(const EcceURL& folderOrFile, const EcceURL& pro
     if (!folderNote.empty()) setMessage(folderNote, WxFeedback::INFO);
   }
   string why;
-  const string code = importableCode(file, why);
+  string code;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        code = importableCode(file, why, wait.remote());
+      })) return WINDOW_GONE;
   if (code.empty()) return why.empty() ? "not a recognised output" : why;
 
   string path = file.getPath();
@@ -17695,13 +17703,12 @@ string CalcMgr::importFileAsCalc(const EcceURL& folderOrFile, const EcceURL& pro
   p_lastImported = 0;
   p_lastImportOk = false;
   p_lastImportMsg.clear();
-  {
-    WxCalcImport dlg(this);
-    dlg.registerListener(this);
-    dlg.importFile(path);
-  }
-  p_importProject = EcceURL();
+  const bool here = waitFor([&](ReconnectSelected::Wait& wait) {
+    WxCalcImport::importFile(path, this, wait.remote());
+  });
   delete stage;
+  if (!here) return WINDOW_GONE;
+  p_importProject = EcceURL();
   if (!p_lastImportOk) {
     return p_lastImportMsg.empty() ? string("The import failed.") : p_lastImportMsg;
   }
@@ -17719,6 +17726,7 @@ string CalcMgr::importFilesAsCalcs(const vector<EcceURL>& files, EcceURL project
   size_t done = 0;
   for (size_t i = 0; i < files.size(); i++) {
     string why = importFileAsCalc(files[i], project);
+    if (why == WINDOW_GONE) return why;
     if (why.empty()) { done++; continue; }
     skipped += "\n  " + files[i].getFilePathTail() + ": " + why;
   }
@@ -17755,6 +17763,7 @@ void CalcMgr::onImportAsCalc()
   prefs.saveFile();
   startDisabler();
   const string why = importFilesAsCalcs(files, project);
+  if (why == WINDOW_GONE) return;
   stopDisabler();
   if (!why.empty()) tellRefusal(why);
 }

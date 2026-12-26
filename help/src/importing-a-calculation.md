@@ -103,6 +103,9 @@ The calculation's annotation says where it came from, for example
 If you select several files, each recognised output becomes its own
 calculation and one message lists the files that were skipped and why.
 
+Reading a large output takes a while. After a second a window shows which file
+is read; its **Cancel** stops the import, and no calculation is made.
+
 ## Import an old run folder
 
 A folder where ECCE ran a job holds a script named `submit__` and the job's
