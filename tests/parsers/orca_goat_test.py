@@ -84,6 +84,7 @@ try:
     rc = subprocess.run(["sh", "-c", "(exit 3)\n" + stub.orcaEnsemble()], cwd=work).returncode
     check(rc == 3, "ORCA's exit status is kept")
     values = {"GEOMTRACE": 0, "CONFREL": [], "TE": []}
+    other = []
     # The dipole and the gradient of an xTB run end without the lines other runs
     # have there; a block left open would take the ensemble with it.
     desc = read_desc(os.path.join(SCRIPTS, "orca.desc"))
@@ -91,6 +92,7 @@ try:
     for entry, block in sorted(((e, b) for e in desc.live_entries() for b in result.delivered_for(e)),
                                key=lambda pair: pair[1].begin_line):
         text = run_parser(SCRIPTS, entry, block, (".", "Conformer Search (GOAT)", "SE", "GFN2-xTB", "0"))[0]
+        other += re.findall(r"key: (DIPOLE|EGRAD\w*)", text)
         values["GEOMTRACE"] += text.count("key: GEOMTRACE")
         if "key: GEOMTRACE" in text:
             last = re.findall(r"^\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", text, re.M)
@@ -101,6 +103,7 @@ try:
     check(len(table) == 5 and values["GEOMTRACE"] == 5, "5 structures (%d), the first optimisation left out" % values["GEOMTRACE"])
     check(len(values["CONFREL"]) == 5 and all(abs(a - b) < 0.002 for a, b in zip(values["CONFREL"][::-1], table)),
           "relative energies %s" % values["CONFREL"])
+    check(not other, "no dipole or gradient of the first optimisation: %s" % other)
     check(values["TE"] and abs(values["TE"][-1] + 14.558596) < 1e-5, "the energy is the lowest conformer's: %s" % values["TE"])
     # What the program takes as the final structure: the trace's last frame.
     with open(FIXTURE + ".finalensemble.xyz") as f:
