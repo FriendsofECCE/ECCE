@@ -670,6 +670,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // Tab commands too: a launch runs events for a long time, and the
         // tabs must answer then (#1390).
         if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
+            line != "cancelwait" &&
             !(line.compare(0, 10, "dialoginfo") == 0 && openModalDialog()) &&
             line.compare(0, 3, "tab") != 0 &&
             !(p_dockDlg && line.compare(0, 9, "docksetup") == 0)) break;
@@ -4385,6 +4386,9 @@ void CalcMgr::runTestCommand(const string& line)
                                          : (int)wxID_OK);
         outcome = "answered " + string(dlg->GetTitle().utf8_str());
       }
+    } else if (command == "cancelwait") {
+      // Cancel in the "Reading ..." window of the command that runs.
+      outcome = ReconnectSelected::cancelWait() ? "pressed" : "no window";
     } else if (command == "reportproblem") {
       // Help > Report a Problem... without its dialog: the archive path
       wxString error;

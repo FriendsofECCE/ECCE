@@ -144,6 +144,7 @@ using std::vector;
 #include "wxgui/WxUnitsPrompt.H"
 #include "wxgui/WxCalcImport.H"
 #include "wxgui/WxCalcImportClient.H"
+#include "ReconnectSelected.H"
 
 #include "inv/ChemKit/ChemInit.H"
 
@@ -3125,8 +3126,21 @@ void Builder::importChemicalSystem(const string& path, wxString type,
 void Builder::OnImportCalcClick( wxCommandEvent& event )
 {
   WxCalcImport *dlg = new WxCalcImport(this);
-  dlg->registerListener(this);
-  dlg->importCalc();
+  const string path = dlg->chooseFile();
+  dlg->Destroy();
+  if (!path.empty()) importCalcFile(path);
+}
+
+
+//  Reads the file beside the window, as the Organizer's import does.  False:
+//  the window went away meanwhile; touch nothing of it.
+bool Builder::importCalcFile(const string& path)
+{
+  ReconnectSelected::Wait wait(this);
+  if (!wait.run([&]() { WxCalcImport::importFile(path, this, wait.remote()); }))
+    return false;
+  if (!wait.problem.empty()) showMessage(wait.problem, true);
+  return true;
 }
 
 

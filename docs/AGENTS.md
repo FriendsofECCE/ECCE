@@ -101,14 +101,15 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
 `bandcsv` `bandopen` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
 `bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
-`calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cell`
-`cellunits` `charge` `chooser` `clean` `click` `comparewith` `constraints`
-`contacts` `context` `coords` `coordsraw` `counterpoise` `ctrlz` `cutcluster` `dclick`
-`debye` `delete` `delkey` `diffraction` `diffractionplane` `distortdlg` `dna`
-`drawn` `drawnbonds` `drawnstyles` `dummy` `element` `elementdata` `ellipsoid`
-`emptyclick` `energyunit` `expect` `exportclick` `fetchdlg` `findpockets`
-`focus` `fold` `fragment` `fragmentpanel` `fragments` `framesize` `gmxa`
-`hbonds` `hover` `import` `info` `inview` `ionsites` `ircadd` `ircaxes`
+`calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cancelwait`
+`cell` `cellunits` `charge` `chooser` `clean` `click` `comparewith`
+`constraints` `contacts` `context` `coords` `coordsraw` `counterpoise` `ctrlz`
+`cutcluster` `dclick` `debye` `delete` `delkey` `diffraction`
+`diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds` `drawnstyles`
+`dummy` `element` `elementdata` `ellipsoid` `emptyclick` `energyunit` `expect`
+`exportclick` `fetchdlg` `findpockets` `focus` `fold` `fragment`
+`fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover` `import`
+`importcalc` `importend` `info` `inview` `ionsites` `ircadd` `ircaxes`
 `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
 `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
 `library` `libsearch` `ligand` `ligands` `manipulator` `markclean` `mdcompare`

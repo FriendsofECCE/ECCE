@@ -1033,8 +1033,9 @@ ecce_app(metadyn src/apps/metadyn WX
   LINK eccecomm eccercmd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 set(ECCE_ORGANIZER_LINK eccewxguicomm eccecommxt eccecomm eccercmd eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil)
 # Organizer sources the Builder uses too ("New Calculation from Selected"
-# makes workflow steps, #708): compiled once, linked into both.
-set(ECCE_ORGANIZER_SHARED WorkflowSteps.C Recipe.C KeyData.C
+# makes workflow steps, #708; the wait of an import, #628): compiled once,
+# linked into both.
+set(ECCE_ORGANIZER_SHARED WorkflowSteps.C Recipe.C KeyData.C ReconnectSelected.C
   CompareEnergies.C CompareEnergiesGather.C)
 list(TRANSFORM ECCE_ORGANIZER_SHARED PREPEND ${CMAKE_SOURCE_DIR}/src/apps/organizer/
   OUTPUT_VARIABLE _org_shared)

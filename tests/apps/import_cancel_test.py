@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Cancel while a large output is imported (#628), in the Organizer and in the
+Builder: nothing half-made stays in the project, the window answers, the work
+that ends later touches nothing, and the same file can be imported again.
+
+import_cancel_test.py organizer|builder"""
+import gzip
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import apps       # noqa: E402
+import checks     # noqa: E402
+import organizer_stalls_test as stalls   # noqa: E402
+
+check = checks.Checks(8, "import cancelled")
+SCAN = os.path.join(HERE, "..", "..", "data", "client", "examples", "computational",
+                    "h2-dissociation", "orca-h2_ccsd_scan", "h2_ccsd_scan.out.gz")
+NAME = "cancelled_scan.out"
+COPIES = 4      # of the scan in one output: over 10 s of reading
+LIMIT = 2.5     # s the window may stand still
+
+
+def until(condition, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.1)
+    return bool(condition())
+
+
+def children(project):
+    return sorted(n for n in os.listdir(project)
+                  if not n.startswith(".") and os.path.isdir(os.path.join(project, n)))
+
+
+def readers():
+    """The processes that read the output for an import."""
+    listed = subprocess.run(["ps", "-eo", "args"], stdout=subprocess.PIPE, text=True,
+                            errors="replace").stdout
+    return [line for line in listed.splitlines()
+            if NAME in line and ("grep" in line or "import" in line.lower())
+            and "import_cancel_test" not in line]
+
+
+def scripts():
+    return [line for line in readers() if "grep" not in line]
+
+
+def jobFolders():
+    found = []
+    for top in {os.environ.get("ECCE_REALUSERHOME"), os.environ.get("TMPDIR")} - {None}:
+        for folder, names, _ in os.walk(top):
+            found += [os.path.join(folder, n) for n in names if NAME[:-4] in n and "__" in n]
+    return sorted(set(found))
+
+
+class OrganizerWay(object):
+    def __init__(self, org, project, output):
+        self.org, self.project = org, project
+        self.line = "importfile %s file://%s" % (output, project)
+
+    def begin(self):
+        with open(self.org.path("commands"), "a") as h:
+            h.write(self.line + "\n")
+
+    def cancel(self):
+        return until(lambda: self.org.command("cancelwait") == "pressed", 60)
+
+    def end(self):
+        """The import's own answer."""
+        self.org.seen += 1
+        rows = lambda: open(self.org.path("answers")).read().splitlines()
+        if not until(lambda: len(rows()) >= self.org.seen, 180):
+            return "no answer"
+        return rows()[self.org.seen - 1].split(": ", 1)[-1]
+
+    def answers(self):
+        return self.org.command("treechildren file://" + self.project, 10)
+
+
+class BuilderWay(object):
+    """The script stands still at each `shot`, so the test sets the pace."""
+    SCRIPT = ("shot go1\nimportcalc %(f)s\nshot cancel1\ncancelwait\nimportend\nshot end1\n"
+              "shot go2\nimportcalc %(f)s\nshot cancel2\ncancelwait\nimportend\nshot end2\n"
+              "shot go3\nimportcalc %(f)s\nimportend\nshot end3\nshot leave\nquit\n")
+
+    def __init__(self, org, output):
+        self.org, self.round = org, 0
+        with open(org.path("commands"), "w") as h:
+            h.write(self.SCRIPT % {"f": output})
+
+    def reached(self, name, seconds=180):
+        return until(lambda: os.path.exists(self.org.path(name + ".ready")), seconds)
+
+    def go(self, name):
+        self.reached(name)
+        open(self.org.path(name + ".go"), "w").close()
+
+    def begin(self):
+        self.round += 1
+        self.go("go%d" % self.round)
+
+    def cancel(self):
+        self.go("cancel%d" % self.round)
+        return self.reached("end%d" % self.round, 60)
+
+    def end(self):
+        name = "end%d" % self.round
+        if not self.reached(name):
+            return "no answer"
+        self.go(name)
+        return "done" if self.round == 3 else "cancelled"
+
+    def answers(self):
+        return "ok" if self.reached("go3", 10) else "no answer"
+
+
+def run(display, data, work):
+    """Takes the place of organizer_stalls_test.run."""
+    program = PROGRAM
+    home = os.path.join(data, "users", "local")
+    project = home
+    if program == "organizer":
+        project = os.path.join(home, "big")
+        os.makedirs(project)
+        shutil.copy(stalls.PROJECT_META, os.path.join(project, ".ecce-meta"))
+    folder = os.path.join(work, "out")
+    os.makedirs(folder)
+    output = os.path.join(folder, NAME)
+    with gzip.open(SCAN) as src, open(output, "wb") as dst:
+        dst.write(src.read() * COPIES)
+    org = stalls.Organizer(work)
+    open(org.path("commands"), "w").close()
+    way = (OrganizerWay(org, project, output) if program == "organizer"
+           else BuilderWay(org, output))
+    ended = []
+
+    def inspect(_display):
+        org.collect("start")
+        before = children(project)
+        folders = jobFolders()
+        # As soon as the window shows; then while the code's script reads.
+        for stage, there in (("first", None), ("script", scripts)):
+            way.begin()
+            if there:
+                check(until(there, 60), "the import's script reads", str(readers()))
+            check(way.cancel(), "the window of the import has a Cancel (%s)" % stage)
+            busy = bool(readers())
+            answer = way.end()
+            check("cancel" in answer.lower(), "the import says so (%s)" % stage, answer)
+            check(children(project) == before,
+                  "nothing half-made stays in the project (%s)" % stage,
+                  str(children(project)))
+            if program == "organizer":
+                check(way.answers() != "no answer", "the window answers (%s)" % stage)
+            print("  the reading went on after Cancel: %s" % busy)
+            if stage == "first":
+                check(until(lambda: not readers(), 120), "the reading ends by itself",
+                      str(readers()))
+                check(until(lambda: jobFolders() == folders, 10),
+                      "its folder is removed", str(jobFolders()))
+                check(children(project) == before,
+                      "the reading that ended later made nothing", str(children(project)))
+        # The third begins while the second's reading goes on.
+        way.begin()
+        answer = way.end()
+        made = [n for n in children(project) if n not in before]
+        check(answer == "done" and len(made) == 1, "the same file is imported afterwards",
+              "%s %s" % (answer, made))
+        if made:
+            meta = os.path.join(project, made[0], ".ecce-meta")
+            check(until(lambda: re.search(r"ecce:state\t+Loaded", open(meta).read()), 300),
+                  "its results are stored", open(meta).read()[-600:])
+        check(until(lambda: not readers(), 120), "no reading is left", str(readers()))
+        check([n for n in children(project) if n not in before] == made,
+              "and nothing else came", str(children(project)))
+        org.collect("imports")
+        check(org.worst("imports") <= LIMIT, "the window never stood still over %.1f s" % LIMIT,
+              "%.2f s" % org.worst("imports"))
+        if program == "builder":
+            way.go("leave")
+            time.sleep(3)
+        ended.append(True)
+
+    env = {"ECCE_STALL_LOG": org.path("stalls"), "ECCE_FEEDBACK_STDERR": "1"}
+    if program == "organizer":
+        env.update({"ECCE_TEST_ORGANIZER": org.path("commands"),
+                    "ECCE_TEST_ORGANIZER_ANSWERS": org.path("answers")})
+    else:
+        env["ECCE_BUILDER_SCRIPT"] = org.path("commands")
+    result = apps.run(display, program, windowTimeout=90, settle=1, env=env, inspect=inspect)
+    stalls.named(org.table)
+    for action, seconds, where in org.table:
+        if seconds:
+            print("  %6.2f s  %s" % (seconds, action))
+            for w in where[:3]:
+                print("            " + w[:300])
+    if os.environ.get("ECCE_IMPORT_CANCEL_LOG"):
+        with open(os.environ["ECCE_IMPORT_CANCEL_LOG"], "w") as h:
+            h.write(result.log or "")
+    check(not result.crashed and ended, "the program ran to the end", (result.log or "")[-1500:])
+
+
+if __name__ == "__main__":
+    PROGRAM = sys.argv[1] if len(sys.argv) > 1 else "organizer"
+    stalls.run, stalls.check = run, check
+    sys.argv = sys.argv[:1]
+    sys.exit(stalls.main())
