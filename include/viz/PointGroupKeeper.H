@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "tdat/Fragment.H"
+
 class Command;
 class CommandManager;
 class SGContainer;
@@ -34,6 +36,7 @@ class PointGroupKeeper
       struct Group {
          std::string name;
          bool use;
+         Fragment::Drawn drawn;
       };
       struct Before {
          Group group;
@@ -43,10 +46,9 @@ class PointGroupKeeper
          std::vector<double> xyz;
       };
 
-      static Before look(const SGFragment& frag);
+      static Before look(SGFragment& frag);
       static void settle(const Before& before, SGContainer& sg);
       static bool sameShape(const Before& a, const Before& b);
-      static bool isSymmetryUnique(const Before& before);
       static void set(const Group& group, SGContainer& sg);
 
       std::map<const Command*, Group> p_before;

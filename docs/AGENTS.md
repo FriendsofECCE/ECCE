@@ -2168,6 +2168,11 @@ Point group stored with a structure (#1541): an edit in the Builder that breaks 
 deleted, changed, or moved relative to each other) sets it to C1; moving or turning the whole
 molecule keeps it, and Undo and Redo restore it. Run Find again after an edit to use the
 symmetry. An edit of the symmetry-unique part (Find Irreducible) and periodic structures keep theirs.
+Find Irreducible stores with the structure that it is only a part (`drawn_atoms: symmetry_unique` in the
+MVM file, under `fragment_attributes:`; otherwise `whole`). A script that writes such a part by hand must write the
+entry too. Gen. Molecule, Find and added atoms make it whole. Files without the entry (before 9.8) count as a
+part only if the drawn atoms lack the point group and their images are bonded to them; O and H of water have
+C2v themselves, so they count as whole and the editor says how many atoms it uses.
 The Calculation Editor adds atoms only to such a symmetry-unique part. A whole molecule keeps its atoms
 wherever it lies; when it lacks its stored point group (older calculations), the editor counts atoms and
 electrons as drawn, uses C1 and warns once. Symmetry > Find in the Builder stores the group again.

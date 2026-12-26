@@ -23,6 +23,7 @@
 #include "viz/FindIrreduceFragCmd.H"
 #include "viz/FindSymmetryCmd.H"
 #include "viz/FragAssignCmd.H"
+#include "viz/GenerateFragCmd.H"
 #include "viz/NodesInit.H"
 #include "viz/PointGroupKeeper.H"
 #include "viz/SGContainer.H"
@@ -84,6 +85,21 @@ struct Scene {
     cmd->getParameter("threshold")->setDouble(0.01);
     run(cmd);
   }
+  void irreducible() {
+    Command* cmd = new FindIrreduceFragCmd("Find Irreducible", sg);
+    cmd->getParameter("threshold")->setDouble(0.01);
+    run(cmd);
+  }
+  std::string mark() {
+    const Fragment::Drawn d = frag()->drawn();
+    return d == Fragment::Drawn::WHOLE ? "whole"
+         : d == Fragment::Drawn::UNIQUE_PART ? "part" : "unknown";
+  }
+  int hydrogen() {
+    for (size_t i = 0; i < frag()->numAtoms(); i++)
+      if (frag()->atomRef(i)->atomicSymbol() == "H") return i;
+    return -1;
+  }
   void moveAtom(int i, double x, double y, double z) {
     Command* cmd = new SetCoordinatesCmd("Set Coordinates", sg);
     cmd->getParameter("atomnum")->setInteger(i);
@@ -103,7 +119,7 @@ struct Scene {
   //  The atoms the Calculation Editor makes of the structure.
   std::string expanded() {
     Fragment full(*frag());
-    if (frag()->useSymmetry()) full.generateFullMolecule();
+    if (frag()->needsExpansion()) full.generateFullMolecule();
     return std::to_string(full.numAtoms());
   }
 
@@ -234,6 +250,68 @@ int main()
     s.moveAtom(h, c[0]*1.1, c[1]*1.1, -0.5);
     check("Unique part edited", s.group(), "C2v");
     check("Unique part edited, atoms of the calculation", s.expanded(), "3");
+  }
+  {
+    //  Generate, reduce again, edit; Undo and Redo bring the mark back.
+    Scene s;
+    s.find();
+    s.irreducible();
+    check("Part marked", s.mark(), "part");
+    Command* gen = new GenerateFragCmd("Generate", s.sg);
+    gen->getParameter("threshold")->setDouble(0.01);
+    s.run(gen);
+    check("Generated", s.mark() + std::to_string(s.frag()->numAtoms()), "whole3");
+    s.keeper.undo(s.cm, *s.sg);
+    check("Generated, undone", s.mark(), "part");
+    s.keeper.redo(s.cm, *s.sg);
+    check("Generated, redone", s.mark(), "whole");
+    s.irreducible();
+    check("Reduced again", s.mark(), "part");
+    s.keeper.undo(s.cm, *s.sg);
+    check("Reduced again, undone", s.mark(), "whole");
+    s.keeper.redo(s.cm, *s.sg);
+    check("Reduced again, redone", s.mark(), "part");
+    const int h = s.hydrogen();
+    const double* c = s.frag()->atomRef(h)->coordinates();
+    s.moveAtom(h, c[0]*1.1, c[1]*1.1, -0.5);
+    check("Reduced again, edited", s.group() + " " + s.mark(), "C2v part");
+    check("Reduced again, edited, atoms of the calculation", s.expanded(), "3");
+    //  An atom of another molecule ends it.
+    Command* add = new AddFragmentCmd("Paste", s.sg);
+    std::ostringstream mvm;
+    Scene other;
+    other.frag()->dumpMVM(mvm);
+    add->getParameter("streamType")->setString("MVM");
+    add->getParameter("mvmStream")->setString(mvm.str());
+    add->getParameter("x")->setDouble(4);
+    s.run(add);
+    check("Paste to a part", s.group() + " " + s.mark(), "C1 whole");
+    s.keeper.undo(s.cm, *s.sg);
+    check("Paste to a part, undone", s.group() + " " + s.mark(), "C2v part");
+  }
+  {
+    //  A charged part, [HO-N-OH]+, with a mirror plane of its own.
+    Scene s;
+    SGFragment* f = s.frag();
+    f->clear();
+    const double n[3] = {0, 0, 0}, o1[3] = {1.10, 0.70, 0.2}, o2[3] = {-1.10, 0.70, 0.2},
+                 h1[3] = {1.90, 0.12, 0.2}, h2[3] = {-1.90, 0.12, 0.2};
+    f->addAtom("N", n);
+    f->addAtom("O", o1);
+    f->addAtom("O", o2);
+    f->addAtom("H", h1);
+    f->addAtom("H", h2);
+    f->addCovalentBonds();
+    f->touchNumbers();
+    f->charge(1);
+    s.sg->touchChemDisplay();
+    s.find();
+    s.irreducible();
+    const int h = s.hydrogen();
+    const double* c = f->atomRef(h)->coordinates();
+    s.moveAtom(h, c[0] + 0.05, c[1] + 0.05, c[2]*1.05);
+    check("Charged part edited", s.group() + " " + s.mark(), "Cs part");
+    check("Charged part edited, atoms of the calculation", s.expanded(), "5");
   }
   {
     Scene s;

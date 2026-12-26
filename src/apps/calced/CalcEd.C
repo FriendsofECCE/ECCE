@@ -976,7 +976,7 @@ void CalcEd::doSetContext(const string& codeName)
   if (p_frag) {
     p_ESPCnstrnt = new ESPConstraintModel(*p_frag);
     p_fullFrag = new Fragment(*p_frag);
-    if (p_frag->useSymmetry()) {
+    if (p_frag->needsExpansion()) {
       expandFragment();
     }
 
@@ -2325,10 +2325,8 @@ void CalcEd::OnCheckboxCalcedIrreducibleClick( wxCommandEvent& event )
   if (p_frag) {
     if (p_fullFrag) delete p_fullFrag;
     p_fullFrag = new Fragment(*p_frag);
-    if (event.IsChecked()) {
-      expandFragment();
-    }
     p_frag->useSymmetry(event.IsChecked());
+    if (p_frag->needsExpansion()) expandFragment();
 
     updateChemSysFields();
     updateBasisSetFields();
@@ -3574,7 +3572,7 @@ void CalcEd::subjectMCB(wxCommandEvent& event)
   if (p_frag) {
 
     p_fullFrag = new Fragment(*p_frag);
-    if (p_frag->useSymmetry()) {
+    if (p_frag->needsExpansion()) {
       expandFragment();
     }
   }

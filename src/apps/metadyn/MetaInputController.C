@@ -197,7 +197,7 @@ bool MetaEd::write_setup(const string& output_file)
     Fragment* frag = p_iCalc->fragment();
     if (frag != (Fragment*)0) {
       os << "Charge: " << frag->charge() << endl;
-      if (frag->useSymmetry()) {
+      if (frag->needsExpansion()) {
         // Need to temporarily chdir back to bin directory to call genmol
         string binDir = Ecce::ecceHome();
         binDir += "/";

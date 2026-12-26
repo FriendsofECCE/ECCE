@@ -147,6 +147,7 @@ void SymmetryOps::removeGhosts(Fragment& frag)
 
 void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string& group)
 {
+   const size_t before = frag.numAtoms();
    refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
 
@@ -212,6 +213,12 @@ void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string
       }
       ghostatoms->clear();
       delete ghostatoms;
+
+      // Atoms that all lie on every symmetry element are the whole molecule.
+      if (frag.numAtoms() < before) {
+         frag.drawn(Fragment::Drawn::UNIQUE_PART);
+         frag.useSymmetry(true);
+      }
 
    } else {
       outFile->remove();
