@@ -178,3 +178,17 @@ Progress=opt converged=yes
 Begin=^NOT RELAXED:
 Progress=opt converged=no
 [END]
+
+[PROGRESS]
+Begin=^Displacement (\d+) of (\d+):
+Progress=displacement $1 of $2
+[END]
+
+# Frequencies and modes; the three translations stand first with frequency 0.
+[VIBFREQ][VIB]
+Script=eccepw.parse
+Begin=^Vibrations \(cm-1\), \d+ modes of \d+ atoms
+Frequency=all
+Skip=0
+End=^End of vibrations
+[END]

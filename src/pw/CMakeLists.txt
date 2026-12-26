@@ -18,7 +18,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/d3/d3.cmake)
 
 add_library(eccepw STATIC xml.cpp upf.cpp radial.cpp formfactor.cpp
-  cell.cpp fft.cpp basis.cpp ewald.cpp dispersion.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp forces.cpp stress.cpp relax.cpp bandpath.cpp dos.cpp symmetry.cpp
+  cell.cpp fft.cpp basis.cpp ewald.cpp dispersion.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp smearing.cpp scf.cpp forces.cpp stress.cpp relax.cpp vibration.cpp bandpath.cpp dos.cpp symmetry.cpp
   input.cpp output.cpp)
 target_include_directories(eccepw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # System headers: no warnings of ours from them.

@@ -1,0 +1,36 @@
+// Vibrations with the period of the cell (the Gamma point of its phonons), from
+// forces at displaced atoms.
+#pragma once
+#include "forces.hpp"
+
+namespace pw {
+
+struct VibrationOptions {
+  bool wanted = false;
+  double step = 0.02;                // bohr
+};
+
+struct Displacement {                // one finished run
+  int number = 0, of = 0, atom = 0;
+  Vector3d by = Vector3d::Zero();    // bohr
+  int iterations = 0, kpoints = 0;
+  double seconds = 0;                // since the first began
+};
+
+struct Vibrations {
+  int displacements = 0, done = 0;
+  std::vector<double> masses;        // u, per atom
+  Eigen::VectorXd frequencies;       // cm-1, imaginary ones negative; the three translations first, exactly 0
+  Eigen::MatrixXd modes;             // columns: displacements of the atoms, length 1
+  // The translations before the sum rule was applied, cm-1: 0 in an exact calculation.
+  Vector3d acoustic = Vector3d::Zero();
+  double seconds = 0;
+};
+
+double atomicMass(const std::string& element);   // u
+
+// scf must be converged; the symmetry of the system decides which atoms move.
+Vibrations vibrations(const PlaneWaveSystem& system, const ScfResult& scf, const VibrationOptions& options,
+                      const std::function<void(const Displacement&)>& report);
+
+}  // namespace pw
