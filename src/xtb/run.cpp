@@ -136,7 +136,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     for (int z : mol.z) {
       try { qm::isotope_mass(z); } catch (const std::exception&) {
         throw std::runtime_error("no frequencies for a molecule with " + std::string(qm::element_symbol(z)) +
-                                 ": the program has isotope masses up to krypton (Kr) only");
+                                 ": its isotope mass is not known");
       }
     }
 
