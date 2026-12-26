@@ -7,7 +7,9 @@
 #define JOBPARSER_HH
 
 
+#include <functional>
 #include <string>
+#include <utility>
 #include <map>
 #include <vector>
 
@@ -39,12 +41,23 @@ class JobParser
 
       void setURL(const EcceURL& url);
 
-      static string importCode(const string& path, string& message);
+      // How an import reads the output: runs work() and returns true with
+      // its result, or false when the user cancelled. A window hands in one
+      // that uses another thread, and work() may outlive a cancelled call:
+      // it holds copies only, and touches neither wx nor the data store.
+      using ReadFn = std::function<bool(const string& what,
+                                        const std::function<bool()>& work,
+                                        bool& result)>;
+      static const char *const IMPORT_CANCELLED;
+
+      static string importCode(const string& path, string& message,
+                               const ReadFn& read = nullptr);
 
       static bool importCalculation(const char* parseFile,
             TaskJob* task,
             const string& importName,
-            string& message);
+            string& message,
+            const ReadFn& read = nullptr);
 
       // Import the finished run staged in stageDir as the GROMACS MD task
       // `task`: its output files under the names a live run brings back

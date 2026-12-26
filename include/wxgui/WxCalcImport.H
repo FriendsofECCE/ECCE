@@ -6,6 +6,7 @@
 #ifndef WXCALCIMPORT_H_
 #define WXCALCIMPORT_H_
 
+#include "comm/JobParser.H"
 #include "wxgui/ewxFileDialog.H"
 
 class WxCalcImportClient;
@@ -27,6 +28,11 @@ class WxCalcImport : public ewxFileDialog
       void registerListener(WxCalcImportClient *l);
       void importCalc();
       void importFile(const string& fileSpec);
+      // Asks for the output file; "" if none was chosen.
+      string chooseFile();
+      // Needs no dialog. read: see JobParser::ReadFn.
+      static void importFile(const string& fileSpec, WxCalcImportClient *listener,
+                             const JobParser::ReadFn& read = nullptr);
 
    protected:
 
