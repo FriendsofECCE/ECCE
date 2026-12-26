@@ -124,6 +124,10 @@ def test_other_codes(program, top):
     check(len(got) == 4 and 0.36 <= got[0] <= 0.39 and 2.4 <= got[1] <= 3.4 and 11 <= got[3] <= 13.5,
           'GROMACS argon: first peak and neighbours', '%s %s' % (got, res.get('error')))
     check(any('traj.xtc' in n for n in res['notes']), 'GROMACS: the missing file is named')
+    res = tool(program, run, 'groups', '--gmx', str(top / 'no-gmx'))
+    check('Ar' in str(res.get('groups')) and not res.get('needs_gmx'),
+          'GROMACS: a computer without gmx offers the analyses of the stored frames',
+          '%s %s' % (res.get('needs_gmx'), res.get('error')))
     run = top / 'lammps'
     shutil.copytree(str(example('argon_liquid')), str(run))
     (run / 'Outputs' / 'argon_liquid.mdout').unlink()
