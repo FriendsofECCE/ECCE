@@ -2389,12 +2389,14 @@ def main(argv=None):
         if not gmx.files:
             gmx = described(calc)
         if a.analysis in ("groups",) + StoredFrames.analyses:
-            if a.analysis == "groups" and not gmx:
-                # Also beside an error: the panel greys what needs gmx by it.
-                missing = needs_gmx(calc, a.gmx)
-                if missing:
-                    res["needs_gmx"] = missing
-            gmx = without_trajectory(calc, gmx) or gmx
+            #  Also beside an error: the panel greys what needs gmx by it.
+            missing = needs_gmx(calc, a.gmx) if a.analysis == "groups" and not gmx else {}
+            if missing:
+                res["needs_gmx"] = missing
+            stored = without_trajectory(calc, gmx)
+            if stored:
+                res.pop("needs_gmx", None)      # the stored frames need no gmx
+            gmx = stored or gmx
         if gmx:
             run = getattr(gmx, "do_" + a.analysis, None)
             if a.analysis not in ("groups",) + tuple(gmx.analyses):
