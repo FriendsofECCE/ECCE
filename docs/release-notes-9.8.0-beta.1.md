@@ -1,4 +1,4 @@
-**ECCE 9.8.0-beta.1** is a test version. Please try it and report problems as [issues](https://github.com/FriendsofECCE/ECCE/issues). For work that matters, and for teaching, use [the latest release](https://github.com/FriendsofECCE/ECCE/releases/latest). 9.8.0 brings LAMMPS, three programs that need no installation (ECCE-MD, ECCE-PW and ECCE-SE), membranes, and every code as a pack that can be updated without a new ECCE. Please read the first section if you have results from 9.7 or older.
+**ECCE 9.8.0-beta.1** is a test version. Please try it and report problems as [issues](https://github.com/FriendsofECCE/ECCE/issues). For work that matters, and for teaching, use [9.7.4](https://github.com/FriendsofECCE/ECCE/releases/tag/v9.7.4). 9.8.0 brings LAMMPS, three programs that need no installation (ECCE-MD, ECCE-PW and ECCE-SE), membranes, and every code as a pack that can be updated without a new ECCE. Please read the first section if you have results from 9.7 or older.
 
 **Platforms.** Linux (Debian 13; Ubuntu, RHEL/Rocky 9 and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
@@ -97,7 +97,7 @@ Everything corrected in 9.7.2 and 9.7.3 is in 9.8.0 too. The first four lines ar
 - **To get a corrected example** that you have changed: rename yours and open the set again.
 
 ## Known faults, corrected in the final 9.8.0
-- **ECCE-QM, transition-metal compounds with unpaired electrons:** the restricted open-shell method can fail to converge, or end with an energy that is far too high (seen for the ferrocenium ion). Choose the unrestricted method, which gives the right energy there.
+- **ECCE-QM, transition-metal compounds with unpaired electrons:** the restricted open-shell method (ROHF, ROKS) can fail to converge, or end with an energy that is far too high (seen for the ferrocenium ion). Choose the unrestricted method, which gives the right energy there.
 - **Transition-state searches between two structures** (QST2, QST3, NEB): when reactant and product are numbered differently, hydrogens can be assigned to the wrong carbon. Compare the atoms of both structures in the input before you launch (#1541).
 - **Point group:** after a molecule is changed, the old point group can remain in the Symmetry panel, and the Calculation Editor then shows a wrong formula and number of electrons. Type C1 in the Symmetry panel, and check charge and multiplicity in the input (#1541).
 - **Find Irreduc. Frag.** in the Symmetry panel: after a save, only the fragment is calculated. Choose **Gen. Molecule** before you save (#1542).
