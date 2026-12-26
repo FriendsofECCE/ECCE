@@ -3041,6 +3041,18 @@ void CalcMgr::runTestCommand(const string& line)
         for (int i = 0; i < 5; i++) wxYield();
       }
       outcome = box ? "scrolled" : "no box";
+    } else if (command == "panelrows") {
+      // Where the last tool row (the Viewer's) ends, the progress box starts
+      // and the panel's visible part ends.
+      CalculationContextPanel *panel =
+          dynamic_cast<CalculationContextPanel*>(p_contextPanel);
+      if (!panel) outcome = "no calculation panel";
+      else {
+        const std::pair<int, int> rows = panel->rowOrder();
+        outcome = "ok viewer-end=" + std::to_string(rows.first) +
+                  " progress=" + std::to_string(rows.second) +
+                  " height=" + std::to_string(panel->GetClientSize().y);
+      }
     } else if (command == "scrollsummary") {
       CalculationContextPanel *panel =
           dynamic_cast<CalculationContextPanel*>(p_contextPanel);

@@ -92,7 +92,9 @@ def run(display):
                 h.write("table file://%s\n" % project)
                 h.write("tableenergies reparsed\n")
                 h.write("tablecontextmenu %s\n" % u)
-            time.sleep(6)
+                h.write("panelkind %s\n" % u)
+                h.write("panelrows x\n")
+            time.sleep(9)
 
         result = apps.run(display, "organizer", windowTimeout=60, settle=40,
                           env={"ECCE_TEST_ORGANIZER": cmds,
@@ -127,6 +129,10 @@ def run(display):
         row = "|".join(ans("tablecontextmenu")).replace("&", "")
         check("New from This>Duplicate" in row and "Run>Launch..." in row,
               "one calculation in the table has its own menu", row[:900])
+        rows = "".join(ans("panelrows"))
+        m = re.search(r"viewer-end=(\d+) progress=(\d+) height=(\d+)", rows)
+        check(m is not None and int(m.group(1)) <= int(m.group(2)),
+              "a finished calculation's Viewer button is above its progress", rows)
         f = menus[1]
         check("Compare Energies..." in f, "a folder offers Compare Energies", f)
         check("Checks" not in f and "Rank" not in f, "a folder has no Checks or Rank", f)
