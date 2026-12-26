@@ -39,10 +39,9 @@ struct Cell {
   }
 };
 
-static Cell load(const string& file, const string& options = " ")
+static Cell parse(istream& in, const string& options)
 {
   Cell c;
-  ifstream in((dir + "/" + file).c_str());
   Fragment f;
   c.ok = in.good() && f.restoreCIF(in, true, 1, options, " ");
   for (const string& w : CifIO::takeWarnings()) c.notes += w + " ";
@@ -58,6 +57,18 @@ static Cell load(const string& file, const string& options = " ")
     c.at.push_back(a);
   }
   return c;
+}
+
+static Cell load(const string& file, const string& options = " ")
+{
+  ifstream in((dir + "/" + file).c_str());
+  return parse(in, options);
+}
+
+static Cell parse(const string& cif, const string& options)
+{
+  istringstream in(cif);
+  return parse(in, options);
 }
 
 static vector<CifIO::Bare> bare(const string& file)
@@ -159,7 +170,7 @@ static void gypsum()
   check(worst < 20, "gypsum: O-H within 20 degrees of the measured ones, largest " + to_string(worst));
 
   c = load("water/gypsum_no_h.cif", "hydrogens=O7:h2o");
-  check(!c.ok && has(c.notes, "No oxygen site 'o7'"), "an unknown site is refused: " + c.notes);
+  check(!c.ok && has(c.notes, "No oxygen site 'O7'"), "an unknown site is refused: " + c.notes);
   c = load("water/gypsum_no_h.cif", "hydrogens=3");
   check(!c.ok && has(c.notes, "give h2o, oh or none"), "an unknown kind is refused: " + c.notes);
 }
@@ -212,6 +223,204 @@ static void ice()
         to_string(single) + " of " + to_string(contacts));
 }
 
+// A cubic cell of side a with the given atom rows, symmetry x,y,z and more.
+static string box(double a, const string& columns, const string& rows, const string& sym = "x,y,z")
+{
+  ostringstream o;
+  o << "data_box\n";
+  for (const char *l : {"a", "b", "c"}) o << "_cell_length_" << l << " " << a << "\n";
+  for (const char *l : {"alpha", "beta", "gamma"}) o << "_cell_angle_" << l << " 90\n";
+  if (sym[0] == 'P') o << "_symmetry_space_group_name_H-M '" << sym << "'\n";
+  else o << "loop_\n_symmetry_equiv_pos_as_xyz\n" << sym << "\n";
+  o << "loop_\n";
+  istringstream is(columns);
+  string w;
+  while (is >> w) o << "_atom_site_" << w << "\n";
+  o << rows;
+  return o.str();
+}
+
+static const string XYZ = "fract_x fract_y fract_z ";
+
+static CifIO::Choices found(const string& cif, const string& options = "")
+{
+  istringstream in(cif);
+  CifIO::Choices c;
+  CifIO::bareOxygens(in, options, c);
+  return c;
+}
+
+static string names(const vector<CifIO::Bare>& b)
+{
+  string out;
+  for (const CifIO::Bare& g : b) {
+    out += "[";
+    for (const string& i : g.ids) out += i + " ";
+    for (const string& l : g.labels) out += l + " ";
+    out += to_string(g.atoms) + "]";
+  }
+  return out;
+}
+
+// Finding: a label is not a site.
+static void identity()
+{
+  // Water, and hydroxide on aluminium (1.75 A), without labels.
+  const string rows = "O 0.5 0.5 0.5\nAl 0 0 0\nO 0.175 0 0\n";
+  const string cif = box(10, "type_symbol " + XYZ, rows);
+  CifIO::Choices f = found(cif);
+  check(names(f.bare) == "[@1 O 1][@3 O 1]", "no labels: two sites, " + names(f.bare));
+  Cell c = parse(cif, "hydrogens=@1:h2o");
+  check(c.ok && c.n("H") == 2 && has(c.notes, "1 oxygen atom (O) has no hydrogen"),
+        "only the chosen site gets hydrogens: " + c.notes);
+  c = parse(cif, "hydrogens=@1:h2o,@3:oh");
+  check(c.ok && c.n("H") == 3, "water and hydroxide keep apart, H " + to_string(c.n("H")));
+  c = parse(cif, "hydrogens=O:h2o");
+  check(!c.ok && has(c.notes, "can mean several: @1 (O, valence 0.00); @3 (O, valence 0.7"),
+        "an ambiguous label is refused with the list: " + c.notes);
+  const string two = box(10, "label type_symbol " + XYZ,
+                         "O1 O 0.5 0.5 0.5\nAl1 Al 0 0 0\no1 O 0.175 0 0\n");
+  c = parse(two, "hydrogens=o1:oh");
+  check(c.ok && c.n("H") == 1, "O1 and o1 are two sites");
+
+  c = parse(box(10, "label type_symbol " + XYZ, "O1 O 0.2 0.3 0.4\nO2 O 0.6 0.1 0.9\n", "P -1"),
+            "hydrogens=O1:h2o");
+  check(c.ok && c.n("O") == 4 && c.n("H") == 4 && has(c.notes, "2 oxygen atoms (O2) have no"),
+        "sites of a file with only a space-group name: " + c.notes);
+}
+
+// Finding: the offer belongs to the structure that is imported.
+static void afterChoice()
+{
+  const string dis = box(10, "label type_symbol " + XYZ + "occupancy disorder_group",
+      "Al1 Al 0 0 0 1 .\nOW1 O 0.5 0.5 0.5 0.6 1\nOW2 O 0.175 0 0 0.4 2\n");
+  check(names(found(dis).bare) == "[@2 OW1 1]", "group 1: " + names(found(dis).bare));
+  const CifIO::Choices f = found(dis, "disorder=.:2");
+  check(names(f.bare) == "[@3 OW2 1]" && f.bare[0].low > 0.7, "group 2: " + names(f.bare));
+  Cell c = parse(dis, "disorder=.:2 hydrogens=@3:oh");
+  check(c.ok && c.n("H") == 1, "group 2 gets its hydroxide");
+
+  // Half the aluminium sites are empty: in the ordered cell one O1 of two is bare.
+  const string half = box(5, "label type_symbol " + XYZ + "occupancy",
+                          "Al1 Al 0 0 0 0.5\nO1 O 0.35 0 0 1\n");
+  const CifIO::Choices h = found(half);
+  check(h.bare.empty() && h.doubts.size() == 1 && has(h.doubts[0], "partly occupied"),
+        "a half-occupied metal: no offer before an ordered cell is chosen");
+  const CifIO::Choices o = found(half, "arrangement=1");
+  check(names(o.bare) == "[@2.1 O1 1][@2.2 O1 1]", "ordered cell: " + names(o.bare));
+  c = parse(half, "arrangement=1 hydrogens=@2.1:h2o");
+  check(c.ok && c.n("H") == 2, "only the copies without a metal become water");
+  c = parse(half, "arrangement=1 hydrogens=O1:h2o");
+  check(!c.ok && has(c.notes, "@2.1") && has(c.notes, "@2.2"), "O1 means two kinds: " + c.notes);
+}
+
+// Finding: occupancy.
+static void occupancy()
+{
+  const string col = "label type_symbol " + XYZ + "occupancy";
+  for (const char *x : {"0.60", "0.68"}) {          // 1.0 and 1.8 A apart
+    const string cif = box(10, col, string("OW1 O 0.5 0.5 0.5 0.5\nOW2 O ") + x + " 0.5 0.5 0.5\n");
+    const CifIO::Choices f = found(cif);
+    check(f.bare.empty() && f.doubts.size() == 1 && has(f.doubts[0], "2 oxygen atoms (OW1, OW2)"),
+          string("split water oxygen, second at ") + x);
+    const Cell c = parse(cif, "hydrogens=h2o");
+    check(c.ok && c.n("H") == 0 && has(c.notes, "none are offered"), "never both: " + c.notes);
+    check(!parse(cif, "hydrogens=OW1:h2o").ok, "nor one of them by name");
+  }
+  CifIO::Choices f = found(box(10, col, "O1 O 0.5 0.5 0.5 1\nO2 O 0.68 0.5 0.5 1\n"));
+  check(f.bare.empty() && f.doubts.size() == 1 && has(f.doubts[0], "2.2"), "full oxygens too close");
+  f = found(box(10, col, "M1 Mg 0 0 0 0.5\nM2 Mg 0.03 0 0 0.5\nO1 O 0.21 0 0 1\n"));
+  check(f.bare.empty() && f.doubts.size() == 1, "split magnesium");
+  // Ferropericlase: every site is full, so its oxygen is an oxide.
+  f = found(box(2.12, col, "M1 Mg 0 0 0 0.8\nM2 Fe 0 0 0 0.2\nO1 O 0.5 0.5 0.5 1\n"));
+  check(f.bare.empty() && f.doubts.empty(), "(Mg,Fe)O-like mixed site: no message");
+}
+
+// Finding: only a clash takes away the place.
+static void crowded()
+{
+  // Twelve atoms at 2.3 A, on the corners of an icosahedron: every one repels,
+  // yet the faces leave 1.6 A.
+  double cell[3][3] = {{30, 0, 0}, {0, 30, 0}, {0, 0, 30}};
+  vector<CifWater::Atom> at(1);
+  at[0].sym = "O";
+  for (int k = 0; k < 3; k++) at[0].x[k] = 15;
+  const double g = (1 + sqrt(5.0)) / 2, r = 2.3 / sqrt(1 + g * g);
+  for (int k = 0; k < 3; k++) for (int a = -1; a <= 1; a += 2) for (int b = -1; b <= 1; b += 2) {
+    CifWater::Atom m;
+    m.sym = "Ar";
+    m.x[k] = 15; m.x[(k + 1) % 3] = 15 + a * r; m.x[(k + 2) % 3] = 15 + b * g * r;
+    at.push_back(m);
+  }
+  vector<int> count(at.size(), 0);
+  count[0] = 2;
+  vector<size_t> none;
+  const vector<CifWater::Hydrogen> h = CifWater::place(cell, at, count, none);
+  double least = 9;
+  for (const CifWater::Hydrogen& i : h) for (size_t j = 1; j < at.size(); j++) {
+    double d = 0;
+    for (int k = 0; k < 3; k++) d += pow(i.x[k] - at[j].x[k], 2);
+    least = min(least, sqrt(d));
+  }
+  check(h.size() == 2 && none.empty() && least >= 1.5, "a tight place is a place, nearest " + to_string(least));
+  // At 2.0 A no direction is clear.
+  for (size_t j = 1; j < at.size(); j++)
+    for (int k = 0; k < 3; k++) at[j].x[k] = 15 + (at[j].x[k] - 15) * 2.0 / 2.3;
+  check(CifWater::place(cell, at, count, none).empty() && none.size() == 1, "a clash is refused");
+}
+
+// Finding: oxo ligands.  Tetrahedra and the linear or single M=O alone, so that
+// no counter ion adds to the valence.
+static void oxo()
+{
+  struct { const char *name, *el; double d; } t[] = {
+    {"chromate", "Cr", 1.646},          // (NH4)2CrO4, mean of three, COD 2106444
+    {"permanganate", "Mn", 1.60},       // KMnO4, mean, COD 1521179
+    {"perrhenate", "Re", 1.723},        // KReO4, COD 2106705
+    {"osmium tetroxide", "Os", 1.71},   // rounded
+    {"vanadyl", "V", 1.585},            // VO(acac)2, COD 2003167
+    {"uranyl", "U", 1.76},              // UO2(NO3)2.6H2O, longer of two, COD 1537048
+    {"molybdate", "Mo", 1.774},         // PbMoO4, COD 9008105
+    {"tungstate", "W", 1.784},          // CaWO4, COD 1570753
+    {"orthovanadate", "V", 1.72},       // Li3VO4, COD 1528868
+    {"longest orthovanadate", "V", 1.749}};   // Ca3(VO4)2, COD 9014364
+  for (auto& m : t) {
+    ostringstream rows;
+    rows << "M1 " << m.el << " 0.5 0.5 0.5\n";
+    const string el = m.el;
+    if (string(m.name) == "vanadyl" || el == "U") {
+      rows << "O1 O " << 0.5 + m.d / 10 << " 0.5 0.5\n";
+      if (el == "U") rows << "O2 O " << 0.5 - m.d / 10 << " 0.5 0.5\n";
+    } else {
+      const double q = m.d / 10 / sqrt(3.0);
+      rows << "O1 O " << .5+q << " " << .5+q << " " << .5+q << "\nO2 O " << .5-q << " " << .5-q << " " << .5+q
+           << "\nO3 O " << .5-q << " " << .5+q << " " << .5-q << "\nO4 O " << .5+q << " " << .5-q << " " << .5-q << "\n";
+    }
+    const CifIO::Choices f = found(box(10, "label type_symbol " + XYZ, rows.str()));
+    check(f.bare.empty() && f.doubts.empty(), string(m.name) + ": no offer " + names(f.bare));
+  }
+  // Water on Cr(III) at 1.96 A and hydroxide on Sb(V) at 1.98 A stay offered.
+  check(found(box(10, "label type_symbol " + XYZ, "M1 Cr 0 0 0\nO1 O 0.196 0 0\n")).bare.size() == 1, "Cr-OH2");
+  check(found(box(10, "label type_symbol " + XYZ, "M1 Sb 0 0 0\nO1 O 0.198 0 0\n")).bare.size() == 1, "Sb-OH");
+  // A single V-O bond stays offered: valence 1.01 at 1.80 A.
+  check(found(box(10, "label type_symbol " + XYZ, "M1 V 0 0 0\nO1 O 0.18 0 0\n")).bare.size() == 1, "V-OH");
+  // Al-O has a valence near 0.7, as in a hydroxide; the sodium ions tell.
+  for (const char *file : {"water/li3vo4.cif", "water/na5alo4.cif"}) {
+    const vector<CifIO::Bare> b = bare(file);
+    check(b.empty(), string(file) + ": no offer " + names(b));
+  }
+  // Silicate and phosphate: a bond to a non-metal.
+  for (const char *o : {"Si 1.62", "P 1.54"}) {
+    const string el = string(o).substr(0, string(o).find(' '));
+    const double d = atof(o + el.size() + 1) / 10;
+    check(found(box(10, "label type_symbol " + XYZ, "M1 " + el + " 0 0 0\nO1 O " + to_string(d) + " 0 0\n")).bare.empty(),
+          el + "-O: no offer");
+  }
+  const CifIO::Choices f = found(box(10, "label type_symbol " + XYZ, "M1 Ac 0 0 0\nO1 O 0.25 0 0\n"));
+  check(f.bare.empty() && f.doubts.size() == 1 && has(f.doubts[0], "no bond-valence parameter"),
+        "an element without a parameter: a sentence, no offer");
+}
+
 static void cellEdge()
 {
   Cell c = load("water/benzene_edge.cif");
@@ -233,6 +442,11 @@ int main(int argc, char **argv)
   oxides();
   hydroxide();
   ice();
+  identity();
+  afterChoice();
+  occupancy();
+  crowded();
+  oxo();
   cellEdge();
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;

@@ -60,10 +60,29 @@ double r0(const string& s)
     {"Mo", 1.907}, {"Ag", 1.805}, {"Cd", 1.904}, {"In", 1.902}, {"Sn", 1.905},
     {"La", 2.172}, {"Ce", 2.151}, {"Gd", 2.065}, {"Hf", 1.923}, {"Ta", 1.920},
     {"W", 1.921}, {"Hg", 1.93}, {"Tl", 2.172}, {"Pb", 2.112}, {"Bi", 2.09},
-    {"Th", 2.167}, {"U", 2.075}};
+    {"Th", 2.167}, {"U", 2.075}, {"Sb", 1.973}, {"Ru", 1.834}, {"Rh", 1.793},
+    {"Pd", 1.792}, {"Os", 1.811}, {"Ir", 1.916}, {"Pt", 1.879}, {"Re", 1.97},
+    {"Tc", 1.909}, {"Pr", 2.138}, {"Nd", 2.105}, {"Sm", 2.088}, {"Eu", 2.074},
+    {"Tb", 2.032}, {"Dy", 2.001}, {"Ho", 2.025}, {"Er", 1.988}, {"Tm", 2.000},
+    {"Yb", 1.965}, {"Lu", 1.971}};
   map<string, double>::const_iterator it = r.find(s);
   return it == r.end() ? 0 : it->second;
 }
+
+// The same for the highest common oxidation state, where that differs:
+// Cr(VI), Mn(VII), Ru(VI), Os(VIII), Sb(V) (IUCr table bvparm2020).
+double r0Highest(const string& s)
+{
+  static const map<string, double> r = {
+    {"Cr", 1.794}, {"Mn", 1.79}, {"Ru", 1.87}, {"Os", 1.92}, {"Sb", 1.912}};
+  map<string, double>::const_iterator it = r.find(s);
+  return std::max(r0(s), it == r.end() ? 0 : it->second);
+}
+
+// An O-H bond takes at least 0.8 of the two valence units of the oxygen, which
+// leaves at most 1.2 for M-OH and 0.4 for M-OH2.  M-OH is near 1; a terminal
+// oxygen of an orthovanadate goes down to 1.16.  Between them: no offer.
+const double OXO = 1.1;
 
 bool acceptor(const string& s)
 {
@@ -164,7 +183,11 @@ struct Site {
   int now = -1;
 };
 
-// Lower is better; from 10 upwards there is a clash.
+// More than all the soft terms of a site together, so that only an atom within
+// CLASH takes away the place.
+const double WALL = 1e4;
+
+// Lower is better; from WALL upwards there is a clash.
 double scoreFixed(const vector<V>& us, const Site& s, const vector<CifWater::Atom>& atoms)
 {
   double e = 0;
@@ -173,7 +196,7 @@ double scoreFixed(const vector<V>& us, const Site& s, const vector<CifWater::Ato
     for (const Near& n : s.fixed) {
       const string& el = atoms[n.atom].sym;
       const double d = len(n.d), r = len(n.d - u * OH);
-      if (r < CLASH) { e += 10 + 100 * (CLASH - r); continue; }
+      if (r < CLASH) { e += WALL * (1 + CLASH - r); continue; }
       if (acceptor(el)) {
         const double c = dot(u, n.d) / d;
         if (d >= ACC_MIN && d <= ACC_MAX && c > 0)
@@ -200,7 +223,7 @@ double scoreMates(const vector<V>& us, const Site& s, const vector<Site>& sites)
     for (const V& w : other)
       for (const V& u : us) {
         const double r = len(m.d + w * OH - u * OH);
-        if (r < CLASH) e += 10 + 100 * (CLASH - r);
+        if (r < CLASH) e += WALL * (1 + CLASH - r);
         else e += 3 * std::max(0.0, 2.1 - r);
       }
   }
@@ -259,29 +282,47 @@ string sentence(const string& what, const vector<string>& labels, const string& 
 
 } // namespace
 
-vector<CifWater::Oxygen> CifWater::bare(const double cell[3][3], const vector<Atom>& atoms)
+vector<CifWater::Oxygen> CifWater::bare(const double cell[3][3], const vector<Atom>& atoms,
+                                        vector<Doubt>* doubt)
 {
   vector<Oxygen> out;
+  if (doubt) doubt->clear();
   const Images im(cell, atoms, 3.2);
   for (size_t a = 0; a < atoms.size(); a++) {
     if (atoms[a].sym != "O") continue;
     Oxygen o;
     o.atom = a;
-    bool covalent = false;
+    double metals = 0;
+    bool complete = false, partial = atoms[a].unsure, close = false, unknown = false;
     for (const Near& n : im.around(a)) {
-      const string& el = atoms[n.atom].sym;
+      const Atom& b = atoms[n.atom];
       const double d = len(n.d);
-      if (nonMetal(el) > 0) {
-        if (bonded("O", el, d)) { covalent = true; break; }
+      if (nonMetal(b.sym) > 0) {
+        const bool bond = bonded("O", b.sym, d);
+        // Two positions of one split oxygen are no peroxide.
+        if (b.sym == "O" && (bond || d < 2.2) && (atoms[a].unsure || b.unsure)) partial = true;
+        else if (bond) { complete = true; break; }
+        else if (b.sym == "O" && d < 2.2) close = true;
         continue;
       }
-      // A metal without a parameter: a bond counts one half, as in a hydrate
-      // or an oxide of six-coordinate M(3+).
-      const double s = r0(el) > 0 ? exp((r0(el) - d) / 0.37) : (d < 2.6 ? 0.5 : 0);
-      o.valence += s;
-      if (s > 0.08) o.metals++;
+      // Without a parameter a bond counts one half, as in a hydrate or an
+      // oxide of six-coordinate M(3+): enough to tell an oxide, no more.
+      const double r = r0(b.sym), s = r > 0 ? exp((r - d) / 0.37) : (d < 2.6 ? 0.5 : 0);
+      if (r > 0 && exp((r0Highest(b.sym) - d) / 0.37) >= OXO) { complete = true; break; }
+      if (r <= 0 && d < 2.9) unknown = true;
+      if (s <= 0.08) continue;
+      o.valence += s * b.occ;
+      metals += b.occ;
+      if (b.unsure) partial = true;
     }
-    if (!covalent && o.valence < 1.3 && o.metals <= 4) out.push_back(o);
+    o.metals = (int)lround(metals);
+    if (complete || o.valence >= 1.3 || o.metals > 4) continue;
+    if (!partial && !close && !unknown) { out.push_back(o); continue; }
+    if (!doubt) continue;
+    Doubt u;
+    u.atom = a;
+    u.why = partial ? PARTIAL : close ? CLOSE : UNKNOWN;
+    doubt->push_back(u);
   }
   return out;
 }
@@ -328,7 +369,7 @@ vector<CifWater::Hydrogen> CifWater::place(const double cell[3][3], const vector
   }
   vector<Hydrogen> out;
   for (Site& s : sites) {
-    if (s.alone[s.now] + scoreMates(s.trial[s.now], s, sites) >= 5) {
+    if (s.alone[s.now] + scoreMates(s.trial[s.now], s, sites) >= WALL / 2) {
       s.now = -1;                            // the later ones have its room
       unplaced.push_back(s.atom);
       continue;
