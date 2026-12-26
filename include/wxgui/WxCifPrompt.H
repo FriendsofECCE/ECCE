@@ -12,7 +12,8 @@ class wxChoice;
 
 /**
  * What a small-molecule CIF leaves open, asked once when it is imported
- * (#595): which disorder group to keep.
+ * (#595): which disorder group to keep, which ordered cell to
+ * build and which oxygen atoms to complete with hydrogens.
  */
 class WxCifPrompt : public wxDialog
 {
@@ -39,6 +40,7 @@ private:
   std::vector<wxChoice*> p_groups;       // one per assembly with a choice
   std::vector<size_t>    p_assembly;     // its index in p_choices
   wxChoice              *p_order = nullptr;   // ordered cells, when there are any
+  std::vector<wxChoice*> p_bare;         // one per entry of p_choices.bare
 };
 
 #endif

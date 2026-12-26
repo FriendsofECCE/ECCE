@@ -1,0 +1,30 @@
+# Gypsum, CaSO4.2H2O: Henry, Weller & Wilson (2009) J. Appl. Cryst. 42, 1176, neutron diffraction; COD 2300259 (public domain).
+# The hydrogen sites are left out on purpose (#595).
+data_gypsum_no_h
+_cell_length_a 5.68021
+_cell_length_b 15.2139
+_cell_length_c 6.53032
+_cell_angle_alpha 90
+_cell_angle_beta 118.4837
+_cell_angle_gamma 90
+loop_
+_symmetry_equiv_pos_as_xyz
+'x,y,z'
+'-x,y,-z+1/2'
+'-x,-y,-z'
+'x,-y,z+1/2'
+'x+1/2,y+1/2,z+1/2'
+'-x+1/2,y+1/2,-z'
+'-x+1/2,-y+1/2,-z+1/2'
+'x+1/2,-y+1/2,z'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+Ca1 Ca 0.5 0.07872 0.25
+S1 S 0.0 0.0775 0.75
+O1 O 0.9649 0.13261 0.5519
+O2 O 0.7572 0.02286 0.6674
+OW O 0.3808 0.18264 0.4569

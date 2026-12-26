@@ -1,0 +1,24 @@
+# Hand-made: benzene (C-C 1.39, C-H 1.09 A) centred on a cell corner, so that the edges cut the molecule;
+# the hydrogens are left out on purpose.
+data_benzene_edge_no_h
+_cell_length_a 10
+_cell_length_b 10
+_cell_length_c 7
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_symmetry_equiv_pos_as_xyz
+'x,y,z'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+C1 C 0.13689 0.02414 0
+C2 C 0.04754 0.13062 0
+C3 C 0.91065 0.10648 0
+C4 C 0.86311 0.97586 0
+C5 C 0.95246 0.86938 0
+C6 C 0.08935 0.89352 0

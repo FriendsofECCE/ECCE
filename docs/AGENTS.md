@@ -2529,7 +2529,19 @@ a space-group name are not ordered. Script: `import FILE arrangement=2`
 (combine with `disorder=...`); the Builder message names the cell, K and the
 energy above the lowest. Tests: `cif_order` (Madelung constants of NaCl and
 CsCl, small cells), `cif_choices`.
-Test: `cif_choices`.
+Oxygen atoms without hydrogens: `hydrogens=h2o` (or `oh`) completes every oxygen
+that has no hydrogen and no bond to a non-metal, `hydrogens=OW:h2o,O5:oh` only
+those sites (`none` leaves a site). Without the option nothing is added and a
+message gives the number of atoms, the sites and the valence the metals give them
+(bond-valence sum: water near 0 to 0.5, hydroxide near 1; 1.3 or more, or over
+four metals, is an oxide ion and is not offered). `CifIO::Choices::bare` lists
+them. The hydrogens (O-H 0.96 A, H-O-H 104.5 degrees) point to the nearest
+acceptors at 2.5 to 3.2 A, images included, at least 1.5 A from other atoms
+(`CifWater`, no wx); they are a starting geometry, so optimise them. An oxygen
+without room gets none and is counted in a message. Every CIF import also checks
+the bonds, those to neighbouring cells included, and names C atoms with too few,
+H atoms without a neighbour, and H, C, N, O and F atoms with too many.
+Tests: `cif_choices`, `cif_water` (gypsum against its neutron structure).
 
 **PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
 by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a

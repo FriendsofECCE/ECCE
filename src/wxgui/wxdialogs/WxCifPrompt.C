@@ -32,6 +32,7 @@ bool WxCifPrompt::askIfNeeded(wxWindow *parent, std::istream& cif,
   for (size_t a = 0; a < choices.assemblies.size(); a++)
     if (choices.assemblies[a].groups.size() > 1) ask = true;
   if (!choices.orderings.empty()) ask = true;
+  if (!choices.bare.empty()) ask = true;
   if (!ask) return true;
 
   WxCifPrompt prompt(parent, text, choices);
@@ -87,7 +88,40 @@ WxCifPrompt::WxCifPrompt(wxWindow *parent, const string& cif,
                         "site holds one of its species, lowest energy first.");
     grid->Add(p_order, 1, wxEXPAND);
   }
+  for (const CifIO::Bare& b : choices.bare) {
+    wxString sites;
+    for (size_t i = 0; i < b.labels.size() && i < 4; i++)
+      sites += (i ? ", " : "") + wxString::FromUTF8(b.labels[i]);
+    if (b.labels.size() > 4)
+      sites += wxString::Format(" and %d more", int(b.labels.size() - 4));
+    wxString label = wxString::Format(b.atoms == 1 ? "%d oxygen atom without hydrogens"
+                                                   : "%d oxygen atoms without hydrogens", b.atoms);
+    if (!sites.empty()) label += " (" + sites + ")";
+    grid->Add(new wxStaticText(this, wxID_ANY, label + ":"), 0, wxALIGN_CENTER_VERTICAL);
+    wxChoice *choice = new wxChoice(this, wxID_ANY);
+    choice->Append("Leave as in the file");
+    choice->Append(wxString::Format("Water: add %d hydrogens", 2 * b.atoms));
+    choice->Append(wxString::Format(b.atoms == 1 ? "Hydroxide: add %d hydrogen"
+                                                 : "Hydroxide: add %d hydrogens", b.atoms));
+    choice->SetSelection(0);
+    choice->SetToolTip(wxString::Format("The metals around these atoms give them a valence of "
+        "%.2f to %.2f. It is near 0 to 0.5 for water, near 1 for hydroxide and near 2 for "
+        "an oxide ion.", b.low, b.high));
+    grid->Add(choice, 1, wxEXPAND);
+    p_bare.push_back(choice);
+  }
   top->Add(grid, 0, wxEXPAND | wxALL, 12);
+  if (!choices.bare.empty()) {
+    wxString text = "These oxygen atoms have no hydrogen and no bond to a non-metal. "
+                    "The valence that the metals give them is ";
+    for (size_t i = 0; i < choices.bare.size(); i++)
+      text += wxString::Format(i ? "; %.2f to %.2f" : "%.2f to %.2f",
+                               choices.bare[i].low, choices.bare[i].high);
+    text += " (water: near 0 to 0.5, hydroxide: near 1).";
+    wxStaticText *note = new wxStaticText(this, wxID_ANY, text);
+    note->Wrap(460);
+    top->Add(note, 0, wxLEFT | wxRIGHT | wxBOTTOM, 12);
+  }
   if (!choices.orderNote.empty()) {
     wxStaticText *note = new wxStaticText(this, wxID_ANY,
                                           wxString::FromUTF8(choices.orderNote));
@@ -120,5 +154,14 @@ string WxCifPrompt::options() const
   if (p_order && p_order->GetSelection() > 0)
     out += (out.empty() ? "" : " ") + string("arrangement=") +
            std::to_string(p_order->GetSelection());
+  string hydrogens;
+  for (size_t i = 0; i < p_bare.size(); i++) {
+    if (p_bare[i]->GetSelection() < 1) continue;
+    const string kind = p_bare[i]->GetSelection() == 1 ? "h2o" : "oh";
+    const vector<string>& labels = p_choices.bare[i].labels;
+    if (labels.empty()) hydrogens = kind;
+    for (const string& l : labels) hydrogens += (hydrogens.empty() ? "" : ",") + l + ":" + kind;
+  }
+  if (!hydrogens.empty()) out += (out.empty() ? "" : " ") + string("hydrogens=") + hydrogens;
   return out;
 }

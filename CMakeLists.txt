@@ -7189,6 +7189,11 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(cif_choices PRIVATE eccetdat ecceutil)
   add_test(NAME cif_choices COMMAND cif_choices
            ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cif/partial)
+  # Hydrogens for water oxygens, bonds across the cell edge (#595).
+  add_executable(cif_water tests/cifio/cif_water.C)
+  target_link_libraries(cif_water PRIVATE eccetdat ecceutil)
+  add_test(NAME cif_water COMMAND cif_water
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cif)
   add_executable(cif_order tests/cifio/cif_order.C)
   target_link_libraries(cif_order PRIVATE eccetdat ecceutil)
   add_test(NAME cif_order COMMAND cif_order)
@@ -7218,7 +7223,7 @@ if(PYTHON3_EXECUTABLE)
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
   # A CIF with only a space-group name goes through the genmollat helper,
   # which is found on PATH when $ECCE_HOME/bin lacks it.
-  set_tests_properties(cifio cifio_oracle cif_choices PROPERTIES SKIP_RETURN_CODE 77
+  set_tests_properties(cifio cifio_oracle cif_choices cif_water PROPERTIES SKIP_RETURN_CODE 77
     ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
