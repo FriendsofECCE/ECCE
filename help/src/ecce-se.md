@@ -76,8 +76,21 @@ difference between its total energies with and without solvent.
   cavity and of dispersion between solute and solvent are not included, and
   hydrocarbons are therefore described as slightly soluble in water.
 - For 16 neutral molecules the calculated energies differ from the measured
-  hydration free energies [3] by 8 kJ/mol on average. The largest deviations, about
-  20 kJ/mol, are those of nitromethane, acetic acid and bromobenzene.
+  hydration free energies [3] by about 7 kJ/mol on average. Molecules that GFN2-xTB
+  makes too polar are described as too soluble. The table compares the solvation
+  energy with that of ECCE-QM (B3LYP, CPCM) at the same geometry:
+
+  | Molecule | Measured [3], kJ/mol | ECCE-SE, kJ/mol | ECCE-QM, kJ/mol | Dipole moment, ECCE-SE / ECCE-QM, D |
+  | --- | --- | --- | --- | --- |
+  | Nitromethane | −16.8 | −38.2 | −25.9 | 4.1 / 3.4 |
+  | Bromobenzene | −6.1 | −24.8 | −11.0 | 3.6 / 1.6 |
+  | Acetic acid | −28.0 | −31.8 | −26.5 | 1.9 / 1.6 |
+  | Methane | 8.4 | −3.9 | −1.2 | 0 / 0 |
+
+  The basis set of ECCE-QM is 6-31G\*, and def2-SVP for bromobenzene. The dipole
+  moments are those of the gas phase.
+- Hydration energies of ions are not described quantitatively. Use them only to
+  compare similar ions.
 - The cavity has 50 surface points on a carbon atom. More points change the energy
   of caffeine by about 2 kJ/mol; `cavity_points 194` in the input file gives a
   finer surface and a longer calculation.
