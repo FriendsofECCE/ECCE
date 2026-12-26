@@ -1,4 +1,4 @@
-**ECCE 9.8.0-beta.1** is a test version. Use 9.7.3 for work that matters. 9.8.0 brings LAMMPS, three programs that need no installation (ECCE-MD, ECCE-PW and ECCE-SE), membranes, and every code as a pack that can be updated without a new ECCE. Please read the first section if you have results from 9.7 or older. Problems: please report them as [issues](https://github.com/FriendsofECCE/ECCE/issues).
+**ECCE 9.8.0-beta.1** is a test version. Please try it and report problems as [issues](https://github.com/FriendsofECCE/ECCE/issues). For work that matters, and for teaching, use [the latest release](https://github.com/FriendsofECCE/ECCE/releases/latest). 9.8.0 brings LAMMPS, three programs that need no installation (ECCE-MD, ECCE-PW and ECCE-SE), membranes, and every code as a pack that can be updated without a new ECCE. Please read the first section if you have results from 9.7 or older.
 
 **Platforms.** Linux (Debian 13; Ubuntu, RHEL/Rocky 9 and Fedora packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
