@@ -1070,8 +1070,10 @@ target_compile_definitions(ecce-details-wx PUBLIC ${wxWidgets_DEFINITIONS})
 target_include_directories(ecce-details-wx PUBLIC ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(ecce-details-wx PUBLIC ecce-details-core
                       ${wxWidgets_LIBRARIES})
-add_executable(ecce-dialog src/apps/codereg-dialog/ecce-dialog.cpp)
-target_link_libraries(ecce-dialog PRIVATE ecce-details-wx)
+add_executable(ecce-dialog src/apps/codereg-dialog/ecce-dialog.cpp
+  src/wxgui/ewxClasses/WheelScrolls.C)
+target_include_directories(ecce-dialog PRIVATE ${CMAKE_SOURCE_DIR}/include ${GTK3_INCLUDE_DIRS})
+target_link_libraries(ecce-dialog PRIVATE ecce-details-wx ${GTK3_LIBRARIES})
 if(WIN32)
   set_target_properties(ecce-dialog PROPERTIES WIN32_EXECUTABLE ON)
 endif()

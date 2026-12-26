@@ -1,5 +1,6 @@
 // The wheel over a number field, a choice or a slider in a scrolling panel
-// scrolls the panel and leaves the value.  The events go through GTK, as the
+// scrolls the panel and leaves the value; outside one a list and a number
+// field keep their values too, but for a field marked as a dial.  The events go through GTK, as the
 // ones of a mouse do: a wx event would miss the values GTK changes itself.
 #include <cstdio>
 #include <vector>
@@ -70,6 +71,25 @@ public:
     sizer->AddSpacer(900);
     panel->SetSizer(sizer);
     panel->SetScrollRate(5, 5);
+    wxPanel *plain = new wxPanel(frame);
+    wxChoice *theory = new wxChoice(plain, wxID_ANY, wxDefaultPosition, wxDefaultSize, items);
+    theory->SetSelection(4);
+    wxComboBox *basis = new wxComboBox(plain, wxID_ANY, "item 4", wxDefaultPosition,
+                                       wxDefaultSize, items, wxCB_READONLY);
+    wxComboBox *charge = new wxComboBox(plain, wxID_ANY, "item 4", wxDefaultPosition,
+                                        wxDefaultSize, items);
+    wxSpinCtrl *mult = new wxSpinCtrl(plain, wxID_ANY, "5");
+    wxSpinCtrl *dial = new wxSpinCtrl(plain, wxID_ANY, "5");
+    wheelTurnsField(dial);
+    wxBoxSizer *row = new wxBoxSizer(wxVERTICAL);
+    for (wxWindow *w : {(wxWindow*)theory, (wxWindow*)basis, (wxWindow*)charge,
+                        (wxWindow*)mult, (wxWindow*)dial}) row->Add(w);
+    plain->SetSizer(row);
+    wxBoxSizer *both = new wxBoxSizer(wxHORIZONTAL);
+    both->Add(panel, 1, wxEXPAND);
+    both->Add(plain, 1, wxEXPAND);
+    frame->SetSizer(both);
+    frame->SetSize(500, 300);
     frame->Show();
     p_timer.SetOwner(this);
     Bind(wxEVT_TIMER, [=](wxTimerEvent&) {
@@ -84,6 +104,16 @@ public:
                f.first, kept ? "kept" : "changed", panel->GetViewStart().y, before);
         if (!ok) failures++;
       }
+      for (wxWindow *w : {(wxWindow*)theory, (wxWindow*)basis, (wxWindow*)charge,
+                          (wxWindow*)mult}) wheel(w);
+      const bool kept = theory->GetSelection() == 4 && basis->GetSelection() == 4 &&
+          charge->GetValue() == "item 4" && mult->GetValue() == 5;
+      wheel(dial);
+      const bool turned = dial->GetValue() != 5;
+      printf("%s outside a panel: values %s\n", kept ? "PASS" : "FAIL", kept ? "kept" : "changed");
+      printf("%s dial: %s\n", turned ? "PASS" : "FAIL", turned ? "turned" : "kept");
+      if (!kept) failures++;
+      if (!turned) failures++;
       frame->Destroy();
     });
     p_timer.StartOnce(1500);

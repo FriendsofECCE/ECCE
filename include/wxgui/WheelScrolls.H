@@ -1,10 +1,16 @@
 #ifndef WHEELSCROLLS_H
 #define WHEELSCROLLS_H
 
-/// The mouse wheel over a number field, a choice or a slider that sits in a
-/// scrolling panel scrolls the panel; it no longer changes the value under
-/// the pointer.  Applies to the whole program; a second call does nothing.
-/// Fields outside a scrolling panel (the rotation fields) keep the wheel.
+class wxWindow;
+
+/// The mouse wheel never changes the list or number field under the pointer;
+/// in a scrolling panel it scrolls the panel, over a slider too.  A list that
+/// is dropped down scrolls.  Applies to the whole program (ewxApp installs
+/// it); a second call does nothing.
 void wheelScrollsPanels();
+
+/// The exception: a number field outside a scrolling panel that the wheel
+/// turns like a dial (the rotation fields).
+void wheelTurnsField(wxWindow *field);
 
 #endif
