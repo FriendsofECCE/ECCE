@@ -9869,6 +9869,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/fetch_dialog
     apps/modiagram_aufbau
     apps/modiagram_degenerate_click
+    apps/modiagram_frontier
     apps/modiagram_mopac
     apps/modiagram_panel
     apps/modiagram_sketch_zoom

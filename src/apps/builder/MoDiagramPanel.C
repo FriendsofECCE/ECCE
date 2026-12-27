@@ -304,6 +304,17 @@ string MoDiagramPanel::levelText(int level)
 }
 
 
+//  The correlation diagram can be read only for a small molecule (#1561):
+//  beyond six atoms other than hydrogen its levels, fragment columns and
+//  lines overlap, and a frontier-level diagram is drawn instead.
+static bool frontierOnly(const vector<string>& elements)
+{
+  int heavy = 0;
+  for (const string& e : elements) if (e != "H" && e != "D") heavy++;
+  return heavy > 6;
+}
+
+
 //  MOPAC's coefficients are in an orthonormal basis that composition and the
 //  fragment columns cannot project on; only the level diagram is drawn (#911).
 static bool noCompositionFor(IPropCalculation *calc)
@@ -4470,7 +4481,8 @@ void MoDiagramPanel::buildOnce()
   if (p_showCore != 0) {
     ewxConfig *cfg = ewxConfig::getConfig("wxbuilder.ini");
     bool stored = false;
-    bool on = elements.size() <= 5;
+    //  Only on request: the core is never needed to read the bonding (#1561).
+    bool on = false;
     if (cfg && cfg->Read("/MoDiagram/ShowCore", &stored, false)) on = stored;
     const char *env = getenv("ECCE_MODIAGRAM_SHOWCORE");
     if (env != 0) on = atoi(env) != 0;
@@ -4519,6 +4531,32 @@ void MoDiagramPanel::buildOnce()
              : left == 1 ? " core orbital" : " core orbitals") + " hidden";
     }
   }
+  const bool frontier = frontierOnly(elements) && !pickActive;
+  if (frontier) {
+    //  Frontier levels only: HOMO-5 to LUMO+5, no fragment columns, no lines.
+    left = MoColumn();
+    right = MoColumn();
+    links.clear();
+    haveFragments = false;
+    centre.coreLevels.clear();
+    vector<MoLevel>& lv = centre.levels;
+    std::stable_sort(lv.begin(), lv.end(), [](const MoLevel& a, const MoLevel& b) {
+      return a.energy < b.energy; });
+    int homo = -1;
+    for (int i = 0; i < (int)lv.size(); i++) if (lv[i].occupancy > 0.0) homo = i;
+    if (homo >= 0) {
+      const int lo = std::max(0, homo - 5);
+      const int hi = std::min((int)lv.size(), homo + 7);
+      lv = vector<MoLevel>(lv.begin() + lo, lv.begin() + hi);
+    }
+    tiers.summary += " \xC2\xB7 frontier levels, HOMO\xE2\x88\x925 to LUMO+5: the "
+        "correlation diagram is drawn for molecules of up to six atoms other than hydrogen";
+  }
+  p_frontierText = "frontier=" + std::to_string(frontier ? 1 : 0) +
+      " levels=" + std::to_string(centre.levels.size()) +
+      " fragments=" + std::to_string(left.levels.size() + right.levels.size()) +
+      " links=" + std::to_string(links.size()) +
+      " core=" + std::to_string(centre.coreLevels.size());
   p_canvas->setDiagram(left, centre, right, links, haveFragments, "", pickHeadline);
   p_canvas->setCalcHeader(levelSource(getCalculation(), true));
   p_lastNote = levelSource(getCalculation()) + tiers.summary;
