@@ -94,6 +94,15 @@ each label to its level. In a low panel you can also see:
 
 Make the panel higher or wider to see every label.
 
+## Larger molecules: the frontier levels
+
+The correlation diagram, with its fragment columns and lines, is drawn for
+molecules of up to six atoms other than hydrogen (benzene still has one). For a
+larger molecule it would be a tangle of levels and lines, so the panel draws the
+frontier levels instead: from five below the HOMO to five above the LUMO, each with
+its energy, occupation and symmetry label, without fragment columns or lines.
+Click a level to draw the orbital, as in the full diagram.
+
 ## Core orbitals
 
 Tick **Show core orbitals** to draw the core orbitals, which are otherwise left

@@ -116,6 +116,8 @@ class MoDiagramPanel : public VizPropertyPanel,
        */
       /** The core levels as drawn, one line each; for tests. */
       string coreText() const;
+      /** "frontier=0|1 levels=N fragments=N links=N" of the last diagram (#1561). */
+      string frontierText() const { return p_frontierText; }
       string coreHitsText();
       string hitsText();
       string calcBoxesText();
@@ -265,6 +267,7 @@ class MoDiagramPanel : public VizPropertyPanel,
       vector<double>   p_pickCoords;       // for the second chooser's bonded atoms
       vector<string>   p_pickElements;
       string           p_lastNote;
+      string           p_frontierText;
       vector<MoLevel>  p_coreShown;   // the core levels last handed to the canvas (#827)
       vector<string>   p_atomLabels;     // "O1", "H2", ... as the Builder numbers
       vector<int>      p_secondAtoms;    // atoms in the second chooser, after (none)
