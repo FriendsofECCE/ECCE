@@ -661,7 +661,7 @@ Stability stability(const ScfOptions& opt, const ScfResult& R, Shared& sh) {
 }
 
 // The SCF, with a second start where the gap is small.
-ScfResult lowest_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
+ScfResult lowest_scf_from(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
   ScfCycle last;
   int before = 0;  // cycles of the earlier starts
   ScfOptions o = opt;
@@ -749,6 +749,45 @@ ScfResult lowest_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, c
       for (const Pair& p : frontier_pairs(R)) R.frontier_gap = std::min(R.frontier_gap, p.gap);
     }
     R.iterations = before_check;
+  }
+  return R;
+}
+
+// Beyond Ar the ADIIS start can end on a higher state than Pulay's method
+// alone: a minimum the second start had to leave far behind ([Ni(H2O)4]2+
+// triplet HF, 0.36 Eh), a saddle point the stability check could not leave
+// (FeO, [Fe(H2O)6]2+ B3LYP), or no solution at all (Cu(H2O)4 2+ HF).  Then the
+// start without ADIIS is run too and the lower solution kept.
+ScfResult lowest_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
+  ScfCycle last;
+  bool seen = false;
+  ScfOptions o = opt;
+  if (opt.on_cycle) o.on_cycle = [&](const ScfCycle& c) { last = c; seen = true; opt.on_cycle(c); };
+  ScfResult R = lowest_scf_from(basis, mol, o, guess, sh);
+  bool heavy = false;
+  for (const Atom& a : mol.atoms) heavy = heavy || a.basis_Z() > 18;
+  constexpr double kFarBelow = 1e-2, kNegative = -1e-3;
+  const bool doubt = !R.converged || R.lower_by > kFarBelow || R.stability_lowest < kNegative;
+  if (!opt.adiis_start || !heavy || mol.atoms.size() < 2 || !doubt || usable_guess(guess, basis.nbf(), R.nalpha, R.nbeta)) return R;
+  const ScfCycle kept = last;
+  const int before = R.iterations;
+  ScfOptions p = opt;
+  p.adiis_start = false;
+  if (opt.on_cycle) p.on_cycle = [&](const ScfCycle& c) { ScfCycle l = c; l.cycle += before; opt.on_cycle(l); };
+  ScfResult r = lowest_scf_from(basis, mol, p, guess, sh);
+  if (opt.verbose)
+    std::cerr << "start without ADIIS: E = " << r.energy << ", " << r.energy - R.energy << " after " << r.iterations << " cycles"
+              << (r.converged ? "\n" : ", given up\n") << std::flush;
+  if (r.converged && (!R.converged || r.energy < R.energy - kLowerState)) {
+    r.iterations += before;
+    return r;
+  }
+  R.iterations += r.iterations;
+  // The monitor reads the last progress line: it must be the kept solution's.
+  if (opt.on_cycle && seen) {
+    ScfCycle l = kept;
+    l.cycle = R.iterations;
+    opt.on_cycle(l);
   }
   return R;
 }
@@ -1025,7 +1064,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   // downhill: from a step off a saddle point (the stability check).  Plain
   // Roothaan steps there went straight back to it (FeO, PdCl2); ADIIS with its
   // shift only goes down.
-  bool metal = (!light && !atom && !settled) || (downhill && settled);
+  bool metal = (!light && !atom && !settled && opt.adiis_start) || (downhill && settled);
   // ROHF: aufbau occupations, and the maximum overlap method only when aufbau
   // is still moving whole orbitals between the doubly, singly occupied and
   // virtual spaces after aufbau_window cycles (an unevenly filled degenerate

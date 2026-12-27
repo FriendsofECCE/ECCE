@@ -2057,6 +2057,10 @@ the state yourself) or `scf_stability a solution X Eh lower was found and kept; 
 A restricted open shell that ends far above an energy it passed says
 `converged no` with a `convergence_note`: use the unrestricted method.
 `ECCE_QM_STABILITY=off` switches the check off, `on` adds light molecules, for tests only.
+When the ADIIS start beyond Ar ends unconverged, far above the second start's
+solution, or on a saddle point, ECCE-QM also runs the start without ADIIS and keeps
+the lower solution (verbose: `start without ADIIS: E = ...`); the cycles count both.
+`ECCE_QM_NO_ADIIS=1` starts without ADIIS, for tests only.
 
 ECCE-QM single atom (#797): every occupation of the valence shell is started and
 the lowest kept, up to Kr. Output lines `atom_configuration 1s2 2s2 2p4` and

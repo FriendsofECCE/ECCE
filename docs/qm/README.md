@@ -175,6 +175,11 @@ Definition: the library's `.POT`, or an `ecp` block when the input has
   point), and keeps the result when it is lower by more than 5e-5 Eh. Output
   line `scf_stability ...`. `ECCE_QM_STABILITY=off` switches it off, `on`
   checks light molecules too (tests only).
+* Beyond Ar the SCF starts with ADIIS. When that start ends unconverged, more
+  than 10 mEh above what the second start found, or on a saddle point the
+  stability check could not leave, the start with Pulay's method alone is run
+  too and the lower converged solution kept ([Ni(H2O)4]2+ triplet HF: 34 mEh,
+  FeO B3LYP: 7 mEh lower). `ECCE_QM_NO_ADIIS=1` starts without ADIIS (tests).
 * Restricted open shells are not checked; a restricted open shell that ends
   more than 1 mEh above a determinant it passed is reported as not converged,
   with a `convergence_note`.
