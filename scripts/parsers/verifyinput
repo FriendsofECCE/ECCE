@@ -1334,7 +1334,7 @@ ECCEQM_KEYWORDS = set(('title charge multiplicity method basis spherical grid gr
                    'hessian_step temperature pressure symmetry_number '
                    'polarizability polarisability raman field_step parallel_points guess_mix trace '
                    'excited_states excited_spin excited_method '
-                   'numeric_hessian ts_hessian_every ts_mode ts_follow ts_images irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion density_fitting').split())
+                   'numeric_hessian ts_hessian_every ts_mode ts_follow ts_images irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion density_fitting frozen_core mp2_density_fitting').split())
 # Orbital basis sets with a fitting set: kPairings in src/qm/df.cpp.
 ECCEQM_FITTED = set('def2-svp def2-tzvp cc-pvtz sto-3g 3-21g 6-31g 6-31g* 6-31+g* 6-311g* cc-pvdz aug-cc-pvdz'.split())
 
@@ -1379,8 +1379,9 @@ def ecceqmEnds(ends, guess, runtype):
 def ecceqm():
     L = stripped
     keyword = ECCEQM_KEYWORDS
-    functional = set('hf svwn lda pbe b3lyp pbe0 cam-b3lyp wb97x lc-wpbe'.split())
+    functional = set('hf mp2 svwn lda pbe r2scan tpss b3lyp pbe0 tpssh cam-b3lyp wb97x lc-wpbe'.split())
     LRC = ('cam-b3lyp', 'wb97x', 'lc-wpbe')
+    META = ('r2scan', 'tpss', 'tpssh')
     INT = r'[-+]?\d+'
     charge, mult, method = 0, 1, 'hf'
     multGiven = False
@@ -1398,6 +1399,7 @@ def ecceqm():
     wantsFit = 0
     wantsDisp = 0
     wantsMix = 0
+    runtypeLine = scanLine = polLine = 0
     states, solvent, ivo, excitedFull = 0, 0, 0, False
     ends = {}  # reactant and product: [first line, last line or 0, symbols]
     end, guessSymbols = None, []
@@ -1547,7 +1549,7 @@ def ecceqm():
             end = ends[k] = [n, 0, []]
             continue
         if k == 'scan':
-            inScan = 1
+            inScan, scanLine = 1, n
             continue
         if k == 'constraints':
             inCons, consOpen = 1, n
@@ -1572,6 +1574,7 @@ def ecceqm():
                 bad += 1
             elif k == 'runtype':
                 runtypeGiven = rest.lower()
+                runtypeLine = n
             continue
         if k in ('charge', 'multiplicity', 'maxiter', 'maxsteps', 'ts_hessian_every', 'ts_mode', 'ts_images', 'irc_max_points', 'irc_hessian_every'):
             m = re.search('^' + INT + r'\b', rest, re.ASCII)
@@ -1607,6 +1610,8 @@ def ecceqm():
                 bad += 1
             elif k == 'raman' and re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
                 wantsRaman = n
+            elif re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
+                polLine = n
         elif k == 'excited_states':
             if not re.search(r'^\d+$', rest, re.ASCII):
                 finding('BAD', n, 'keywords', "'excited_states' takes a number of states, and this reads \"{}\"; "
@@ -1646,6 +1651,16 @@ def ecceqm():
                 bad += 1
             elif re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
                 wantsFit = n
+        elif k == 'frozen_core':
+            if not re.search(r'^(true|false)$', rest, re.I | re.ASCII):
+                finding('BAD', n, 'keywords', "'frozen_core' takes true or false, and this reads \"{}\"; "
+                        'ecce-qm stops on it.'.format(rest))
+                bad += 1
+        elif k == 'mp2_density_fitting':
+            if not re.search(r'^(auto|true|false)$', rest, re.I | re.ASCII):
+                finding('BAD', n, 'keywords', "'mp2_density_fitting' takes auto, true or false, and this reads \"{}\"; "
+                        'ecce-qm stops on it.'.format(rest))
+                bad += 1
         elif k == 'dispersion':
             if rest.strip().lower() not in ('', 'none', 'off', 'false'):
                 wantsDisp = n
@@ -1686,8 +1701,32 @@ def ecceqm():
         bad += ecceqmEnds(ends, guessSymbols if geomOpen else None, runtypeGiven)
     if not badKeyword:
         finding('GOOD', 0, 'keywords', 'Every keyword is one ecce-qm reads.')
-    m = re.sub(r'^(ro|r|u)(?=.)', '', method, flags=re.ASCII)
-    if m in functional:
+    # r2scan begins with the letter of the restricted prefix.
+    m = method if method in functional else re.sub(r'^(ro|r|u)(?=.)', '', method, flags=re.ASCII)
+    if m == 'mp2':
+        ref = ('unrestricted' if method.startswith('u') or (method == 'mp2' and mult > 1) else
+               'restricted open-shell' if method.startswith('ro') else 'restricted')
+        finding('GOOD', 0, 'method', 'MP2 on a Hartree-Fock reference, ' + ref +
+                (' (taken from the multiplicity)' if method == 'mp2' and mult > 1 else '') + '.')
+        if ref == 'restricted open-shell' and mult > 1:
+            finding('BAD', 0, 'method', "'romp2' needs a closed shell: there is no restricted open-shell MP2. "
+                    'Use ump2 (or mp2) for multiplicity {}; ecce-qm stops on it.'.format(mult))
+            bad += 1
+        elif ref == 'restricted' and method != 'mp2' and mult > 1:
+            finding('UNSURE', 0, 'method', 'A closed-shell (restricted) reference was asked for with '
+                    'multiplicity {}; use ump2 for an open shell.'.format(mult))
+        for at, why in (((runtypeLine if runtypeGiven != 'energy' else 0), "runtype " + runtypeGiven + ' (there is no MP2 gradient; MP2 gives single-point energies, runtype energy)'),
+                        (scanLine, 'a scan (there is no MP2 gradient)'),
+                        (solvent, 'a solvent'),
+                        (wantsDisp, 'dispersion d3bj'),
+                        (ivo, 'virtuals ivo (MP2 needs the canonical virtual orbitals)'),
+                        (states, 'excited_states'),
+                        (wantsRaman, 'raman'),
+                        (polLine, 'polarizability')):
+            if at:
+                finding('BAD', at, 'method', 'MP2 does not take ' + why + '; ecce-qm stops on it.')
+                bad += 1
+    elif m in functional:
         ref = ('unrestricted' if re.search(r'^u.', method, re.ASCII) and method != m else
                'restricted open-shell' if re.search(r'^ro.', method, re.ASCII) and method != m else
                'restricted' if re.search(r'^r.', method, re.ASCII) and method != m else
@@ -1699,7 +1738,8 @@ def ecceqm():
                 (ref == 'restricted open-shell', 'an open shell needs the unrestricted method, with u in front of its name'),
                 (solvent, 'they are not available with a solvent'),
                 (ivo, 'they are not available with improved virtual orbitals (virtuals ivo)'),
-                (runtypeGiven == 'irc', 'they are not available for runtype irc')) if refused]
+                (runtypeGiven == 'irc', 'they are not available for runtype irc'),
+                (m in META, 'they are not available with a meta-GGA functional (no response kernel)')) if refused]
             for why in clash:
                 finding('BAD', states, 'excited', "'excited_states' is set, but " + why + '; ecce-qm stops on it.')
                 bad += 1
@@ -1721,8 +1761,8 @@ def ecceqm():
                     'multiplicity {}; use an open-shell reference (u or '
                     'ro) for that.'.format(mult))
     else:
-        finding('BAD', 0, 'method', '"{}" is not a method ecce-qm has. It takes hf, '
-                'svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x or lc-wpbe, optionally with r, u or ro in '
+        finding('BAD', 0, 'method', '"{}" is not a method ecce-qm has. It takes hf, mp2, '
+                'svwn, pbe, r2scan, tpss, b3lyp, pbe0, tpssh, cam-b3lyp, wb97x or lc-wpbe, optionally with r, u or ro in '
                 'front.'.format(method))
     if not geomOpen and ends:
         pass  # the two ends are the structures; a geometry is a guess

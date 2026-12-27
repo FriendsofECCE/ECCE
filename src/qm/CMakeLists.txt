@@ -42,7 +42,7 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gpu ${CMAKE_CURRENT_BINARY_DIR}/
 include(${CMAKE_CURRENT_SOURCE_DIR}/geom.cmake)
 add_library(eccems STATIC
   basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
-  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
+  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp mp2.cpp
   card.cpp gpu_kernels.c)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
@@ -208,6 +208,8 @@ if(QM_PYTHON3)
   set_tests_properties(qm_broken_symmetry PROPERTIES TIMEOUT 900 PROCESSORS 4)
   add_test(NAME qm_broken_symmetry_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/broken_symmetry_deck_test.py)
   add_test(NAME qm_range_separated_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/range_separated_deck_test.py)
+  add_test(NAME qm_meta_gga_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/meta_gga_deck_test.py)
+  add_test(NAME qm_mp2_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/mp2_deck_test.py)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.
   add_test(NAME qm_freq_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/freq_test.py $<TARGET_FILE:ecce-qm> --quick)
@@ -220,6 +222,12 @@ if(QM_PYTHON3)
   # Excited states (CIS, TDA) against ORCA (tests/qm/excited).
   add_test(NAME qm_range_separated COMMAND ${QM_PYTHON3} ${_qm_tests}/range_separated/range_separated_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_range_separated PROPERTIES TIMEOUT 1800)
+  # r2SCAN, TPSS and TPSSh against Psi4 and ORCA (tests/qm/meta_gga/README.md, #1570).
+  add_test(NAME qm_meta_gga COMMAND ${QM_PYTHON3} ${_qm_tests}/meta_gga/meta_gga_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_meta_gga PROPERTIES TIMEOUT 1800)
+  # MP2 against Psi4, counterpoise, refusals (tests/qm/mp2/README.md, #1570).
+  add_test(NAME qm_mp2 COMMAND ${QM_PYTHON3} ${_qm_tests}/mp2/mp2_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_mp2 PROPERTIES TIMEOUT 900)
   add_test(NAME qm_excited COMMAND ${QM_PYTHON3} ${_qm_tests}/excited/excited_test.py $<TARGET_FILE:ecce-qm>)
   # Orbitals of equal energy lie along the symmetry axes; nothing else changes.
   add_test(NAME qm_align COMMAND ${QM_PYTHON3} ${_qm_tests}/align_test.py $<TARGET_FILE:ecce-qm>)

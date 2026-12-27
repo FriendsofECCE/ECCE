@@ -159,6 +159,25 @@ Skip=0
 Lines=1
 [END]
 
+# MP2: the correlation energy and the MP2 part that energy_total contains.
+[CORRELTN]
+Script=ecceqm.parse
+Begin=^energy_mp2_correlation\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
+[EMP2]
+Script=ecceqm.parse
+Begin=^energy_mp2\s
+Frequency=last
+Release=^progress freq\b
+Skip=0
+Lines=1
+[END]
+
 # D3(BJ) dispersion energy, written only when it was asked for.
 [EDISP]
 Script=ecceqm.parse

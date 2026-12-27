@@ -37,7 +37,7 @@ Everything is static, so the same CMake works on Linux, macOS and MSYS2
     title water
     charge 0
     multiplicity 1
-    method b3lyp          # hf svwn pbe b3lyp pbe0 cam-b3lyp wb97x lc-wpbe; prefix r, u or ro (rhf, uhf, rohf, rob3lyp ...)
+    method b3lyp          # hf svwn pbe r2scan tpss b3lyp pbe0 tpssh cam-b3lyp wb97x lc-wpbe mp2; prefix r, u or ro (rhf, uhf, rohf, rob3lyp ...)
     basis def2-SVP        # any ECCE library name: 6-31G*, STO-3G, def2-TZVP, ...
     spherical true        # default; false = Cartesian d, f
     grid 99 590           # radial x Lebedev points per atom (DFT)
@@ -67,6 +67,12 @@ restricted-open otherwise.
 * RHF, UHF, ROHF; Kohn-Sham equivalents with SVWN (Slater + VWN5), PBE,
   B3LYP (libxc `HYB_GGA_XC_B3LYP5`, i.e. VWN5, as ORCA and GAMESS; Gaussian's
   B3LYP uses VWN3 and gives different energies; not provided), PBE0.
+* Meta-GGAs r2SCAN and TPSS and the meta-hybrid TPSSh (10 % exact exchange), from
+  libxc with the kinetic-energy density tau (#1570). Energy and analytic gradient;
+  frequencies by finite differences of the gradient; density fitting and D3(BJ) work;
+  excited states are refused (no response kernel). The method keyword `r2scan`
+  starts with the restricted prefix: parsers strip a prefix only when the rest is a
+  functional name.
 * Range-separated hybrids CAM-B3LYP, wB97X and LC-wPBE (libxc
   `HYB_GGA_XC_CAM_B3LYP`, `HYB_GGA_XC_WB97X`, `HYB_GGA_XC_LC_WPBE_WHS`):
   energy and analytic gradient, with the exchange over erf(omega r)/r from a
@@ -265,6 +271,37 @@ functions only. Off by default.
   `df_oracle.json`; reactions; refusals), `qm_gradient_fitted`, `qm_fitted_hessian`
   (finite differences), `qm_df_deck` (setting, counterpoise decks, import),
   `qm_state_sweep`.
+
+### MP2 (`method mp2`, #1570)
+
+Second-order Moller-Plesset energy on canonical HF orbitals, `src/qm/mp2.cpp`:
+same-spin and opposite-spin parts from (ia|jb) pair by pair. `mp2`/`rmp2` on
+RHF, `ump2` (or `mp2` with multiplicity > 1) on UHF; `romp2` for an open shell
+is refused (no ROHF-based MP2). Single points only: there is no MP2 gradient, so
+every runtype but `energy` is refused at parse time, and so are `scan`,
+solvent, `dispersion d3bj`, `virtuals ivo`, `excited_states`, `polarizability`
+and `raman` (`mp2_refusals` in `input.cpp`). The SCF runs to `conv_grad`
+1e-8 at least, as the correlation energy is linear in the orbital error.
+
+* `frozen_core true` (default): the noble-gas core of each atom, less the
+  electrons an ECP replaces; ghost centres freeze nothing (Psi4's convention).
+* `mp2_density_fitting auto` (default): RI-MP2 with the correlation-fitting set
+  made for the orbital basis (`kRiSets` in `mp2.cpp`: cc-pVDZ, cc-pVTZ,
+  aug-cc-pVDZ, def2-SVP, def2-TZVP and their `-RIFIT` sets, H-Kr; def2 H-Rn),
+  exact four-centre integrals for any other basis (`mp2_integrals_note` says
+  why). `true` makes a missing set an error, `false` always exact. Fitting is
+  only in the MP2 step; the SCF follows `density_fitting` as before.
+* Exact path: the in-memory `EriStore`, two half-transformations, (ov)^2 doubles
+  for the transformed integrals; refused above 12 GB in all.
+* Output: `method mp2`, `mp2 rmp2|ump2`, `mp2_frozen_core true|false <n>`,
+  `mp2_density_fitting`, `mp2_integrals exact|fitted <set> <n>`,
+  `mp2_correlated_occupied`, `mp2_virtual`, `mp2_seconds`, `energy_scf` (HF),
+  `energy_total` (= MP2 total), and after the HF parts `energy_mp2_same_spin`,
+  `energy_mp2_opposite_spin`, `energy_mp2_correlation`, `energy_mp2`. Orbitals,
+  charges and dipole are those of the HF reference. `results.h5` gets the MP2
+  total.
+* Test: `qm_mp2` (Psi4 1.11 conventional and DF-MP2, water, methyl and OH
+  UMP2, the HF dimer counterpoise set; all within 1e-10 Eh).
 
 ### Extra charge sets (`charges` keyword)
 
@@ -637,8 +674,9 @@ electrons.
 Line oriented text, key value pairs, then blocks
 (`begin NAME` ... `end NAME`). Keys: `format_version program title method
 reference basis spherical grid charge multiplicity nbf nalpha nbeta converged
-iterations energy_total energy_nuclear energy_one_electron energy_coulomb
-energy_exchange_hf energy_xc grid_electrons s_squared dipole_au dipole_debye
+iterations energy_scf energy_total energy_nuclear energy_one_electron energy_coulomb
+energy_exchange_hf energy_xc grid_electrons energy_mp2_same_spin energy_mp2_opposite_spin
+energy_mp2_correlation energy_mp2 mp2* s_squared dipole_au dipole_debye
 wall_seconds threads`. Blocks: `atoms` (index symbol Z x y z[angstrom] mulliken),
 `ao_labels` (index label), `orbitals SPIN` (index energy occupation; SPIN is
 `restricted` with total occupation 0/1/2, or `alpha` and `beta`),

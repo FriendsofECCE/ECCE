@@ -1,0 +1,31 @@
+name
+def2-TZVP-RIFIT
+name
+type
+
+type
+category
+CHARGE
+category
+spherical
+
+spherical
+contraction_type
+
+contraction_type
+references
+A. Hellweg, C. Haettig, S. Hoefener, W. Klopper, Theor. Chem. Acc. 117, 587 (2007), doi:10.1007/s00214-007-0250-5
+
+references
+info
+Correlation fitting (RI-MP2) for def2-TZVP; auxiliary functions, not an
+orbital basis. Used by ECCE-QM's density-fitted MP2 (#1570). H-Rn only.
+Data from the Basis Set Exchange, set def2-TZVP-RIFIT, version 1
+("Data from Turbomole 7.3", 2018-10-10), https://www.basissetexchange.org, fetched 2026-12-27.
+The Basis Set Exchange and its data are distributed under the BSD 3-Clause
+licence, Copyright (c) 2020 The Molecular Sciences Software Institute,
+Virginia Tech (third_party/basis-set-exchange/LICENSE).
+info
+comments
+
+comments
