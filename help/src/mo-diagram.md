@@ -94,6 +94,15 @@ each label to its level. In a low panel you can also see:
 
 Make the panel higher or wider to see every label.
 
+## Larger molecules: the frontier levels
+
+The correlation diagram, with its fragment columns and lines, is drawn for
+molecules of up to six atoms other than hydrogen (benzene still has one). For a
+larger molecule it would be a tangle of levels and lines, so the panel draws the
+frontier levels instead: from five below the HOMO to five above the LUMO, each with
+its energy, occupation and symmetry label, without fragment columns or lines.
+Click a level to draw the orbital, as in the full diagram.
+
 ## Core orbitals
 
 Tick **Show core orbitals** to draw the core orbitals, which are otherwise left
@@ -101,8 +110,8 @@ out. They sit below a break in the energy axis, labelled **core, not to scale**,
 each as a non-bonding level named by its shell, for example F 1s, with a line to
 the atom it belongs to. An orbital counts as core when it is at least 90 % the
 orbitals of one element with the same angular momentum and lies among the
-deepest of them. The option is on by default for molecules of up to five atoms
-and off for larger ones; your choice is remembered. A one-atom calculation has
+deepest of them. The option is off by default, since the core is not needed to
+read the bonding; your choice is remembered. A one-atom calculation has
 its own view and does not offer it.
 
 ## Shell names

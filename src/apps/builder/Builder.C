@@ -8993,6 +8993,8 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
             out << md->calcBoxesText();
           } else if (w[2] == "hits") {
             out << md->hitsText();
+          } else if (w[2] == "frontier") {
+            out << md->frontierText() << "\n";
           } else if (w[2] == "zoom" || w[2] == "zoomangle" || w[2] == "zoomstate" ||
                      w[2] == "zoompng") {
             //  The enlarged phase sketch (#370): zoom n opens the n-th small sketch

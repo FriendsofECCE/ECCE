@@ -5334,6 +5334,13 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 - `ctest -R apps_checks_helper` (`tests/apps/checks_test.py`) covers the
   helper; it needs no install, display or services.
 
+MO Diagram size rule (#1561, `frontierOnly()` in MoDiagramPanel.C): the
+correlation diagram for at most six atoms other than H; beyond that the
+frontier levels HOMO-5..LUMO+5 only (no fragment columns, no lines, no core),
+said in the text under the diagram. **Show core orbitals** is off by default.
+Builder script: `modiagram <name> frontier 0` writes `frontier=0|1 levels=N
+fragments=N links=N core=N`. Test: `tests/apps/modiagram_frontier_test.py`.
+
 Builder script: `modiagram <name> exportsvg|exportpng <n>` writes the MO
 diagram as the window draws it, calculation column included (no hint lines), to `<name>.svg` or
 `<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.
