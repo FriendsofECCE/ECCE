@@ -3562,6 +3562,21 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         fgCmd.getParameter("green")->setDouble(fg[1]);
         fgCmd.getParameter("blue")->setDouble(fg[2]);
         fgCmd.execute();
+      } else if (w[0] == "residuelabels" && w.size() == 2) {
+        //  As Viewer > Residue Labels; "info" answers how many residues
+        //  carry a label, which is how a test sees that the labels follow
+        //  the residues drawn (Andy, 12-27).
+        if (w[1] == "info") {
+          char said[80];
+          snprintf(said, sizeof said, "labelled=%d on=%d",
+                   getSG()->residueLabelCount(), getSG()->residueLabelsOn() ? 1 : 0);
+          outcome = said;
+        } else if (w[1] == "on" || w[1] == "off") {
+          getSG()->setResidueLabels(w[1] == "on");
+          getSG()->touchChemDisplay();
+        } else {
+          outcome = "residuelabels: on, off or info";
+        }
       } else if (w[0] == "style" && w.size() >= 2) {
         // "style Ball And Stick", as Render > <style>.
         string name = w[1];
@@ -3786,7 +3801,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else if (w[1] == "wait") {
           //  The next command waits; the panel may close meanwhile.
           st->busy = [view = wxWeakRef<MolSurfaceView>(mv)]() {
-            if (view && (view->busy() || view->info().find("area=0.00") != std::string::npos))
+            //  A solid the probe cannot enter is measured with area 0 (#1551).
+            if (view && (view->busy() || !view->measured()))
               return true;
             fprintf(stderr, "BUILDER: molsurface %s\n", view ? view->info().c_str() : "none");
             return false;

@@ -20,11 +20,13 @@
 import os
 import re
 import sys
+import tempfile
 import zlib
 from pathlib import Path
 
 from ai_common import Generator, WS, main, numeric
 import lammps_beads
+import lammps_built
 import lammps_metals
 import lammps_ml
 import lammps_reaxff
@@ -420,9 +422,44 @@ class Lammps(Generator):
     # The atoms are those of the prepared files, not of the calculation's
     # structure: water and ions are only there, and in the topology's order.
     def read_prepared(self):
+        source = self.choice('ES.Theory.LAMMPS.SystemSource', lammps_built.FOLDER, lammps_built.SOURCES)
+        if source != lammps_built.FOLDER:
+            with tempfile.TemporaryDirectory(prefix='ecce-lammps-') as folder:
+                return self.read_folder(folder, self.build_system(source, folder))
         where = os.fsdecode(self.value('ES.Theory.LAMMPS.PreparedSystem').strip(WS))
         if not where:
             self.error(b'name the folder of the system prepared for GROMACS in Theory Details')
+        self.read_folder(where)
+
+    def build_system(self, source, folder):
+        """topol.top and conf.gro of a system built here, in FOLDER; what the deck says."""
+        def text(key, default=b''):
+            return (self.value(key).strip(WS) or default).decode('utf-8', 'replace')
+        try:
+            if source == lammps_built.MINERAL:
+                atoms = [(s.decode(), [float(x) for x in r]) for s, r in self.atoms]
+                cell = [[float(x) for x in v] for v in self.cell] if self.cell else None
+                said, warn = lammps_built.mineral(
+                    atoms, cell, folder, self.choice('ES.Theory.LAMMPS.MineralAngle', b'500', (b'0', b'250', b'500', b'1500')).decode(),
+                    self.choice('ES.Theory.LAMMPS.MineralWater', b'opc3', lammps_built.MINFF_WATERS).decode())
+            else:
+                keys = dict(KIND1=self.choice('ES.Theory.LAMMPS.BoxKind1', b'water', lammps_built.KINDS).decode(),
+                            KIND2=self.choice('ES.Theory.LAMMPS.BoxKind2', b'none', (b'none',) + lammps_built.KINDS).decode(),
+                            AMOUNT='numbers', SIZEBY='density', N1=text('ES.Theory.LAMMPS.BoxN1', b'500'),
+                            N2=text('ES.Theory.LAMMPS.BoxN2', b'10'), RHO=text('ES.Theory.LAMMPS.BoxDensity', b'1.0'),
+                            ATOM1=text('ES.Theory.LAMMPS.BoxAtom1'), ATOM2=text('ES.Theory.LAMMPS.BoxAtom2'),
+                            MOL1=text('ES.Theory.LAMMPS.BoxMolecule1'), MOL2=text('ES.Theory.LAMMPS.BoxMolecule2'))
+                said, warn = lammps_built.box(
+                    keys, folder, self.choice('ES.Theory.LAMMPS.BoxForceField', b'oplsaa', lammps_built.FORCE_FIELDS).decode(),
+                    self.choice('ES.Theory.LAMMPS.BoxWater', b'spce', lammps_built.WATERS).decode())
+        except lammps_built.BuildError as exc:
+            self.error(str(exc).encode())
+        # lammps_check shows these lines in the Input Checker
+        return said, ['not as asked, ' + warn] if warn else []
+
+    # BUILT: (what the deck names as the source, notes) of a system built in ECCE,
+    # which has no .mdp: its cutoffs are those of Theory Details.
+    def read_folder(self, where, built=None):
         cutoff = self.positive('ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff') / 10
         settings = md_forcefield.Settings(
             rcoulomb=cutoff, rvdw=cutoff, shift=False, tail=bool(self.flag('ES.Theory.LAMMPS.TailCorrection', 1)),
@@ -433,6 +470,8 @@ class Lammps(Generator):
             if self.martini:
                 # The beads were made for these settings and no others.
                 settings = md_forcefield.martini()
+            elif built:
+                notes = built[1]
             else:
                 notes = self.prepared_cutoffs(settings, top, any(a.charge for m in ff.molecules.values() for a in m.atoms))
             self.molecular = field(ff, settings, self.positive(
@@ -443,7 +482,7 @@ class Lammps(Generator):
             self.error(str(exc).encode())
         if not self.martini:
             self.molecular.notes = notes + self.molecular.notes
-        self.source = '%s with %s, %s' % (os.path.abspath(top.parent), top.name, gro.name)
+        self.source = built[0] if built else '%s with %s, %s' % (os.path.abspath(top.parent), top.name, gro.name)
         if self.martini:
             # No element: this is how the trajectory's reader knows beads.
             self.symbols = [b'X'] * len(self.molecular.atomtypes)
@@ -784,13 +823,21 @@ class Lammps(Generator):
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
         # A cell can only be made one that leans before the dump exists.
-        leaning = [b'change_box all triclinic'] if self.elastic or self.ensemble and self.stretch and self.stretch.axis > 2 else []
+        leaning = [b'change_box all triclinic'] if self.elastic or self.ensemble and self.stretch and self.stretch.axis > 2 \
+            or self.tilt_pressures() else []
         return self.put(leaning + self.holding() + self.restraints() + self.first_minimisation() + species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz',
             b'thermo_modify format float %.10g flush yes' + (b' temp ecce_temp' if self.held and self.ensemble else b''),
             b'thermo %d' % every,
             b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral or self.molecular else b'') + b'element xu yu zu' + (b' vx vy vz' if self.ensemble else b''),
             b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())] + speeds)
+
+    def tilt_pressures(self):
+        """Cell changes triclinic on a cell with right angles: fix npt and fix
+        box/relax refuse the tilt pressures unless the box may lean."""
+        if self.coupling != b'tri' or not self.box or any(self.box.tilt):
+            return False
+        return self.relax or bool(self.ensemble) and any(s.ensemble == b'NPT' for s in self.stages)
 
     def elements(self):
         """The element of each type, for the trajectory."""

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <map>
 #include <set>
 #include "util/LiveCount.H"
 #include <iostream>
@@ -1827,6 +1828,21 @@ void SGContainer::setBondLabels(int on_off)
 }
 
 
+//  Each entry of residueLabelIndex is a (first residue, how many) range;
+//  -1 means every residue from there on, which is the field's own default.
+int SGContainer::residueLabelCount() const
+{
+   int n = 0;
+   for (ChemDisplay *cd : p_displays)
+      for (int i = 0; i < cd->residueLabelIndex.getNum(); i++) {
+         const int count = cd->residueLabelIndex[i][1];
+         if (count == CHEM_DISPLAY_USE_REST_OF_RESIDUES) return -1;
+         n += count;
+      }
+   return n;
+}
+
+
 /**
  * Turn residues labels on or off for all display styles.
  * @todo control labels by style or selection or ??
@@ -2533,6 +2549,15 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
    int numDisplays = p_displays.size();
    vector<bool> drawnAtoms(numbatoms, false);
 
+   //  Which residue each atom belongs to, in the numbering ChemDisplay uses
+   //  for residues (the fragment's own sequence).  Needed to label only the
+   //  residues that are actually drawn, below.
+   std::map<const Residue*, int> residueAt;
+   for (int r = 0; r < nResidues; r++)
+      if (frag->residue(r)) residueAt[frag->residue(r)] = r;
+   //  One set per display: the residues it draws an atom of.
+   vector<std::set<int> > labelledResidues(numDisplays);
+
    // Note that we tried to have code that just did:
    //   chemDisplay->atomIndex.set1Value
    //     (0,SbVec2i(0,CHEM_DISPLAY_USE_REST_OF_ATOMS));
@@ -2565,8 +2590,13 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
             if (name == p_displayDescs[idx].getName() && style.isDisplayed()) {
                //cout << "found a matched style name " << cdAtomIndices[idx].getNum() << endl;;
                cdAtomIndices[idx].set1Value(cdAtomIndices[idx].getNum(),k,1);
-               if (p_displayParams[idx]->displayStyle.getValue() != ChemDisplayParam::DISPLAY_NONE)
+               if (p_displayParams[idx]->displayStyle.getValue() != ChemDisplayParam::DISPLAY_NONE) {
                   drawnAtoms[k] = true;
+                  const Residue *res = atm->getResidue();
+                  std::map<const Residue*, int>::const_iterator at =
+                      res ? residueAt.find(res) : residueAt.end();
+                  if (at != residueAt.end()) labelledResidues[idx].insert(at->second);
+               }
                //cout << " " << cdAtomIndices[idx].getNum() << endl;
                break;
             }
@@ -2671,13 +2701,28 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
 //         cout << "Residue Display " << p_displayDescs[idx].getName() << " " << cdResidueIndices[idx].getNum() << endl;
          p_displays[idx]->residueIndex.setNum(cdResidueIndices[idx].getNum());
          p_displays[idx]->residueIndex = cdResidueIndices[idx];
-//         p_displays[idx]->residueLabelIndex = cdResidueIndices[idx];
+         //  A label belongs to a residue that is drawn.  The field was left
+         //  at its default since the PNNL base, which is every residue of the
+         //  structure, so the pocket view labelled the whole receptor it had
+         //  just hidden and the labels of the hidden protein crowded the
+         //  poses inside the box (Andy, 12-27).  The residues a display draws
+         //  an atom of are the ones it labels; a style that draws nothing
+         //  labels nothing.
+         MFVec2i labels;
+         labels.setNum(0);
+         for (int r : labelledResidues[idx])
+            labels.set1Value(labels.getNum(), r, 1);
+         p_displays[idx]->residueLabelIndex.setNum(labels.getNum());
+         p_displays[idx]->residueLabelIndex = labels;
       }
       delete [] cdResidueIndices;
    } else if (nResidues == 0) {
       // ChemDisplay frees its per-residue arrays when the data has no
       // residues; an index left from before (undo of Solvate) reads them.
-      for (ChemDisplay *cd : p_displays) cd->residueIndex.setNum(0);
+      for (ChemDisplay *cd : p_displays) {
+         cd->residueIndex.setNum(0);
+         cd->residueLabelIndex.setNum(0);
+      }
    }
 #ifdef timertests
   T.stop();

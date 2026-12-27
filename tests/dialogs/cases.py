@@ -18,6 +18,10 @@ _FALLBACK = "Same fallback/default as nonsense in the recorded active context; P
 KNOWN_UNMAPPED = {
     ('ECCE-SE', 'ES.Runtype.ECCESE.Convergence'): {
         'Normal': "The program's default, so the input has no line for it."},
+    ('ECCE-SE', 'ES.Runtype.GeomOpt.SearchFor'): {
+        'Minimum': "A minimum is the default search; only Transition State writes a line."},
+    ('ORCA', 'ES.Runtype.GeomOpt.Coordinates'): {
+        'Internal': "ORCA's own default (redundant internals); only Cartesian writes COPT."},
     ('CP2K', 'ES.Runtype.GPW.Optimizer'): {
         'BFGS': _FALLBACK,
     },

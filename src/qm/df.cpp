@@ -51,8 +51,8 @@ std::string fitting_orbital_sets() {
   return s;
 }
 
-JointBasis::JointBasis(Basis& b) {
-  const std::string set = fitting_set_for(b.name());
+JointBasis::JointBasis(Basis& b, const std::string& named) {
+  const std::string set = named.empty() ? fitting_set_for(b.name()) : named;
   if (set.empty())
     throw Error("density fitting: no fitting set is known to suit the basis '" + b.name() + "' (it is available for " +
                 fitting_orbital_sets() + "); use the exact integrals");
@@ -94,9 +94,9 @@ std::vector<double> basis_key(const Basis& b) {
 
 bool DfStore::same_geometry(const Basis& b) const { return basis_key(b) == key_; }
 
-DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()), key_(basis_key(b)) {
+DfStore::DfStore(Basis& b, double max_bytes, const std::string& named) : n_(b.nbf()), key_(basis_key(b)) {
   Timed tm("3c integrals and fit");
-  JointBasis jb(b);
+  JointBasis jb(b, named);
   const Basis& x = *jb.aux;
   set_ = x.name();
   naux_ = x.nbf();

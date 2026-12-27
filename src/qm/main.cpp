@@ -21,6 +21,7 @@
 #include "results_h5.hpp"
 #include "input.hpp"
 #include "kernels.hpp"
+#include "mp2.hpp"
 #include "integrals.hpp"
 #include "output.hpp"
 #include "polar.hpp"
@@ -181,6 +182,10 @@ int main(int argc, char** argv) {
       if (in.excited_states > 0 && r.converged)
         excited.reset(new qm::ExcitedOutput(qm::excited_states(*basis, at, in.scf, r, in.excited_states, in.excited_spin, in.excited_full)));
       return excited.get();
+    };
+    // Exchange and correlation apart and the exact exchange, for the final output only.
+    auto components = [&]() {
+      if (r.converged) qm::energy_components(*basis, in.scf, r);
     };
     qm::ResultsTraces traces;
     // Never fails the run: the job store writes the file from the output then.
@@ -356,6 +361,7 @@ int main(int argc, char** argv) {
       }
       os << "irc_points " << all.size() << "\n";
       os << "progress irc point=" << done << "/" << total << " ended: " << ended << "\n";
+      components();
       auto cs = extra_charges();
       qm::write_text_output(os, in, *basis, r, seconds(), nullptr, nullptr, cs.get(), &at_full, nullptr);
       return 0;
@@ -410,6 +416,7 @@ int main(int argc, char** argv) {
         if (verbose) std::cerr << "scan point " << k + 1 << "/" << in.scan.points << "  E = " << p.energy << "\n";
         cur = res.mol;
       }
+      components();
       auto cs = extra_charges();
       auto po = polar_output();
       qm::write_text_output(os, in, *basis, r, seconds(), rigid ? nullptr : &res, nullptr, cs.get(), &at_full, po.get(), false, excite());
@@ -533,6 +540,7 @@ int main(int argc, char** argv) {
       check_closed();
       std::unique_ptr<qm::FrequencyOutput> fo;
       const bool freqs = qm::does_frequencies(in.runtype) && res.converged;
+      components();
       auto cs = extra_charges();
       auto po = polar_output();
       // The optimised structure's orbitals, charges and energies are known
@@ -593,14 +601,22 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<qm::FrequencyOutput> fo;
     if (in.runtype == qm::RunType::Frequency && r.converged) fo.reset(new qm::FrequencyOutput(frequencies(in.mol.without_dummies(), e.grad)));
+    components();
     auto cs = extra_charges();
     auto po = polar_output();
-    qm::write_text_output(os, in, *basis, r, seconds(), nullptr, fo.get(), cs.get(), &at_full, po.get(), false, excite());
+    // MP2 on the converged HF orbitals; parse time allows it only here.
+    std::unique_ptr<qm::Mp2Result> mp2;
+    if (in.mp2.on && r.converged) {
+      mp2.reset(new qm::Mp2Result(qm::run_mp2(*basis, at, r, in.mp2)));
+      if (verbose) std::cerr << "mp2 " << mp2->seconds << " s\n";
+    }
+    qm::write_text_output(os, in, *basis, r, seconds(), nullptr, fo.get(), cs.get(), &at_full, po.get(), false, excite(), mp2.get());
     keep_orbitals();
     if (!molden.empty()) {
       std::ofstream f(molden);
       qm::write_molden(f, in, *basis, r, fo.get());
     }
+    if (mp2) r.energy = mp2->e_total;  // results.h5 keeps the energy of the method
     write_results(fo.get());
     if (probe.size() == 3) {
       // orbital values and electron density at a point, for checking exports

@@ -42,6 +42,8 @@ class ewxMenuItem;
 class ewxPanel;
 class ewxStaticText;
 class ewxTextCtrl;
+class GUIValues;
+class TTheory;
 
 #define WXLAUNCHER_DFLT_LEFT         -1
 #define WXLAUNCHER_DFLT_TOP          -1
@@ -155,6 +157,9 @@ class LaunchPanel : public WxLauncherGUI,
         string hookGet(const string& what);
         bool confirmMpiLauncher(const string& code);
         bool confirmQmSize();
+        // Whether the stored ECCE-QM settings ask for density fitting.
+        static bool qmDensityFitting(GUIValues *details, const TTheory *theory);
+        bool qmDensityFitting();
         // The text of the size warning, "" when the run is small.
         static string qmSizeWarning(const string& runType, bool dft, size_t atoms, int nbf,
                                     bool raman, bool fitted);

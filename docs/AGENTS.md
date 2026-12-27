@@ -1944,7 +1944,7 @@ marked (experimental) are newer and less tested.
 
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
-| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
+| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF, MP2 (energies only) and DFT (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
@@ -2087,6 +2087,45 @@ the lowest kept, up to Kr. Output lines `atom_configuration 1s2 2s2 2p4` and
 `atom_configurations_compared N`; `iterations` counts the final runs only. Set the
 ground-state multiplicity yourself. A transition metal takes up to 15 s (def2-SVP)
 or 30 s (def2-TZVP) on one thread. `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, for tests only.
+
+**ECCE-QM meta-GGAs** (#1570): `method r2scan`, `tpss` (meta-GGAs) or `tpssh`
+(meta-hybrid, 10 % exact exchange) in a `.qm` deck, with the prefix `u` or `ro` as for
+the others (`ur2scan`; a bare leading `r` is part of `r2scan`, `rr2scan` is
+restricted). Energy, gradient, optimisation and scans; frequencies by finite
+differences of the gradient (6N runs, slow); 150 radial grid points instead of 99
+unless the deck has a `grid` line; `dispersion d3bj` and
+`density_fitting true` work; `excited_states` stops the run. Theory Details offers
+`ES.Theory.DFT.XCFunctionals` = `r2SCAN`, `TPSS`, `TPSSh` and greys the excited-state
+controls; `ai.ecceqm` drops a stale excited-state tick, `verifyinput` flags
+`excited_states`, and `ECCE-QM.expt` reads the name back.
+
+**ECCE-QM MP2** (#1570): `method mp2` (or `rmp2`; `ump2`, or `mp2` with
+multiplicity above 1, for an open shell; `romp2` is refused) in a `.qm` deck, energies only:
+every runtype but `energy`, `scan`, solvent, `dispersion d3bj`, `virtuals ivo`,
+`excited_states`, `polarizability` and `raman` stop the run before the SCF. Frozen core is
+the default (`frozen_core false` correlates all electrons); `mp2_density_fitting auto`
+uses RI-MP2 for cc-pVDZ, cc-pVTZ, aug-cc-pVDZ, def2-SVP and def2-TZVP and exact integrals
+otherwise (`true` makes a missing set an error, `false` always exact). A script sets
+`Category` = `MP2`, `Theory` = `MP2`, `RunType` = `Energy`, and optionally
+`ES.Theory.ECCEQM.MP2AllElectrons` = 1 (writes `frozen_core false`) and
+`ES.Theory.ECCEQM.MP2Fitting` = 0 (writes `mp2_density_fitting false`); `ai.ecceqm` drops
+a stale D3, solvent, IVO or excited-state setting and refuses another run type. Output
+lines: `method mp2`, `mp2_frozen_core true|false <n>`, `mp2_density_fitting`,
+`energy_scf` (Hartree-Fock), `energy_total` (the MP2 total), `energy_mp2_correlation`,
+`energy_mp2`; the importer restores both settings and the properties `CORRELTN` and `EMP2`
+are stored. `verifyinput` flags each refused keyword and `romp2` with an open shell.
+
+**ECCE-QM exchange and correlation apart** (#1570): every converged ECCE-QM run
+prints, after `energy_xc`, `energy_x_dft` and `energy_c_dft` (DFT only: the functional's
+exchange and correlation parts at the weights it uses, so 0.75 PBE exchange for PBE0;
+they add up to `energy_xc`; none for wB97X, which libxc evaluates whole) and
+`energy_exchange_exact` (always, HF included: the Hartree-Fock exchange of the final
+occupied orbitals at weight 1 over the full 1/r; fitted when `density_fitting true`).
+`energy_exchange_hf` and `energy_xc` are unchanged. Stored as the properties `EXDFT`,
+`ECDFT` and `EXEXACT` (Energies panel, Components). No input keyword; nothing to set
+in a script. For one electron (H atom) the exact values are E_x = -`energy_coulomb`
+and E_c = 0, so `energy_x_dft + energy_coulomb` is the functional's self-interaction
+error in exchange.
 
 **ECCE-QM range-separated hybrids**: `method cam-b3lyp`, `wb97x` or `lc-wpbe` in
 a `.qm` deck (prefix `u` or `ro` as for the others). Energy, gradient, optimisation
@@ -2569,6 +2608,13 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+A ligand with no residue of its own -- one built from SMILES, as a docking series
+makes -- is given a residue named `LIG`, numbered past the receptor's last, by both
+set-up and the Builder's add-structure path. A ligand that came from a file keeps
+the residues it brought. Without it the ligand is nameless in the pose contacts and
+in any PDB written from the structure, and deleting one of its atoms asserts in a
+fragment that has residues at all (`DockSetup::nameLigandResidue`).
+
 **A second docking in one project (#1450).** The Name box offers the first free
 name in the folder (`docking`, then `docking-2`, `docking-3`, ... as the stored
 structures are numbered), and a name already used by anything in the folder
@@ -2708,6 +2754,20 @@ the view, as one undoable Translate. Any other code is unchanged. The Builder
 script's `vinaligandinfo` prints `ligandatoms=<stored|-> selected=<ranges|->
 natoms=N receptor <lo xyz hi xyz> ligand <lo xyz hi xyz>` (the "ligand" box is
 the selected atoms); test: `tests/apps/vina_add_ligand_test.py`.
+**PDB SITE records (#1320).** A structure read from a PDB file keeps the file's
+own `SITE` records (`Fragment::sites()`, a name and its residues; the
+continuation lines of one site join it, and `REMARK 800`'s prose is not kept),
+and they survive the MVM round trip, so a stored calculation still knows them.
+A pocket whose lining covers at least half of a site's residues, two at the
+least, is named by that site (`Pocket::site`, `siteFraction`) and ranked ahead
+of the detector's own order -- the depositor's answer beats a detector that puts
+the real site first only about 40% of the time. `Options::useSites` (default
+true), `siteOverlap` and `siteResidues` control it; with `useSites` false
+nothing is named and the old order stands. `ecce-pockets` prints a `SITE
+records:` line and `SITE <name>: N% of its residues line pocket #k`; the picker
+labels such a row `SITE AC7: ...` and says so in its heading. Test:
+`pocketfinder` (`tests/dock/pocketfinder_test.C`, over 1IEP's eight sites).
+
 **Binding pockets (#1320).** Builder > Tools > Find Binding Pockets opens the
 pocket picker (`PocketPicker.C`, owned by Builder; `Builder::showPocketPicker`
 is the one entry for every route). It runs the LIGSITE-style detector
@@ -2900,6 +2960,18 @@ The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
 Poses ensemble it is "Ligand RMSD to selected" and the fit covers the ligand atoms
 only, so two binding modes are not averaged down by the receptor they share.
 A finished run opens on pose 1, the pose the note above the table describes.
+**Pocket view** draws the receptor's residues within 6 A of *any* pose's
+ligand as sticks and hides the rest, so the same residues stand around every
+pose: stepping through the poses moves the pose and not the picture around it
+(Andy, 12-27). Chosen per pose, the sticks changed under a box that did not,
+which is no view to compare poses in. Where the poses do not match the stored
+structure, the residues around what is drawn are used instead.
+
+Residue labels (Viewer > Residue Labels, `residuelabels on|off`) follow the
+residues that are DRAWN: a style that draws nothing labels nothing, so the
+pocket view no longer floats the whole receptor's labels around the few
+residues it shows (Andy, 12-27). `residuelabels info` answers
+`labelled=<n> on=<0|1>`, where -1 means a style still labels every residue.
 The panel's ligand (thumbnails, pocket view) is the one the job docked: a
 stored Ligand atoms field wins, otherwise the stored input's residues
 decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only
@@ -3877,6 +3949,22 @@ Five-site water, virtual hydrogens, active position restraints and free-energy s
 refused by name; bonds with hydrogen on an atom that has four (methane) stay flexible, and a `TimeStep` above 1 fs is then refused.
 Test: `lammps_prepared`.
 
+`ES.Theory.LAMMPS.SystemSource` (#1550) = `a GROMACS run folder` (default, also when the key
+is missing: the folder above) | `a box of molecules` | `the structure shown, as a mineral (MINFF)`.
+The last two need no GROMACS: ai.lammps (`lammps_built.py`) writes `topol.top` and `conf.gro`
+into a temporary folder each time the deck is written and reads it as a prepared folder,
+with the cutoffs of Theory Details. Box keys, as GROMACS Prepare's box (`gmx_box.py`, now in the
+core install): `BoxForceField` (oplsaa | amber99sb-ildn | charmm27 | gromos54a7), `BoxWater`
+(spce | tip3p | tip4p | tip4pew | spc), `BoxKind1` (water | salt | lj | mol), `BoxN1`, `BoxKind2`
+(none | ...), `BoxN2`, `BoxDensity` (g/cm³), `BoxAtom1`/`BoxAtom2` (lj: name σ/nm ε/(kJ/mol)
+mass), `BoxMolecule1`/`BoxMolecule2` (mol: path of an `.itp` with the `.gro` of one molecule
+beside it); salt N is that many NA and CL each; at most 100 000 atoms. Molecules that do not
+fit give `# not as asked, ...` (Input Checker: UNSURE, `system`). Mineral keys: `MineralAngle`
+(0 | 250 | 500 | 1500), `MineralWater` (opc3 | opc | spce | tip3p | tip4pew); `minff_topology.py
+system` types the structure: O with two H within 1.25 Å is water, lone Li Na K Rb Cs F Cl Br I
+are ions, the rest the mineral. Proteins stay on a GROMACS Prepare. Test: `lammps_built_system`
+(no gmx, GMXLIB, GMXDATA or GROMACS share folder; the same deck and energy as the folder route).
+
 A folder of Martini 3 beads (every bead type has a mass of 36, 45, 54 or 72) takes the same
 route (#1207); the settings are then Martini's, whatever `Cutoff`, `KspaceAccuracy`,
 `TailCorrection` and `Constraints` say: Lennard-Jones shifted at 11 Angstrom, reaction field with epsilon_r 15.
@@ -3949,6 +4037,7 @@ and a zero cutoff; its help page is `ecce-pw.md`. A cell of metal atoms only wit
 electrons is refused): set `ES.Theory.PW.Occupations` to `Smearing (metal)`. Finished runs with bands and density of
 states, `aluminium_bands`, `silicon_bands` and `sodium_chloride_bands`, are in General Chemistry, topic Metals,
 semiconductors and insulators; `tools/examples/make_pw_bands.py ECCE_PW` runs them again (stored copies: `preparse.py genchem`).
+A relaxation that ends collapsed (volume halved or doubled, two atoms closer than 0.5 Å) writes a `WARNING:` line after `Relaxed in`/`NOT RELAXED` in the output; grep for it.
 
 **Quantum ESPRESSO band structure (#153)**: Energy run type, settings `ES.Runtype.PW.Bands` (0/1),
 `ES.Runtype.PW.BandPath` (empty: the lattice's usual path; else `L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5`,
@@ -4499,6 +4588,42 @@ the receptor/ligand summary line, not a Series note.
     ecce-batch-smiles --template proj/xtb-template proj/series logk.csv
     ecce-batch-smiles --template proj/1iep-vina proj/candidates candidates.csv
 
+Once the members have run, **`ecce-dock-compare` reads the series back** (#1373
+part 2): one row per ligand, best affinity first, with the poses within a
+window of the best, the residues the best pose touches, its hydrogen bonds and
+salt bridges, and any measured value the table carried. It reads the search box
+of every member and marks one that was docked in a different box, since only a
+shared box makes the scores comparable at all; and it prints, wherever the
+score is read, that a Vina score ranks the poses of one ligand well and
+different ligands poorly. The box it reports is the one most members agree on,
+so one outlier -- or a member that has not run -- cannot make itself the
+standard. `--csv` feeds `ecce-qsar`, `--json` a script.
+
+    ecce-dock-compare proj/candidates
+    ecce-dock-compare --window 2 --csv proj/candidates > series.csv
+
+The Organizer shows the same rows: select the folder of the series (or one of
+its calculations) and **Tools > Compare Docking...** opens one window per
+folder with the table in a grid, the shared box and the caveat beside it. A
+heading sorts by its column, the same heading again reverses it, and a ligand
+with no score stays at the foot either way; the spin control changes the
+window the "within" column counts and re-reads the series, keeping the order
+chosen. The marks the command prints become a Note column (`a different box`,
+`ligand guessed`, why contacts could not be read, or the state of a member
+that has not finished), and a row that carries one of them is tinted rather
+than listed as if it were comparable. Copy table and Save as CSV... give the
+table as shown.
+
+Its **Measured page** plots the best score of each ligand against a measured
+column, for the question the series is run to answer: whether the ranking
+agrees with the assay. Only a column that holds a number for at least two
+scored ligands can be plotted. Under the picture stands the number of points
+and Spearman's rank agreement between the two (+1 they rank alike, -1 one
+rises as the other falls), who was left out and why -- no score, no value, or
+docked in a different box, which cannot be compared on that axis -- and, with
+fewer than five ligands, that a rank agreement over so few means little. A
+point clicked shows its row in the table.
+
 ### ecce-surface
 
     ecce-surface FILE|CALCULATION... [--radii ecce|bondi] [--probe A] [--points N]
@@ -4773,6 +4898,7 @@ launcher, without command wrappers for these tools.
 | `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: (a ligand gets missing polar hydrogens atom by atom, also when it already has nonpolar ones, #1360) `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb [--keep-residue A,B]` (the protein is always kept; the named HETATM residues, waters too if named, are added to it, #1363), `--info FILE`. A ligand's formal charges are the input file's (SDF charge column / `M  CHG`) when it states any, otherwise derived from bond orders and valence (a `--frag` ligand always takes this route); if they cannot be derived the atoms stay neutral. One plain line `ecce-pdbqt: formal charges: ...` says which route was taken: on stdout with `-o`, on stderr otherwise (#1313) |
 | `ecce-pockets` | Binding-pocket detection on a PDB file (#1320, core only; not yet installed or in a menu): `FILE.pdb [--spacing A] [--margin A] [--probe A] [--max-ray A] [--min-score N] [--min-volume A3] [--lining A] [--top N] [--keep-water] [--keep-ligands] [--rank volume\|descriptors\|linear] [--w-apolar X] [--w-enclosure X] [--w-mouth X] [--w-size X] [--w-spread X] [--w-volume X] [--w-open X]`. `--rank descriptors` orders pockets by score x apolar-fraction^wA x enclosure^wE x (1 - mouth-fraction)^wM (exponents default 1; 0 drops a descriptor). `--rank linear` orders by a weighted sum of four descriptors -- point count, spread, volume and open surface -- each min-max normalised across the pockets of that one structure, which is how fpocket's own score works; the weights default to 0.48, 0.09, 0.04 and -0.40 (open surface counts against). The default `volume` order is unchanged. The listing adds apolar, mouth and rank per pocket. Prints each pocket's score, volume, centre, extent and lining residues; waters and residue-name-classified ligands are ignored by default. Warns when an element had no van der Waals radius |
 | `ecce-docksplit` | The docking receptor/ligand split (#1335), which `ai.vina`, `ai.xtb` and the Builder's Vina box use: `(FILE.pdb \| --frag FILE.frag) [--atoms LIST] [--print ligand\|receptor\|both\|report] [--no-residues] [--prog NAME]`; `ECCE_DOCKSPLIT` names the binary for the ai scripts. Prints the ligand (or receptor) atoms as 1-based ranges; the automatic-choice notes go to stderr; exit 1 with `docking error: ...` when the system is one molecule or the atoms are bad |
+| `ecce-dock-compare` | The comparison view of a docking series (#1373): `[--window KCAL] [--csv | --json] <folder or calculation>`. One row per ligand of the folder's Vina calculations, best affinity first: best score (kcal/mol), how many poses lie within `--window` of it (default 1), the pose count, the contacted residues of the best pose (the contact ranking's own top few, which is what the counts of hydrogen bonds and salt bridges are over), and any `ecce:qsar.measured` value the batch table carried. A row whose ligand had to be guessed from the poses is marked `[ligand guessed]`, since its contacts rest on that guess. The members share one receptor and one search box, so a member docked in a different box is marked `[a different box]` and the report is flagged not comparable. Every output repeats what a Vina score is worth: it ranks the poses of one ligand well and different ligands poorly. Exit 1 when the folder holds no docking calculation |
 | `ecce-site-screen` | Interstitial or vacancy site screening of a periodic host: `make <template> interstitial\|vacancy --element X`, then `results <folder>` for E - E(host) in eV |
 
 See the matching help page for inputs, options and units.
@@ -4952,7 +5078,9 @@ dialog. Its `ECCE_LAUNCHER_SCRIPT` hook accepts `answer yes` after
 `launch` (or `sizecheck`) to choose **Launch anyway**; `answer cancel`
 keeps the calculation Ready. The memory part of the warning counts the fitted
 integrals when Density fitting is on (from about 300 functions);
-`sizetext ATOMS FUNCTIONS fitted|full` prints it. `answer ok` and `answer no` handle other
+`sizetext ATOMS FUNCTIONS fitted|full` prints it, and `sizefitted` prints
+whether the opened calculation's stored settings ask for density fitting
+(yes/no). `answer ok` and `answer no` handle other
 wx modal dialogs. Commands run in order, including while a dialog is open.
 `layout` FAILs for every pair of visible sibling controls that overlap and
 every control outside its parent's client area, after idle layout (#1438).
@@ -5206,6 +5334,11 @@ script: `molsurface show molecular|accessible|density` (density: the MOs panel o
 (returns when the surface is computed), `molsurface state`. `state` (and every command but
 `show`) prints `BUILDER: molsurface shown=<0|1> kind=<name> probe=<A> colour=<one|element|chargeN>
 area=<A^2> volume=<A^3> polar=<A^2 on N, O and their H> atoms=<N> busy=<0|1> drawn=<nodes in the scene> controls=<0|1>`. Drive it: `show`, `wait`, `state`.
+A structure with a cell (#1551) gets the surface of the periodic solid: the cell's atoms and
+their images, only the part inside the cell drawn, area and volume per cell; `state` adds
+`cell=1 spheres=<atoms with images>`, and `atoms` stays the cell's atoms. A solid the probe
+cannot enter (dense metals at 1.4 Angstrom) gives area 0 and the cell's volume, with a note in
+the panel; a smaller probe shows the gaps between the atoms.
 
 ## Hessian of a frequency run (#486)
 A frequency run stores its Hessian as the result `HESSIAN`: the upper triangle

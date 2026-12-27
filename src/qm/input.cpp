@@ -19,10 +19,27 @@ static bool is_dummy_symbol(const std::string& s) {
   return s.size() == 1 || !std::isalpha(static_cast<unsigned char>(s[1]));
 }
 
+// What MP2 is not done with, said before any SCF runs.
+static void mp2_refusals(Input& r) {
+  if (r.runtype != RunType::Energy)
+    throw Error("MP2 gives single-point energies only: ECCE-QM has no MP2 gradient, so there is no optimisation, "
+                "frequency, transition-state or IRC run with it. Optimise with HF or DFT and use runtype energy for MP2 "
+                "at that geometry");
+  if (r.scan.on) throw Error("MP2: a scan is not available; run each point as its own energy calculation");
+  if (r.scf.solvent_eps > 0) throw Error("MP2: not available with a solvent");
+  if (!r.scf.dispersion.empty()) throw Error("MP2: dispersion d3bj is not added to MP2, which describes dispersion itself");
+  if (r.scf.ivo) throw Error("MP2 needs the canonical virtual orbitals; set virtuals canonical");
+  if (r.excited_states > 0) throw Error("MP2: excited_states is not available with it");
+  if (r.polarizability || r.raman) throw Error("MP2: polarizability and raman are not available with it");
+  // The correlation energy is linear in the orbital error.
+  r.scf.conv_grad = std::min(r.scf.conv_grad, 1e-8);
+}
+
 Input parse_input(std::istream& in) {
   Input r;
   std::string line;
   bool explicit_ref = false;
+  bool grid_given = false;
   double unit = kAngstromToBohr;
   std::string method = "hf";
   int lineno = 0;
@@ -125,7 +142,7 @@ Input parse_input(std::istream& in) {
     else if (k == "method") method = lower(rest);
     else if (k == "basis") r.basis = rest;
     else if (k == "spherical") { std::string v = lower(rest); r.spherical = (v == "true" || v == "yes" || v == "1"); }
-    else if (k == "grid") { std::stringstream g(rest); if (!(g >> r.scf.grid_radial >> r.scf.grid_angular)) throw bad("grid needs two integers"); }
+    else if (k == "grid") { grid_given = true; std::stringstream g(rest); if (!(g >> r.scf.grid_radial >> r.scf.grid_angular)) throw bad("grid needs two integers"); }
     else if (k == "grid_prune") { std::string v = lower(rest); r.scf.grid_prune = (v == "true" || v == "yes" || v == "on" || v == "1"); }
     else if (k == "guess_mix") { std::string v = lower(rest); r.scf.guess_mix = (v == "true" || v == "yes" || v == "on" || v == "1"); }
     else if (k == "read_orbitals") r.read_orbitals = rest;
@@ -276,6 +293,19 @@ Input parse_input(std::istream& in) {
       if (v == "true" || v == "yes" || v == "on" || v == "1") r.scf.fit = true;
       else if (v == "false" || v == "no" || v == "off" || v == "0") r.scf.fit = false;
       else throw bad("density_fitting must be true or false");
+    }
+    else if (k == "frozen_core") {
+      const std::string v = lower(rest);
+      if (v == "true" || v == "yes" || v == "on" || v == "1") r.mp2.frozen_core = true;
+      else if (v == "false" || v == "no" || v == "off" || v == "0") r.mp2.frozen_core = false;
+      else throw bad("frozen_core must be true or false");
+    }
+    else if (k == "mp2_density_fitting") {
+      const std::string v = lower(rest);
+      if (v == "auto") r.mp2.fitting = Mp2Fitting::Auto;
+      else if (v == "true" || v == "yes" || v == "on" || v == "1") r.mp2.fitting = Mp2Fitting::Yes;
+      else if (v == "false" || v == "no" || v == "off" || v == "0") r.mp2.fitting = Mp2Fitting::No;
+      else throw bad("mp2_density_fitting must be auto, true or false");
     }
     else if (k == "dispersion") {
       const std::string v = lower(rest);
@@ -445,14 +475,32 @@ Input parse_input(std::istream& in) {
   // method prefix
   std::string m = method;
   Reference ref = r.mol.multiplicity == 1 ? Reference::Restricted : Reference::RestrictedOpen;
-  if (m.compare(0, 2, "ro") == 0 && m != "ro") { ref = Reference::RestrictedOpen; m = m.substr(2); explicit_ref = true; }
+  // r2scan is a method, not r in front of one.
+  bool bare = false;
+  try { functional_by_name(m); bare = true; } catch (const Error&) {}
+  if (bare) {}
+  else if (m.compare(0, 2, "ro") == 0 && m != "ro") { ref = Reference::RestrictedOpen; m = m.substr(2); explicit_ref = true; }
   else if (m[0] == 'u') { ref = Reference::Unrestricted; m = m.substr(1); explicit_ref = true; }
   else if (m[0] == 'r' && m != "r") { ref = Reference::Restricted; m = m.substr(1); explicit_ref = true; }
-  (void)explicit_ref;
+  if (m == "mp2") {
+    // MP2 sits on the HF orbitals.  An open shell without a prefix gets UHF:
+    // restricted open-shell MP2 is not implemented, and a closed-shell "ro" is RHF.
+    if (ref == Reference::RestrictedOpen && r.mol.multiplicity > 1) {
+      if (explicit_ref)
+        throw Error("method romp2: restricted open-shell MP2 is not available; use ump2 (MP2 on UHF orbitals) for an open shell");
+      ref = Reference::Unrestricted;
+    }
+    if (ref == Reference::RestrictedOpen) ref = Reference::Restricted;
+    m = "hf";
+    r.mp2.on = true;
+    mp2_refusals(r);
+  }
   r.scf.method = m;
+  // r2SCAN on 99 radial points is still 2e-6 Eh from the converged grid; 150 brings it within 1e-7.
+  if (!grid_given && functional_by_name(m).mgga) r.scf.grid_radial = std::max(r.scf.grid_radial, 150);
   if (!r.scf.dispersion.empty()) {
     D3Params dp;
-    if (!d3bj_params(r.scf.method, dp)) throw Error("dispersion d3bj has no parameters for method " + r.scf.method + " (hf, pbe, b3lyp, pbe0 have them)");
+    if (!d3bj_params(r.scf.method, dp)) throw Error("dispersion d3bj has no parameters for method " + r.scf.method + " (hf, pbe, r2scan, tpss, b3lyp, pbe0, tpssh have them)");
   }
   r.scf.reference = ref;
   if (r.excited_states > 0) {

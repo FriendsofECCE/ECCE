@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -245,6 +246,31 @@ double add_long_range_exchange(const FunctionalSpec& fs, const EriStore& eri, bo
 }
 
 }  // namespace
+
+void energy_components(Basis& basis, const ScfOptions& opt, ScfResult& r) {
+  const FunctionalSpec fs = functional_by_name(opt.method);
+  const bool closed = r.reference != Reference::Unrestricted && r.nalpha == r.nbeta;
+  if (!fs.is_hf()) {
+    const Molecule& mol = basis.molecule();
+    XcIntegrator xc(basis, fs, make_grid(mol, opt.grid_radial, opt.grid_angular, opt.grid_prune));
+    const XcEnergyParts p = xc.energy_parts(r.D_a, r.D_b, closed);
+    r.xc_split = p.split;
+    r.e_x_dft = p.x;
+    r.e_c_dft = p.c;
+  }
+  if (fs.exx != 0 && !fs.range_separated()) {
+    // HF and global hybrids already have it: the SCF's exchange over its weight.
+    r.e_exchange_exact = r.e_exchange_hf / fs.exx;
+  } else {
+    std::shared_ptr<const TwoElectron> eri;
+    if (r.fit) eri = r.fit;
+    else eri = std::make_shared<const EriStore>(basis);
+    std::vector<Mat> J, K;
+    eri->jk({r.D_a, r.D_b}, J, K, true);
+    r.e_exchange_exact = -0.5 * ((r.D_a.array() * K[0].array()).sum() + (r.D_b.array() * K[1].array()).sum());
+  }
+  r.have_components = true;
+}
 
 std::shared_ptr<const EriStore> long_range_store(Basis& basis, const FunctionalSpec& fs) {
   constexpr double kMaxBytes = 12e9;  // of both stores
@@ -1130,6 +1156,14 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   const int plateau_cycles = 5;
   const double plateau_grad_factor = 10.0;
   int stable = 0;
+  // A broken-symmetry solution of a linear molecule can turn about the axis at
+  // no cost but the grid's: the gradient then stops falling and the energy
+  // creeps by a few 1e-10 Eh per cycle while DIIS drifts (PdCl2 B3LYP, 6 mEh
+  // below the symmetric saddle point).  There the energy is held to
+  // creep_energy_factor * conv_energy instead.
+  const double creep_energy_factor = 10.0;
+  int creep = 0;
+  std::deque<double> recent_grad;  // the last plateau_cycles gradients
   double passed_low = INFINITY;
   bool first = !have_guess;
   Mat Fa, Fb;
@@ -1144,7 +1178,8 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     diis.reset();
     Da = Db = Dstart;
     first = !have_guess;
-    stable = 0;
+    stable = creep = 0;
+    recent_grad.clear();
     max_iter = it + opt.max_iter;
   };
   // Fitted exchange in single precision until the orbital gradient is small.
@@ -1268,10 +1303,20 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     if (opt.verbose)
       std::cerr << "iter " << it << "  E = " << E << "  dE = " << E - Eold << "  |grad| = " << gmax
                 << (dft ? full_grid ? "  full grid" : "  small grid" : "") << "\n";
-    if (!full_grid) stable = 0;
-    else stable = (!first && it > 1 && std::fabs(E - Eold) < opt.conv_energy) ? stable + 1 : 0;
+    if (!full_grid) stable = creep = 0;
+    else {
+      const bool moving = first || it == 1;
+      stable = (!moving && std::fabs(E - Eold) < opt.conv_energy) ? stable + 1 : 0;
+      creep = (!moving && std::fabs(E - Eold) < creep_energy_factor * opt.conv_energy) ? creep + 1 : 0;
+    }
+    recent_grad.push_back(gmax);
+    if (static_cast<int>(recent_grad.size()) > plateau_cycles) recent_grad.pop_front();
+    // Not even halved over the window: a floor, not a slow descent.
+    const bool stalled = static_cast<int>(recent_grad.size()) == plateau_cycles && gmax > 0.5 * recent_grad.front();
     const bool strict = full_grid && !first && std::fabs(E - Eold) < opt.conv_energy && gmax < opt.conv_grad;
-    const bool plateau = !strict && stable >= plateau_cycles - 1 && gmax < plateau_grad_factor * opt.conv_grad;
+    const bool held = stable >= plateau_cycles - 1;
+    const bool crept = !held && stalled && creep >= plateau_cycles - 1;
+    const bool plateau = !strict && (held || crept) && gmax < plateau_grad_factor * opt.conv_grad;
     const bool done = !rough && (strict || plateau);
     if (gmax < kRoughUntil) rough = false;
     {
@@ -1302,7 +1347,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       if (plateau) {
         char b[200];
         std::snprintf(b, sizeof b, "SCF converged (energy stable to %.0e Eh over %d cycles; gradient %.1e above the %.0e target)",
-                      opt.conv_energy, plateau_cycles, gmax, opt.conv_grad);
+                      crept ? creep_energy_factor * opt.conv_energy : opt.conv_energy, plateau_cycles, gmax, opt.conv_grad);
         R.convergence_note = b;
       }
       R.iterations = it;

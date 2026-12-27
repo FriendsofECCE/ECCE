@@ -2,9 +2,11 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <set>
 
 #include "dsm/IPropCalculation.H"
+#include "tdat/LatticeDef.H"
 #include "tdat/PropVector.H"
 #include "tdat/SurfaceArea.H"
 #include "tdat/TAtm.H"
@@ -55,6 +57,9 @@ struct MolSurfaceView::Job {
   vector<double> xyz, radius;
   vector<int> element;
   vector<int> atom;               // sphere -> atom of the fragment
+  int atoms = 0;                  // of the fragment; spheres add the cell's images
+  bool periodic = false;          // area and volume are per cell
+  MolSurface::Cell cell;
   double probe = 1.4, spacing = 0.2;
   MolSurface::Kind kind = MolSurface::EXCLUDED;
   MolSurface::Mesh mesh;
@@ -229,7 +234,11 @@ string MolSurfaceView::info() const
   snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f polar=%.2f atoms=%d busy=%d drawn=%d controls=%d",
       p_show->GetValue() ? 1 : 0, p_kind.c_str(), p_probe->GetValue(), colour.c_str(),
       have ? p_mesh->mesh.area : 0.0, have ? p_mesh->mesh.volume : 0.0, have ? p_mesh->polar : 0.0,
-      have ? (int)p_mesh->atom.size() : 0, p_job ? 1 : 0, drawn, IsShown() ? 1 : 0);
+      have ? p_mesh->atoms : 0, p_job ? 1 : 0, drawn, IsShown() ? 1 : 0);
+  if (have && p_mesh->periodic) {
+    const size_t used = strlen(buf);
+    snprintf(buf + used, sizeof buf - used, " cell=1 spheres=%d", (int)p_mesh->atom.size());
+  }
   return buf;
 }
 
@@ -265,7 +274,31 @@ string MolSurfaceView::atomState() const
     s.append((const char*)&z, sizeof z);
     s.append((const char*)t->coordinates(), 3 * sizeof(double));
   }
+  MolSurface::Cell cell;
+  if (cellOf(cell)) s.append((const char*)&cell, sizeof cell);
   return s;
+}
+
+bool MolSurfaceView::cellOf(MolSurface::Cell& cell) const
+{
+  SGContainer *sg = scene();
+  SGFragment *frag = sg ? sg->getFragment() : 0;
+  LatticeDef *lat = frag ? frag->getLattice() : 0;
+  if (!lat) return false;
+  vector<MPoint> *axes = lat->toVectors();
+  const bool ok = axes && axes->size() == 3;
+  if (ok) {
+    MPoint corner = lat->getLatticeCorner();
+    cell.origin[0] = corner.x(); cell.origin[1] = corner.y(); cell.origin[2] = corner.z();
+    for (int k = 0; k < 3; k++) {
+      cell.axes[3 * k] = (*axes)[k].x();
+      cell.axes[3 * k + 1] = (*axes)[k].y();
+      cell.axes[3 * k + 2] = (*axes)[k].z();
+    }
+  }
+  delete axes;
+  double f[3];
+  return ok && cell.fractional(cell.origin, f);   // a flat cell is no cell
 }
 
 void MolSurfaceView::start()
@@ -292,7 +325,27 @@ void MolSurfaceView::start()
   }
   job->probe = p_probe->GetValue();
   job->kind = p_kind == ACCESSIBLE ? MolSurface::ACCESSIBLE : MolSurface::EXCLUDED;
-  job->spacing = MolSurface::fittingSpacing(job->xyz, job->radius, job->probe);
+  job->atoms = (int)job->atom.size();
+  //  A crystal's atoms alone would give a molecule's surface: the solid's
+  //  needs their images, and only the cell's part of it is drawn and measured.
+  job->periodic = cellOf(job->cell);
+  if (job->periodic) {
+    const vector<double> xyz = job->xyz, radius = job->radius;
+    const vector<int> element = job->element, atom = job->atom;
+    vector<int> image;
+    double h = 0.2;
+    for (int pass = 0; pass < 2; pass++) {
+      MolSurface::cellImages(xyz, radius, job->cell, job->probe, h, job->xyz, job->radius, image);
+      const double fit = MolSurface::fittingSpacing(job->xyz, job->radius, job->probe);
+      if (fit <= h) break;
+      h = fit;                    // a coarser grid reaches further out
+    }
+    job->element.clear();
+    job->atom.clear();
+    for (int i : image) { job->element.push_back(element[i]); job->atom.push_back(atom[i]); }
+    job->spacing = h;
+  } else
+    job->spacing = MolSurface::fittingSpacing(job->xyz, job->radius, job->probe);
   p_job = job;
   //  The surface before belongs to other atoms, another probe or another kind.
   p_mesh.reset();
@@ -301,7 +354,9 @@ void MolSurfaceView::start()
   //  Detached: closing the panel must not wait for a large molecule.
   BackgroundWork::start([job]() {
     try {
-      job->mesh = MolSurface::measured(job->xyz, job->radius, job->kind, job->probe, job->spacing);
+      job->mesh = job->periodic ?
+          MolSurface::measuredInCell(job->xyz, job->radius, job->cell, job->kind, job->probe, job->spacing) :
+          MolSurface::measured(job->xyz, job->radius, job->kind, job->probe, job->spacing);
       job->polar = SurfaceArea::shared(job->mesh, job->radius.size())
                        .of(SurfaceArea::polarAtoms(job->element, job->xyz));
     } catch (const std::exception&) { job->failed = true; }
@@ -320,10 +375,18 @@ void MolSurfaceView::onTimer(wxTimerEvent&)
     draw();
     const MolSurface::Mesh& m = p_mesh->mesh;
     if (p_mesh->failed) report(_("The surface could not be calculated: not enough memory."));
+    else if (p_mesh->periodic) report(wxString::Format(wxString::FromUTF8(
+        "Per cell: area %.1f Å², volume %.1f Å³\nPolar (N, O and their H) %.1f Å², apolar %.1f Å²\n"
+        "%d atoms in the cell, %d with their images, probe %.2f Å, grid %.2f Å"),
+        m.area, m.volume, p_mesh->polar, m.area - p_mesh->polar, p_mesh->atoms,
+        (int)p_mesh->atom.size(), p_mesh->probe, p_mesh->spacing) +
+        (m.triangles() == 0 ? wxString::FromUTF8(
+        "\nThe probe does not get into this solid: there is no surface inside the cell, "
+        "and the solid fills it. A smaller probe can show the gaps between the atoms.") : wxString()));
     else report(wxString::Format(wxString::FromUTF8(
         "Area %.1f Å², volume %.1f Å³\nPolar (N, O and their H) %.1f Å², apolar %.1f Å²\n"
         "%d atoms, probe %.2f Å, grid %.2f Å"),
-        m.area, m.volume, p_mesh->polar, m.area - p_mesh->polar, (int)p_mesh->atom.size(), p_mesh->probe, p_mesh->spacing));
+        m.area, m.volume, p_mesh->polar, m.area - p_mesh->polar, p_mesh->atoms, p_mesh->probe, p_mesh->spacing));
   }
   if (atomState() != p_state) start();
 }
@@ -342,7 +405,7 @@ void MolSurfaceView::draw()
   SoSwitch *sw = sg->getPropertySwitch(SWITCH);
   sw->removeAllChildren();
   SGFragment *frag = sg->getFragment();
-  if (p_mesh && frag && p_mesh->mesh.vertices() > 0) {
+  if (p_mesh && frag && p_mesh->mesh.triangles() > 0) {
     const wxColour one = p_picker->GetColour();
     const int by = p_colour->GetSelection();
     PropVector *charges = by >= 2 && p_host->getCalculation() ? dynamic_cast<PropVector*>(

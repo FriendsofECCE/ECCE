@@ -433,6 +433,7 @@ class MoPanel : public MoGUI,
       string p_virtNote;          // "Virtual orbitals: ..." line, for tests
       /** Swap the grid surfaces' controls for those of a surface that needs no orbitals. */
       void showGeometricSurface(bool on);
+   void reserveComputeRoom(bool keep);
       class MolSurfaceView *p_molSurface = 0;
       std::vector<wxWindow*> p_hiddenForMolSurface;
       bool p_surfaceMode = false; // the Surfaces entry: no orbital table or coefficient controls

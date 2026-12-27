@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
-<vector name="LOCMOENG" rowLabel="Basis Function" rows="9" units="Hartree">-24.722738995673   -24.722739007878   -1.167305541228   -0.454347255951
--0.454347255951   -0.797690984460   -1.167305546308   -0.454347261943
--0.454347261943</vector>
+<vector name="LOCMOENG" rowLabel="Basis Function" rows="9" units="Hartree">-24.722738250064   -24.722738431677   -1.167305589411   -0.454347128524
+-0.454347128524   -0.797691598833   -1.167305665049   -0.454347217630
+-0.454347217630</vector>

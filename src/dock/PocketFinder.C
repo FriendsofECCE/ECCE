@@ -13,6 +13,7 @@
 #include <map>
 #include <set>
 #include <thread>
+#include <utility>
 
 using std::vector;
 
@@ -379,6 +380,34 @@ Result findPockets(const Fragment& frag, const Options& opt)
                   * std::pow(std::max(1.0 - p.mouthFraction, 1e-3), opt.wMouth);
     std::stable_sort(found.begin(), found.end(),
                      [](const Pocket& a, const Pocket& b) { return a.rankScore > b.rankScore; });
+  }
+  //  A SITE record is the depositor's own answer, and more reliable than any
+  //  ranking of ours (this detector puts the real site first only about 40% of
+  //  the time).  A pocket that covers one is named by it and goes first; the
+  //  rest keep the order the ranking gave them (#1320).
+  if (opt.useSites && !frag.sites().empty()) {
+    for (Pocket& p : found) {
+      std::set<std::pair<char,int>> lining;
+      for (const LiningResidue& l : p.lining) lining.insert({l.chain, l.number});
+      for (const Fragment::Site& st : frag.sites()) {
+        if (st.residues.empty()) continue;
+        int hit = 0;
+        for (const Fragment::SiteResidue& r : st.residues)
+          if (lining.count({r.chain, r.number})) hit++;
+        const double f = (double)hit / st.residues.size();
+        if (hit >= opt.siteResidues && f >= opt.siteOverlap && f > p.siteFraction) {
+          p.site = st.name;
+          p.siteFraction = f;
+        }
+      }
+    }
+    std::stable_sort(found.begin(), found.end(),
+                     [](const Pocket& a, const Pocket& b) {
+                       if (a.site.empty() != b.site.empty()) return !a.site.empty();
+                       if (!a.site.empty() && a.siteFraction != b.siteFraction)
+                         return a.siteFraction > b.siteFraction;
+                       return false;
+                     });
   }
   res.pockets = std::move(found);
   return res;

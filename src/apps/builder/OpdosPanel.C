@@ -595,7 +595,7 @@ void OpdosPanel::showExplanation(double occOp)
   if (p_unres) h += "<p>Open shell: alpha channel up, beta channel down.</p>";
   h += "<table width=\"100%\" bgcolor=\"#fff1c2\" cellpadding=\"4\"><tr><td><b>Caution:</b> "
        "virtual orbitals in a diffuse basis have large Mulliken overlap populations of both signs that cancel; "
-       "read the empty region with care or tick Occupied only.</td></tr></table>";
+       "read the empty region with care or tick <b>Occupied only</b> under <b>Options</b>.</td></tr></table>";
   p_html->SetPage("<html><body>" + wxString::FromUTF8(h.c_str()) + "</body></html>");
   p_headPlain = "Population scheme: Mulliken. OPDOS(A,B) = sum_i 2 sum(mu in A, nu in B) c S g(E - e_i); "
                 "A = atoms " + wxString(a) + ", B = atoms " + wxString(b) + "; occupied A-B overlap population " + num +

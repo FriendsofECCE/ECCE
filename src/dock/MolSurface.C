@@ -389,7 +389,15 @@ double fittingSpacing(const vector<double>& c, const vector<double>& rad, double
   return std::max(0.2, std::cbrt((double)g.size() / 3e6));
 }
 
-Mesh measured(const vector<double>& c, const vector<double>& rad, Kind kind, double probe, double h)
+namespace {
+
+bool inCell(const double f[3])
+{
+  return f[0] >= 0 && f[0] < 1 && f[1] >= 0 && f[1] < 1 && f[2] >= 0 && f[2] < 1;
+}
+
+Mesh measuredIn(const vector<double>& c, const vector<double>& rad, Kind kind, double probe,
+                double h, const Cell *cell)
 {
   const auto t0 = std::chrono::steady_clock::now();
   Mesh m;
@@ -398,23 +406,143 @@ Mesh measured(const vector<double>& c, const vector<double>& rad, Kind kind, dou
   const vector<unsigned char> ext = exterior(g, c, rad, probe);
   const vector<float> A = accessibleField(g, ext, c, rad, probe);
   contour(g, A, m);
+  vector<float> F;
   if (kind == EXCLUDED) {
-    vector<float> F = excludedField(g, ext, probe);
+    F = excludedField(g, ext, probe);
     sharpen(g, ext, A, m, probe, F);
     m = Mesh();
     contour(g, F, m);
   }
   m.nx = g.nx; m.ny = g.ny; m.nz = g.nz;
   nearestAtoms(g, c, rad, m);
+  vector<int> kept;
   for (size_t t = 0; t + 2 < m.tri.size(); t += 3) {
     const float *a = &m.xyz[3 * m.tri[t]], *b = &m.xyz[3 * m.tri[t + 1]], *d = &m.xyz[3 * m.tri[t + 2]];
+    if (cell) {
+      const double mid[3] = {(a[0] + b[0] + d[0]) / 3.0, (a[1] + b[1] + d[1]) / 3.0,
+                             (a[2] + b[2] + d[2]) / 3.0};
+      double f[3];
+      if (!cell->fractional(mid, f) || !inCell(f)) continue;
+      kept.insert(kept.end(), &m.tri[t], &m.tri[t] + 3);
+    }
     const double u[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]}, w[3] = {d[0]-a[0], d[1]-a[1], d[2]-a[2]};
     const double x[3] = {u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]};
     m.area += 0.5 * std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
     m.volume += ((a[0]-g.lo[0])*x[0] + (a[1]-g.lo[1])*x[1] + (a[2]-g.lo[2])*x[2]) / 6;
   }
+  if (cell) {
+    // The clipped mesh is open, so the volume is a midpoint sum over the
+    // cell, the field read between grid points as the contour reads it.
+    m.tri.swap(kept);
+    const vector<float>& F2 = kind == EXCLUDED ? F : A;
+    const double *ax = cell->axes;
+    const double vol = std::fabs(
+        ax[0] * (ax[4] * ax[8] - ax[5] * ax[7]) - ax[1] * (ax[3] * ax[8] - ax[5] * ax[6]) +
+        ax[2] * (ax[3] * ax[7] - ax[4] * ax[6]));
+    const double step = std::max(h / 2, std::cbrt(vol / 8e6));
+    int n[3];
+    for (int k = 0; k < 3; k++) {
+      const double len = std::sqrt(ax[3*k] * ax[3*k] + ax[3*k+1] * ax[3*k+1] + ax[3*k+2] * ax[3*k+2]);
+      n[k] = std::max(1, (int)std::ceil(len / step));
+    }
+    const auto field = [&](const double q[3]) {
+      double t[3];
+      int i0[3];
+      const int lim[3] = {g.nx, g.ny, g.nz};
+      for (int k = 0; k < 3; k++) {
+        const double u = (q[k] - g.o[k]) / h;
+        i0[k] = std::min(std::max((int)std::floor(u), 0), lim[k] - 2);
+        t[k] = u - i0[k];
+      }
+      double v = 0;
+      for (int c8 = 0; c8 < 8; c8++) {
+        const int di = c8 & 1, dj = (c8 >> 1) & 1, dk = (c8 >> 2) & 1;
+        v += (di ? t[0] : 1 - t[0]) * (dj ? t[1] : 1 - t[1]) * (dk ? t[2] : 1 - t[2]) *
+             F2[g.idx(i0[0] + di, i0[1] + dj, i0[2] + dk)];
+      }
+      return v;
+    };
+    size_t inside = 0;
+    for (int k = 0; k < n[2]; k++) for (int j = 0; j < n[1]; j++) for (int i = 0; i < n[0]; i++) {
+      const double f[3] = {(i + 0.5) / n[0], (j + 0.5) / n[1], (k + 0.5) / n[2]};
+      double q[3];
+      for (int d = 0; d < 3; d++)
+        q[d] = cell->origin[d] + f[0] * ax[d] + f[1] * ax[3 + d] + f[2] * ax[6 + d];
+      if (field(q) > 0) inside++;
+    }
+    m.volume = vol * inside / ((double)n[0] * n[1] * n[2]);
+  }
   m.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   return m;
+}
+
+}  // namespace
+
+Mesh measured(const vector<double>& c, const vector<double>& rad, Kind kind, double probe, double h)
+{
+  return measuredIn(c, rad, kind, probe, h, nullptr);
+}
+
+bool Cell::fractional(const double x[3], double f[3]) const
+{
+  const double *a = axes, *b = axes + 3, *c = axes + 6;
+  const double bc[3] = {b[1]*c[2]-b[2]*c[1], b[2]*c[0]-b[0]*c[2], b[0]*c[1]-b[1]*c[0]};
+  const double ca[3] = {c[1]*a[2]-c[2]*a[1], c[2]*a[0]-c[0]*a[2], c[0]*a[1]-c[1]*a[0]};
+  const double ab[3] = {a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]};
+  const double vol = a[0]*bc[0] + a[1]*bc[1] + a[2]*bc[2];
+  if (std::fabs(vol) < 1e-6) return false;
+  const double d[3] = {x[0] - origin[0], x[1] - origin[1], x[2] - origin[2]};
+  f[0] = (d[0]*bc[0] + d[1]*bc[1] + d[2]*bc[2]) / vol;
+  f[1] = (d[0]*ca[0] + d[1]*ca[1] + d[2]*ca[2]) / vol;
+  f[2] = (d[0]*ab[0] + d[1]*ab[1] + d[2]*ab[2]) / vol;
+  return true;
+}
+
+void cellImages(const vector<double>& c, const vector<double>& rad, const Cell& cell,
+                double probe, double h, vector<double>& outC, vector<double>& outR,
+                vector<int>& image)
+{
+  outC.clear(); outR.clear(); image.clear();
+  double rmax = 0;
+  for (double r : rad) rmax = std::max(rmax, r);
+  //  A probe centre that touches a point of the cell feels atoms out to its
+  //  own radius plus theirs; the grid adds a few points of slack.
+  const double reach = rmax + 2 * probe + 4 * h;
+  const double *ax = cell.axes;
+  double margin[3];
+  int span[3];
+  for (int k = 0; k < 3; k++) {
+    const double *u = ax + 3 * ((k + 1) % 3), *w = ax + 3 * ((k + 2) % 3), *v = ax + 3 * k;
+    const double n[3] = {u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]};
+    const double nn = std::sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]);
+    const double width = nn > 0 ? std::fabs(v[0]*n[0] + v[1]*n[1] + v[2]*n[2]) / nn : 0;
+    if (width < 1e-3) { outC = c; outR = rad; for (size_t a = 0; a < rad.size(); a++) image.push_back((int)a); return; }
+    margin[k] = reach / width;
+    span[k] = (int)std::ceil(margin[k]) + 1;
+  }
+  for (size_t a = 0; a < rad.size(); a++) {
+    double f[3];
+    cell.fractional(&c[3 * a], f);
+    for (int k = 0; k < 3; k++) f[k] -= std::floor(f[k]);     // into the cell first
+    for (int i = -span[0]; i <= span[0]; i++)
+      for (int j = -span[1]; j <= span[1]; j++)
+        for (int l = -span[2]; l <= span[2]; l++) {
+          const double g[3] = {f[0] + i, f[1] + j, f[2] + l};
+          bool near = true;
+          for (int k = 0; k < 3; k++) near = near && g[k] >= -margin[k] && g[k] <= 1 + margin[k];
+          if (!near) continue;
+          for (int k = 0; k < 3; k++)
+            outC.push_back(cell.origin[k] + g[0] * ax[k] + g[1] * ax[3 + k] + g[2] * ax[6 + k]);
+          outR.push_back(rad[a]);
+          image.push_back((int)a);
+        }
+  }
+}
+
+Mesh measuredInCell(const vector<double>& c, const vector<double>& rad, const Cell& cell,
+                    Kind kind, double probe, double h)
+{
+  return measuredIn(c, rad, kind, probe, h, &cell);
 }
 
 }  // namespace MolSurface

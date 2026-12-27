@@ -101,9 +101,10 @@ def main():
 
     energy = dict(zip((b'energy_total', b'energy_nuclear', b'energy_one_electron',
                        b'energy_coulomb', b'energy_exchange_hf', b'energy_xc',
-                       b'energy_dispersion'),
+                       b'energy_dispersion', b'energy_mp2_correlation', b'energy_mp2',
+                       b'energy_x_dft', b'energy_c_dft', b'energy_exchange_exact'),
                       (b'TE', b'NNREPUL', b'ONEELEC', b'COULOMB', b'EXCHANGE',
-                       b'EXCORR', b'EDISP')))  # D3(BJ), already in energy_total
+                       b'EXCORR', b'EDISP', b'CORRELTN', b'EMP2', b'EXDFT', b'ECDFT', b'EXEXACT')))  # D3(BJ), already in energy_total
     thermo = dict(zip((b'zero_point_energy', b'thermal_energy', b'enthalpy',
                        b'entropy_ts', b'gibbs_energy'),
                       (b'EZEROPT', b'ETHERM', b'ENTHALPY', b'ENTROPY', b'EGIBBS')))

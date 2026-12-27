@@ -2,12 +2,12 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ECCE-QM, B3LYP/6-31G*, energy, orbitals localised. This calculation shows the molecular orbitals of two helium atoms, He2, 3.0 Å apart, and their energies.
 .	http://www.emsl.pnl.gov/ecce:application		ECCE-QM
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Thu, 24 Dec 2026 09:02:19 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Sun, 27 Dec 2026 20:11:03 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
-.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Thu, 24 Dec 2026 09:02:09 GMT
-.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.8.0-dev
+.	http://www.emsl.pnl.gov/ecce:creationdate		Sun, 27 Dec 2026 20:10:59 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.8.0-dev
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
 .	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798102937.293 idle=0 at=1798102937\nscf cycle=5 energy=-5.7998084063 dE=0.00e+00/1e-10 grad=2.37e-11/1e-07 converged=yes\nscf~ dE=-2.35e-06,-1.26e-08,-4.16e-10,0.00e+00\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798402261.354 idle=0 at=1798402261\nscf cycle=5 energy=-5.7998084063 dE=-9.77e-15/1e-10 grad=2.25e-11/1e-07 converged=yes\nscf~ dE=-2.35e-06,-1.26e-08,-3.95e-10,-9.77e-15\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		Energy
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Thu, 24 Dec 2026 09:02:16 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Sun, 27 Dec 2026 20:11:00 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1798102930
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798402259
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/DFT

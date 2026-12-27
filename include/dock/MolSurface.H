@@ -40,6 +40,23 @@ enum Kind { EXCLUDED, ACCESSIBLE };
 /// keeps the half-cell offset that the docking pictures were made with.
 Mesh measured(const std::vector<double>& centres, const std::vector<double>& radius,
               Kind kind, double probe, double spacing);
+/// A periodic solid's cell: corner and the three cell vectors a, b, c (Angstrom).
+struct Cell {
+  double origin[3];
+  double axes[9];
+  bool fractional(const double x[3], double f[3]) const;   ///< false if the cell is flat
+};
+/// The spheres of one cell and their images out to where they can change the
+/// surface inside it (#1551).  image: per output sphere, the input sphere.
+void cellImages(const std::vector<double>& centres, const std::vector<double>& radius,
+                const Cell& cell, double probe, double spacing,
+                std::vector<double>& outCentres, std::vector<double>& outRadius,
+                std::vector<int>& image);
+/// measured() for spheres from cellImages(): only the triangles whose centre
+/// lies in the cell are kept, and area and volume are those of one cell.  A
+/// solid the probe cannot enter has no surface in the cell and the cell's volume.
+Mesh measuredInCell(const std::vector<double>& centres, const std::vector<double>& radius,
+                    const Cell& cell, Kind kind, double probe, double spacing);
 /// 0.2 Angstrom, coarser for a structure whose grid would pass 3 million points.
 double fittingSpacing(const std::vector<double>& centres, const std::vector<double>& radius,
                       double probe);

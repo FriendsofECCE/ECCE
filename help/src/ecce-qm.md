@@ -1,12 +1,12 @@
 # ECCE-QM
 
 ECCE-QM is the quantum chemistry program that comes with ECCE. It does
-Hartree-Fock and density functional calculations on small molecules, on the
+Hartree-Fock, density functional and MP2 calculations on small molecules, on the
 computer you are sitting at, with nothing to install and nothing to register:
 choose **File > New > ECCE-QM Calculation...** in the Organizer, build or import a
 molecule, and launch. It is meant for teaching and for quick looks at molecules
 of up to a few tens of atoms. For larger systems, other basis sets,
-correlated methods or anything that must run for hours, use
+correlated methods beyond MP2 or anything that must run for hours, use
 one of the other codes ECCE sets up (ORCA, Gaussian, NWChem, MOPAC).
 
 ECCE-QM is part of ECCE and is maintained with it, so a problem with it is a
@@ -19,15 +19,26 @@ files](ecce-qm-files.md).
 | Choice | Offered |
 |---|---|
 | Hartree-Fock | restricted (RHF), unrestricted (UHF), restricted open shell (ROHF) |
-| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, B3LYP, PBE0, and the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
+| MP2 | second-order Moller-Plesset energy on a Hartree-Fock reference: restricted (RMP2) or unrestricted (UMP2); single-point energies only |
+| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, the meta-GGAs r²SCAN and TPSS, B3LYP, PBE0, the meta-hybrid TPSSh, and the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
 
-In the Calculation Editor, **Theory** selects HF or DFT, and **Theory Details**
+In the Calculation Editor, **Theory** selects HF, DFT or MP2, and **Theory Details**
 selects the functional and, for a molecule that is not a closed shell, whether
 the orbitals are restricted open shell (the default) or unrestricted. A closed
 shell molecule always uses restricted orbitals. A range-separated functional
 is worth it for charge-transfer excitations, anions and long chains; it has no
-density fitting or D3(BJ) in ECCE-QM, and needs twice the memory. A new calculation starts as
-B3LYP.
+density fitting or D3(BJ) in ECCE-QM, and needs twice the memory.
+
+r²SCAN and TPSS are **meta-GGAs**: besides the density and its gradient they
+use the kinetic-energy density, and they have no exact exchange. TPSSh is a
+**meta-hybrid** with 10 % exact exchange. Energies, gradients, optimisations
+and scans work, with D3(BJ) and density fitting as for the other functionals.
+Frequencies come from finite differences of the gradient (6N SCF and gradient
+runs for N atoms), so they take longer than the analytic frequencies of SVWN,
+PBE, B3LYP and PBE0. Excited states are not offered for them. Their energies
+need a finer radial grid than the other functionals, so ECCE-QM integrates them on
+150 radial points instead of 99; r²SCAN is then within 1e-7 hartree of a converged
+grid. A new calculation starts as B3LYP.
 
 B3LYP here uses the VWN5 form of the local correlation, as ORCA does. A B3LYP
 built on the VWN3 form gives energies about a millihartree different from the
@@ -226,7 +237,7 @@ orbitals and the MOs panel has no **Localised MO** entry.
 
 **Theory Details** has a **D3(BJ)** tick box under **Dispersion correction**:
 Grimme's D3 dispersion correction with Becke-Johnson damping, for
-Hartree-Fock, PBE, B3LYP and PBE0 (there are no D3(BJ) parameters for SVWN,
+Hartree-Fock, PBE, r²SCAN, TPSS, B3LYP, PBE0 and TPSSh (there are no D3(BJ) parameters for SVWN,
 so the box is greyed out for it). The dispersion energy is added to the total
 energy and its gradient to the forces, so optimisations, scans, transition
 states and frequencies all include it; it is listed as **Dispersion
@@ -323,6 +334,98 @@ lower. If none is lower, the closed-shell result is kept and the output says so
 broken pair only. Several unpaired electrons on each centre (Fe2 and other
 metal pairs) are not covered, and you cannot say which atom carries which spin.
 
+## MP2
+
+**Theory > MP2** computes the second-order Moller-Plesset energy: the
+Hartree-Fock energy plus a correlation correction that describes how the
+electrons avoid each other, which Hartree-Fock treats only on average. It is
+the simplest correlated method and, unlike Hartree-Fock, describes the dispersion
+(van der Waals) attraction, so it is used for
+weak interactions, for the energy differences between conformers and for
+checking a DFT result. The energy of the run is the MP2 total; the
+Hartree-Fock energy, the correlation energy and its same-spin and
+opposite-spin parts are listed as well. The orbitals, charges and dipole shown
+are those of the Hartree-Fock reference.
+
+A closed-shell molecule gives restricted MP2 (RMP2), an open-shell one
+unrestricted MP2 (UMP2) on UHF orbitals; there is no restricted open-shell
+MP2, so the restricted/unrestricted choice is greyed out. **Theory Details**
+has two settings under **MP2**:
+
+- **Correlate all electrons** is off by default, which freezes the core: the
+  electrons of the noble-gas shell below the valence shell (1s for
+  Li to Ne, up to 2p for Na to Ar, up to 3p for K to Kr) are left uncorrelated, as is usual, and
+  electrons replaced by an effective core potential are not counted. Correlate
+  all electrons when the basis set has functions for core correlation.
+- **Density-fitted MP2** is on by default. The four-index integrals of the MP2
+  step are then expanded in an auxiliary basis (RI-MP2), which is much faster
+  and changes the energy by a few microhartree. ECCE-QM has fitting sets for
+  cc-pVDZ, cc-pVTZ, aug-cc-pVDZ, def2-SVP and def2-TZVP; with any other
+  basis set it uses the exact integrals and says so in the output. Untick it to
+  use the exact integrals always.
+
+MP2 gives single-point energies only, so the run type is Energy. To get an MP2
+energy at an optimised geometry, optimise with Hartree-Fock or DFT first and
+then run MP2 on that structure. The cost grows as about N⁵ with the number of
+basis functions N, against N⁴ or less for the SCF. As guidance for a laptop:
+on one core, water with cc-pVTZ takes under half a second, benzene with
+cc-pVDZ about 6 s and benzene with cc-pVTZ about 90 s. With the fitted
+integrals most of that time is the Hartree-Fock step, not MP2. Without
+fitting the exact transformed integrals must fit in memory, and the program
+refuses a run that needs more than 12 GB.
+
+Limits: no gradient (so no optimisation, frequencies, scans or
+transition-state searches), no solvent, no D3(BJ), no improved virtual
+orbitals, no excited states, no polarizability or Raman. A deck that asks for
+one of these stops before the SCF.
+
+## Exchange and correlation apart
+
+For a density functional the output also gives the functional's **exchange**
+and **correlation** energies separately, and for every method the **exact
+exchange** of the final orbitals. Comparing them shows where a functional's
+error comes from, and whether the errors in exchange and in correlation cancel.
+
+| Line (property) | Meaning |
+|---|---|
+| `energy_x_dft` (DFT Exchange Energy) | the exchange part of the functional, at the weight the functional gives it: all of PBE exchange for PBE, 75 % of it for PBE0, 90 % of TPSS exchange for TPSSh, 8 % Slater plus 72 % Becke 88 for B3LYP. For CAM-B3LYP and LC-wPBE it includes the attenuated (short-range) DFT exchange; their long-range exact exchange is in `energy_exchange_hf` |
+| `energy_c_dft` (DFT Correlation Energy) | the correlation part of the functional |
+| `energy_exchange_exact` (Exact Exchange Energy) | the Hartree-Fock exchange energy of the occupied orbitals at full weight and over the whole Coulomb operator, for Hartree-Fock (where it equals `energy_exchange_hf`) and for every functional, including those that contain no exact exchange |
+
+`energy_x_dft` and `energy_c_dft` add up to `energy_xc`. wB97X has no such
+split: Libxc evaluates it only as a whole, so these two lines are missing for
+it. With density fitting the exact exchange is the fitted one.
+
+**Example: the hydrogen atom.** With one electron there is no electron to
+exchange with or to correlate with, so the exact exchange energy is minus the
+Coulomb energy (the electron's repulsion with its own charge cloud is cancelled
+completely) and the correlation energy is zero. Hartree-Fock satisfies both:
+with aug-cc-pV5Z, `energy_exchange_hf` = −`energy_coulomb` = −0.31249 hartree and
+the energy is −0.49999 hartree, against the exact −0.5. With the same basis set:
+
+| | E | `energy_coulomb` | `energy_x_dft` | `energy_c_dft` |
+|---|---|---|---|---|
+| SVWN | −0.47867 | 0.29838 | −0.25641 | −0.02166 |
+| PBE | −0.49998 | 0.30683 | −0.30176 | −0.00571 |
+| PBE0 | −0.50132 | 0.30865 | −0.22730 (+ 0.25 × −0.30865 exact) | −0.00580 |
+
+PBE exchange is 0.0051 hartree too weak (−0.30176 against −0.30683): part of
+the electron's repulsion with itself is left over, the **self-interaction
+error**. PBE correlation, which should vanish, is −0.0057 hartree. The two
+errors nearly cancel, so the PBE energy of the H atom is close to −0.5. In
+PBE0 a quarter of the exchange is exact, and the exchange error falls to
+0.0042 hartree. The local density approximation (SVWN) misses 0.042 hartree of
+exchange and has 0.022 hartree of spurious correlation.
+
+Over a reaction, take the difference of each line between products and
+reactants (or between a transition state and the reactant) and compare the
+exchange difference of the functional with that of the exact exchange: where
+the exchange error is large and the correlation difference has the opposite
+sign, the functional is right for the wrong reasons.
+
+The parts cost one more pass over the integration grid at the end of the run,
+and, for a functional without exact exchange, one more exchange build.
+
 ## Excited states
 
 Tick **Calculate excited states** under **Excited States** in **Theory
@@ -345,6 +448,10 @@ The method follows from the theory you chose, with **Method** at Tamm-Dancoff:
   the better choice for comparing with a measured UV/Vis spectrum, best with
   B3LYP or PBE0. States where an electron moves far come out too low with these;
   use CAM-B3LYP or another range-separated functional for them.
+
+A meta-GGA (r²SCAN, TPSS, TPSSh) has no excited states in ECCE-QM: the box is
+greyed out for them, because the response of the kinetic-energy density is not
+implemented.
 
 **Method: Full (TD-DFT, TD-HF)** solves the complete equations. It takes
 longer. Excitation energies are a little lower, and the oscillator
@@ -466,7 +573,8 @@ as their origin. Cite F. Weigend, J. Comput. Chem. 2008, 29, 167
 ## What you get
 
 - the total energy, and its parts (nuclear repulsion, one-electron, Coulomb,
-  exchange, exchange-correlation);
+  exchange, exchange-correlation), with the functional's exchange and
+  correlation apart and the exact exchange (see *Exchange and correlation apart*);
 - orbital energies and occupations, the HOMO and LUMO, and the orbital
   coefficients, so the molecular orbitals can be drawn and the orbital
   diagram shown (the orbital diagram is shown by default; untick **Show the MO

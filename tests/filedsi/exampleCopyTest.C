@@ -198,21 +198,22 @@ int main(int argc, char **argv)
     EDSIFactory::removePoolResource(there);
   }
 
-  // H2+ was stored anew with its basis set from an unchanged output
+  // LiH was stored anew with its basis set from an unchanged output: its
+  //  stored stamp is not the one its output gives
   {
     const string ex = string(argv[1]) +
-        "/genchem/molecular-orbitals-of-diatomics/ecceqm-H2_cation";
-    const string from = ex + "/stored/H2_cation", mine = user + "/proj/H2_cation";
-    const EcceURL there = proj->getURL().getChild("H2_cation");
-    const string output = ex + "/H2_cation.qmout";
+        "/genchem/polar-bonds-and-dipole-moments/ecceqm-LiH_dipole";
+    const string from = ex + "/stored/LiH_dipole", mine = user + "/proj/LiH_dipole";
+    const EcceURL there = proj->getURL().getChild("LiH_dipole");
+    const string output = ex + "/LiH_dipole.qmout";
     const string now = StoredCalcCopy::storedStamp(ex + "/stored");
     const string then = StoredCalcCopy::stampOf(output);
     check(StoredCalcCopy::isCurrent(ex + "/stored", output),
           "a copy stored anew belongs to its output");
-    check(!StoredCalcCopy::isCurrent(ex + "/stored", ex + "/H2_cation.qmin"),
+    check(!StoredCalcCopy::isCurrent(ex + "/stored", ex + "/LiH_dipole.qmin"),
           "and to no other file");
     check(now != then, "its stamp is not the old copy's");
-    check(StoredCalcCopy::copy(proj, from, "H2_cation", why), "H2+ copied", why);
+    check(StoredCalcCopy::copy(proj, from, "LiH_dipole", why), "LiH copied", why);
     string meta = slurp(mine + "/.ecce-meta");
     const size_t at = meta.find(now);
     check(at != string::npos, "with the new stamp");
@@ -223,14 +224,14 @@ int main(int argc, char **argv)
     fs::remove(mine + "/Parameters/SetupParams");
     why.clear();
     check(StoredCalcCopy::untouched(there, from, "", why),
-          "the old H2+ is untouched", why);
-    check(StoredCalcCopy::copy(proj, from, "H2_cation", why, true) &&
+          "the old LiH is untouched", why);
+    check(StoredCalcCopy::copy(proj, from, "LiH_dipole", why, true) &&
               fs::exists(basis) &&
               slurp(mine + "/.ecce-meta").find(now) != string::npos,
           "and gets its basis set", why);
     put(basis, "\n", true);
     check(!StoredCalcCopy::untouched(there, from, "", why),
-          "kept: H2+ with an edited basis set");
+          "kept: LiH with an edited basis set");
     fs::remove_all(mine);
     EDSIFactory::removePoolResource(there);
   }

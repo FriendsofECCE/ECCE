@@ -10,7 +10,7 @@
 namespace qm {
 
 struct FunctionalSpec {
-  std::string name;           // lower case: hf, svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x, lc-wpbe
+  std::string name;           // lower case: hf, svwn, pbe, r2scan, tpss, b3lyp, pbe0, tpssh, cam-b3lyp, wb97x, lc-wpbe
   std::vector<int> libxc_ids; // empty for HF
   double exx = 1.0;           // fraction of exact exchange (1 for HF)
   // Range separation: exact exchange with exx/r + lr erf(omega r)/r, so exx is
@@ -19,6 +19,7 @@ struct FunctionalSpec {
   double omega = 0.0;         // 1/bohr
   bool range_separated() const { return lr != 0.0; }
   bool gga = false;
+  bool mgga = false;          // also the kinetic-energy density tau; implies gga
   bool fine_kernel = false;   // second derivatives that 194 directions do not integrate
   bool is_hf() const { return libxc_ids.empty(); }
 };
@@ -42,11 +43,19 @@ struct XcPart {
 std::vector<XcPart> xc_composition(const FunctionalSpec& f);
 
 // True where XcIntegrator::kernel works: every libxc part LDA or GGA with fxc
-// available.  HF too.  The exact exchange is the caller's.
+// available, so no meta-GGA.  HF too.  The exact exchange is the caller's.
 bool xc_kernel_supported(const FunctionalSpec& f);
 
 // The same without the range-separated ones, for the analytic Hessian.
 bool xc_analytic_hessian_supported(const FunctionalSpec& f);
+
+// Exchange and correlation parts of E_xc, each at the weight the functional
+// gives it.  split is false when libxc evaluates the functional only whole
+// (wB97X); x and c are then not meaningful.
+struct XcEnergyParts {
+  double x = 0, c = 0;
+  bool split = true;
+};
 
 class XcIntegrator {
  public:
@@ -60,6 +69,9 @@ class XcIntegrator {
   // move with the atoms, so the net force is zero on any grid.  Same density
   // arguments as compute().
   void gradient(const Mat& Da, const Mat& Db, bool closed_shell, std::vector<double>& grad);
+  // E_xc of the same densities split into its exchange and correlation parts
+  // (energy only, no potential).
+  XcEnergyParts energy_parts(const Mat& Da, const Mat& Db, bool closed_shell);
   // Pieces of the analytic Hessian of the same energy.  P: one density, the total, for a closed shell (unpolarised libxc),
   // or the alpha and beta densities (polarised).  H += d2Exc/dx dy at fixed P,
   // and Vx[s][3A+c] += dVxc_s/dx at fixed P, basis functions,

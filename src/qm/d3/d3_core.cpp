@@ -178,6 +178,9 @@ bool bj_params(const std::string& method, Params& p) {
   else if (method == "pbe") p = {1.0, 0.7875, 0.4289, 4.4407};
   else if (method == "pbe0") p = {1.0, 1.2177, 0.4145, 4.8593};
   else if (method == "hf") p = {1.0, 0.9171, 0.3385, 2.8830};
+  else if (method == "tpss") p = {1.0, 1.9435, 0.4535, 4.4752};
+  // L. Goerigk and S. Grimme, PCCP 13, 6670 (2011).
+  else if (method == "tpssh") p = {1.0, 2.2382, 0.4529, 4.6550};
   // S. Ehlert et al., J. Chem. Phys. 154, 061101 (2021), as in simple-dftd3.
   else if (method == "r2scan") p = {1.0, 0.78981345, 0.49484001, 5.73083694};
   else return false;

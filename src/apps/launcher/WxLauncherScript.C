@@ -246,6 +246,9 @@ int LauncherScript::runCommand(const vector<string>& w)
     else if (cmd == "sizecheck" && n == 1)
         fprintf(stderr, "[LAUNCHER] sizecheck: %s\n",
                 p_frame->confirmQmSize() ? "go" : "cancel");
+    else if (cmd == "sizefitted" && n == 1)
+        fprintf(stderr, "[LAUNCHER] sizefitted: %s\n",
+                p_frame->qmDensityFitting() ? "yes" : "no");
     else if (cmd == "sizetext" && n == 4)
         fprintf(stderr, "[LAUNCHER] sizetext %s %s %s: %s\n", w[1].c_str(), w[2].c_str(),
                 w[3].c_str(), LaunchPanel::qmSizeWarning("Geometry", true, atoi(w[1].c_str()),

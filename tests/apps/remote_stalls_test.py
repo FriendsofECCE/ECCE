@@ -148,7 +148,9 @@ class Remote(object):
             "clean": "cleanrundir %s/old" % url,
             "launch": "launchselected %s/new" % url,
             "launcher": "setup launch go",
-            "quit": "close"}[name], 15 if name == "quit" else 2)
+            "quit": "close"}[name], 15 if name == "quit" else 2,
+            # A launch answers when it has submitted: one slow answer per step.
+            600 if name in LAUNCHES else 180)
         if name == "status":    # its questions go on; the next action waits for them
             count, end = -1, time.monotonic() + 90
             while count != self.asked() and time.monotonic() < end:
@@ -179,9 +181,11 @@ def run(kind, names, display, data, work, check):
             if name in LAUNCHES:
                 time.sleep(DELAY)
                 if kind == "slow":
-                    # The launch goes on behind the window, one slow answer per step.
+                    # The job notes its start after the submit has answered;
+                    # a late note would be counted for the next launch.
                     apps.patience.waitFor(lambda: far.stored(LAUNCHES[name], "job_jobid")
-                                          not in ("", "999999"), 120)
+                                          not in ("", "999999") and
+                                          len(far.started()) > jobs, 120)
                 launched[name] = (len(far.started()) - jobs,
                                   far.stored(LAUNCHES[name], "job_jobid"),
                                   far.stored(LAUNCHES[name], "state"))

@@ -292,6 +292,8 @@ class CalcEd: public CalcEdGUI,
     void publishVinaBox() const;
     bool generateInput(const bool& paramFlag);
     bool p_keepHandInput = false;   // set by doSave: leave the input alone
+    bool p_regenConfirmed = false;  // Regenerate already asked about edits
+    bool regenerateConfirmed();
 
     wxWindowID doClose(const bool& allowCancel=true);
     void doSave();

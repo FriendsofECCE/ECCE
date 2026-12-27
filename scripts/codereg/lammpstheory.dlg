@@ -3,6 +3,9 @@
 # compares what they send.
 
 list OWN = my own file
+list FOLDER = a GROMACS run folder
+list BOX = a box of molecules
+list MINERAL = the structure shown, as a mineral (MINFF)
 
 dialog title="ECCE LAMMPS Editor: Theory Details"
 
@@ -26,9 +29,26 @@ combo name=ES.Theory.LAMMPS.MinffAngle label="O-M-O angle constant (kJ/mol/rad²
 note label="Atom types and charges are assigned from the structure. No water yet."
 
 box label="Molecular Force Field, prepared as for GROMACS" when="theory==Molecular"
-text name=ES.Theory.LAMMPS.PreparedSystem label="Prepared system (folder):" default="" export=1
-note label="The folder of a GROMACS Prepare, Optimize or Dynamics on this machine."
+combo name=ES.Theory.LAMMPS.SystemSource label="System from:" choices="a GROMACS run folder|a box of molecules|the structure shown, as a mineral (MINFF)" default="a GROMACS run folder" export=1
+text name=ES.Theory.LAMMPS.PreparedSystem label="Prepared system (folder):" default="" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @FOLDER"
+note label="A GROMACS Prepare, Optimize or Dynamics, or a folder with topol.top and conf.gro."
 note label="Atoms, water, ions and force field come from there; the structure shown is not used."
+combo name=ES.Theory.LAMMPS.BoxForceField label="Box: force field:" choices="oplsaa|amber99sb-ildn|charmm27|gromos54a7" default=oplsaa export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+combo name=ES.Theory.LAMMPS.BoxWater label="Box: water model:" choices="spce|tip3p|tip4p|tip4pew|spc" default=spce export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+combo name=ES.Theory.LAMMPS.BoxKind1 label="Box: first kind:" choices="water|salt|lj|mol" default=water export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+int name=ES.Theory.LAMMPS.BoxN1 label="Box: number of the first kind:" default=500 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+combo name=ES.Theory.LAMMPS.BoxKind2 label="Box: second kind:" choices="none|water|salt|lj|mol" default=none export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+int name=ES.Theory.LAMMPS.BoxN2 label="Box: number of the second kind:" default=10 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+float name=ES.Theory.LAMMPS.BoxDensity label="Box: density:" unit=g/cm³ default=1.0 hard="(0..)" soft="[0.1..3]" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+text name=ES.Theory.LAMMPS.BoxAtom1 label="Box: lj atom 1 (name, σ nm, ε kJ/mol, mass):" default="AR 0.3405 0.996 39.948" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+text name=ES.Theory.LAMMPS.BoxAtom2 label="Box: lj atom 2:" default="HE 0.2556 0.0845 4.0026" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+text name=ES.Theory.LAMMPS.BoxMolecule1 label="Box: mol 1 (.itp; its .gro beside it):" default="" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+text name=ES.Theory.LAMMPS.BoxMolecule2 label="Box: mol 2 (.itp; its .gro beside it):" default="" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @BOX"
+note label="Salt: that many Na+ and Cl- each. Packed here, as GROMACS Prepare packs a box; no GROMACS is needed."
+combo name=ES.Theory.LAMMPS.MineralAngle label="Mineral: O-M-O angle constant (kJ/mol/rad²):" choices="0|250|500|1500" default=500 export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
+combo name=ES.Theory.LAMMPS.MineralWater label="Mineral: water model:" choices="opc3|opc|spce|tip3p|tip4pew" default=opc3 export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
+note label="Mineral: waters (O with two H) and Li, Na, K, Rb, Cs, F, Cl, Br, I atoms are kept apart; nothing is added."
+note label="Proteins: make the system with a GROMACS Prepare and name its folder."
 combo name=ES.Theory.LAMMPS.Constraints label="Constrained bonds (water is always rigid):" choices="h-bonds|none" default=h-bonds export=1
 combo name=ES.Theory.LAMMPS.PreparedCutoffs label="Cutoffs:" choices="as in the GROMACS run (.mdp)|those given below" default="as in the GROMACS run (.mdp)" default_if="storedSystem!=none && storedCutoffs==none => those given below" export=1
 note label="From the .mdp in the folder: cutoff, switch or shift, and correction. Without one, those below."

@@ -33,6 +33,8 @@ EX = os.path.join(REPO, "data", "client", "examples")
 WATER = os.path.join(EX, "genchem", "intermolecular-interactions",
                      "ecceqm-h2o_monomer")
 BENZENE = os.path.join(EX, "organic", "bonding-in-hydrocarbons", "orca-benzene")
+PO_SC = os.path.join(EX, "genchem", "packing-in-solids", "qe-po_sc")
+PO_A = 3.359                 # simple cubic, one atom per cell (po_sc.pwin)
 BONDI = {"H": 1.2, "C": 1.7, "O": 1.52}
 
 
@@ -137,15 +139,24 @@ def script(png):
     return "\n".join(lines) + "\n"
 
 
-def run(display, data, work, name, source):
+def crystalScript():
+    """Both surfaces of the solid, then a probe small enough to get between the atoms."""
+    lines = []
+    for kind in ("accessible", "molecular"):
+        lines += ["molsurface show " + kind, "molsurface wait", "molsurface state"]
+    return "\n".join(lines + ["molsurface probe 0.3", "molsurface wait", "molsurface state",
+                              "quit"]) + "\n"
+
+
+def run(display, data, work, name, source, text=None, panel="MOs"):
     url = base.makeCalc(data, name, source=os.path.join(source, "stored", name))
     out = os.path.join(work, name)
     os.makedirs(out, exist_ok=True)
     png = os.path.join(out, "surface.png")
     path = os.path.join(out, "script")
-    open(path, "w").write(script(png))
+    open(path, "w").write(text or script(png))
     res = apps.run(display, "builder", args=("-context", url), windowTimeout=120,
-                   settle=120, env={"ECCE_OPEN_PANEL": "MOs", "ECCE_BUILDER_SCRIPT": path,
+                   settle=120, env={"ECCE_OPEN_PANEL": panel, "ECCE_BUILDER_SCRIPT": path,
                                     "ECCE_TEST_BACKGROUND_MS": "2000",
                                     "ECCE_TEST_DIALOG_CLOSE": "1"})
     return res, png
@@ -232,6 +243,30 @@ def main():
                 check(closed.get("shown") == "0" and closed.get("drawn") == "0",
                       name + ": closing the pane removes the surface")
                 check(os.path.exists(png) and not blank(png), name + ": the saved picture is not blank")
+            # A crystal (#1551): the surface of the solid in one cell, never a
+            # sphere around its one atom.  Polonium's atoms overlap so far that
+            # a 1.4 A probe cannot get in: no surface, and the solid fills the cell.
+            res, _ = run(display, data, work, "po_sc", PO_SC, crystalScript(), "Surfaces")
+            s = states(res.log or "")
+            if res.crashed or not check(len(s) >= 3, "po_sc: the script ran"):
+                print((res.log or "")[-1500:])
+            else:
+                cell = PO_A ** 3
+                done = [x for x in s if x.get("busy") == "0" and x.get("shown") == "1"]
+                pick = lambda kind, probe: ([x for x in done if x.get("kind") == kind
+                                             and x.get("probe") == probe] or [{}])[-1]
+                for x, kind in ((pick("Solvent-accessible surface", "1.40"), "accessible"),
+                                (pick("Molecular surface", "1.40"), "molecular")):
+                    check(x.get("cell") == "1" and x.get("atoms") == "1",
+                          "po_sc %s: measured per cell, 1 atom in the cell (%s)" % (kind, x))
+                    a, v = float(x.get("area", -1)), float(x.get("volume", -1))
+                    check(0 <= a < 0.5, "po_sc %s: no surface inside the solid (area %.1f A^2)" % (kind, a))
+                    check(abs(v - cell) <= TOLERANCE * cell,
+                          "po_sc %s: the solid fills the cell (%.1f vs %.1f A^3)" % (kind, v, cell))
+                small = pick("Molecular surface", "0.30")
+                a, v = float(small.get("area", 0)), float(small.get("volume", 0))
+                check(a > 0 and 0 < v < cell,
+                      "po_sc probe 0.3 A: the gaps between the atoms give a surface (%.1f A^2, %.1f A^3)" % (a, v))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + "; ".join(failures) if failures else "PASSED")
