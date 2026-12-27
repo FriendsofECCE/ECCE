@@ -78,8 +78,9 @@ MOPAC is described below. Calculations stored before this was added have none un
 
 ### MOPAC
 
-The input of a new MOPAC calculation contains the keyword
-`AUX(PRECISION=9,MOS=99999,XP,XS)`. MOPAC then writes `mopac.aux`, which ECCE
+Only calculations made with ECCE 9.8 or later, with **Results file for ECCE
+(orbitals, vibrations)** ticked in the Theory Details (the default), contain
+the keyword `AUX(PRECISION=9,MOS=99999,XP,XS)`. MOPAC then writes `mopac.aux`, which ECCE
 stores with the output and reads when it makes `results.h5`. The file
 supplies the Slater basis, the orbitals, the force constants and the atomic
 masses. Without **Print molecular orbitals**, or above 2000 basis functions, the keyword is
@@ -100,8 +101,8 @@ and the heat of formation of the calculation, and if its orbitals pass the
 checks below. Otherwise `results.h5` is made from the parsed output alone,
 and the run log gives the reason. The state of the calculation does not
 change. A calculation made with an earlier version of ECCE keeps its input
-and has no `mopac.aux`. To obtain one, generate the input again in a copy of
-the calculation and run it.
+and has no `mopac.aux`. To obtain one, tick **Results file for ECCE** in the
+Theory Details of a copy of the calculation and run it.
 
 ### CP2K
 

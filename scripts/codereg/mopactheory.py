@@ -96,6 +96,15 @@ class MopacTheoryPanel(EccePanel):
                                        default=False,
                                        export=1)
         scfSizer.AddWidget(self.espCharges)
+
+        # AUX keyword: mopac.aux, from which ECCE makes results.h5.
+        # Calculations from before this box have no value and no AUX.
+        self.resultsFile = EcceCheckBox(self,
+                                        label=" Results file for ECCE (orbitals, vibrations)",
+                                        name="ES.Theory.SCF.ResultsFile",
+                                        default=True,
+                                        export=1)
+        scfSizer.AddWidget(self.resultsFile)
         self.panelSizer.Add(scfSizer)
 
         solvSizer = EcceBoxSizer(self, label="Solvent", cols=1)

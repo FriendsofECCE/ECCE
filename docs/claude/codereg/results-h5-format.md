@@ -99,7 +99,7 @@ rounded to 1e-9 eV on reading, which gives back the parsed decimals exactly;
 are not parsed, so `bands_scf` then has k-points only.
 
 ### MOPAC's .aux (`MopacAux.C`, `addAuxFile` in ResultsFromCalc.C)
-`ai.mopac` adds `AUX(PRECISION=9,MOS=99999|0,XP,XS)` to new inputs,
+`ai.mopac` adds `AUX(PRECISION=9,MOS=99999|0,XP,XS)` only when `ES.Theory.SCF.ResultsFile` is 1 (absent before 9.8: no AUX),
 `RetainOutputFile` (now a list; the first name is the orbital guess) keeps it.
 - Coefficients refer to Loewdin-orthonormal functions: `orthonormal` = 1,
   S = 1. Never compute the STO overlap for them. `ResultsFromCalc::stored`

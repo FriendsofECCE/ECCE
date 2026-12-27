@@ -8,6 +8,7 @@ int name=ES.Theory.SCF.ConvergenceIterations label="Max. SCF Iterations (0 = MOP
 check name=ES.Theory.SCF.Precise label=" Tighter criteria (PRECISE)" default=0 export=1
 check name=ES.Theory.SCF.PrintMOs label=" Print molecular orbitals (VECTORS)" default=1 export=1
 check name=ES.Theory.SCF.ESPCharges label=" ESP-fitted charges (ESP)" default=0 export=1
+check name=ES.Theory.SCF.ResultsFile label=" Results file for ECCE (orbitals, vibrations)" default=1 export=1
 
 box label="Solvent"
 combo name=ES.Theory.SCF.SolvationModel label="Model:" choices="None|COSMO" default=None export=1

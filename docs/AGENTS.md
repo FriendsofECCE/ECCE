@@ -3623,12 +3623,14 @@ state="core|experimental" text=/>` beside it; without it the code's name and gre
 has a workflow button and a row in Preferences > Codes; like other codes it is
 then hidden until ticked or registered on a machine. Test: `packs_code_entry`.
 
-**MOPAC and `results.h5`:** new MOPAC inputs carry `AUX(PRECISION=9,MOS=99999,XP,XS)`
+**MOPAC and `results.h5`:** MOPAC inputs carry `AUX(PRECISION=9,MOS=99999,XP,XS)` only when
+`ES.Theory.SCF.ResultsFile` is 1 (Theory Details, "Results file for ECCE"; default on, set in
+calculations made with 9.8 or later; absent in older ones, whose input stays byte for byte as in 9.7)
 (`MOS=0` without Print molecular orbitals or above 2000 functions). `mopac.aux` is stored with the
 outputs and supplies the Slater basis, orbitals, Hessian and masses of `results.h5`.
 `basis/orthonormal` = 1 means S = 1: do not compute an overlap for these coefficients.
 The energy is the heat of formation. The run log states when a `mopac.aux` was not
-used and why. Existing inputs are not changed. By hand:
+used and why; a job without `mopac.aux` gives `results.h5` from the parsed output. By hand:
 `ecce-results convert mopac.aux results.h5`. CP2K: ECCE does not request `&MO_MOLDEN`;
 a run that has it is converted with `ecce-results convert X.molden results.h5`, then
 `ecce-results convert X.out results.h5`.

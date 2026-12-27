@@ -1917,6 +1917,8 @@ void Builder::setContext(const string& url, const bool& force)
   PublishingBuilderMark publishing(this);
   wxBusyCursor busy;
   BuilderRedrawHold hold(this);
+  //  Each command below asks for a drawing, seconds for a large structure.
+  SGViewer::DrawHold drawHold(*p_viewer);
   //  Creating/re-docking this calculation's property panels must not
   //  hand any of them the 3-D viewer -- see OnChildFocus() (#111).
   PanelBuildGuard buildGuard(p_panelBuildDepth);
@@ -3069,6 +3071,8 @@ void Builder::importChemicalSystem(const string& path, wxString type,
     }
     file->move(file->pathroot() + "/" + resource->getName());
   }
+
+  SGViewer::DrawHold drawHold(*p_viewer);
 
   // now do the real work
   if (!readFragmentFromFile(file, type, ext)) {
@@ -7100,6 +7104,8 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
        cmd->getParameter("y")->setDouble(0.0);
        cmd->getParameter("z")->setDouble(0.0);
 
+       //  The atoms, their styles and the selection share one drawing.
+       SGViewer::DrawHold drawHold(*p_viewer);
        BeadFile::takeMessage();
        execute(cmd);
        const string beadNote = BeadFile::takeMessage();

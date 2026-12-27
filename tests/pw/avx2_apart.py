@@ -20,5 +20,13 @@ for line in subprocess.run([nm, files[0]], check=True, capture_output=True, text
         tables += 1
     elif name not in ("@feat.00", "__gxx_personality_v0", "DW.ref.__gxx_personality_v0"):
         bad.append(kind + " " + name)
-print("%d tables, %d other shared symbols" % (tables, len(bad)))
-sys.exit("FAIL: " + "\n".join(bad[:20]) if bad or not tables else 0)
+
+
+def check(ok, what):
+    print(("ok    " if ok else "FAIL  ") + what)
+    return ok
+
+
+ok = check(tables > 0, "%d tables of kernels" % tables)
+ok = check(not bad, "%d other shared symbols%s" % (len(bad), ": " + ", ".join(bad[:20]) if bad else "")) and ok
+sys.exit(0 if ok else 1)

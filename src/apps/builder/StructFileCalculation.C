@@ -1,3 +1,4 @@
+#include <filesystem>
 #include <fstream>
 #include <set>
   using std::set;
@@ -44,7 +45,9 @@ StructFileCalculation::StructFileCalculation(const EcceURL& url)
 
 string StructFileCalculation::extension(const EcceURL& url)
 {
-  return STLUtil::upper(STLUtil::afterLast(url, "."));
+  //  A dot in a folder's name above it is no extension.
+  const string e = STLUtil::afterLast(url, ".");
+  return e.find('/') == string::npos ? STLUtil::upper(e) : string();
 }
 
 
@@ -170,8 +173,11 @@ static bool claimedElsewhere(const string& ext)
 
 bool ObabelCalculation::canOpen(const EcceURL& url)
 {
+  //  Asking obabel starts it: not for a calculation's folder.
   string e = extension(url);
-  return !e.empty() && !claimedElsewhere(e) &&
+  std::error_code ec;
+  return !e.empty() && !std::filesystem::is_directory(url.getPath(), ec) &&
+         !claimedElsewhere(e) &&
          DockObabel::canRead(STLUtil::lower(e));
 }
 

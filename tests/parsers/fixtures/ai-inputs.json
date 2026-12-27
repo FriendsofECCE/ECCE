@@ -5818,6 +5818,51 @@
   }
  },
  {
+  "name": "mopac/results-file-1-Energy-RPM7",
+  "code": "mopac",
+  "files": {
+   "x.param": "dGl0bGU6IHgKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClJ1blR5cGU6IEVuZXJneQpUaGVvcnk6IFJQTTcKRVMuVGhlb3J5LlNDRi5SZXN1bHRzRmlsZTogMQo=",
+   "deck.tpl": "IyNNT1BBQ0hlYWRlciMjCiMjY2hlbXN5cyMjCiMjTU9QQUNTZWNvbmRKb2IjIwo=",
+   "x.frag": "eAp0aXRsZTogbW9sZWN1bGUKbnVtX2F0b21zOiAyCmF0b21faW5mbzogc3ltYm9sIGNhcnQKYXRvbV9saXN0OgpOYSAwIDAgMApDbCAwIDAgMi44Cg=="
+  }
+ },
+ {
+  "name": "mopac/results-file-1-GeoVib-UPM6",
+  "code": "mopac",
+  "files": {
+   "x.param": "dGl0bGU6IHgKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClJ1blR5cGU6IEdlb1ZpYgpUaGVvcnk6IFVQTTYKRVMuVGhlb3J5LlNDRi5SZXN1bHRzRmlsZTogMQo=",
+   "deck.tpl": "IyNNT1BBQ0hlYWRlciMjCiMjY2hlbXN5cyMjCiMjTU9QQUNTZWNvbmRKb2IjIwo=",
+   "x.frag": "eAp0aXRsZTogbW9sZWN1bGUKbnVtX2F0b21zOiAyCmF0b21faW5mbzogc3ltYm9sIGNhcnQKYXRvbV9saXN0OgpOYSAwIDAgMApDbCAwIDAgMi44Cg=="
+  }
+ },
+ {
+  "name": "mopac/results-file-1-flags-1",
+  "code": "mopac",
+  "files": {
+   "x.param": "dGl0bGU6IHgKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClJ1blR5cGU6IEdlb21ldHJ5ClRoZW9yeTogUlBNNwpSdW5UeXBlOiBHZW9WaWIKRVMuVGhlb3J5LlNDRi5PcmJpdGFsR3Vlc3NGaWxlOiAxCkVTLlRoZW9yeS5TQ0YuUHJpbnRNT3M6IDEKRVMuVGhlb3J5LlNDRi5FU1BDaGFyZ2VzOiAxCkVTLlRoZW9yeS5TQ0YuUHJlY2lzZTogMQpFUy5SdW50eXBlLlZpYnJhdGlvbi5UaGVybW86IDEKRVMuVGhlb3J5LlNDRi5SZXN1bHRzRmlsZTogMQo=",
+   "deck.tpl": "IyNNT1BBQ0hlYWRlciMjCiMjY2hlbXN5cyMjCiMjTU9QQUNTZWNvbmRKb2IjIwo=",
+   "x.frag": "eAp0aXRsZTogbW9sZWN1bGUKbnVtX2F0b21zOiAyCmF0b21faW5mbzogc3ltYm9sIGNhcnQKYXRvbV9saXN0OgpOYSAwIDAgMApDbCAwIDAgMi44Cg=="
+  }
+ },
+ {
+  "name": "mopac/results-file-1-flags-0",
+  "code": "mopac",
+  "files": {
+   "x.param": "dGl0bGU6IHgKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClJ1blR5cGU6IEdlb21ldHJ5ClRoZW9yeTogUlBNNwpSdW5UeXBlOiBHZW9WaWIKRVMuVGhlb3J5LlNDRi5PcmJpdGFsR3Vlc3NGaWxlOiAwCkVTLlRoZW9yeS5TQ0YuUHJpbnRNT3M6IDAKRVMuVGhlb3J5LlNDRi5FU1BDaGFyZ2VzOiAwCkVTLlRoZW9yeS5TQ0YuUHJlY2lzZTogMApFUy5SdW50eXBlLlZpYnJhdGlvbi5UaGVybW86IDAKRVMuVGhlb3J5LlNDRi5SZXN1bHRzRmlsZTogMQo=",
+   "deck.tpl": "IyNNT1BBQ0hlYWRlciMjCiMjY2hlbXN5cyMjCiMjTU9QQUNTZWNvbmRKb2IjIwo=",
+   "x.frag": "eAp0aXRsZTogbW9sZWN1bGUKbnVtX2F0b21zOiAyCmF0b21faW5mbzogc3ltYm9sIGNhcnQKYXRvbV9saXN0OgpOYSAwIDAgMApDbCAwIDAgMi44Cg=="
+  }
+ },
+ {
+  "name": "mopac/results-file-0-Energy-RPM7",
+  "code": "mopac",
+  "files": {
+   "x.param": "dGl0bGU6IHgKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClJ1blR5cGU6IEVuZXJneQpUaGVvcnk6IFJQTTcKRVMuVGhlb3J5LlNDRi5SZXN1bHRzRmlsZTogMAo=",
+   "deck.tpl": "IyNNT1BBQ0hlYWRlciMjCiMjY2hlbXN5cyMjCiMjTU9QQUNTZWNvbmRKb2IjIwo=",
+   "x.frag": "eAp0aXRsZTogbW9sZWN1bGUKbnVtX2F0b21zOiAyCmF0b21faW5mbzogc3ltYm9sIGNhcnQKYXRvbV9saXN0OgpOYSAwIDAgMApDbCAwIDAgMi44Cg=="
+  }
+ },
+ {
   "name": "captured/capture-launch-xtb_test/test-xtb_test/0",
   "code": "xtb",
   "args": [
