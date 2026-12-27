@@ -195,8 +195,9 @@ solution. Choose one or two kinds: argon, helium, another Lennard-Jones atom,
 water, NaCl or KCl ion pairs, or a molecule from your own `.itp` and `.gro`
 files. Give the numbers, or a total and a mole fraction, and the density
 (g/cm³) or the box edge (nm). The panel shows the box that follows, or what is
-wrong. The molecules are placed at random, so run Optimize next, then
-Equilibrate. If they do not all fit, the output says how many did.
+wrong. The molecules are placed at random when the job is launched, on
+this computer, so run Optimize next, then Equilibrate. If they do not all
+fit, Launch stops and says how many did.
 
 The first kind can also be ice Ih or a crystal of NaCl or KCl, by unit cells;
 the salt gets a layer of water of the thickness you choose. "Vacuum along z"

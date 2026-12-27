@@ -197,8 +197,11 @@ molecules switched on, because the mineral is bonded across the cell.
 
 *Box of molecules* makes a system without a structure file. Choose one or two
 kinds of molecules, how many, and the density or the box edge. They are placed
-at random in a cube. The panel shows the box that follows from the numbers, or
-what is wrong with them.
+at random in a cube when you launch, on your own computer, each molecule whole
+and apart from the others. The panel shows the box that follows from the
+numbers, or what is wrong with them. If the molecules do not fit, Launch stops
+and says how many of which kind fit: choose a lower density, a longer edge or
+fewer molecules.
 
 The first kind can also be a crystal, which is built molecule by molecule:
 
