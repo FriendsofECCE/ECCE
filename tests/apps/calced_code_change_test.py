@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
+import apps       # noqa: E402
 import fixture    # noqa: E402
 import run_tests  # noqa: E402
 import symmetry_find_test as sym  # noqa: E402
@@ -46,18 +47,19 @@ def geometry(display, wid):
 
 
 def blackPixels(png, cover=None):
-    """Pixels of pure black in `png` (ImageMagick), or None.  `cover` is a
-    rectangle (x0, y0, x1, y1) painted over first: the question itself,
-    which a grab of the editor window shows as black."""
-    draw = ["-fill", "white", "-draw", "rectangle %d,%d %d,%d" % cover] \
-        if cover else []
-    out = subprocess.run(["convert", png] + draw + ["-fill", "white",
-                          "+opaque", "black", "-format", "%[fx:w*h*(1-mean)]",
-                          "info:"], capture_output=True, text=True)
-    try:
-        return int(round(float(out.stdout.strip())))
-    except ValueError:
+    """Pixels of pure black in `png`, or None without a picture.  `cover` is a
+    rectangle (x0, y0, x1, y1) painted over first: the question itself, which
+    lies over the editor window."""
+    if not os.path.exists(png):
         return None
+    from PIL import Image, ImageDraw
+    with Image.open(png) as image:
+        image = image.convert("RGB")
+    if cover:
+        ImageDraw.Draw(image).rectangle(cover, fill="white")
+    return sum(count for count, colour in
+               image.getcolors(image.width * image.height)
+               if colour == (0, 0, 0))
 
 
 def main():
@@ -94,10 +96,7 @@ def main():
                         qx, qy, qw, qh = geometry(display, question[0])
                         seen["cover"] = (qx - ex, qy - ey,
                                          qx - ex + qw, qy - ey + qh)
-                        subprocess.run(["import", "-display", display.name,
-                                        "-window", editor[0], png],
-                                       stdout=subprocess.DEVNULL,
-                                       stderr=subprocess.DEVNULL)
+                        apps.picture(display.name, png, editor[0])
                     return
                 time.sleep(0.5)
 

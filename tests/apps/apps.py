@@ -455,6 +455,29 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
     return result
 
 
+def picture(displayName, path, wid=None):
+    """A PNG of the root window of `displayName`, or of the part window `wid`
+    covers, whatever lies over it included.  By Pillow, not by ImageMagick's
+    import, which a test machine need not have.  False, with the reason
+    printed, if there is no picture."""
+    try:
+        from PIL import ImageGrab
+        box = None
+        if wid is not None:
+            out = subprocess.run(["xwininfo", "-display", displayName, "-id",
+                                  str(wid)], capture_output=True, text=True).stdout
+            x, y, w, h = [int(re.search(re.escape(key) + r":\s*(-?\d+)", out).group(1))
+                          for key in ("Absolute upper-left X",
+                                      "Absolute upper-left Y", "Width", "Height")]
+            box = (x, y, x + w, y + h)
+        image = ImageGrab.grab(xdisplay=displayName)
+        (image.crop(box) if box else image).convert("RGB").save(path)
+        return True
+    except (ImportError, OSError, AttributeError) as err:
+        print("      no picture %s: %s" % (os.path.basename(path), err))
+        return False
+
+
 def _terminate(proc):
     group = None
     try:
