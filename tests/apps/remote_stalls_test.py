@@ -155,7 +155,8 @@ class Remote(object):
                 count = self.asked()
                 time.sleep(max(DELAY, SILENT) + 2)
         if name == "quit":      # a pause that the program's end cut off
-            still = re.findall(r"([\d.]+) s\tstill", open(org.path("stalls")).read()[at:])
+            log = org.path("stalls")   # written at the first pause only: none, no file
+            still = re.findall(r"([\d.]+) s\tstill", open(log).read()[at:] if os.path.exists(log) else "")
             org.table.append([name, max([float(s) for s in still] or [0]), []])
 
     def close(self):
