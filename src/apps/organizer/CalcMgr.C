@@ -11150,6 +11150,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                                          ex.calc);
           string why;
           if (StoredCalcCopy::untouched(have->getURL(), stored + "/" + calcName,
+                                        set->id + "/" + ex.dirRel + "/" + calcName,
                                         ours ? ours : "", why, &earlier)) {
             stale.insert(&ex);
           } else {
@@ -11345,6 +11346,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         }
         if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
+                                 set->id + "/" + ex.dirRel + "/" + calcName,
                                  why, stale.count(&ex) > 0)) {
           cerr << "Organizer: example copied: " << calcName << " in "
                << std::chrono::duration<double>(

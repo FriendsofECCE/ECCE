@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fingerprints of the example copies earlier releases made.
 
-    tools/examples/earlier_copies.py                 write data/client/examples/earlier-copies.txt
-    tools/examples/earlier_copies.py --dir STORED/CALC   print one stored calculation's line
+    tools/examples/earlier_copies.py         write data/client/examples/earlier-copies.txt
+    tools/examples/earlier_copies.py --dir STORED/CALC IDENTITY
+                                             print one stored calculation's line
 
 A top-up replaces a user's copy of an example only while it is untouched.
 A copy made since this file exists records its own fingerprint; an older
@@ -10,12 +11,15 @@ one is compared with the fingerprints of every stored calculation the
 release tags v9.4.0 and later shipped (stored copies began in 9.4.0).
 
 The fingerprint is StoredCalcCopy::fingerprint's over the copy, taken here
-from the shipped tree: the top properties of the sidecar except ECCE's own
-bookkeeping and empty ones, and per file its path and zlib CRC-32:size (a
-file X.gz as X, unpacked; the files of a Props folder by name only;
-Thumbnail*, eccejobstorelog* and results.h5 left out).  Line format:
-"<calc> <files and properties> <annotation>"; keep the rules in step with
-StoredCalcCopy.C (tests: example_copy checks one copy against --dir).
+from the shipped tree: the example's identity ("<set>/<example folders>/
+<calc>", its place below data/client/examples), the top properties of the
+sidecar except ECCE's own bookkeeping and empty ones, per file its path
+and zlib CRC-32:size (a file X.gz as X, unpacked), and the user's
+properties of every file and folder below, annotations included.  A tree
+with a hidden file has none (its copy is kept).  Line format:
+"<calc> <identity, files and properties> <annotation>"; keep the rules in
+step with StoredCalcCopy.C (tests: example_copy checks one copy against
+--dir).
 """
 import gzip
 import os
@@ -41,7 +45,7 @@ OWN = {"exampleStamp", "exampleFingerprint", "exampleKept", "exampleUnfinished",
 
 def fnv(text):
     h = 1469598103934665603
-    for c in text.encode():
+    for c in text.encode("utf-8", "surrogateescape"):
         h = ((h ^ c) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
     return "%x" % h
 
@@ -67,50 +71,65 @@ def notTheUsers(name):
     return tail in SKIP or tail in OWN
 
 
-def fingerprint(entries, read):
-    """entries(rel) -> [(name, isDir, handle)]; read(handle) -> bytes."""
-    lines, text = [], ""
-    sidecar = None
-    for name, isdir, h in entries(""):
-        if name == ".ecce-meta":
-            sidecar = read(h).decode("utf-8", "surrogateescape")
-    for raw in (sidecar or "").split("\n"):
-        f = raw.split("\t", 3)
-        if len(f) < 4 or unesc(f[0]) != ".":
-            continue
-        name, value = unesc(f[1]), unesc(f[3])
+def sidecar(entries, read, rel):
+    """{resource: [(name, value)]} of the .ecce-meta in rel."""
+    recs = {}
+    for name, isdir, h in entries(rel):
+        if name == ".ecce-meta" and not isdir:
+            for raw in read(h).decode("utf-8", "surrogateescape").split("\n"):
+                f = raw.split("\t", 3)
+                if len(f) == 4:
+                    recs.setdefault(unesc(f[0]), []).append((unesc(f[1]), unesc(f[3])))
+    return recs
+
+
+def usersProps(pairs):
+    return sorted(set("%s\t%s" % (n, v) for n, v in pairs
+                      if v and (not notTheUsers(n) or n == ECCE + "annotation")))
+
+
+def fingerprint(entries, read, identity):
+    """entries(rel) -> [(name, isDir, handle)]; read(handle) -> bytes.
+    None if the tree holds a hidden file."""
+    lines, text = ["i\t" + identity], ""
+    for name, value in sidecar(entries, read, "").get(".", []):
         if name == ECCE + "annotation":
             text = value
         if value and not notTheUsers(name):
             lines.append("m\t%s\t%s" % (name, value))
 
-    def walk(rel, results):
+    def walk(rel):
+        recs = sidecar(entries, read, rel)
         for name, isdir, h in entries(rel):
             if name.startswith(".ecce-meta"):
                 continue
+            if name.startswith("."):
+                return False
             if isdir:
-                walk(rel + name + "/", name == "Props")
+                sub = rel + name + "/"
+                for p in usersProps(sidecar(entries, read, sub).get(".", [])):
+                    lines.append("p\t%s\t%s" % (sub, p))
+                if not walk(sub):
+                    return False
                 continue
-            data = None
+            data = read(h)
             if name.endswith(".gz"):
                 name = name[:-3]
-                if not results:
-                    data = gzip.decompress(read(h))
-            elif not results:
-                data = read(h)
-            if (name.startswith("Thumbnail") or name.startswith("eccejobstorelog")
-                    or name == "results.h5"):
+                data = gzip.decompress(data)
+            if not rel and name == "Thumbnail.jpeg":
                 continue
-            line = "f\t" + rel + name
-            if not results:
-                line += "\t%x:%d" % (zlib.crc32(data) & 0xFFFFFFFF, len(data))
-            lines.append(line)
-    walk("", False)
+            lines.append("f\t%s%s\t%x:%d" % (rel, name,
+                                               zlib.crc32(data) & 0xFFFFFFFF, len(data)))
+            for p in usersProps(recs.get(name, [])):
+                lines.append("p\t%s%s\t%s" % (rel, name, p))
+        return True
+    if not walk(""):
+        return None
     lines.sort()
     return fnv("".join(l + "\n" for l in lines)) + " " + fnv(text)
 
 
-def dirLine(path):
+def dirLine(path, identity):
     path = os.path.normpath(path)
 
     def entries(rel):
@@ -121,7 +140,8 @@ def dirLine(path):
     def read(p):
         with open(p, "rb") as h:
             return h.read()
-    return os.path.basename(path) + " " + fingerprint(entries, read)
+    fp = fingerprint(entries, read, identity)
+    return None if fp is None else os.path.basename(path) + " " + fp
 
 
 class Git:
@@ -164,9 +184,10 @@ def tags():
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--dir":
-        print(dirLine(sys.argv[2]))
-        return 0
+    if len(sys.argv) == 4 and sys.argv[1] == "--dir":
+        line = dirLine(sys.argv[2], sys.argv[3])
+        print(line or "(a hidden file)")
+        return 0 if line else 1
     git = Git()
     seen, lines = set(), set()
     for tag in tags():
@@ -180,23 +201,26 @@ def main():
             if not stack:
                 break
         while stack:
-            sha, name = stack.pop()
+            sha, path = stack.pop()
             for n, d, s in git.tree(sha):
                 if not d:
                     continue
                 if n == "stored":
                     for calc, cd, cs in git.tree(s):
-                        if cd and cs not in seen:
-                            seen.add(cs)
+                        identity = path + "/" + calc
+                        if cd and (cs, identity) not in seen:
+                            seen.add((cs, identity))
 
                             def entries(rel, cs=cs):
                                 t = cs
                                 for p in [p for p in rel.split("/") if p]:
                                     t = [x for x in git.tree(t) if x[0] == p][0][2]
                                 return git.tree(t)
-                            lines.add(calc + " " + fingerprint(entries, git.read))
+                            fp = fingerprint(entries, git.read, identity)
+                            if fp is not None:
+                                lines.add(calc + " " + fp)
                 else:
-                    stack.append((s, n))
+                    stack.append((s, path + "/" + n if path else n))
     out = os.path.join(ROOT, "data", "client", "examples", "earlier-copies.txt")
     with open(out, "w") as h:
         h.write("# <calc> <fingerprint>: example copies of ECCE 9.4.0 to the last tag;"

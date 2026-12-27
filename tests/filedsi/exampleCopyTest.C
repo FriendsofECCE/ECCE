@@ -96,6 +96,8 @@ int main(int argc, char **argv)
   const string src = string(argv[1]) + "/getting-started/ecceqm-water/stored";
   const string calc = StoredCalcCopy::calcName(src);
   const string stored = src + "/" + calc;
+  // where the example is shipped; the H2 and H2+ copies below take it too
+  const string ID = "getting-started/ecceqm-water/" + calc;
   Resource *top = EDSIFactory::getResource(EcceURL("file://" + user));
   ResourceType *type = ResourceDescriptor::getResourceDescriptor()
       .getResourceType("collection", "ecceProject", "");
@@ -109,13 +111,13 @@ int main(int argc, char **argv)
     fs::remove_all(user + "/proj/" + calc);
     EDSIFactory::removePoolResource(url);
     why.clear();
-    const bool ok = StoredCalcCopy::copy(proj, stored, calc, why);
+    const bool ok = StoredCalcCopy::copy(proj, stored, calc, ID, why);
     check(ok, "copied", why);
     why.clear();
   };
   auto keeps = [&](const string& what) {
     why.clear();
-    check(!StoredCalcCopy::untouched(url, stored, "", why) && !why.empty(),
+    check(!StoredCalcCopy::untouched(url, stored, ID, "", why) && !why.empty(),
           "kept: " + what);
     std::cout << "     " << why << std::endl;
   };
@@ -133,7 +135,7 @@ int main(int argc, char **argv)
   }
 
   fresh();
-  check(StoredCalcCopy::untouched(url, stored, "", why), "a copy is untouched",
+  check(StoredCalcCopy::untouched(url, stored, ID, "", why), "a copy is untouched",
         why);
   check(slurp(dir + "/.ecce-meta").find(StoredCalcCopy::storedStamp(src)) !=
             string::npos, "the copy has its stamp");
@@ -142,9 +144,31 @@ int main(int argc, char **argv)
   check(entries(user + "/proj") == 1, "nothing beside the copy");
   put(dir + "/Thumbnail.jpeg", "x");
   put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
-  check(StoredCalcCopy::untouched(url, stored, "ECCE's note", why),
+  check(StoredCalcCopy::untouched(url, stored, ID, "ECCE's note", why),
         "ECCE's own note and picture count as untouched", why);
   keeps("annotation of the user's");
+
+  // Every file counts, whatever its name, hidden ones too; results by
+  // their content; the properties of each file.
+  for (const char *f : {"Parameters/Thumbnail-notes.txt", "Parameters/results.h5",
+                        "Outputs/eccejobstorelog-backup", "Parameters/.my-input"}) {
+    fresh();
+    put(dir + "/" + f, "mine");
+    keeps(string("a file of the user's named ") + f);
+  }
+  fresh();
+  put(dir + "/Props/DIPOLE", "\n", true);
+  keeps("an edited result");
+  fresh();
+  put(dir + "/Parameters/.ecce-meta",
+      "SetupParams\thttp://www.emsl.pnl.gov/ecce:annotation\t\tmine\n", true);
+  keeps("an annotation on one file");
+  // The copy of one example is not the copy of another, renamed to it.
+  fresh();
+  why.clear();
+  check(!StoredCalcCopy::untouched(url, stored,
+                                   "getting-started/ecceqm-other/" + calc, "",
+                                   why), "kept: the copy of another example", why);
 
   fresh();
   put(dir + "/.ecce-meta", line("launch_machine", "cluster") +
@@ -181,10 +205,10 @@ int main(int argc, char **argv)
     why.clear();
     const string was = content(user + "/proj/" + other);
     fs::remove(dir);
-    check(!StoredCalcCopy::untouched(url, stored, "", why) &&
+    check(!StoredCalcCopy::untouched(url, stored, ID, "", why) &&
               why == "the name is written differently",
           "kept: name differing in case", why);
-    check(StoredCalcCopy::copy(proj, stored, calc, why) &&
+    check(StoredCalcCopy::copy(proj, stored, calc, ID, why) &&
               content(user + "/proj/" + other) == was,
           "the new one leaves it alone", why);
     fs::remove_all(user + "/proj/" + other);
@@ -198,7 +222,7 @@ int main(int argc, char **argv)
     const EcceURL there = proj->getURL().getChild("H2");
     check(StoredCalcCopy::isCurrent(ex + "/stored", ex + "/H2.qmout"),
           "the stored H2 belongs to its output");
-    check(StoredCalcCopy::copy(proj, from, "H2", why), "H2 copied", why);
+    check(StoredCalcCopy::copy(proj, from, "H2", ID, why), "H2 copied", why);
     const string mvm = mine + "/Parameters/chemsys.mvm";
     const string now = slurp(mvm);
     const size_t types = now.find("atom_type_list:");
@@ -209,15 +233,15 @@ int main(int argc, char **argv)
     put(mvm, old);
     unrecord(mine);
     why.clear();
-    check(StoredCalcCopy::untouched(there, from, "", why),
+    check(StoredCalcCopy::untouched(there, from, ID, "", why),
           "H2 from before its bond is untouched", why);
     string moved = old;
     moved.replace(moved.find("atom_list:"), 10, "atom_list: ");
     put(mvm, moved);
-    check(!StoredCalcCopy::untouched(there, from, "", why),
+    check(!StoredCalcCopy::untouched(there, from, ID, "", why),
           "kept: H2 with another change");
     put(mvm, old);
-    check(StoredCalcCopy::copy(proj, from, "H2", why, true) &&
+    check(StoredCalcCopy::copy(proj, from, "H2", ID, why, true) &&
               slurp(mvm) == now, "and gets its bond", why);
     fs::remove_all(mine);
     EDSIFactory::removePoolResource(there);
@@ -237,7 +261,7 @@ int main(int argc, char **argv)
     check(!StoredCalcCopy::isCurrent(ex + "/stored", ex + "/H2_cation.qmin"),
           "and to no other file");
     check(now != then, "its stamp is not the old copy's");
-    check(StoredCalcCopy::copy(proj, from, "H2_cation", why), "H2+ copied", why);
+    check(StoredCalcCopy::copy(proj, from, "H2_cation", ID, why), "H2+ copied", why);
     string meta = slurp(mine + "/.ecce-meta");
     const size_t at = meta.find(now);
     check(at != string::npos, "with the new stamp");
@@ -248,14 +272,14 @@ int main(int argc, char **argv)
     fs::remove(basis);
     fs::remove(mine + "/Parameters/SetupParams");
     why.clear();
-    check(StoredCalcCopy::untouched(there, from, "", why),
+    check(StoredCalcCopy::untouched(there, from, ID, "", why),
           "the old H2+ is untouched", why);
-    check(StoredCalcCopy::copy(proj, from, "H2_cation", why, true) &&
+    check(StoredCalcCopy::copy(proj, from, "H2_cation", ID, why, true) &&
               fs::exists(basis) &&
               slurp(mine + "/.ecce-meta").find(now) != string::npos,
           "and gets its basis set", why);
     put(basis, "\n", true);
-    check(!StoredCalcCopy::untouched(there, from, "", why),
+    check(!StoredCalcCopy::untouched(there, from, ID, "", why),
           "kept: H2+ with an edited basis set");
     fs::remove_all(mine);
     EDSIFactory::removePoolResource(there);
@@ -275,24 +299,24 @@ int main(int argc, char **argv)
       fs::remove_all(dir);
       EDSIFactory::removePoolResource(url);
       why.clear();
-      check(StoredCalcCopy::copy(proj, from, calc, why), "copied then", why);
+      check(StoredCalcCopy::copy(proj, from, calc, ID, why), "copied then", why);
       why.clear();
     };
     copyThen();
-    check(StoredCalcCopy::untouched(url, now, "", why),
+    check(StoredCalcCopy::untouched(url, now, ID, "", why),
           "a copy of the example as it was is untouched", why);
     put(dir + "/.ecce-meta", line("reviewed", "true") +
                                  line("reviewedDate", "today"), true);
     why.clear();
-    check(StoredCalcCopy::untouched(url, now, "", why),
+    check(StoredCalcCopy::untouched(url, now, ID, "", why),
           "and still after it was viewed", why);
     put(dir + "/Parameters/SetupParams", "\n", true);
     why.clear();
-    check(!StoredCalcCopy::untouched(url, now, "", why),
+    check(!StoredCalcCopy::untouched(url, now, ID, "", why),
           "kept: edited method of the copy then");
     copyThen();
     put(dir + "/.ecce-meta", line("annotation", "mine"), true);
-    check(!StoredCalcCopy::untouched(url, now, "", why),
+    check(!StoredCalcCopy::untouched(url, now, ID, "", why),
           "kept: annotation of the user's on the copy then");
 
     // A recorded fingerprint that differs is final, also when what is left
@@ -304,13 +328,13 @@ int main(int argc, char **argv)
       copyThen();
       fs::remove(dir + "/Parameters/SetupParams");
       why.clear();
-      check(!StoredCalcCopy::untouched(url, less + "/" + calc, "", why),
+      check(!StoredCalcCopy::untouched(url, less + "/" + calc, ID, "", why),
             "kept: a file removed from a stamped copy", why);
     }
 
     // A copy of an earlier release: no fingerprint of its own, only the list.
     copyThen();
-    const string listed = calc + " " + StoredCalcCopy::fingerprint(url);
+    const string listed = calc + " " + StoredCalcCopy::fingerprint(url, ID);
     {
       string meta = slurp(dir + "/.ecce-meta"), out, l;
       std::istringstream in(meta);
@@ -321,22 +345,23 @@ int main(int argc, char **argv)
       put(dir + "/.ecce-meta", out);
     }
     why.clear();
-    check(!StoredCalcCopy::untouched(url, now, "", why),
+    check(!StoredCalcCopy::untouched(url, now, ID, "", why),
           "kept: an unstamped copy not in the list", why);
     std::set<string> earlier = {listed};
     why.clear();
-    check(StoredCalcCopy::untouched(url, now, "", why, &earlier),
+    check(StoredCalcCopy::untouched(url, now, ID, "", why, &earlier),
           "an unstamped copy in the list is untouched", why);
     put(dir + "/Parameters/chemsys.mvm", "\n", true);
     why.clear();
-    check(!StoredCalcCopy::untouched(url, now, "", why, &earlier),
+    check(!StoredCalcCopy::untouched(url, now, ID, "", why, &earlier),
           "kept: an edited unstamped copy");
 
     // The fingerprint tools/examples/earlier_copies.py takes of a shipped
     // tree is the one of its copy.
     copyThen();
     const string cmd = "python3 \"" + string(getenv("ECCE_HOME")) +
-        "/tools/examples/earlier_copies.py\" --dir \"" + from + "\"";
+        "/tools/examples/earlier_copies.py\" --dir \"" + from + "\" \"" +
+        ID + "\"";
     string py;
     if (FILE *pipe = popen(cmd.c_str(), "r")) {
       char buf[512];
@@ -344,9 +369,9 @@ int main(int argc, char **argv)
       pclose(pipe);
     }
     while (!py.empty() && py.back() == '\n') py.pop_back();
-    check(py == calc + " " + StoredCalcCopy::fingerprint(url),
+    check(py == calc + " " + StoredCalcCopy::fingerprint(url, ID),
           "earlier_copies.py fingerprints as the copy does",
-          py + " / " + StoredCalcCopy::fingerprint(url));
+          py + " / " + StoredCalcCopy::fingerprint(url, ID));
   }
 
   // Real copies of earlier releases (EXAMPLE_COPY_EARLIER: a folder of
@@ -359,23 +384,31 @@ int main(int argc, char **argv)
       string l;
       while (std::getline(in, l)) earlier.insert(l);
     }
+    // Each stored calculation where it was shipped, so that calculations
+    // of one name in several examples are all tried.
     int n = 0;
-    for (const auto& e : fs::directory_iterator(olds)) {
-      if (!e.is_directory()) continue;
-      const string name = e.path().filename().string();
-      const EcceURL there = proj->getURL().getChild(name);
-      fs::remove_all(user + "/proj/" + name);
-      EDSIFactory::removePoolResource(there);
-      why.clear();
-      if (!StoredCalcCopy::copy(proj, e.path().string(), name, why)) {
-        check(false, "copied " + name, why);
-        continue;
+    for (const auto& e : fs::recursive_directory_iterator(olds)) {
+      if (!e.is_directory() || e.path().filename() != "stored") continue;
+      const string example =
+          fs::relative(e.path().parent_path(), olds).generic_string();
+      for (const auto& c : fs::directory_iterator(e.path())) {
+        if (!c.is_directory()) continue;
+        const string name = c.path().filename().string();
+        const string id = example + "/" + name, copyName = "c" + std::to_string(n);
+        const EcceURL there = proj->getURL().getChild(copyName);
+        fs::remove_all(user + "/proj/" + copyName);
+        EDSIFactory::removePoolResource(there);
+        why.clear();
+        if (!StoredCalcCopy::copy(proj, c.path().string(), copyName, id, why)) {
+          check(false, "copied " + id, why);
+          continue;
+        }
+        const string line = name + " " + StoredCalcCopy::fingerprint(there, id);
+        check(earlier.count(line) == 1, id + " of then is in the list", line);
+        fs::remove_all(user + "/proj/" + copyName);
+        EDSIFactory::removePoolResource(there);
+        n++;
       }
-      const string line = name + " " + StoredCalcCopy::fingerprint(there);
-      check(earlier.count(line) == 1, name + " of then is in the list", line);
-      fs::remove_all(user + "/proj/" + name);
-      EDSIFactory::removePoolResource(there);
-      n++;
     }
     std::cout << "     " << n << " copies of an earlier release" << std::endl;
   }
@@ -384,11 +417,11 @@ int main(int argc, char **argv)
   fresh();
   fs::remove(dir + "/Props/TE");
   why.clear();
-  check(!StoredCalcCopy::untouched(url, stored, "", why),
+  check(!StoredCalcCopy::untouched(url, stored, ID, "", why),
         "kept: a stamped copy that lost a result", why);
   unrecord(dir);
   why.clear();
-  check(StoredCalcCopy::untouched(url, stored, "", why),
+  check(StoredCalcCopy::untouched(url, stored, ID, "", why),
         "an older copy that lacks a result is untouched", why);
   const string before = content(dir);
 #ifndef _WIN32
@@ -401,7 +434,7 @@ int main(int argc, char **argv)
   small.rlim_cur = 12000;
   setrlimit(RLIMIT_FSIZE, &small);
   why.clear();
-  const bool made = StoredCalcCopy::copy(proj, stored, calc, why, true);
+  const bool made = StoredCalcCopy::copy(proj, stored, calc, ID, why, true);
   setrlimit(RLIMIT_FSIZE, &old);
   check(!made && !why.empty(), "a full disk fails the copy");
   check(content(dir) == before, "and the old one is as it was");
@@ -414,12 +447,12 @@ int main(int argc, char **argv)
       line("exampleUnfinished", "1"));
   fs::create_directories(user + "/proj/" + calc + "-example-old");
   why.clear();
-  check(StoredCalcCopy::copy(proj, stored, calc, why, true), "replaced", why);
+  check(StoredCalcCopy::copy(proj, stored, calc, ID, why, true), "replaced", why);
   check(fs::exists(dir + "/Props/TE"), "the new one is there");
   check(!fs::exists(user + "/proj/" + calc + "-example-new") &&
             fs::exists(user + "/proj/" + calc + "-example-old") &&
             entries(user + "/proj") == 2, "the remains are cleared");
-  check(!StoredCalcCopy::copy(proj, stored, calc, why),
+  check(!StoredCalcCopy::copy(proj, stored, calc, ID, why),
         "nothing is replaced without being asked to");
 
   // An archive whose Props sidecar is damaged: no copy without properties.
@@ -438,7 +471,7 @@ int main(int argc, char **argv)
     fs::remove_all(dir);
     EDSIFactory::removePoolResource(url);
     why.clear();
-    const bool made = StoredCalcCopy::copy(proj, from, calc, why);
+    const bool made = StoredCalcCopy::copy(proj, from, calc, ID, why);
     if (!damaged) {
       check(made && fs::exists(dir + "/Props/TE"), "copied from an archive", why);
     } else {
@@ -463,7 +496,7 @@ int main(int argc, char **argv)
     put(set + "/stored.zip", zip.bytes());
     const string was = content(argv[2]);
     why.clear();
-    check(!StoredCalcCopy::copy(proj, set + "/water/stored/" + calc, calc, why)
+    check(!StoredCalcCopy::copy(proj, set + "/water/stored/" + calc, calc, ID, why)
               && why.find("leads out of its folder") != string::npos,
           "an archive with a bad name is refused", why);
     check(content(argv[2]) == was, "and nothing was written");

@@ -18,6 +18,7 @@
 #include "dsm/Session.H"
 #include "dsm/VDoc.H"
 #include "util/EcceURL.H"
+#include "util/Filesystem.H"
 
 using std::map;
 using std::string;
@@ -212,15 +213,36 @@ bool onlyBondMissing(const string& mine, const string& shipped)
          mine.compare(mine.size() - none.size(), none.size(), none) == 0;
 }
 
-// True if every file below url is the shipped one. Results made by a newer
-// parser may differ, but a property the shipped copy lacks is the user's.
-bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
+// The properties of a resource below the calculation that are the user's.
+std::set<string> usersProps(const vector<MetaDataResult>& props)
+{
+  std::set<string> out;
+  for (const MetaDataResult& m : props)
+    if (!m.value.empty() &&
+        (!notTheUsers(m.name) || m.name == ecceKey("annotation")))
+      out.insert(m.name + "\t" + m.value);
+  return out;
+}
+
+bool sameProps(const EcceURL& url, const vector<MetaDataResult>& shipped)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<MetaDataResult> mine;
+  return edsi && allProperties(*edsi, mine) &&
+         usersProps(mine) == usersProps(shipped);
+}
+
+// True if every file below url is the shipped one, its content and its
+// properties; a file the shipped copy lacks is the user's.  Only the
+// picture the viewer renders at the top may be there besides.
+bool sameFiles(const EcceURL& url, const string& srcDir, bool top,
                string& why)
 {
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
   vector<ResourceResult> found;
-  if (!edsi || !edsi->listCollection(found)) {
-    why = "cannot be read";
+  Records recs;
+  if (!edsi || !edsi->listCollection(found) || !readSidecar(srcDir, recs, why)) {
+    if (why.empty()) why = "cannot be read";
     return false;
   }
   const vector<string> shipped = names(srcDir);
@@ -231,19 +253,25 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
     string name = r.url.getFilePathTail();
     while (!name.empty() && name.back() == '/') name.pop_back();
     if (r.resourcetype == ResourceDescriptor::RT_COLLECTION) {
-      if (!sameFiles(r.url, srcDir + "/" + name, name == "Props", why))
+      Records self;
+      if (!have(name) || !isDir(srcDir + "/" + name)) {
+        why = name + " was added";
         return false;
+      }
+      if (!readSidecar(srcDir + "/" + name, self, why)) return false;
+      if (!sameProps(r.url, self["."])) {
+        why = "the properties of " + name + " differ";
+        return false;
+      }
+      if (!sameFiles(r.url, srcDir + "/" + name, false, why)) return false;
       continue;
     }
-    if (startsWith(name, "Thumbnail") || startsWith(name, "eccejobstorelog") ||
-        name == "results.h5")
-      continue;
+    if (top && name == "Thumbnail.jpeg") continue;
     const bool gz = !have(name) && have(name + ".gz");
     if (!gz && !have(name)) {
       why = name + " was added";
       return false;
     }
-    if (results) continue;
     const string src = srcDir + "/" + name;
     string text;
     std::ostringstream mine;
@@ -254,6 +282,10 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
         (mine.str() != text &&
          !(name == "chemsys.mvm" && onlyBondMissing(mine.str(), text)))) {
       why = name + " differs";
+      return false;
+    }
+    if (!sameProps(r.url, recs[name])) {
+      why = "the properties of " + name + " differ";
       return false;
     }
   }
@@ -282,35 +314,59 @@ string crcOf(const string& data)
   return out.str();
 }
 
-// One line per file sameFiles compares: its path, and its content's hash
-// except for the results in Props, whose names are enough there.
-bool fileLines(const EcceURL& url, const string& rel, bool results,
-               vector<string>& lines)
+// The properties of one resource below the calculation that are the
+// user's, its annotation among them.
+void propLines(const EcceURL& url, const string& rel, vector<string>& lines,
+               bool& ok)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<MetaDataResult> props;
+  if (!edsi || !allProperties(*edsi, props)) { ok = false; return; }
+  for (const string& p : usersProps(props))
+    lines.push_back("p\t" + rel + "\t" + p);
+}
+
+// One line per file below url with its content's CRC and size, and one per
+// property of each file and folder.  Every file counts but the picture the
+// viewer renders after the copy: one the user added must keep the copy.
+bool fileLines(const EcceURL& url, const string& rel, vector<string>& lines)
 {
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
   vector<ResourceResult> found;
   if (!edsi || !edsi->listCollection(found)) return false;
+  bool ok = true;
   for (const ResourceResult& r : found) {
     string name = r.url.getFilePathTail();
     while (!name.empty() && name.back() == '/') name.pop_back();
     if (r.resourcetype == ResourceDescriptor::RT_COLLECTION) {
-      if (!fileLines(r.url, rel + name + "/", name == "Props", lines))
-        return false;
+      propLines(r.url, rel + name + "/", lines, ok);
+      if (!ok || !fileLines(r.url, rel + name + "/", lines)) return false;
       continue;
     }
-    if (startsWith(name, "Thumbnail") || startsWith(name, "eccejobstorelog") ||
-        name == "results.h5")
-      continue;
-    string line = "f\t" + rel + name;
-    if (!results) {
-      std::ostringstream mine;
-      std::unique_ptr<EDSI> file(EDSIFactory::getEDSI(r.url));
-      if (!file || !file->getDataSet(mine)) return false;
-      line += "\t" + crcOf(mine.str());
-    }
-    lines.push_back(line);
+    if (rel.empty() && name == "Thumbnail.jpeg") continue;
+    std::ostringstream mine;
+    std::unique_ptr<EDSI> file(EDSIFactory::getEDSI(r.url));
+    if (!file || !file->getDataSet(mine)) return false;
+    lines.push_back("f\t" + rel + name + "\t" + crcOf(mine.str()));
+    propLines(r.url, rel + name, lines, ok);
+    if (!ok) return false;
   }
   return true;
+}
+
+// A file the local data layer does not list (a name with a leading dot,
+// other than its own side files) would go with the copy unseen.
+bool hiddenFiles(const EcceURL& calc)
+{
+  if (calc.getProtocol() != "file") return false;
+  std::error_code ec;
+  ecce::fs::recursive_directory_iterator it(ecce::fs::u8path(calc.getPath()),
+                                            ec), end;
+  for (; !ec && it != end; it.increment(ec)) {
+    const string n = it->path().filename().u8string();
+    if (!n.empty() && n[0] == '.' && !startsWith(n, ".ecce-meta")) return true;
+  }
+  return !!ec;
 }
 
 MetaDataResult markOn()
@@ -377,12 +433,14 @@ string besideName(const EcceURL& parent, const string& base)
 
 namespace StoredCalcCopy {
 
-string fingerprint(const EcceURL& calc)
+string fingerprint(const EcceURL& calc, const string& identity)
 {
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
   vector<MetaDataResult> props;
-  vector<string> lines;
-  if (!edsi || !allProperties(*edsi, props) || !fileLines(calc, "", false, lines))
+  // which example it is, so a renamed copy is not taken for another one
+  vector<string> lines(1, "i\t" + identity);
+  if (!edsi || hiddenFiles(calc) || !allProperties(*edsi, props) ||
+      !fileLines(calc, "", lines))
     return "";
   string text;
   for (const MetaDataResult& m : props) {
@@ -396,9 +454,14 @@ string fingerprint(const EcceURL& calc)
   return fnvHex(all) + " " + fnvHex(text);
 }
 
-bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
-               string& why, const std::set<string>* earlier)
+bool untouched(const EcceURL& calc, const string& srcDir,
+               const string& identity, const string& note, string& why,
+               const std::set<string>* earlier)
 {
+  if (hiddenFiles(calc)) {
+    why = "a hidden file is in it";
+    return false;
+  }
   // A file system that ignores case finds the user's "Water" for "water".
   const string name = calc.getFilePathTail();
   std::unique_ptr<EDSI> parent(EDSIFactory::getEDSI(calc.getParent()));
@@ -447,7 +510,7 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
   // its fingerprint is decided by it alone: what a user removed is not seen
   // by the comparison with the shipped example below.
   if ((stamped && !made.empty()) || (earlier && !earlier->empty())) {
-    const string now = fingerprint(calc);
+    const string now = fingerprint(calc, identity);
     const string files = now.substr(0, now.find(' ') + 1);
     const bool noted = !note.empty() && text == note;
     auto same = [&](const string& then) {
@@ -460,10 +523,10 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
       return false;
     }
     if (earlier) {
-      const string key = name + " " + files;
+      const string key = identity.substr(identity.rfind('/') + 1) + " " + files;
       for (auto it = earlier->lower_bound(key);
            it != earlier->end() && it->compare(0, key.size(), key) == 0; ++it)
-        if (same(it->substr(name.size() + 1))) return true;
+        if (same(it->substr(key.size() - files.size()))) return true;
     }
   }
   for (const MetaDataResult& m : mine) {
@@ -479,7 +542,7 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
     why = "annotation changed";
     return false;
   }
-  return sameFiles(calc, srcDir, false, why);
+  return sameFiles(calc, srcDir, true, why);
 }
 
 bool gunzip(const string& src, string& out)
@@ -557,7 +620,7 @@ string calcName(const string& dir)
 }
 
 bool copy(Resource *project, const string& srcDir, const string& calcName,
-          string& why, bool replace)
+          const string& identity, string& why, bool replace)
 {
   Records top;
   if (!readSidecar(srcDir, top, why)) return false;
@@ -596,7 +659,7 @@ bool copy(Resource *project, const string& srcDir, const string& calcName,
     // what untouched() compares a later top-up with
     stamp.resize(2);
     stamp[1].name = ecceKey("exampleFingerprint");
-    stamp[1].value = fingerprint(made);
+    stamp[1].value = fingerprint(made, identity);
     ok = !stamp[1].value.empty() && edsi->putMetaData(stamp);
   }
   if (!ok) {

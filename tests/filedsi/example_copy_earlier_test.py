@@ -6,8 +6,9 @@ untouched although the shipped examples changed since.
     tests/filedsi/example_copy_earlier_test.py EXAMPLECOPYTEST [TAG]
 
 The stored calculations of TAG (default v9.7.4) are taken from git and
-copied with StoredCalcCopy, the way that release copied them; each copy's
-fingerprint must be in the list.  Exit 77 (skip) without git or the tag.
+copied with StoredCalcCopy, the way that release copied them, each as the
+example it was shipped as (calculations of one name in several examples
+all count); each copy's fingerprint must be in the list.  Exit 77 (skip) without git or the tag.
 """
 import os
 import shutil
@@ -35,17 +36,13 @@ def main():
             return 77
         with tarfile.open(tar) as t:
             t.extractall(os.path.join(work, "old"))
-        olds = os.path.join(work, "calcs")
-        os.makedirs(olds)
+        # kept where they were shipped: one name is often in several examples
+        olds = os.path.join(work, "old", "data", "client", "examples")
         n = 0
-        for top, dirs, _ in os.walk(os.path.join(work, "old")):
-            if os.path.basename(top) != "stored":
-                continue
-            for calc in dirs:
-                if not os.path.exists(os.path.join(olds, calc)):
-                    shutil.copytree(os.path.join(top, calc), os.path.join(olds, calc))
-                    n += 1
-            dirs[:] = []
+        for top, dirs, _ in os.walk(olds):
+            if os.path.basename(top) == "stored":
+                n += len(dirs)
+                dirs[:] = []
         print("%d stored calculations of %s" % (n, tag))
         env = dict(os.environ, EXAMPLE_COPY_EARLIER=olds, ECCE_HOME=ROOT)
         return subprocess.run([sys.argv[1], os.path.join(ROOT, "data", "client", "examples"),
