@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Writes the QCxMS input: the keywords of qcxms.in, then the structure as a
+Turbomole $coord block (bohr), which the job script writes to the file coord.
+Each ##Name## of qcxms.tpl calls the method Name."""
+from ai_common import Generator, main
+
+BOHR = 0.529177210903       # Angstrom
+METHODS = {b'GFN2-xTB': b'xtb2', b'GFN1-xTB': b'xtb'}
+
+
+class QCxMS(Generator):
+    def __init__(self):
+        super().__init__('qcxms')
+
+    def Keywords(self, *args):
+        method = METHODS.get(self.value('Theory') or b'GFN2-xTB')
+        if method is None:
+            self.error(b'QCxMS runs with GFN2-xTB or GFN1-xTB, not ' + self.value('Theory'))
+        if self.Charge().strip() not in (b'0', b'0.0', b''):
+            self.error(b'an electron-ionisation spectrum starts from the neutral molecule: set the charge to 0')
+        lines = [method, b'ei']
+        # An empty or zero number of trajectories leaves QCxMS's own default (25 per atom).
+        ntraj = self.value('ES.Theory.QCxMS.Trajectories') or b'0'
+        if int(ntraj) > 0:
+            lines.append(b'ntraj ' + ntraj)
+        lines.append(b'tmax ' + (self.value('ES.Theory.QCxMS.MaxTime') or b'5'))
+        lines.append(b'eimp0 ' + (self.value('ES.Theory.QCxMS.ImpactEnergy') or b'70'))
+        lines.append(b'ieeatm ' + (self.value('ES.Theory.QCxMS.EnergyPerAtom') or b'0.6'))
+        return b'\n'.join(lines)
+
+    def Coordinates(self, *args):
+        if not self.atoms:
+            self.error(b'the structure has no atoms')
+        rows = [b'%14.8f %14.8f %14.8f  %s' % (tuple(float(v) / BOHR for v in xyz) + (symbol.lower(),))
+                for symbol, xyz in self.atoms]
+        return b'$coord\n' + b'\n'.join(rows) + b'\n$end'
+
+
+if __name__ == '__main__':
+    main(QCxMS())

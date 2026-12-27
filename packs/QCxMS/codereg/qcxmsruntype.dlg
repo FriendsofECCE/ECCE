@@ -1,0 +1,11 @@
+# QCxMS electron-ionisation run (#1224).  The keywords are those of ai.qcxms;
+# 0 trajectories leaves QCxMS's own number (25 per atom).
+dialog title="ECCE QCxMS Editor: Runtype Details" minwidth=380
+
+box label="Trajectories" cols=1
+int name=ES.Theory.QCxMS.Trajectories label="Number (0: 25 per atom):" default=0 hard="[0..)" export=1
+float name=ES.Theory.QCxMS.MaxTime label="Longest time each:" default=5.0 hard="(0..)" unit=ps export=1
+
+box label="Ionisation" cols=1
+float name=ES.Theory.QCxMS.ImpactEnergy label="Electron energy:" default=70.0 hard="(0..)" unit=eV export=1
+float name=ES.Theory.QCxMS.EnergyPerAtom label="Mean internal energy per atom:" default=0.6 hard="(0..)" unit=eV export=1

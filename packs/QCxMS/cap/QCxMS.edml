@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- QCxMS 5.2 or newer (#1224): electron-ionisation mass spectra from many
+     short trajectories at an xTB level, so no basis set.  The spectrum is a
+     file of its own (qcxms.mspec, copied by qcxms_job.py), read by qcxms.desc. -->
+<appdescriptor>
+<SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
+
+<Editor theorydialog="qcxmstheory.dlg" runtypedialog="qcxmsruntype.dlg">
+  <Theory category="SE" name="GFN2-xTB" needsBasis="false">
+    <runtype>Mass Spectrum (EI)</runtype>
+  </Theory>
+  <Theory category="SE" name="GFN1-xTB" needsBasis="false">
+    <runtype>Mass Spectrum (EI)</runtype>
+  </Theory>
+</Editor>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-qcxms-input" comment="false">qcxms.qcxmsin</Input>
+  <Output type="primary" mimetype="chemical/x-qcxms-output">qcxms.qcxmsout</Output>
+  <Output type="parse" verifypattern="QCxMS" mimetype="chemical/x-qcxms-output">qcxms.qcxmsout</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>qcxms.tpl</Template>
+  <InputGenerator>ai.qcxms</InputGenerator>
+  <ParseSpecification>qcxms.desc</ParseSpecification>
+  <LaunchPreprocessor>qcxms.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+<ProgramNames>qcxms</ProgramNames>
+<ProgramSignature>QCxMS</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
+<ProgramExample>/home/me/qcxms/bin/qcxms</ProgramExample>
+<ProgramCommand>$qcxms</ProgramCommand>
+</appdescriptor>

@@ -5242,3 +5242,18 @@ Progress (`ecce:progress`): `scf`, `opt step=` (sent when the step is finished) 
 `SAPT0 point=4/7 part=electrostatics` (parts `dimer`, `monomer-A`, `monomer-B`, `electrostatics`, `exchange`,
 `induction`, `dispersion`; `done=yes` at the end).
 The program is the one registered for the machine, or `ECCE_PSI4`. Help: `psi4.md`.
+
+## QCxMS (code pack `QCxMS`, after 9.8.0)
+
+Theories `SE:GFN2-xTB`, `SE:GFN1-xTB`, run type `Mass Spectrum (EI)`; no basis set. Settings (Runtype
+Details): `ES.Theory.QCxMS.Trajectories` (`ntraj`, 0 = QCxMS's 25 per atom), `ES.Theory.QCxMS.MaxTime`
+(`tmax`, ps, default 5), `ES.Theory.QCxMS.ImpactEnergy` (`eimp0`, eV, default 70),
+`ES.Theory.QCxMS.EnergyPerAtom` (`ieeatm`, eV, default 0.6). A charge other than 0 writes no input.
+The input `qcxms.qcxmsin` is `qcxms.in` followed by a `$coord` block (bohr); the job script splits them,
+runs `qcxms`, `qcxms --prod` in each `TMPQCXMS/TMP.*` (side by side, one per processor) and `plotms`
+(beside `qcxms`, or `ECCE_PLOTMS`), and copies `result.jdx` (else `result.csv`) to `qcxms.mspec`; the
+output ends with `ECCE: mass spectrum written`. Result: `MSSPECTRUM`, a table with a row per integer m/z
+and one column `Intensity` (base peak 100, 0 between peaks), panel **Mass Spectrum** (group Mass
+spectrometry). `qcxms.spectrum` reads JCAMP-DX (`##PEAK TABLE`, `##XYPOINTS`) or two columns, so it also
+reads a measured spectrum file. The program is the one registered for the machine, or `ECCE_QCXMS`.
+Help: `qcxms.md`.

@@ -1,0 +1,5 @@
+# QCxMS Theory Details: the method is the Theory itself (GFN2-xTB or GFN1-xTB).
+dialog title="ECCE QCxMS Editor: Theory Details" minwidth=380
+
+box label="Method" cols=1
+note label="The trajectories run with the xTB method chosen as Theory; no basis set."

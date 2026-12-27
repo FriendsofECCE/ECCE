@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- The calculated EI spectrum; rows are m/z, 0 between the peaks (#1224). -->
+<PropertyPanelDescriptor>
+  <PropertyPanel>
+    <name>Mass Spectrum</name>
+    <group>Mass spectrometry</group>
+    <class>TablePlotPropertyPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <xAxis>m/z</xAxis>
+    <yAxis>Relative intensity (base peak 100)</yAxis>
+    <property name="MSSPECTRUM"/>
+  </PropertyPanel>
+</PropertyPanelDescriptor>

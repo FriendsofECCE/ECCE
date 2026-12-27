@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""A mass spectrum -> MSSPECTRUM: a row per integer m/z from the lightest to the
+heaviest peak, the intensity relative to the base peak (100), 0 between peaks,
+so the plot shows sticks.  Reads JCAMP-DX (##PEAK TABLE or ##XYPOINTS, as
+QCxMS's plotms and NIST write) or two columns (m/z, intensity; comma, semicolon
+or blanks).  EI spectra are read at unit resolution: peaks within one m/z add up.
+"""
+import re
+import sys
+
+NUMBER = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+
+
+def jcamp(lines):
+    peaks, inside = [], False
+    for line in lines:
+        line = line.split('$$')[0].strip()
+        if line.startswith('##'):
+            label = line[2:].split('=')[0].replace(' ', '').replace('_', '').upper()
+            inside = label in ('PEAKTABLE', 'XYPOINTS')
+            continue
+        if inside:
+            numbers = re.findall(NUMBER, line)
+            peaks += [(float(x), float(y)) for x, y in zip(numbers[0::2], numbers[1::2])]
+    return peaks
+
+
+def columns(lines):
+    peaks = []
+    for line in lines:
+        words = re.split(r'[,;\s]+', line.strip())
+        if len(words) >= 2 and all(re.fullmatch(NUMBER, w) for w in words[:2]):
+            peaks.append((float(words[0]), float(words[1])))
+    return peaks
+
+
+def spectrum(text):
+    """{integer m/z: intensity, base peak 100}."""
+    lines = text.splitlines()
+    peaks = jcamp(lines) if any(l.lstrip().startswith('##') for l in lines) else columns(lines)
+    sticks = {}
+    for mz, y in peaks:
+        if mz > 0 and y > 0:
+            sticks[int(round(mz))] = sticks.get(int(round(mz)), 0.0) + y
+    top = max(sticks.values(), default=0.0)
+    return {mz: 100.0 * y / top for mz, y in sticks.items()} if top else {}
+
+
+def main():
+    sticks = spectrum(sys.stdin.read())
+    if not sticks:
+        return
+    rows = range(min(sticks), max(sticks) + 1)
+    print('key: MSSPECTRUM\nsize:\n%d 1\nrowlabels:\n%s\ncolumnlabels:\nIntensity\nvalues:' % (
+        len(rows), ' '.join(str(mz) for mz in rows)))
+    print('\n'.join('%.3f' % sticks.get(mz, 0.0) for mz in rows))
+    print('END')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,9 @@
+# QCxMS writes its spectrum to a file of its own; the job appends nothing to
+# the output, so the spectrum is a File= entry, read at the end of the job.
+# The job script copies plotms's result.jdx (or a two-column file) to
+# qcxms.mspec, whatever the version names it.
+[MSSPECTRUM]
+Script=qcxms.spectrum
+File=qcxms.mspec
+Begin=qcxms.mspec
+[END]

@@ -1,0 +1,12 @@
+##TITLE=made-up stick spectrum for the QCxMS pack test (no measurement, no program output)
+##JCAMP-DX=4.24
+##DATA TYPE=MASS SPECTRUM
+##XUNITS=M/Z
+##YUNITS=RELATIVE ABUNDANCE
+##NPOINTS=7
+##PEAK TABLE=(XY..XY)
+15,120 27,90 29,150
+42.9,600 43.2,400 $$ two peaks within one m/z add up
+58,300
+71,50 86,200
+##END=
