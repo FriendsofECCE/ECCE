@@ -6,7 +6,8 @@ box for the same seed, and a refusal when the molecules do not fit.  The recipe
 of md.gmxprep carries the coordinates, so the job runs no insert-molecules; a
 recipe written before (MOL= lines) is left to the job.  With --gmx, where gmx
 is on the PATH (status 77 otherwise): gmx grompp takes the packed system, and a
-Prepare job of a box runs no insert-molecules.
+Prepare job of a box runs no insert-molecules.  A box too dense keeps what fits
+and Launch warns.
 
     tests/gromacs_md/pack_test.py [-v] [--gmx]
 """
@@ -91,17 +92,35 @@ def packing():
             check(d > allowed - 0.002, "%s: atoms of two molecules %.3f nm apart, %.3f allowed" % (name, d, allowed))
     species, edge, rho, top, more = gmx_box.build(CASES[1][1], **CASES[1][2])
     same = gmx_box.pack(species, edge, seed=5) == gmx_box.pack(species, edge, seed=5)
+    check(gmx_box.pack(species, edge)[1] == [s["n"] for s in species], "all of them fit: the counts asked for")
     check(same and gmx_box.pack(species, edge, seed=5) != gmx_box.pack(species, edge, seed=6),
           "the same seed gives the same box, another seed another")
-    for keys, said in ((dict(N1="300", RHO="14"), "of the 300 AR molecules fit in the cube of"),
-                       (dict(KIND1="mol", N1="200", MOL1=MOL, SIZEBY="edge", EDGE="1.2"), "MOH molecules fit")):
-        try:
-            gmx_box.recipe(*gmx_box.build(keys))
-            check(False, "too dense: refused")
-        except gmx_box.BoxError as e:
-            check(said in str(e) and "lower density" in str(e), "too dense: " + str(e))
-    rc, out = run([os.path.join(rt.PARSERS, "md.gmxprep")], input=b"SOURCE=box\nBOXN1=300\nBOXRHO=14\n")
-    check(rc != 0 and "fit in the cube" in out, "md.gmxprep refuses a box too dense, before the job")
+    # too dense: as many as fit, said before the job (warn, never block)
+    for keys, name, want in ((dict(N1="300", RHO="14"), "AR", 300),
+                             (dict(KIND1="mol", N1="200", MOL1=MOL, SIZEBY="edge", EDGE="1.2"), "MOH", 200)):
+        lines = gmx_box.recipe(*gmx_box.build(keys))
+        gro, placed, _ = parts(lines)
+        warn = [l[5:] for l in lines if l.startswith("WARN=")]
+        got = placed[0][1] if placed else 0
+        check(0 < got < want and placed == [(name, got)] and int(gro[1]) == len(gro) - 3 == got * (3 if name == "MOH" else 1)
+              and warn and ("Only %d of the %d %s molecules fit" % (got, want, name)) in warn[0]
+              and "lower density" in warn[0] and ("%d %s in a cube" % (got, name)) in lines[0],
+              "too dense: %s packed, said: %s" % (placed, warn and warn[0]))
+    # two kinds, the second short: the first stays whole
+    lines = gmx_box.recipe(*gmx_box.build(dict(KIND1="salt", N1="10", KIND2="lj", N2="2000", SIZEBY="edge", EDGE="2.0")))
+    gro, placed, _ = parts(lines)
+    check(placed[:2] == [("NA", 10), ("CL", 10)] and 0 < placed[2][1] < 2000 and "of the 2000 HE" in "".join(lines)
+          and int(gro[1]) == 20 + placed[2][1], "the last kind short: %s" % placed)
+    with tempfile.TemporaryDirectory(dir=os.path.expanduser("~/.cache")) as d:
+        rc, out = run([os.path.join(rt.PARSERS, "md.gmxprep")], input=b"SOURCE=box\nBOXN1=300\nBOXRHO=14\n")
+        check(rc == 0 and "\nWARN=Only " in out and "\nPLACED=AR " in out, "md.gmxprep packs a box too dense and warns")
+        with open(os.path.join(d, "gromacs.gmxprep"), "w") as h:
+            h.write(out)
+        with open(os.path.join(d, "postParams"), "w") as h:
+            h.write("inputFile: gromacs.gmxprep\nrunDir: %s\n" % d)
+        rc, out = run([os.path.join(rt.PARSERS, "gromacs.launchpp"), "-p", "postParams"], cwd=d)
+        check(rc == 0 and "ECCE-LAUNCH-WARNING" in out and "Only " in out and "lower density" in out,
+              "Launch shows the warning before the job, and does not stop")
     rc, out = run([os.path.join(rt.PARSERS, "md.gmxprep")], input=b"SOURCE=box\nBOXN1=50\nBOXRHO=1.4\n")
     check(rc == 0 and "PLACED=AR 50" in out and "\nMOL=" not in out, "md.gmxprep writes the coordinates")
     # what is larger than travels well in a recipe is still packed in the job
@@ -119,7 +138,8 @@ def grompp(gmx, tmp):
     mdp = os.path.join(tmp, "em.mdp")
     with open(mdp, "w") as h:
         h.write("integrator = steep\nnsteps = 10\nrvdw = 0.9\nrcoulomb = 0.9\ncoulombtype = PME\n")
-    for i, (name, keys, kw) in enumerate(CASES):
+    # the last: fewer fit, and [ molecules ] must say how many did
+    for i, (name, keys, kw) in enumerate(CASES + [("argon too dense", dict(N1="2000", RHO="4"), {})]):
         d = os.path.join(tmp, "case%d" % i)
         os.makedirs(d)
         gro, placed, top = parts(gmx_box.recipe(*gmx_box.build(keys, **kw)))

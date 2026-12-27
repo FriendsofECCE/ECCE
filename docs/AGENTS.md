@@ -991,7 +991,9 @@ coordinates (`PLACED=`, `GRO=0`) and the job runs no `gmx insert-molecules`; abo
 recipes written before 9.8, the job still packs with it (`MOL=` lines). `BoxAMOUNT` `numbers` (`BoxN1`, `BoxN2`) or `fraction` (`BoxN1` in all, `BoxX2` of the second);
 `BoxSIZEBY` `density` (`BoxRHO`, g/cm³) or `edge` (`BoxEDGE`, nm); `BoxATOM1` = name, σ (nm), ε (kJ/mol),
 mass. Keys and checks: `scripts/parsers/gmx_box.py FILE` (KEY=value lines without `Box`) prints the box or
-what is wrong. If the molecules do not fit, Launch stops and names how many of which kind fit. Run
+what is wrong. If the molecules do not all fit, the box keeps what fits (a kind stops at its first molecule
+with no room), the recipe gets `WARN=` and real counts, and Launch shows it as `ECCE-LAUNCH-WARNING` (the
+user decides; headless: `LAUNCHJOB_WARNING`). Run
 Optimize next. Tests: `gromacs_box_of_molecules`, `gromacs_box_pack`, `gromacs_box_pack_grompp`.
 Crystals: `BoxKIND1=ice` (ice Ih, disordered protons, no net dipole, 0.92 g/cm³) or `crystal` (NaCl, or KCl with the
 positive ion `K`), size `BoxCELLS` = "a b c" unit cells; then `BoxKIND2`, the amounts and the density don't count. `BoxGAP`

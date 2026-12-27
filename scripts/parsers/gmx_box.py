@@ -387,11 +387,14 @@ def rotation(rng):
 
 
 def pack(species, edge, seed=PACK_SEED):
-    """The lines of a .gro with every molecule whole, at a random orientation,
+    """The lines of a .gro, and how many of each kind it holds, with every
+    molecule whole, at a random orientation,
     no atom closer to an atom of another molecule than the sum of their radii
     (lj: 0.4 σ, others CONTACT).  As ECCE-MD's fill, the molecules go first to
     the centres of the cells of a lattice in random order, a site where ten
-    turns do not fit goes to the back of the queue, and then anywhere at all."""
+    turns do not fit goes to the back of the queue, and then anywhere at all.
+    A kind with a molecule that finds no room stops there: the box keeps fewer
+    and Launch warns (the user decides)."""
     rng = random.Random(seed)
     total = sum(s['n'] for s in species)
     n = 1
@@ -408,6 +411,7 @@ def pack(species, edge, seed=PACK_SEED):
     grid = {}
     lines = []
     molecule = 0
+    counts = []
 
     def cell(p):
         return tuple(int(c / size) % cells for c in p)
@@ -447,16 +451,28 @@ def pack(species, edge, seed=PACK_SEED):
                 if clear(atoms, r):
                     break
             else:
-                raise BoxError('Only %d of the %d %s molecules fit in the cube of %.3f nm with their atoms apart. '
-                               'Choose a lower density, a longer edge or fewer molecules.'
-                               % (placed, s['n'], 'water' if s['name'] == 'SOL' else s['name'], edge))
+                break
             site = None
             molecule += 1
             for (res, atom), p in zip(names, atoms):
                 grid.setdefault(cell(p), []).append((p, r))
                 lines.append('%5d%-5s%5s%5d%8.3f%8.3f%8.3f' % (molecule % 100000, res[:5], atom[:5],
                                                            (len(lines) + 1) % 100000, *p))
-    return ['Box of molecules', str(len(lines))] + lines + ['%10.5f%10.5f%10.5f' % (edge, edge, edge)]
+        else:
+            placed = s['n']
+        counts.append(placed)
+    return ['Box of molecules', str(len(lines))] + lines + ['%10.5f%10.5f%10.5f' % (edge, edge, edge)], counts
+
+
+def shortfall(species, counts, edge):
+    """The warning for the kinds pack() could not place in full."""
+    short = ['%d of the %d %s' % (c, s['n'], 'water' if s['name'] == 'SOL' else s['name'])
+             for s, c in zip(species, counts) if c < s['n']]
+    if not short:
+        return ''
+    return ('Only %s molecules fit in the cube of %.3f nm with their atoms apart; the box holds these. Choose a lower '
+            'density, a longer edge or fewer molecules, or equilibrate at constant pressure.'
+            % (' and '.join(short), edge))
 
 
 def summary(species, edge, rho, more):
@@ -488,9 +504,19 @@ def summary(species, edge, rho, more):
 def recipe(species, edge, rho, top, more, seed=PACK_SEED):
     """The recipe lines gensub's job script reads back.  A box of molecules is
     packed here, as a crystal is built: the job starts from these coordinates."""
+    warn = ''
     if 'start' not in more and sum(s['n'] * s['atoms'] for s in species) <= MAX_PLACED:
-        more = dict(more, start=pack(species, edge, seed), solvate=False, gap=0)
-    lines = ['NOTE=' + summary(species, edge, rho, more), 'VACUUM=%g' % more['vacuum']]
+        start, counts = pack(species, edge, seed)
+        warn = shortfall(species, counts, edge)
+        # the summary, PLACED and the topology's [ molecules ] give what was packed
+        species = [dict(s, n=c) for s, c in zip(species, counts) if c]
+        rho = sum(s['n'] * s['mass'] for s in species) / PER_NM3 / edge ** 3
+        more = dict(more, start=start, solvate=False, gap=0)
+    lines = ['NOTE=' + summary(species, edge, rho, more) + (' WARNING: ' + warn if warn else ''),
+             'VACUUM=%g' % more['vacuum']]
+    if warn:
+        # gromacs.launchpp shows it before the job is submitted
+        lines.append('WARN=' + warn)
     if more['vacuum']:
         # the later runs' check (gmx_check) knows a slab by this
         thick = edge[2] if isinstance(edge, list) else edge
