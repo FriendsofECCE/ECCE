@@ -351,6 +351,11 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "energy_exchange_hf " << r.e_exchange_hf << "\n";
   os << "energy_xc " << r.e_xc << "\n";
   if (dft) os << "grid_electrons " << r.xc_electrons << "\n";
+  if (r.have_components) {
+    // The functional's own parts of energy_xc; exact exchange at weight 1.
+    if (dft && r.xc_split) os << "energy_x_dft " << r.e_x_dft << "\nenergy_c_dft " << r.e_c_dft << "\n";
+    os << "energy_exchange_exact " << r.e_exchange_exact << "\n";
+  }
   if (mp2) {
     os << "energy_mp2_same_spin " << mp2->e_ss << "\n";
     os << "energy_mp2_opposite_spin " << mp2->e_os << "\n";

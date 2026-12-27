@@ -183,6 +183,10 @@ int main(int argc, char** argv) {
         excited.reset(new qm::ExcitedOutput(qm::excited_states(*basis, at, in.scf, r, in.excited_states, in.excited_spin, in.excited_full)));
       return excited.get();
     };
+    // Exchange and correlation apart and the exact exchange, for the final output only.
+    auto components = [&]() {
+      if (r.converged) qm::energy_components(*basis, in.scf, r);
+    };
     qm::ResultsTraces traces;
     // Never fails the run: the job store writes the file from the output then.
     auto write_results = [&](const qm::FrequencyOutput* fo) {
@@ -357,6 +361,7 @@ int main(int argc, char** argv) {
       }
       os << "irc_points " << all.size() << "\n";
       os << "progress irc point=" << done << "/" << total << " ended: " << ended << "\n";
+      components();
       auto cs = extra_charges();
       qm::write_text_output(os, in, *basis, r, seconds(), nullptr, nullptr, cs.get(), &at_full, nullptr);
       return 0;
@@ -411,6 +416,7 @@ int main(int argc, char** argv) {
         if (verbose) std::cerr << "scan point " << k + 1 << "/" << in.scan.points << "  E = " << p.energy << "\n";
         cur = res.mol;
       }
+      components();
       auto cs = extra_charges();
       auto po = polar_output();
       qm::write_text_output(os, in, *basis, r, seconds(), rigid ? nullptr : &res, nullptr, cs.get(), &at_full, po.get(), false, excite());
@@ -534,6 +540,7 @@ int main(int argc, char** argv) {
       check_closed();
       std::unique_ptr<qm::FrequencyOutput> fo;
       const bool freqs = qm::does_frequencies(in.runtype) && res.converged;
+      components();
       auto cs = extra_charges();
       auto po = polar_output();
       // The optimised structure's orbitals, charges and energies are known
@@ -594,6 +601,7 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<qm::FrequencyOutput> fo;
     if (in.runtype == qm::RunType::Frequency && r.converged) fo.reset(new qm::FrequencyOutput(frequencies(in.mol.without_dummies(), e.grad)));
+    components();
     auto cs = extra_charges();
     auto po = polar_output();
     // MP2 on the converged HF orbitals; parse time allows it only here.

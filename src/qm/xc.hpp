@@ -49,6 +49,14 @@ bool xc_kernel_supported(const FunctionalSpec& f);
 // The same without the range-separated ones, for the analytic Hessian.
 bool xc_analytic_hessian_supported(const FunctionalSpec& f);
 
+// Exchange and correlation parts of E_xc, each at the weight the functional
+// gives it.  split is false when libxc evaluates the functional only whole
+// (wB97X); x and c are then not meaningful.
+struct XcEnergyParts {
+  double x = 0, c = 0;
+  bool split = true;
+};
+
 class XcIntegrator {
  public:
   XcIntegrator(const Basis& b, const FunctionalSpec& f, Grid grid);
@@ -61,6 +69,9 @@ class XcIntegrator {
   // move with the atoms, so the net force is zero on any grid.  Same density
   // arguments as compute().
   void gradient(const Mat& Da, const Mat& Db, bool closed_shell, std::vector<double>& grad);
+  // E_xc of the same densities split into its exchange and correlation parts
+  // (energy only, no potential).
+  XcEnergyParts energy_parts(const Mat& Da, const Mat& Db, bool closed_shell);
   // Pieces of the analytic Hessian of the same energy.  P: one density, the total, for a closed shell (unpolarised libxc),
   // or the alpha and beta densities (polarised).  H += d2Exc/dx dy at fixed P,
   // and Vx[s][3A+c] += dVxc_s/dx at fixed P, basis functions,
