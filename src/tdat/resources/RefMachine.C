@@ -27,6 +27,9 @@
 #include <algorithm>
 using std::find;
 #include <regex>
+#include <climits>
+#include <cstdlib>
+#include <sstream>
 
     
 #include "util/Ecce.H"
@@ -313,6 +316,33 @@ map<string,string> RefMachine::config(const string& refname)
       Ecce::siteConfigLayers(refname)[0].dir + "CONFIG." + refname, merged);
   cache[refname] = std::make_pair(stamp, merged);
   return merged;
+}
+
+unsigned long RefMachine::memoryPerCoreMB(const map<string,string>& config,
+                                          unsigned long queueMemMB,
+                                          unsigned long procs, string& from)
+{
+  // Slurm's unit letters; a bare number is MB.
+  static const std::regex perCpu("^[ \\t]*#SBATCH[ \\t]+--mem-per-cpu[= ]([0-9]+)([KkMmGgTt]?)");
+  for (const auto& kv : config) {
+    std::istringstream lines(kv.second);
+    string line;
+    while (std::getline(lines, line)) {
+      std::smatch m;
+      if (!std::regex_search(line, m, perCpu)) continue;
+      double mb = atof(m[1].str().c_str());
+      const char u = m[2].str().empty() ? 'M' : (char)toupper(m[2].str()[0]);
+      if (u == 'K') mb /= 1024; else if (u == 'G') mb *= 1024; else if (u == 'T') mb *= 1024 * 1024;
+      from = "the job script header (--mem-per-cpu=" + m[1].str() + m[2].str() + ")";
+      return (unsigned long)mb;
+    }
+  }
+  if (queueMemMB > 0 && queueMemMB < (unsigned long)INT_MAX && procs > 0) {
+    from = "the queue's memory limit (" + std::to_string(queueMemMB) + " MB for " +
+           std::to_string(procs) + (procs == 1 ? " core)" : " cores)");
+    return queueMemMB / procs;
+  }
+  return 0;
 }
 
 static bool findConfig(const map<string,string>& cfg, const char* key,

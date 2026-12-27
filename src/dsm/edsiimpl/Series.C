@@ -200,7 +200,8 @@ Series::Outcome applyTemplate(Resource *tres, const string& basisName,
                               const string& templateTags, int templateConstraints,
                               EcceURL target, Fragment *frag, int mult, bool writeDeck,
                               const string& basis = string(),
-                              int electrons = 0)   // added; not 0: makeFukui
+                              int electrons = 0,   // added; not 0: makeFukui
+                              const Series::Settings& settings = Series::Settings())
 {
   Series::Outcome o;
   string why;
@@ -243,6 +244,18 @@ Series::Outcome applyTemplate(Resource *tres, const string& basisName,
            calc->openShells(mult - 1);
     if (!good) o.note = "the structure could not be stored";
   } else o.note = "the copy is not a calculation";
+  // As the editor's `detail`: a key stored while its field was disabled
+  // would otherwise be held and left out of the deck.
+  if (good && !settings.empty()) {
+    std::unique_ptr<GUIValues> g(calc->guiparams());
+    for (size_t i = 0; g && i < settings.size(); i++)
+      if (GUIValue *v = g->get(settings[i].first)) {
+        v->m_sensitive = true;
+        v->m_write = true;
+        v->setValue(settings[i].second);
+      }
+    if (g) calc->guiparams(g.get());
+  }
   if (good && electrons != 0 && !toSinglePoint(job, calc, mult, why)) {
     o.note = why;
     good = false;
@@ -322,7 +335,8 @@ vector<Series::Outcome> makeAll(const EcceURL& templ, const EcceURL& folder,
                                 const vector<string>& sources,
                                 int defaultCharge, int defaultMult,
                                 const string& nameSuffix, const string& basis,
-                                int electrons)   // added; not 0: makeFukui
+                                int electrons,   // added; not 0: makeFukui
+                                const Series::Settings& settings = Series::Settings())
 {
   using Series::Outcome;
   vector<Outcome> results;
@@ -334,6 +348,19 @@ vector<Series::Outcome> makeAll(const EcceURL& templ, const EcceURL& folder,
     return results;
   }
   const TemplateInfo tinfo = readTemplate(tres, tcalc);
+  if (!settings.empty()) {
+    std::unique_ptr<GUIValues> g(tcalc->guiparams());
+    for (size_t i = 0; i < settings.size(); i++)
+      if (!g || !g->get(settings[i].first)) {
+        Outcome o;
+        o.name = settings[i].first;
+        o.note = "the template has no setting " + settings[i].first + "; its settings are:";
+        if (g)
+          for (const auto& kv : *g) o.note += " " + kv.first;
+        results.push_back(o);
+        return results;
+      }
+  }
 
   for (size_t i = 0; i < sources.size(); i++) {
     Outcome o;
@@ -355,7 +382,8 @@ vector<Series::Outcome> makeAll(const EcceURL& templ, const EcceURL& folder,
     }
     const string name = o.name;
     o = applyTemplate(tres, tinfo.basisName, tinfo.tags, tinfo.constraints,
-                      folder.getChild(name), frag, mult, true, basis, electrons);
+                      folder.getChild(name), frag, mult, true, basis, electrons,
+                      settings);
     o.name = name;
     delete frag;
     results.push_back(o);
@@ -370,10 +398,11 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
                                      const vector<string>& sources,
                                      int defaultCharge, int defaultMult,
                                      const string& nameSuffix,
-                                     const string& basis)
+                                     const string& basis,
+                                     const Settings& settings)
 {
   return makeAll(templ, folder, sources, defaultCharge, defaultMult, nameSuffix,
-                 basis, 0);
+                 basis, 0, settings);
 }
 
 

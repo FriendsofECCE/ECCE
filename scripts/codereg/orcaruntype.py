@@ -69,6 +69,20 @@ class OrcaRunTypePanel(EccePanel):
             findSizer.AddWidget(self.find)
             self.panelSizer.Add(findSizer)
 
+            # COPT in ai.orca; ORCA allows it for a TS search only with its GMF step.
+            coordSizer = EcceBoxSizer(self, label="Coordinates", cols=1)
+            self.coords = EcceComboBox(self,
+                                       choices=["Internal", "Cartesian"],
+                                       name="ES.Runtype.GeomOpt.Coordinates",
+                                       default=0,
+                                       label="Optimise in:",
+                                       export=1)
+            coordSizer.AddWidget(self.coords)
+            coordSizer.AddWidget(wx.StaticText(self, -1,
+                "Cartesian: for an angle near 180 degrees, or when the output says "
+                "that internal coordinates were rebuilt. Slower for large molecules."))
+            self.panelSizer.Add(coordSizer)
+
             # %geom Calc_Hess / Recalc_Hess; the default writes neither, so
             # ORCA keeps its own model Hessian.  "Read from previous
             # calculation" reads the .hess attached by Duplicate with Final
@@ -277,6 +291,7 @@ class OrcaRunTypePanel(EccePanel):
         if (EcceGlobals.RunType == "Geometry" or
             EcceGlobals.RunType == "GeoVib"):
             self.stepSpin.Enable(self.stepCheckBox.GetValue())
+            self.coords.Enable(self.find.GetValue() == "Minimum")
 
 
 frame = OrcaRunTypeFrame(None,

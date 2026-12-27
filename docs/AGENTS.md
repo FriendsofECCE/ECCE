@@ -2417,8 +2417,11 @@ code, takes over the implicit solvent between ECCE-SE, ECCE-QM, ORCA, Gaussian 1
 and CREST (`SolventCarry`); a sentence says when the other code lacks it. A solvent given
 by its dielectric constant goes only to ECCE-SE and ECCE-QM. For a list of
 structures or xyz files: Tools > Batch Add from SMILES (`batch-from-smiles`). You:
-`ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] <template> <folder> <file.xyz>...` makes one Ready calculation
-per structure with the template's setup; `ecce-batch-smiles` does the
+`ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] [set=KEY:VALUE]... <template> <folder> <file.xyz>...` makes one Ready calculation
+per structure with the template's setup; `set=` (repeatable) replaces a setting the template stores
+(SetupParams key, e.g. `set=ES.Runtype.GeomOpt.InitialHessian:Calculate`, `set=ES.Theory.SCF.MemorySize:4`
+in GB per core) before the deck is written, and marks it enabled as the editor's `detail` does; a key
+the template does not store makes nothing (exit 1, the line lists its keys). Test: `series_cli`; `ecce-batch-smiles` does the
 SMILES table; then `ecce-launch` the Ready calculations. A different run
 type needs a different template.
 
@@ -3363,6 +3366,17 @@ Placeholders in request lines and commands: `$nodes`, `$totalprocs`, `$ppn`,
 `$wallTime`, `$memory`/`$memoryM`, `$account`, `$queue`, `$scratchDir`. A request
 line whose placeholder is empty is left out. Placeholders do not work in
 environment variables.
+
+**Memory per core at launch.** `Launch::postProcessInput` writes `memPerCoreMB`,
+`memLimitFrom` and `machineRef` into the launchpp's `postParams` when the machine says
+what one core may use: a `#SBATCH --mem-per-cpu=N[K|M|G|T]` line in any CONFIG block
+(`RefMachine::memoryPerCoreMB`), else the queue's `memLimit` (MB) divided by the cores.
+`orca.launchpp` (`%maxcore`), `gaussian-16.launchpp` (`%mem` divided by the cores) and
+`nwchem.launchpp` (`memory`, per process) compare with `scripts/parsers/memcheck.py` and
+print an ECCE-LAUNCH-WARNING ("ORCA asks for 4000 MB per core (%maxcore); the nodes of
+KebnekaiseAMD give 2500 MB, ..."): the Launcher asks Cancel / Launch anyway, Launch
+Selected and `ecce-launch` list it with the result. Never blocks. ECCE-QM, xTB and MOPAC
+inputs have no memory setting. Tests: `mem_per_core`, `memlimit_launchpp`.
 
 ## Registering a new code (a developer task)
 
@@ -5103,6 +5117,14 @@ unless a unit is named (column `energy_kJ_per_mol`); Energy Sums shows Eh, kJ/mo
   `cp2k.pressure` reads "OPT| Internal pressure [bar]" as PRESSVEC (Bar, one per step, the
   start included). Per-step pressure also exists for GROMACS, LAMMPS
   and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
+
+ORCA Cartesian optimisation: `ES.Runtype.GeomOpt.Coordinates=Cartesian` (Runtype
+Details, "Optimise in:", Geometry/GeoVib, Find: Minimum only) writes `! COpt` instead of
+`Opt`. Absent or `Internal`: the input is unchanged. With bond/angle/torsion constraints or a
+scan ai.orca writes `Opt` and a `[COpt]` warning (ORCA 6.1.1 refuses COPT there; frozen atoms
+are fine). OptTS is never changed (ORCA needs `%geom Step GMF` for a Cartesian TS search).
+verifyinput adds an UNSURE `coordinates` note when an ORCA input with `Opt` has an angle
+within 5 degrees of 180 between bonded atoms. Test: `orca_copt`.
 
 ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1`
 for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types

@@ -507,6 +507,16 @@ In **Runtype Details...** of an ORCA **Geometry** or **GeoVib** calculation:
   needs a good initial Hessian, so set **Initial Hessian** to **Calculate**
   (or to **Read from previous calculation**). With neither, the input
   checker warns; the calculation is not blocked.
+- **Optimise in:** **Internal** is ORCA's default, redundant internal
+  coordinates. **Cartesian** writes `! COpt`. Use it when the structure has an
+  angle near 180 degrees, or when the output says that the internal
+  coordinates were rebuilt. It needs more steps for a large molecule. ORCA
+  allows it with frozen atoms but not with bond, angle or torsion constraints
+  or a scan; then ECCE writes `Opt` and says so in the run log. It is
+  available for a minimum only: ORCA searches for a transition state in
+  Cartesian coordinates only with a step method ECCE does not offer. The
+  input checker notes an angle within 5 degrees of 180 between bonded atoms
+  when the input asks for `Opt`.
 - **Initial Hessian:** **Default** keeps ORCA's model Hessian. **Calculate**
   writes `Calc_Hess true`. **Read from previous calculation** writes
   `inhess read` and the name of the Hessian file (`.hess`) of the

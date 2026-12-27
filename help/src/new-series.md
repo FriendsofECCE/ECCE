@@ -68,7 +68,7 @@ the new elements.
 ## Command
 
 ```
-ecce-series [--charge N] [--mult M] [basis=ELEMENT:SET,...] <template> <folder> <structure>...
+ecce-series [--charge N] [--mult M] [basis=ELEMENT:SET,...] [set=KEY:VALUE]... <template> <folder> <structure>...
 ```
 
 `basis=Hg:def2-tzvpp,*:6-31++g**` sets the basis set per element, as the
@@ -78,6 +78,17 @@ set and the other atoms of its element keep theirs), and sets are named as in
 ECCE's library (not case sensitive). A set that is not in the library, or an
 element or atom the structure does not have, is refused with one sentence
 and the nearest names.
+
+`set=KEY:VALUE` changes one setting of the template in every new
+calculation before its input is written, for example
+`set=ES.Runtype.GeomOpt.InitialHessian:Calculate` or
+`set=ES.Theory.SCF.MemorySize:4` (memory in GB per core). It can be given
+more than once. KEY is the name under which the Calculation Editor stores the
+setting (the file `Parameters/SetupParams` of the template, the text before
+the first `|`). A key the template does not store makes no calculation, and
+the line printed lists the keys it does store. A setting that the editor
+switches on with a check box, such as the memory of Gaussian 16, also needs
+that box: `set=ES.Theory.SCF.Memory:1`.
 
 
 Each structure is an `.xyz` file or a stored calculation, all in the local
