@@ -105,12 +105,12 @@ int main(int argc, char** argv) {
   one(lib, "O2", oxygen(), "def2-SVP", "hf");
   one(lib, "O2", oxygen(), "def2-SVP", "pbe");
   {
-    // H3- quartet in STO-3G: every alpha orbital filled, one beta electron in
+    // H3- triplet in STO-3G: every alpha orbital filled, one beta electron in
     // three orbitals; the check must still look at the beta rotations.
     Molecule m;
     m.atoms = {{1, {0, 0, 0}}, {1, {0, 0, 1.8}}, {1, {0, 0, 3.6}}};
     m.charge = -1;
-    m.multiplicity = 4;
+    m.multiplicity = 3;
     Basis b(m, lib, "STO-3G", 1);
     ScfOptions o;
     o.reference = Reference::Unrestricted;
@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
     const ScfResult r = run_scf(b, m, o);
     unsetenv("ECCE_QM_STABILITY");
     const bool ok = r.converged && std::isfinite(r.stability_lowest);
-    std::printf("  %s H3- quartet: stability checked with alpha full, lowest %g\n", ok ? "ok  " : "FAIL", r.stability_lowest);
+    std::printf("  %s H3- triplet: stability checked with alpha full, lowest %g\n", ok ? "ok  " : "FAIL", r.stability_lowest);
     fails += !ok;
   }
   if (all) {
