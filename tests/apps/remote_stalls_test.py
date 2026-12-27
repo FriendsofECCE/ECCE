@@ -41,6 +41,7 @@ LAUNCHES = {"launch": "new", "launcher": "panel"}    # action: its calculation
 class Remote(object):
     def __init__(self, kind, display, data, work):
         self.kind, self.work, self.display = kind, work, display
+        self.panel = ""
         project = os.path.join(data, "users", "local", "far")
         os.makedirs(project)
         shutil.copy(stalls.PROJECT_META, os.path.join(project, ".ecce-meta"))
@@ -136,6 +137,9 @@ class Remote(object):
                     "launch=enabled" not in org.command("setup launch"):
                 time.sleep(1)
             org.collect("open launcher")
+            # Why the button stays off, should it: the check's detail says it.
+            self.panel = " ".join("%s=%s" % (what, org.command("setup launch " + what).strip()[:60])
+                                  for what in ("launchable", "state", "username", "rundir", "machine"))
         at = org.logged
         org.act(name, {
             "check": "checkonmachine %s/job" % url,
@@ -182,6 +186,8 @@ def run(kind, names, display, data, work, check):
                     # The launch goes on behind the window, one slow answer per step.
                     apps.patience.waitFor(lambda: far.stored(LAUNCHES[name], "job_jobid")
                                           not in ("", "999999"), 120)
+                    # The number comes back with the submit; the program starts after it.
+                    apps.patience.waitFor(lambda: len(far.started()) > jobs, 60)
                 launched[name] = (len(far.started()) - jobs,
                                   far.stored(LAUNCHES[name], "job_jobid"),
                                   far.stored(LAUNCHES[name], "state"))
@@ -219,7 +225,8 @@ def run(kind, names, display, data, work, check):
             if kind == "slow":
                 check(jobs == 1 and jobid not in ("", "999999"),
                       "slow, %s: one job started, and ECCE knows its number" % name,
-                      "started %d, number '%s', state %s" % (jobs, jobid, state))
+                      "started %d, number '%s', state %s%s" % (jobs, jobid, state,
+                          ", panel: " + far.panel if name == "launcher" else ""))
             else:
                 said = org.answers.get(name, "") if name == "launch" else \
                     "\n".join(re.findall(r"ECCE_TEST_LAUNCH: (.*)", result.log or ""))
