@@ -14,6 +14,7 @@
     using std::ios;
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <vector>
 #include <atomic>
 #include <future>
@@ -46,6 +47,7 @@
 
 #include "tdat/Fragment.H"
 #include "tdat/GUIValues.H"
+#include "tdat/DensityFitting.H"
 #include "tdat/QmSolventWarning.H"
 #include "tdat/ExcludeNodes.H"
 #include "tdat/QueueMgr.H"
@@ -1918,6 +1920,29 @@ string LaunchPanel::qmSizeWarning(const string& runType, bool dft, size_t atoms,
 }
 
 
+// As in ai.ecceqm: a stored tick is ignored with a range-separated functional.
+bool LaunchPanel::qmDensityFitting(GUIValues *details, const TTheory *theory)
+{
+    if (details == NULL || densityFittingNote(details).empty())
+        return false;
+    GUIValue *xc = details->get("ES.Theory.DFT.XCFunctionals");
+    const string functional = xc != NULL && theory != NULL && theory->category() == "DFT"
+                                  ? xc->getValueAsString() : string();
+    return functional != "CAM-B3LYP" && functional != "wB97X" && functional != "LC-wPBE";
+}
+
+
+bool LaunchPanel::qmDensityFitting()
+{
+    ICalculation *calc = dynamic_cast<ICalculation*>(p_taskJob);
+    if (calc == NULL)
+        return false;
+    std::unique_ptr<GUIValues> details(calc->guiparams());
+    std::unique_ptr<TTheory> theory(calc->theory());
+    return qmDensityFitting(details.get(), theory.get());
+}
+
+
 /**
  * Launch of an ECCE-QM calculation that is large for a student machine: say
  * how long it is likely to take and how much memory it needs, and offer
@@ -1944,13 +1969,7 @@ bool LaunchPanel::confirmQmSize()
         GUIValue *solv = details->get("ES.Theory.ECCEQM.Solvent");
         GUIValue *tick = details->get("ES.Runtype.Vibration.UseRaman");
         raman = tick != NULL && tick->getValueAsString() == "1";
-        // As in ai.ecceqm: a stored tick is ignored with a range-separated functional.
-        GUIValue *fit = details->get("ES.Theory.ECCEQM.DensityFitting");
-        GUIValue *xc = details->get("ES.Theory.DFT.XCFunctionals");
-        const string functional = xc != NULL && theory != NULL && theory->category() == "DFT"
-                                      ? xc->getValueAsString() : string();
-        fitted = fit != NULL && fit->getValueAsString() == "1" && functional != "CAM-B3LYP" &&
-                 functional != "wB97X" && functional != "LC-wPBE";
+        fitted = qmDensityFitting(details, theory);
         solventMsg = qmSolventWarning(solv != NULL ? solv->getValueAsString() : string(),
                                       calc->runtype().name(), raman);
         delete details;
