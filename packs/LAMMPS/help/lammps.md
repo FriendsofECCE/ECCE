@@ -67,7 +67,8 @@ chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
 - **NVT**: constant temperature.
 - **NPT**: constant temperature and pressure. The cell changes evenly
   (*isotropic*), each length on its own (*anisotropic*) or also its angles
-  (*triclinic*; use this for a mineral with a tilted cell).
+  (*triclinic*; use this for a mineral with a tilted cell). With *triclinic* a
+  cell with right angles may lean too: ECCE lets LAMMPS tilt it, as it must.
 
 A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
 

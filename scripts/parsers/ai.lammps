@@ -823,13 +823,21 @@ class Lammps(Generator):
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
         # A cell can only be made one that leans before the dump exists.
-        leaning = [b'change_box all triclinic'] if self.elastic or self.ensemble and self.stretch and self.stretch.axis > 2 else []
+        leaning = [b'change_box all triclinic'] if self.elastic or self.ensemble and self.stretch and self.stretch.axis > 2 \
+            or self.tilt_pressures() else []
         return self.put(leaning + self.holding() + self.restraints() + self.first_minimisation() + species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz',
             b'thermo_modify format float %.10g flush yes' + (b' temp ecce_temp' if self.held and self.ensemble else b''),
             b'thermo %d' % every,
             b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral or self.molecular else b'') + b'element xu yu zu' + (b' vx vy vz' if self.ensemble else b''),
             b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())] + speeds)
+
+    def tilt_pressures(self):
+        """Cell changes triclinic on a cell with right angles: fix npt and fix
+        box/relax refuse the tilt pressures unless the box may lean."""
+        if self.coupling != b'tri' or not self.box or any(self.box.tilt):
+            return False
+        return self.relax or bool(self.ensemble) and any(s.ensemble == b'NPT' for s in self.stages)
 
     def elements(self):
         """The element of each type, for the trajectory."""
