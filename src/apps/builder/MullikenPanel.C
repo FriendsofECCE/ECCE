@@ -25,6 +25,7 @@
 #include "dsm/ICalculation.H"
 #include "dsm/PropFactory.H"
 #include "dsm/EDSIFactory.H"
+#include "dsm/Resource.H"
 #include "dsm/PeriodicCell.H"
 #include "util/EcceURL.H"
 
@@ -614,11 +615,12 @@ bool MullikenPanel::compareWith(const string& url)
    string words;
    bool good = false;
    try {
-      IPropCalculation *other = dynamic_cast<IPropCalculation*>(EDSIFactory::getResource(EcceURL(url)));
+      Resource *chosen = EDSIFactory::getResource(EcceURL(url));
+      IPropCalculation *other = dynamic_cast<IPropCalculation*>(chosen);
       if (!other) throw std::runtime_error("The chosen item is not a calculation.");
       const Cell a = storedCell(other, p_key), b = storedCell(getCalculation(), p_key);
       const Difference d = chargeDifference(a, b, 0.8);
-      words = "A: " + url.substr(url.find_last_of("/\\") + 1) + "\nB: this calculation\n" + text(d, a, b);
+      words = "A: " + chosen->getName() + "\nB: this calculation\n" + text(d, a, b);
       good = d.problem.empty();
       if (good) {
          double top = 0;
