@@ -5607,6 +5607,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_diffraction_examples PROPERTIES TIMEOUT 1800
                        SKIP_RETURN_CODE 77)
 
+  # Pocket view: the same residues around every pose (Andy 12-27).
+  add_test(NAME apps_poses_pocket_steady
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/poses_pocket_steady_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_poses_pocket_steady PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # Compare Docking: the window's table against the stored poses (#1373).
   add_test(NAME apps_dock_compare_window
            COMMAND ${PYTHON3_EXECUTABLE}

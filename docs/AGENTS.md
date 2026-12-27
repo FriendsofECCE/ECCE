@@ -1910,6 +1910,12 @@ The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
 Poses ensemble it is "Ligand RMSD to selected" and the fit covers the ligand atoms
 only, so two binding modes are not averaged down by the receptor they share.
 A finished run opens on pose 1, the pose the note above the table describes.
+**Pocket view** draws the receptor's residues within 6 A of *any* pose's
+ligand as sticks and hides the rest, so the same residues stand around every
+pose: stepping through the poses moves the pose and not the picture around it
+(Andy, 12-27). Chosen per pose, the sticks changed under a box that did not,
+which is no view to compare poses in. Where the poses do not match the stored
+structure, the residues around what is drawn are used instead.
 The panel's ligand (thumbnails, pocket view) is the one the job docked: a
 stored Ligand atoms field wins, otherwise the stored input's residues
 decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only

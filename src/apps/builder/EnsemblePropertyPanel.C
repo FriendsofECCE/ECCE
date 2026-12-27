@@ -523,8 +523,10 @@ void EnsemblePropertyPanel::initialize()
     wxCheckBox *pocket = new wxCheckBox(this, wxID_ANY, "Pocket view");
     pocket->SetValue(p_pocket);
     pocket->SetToolTip(wxString::FromUTF8("Show the selected pose with the "
-        "receptor's residues within 6 Å of its ligand as sticks and hide the "
-        "rest of the receptor; untick to show the whole receptor."));
+        "receptor's residues within 6 Å of any pose's ligand as sticks and "
+        "hide the rest of the receptor; untick to show the whole receptor.  "
+        "The same residues are drawn for every pose, so stepping through the "
+        "poses changes the pose and not the picture around it."));
     pocket->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { setPocketView(e.IsChecked()); });
     buttons->Add(pocket, 0, wxALL | wxALIGN_CENTER_VERTICAL, 4);
   }
@@ -1679,16 +1681,37 @@ void EnsemblePropertyPanel::showPocket()
   for (int i : lig) if (i >= 0 && i < n) role[i] = 1;
   const double r2 = pocketRadius * pocketRadius;
   std::set<const void*> residues;
-  std::unique_ptr<Timed> phase(new Timed("showPocket.residues", n));
+
+  //  The pocket is the residues around EVERY pose of the ensemble, not around
+  //  the one on screen.  Chosen per pose, the sticks changed as the user
+  //  stepped through the poses while the box around them stayed put, so there
+  //  was no steady picture to compare the poses in (Andy, 12-27).  The union
+  //  is also the honest extent of what the poses explore.
+  std::unique_ptr<Timed> phase(new Timed("showPocket.ligandPositions"));
+  vector<double> ligXyz;
+  for (const Member& m : p_members) {
+    const Geometry& g = geometry(m.rank);
+    if ((int)g.elements.size() != n) continue;   //  not this structure's poses
+    for (int l : lig)
+      if (l >= 0 && l < n)
+        for (int k = 0; k < 3; k++) ligXyz.push_back(g.xyz[3*l+k]);
+  }
+  //  A pose whose atoms do not match the structure leaves nothing to take the
+  //  union of; then the pocket is the one around what is drawn, as before.
+  if (ligXyz.empty())
+    for (int l : lig)
+      if (l >= 0 && l < n) {
+        const double *q = frag->atomRef(l)->coordinates();
+        for (int k = 0; k < 3; k++) ligXyz.push_back(q[k]);
+      }
+
+  phase.reset(new Timed("showPocket.residues", n));
   for (int a = 0; a < n; a++) {
     if (role[a] == 1) continue;
     const double *p = frag->atomRef(a)->coordinates();
-    for (int l : lig) {
-      if (l < 0 || l >= n) continue;
-      const double *q = frag->atomRef(l)->coordinates();
-      const double d = (p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
-                       (p[2]-q[2])*(p[2]-q[2]);
-      if (d < r2) { role[a] = 2; break; }
+    for (size_t at = 0; at + 2 < ligXyz.size(); at += 3) {
+      const double dx = p[0]-ligXyz[at], dy = p[1]-ligXyz[at+1], dz = p[2]-ligXyz[at+2];
+      if (dx*dx + dy*dy + dz*dz < r2) { role[a] = 2; break; }
     }
     if (role[a] == 2 && frag->atomRef(a)->getResidue())
       residues.insert(frag->atomRef(a)->getResidue());
