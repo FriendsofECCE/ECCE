@@ -69,6 +69,7 @@ def builder(display, url, work, png):
                     ready = work / (tag+".ready")
                     if ready.exists():
                         time.sleep(0.5)
+                        from PIL import ImageGrab
                         ImageGrab.grab(xdisplay=display.name).save(
                             str(png / (work.name+"-"+tag+".png")))
                         ready.unlink()
