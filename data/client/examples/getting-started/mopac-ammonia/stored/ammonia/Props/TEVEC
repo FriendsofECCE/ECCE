@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <tsvector name="TEVEC" rowLabel="Geometry Step" rows="1" units="kcal/mol">
 
-  <step number="1">-4.26048</step>
+  <step number="1">-3.461429</step>
+  <step number="2">-4.26048</step>
 
 </tsvector>
