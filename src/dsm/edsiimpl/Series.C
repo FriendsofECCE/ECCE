@@ -455,19 +455,6 @@ Series::Outcome Series::fromTemplate(const EcceURL& templ, const EcceURL& target
   if (!tcalc) { o.note = "the template is not a calculation"; return o; }
   if (!frag) { o.note = "no structure"; return o; }
   const TemplateInfo tinfo = readTemplate(tres, tcalc);
-  if (!settings.empty()) {
-    std::unique_ptr<GUIValues> g(tcalc->guiparams());
-    for (size_t i = 0; i < settings.size(); i++)
-      if (!g || !g->get(settings[i].first)) {
-        Outcome o;
-        o.name = settings[i].first;
-        o.note = "the template has no setting " + settings[i].first + "; its settings are:";
-        if (g)
-          for (const auto& kv : *g) o.note += " " + kv.first;
-        results.push_back(o);
-        return results;
-      }
-  }
   o = applyTemplate(tres, tinfo.basisName, tinfo.tags, tinfo.constraints,
                     target, frag, mult, writeDeck);
   o.name = target.getFilePathTail();
