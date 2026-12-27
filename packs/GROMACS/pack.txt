@@ -5,12 +5,14 @@
 # in the install, as others use it: gromacs.md (LAMMPS and ECCE-MD read
 # ecce-parse-md.txt with it, so the gromacs.* files are named one by one),
 # md_parse.py (NWChem MD), xtb_parse.py, nwchem_parse.py, ai_common.py,
-# ecce_gmxanalysis.py, ecce_umbrella.py, minff_topology.py, the Prepare editor
-# (gmxprepare), the mimetypes, the svg icons, the help pages.
+# ecce_gmxanalysis.py, ecce_umbrella.py, minff_topology.py, gmx_box.py and
+# gmx_crystal.py (LAMMPS packs its boxes with them), md_forcefield.py (the
+# force field both read and write), the Prepare editor (gmxprepare), the
+# mimetypes, the svg icons, the help pages.
 pack GROMACS
 version 1.0.0
 min_ecce 9.8.0
 codes GROMACS
 fragment GROMACS
 cap GROMACS.edml
-parsers ai.gromacs gmx_beads.py gmx_box.py gmx_caps.py gmx_check.py gmx_crystal.py gmx_ends.py gmx_force_fields.ini gmx_ions.py gmx_protein.py gmx_run_lines.py gromacs.desc gromacs.energy gromacs.fmax gromacs.geomtrace gromacs.launchpp gromacs.livetrace gromacs.mdavg gromacs.mkndx gromacs.prepare gromacs.pull gromacs.remotecheck gromacs.time gromacs.tpl gromacs.windows grompp_warn.py md.gmxprep md.gmxtask
+parsers ai.gromacs gmx_beads.py gmx_caps.py gmx_check.py gmx_ends.py gmx_force_fields.ini gmx_ions.py gmx_protein.py gmx_run_lines.py gromacs.desc gromacs.energy gromacs.fmax gromacs.geomtrace gromacs.launchpp gromacs.livetrace gromacs.mdavg gromacs.mkndx gromacs.prepare gromacs.pull gromacs.remotecheck gromacs.time gromacs.tpl gromacs.windows grompp_warn.py md.gmxprep md.gmxtask

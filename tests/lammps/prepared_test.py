@@ -55,7 +55,7 @@ def refusals(top):
     shutil.copy(str(FIXTURES / 'decane.gro'), str(other))
     for name, where, said in (
             ('no folder named', '', 'name the folder'), ('a folder without a topology', empty, 'no GROMACS topology'),
-            ('a force field that is not here', lost, 'Install GROMACS here'), ('another structure', other, 'no .gro structure'),
+            ('a force field that is not here', lost, 'nowhere.ff/forcefield.itp, a force field file'), ('another structure', other, 'no .gro structure'),
             ('a torsion map that is not there', system(top, 'tryptophan', '[ cmap ]\n1 2 3 4 5 1\n'), 'no torsion map (CMAP)'),
             ('a site on three-site water', system(top, 'water', '[ virtual_sites3 ]\n4 1 2 3 1 0.1 0.1\n'), 'this one has 3'),
             ('position restraints', system(top, 'decane', '[ position_restraints ]\n1 1 1000 1000 1000\n'), 'position restraints')):
