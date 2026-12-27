@@ -4204,6 +4204,24 @@ bool Launch::postProcessInput(void)
     if (!pseudoDir.empty())
       os << "pseudoDir: " << pseudoDir << endl;
 
+    // The code's environment and commands on this machine, on one line: a
+    // code's launch script can then say when its input needs a program the
+    // machine's entry does not name.
+    {
+      string code = p_cache->codeName;
+      std::transform(code.begin(), code.end(), code.begin(), ::tolower);
+      const map<string,string> cfg = RefMachine::config(p_cache->machineName);
+      string setup;
+      for (const char *part : {"environment", "command"}) {
+        map<string,string>::const_iterator it = cfg.find(code + part);
+        if (it != cfg.end())
+          setup += it->second + " ";
+      }
+      std::replace(setup.begin(), setup.end(), '\n', ' ');
+      std::replace(setup.begin(), setup.end(), '\r', ' ');
+      os << "codeSetup: " << setup << endl;
+    }
+
     os.close();
 
     const JCode* jcode = p_taskjob->application();

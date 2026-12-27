@@ -3252,7 +3252,7 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   directory does not hold the files for the elements used, `pw.x` fails.
   Fill it, or have the user fill it, before the first job (for example with
   the SSSP set; Debian ships it as `quantum-espresso-data-sssp`).
-- **Gaussian 16 NBO:** the theory panel's `ES.Theory.NBOVersion` is `NBO 7` (default), `NBO 6` (both need an installed external NBO; written as `Pop=(NBO7|NBO6,savenbos)`) or `Built-in (NBO 3.1)` (no external program; written as `Pop=NBO`).
+- **Gaussian 16 NBO:** the theory panel's `ES.Theory.NBOVersion` is `Built-in (NBO 3.1)` (default since 9.8; no external program; written as `Pop=NBO`), `NBO 7` or `NBO 6` (both need an installed external NBO; written as `Pop=(NBO7|NBO6,savenbos)`). A stored choice is kept. At launch `gaussian-16.launchpp` warns (ECCE-LAUNCH-WARNING, never blocks) when the deck asks for NBO 6/7 and the machine's Gaussian 16 environment and command blocks do not contain `nbo`; Launch passes these blocks to every launchpp as one `codeSetup:` line in `postParams`.
 - **ORCA:** program path as above; for NBO add `NBOEXE <path>` to its
   environment.
 - **GROMACS:** `gmx` must be on the path of the shell that runs the job
