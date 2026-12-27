@@ -520,21 +520,29 @@ void DockCompareWindow::drawPlot()
     char line[400];
     double rho = 0;
     bool scoresTied = false, valuesTied = false;
-    if (spearman(xs, ys, rho, scoresTied, valuesTied))
+    const bool ranked = spearman(xs, ys, rho, scoresTied, valuesTied);
+    if (ranked)
       snprintf(line, sizeof line,
                "%d ligands; Spearman rho = %+.2f between the score and %s "
                "(+1: they rank alike, -1: one rises as the other falls)",
                (int)names.size(), rho, p_plotted.c_str());
     else
       //  Naming the wrong side would be a claim about the data the data does
-      //  not make (found in review, agy, 12-26).
+      //  not make, and naming one when both are tied would be half of it
+      //  (found in review, agy and codex, 12-26 and 12-27).
       snprintf(line, sizeof line, "%d ligands; the %s are all alike, so there "
                "is no ranking to agree with", (int)names.size(),
-               scoresTied ? "scores" : "values");
+               scoresTied && valuesTied ? "scores and the values"
+                                        : scoresTied ? "scores" : "values");
     said = line;
     //  A handful of ligands can show any rho at all, and reading one as a
     //  result is the mistake this view could most easily invite.
-    if (names.size() < 5)
+    //  Only where there IS a rank agreement to caution about; and with two
+    //  points rho can only be +1 or -1, which is arithmetic rather than a
+    //  result (found in review, codex, 12-27).
+    if (ranked && names.size() == 2)
+      said += ". Two points can only give +1 or -1, whatever the numbers are";
+    else if (ranked && names.size() < 5)
       said += ". With so few ligands a rank agreement means little";
   }
   vector<string> left;
