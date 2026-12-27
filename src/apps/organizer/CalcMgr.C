@@ -123,6 +123,7 @@ static std::string s_registerMessage;
 static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "dsm/SmilesBatch.H"
 #include <wx/choicdlg.h>
+#include "DockCompareWindow.H"
 #include "QsarWindow.H"
 #include "BatchSmilesDialog.H"
 #include "dsm/SiteScreen.H"
@@ -843,6 +844,7 @@ static const int ID_SI_EXPORT = wxNewId();
 static const int ID_ALLOCATIONS = wxNewId();
 static const int ID_BATCH_SMILES = wxNewId();
 static const int ID_QSAR = wxNewId();
+static const int ID_DOCK_COMPARE = wxNewId();
 static vector<std::pair<string, string> > folderCalculations(Resource *folder);
 
 // Include submenu paths so tests can check the action and its enabled state.
@@ -3227,6 +3229,60 @@ void CalcMgr::runTestCommand(const string& line)
         outcome += " | " + referenceResult + " | reference=" + dlg.selectedReference();
         for (const string& name : dlg.referenceChoices()) outcome += " | choice=" + name;
       }
+    } else if (command == "dockcompare") {
+      // "dockcompare <out.csv> <url> [window] [clicks] [newwindow] [measured]":
+      // the Compare Docking window's own table as CSV, the lines around it as
+      // <out.csv>.text, and the Measured plot as .plot (the column, then one
+      // line per point), .stats and .plottable (#1373). `clicks` is a comma
+      // list of column numbers, each driven through the same call a click on
+      // that heading makes, so clicking one heading twice reverses it here
+      // too; `measured` is the column plotted, to the end of the line.
+      std::istringstream args(calcName);
+      string out, url, clicks;
+      double window = 1.0, again = 0;
+      args >> out >> url;
+      if (!(args >> window) || window <= 0) window = 1.0;
+      args >> clicks >> again;
+      //  The rest of the line is the measured column to plot, which is a
+      //  user's own heading and may hold spaces.
+      string measured;
+      std::getline(args, measured);
+      while (!measured.empty() && (measured[0] == ' ' || measured[0] == '\t'))
+        measured.erase(0, 1);
+      if (measured == "-") measured.clear();
+      DockCompareWindow *d = new DockCompareWindow(this, EcceURL(url), window);
+      string why;
+      if (!d->ok(why)) outcome = "failed: " + why;
+      else {
+        for (size_t at = 0; at < clicks.size(); ) {
+          size_t end = clicks.find(',', at);
+          if (end == string::npos) end = clicks.size();
+          const string one = clicks.substr(at, end - at);
+          if (!one.empty() && one != "-") d->sortBy(atoi(one.c_str()));
+          at = end + 1;
+        }
+        if (again > 0 && !d->setWindow(again, why)) outcome = "failed: " + why;
+        if (outcome.empty() && !measured.empty() && !d->plotMeasured(measured))
+          outcome = "failed: " + measured + " cannot be plotted";
+        if (outcome.empty()) {
+          std::ofstream(out) << d->csv();
+          std::ofstream(out + ".text") << d->headline();
+          //  The plot as plotted: one line per point, then what it says of
+          //  itself.
+          std::ofstream plotted(out + ".plot");
+          plotted << d->plotted() << "\n";
+          for (const auto& point : d->points())
+            plotted << point.first << "," << point.second.first << ","
+                    << point.second.second << "\n";
+          std::ofstream(out + ".stats") << d->statistics() << "\n";
+          std::ofstream columns(out + ".plottable");
+          for (const string& m : d->plottable()) columns << m << "\n";
+          d->Show();
+          for (int i = 0; i < 5; ++i) wxYield();
+          outcome = "ok";
+        }
+      }
+      d->Destroy();
     } else if (command == "qsartable" || command == "qsarpca" || command == "qsarpls") {
       // "qsartable <out.csv> <url>,<url>... [groups] [png]", "qsarpca <outdir>
       // <url>,... [scaling] [components] [png]", "qsarpls <outdir> <url>,... <y>
@@ -13762,6 +13818,8 @@ void CalcMgr::addGlobalTools(wxMenu & menu)
   addItem(ID_BATCH_SMILES, _("Batch Add from SMILES..."), p_batchSmilesWired,
           &CalcMgr::OnBatchSmiles);
   addItem(ID_QSAR, _("QSAR..."), p_qsarWired, &CalcMgr::OnQsar);
+  addItem(ID_DOCK_COMPARE, _("Compare Docking..."), p_dockCompareWired,
+          &CalcMgr::OnDockCompare);
   menu.AppendSeparator();
 }
 
@@ -13849,6 +13907,39 @@ void CalcMgr::OnQsar(wxCommandEvent&)
   }
   w->Show();
 }
+
+// Tools > Compare Docking (#1373): one row per ligand of the docking series
+// in the selected folder. A calculation names its folder, so either selection
+// opens the same window; one window per folder.
+void CalcMgr::OnDockCompare(wxCommandEvent&)
+{
+  getSelection();
+  const vector<EcceURL> sel = launchSelection();
+  if (sel.empty()) {
+    wxMessageBox(_("Select the folder of the docking series (or one of its "
+                   "calculations) first."),
+                 _("Compare Docking"), wxOK | wxICON_INFORMATION, this);
+    return;
+  }
+  DockCompareWindow *w = new DockCompareWindow(this, sel.front());
+  string why;
+  if (!w->ok(why)) {
+    wxMessageBox(wxString::FromUTF8(why.c_str()), _("Compare Docking"),
+                 wxOK | wxICON_INFORMATION, this);
+    w->Destroy();
+    return;
+  }
+  for (wxWindow *c : GetChildren()) {
+    DockCompareWindow *o = dynamic_cast<DockCompareWindow *>(c);
+    if (o && o != w && o->folderKey() == w->folderKey()) {
+      w->Destroy();
+      o->Raise();
+      return;
+    }
+  }
+  w->Show();
+}
+
 
 void CalcMgr::OnAllocations(wxCommandEvent&)
 {

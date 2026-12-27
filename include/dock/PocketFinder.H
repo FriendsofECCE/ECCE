@@ -16,7 +16,8 @@
  *  - HETATM/ATOM is not kept on import (Fragment::restorePDB treats them
  *    alike), so "a ligand is already in the file" is decided by residue-name
  *    class (LigandSelect), which misclassifies modified residues such as MSE.
- *  - SITE records are dropped at import; honouring them needs reader work.
+ *  - SITE records ARE kept now (Fragment::sites), and a pocket covering one is
+ *    named by it and ranked first; see Options::useSites.
  */
 #ifndef POCKETFINDER_HH
 #define POCKETFINDER_HH
@@ -55,6 +56,11 @@ struct Options {
   double liningDistance = 4.0;///< protein atom within this of a pocket point
   bool ignoreWater = true;    ///< waters do not close a pocket
   bool ignoreLigands = true;  ///< bound ligands are removed, so their site shows
+  // A SITE record is the depositor's own answer and beats any detector, so a
+  // pocket that covers one is reported as that site and ranked first (#1320).
+  bool useSites = true;       ///< honour the structure's PDB SITE records
+  double siteOverlap = 0.5;   ///< this fraction of a site's residues must line the pocket
+  int siteResidues = 2;       ///< and at least this many of them
   int threads = 0;            ///< 0 = hardware concurrency
   Ranking ranking = Ranking::ByVolume;
   // Exponents of the three descriptors in the alternative ranking; 0 drops one.
@@ -92,6 +98,8 @@ struct Pocket {
   double mouthFraction = 0;        ///< pocket points open to free space on a face, 0..1; low = closed
   double spread = 0;               ///< RMS distance of the points from the centre, Angstrom
   double rankScore = 0;            ///< the key actually used for ordering under Options::ranking
+  std::string site;                ///< the PDB SITE record this pocket covers, "" for none
+  double siteFraction = 0;         ///< how much of that site's residues line it, 0..1
   std::vector<std::array<double,3>> pointCoords;
   std::vector<LiningResidue> lining; ///< sorted by chain, number
 };

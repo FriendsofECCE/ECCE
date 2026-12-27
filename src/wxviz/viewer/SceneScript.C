@@ -385,7 +385,15 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
     p_sg->setWaterDisplay(rest == "on" ? SGContainer::WATER_SHOWN :
                           rest == "off" ? SGContainer::WATER_HIDDEN : SGContainer::WATER_AUTO);
   } else if (c == "bondlabels" || c == "residuelabels") {
-    if (rest != "on" && rest != "off") return fail(c + ": on or off");
+    //  "residuelabels info": how many residues carry a label now, which is
+    //  how a test sees that the labels follow what is drawn.
+    if (c == "residuelabels" && rest == "info") {
+      char said[80];
+      snprintf(said, sizeof said, "labelled=%d on=%d",
+               p_sg->residueLabelCount(), p_sg->residueLabelsOn() ? 1 : 0);
+      return said;
+    }
+    if (rest != "on" && rest != "off") return fail(c + ": on, off or info");
     if (c == "bondlabels") p_sg->setBondLabels(rest == "on");
     else p_sg->setResidueLabels(rest == "on");
     p_sg->touchChemDisplay();

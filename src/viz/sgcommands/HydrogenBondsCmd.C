@@ -3,6 +3,7 @@
  *
  *
  */
+#include "dock/ResidueContacts.H"
 #include <iostream>
   using namespace std;
 
@@ -52,8 +53,8 @@ HydrogenBondsCmd::~HydrogenBondsCmd()
 
 
 
-double HydrogenBondsCmd::p_maxDist = 3.5;
-double HydrogenBondsCmd::p_maxAngle = 30.0;
+double HydrogenBondsCmd::p_maxDist = ResidueContacts::kHBondDistance;
+double HydrogenBondsCmd::p_maxAngle = ResidueContacts::kHBondAngle;
 int HydrogenBondsCmd::p_lastCount = 0;
 bool HydrogenBondsCmd::p_halides = true;
 

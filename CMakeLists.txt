@@ -822,6 +822,12 @@ target_include_directories(ecce-batch-smiles PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(ecce-batch-smiles PRIVATE
   eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml
   eccetdat ecceutil ${XercesC_LIBRARIES})
+# The comparison view of a docking series: one row per ligand (#1373).
+add_executable(ecce-dock-compare src/apps/dockcompare/ecce-dock-compare.C)
+target_include_directories(ecce-dock-compare PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(ecce-dock-compare PRIVATE
+  eccecommxt eccecomm eccercmd eccedsi eccedock eccedav eccecipc eccefaces eccexml
+  eccetdat ecceutil ${XercesC_LIBRARIES})
 # MLP site screening: host + one calculation per site, and the results (#728).
 add_executable(ecce-site-screen src/apps/launch/ecce-site-screen.C)
 target_include_directories(ecce-site-screen PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -1598,7 +1604,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-contacts ecce-surface ecce-periodic
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-contacts ecce-dock-compare ecce-surface ecce-periodic
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis ecce-numerics)
 if(LIBSSH_FOUND)
@@ -3399,6 +3405,13 @@ foreach(_m native oracle bridge geometry orders)
     ${CMAKE_SOURCE_DIR}/tests/dock/structure_formats.py ${_m}
     $<TARGET_FILE:dockread_dump> ${CMAKE_SOURCE_DIR}/tests/dock/formats)
 endforeach()
+# An MVM model read into a fragment that already holds atoms keeps every
+# atom's own residue, name and mass (#1320 review).
+add_executable(mvm_append_test tests/tdat/mvm_append_test.C)
+target_link_libraries(mvm_append_test PRIVATE eccetdat ecceutil)
+add_test(NAME mvm_append COMMAND mvm_append_test)
+set_tests_properties(mvm_append PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 add_executable(structure_fragment_test tests/dock/structure_fragment_test.C)
 target_link_libraries(structure_fragment_test PRIVATE eccetdat ecceutil)
 add_test(NAME structure_fragment COMMAND structure_fragment_test
@@ -6604,6 +6617,30 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_diffraction_examples PROPERTIES TIMEOUT 1800
                        SKIP_RETURN_CODE 77)
 
+  # Pocket view: the same residues around every pose (Andy 12-27).
+  add_test(NAME apps_poses_pocket_steady
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/poses_pocket_steady_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_poses_pocket_steady PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # Residue labels follow the residues drawn (Andy 12-27).
+  add_test(NAME apps_residue_labels_drawn
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/residue_labels_drawn_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_residue_labels_drawn PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # Compare Docking: the window's table against the stored poses (#1373).
+  add_test(NAME apps_dock_compare_window
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/dock_compare_window_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_dock_compare_window PROPERTIES TIMEOUT 1200
+                       SKIP_RETURN_CODE 77)
+
   # QSAR table: the dialog's rows equal ecce-qsar table (#961).
   add_test(NAME apps_qsar_table
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -7932,6 +7969,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_dock_series PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  # #1373 part 2: the comparison view of a docking series, over shipped docked
+  # examples; the stored POSESCORE file is the oracle.  Local data, no session.
+  add_test(NAME launch_dock_compare
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/dock_compare_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_dock_compare PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   # #329: a CP2K calculation in the real Calculation Editor (script hook, private
   # Xvfb): settings sent as the dialogs send them, the saved deck checked.
   add_test(NAME launch_cp2k_calced

@@ -17,6 +17,11 @@ namespace ResidueContacts {
 
 constexpr size_t kMax = 14;          ///< residues shown; the full list buries the picture
 constexpr double kDistance = 4.5;    ///< ligand heavy atom to residue heavy atom, Angstrom
+//  The hydrogen-bond geometry the viewer starts with (gmx hbond's own default),
+//  kept here so a reader with no viewer -- a series comparison, a script --
+//  judges a bond by the same rule as the panel (#1373).
+constexpr double kHBondDistance = 3.5;   ///< donor to acceptor, Angstrom
+constexpr double kHBondAngle = 30.0;     ///< H-D...A, degrees
 
 /// Indices with a count above 0, highest count first (ties keep input order), at most max.
 std::vector<size_t> topByCount(const std::vector<int>& counts, size_t max = kMax);
