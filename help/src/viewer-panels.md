@@ -84,6 +84,10 @@ drawn surface, in atomic units: a smaller number gives a larger surface. Type a
 number and press Enter, or use the slider. **Show surface** hides the surface without
 discarding it.
 
+The surfaces are computed on a grid with about 0.12 Å between points, so a small
+molecule's lobes are drawn smooth; for a large molecule the points are spread
+further apart (at most about a million of them), which keeps the drawing quick.
+
 - **Density**: total electron density ρ(r). The surface encloses the region
   where ρ exceeds the isovalue, in atomic units.
 - **Spin Density**: ρ_α − ρ_β, showing where the unpaired electrons are.

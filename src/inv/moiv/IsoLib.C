@@ -1119,10 +1119,18 @@ addEdge(float t, float v0, float v1, int i0, int j0, int k0,
         gradient(i0,j0,k0,g0);
         gradient(i1,j1,k1,g1);
 
+        /* Across a maximum (a nucleus, a small lobe) the two gradients point
+           apart and their weighted sum can point inward or vanish: such
+           triangles were drawn dark.  The nearer point's gradient is used. */
+        float n0 = w0, n1 = w1;
+        if (g0[0]*g1[0] + g0[1]*g1[1] + g0[2]*g1[2] < 0.0f) {
+            n0 = w0 >= w1 ? 1.0f : 0.0f;
+            n1 = 1.0f - n0;
+        }
         /* add weighted gradients */
-        g0[0] = w0*g0[0] + w1*g1[0];
-        g0[1] = w0*g0[1] + w1*g1[1];
-        g0[2] = w0*g0[2] + w1*g1[2];
+        g0[0] = n0*g0[0] + n1*g1[0];
+        g0[1] = n0*g0[1] + n1*g1[1];
+        g0[2] = n0*g0[2] + n1*g1[2];
         
         /* normalize the result */
         len = sqrt(g0[0]*g0[0] + g0[1]*g0[1] + g0[2]*g0[2]);

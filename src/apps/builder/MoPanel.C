@@ -2122,9 +2122,27 @@ void MoPanel::requestedGrid(int dim[3], double box[6])
    bool uniform;
    float b[6];
    p_griddlg->getResolution(dim[0], dim[1], dim[2], uniform);
-   if (p_gridPoints > 0) dim[0] = dim[1] = dim[2] = p_gridPoints;
    p_griddlg->getExtent(b[0], b[1], b[2], b[3], b[4], b[5]);
    std::copy(b, b + 6, box);
+   if (p_gridPoints > 0) {
+      dim[0] = dim[1] = dim[2] = p_gridPoints;
+      return;
+   }
+   //  The dialog's points per axis are a minimum.  A fixed number spread over
+   //  the box put 0.3 A between points for a diatomic, and more once the face
+   //  check grew the box: lobes came out as polyhedra (#1557).  Points follow
+   //  a spacing instead, coarser only beyond a budget of points.
+   double h = 0.12;
+   if (const char *env = getenv("ECCE_SURFACE_SPACING")) h = std::max(0.02, atof(env));
+   double len[3], points = 1.0;
+   for (int k = 0; k < 3; k++) {
+      len[k] = std::max(0.0, box[2*k+1] - box[2*k]);
+      points *= len[k] / h + 1.0;
+   }
+   const double budget = 1.0e6;
+   if (points > budget) h *= pow(points / budget, 1.0 / 3.0);
+   for (int k = 0; k < 3; k++)
+      dim[k] = std::max(dim[k], (int)ceil(len[k] / h) + 1);
 }
 
 
@@ -3019,12 +3037,16 @@ void MoPanel::recheckGridFaces(double isoLog)
  */
 bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
 {
-   int base = 0, y, z;
-   bool uniform;
+   int base = 0;
    if (factor <= 1 || p_drawnType.empty() || p_surfaceMode || !p_isValid ||
        p_griddlg == 0)
       return render();
-   p_griddlg->getResolution(base, y, z, uniform);
+   {
+      int dim[3];
+      double box[6];
+      requestedGrid(dim, box);
+      base = std::max(dim[0], std::max(dim[1], dim[2]));
+   }
    //  The cap keeps memory and time sane (160^3 points) at 4x of a larger grid.
    const int fine = std::min(160, std::max(base, base * factor));
    if (fine <= base) return render();

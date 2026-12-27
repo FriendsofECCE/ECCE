@@ -8620,6 +8620,13 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
                 (SoIndexedTriangleStripSet *)(*iso->getChildren())[0];
             const int32_t *ci = ts->coordIndex.getValues(0);
             const int n = ts->coordIndex.getNum();
+            //  Facet size, area and triangles whose vertex normals point apart
+            //  (drawn dark) (#1557).
+            SoVertexProperty *svp = (SoVertexProperty *)ts->vertexProperty.getValue();
+            const int nv = svp ? svp->vertex.getNum() : 0;
+            const bool haveN = svp && svp->normal.getNum() >= nv;
+            double maxEdge = 0.0, area = 0.0;
+            long split = 0;
             std::map<std::pair<int,int>, std::pair<int,int> > edges;
             std::set<int> verts;
             long tris = 0;
@@ -8639,6 +8646,18 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
                   if (u < v) cnt.first++; else cnt.second++;
                 }
                 tris++;
+                if (a < nv && b < nv && c < nv) {
+                  const SbVec3f pa = svp->vertex[a], pb = svp->vertex[b], pc = svp->vertex[c];
+                  maxEdge = std::max(maxEdge, (double)std::max((pa - pb).length(),
+                                     std::max((pb - pc).length(), (pc - pa).length())));
+                  area += 0.5 * (pb - pa).cross(pc - pa).length();
+                  if (haveN) {
+                    const SbVec3f na = svp->normal[a], nb = svp->normal[b], nc = svp->normal[c];
+                    if (na.dot(nb) < 0 || nb.dot(nc) < 0 || nc.dot(na) < 0 ||
+                        na.length() < 1e-6 || nb.length() < 1e-6 || nc.length() < 1e-6)
+                      split++;
+                  }
+                }
               }
               if (a >= 0 && b >= 0) k++;
               a = b; b = c;
@@ -8655,6 +8674,8 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
                 << " vertices " << verts.size() << " triangles " << tris
                 << " boundary " << boundary << " overused " << over
                 << " misoriented " << sameway << "\n";
+            out << "facets " << pi << " maxedge " << maxEdge << " area " << area
+                << " splitnormals " << split << "\n";
             //  Connected pieces (by shared edges), each with its boundary
             //  edges and the colour field (sign(l2)rho for NCI) at the
             //  grid node nearest its vertices.

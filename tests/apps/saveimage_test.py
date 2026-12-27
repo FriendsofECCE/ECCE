@@ -305,11 +305,13 @@ def check(out, log):
 
 
 def checkFine(out, log):
-    """#1075: 2x recomputes the surface on a 60 grid for the render only."""
+    """#1075: 2x recomputes the surface on a finer grid for the render only
+    (twice the on-screen points per axis, which follow a spacing since #1557)."""
     import re
     p = []
-    if not re.search(r"MOPANEL: fine grid 60 ", log):
-        p.append("2x did not compute a 60-point grid")
+    fine = re.search(r"MOPANEL: fine grid (\d+) ", log)
+    if not fine or int(fine.group(1)) < 60:
+        p.append("2x did not compute a finer grid (%s)" % (fine.group(1) if fine else "none"))
     n = {int(k): int(v) for k, v in re.findall(
         r"saveimage x(\d+) surface indices (\d+)", log)}
     if 2 not in n or n[2] <= 0:

@@ -808,8 +808,17 @@ surface is visible). `moselect` only selects. Test:
 writes `<name>.txt`: per isosurface its threshold, vertex and triangle counts,
 boundary edges (used by one triangle; 0 means closed), edges used by more than
 two triangles and edges whose two triangles wind the same way, plus the grid
-dimensions and step (A). Test: `tests/apps/surface_closed_test.py` (`--res N`
-sets the grid points per axis, `--shot DIR` saves PNGs).
+dimensions and step (A), and a line `facets <i> maxedge <A> area <A^2>
+splitnormals <n>` (triangles whose vertex normals point apart, drawn dark).
+Test: `tests/apps/surface_closed_test.py` (`--res N` sets the grid points per
+axis, `--shot DIR` saves PNGs).
+
+The MOs-panel grid follows a spacing (#1557): 0.12 A between points
+(`ECCE_SURFACE_SPACING` overrides it), coarser only beyond 10⁶ points; the Grid
+dialog's points per axis are a minimum. Before, 30 points per axis over a box
+that the face check can grow drew a diatomic's lobes as polyhedra. Test:
+`tests/apps/surface_smooth_test.py` (Li₂, H₂ density, an O₂ orbital: longest
+facet, area against a 0.05 A grid, no split normals).
 
 `paneorder`, `dropat <panel name> <pos>`, `dockfloating` (Builder scene
 script): `paneorder` writes `paneorder.txt`, the shown docked panes of the
