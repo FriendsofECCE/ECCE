@@ -1,0 +1,26 @@
+# test
+memory 2 GB
+
+molecule {
+0 1
+I 0.0 0.0 0.0
+H 0.0 0.0 1.609
+units angstrom
+no_com
+no_reorient
+}
+
+basis {
+assign I def2-tzvp
+assign H def2-svp
+}
+
+set {
+reference rhf
+scf_type df
+maxiter 100
+}
+
+E, wfn = energy('scf', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)

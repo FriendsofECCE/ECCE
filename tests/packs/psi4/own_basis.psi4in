@@ -39,8 +39,6 @@ S 3 1.00
 }
 
 set {
-df_basis_scf def2-universal-jkfit
-df_basis_mp2 def2-qzvpp-ri
 reference rhf
 scf_type df
 maxiter 100

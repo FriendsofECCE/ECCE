@@ -27,6 +27,9 @@ OWN = ('basis {\nassign ecce\n[ ecce ]\nspherical\n****\n'
        'S 3 1.00\n 5.0331513 -0.09996723\n 1.1695961 0.39951283\n 0.3803890 0.70011547\n'
        'P 3 1.00\n 5.0331513 0.15591627\n 1.1695961 0.60768372\n 0.3803890 0.39195739\n****\n'
        'H 0\nS 3 1.00\n 3.4252509 0.15432897\n 0.6239137 0.53532814\n 0.1688554 0.44463454\n****\n}\n')
+# A set for each element, as std2Psi4 names them; Psi4 picks the fitting sets.
+MIXED = 'basis {\nassign O aug-cc-pvdz\nassign H cc-pvdz\n}\n'
+HI = 'basis {\nassign I def2-tzvp\nassign H def2-svp\n}\n'
 # name: (category, theory, runtype, multiplicity, atoms, fragments, basis, settings)
 CASES = {
     'water_hf': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {}),
@@ -37,6 +40,8 @@ CASES = {
     'argon_dimer_sapt0': ('SAPT', 'SAPT0', 'Energy', 1, 'Ar 0.0 0.0 0.0\nAr 0.0 0.0 3.76\n', '12', '', {}),
     'wrong_input': ('SCF', 'RHF', 'Energy', 1, WATER, '', 'library cc-pvdx\n', {}),
     'unconverged': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {'ES.Theory.SCF.ConvergenceIterations': '3'}),
+    'water_mixed_mp2': ('MP2', 'RMP2', 'Energy', 1, WATER, '', MIXED, {}),
+    'hi_def2_hf': ('SCF', 'RHF', 'Energy', 1, 'I 0.0 0.0 0.0\nH 0.0 0.0 1.609\n', '', HI, {}),
     'own_basis': ('MP2', 'RMP2', 'Energy', 1, WATER, '', OWN, {'ES.Theory.SCF.Memory': '4'}),
 }
 check = Checker()
@@ -91,6 +96,9 @@ def main():
             check(rc == 0 and deck == (DATA / (name + '.psi4in')).read_text(), 'input of ' + name, out + deck)
         if '--write' in sys.argv:
             return 0
+        for name in ('water_mixed_mp2', 'hi_def2_hf', 'own_basis'):
+            deck = (DATA / (name + '.psi4in')).read_text()
+            check('df_basis' not in deck, name + ': Psi4 chooses the fitting sets', deck)
         for frags, text in (('', 'needs two fragments'), ('111111', 'needs two fragments'), ('121120', 'neither fragment')):
             rc, out, deck = generate(work, CASES['water_dimer_sapt0'][:5] + (frags, '', {}))
             check(rc != 0 and text in out, 'SAPT with fragments "%s" says why not' % frags, out)

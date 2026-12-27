@@ -69,10 +69,7 @@ class Psi4(Generator):
             lines.append(b'basis ' + (self.value('ES.Theory.SAPT.Basis') or b'jun-cc-pVDZ'))
         elif self.basis.startswith(b'library '):
             lines.append(b'basis ' + self.basis.split()[1])
-        elif self.basis:
-            # One fitting set for every element: a block can mix sets Psi4 has with others.
-            lines += [b'df_basis_scf def2-universal-jkfit', b'df_basis_mp2 def2-qzvpp-ri']
-        else:
+        elif not self.basis:
             self.error(b'no basis set has been chosen')
         spin = b'u' if self.theory.startswith(b'U') else b'r'
         if spin == b'r' and self.multiplicity != b'1':
@@ -87,6 +84,8 @@ class Psi4(Generator):
         if self.geometry:
             lines.append(b'geom_maxiter ' + (self.value('ES.Runtype.GeomOpt.Iterations') or b'50'))
             lines.append(b'g_convergence ' + OPT.get(self.value('ES.Runtype.GeomOpt.Tolerance'), b'gau'))
+        # No df_basis_* for a block: Psi4 then takes the fitting set of each element's
+        # named set and def2-universal-jkfit / def2-qzvpp-ri for the written-out ones.
         own = self.basis + b'\n\n' if self.basis.startswith(b'basis {') else b''
         return own + b'set {\n' + b'\n'.join(lines) + b'\n}\n'
 
