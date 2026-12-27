@@ -38,6 +38,13 @@ Measured with 300 calculations and 5 s per remote command:
 - Still ssh on the GUI thread by reading the code: `EcceShell::sshTerminal`
   (Shell in Run Directory, Tail in a terminal, the shell after Stage Launch),
   `updateCacheFromComputeHost`.
+- `RCommand::execout` output ends its lines in CR LF. An answer of the
+  `ECCE_TEST_ORGANIZER` hooks that held a CR (Clean Run Directory's message)
+  became two answers for Python's `splitlines()`: every later command in
+  `remote_stalls_test.py` read the answer of the one before, so Launch did
+  not wait for its submit and the Launcher was asked while that launch still
+  ran. The Organizer now writes a CR as a space; tests read answers split on
+  LF only (`open(..., newline="")`).
 - A control socket path over 108 bytes silently turns the fake ssh of a test
   off (ECCE uses its built-in client): keep `ECCE_SSH_CONTROL_DIR` short.
 
