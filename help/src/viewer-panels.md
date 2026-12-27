@@ -84,6 +84,17 @@ drawn surface, in atomic units: a smaller number gives a larger surface. Type a
 number and press Enter, or use the slider. **Show surface** hides the surface without
 discarding it.
 
+The starting isovalue of an orbital or the density is chosen from the computed
+grid, and the line under the isovalue says which rule chose it. An orbital
+starts at the value that encloses 90 % of |ψ|², so a diffuse orbital and a
+compact one are drawn at a comparable size. For the density the choice beside
+the value offers **Enclose 95 %** (of the electrons) and **Show the bonds**: just
+below the lowest density along the bonds drawn in the structure, so bonded
+atoms are joined (Li₂) and atoms with no bond between them stay apart (He₂ at
+3 Å). With no bonds drawn, **Show the bonds** encloses 95 %. A value you type
+or set with the slider is kept for that calculation, also when you choose
+another orbital, until you choose a rule again.
+
 The surfaces are computed on a grid with about 0.12 Å between points, so a small
 molecule's lobes are drawn smooth; for a large molecule the points are spread
 further apart (at most about a million of them), which keeps the drawing quick.

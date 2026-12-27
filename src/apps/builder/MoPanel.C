@@ -33,6 +33,8 @@
 #include "tdat/SpinTables.H"
 #include "inv/ChemKit/ChemColor.H"
 #include "viz/SGFragment.H"
+#include "tdat/TAtm.H"
+#include "tdat/TBond.H"
 #include <wx/dcclient.h>
 #include <wx/checkbox.h>
 #include <wx/gauge.h>
@@ -80,6 +82,7 @@
 #include "DensityMapPanel.H"
 #include "GridDlg.H"
 #include "MoCoeffs.H"
+#include "util/IsoChoice.H"
 
 //  The MO diagram is always canonical; it labels itself while the table
 //  lists the localised set.
@@ -636,8 +639,20 @@ bool MoPanel::Create(IPropCalculation *calculation,
    wxBoxSizer *isoRow = new wxBoxSizer(wxHORIZONTAL);
    isoRow->Add(isoLabel, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
    isoRow->Add(p_slider, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 3);
-   isoRow->Add(isoUnit, 0, wxALIGN_CENTER_VERTICAL);
-   p->SetSizer(isoRow);
+   isoRow->Add(isoUnit, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 8);
+   p_isoRule = new wxChoice(p, wxID_ANY);
+   p_isoRule->SetToolTip(_("How the starting isovalue is chosen from the "
+      "computed grid. A typed value is kept for this calculation until "
+      "another rule is chosen here."));
+   p_isoRule->Bind(wxEVT_CHOICE, &MoPanel::onIsoRule, this);
+   isoRow->Add(p_isoRule, 0, wxALIGN_CENTER_VERTICAL);
+   p_isoRule->Hide();
+   p_isoNote = new wxStaticText(p, wxID_ANY, wxEmptyString);
+   wxBoxSizer *isoBox = new wxBoxSizer(wxVERTICAL);
+   isoBox->Add(isoRow, 0);
+   isoBox->Add(p_isoNote, 0, wxTOP, 2);
+   p_isoNote->Hide();
+   p->SetSizer(isoBox);
 
    buildEspRangeControls();
    buildFieldViewControls();
@@ -2348,6 +2363,9 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       //  is a log10 one, and these views are driven from the row's boxes.
       bool nciView = false;
       const bool fieldView = fieldViewSelected(&nciView);
+      std::string isoWhy;
+      const bool ruled = !fieldView && ruleIsovalue(fieldtype, grid, isovalue, isoWhy);
+      if (ruled && !p_keepIso) p_isoWhy = isoWhy;
       if (p_keepIso) isovalue = p_keepIsoLog;
       if (fieldView) {
          isovalue = log10(fieldViewIsovalue(fieldtype));
@@ -2373,6 +2391,8 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       p_slider->SetValue(isovalue);
       updateIsoValue(isovalue);
       p_facesCheckedIso = pow(10.0, isovalue);
+      fillIsoRule(ruled ? fieldtype : string());
+      if (ruled) showIsoNote(fieldtype, isovalue);
 
       //  A surface cut at the grid faces is not the orbital's: enlarge the
       //  box on those sides and compute again, within a size limit.
@@ -2960,6 +2980,7 @@ void MoPanel::updateSurface()
 
 void MoPanel::OnEndSliderMotion(wxScrollEvent& event)
 {
+   rememberTypedIso(p_slider->GetFloatValue());
    updateIsoValue();
    recheckGridFaces(static_cast<double>(p_slider->GetFloatValue()));
    event.Skip();
@@ -2967,6 +2988,7 @@ void MoPanel::OnEndSliderMotion(wxScrollEvent& event)
 
 void MoPanel::OnSliderTextEnter(wxCommandEvent& event)
 {
+   rememberTypedIso(p_slider->GetFloatValue());
    updateIsoValue();
    recheckGridFaces(static_cast<double>(p_slider->GetFloatValue()));
    event.Skip();
@@ -3076,8 +3098,183 @@ bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
 void MoPanel::setIsoLog(double isoLog)
 {
    p_slider->SetValue(isoLog);
+   rememberTypedIso(isoLog);
    updateIsoValue(isoLog);
    recheckGridFaces(isoLog);
+}
+
+
+std::string MoPanel::isoTypedKey(const std::string& fieldtype) const
+{
+   IPropCalculation *calc = getCalculation();
+   return (calc ? calc->getURL().toString() : string()) + "|" + fieldtype;
+}
+
+
+static bool orbitalField(const std::string& type)
+{
+   return type == "MO" || type == "Localised MO";
+}
+
+
+/**
+ * The starting isovalue (log10) for an orbital or the density: a value typed
+ * for this calculation, else the rule's value from the grid.  False for the
+ * other field types, which keep their own defaults.
+ */
+bool MoPanel::ruleIsovalue(const std::string& fieldtype, SingleGrid *grid,
+                           double& isoLog, std::string& why) const
+{
+   const bool orbital = orbitalField(fieldtype);
+   if (!orbital && fieldtype != "Density") return false;
+   auto typed = p_isoTyped.find(isoTypedKey(fieldtype));
+   if (typed != p_isoTyped.end()) {
+      isoLog = typed->second;
+      why = "typed";
+      return true;
+   }
+   if (!grid || !grid->fieldData() || grid->gridSize() < 8) return false;
+   const float *f = grid->fieldData();
+   const size_t n = grid->gridSize();
+   double iso = 0.0;
+   if (!orbital && p_densityBonds) {
+      //  Just below the lowest density along any drawn bond: bonded atoms
+      //  are joined, atoms with no bond between them are not.
+      SGFragment *frag = getFW().getSceneGraph().getFragment();
+      std::unique_ptr<vector<TBond*> > bonds(frag ? frag->bonds() : nullptr);
+      double lowest = -1.0;
+      for (size_t i = 0; bonds && i < bonds->size(); i++) {
+         const double lo = IsoChoice::segmentMinimum(f, grid->dimensions(),
+            grid->origin(), grid->corner(), (*bonds)[i]->atom1()->coordinates(),
+            (*bonds)[i]->atom2()->coordinates());
+         if (lo > 0 && (lowest < 0 || lo < lowest)) lowest = lo;
+      }
+      if (lowest > 0) {
+         iso = IsoChoice::BOND_SHARE * lowest;
+         why = "bonds";
+      } else {
+         why = "nobonds";
+      }
+   }
+   if (iso <= 0.0) {
+      iso = IsoChoice::enclosing(f, n, orbital ? 0.90 : 0.95, orbital);
+      if (why.empty()) why = orbital ? "enclose90" : "enclose95";
+   }
+   if (iso <= 0.0) return false;
+   isoLog = log10(iso);
+   return true;
+}
+
+
+/** The rule choice offers what fits the field drawn; hidden for the others. */
+void MoPanel::fillIsoRule(const std::string& fieldtype)
+{
+   if (!p_isoRule) return;
+   const bool show = !fieldtype.empty();
+   if (show && fieldtype != p_isoRuleType) {
+      p_isoRule->Clear();
+      if (orbitalField(fieldtype)) {
+         p_isoRule->Append(_("Enclose 90 %"));
+      } else {
+         p_isoRule->Append(_("Enclose 95 %"));
+         p_isoRule->Append(_("Show the bonds"));
+      }
+      p_isoRule->Append(_("Typed value"));
+   }
+   p_isoRuleType = show ? fieldtype : string();
+   if (show) {
+      const bool typed = p_isoTyped.count(isoTypedKey(fieldtype)) > 0;
+      const int last = int(p_isoRule->GetCount()) - 1;
+      p_isoRule->SetSelection(typed ? last
+         : (!orbitalField(fieldtype) && p_densityBonds) ? 1 : 0);
+   }
+   if (p_isoRule->IsShown() != show || p_isoNote->IsShown() != show) {
+      p_isoRule->Show(show);
+      p_isoNote->Show(show);
+      p_isoRule->GetParent()->Layout();
+      p_isoRule->GetParent()->Fit();
+      Layout();
+   }
+}
+
+
+/** "0.0476 au: encloses 90 % of the orbital", under the isovalue row. */
+void MoPanel::showIsoNote(const std::string& fieldtype, double isoLog)
+{
+   if (!p_isoNote) return;
+   SingleGrid *grid = getFW().getSceneGraph().getCurrentGrid();
+   const bool orbital = orbitalField(fieldtype);
+   const double iso = pow(10.0, isoLog);
+   p_isoEnclosed = (grid && grid->fieldData())
+      ? IsoChoice::enclosedFraction(grid->fieldData(), grid->gridSize(), iso, orbital)
+      : -1;
+   wxString why;
+   if (p_isoWhy == "typed")
+      why = _("the value typed");
+   else if (p_isoWhy == "bonds")
+      why = _("just below the lowest density along the drawn bonds");
+   else if (p_isoWhy == "nobonds")
+      why = _("no bonds are drawn, so it encloses 95 % of the electrons");
+   else if (orbital)
+      why = _("encloses 90 % of the orbital");
+   else
+      why = _("encloses 95 % of the electrons");
+   wxString text = wxString::Format("%.3g au: ", iso) + why;
+   if (p_isoWhy == "typed" && p_isoEnclosed >= 0)
+      text += wxString::Format(_(" (encloses %.0f %% of the %s)"), 100 * p_isoEnclosed,
+                               orbital ? _("orbital") : _("electrons"));
+   p_isoNote->SetLabel(text);
+   p_isoNote->GetParent()->Layout();
+   p_isoNote->GetParent()->Fit();
+   Layout();
+}
+
+
+/** The slider or its box changed by hand: that value stays for this calculation. */
+void MoPanel::rememberTypedIso(double isoLog)
+{
+   if (p_isoRuleType.empty() || p_drawnType != p_isoRuleType) return;
+   p_isoTyped[isoTypedKey(p_drawnType)] = isoLog;
+   p_isoWhy = "typed";
+   p_isoRule->SetSelection(int(p_isoRule->GetCount()) - 1);
+   showIsoNote(p_drawnType, isoLog);
+}
+
+
+void MoPanel::onIsoRule(wxCommandEvent& WXUNUSED(event))
+{
+   const std::string type = p_isoRuleType;
+   if (type.empty()) return;
+   const int sel = p_isoRule->GetSelection();
+   if (sel == int(p_isoRule->GetCount()) - 1) {
+      rememberTypedIso(p_shownIsoLog);
+      return;
+   }
+   if (!orbitalField(type)) p_densityBonds = sel == 1;
+   p_isoTyped.erase(isoTypedKey(type));
+   double isoLog = 0;
+   std::string why;
+   if (p_drawnType != type ||
+       !ruleIsovalue(type, getFW().getSceneGraph().getCurrentGrid(), isoLog, why))
+      return;
+   p_isoWhy = why;
+   p_slider->SetValue(isoLog);
+   updateIsoValue(isoLog);
+   recheckGridFaces(isoLog);
+   showIsoNote(type, isoLog);
+}
+
+
+void MoPanel::setDensityRule(bool bonds)
+{
+   if (p_isoRuleType == "Density") {
+      p_isoRule->SetSelection(bonds ? 1 : 0);
+      wxCommandEvent unused;
+      onIsoRule(unused);
+   } else {
+      p_densityBonds = bonds;
+      p_isoTyped.erase(isoTypedKey("Density"));
+   }
 }
 
 
@@ -4195,7 +4392,11 @@ string MoPanel::surfaceState() const
              FindWindow(ID_BUTTON_MO_COMPUTE)->IsShown()) + "\n"
           "toggle " + (viewerToggle() ? viewerToggle()->GetLabel().ToStdString()
                                       : string()) + "\n"
-          "progress " + std::to_string(drawProgressShown()) + "\n" +
+          "progress " + std::to_string(drawProgressShown()) + "\n"
+          "iso_rule " + (p_isoRuleType.empty() ? string("none") : p_isoWhy) + "\n"
+          "iso_value " + std::to_string(pow(10.0, p_shownIsoLog)) + "\n"
+          "iso_enclosed " + std::to_string(p_isoEnclosed) + "\n"
+          "iso_note " + (p_isoNote ? p_isoNote->GetLabel().ToStdString() : string()) + "\n" +
           gridNumbers(getFW().getSceneGraph().getCurrentGrid());
 }
 

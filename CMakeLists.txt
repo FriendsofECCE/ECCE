@@ -2862,6 +2862,10 @@ add_test(NAME coordcombine COMMAND coordcombine_test)
 add_executable(convexhull_test tests/util/convexhull_test.C)
 target_link_libraries(convexhull_test PRIVATE ecceutil)
 add_test(NAME convexhull COMMAND convexhull_test)
+
+# Surfaces: starting isovalues chosen from the grid (#1559).
+add_executable(isochoice_test tests/util/isochoice_test.C)
+add_test(NAME isochoice COMMAND isochoice_test)
 add_executable(latticeplane_test tests/util/latticeplane_test.C)
 target_link_libraries(latticeplane_test PRIVATE ecceutil)
 add_test(NAME latticeplane COMMAND latticeplane_test)
@@ -9886,6 +9890,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/spin_ao
     apps/surface_closed
     apps/surface_faces
+    apps/surface_isorule
     apps/surface_nuclei
     apps/surface_smooth
     apps/symmetry_find

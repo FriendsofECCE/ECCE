@@ -34,6 +34,8 @@ class WxColorSchemeButton;
 class wxGauge;
 class wxStaticText;
 class wxTextCtrl;
+class wxChoice;
+class SingleGrid;
 
 namespace DensityPlane { class Evaluator; }
 
@@ -169,6 +171,8 @@ class MoPanel : public MoGUI,
      double facesCheckedIso() const { return p_facesCheckedIso; }
      /** Set the slider to log10(isovalue) and re-check the grid faces. */
      void setIsoLog(double isoLog);
+     /** Density rule for the starting isovalue (scene "morule"): enclose 95 % or show the bonds. */
+     void setDensityRule(bool bonds);
      /** Run `render` with the drawn orbital/density recomputed on a grid
          `factor` times finer, then redraw the on-screen one (Save Image). */
      bool renderOnFineGrid(int factor, const std::function<bool()>& render);
@@ -446,6 +450,22 @@ class MoPanel : public MoGUI,
       double p_keepIsoLog = 0;
       double p_shownIsoLog = 0;   // log10 of the isovalue last drawn, unrounded
       int p_gridPoints = 0;       // per-axis points forcing the compute's grid; 0 = the dialog's
+      //  The starting isovalue (#1559): chosen from the grid by a rule,
+      //  unless a value was typed for this calculation and field type.
+      wxChoice *p_isoRule = 0;
+      wxStaticText *p_isoNote = 0;
+      std::map<std::string, double> p_isoTyped;  // calculation|field -> log10
+      bool p_densityBonds = false;               // "Show the bonds"
+      std::string p_isoWhy;                      // the rule the shown value came from
+      std::string p_isoRuleType;                 // field type the choice is filled for
+      double p_isoEnclosed = -1;                 // fraction enclosed at the drawn value
+      std::string isoTypedKey(const std::string& fieldtype) const;
+      bool ruleIsovalue(const std::string& fieldtype, SingleGrid *grid,
+                        double& isoLog, std::string& why) const;
+      void fillIsoRule(const std::string& fieldtype);
+      void showIsoNote(const std::string& fieldtype, double isoLog);
+      void onIsoRule(wxCommandEvent& event);
+      void rememberTypedIso(double isoLog);
 
       /* The first plot; all symmetries are on same x value. */
       XYPlotCanvas *p_plotReg;

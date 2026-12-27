@@ -9075,6 +9075,20 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
           mo->setIsoLog(atof(w[1].c_str()));
           return true;
         }
+        //  "morule enclose|bonds": the density's starting-isovalue rule.
+        if (w[0] == "morule" && w.size() == 2) {
+          MoPanel *mo = 0;
+          set<PropertyPanel*> mp =
+              PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this);
+          for (set<PropertyPanel*>::iterator it = mp.begin();
+               it != mp.end() && !mo; ++it)
+            mo = dynamic_cast<MoPanel*>(*it);
+          if (!mo) return s.fail("morule: no MO panel");
+          if (w[1] != "enclose" && w[1] != "bonds")
+            return s.fail("morule: enclose or bonds");
+          mo->setDensityRule(w[1] == "bonds");
+          return true;
+        }
         if ((w[0] != "mopanel" && w[0] != "motable" && w[0] != "mobar" &&
              w[0] != "mosurf") ||
             w.size() != 2)

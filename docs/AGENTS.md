@@ -158,7 +158,7 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `gttitle` `gtunfocusall` `gtunwrapped` `gtupdate` `handturn` `hold` `idleframes`
 `importfile` `isolobe` `isotest` `labels` `layerpasses` `layout` `mo` `mobar`
 `moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid` `moiso`
-`mopanel` `moselect` `motable` `mowait` `narrowcolumn` `nmcheck` `nmhide`
+`mopanel` `morule` `moselect` `motable` `mowait` `narrowcolumn` `nmcheck` `nmhide`
 `nmstep` `nmtest` `nmvect` `offscreen` `opacity` `opdosatoms` `opdosclick`
 `opdoscsv` `opdosint` `opdoslayout` `opdosmore` `opdosoccupied` `opdosopen`
 `opdospng` `opdosrange` `opdosreset` `opdosselect` `opdosshape` `opdosshow`
@@ -795,7 +795,13 @@ the panel's **Select Distinct...** button: it runs `ecce-ensemble pick
 commands work under `ECCE_VIEWER_SCENE`. Test: `tests/apps/ensemble_patterns_test.py`.
 
 The **MOs** panel marks HOMO and LUMO (`motable`: `named HOMO <row>`), shows the
-isovalue as a number in au (`isoText <number> <log10>`), and draws an orbital when its row is clicked or reached with the
+isovalue as a number in au (`isoText <number> <log10>`; #1559: an orbital
+starts at the value enclosing 90 % of |psi|^2, the density at 95 % of the
+electrons or, with `morule bonds`, at 0.9 x the lowest density along the drawn
+bonds; `morule enclose` goes back; `moiso` counts as typed and is kept for the
+calculation; `mosurf <name>` reports `iso_rule typed|enclose90|enclose95|bonds|nobonds|none`,
+`iso_value`, `iso_enclosed` (fraction at the drawn value) and `iso_note`;
+test `tests/apps/surface_isorule_test.py`, unit test `isochoice`), and draws an orbital when its row is clicked or reached with the
 arrow keys; the newest choice wins and there is no Compute button (the
 **Surfaces** entry keeps it). **Show surface** unticked hides the surface, and
 a click then only selects. Scene commands: `moclick <n>...` (rows clicked
