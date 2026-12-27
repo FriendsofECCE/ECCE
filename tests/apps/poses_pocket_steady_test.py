@@ -56,9 +56,12 @@ def run(display):
     urls = installLocal(folder, {"ache_huprine": CALC})
     os.environ["ECCE_LOCAL_DATA"] = folder
     restorePrefs = fixture.settleUpgradeNotices()
-    script = ["wait 6000", "poses pocket on", "wait 3000"]
+    #  The panel is built after the structure and the thumbnails, which on a
+    #  slow machine takes a while; ask for its status first so the log says
+    #  whether it was there at all when the pocket was asked for.
+    script = ["wait 15000", "poses status", "poses pocket on", "wait 4000"]
     for rank in POSES:
-        script += ["poses select %d" % rank, "wait 2500", "poses info"]
+        script += ["poses select %d" % rank, "wait 3000", "poses info"]
     script += ["quit"]
     try:
         log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT", script,
@@ -71,7 +74,9 @@ def run(display):
     infos = [counts(line) for line in re.findall(r"poses info: (.*)", log)]
     infos = [c for c in infos if "pocket" in c]
     if not check(len(infos) >= len(POSES),
-                 "the panel answered for every pose", run_tests._tail(log, 15)):
+                 "the panel answered for every pose",
+                 "status: %s\n%s" % (re.findall(r"poses status: (.*)", log),
+                                     run_tests._tail(log, 15))):
         return
     seen = infos[-len(POSES):]
     print("     " + "  ".join(str(c) for c in seen))
