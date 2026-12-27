@@ -1535,6 +1535,10 @@ wxString CalcEd::setupCommand(const wxString& arg)
   } else if (arg == "save") {
     enableSave();
     doSave();
+  } else if (arg == "regenerate") {
+    // Regenerate Input File past its confirmation
+    return regenerateConfirmed() ? wxString("generated")
+        : "failed: " + wxString::FromUTF8(p_inputGenError.c_str());
   } else if (arg == "preview") {
     if (p_setupArea->current() != SetupArea::INPUT) return "not the input";
     return "shown=" + wxString(fnvOf(p_setupArea->previewShown())) +
@@ -2193,6 +2197,23 @@ void CalcEd::OnMenuCalcedRegenInputClick( wxCommandEvent& event )
     }
   }
 
+  regenerateConfirmed();
+  event.Skip();
+}
+
+
+// Regenerate Input File once the user has confirmed it.
+bool CalcEd::regenerateConfirmed()
+{
+  // Unsaved settings, such as the basis set a new calculation shows but has
+  // yet to store, are what the user sees: the deck is made from them by Save.
+  if (p_feedback->getEditStatus() == WxFeedback::MODIFIED) {
+    p_regenConfirmed = true;
+    doSave();
+    p_regenConfirmed = false;
+    return !p_inputGenFailed &&
+           p_feedback->getEditStatus() != WxFeedback::MODIFIED;
+  }
   if (generateInput(false)) {
     if (p_inputGenWarnings.empty()) {
       p_feedback->setMessage("Input file regenerated." +
@@ -2208,9 +2229,9 @@ void CalcEd::OnMenuCalcedRegenInputClick( wxCommandEvent& event )
     //  when it fails, so do not paper over it with a generic message.
     p_feedback->setMessage("Input file could not be regenerated.",
                            WxFeedback::ERROR);
+    return false;
   }
-
-  event.Skip();
+  return true;
 }
 
 
@@ -6104,7 +6125,8 @@ void CalcEd::doSave()
     //  Settings are saved either way; only the input file is at stake.
     //  ECCE_CALCED_HANDEDIT=keep|regenerate|cancel answers for tests.
     p_keepHandInput = false;
-    const InputMark::State edited = InputMark::state(p_iCalc);
+    const InputMark::State edited = p_regenConfirmed ? InputMark::UNTOUCHED
+                                                     : InputMark::state(p_iCalc);
     if (edited != InputMark::UNTOUCHED) {
       int answer;
       const char *env = getenv("ECCE_CALCED_HANDEDIT");

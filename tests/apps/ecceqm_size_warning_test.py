@@ -54,7 +54,7 @@ def launcher(s, env, wrappers, url, answer, png=None, name="x", launch=False):
             commands += "machine localhost\nprocs 1\nrundir %s\nlaunch\n" % os.path.join(work, "run")
         else:
             commands += "sizetext 21 198 full\nsizetext 21 198 fitted\nsizetext 40 400 fitted\n"
-            commands += "sizecheck\n"
+            commands += "sizefitted\nsizecheck\n"
         if answer:
             commands += "answer %s\n" % answer
         commands += "print launcherror\nprint state\nquit\n"
@@ -157,6 +157,22 @@ def main():
         check("ECCE_TEST_DIALOG:" not in text and "sizecheck: go" in text,
               "water GeoVib is not warned about")
         check("FAIL" not in text, "no script failure")
+        check("sizefitted: no" in text, "a calculation without a stored tick is not fitted")
+        # The tick as the theory dialog stores it decides which estimate is used.
+        params = os.path.join(urls["c6h6-geovib"][len("file://"):], "Parameters",
+                              "SetupParams")
+        before = open(params).read() if os.path.exists(params) else None
+        with open(params, "a") as handle:
+            handle.write("ES.Theory.ECCEQM.DensityFitting|1||1|1|toggle_input\n")
+        fitted = launcher(s, env, wrappers, urls["c6h6-geovib"], "cancel", None,
+                          "benzene-fitted")
+        check("sizefitted: yes" in fitted,
+              "the stored Density fitting tick is read for the memory estimate")
+        if before is None:
+            os.remove(params)
+        else:
+            with open(params, "w") as handle:
+                handle.write(before)
         check("sizetext 21 198 full: ECCE-QM keeps the two-electron integrals" in text,
               "198 functions without density fitting: the memory is mentioned")
         check("sizetext 21 198 fitted: \n" in text,

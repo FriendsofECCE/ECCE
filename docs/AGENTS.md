@@ -4952,7 +4952,9 @@ dialog. Its `ECCE_LAUNCHER_SCRIPT` hook accepts `answer yes` after
 `launch` (or `sizecheck`) to choose **Launch anyway**; `answer cancel`
 keeps the calculation Ready. The memory part of the warning counts the fitted
 integrals when Density fitting is on (from about 300 functions);
-`sizetext ATOMS FUNCTIONS fitted|full` prints it. `answer ok` and `answer no` handle other
+`sizetext ATOMS FUNCTIONS fitted|full` prints it, and `sizefitted` prints
+whether the opened calculation's stored settings ask for density fitting
+(yes/no). `answer ok` and `answer no` handle other
 wx modal dialogs. Commands run in order, including while a dialog is open.
 `layout` FAILs for every pair of visible sibling controls that overlap and
 every control outside its parent's client area, after idle layout (#1438).
