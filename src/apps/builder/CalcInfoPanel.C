@@ -15,6 +15,7 @@
 #include "dsm/ICalculation.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/JCode.H"
+#include "dsm/OrbitalReference.H"
 #include "dsm/PropFactory.H"
 #include "dsm/TaskJob.H"
 #include "util/TDateTime.H"
@@ -156,6 +157,8 @@ void CalcInfoPanel::refresh()
     TTheory *ttheory = escalc->theory();
     if (ttheory) {
       trString = ttheory->toConciseString();
+      if (trString == "DFT" || trString == "HF")  // the reference in front (#1560)
+        trString = OrbitalReference::fromResults(escalc) + trString;
       if (trString.empty()) trString = "NA";
       delete ttheory;
     } else {

@@ -47,6 +47,7 @@
 #include "dsm/LaunchInfoRows.H"
 #include "dsm/ICalculation.H"
 #include "dsm/OrcaRIFitting.H"
+#include "dsm/OrbitalReference.H"
 #include "dsm/TCalculation.H"
 #include "comm/AllocationQuery.H"
 #include "dsm/ToolPropertyView.H"
@@ -1014,12 +1015,18 @@ void CalculationContextPanel::setPropValue(ResourceProperty* resProp)
   {
     if (resProp->getName() == "empiricalFormula")
       valuestr = TFormula::hillOrder(valuestr);
-    //  "DFT/RDFT" alone does not say which functional ran (#611); the ORCA
+    //  The stored orbitals say R, RO or U where the theory name does not
+    //  (#1560).  "DFT/RDFT" alone does not say which functional ran (#611); the ORCA
     //  RI mode changes the result too (#894).
     if (resProp->getName() == "theory") {
       ICalculation *calc = dynamic_cast<ICalculation*>(p_itemData->getResource());
       GUIValues *params = calc ? calc->guiparams() : 0;
-      if (valuestr.compare(0, 4, "DFT/") == 0) {
+      const bool dft = valuestr.compare(0, 4, "DFT/") == 0;
+      valuestr = OrbitalReference::theoryLabel(valuestr,
+                                               OrbitalReference::fromResults(calc));
+      prop->SetToolTip(wxString::FromUTF8(
+          OrbitalReference::conventionalName(valuestr).c_str()));
+      if (dft) {
         GUIValue *value = params ? params->get("ES.Theory.DFT.XCFunctionals") : 0;
         string functional = value ? value->getValueAsString() : string();
         const size_t paren = functional.find(" (");

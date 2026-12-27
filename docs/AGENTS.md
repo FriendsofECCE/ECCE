@@ -1455,6 +1455,14 @@ a refresh over 1 s prints it without the variable. The `ECCE_TEST_ORGANIZER`
 hook `refreshtimes` answers the last such line plus `formula=[<pane text>]`
 (`tests/apps/refresh_timing_test.py`).
 
+The calculation summary's Theory (`ECCE_TEST_ORGANIZER` `summary <url>`,
+`Theory=`) puts the reference before a bare DFT or HF name (#1560), read
+from the stored orbitals by `include/dsm/OrbitalReference.H`: beta orbitals
+(`ORBENGBETA`/`MOBETA`) give U, one list with an occupation of 1 gives RO, a
+singlet R, e.g. `RODFT · B3LYP`, `UHF`; unknown leaves the stored name, with
+`DFT/DFT` read as `DFT`. A name that has it (`DFT/RDFT`) stays. The Viewer's
+summary panel shows the same prefix. Test: ctest `apps_summary` (diatomics).
+
 Isolated `ECCE_TEST_ORGANIZER` hooks: `view <url>` opens a window;
 `view-status`, `view-more`, `view-follow on|off`, `view-find <text>`,
 `view-text <output path>` (displayed text in UTF-8), and `view-close` operate on that

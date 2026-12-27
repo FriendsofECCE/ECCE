@@ -52,6 +52,7 @@
 #include "dsm/TGBSConfig.H"
 #include "dsm/TGaussianBasisSet.H"
 #include "dsm/ICalculation.H"
+#include "dsm/OrbitalReference.H"
 #include "dsm/TaskJob.H"
 #include "dsm/ICalcUtils.H"
 #include "dsm/JCode.H"
@@ -403,7 +404,7 @@ static string basisAsCodeWrites(const string& code, const string& name)
 //  Where the molecular levels come from, for the summary line: the fragment
 //  levels say they are extended Hückel, so the middle column says what it is.
 //  A DFT run is named by its functional, not by the theory ("BP86", not
-//  "RDFT"); an unrestricted one is told by UKS.
+//  "RDFT"); an unrestricted one, told by its stored beta orbitals, by UKS.
 static string levelSource(IPropCalculation *calc, bool slash = false)
 {
   ICalculation *esCalc = dynamic_cast<ICalculation*>(calc);
@@ -419,7 +420,7 @@ static string levelSource(IPropCalculation *calc, bool slash = false)
       const size_t paren = functional.find(" (");
       if (paren != string::npos) functional.erase(paren);
       if (!functional.empty())
-        what = (what.size() && what[0] == 'U' ? "UKS " : "") + functional;
+        what = (OrbitalReference::fromResults(esCalc) == "U" ? "UKS " : "") + functional;
       delete params;
     }
     delete theory;

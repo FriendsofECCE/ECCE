@@ -5717,7 +5717,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/summary_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_summary PROPERTIES TIMEOUT 900
+  set_tests_properties(apps_summary PROPERTIES TIMEOUT 1200
                        SKIP_RETURN_CODE 77)
   # The summary's Progress box (#284): running from the stored snapshot and
   # from a live one, completed, never launched; ECCE_TEST_ORGANIZER.

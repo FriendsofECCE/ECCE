@@ -347,6 +347,34 @@ def orcaCase(display, pngs):
         checkFields("ORCA " + name, result, expect)
 
 
+DIATOMICS = os.path.join(ROOT, "data", "client", "examples", "genchem",
+                         "molecular-orbitals-of-diatomics")
+
+
+def diatomicsCase(display, pngs):
+    """The reference comes from the stored orbitals (#1560): beta orbitals
+    are U, one list with singly occupied orbitals RO, a singlet R."""
+    cases = (("O2_paired_orbitals", "RODFT \u00b7 B3LYP"),
+             ("O2_spins_separate", "UDFT \u00b7 B3LYP"),
+             ("N2", "RDFT \u00b7 B3LYP"),
+             ("He2_cation_paired_orbitals", "ROHF"))
+    data = tempfile.mkdtemp(prefix="ecce-summary-diatomics-")
+    try:
+        project = os.path.join(data, "users", "local", "diatomics")
+        os.makedirs(project)
+        shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
+        for name, theory in cases:
+            calc = os.path.join(project, name)
+            shutil.copytree(os.path.join(DIATOMICS, "ecceqm-" + name, "stored", name),
+                            calc, symlinks=True)
+            result = organizer(display, "file://" + calc,
+                               os.path.join(pngs, "diatomic-%s.png" % name),
+                               {"ECCE_LOCAL_DATA": data})
+            checkFields("diatomic " + name, result, {"Theory": theory})
+    finally:
+        shutil.rmtree(data, ignore_errors=True)
+
+
 def main():
     def checkApp(display, name, results, verbose=False):
         keep = os.environ.get("ECCE_SUMMARY_PNGS")
@@ -357,6 +385,7 @@ def main():
             localCase(display, pngs)
             queuedCase(display, pngs)
             orcaCase(display, pngs)
+            diatomicsCase(display, pngs)
         finally:
             if not keep:
                 shutil.rmtree(pngs, ignore_errors=True)

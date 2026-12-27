@@ -304,7 +304,13 @@ of its own; **Tools > Dock Floating Panels** puts them back. See
 [Arranging the Viewer's panels](viewer-panels.md).
 
 - **Calculation Summary** lists the theory, run type and basis set, and
-  when and where the job ran.
+  when and where the job ran. The theory says how the orbitals were set up,
+  read from the stored orbitals: **RDFT** or **RHF** (restricted: one list,
+  each orbital doubly occupied or empty), **RODFT** or **ROHF** (restricted
+  open shell: one list with singly occupied orbitals) and **UDFT** or **UHF**
+  (unrestricted: an alpha and a beta list), followed by the functional, e.g.
+  **RODFT · B3LYP**. Where the code names it itself (**DFT/RDFT**) its own
+  name stays.
 - **Energies** lists the energies of the calculation, including **Total
   Energy**. For an NWChem RHF geometry run the rows are **Nuclear
   Repulsion Energy**, **One-Electron Energy**, **Total Energy** and
