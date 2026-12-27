@@ -4077,7 +4077,9 @@ void CalcMgr::runTestCommand(const string& line)
           for (wxWindowList::compatibility_iterator n =
                  wxTopLevelWindows.GetFirst(); n; n = n->GetNext()) {
             wxDialog *d = dynamic_cast<wxDialog*>(n->GetData());
-            if (d && d->IsModal()) d->EndModal(wxID_OK);
+            // Our own question boxes (Delete?) act only on Yes.
+            if (d && d->IsModal())
+              d->EndModal(d->FindWindow(wxID_YES) ? wxID_YES : wxID_OK);
           }
         });
         answer.Start(1000);
