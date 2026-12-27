@@ -6682,13 +6682,16 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   bool error = false;
   int atomNum, atmCnt = 0, ijunk1;
   int numBonds=0;
-  int offset = numAtoms();
+  //  numAtoms() counts in size_t, and so must the place these records are
+  //  read into: an int offset would narrow it silently (found in review,
+  //  codex, 12-27).
+  const size_t offset = numAtoms();
   LengthUnit unit = ANGSTROM;
   vector<int> beadTypes;
   int fragmentOffset = 0;
   for (const auto& state : p_fragmentStates)
     fragmentOffset = std::max(fragmentOffset, state.first);
-  for (int i = 0; i < offset; ++i)
+  for (size_t i = 0; i < offset; ++i)
     fragmentOffset = std::max(fragmentOffset, p_atoms[i]->fragmentId());
   vector<char> bufStore;
   bool setEnvInd = true;
@@ -6880,7 +6883,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             blankPastEnd(bufStore);
             char* buf = bufStore.data();
             cptr = buf;
-            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
             atm = p_atoms[offset + index];
             coupling = cptr[0];
             cptr += 2;
@@ -6938,7 +6941,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
             atm = p_atoms[offset + index];
             // Trailing blanks are column padding, not part of the suffix.
             string suffix = buf;
@@ -6958,7 +6961,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
             cptr = buf;
-            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
             atm = p_atoms[offset + index];
             if (strlen(cptr) >= 9) {
               strncpy(a9,cptr,9);
@@ -7000,7 +7003,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
             cptr = buf;
-            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
             atm = p_atoms[offset + index];
             strncpy(a5,cptr,5);
             atm->atomType(a5);
@@ -7029,7 +7032,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
             atm = p_atoms[offset + index];
             atm->setMass(atof(buf));
           }
@@ -7040,7 +7043,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            if (offset + index >= (int)p_atoms.size()) { error = true; break; }
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
             atm = p_atoms[offset + index];
             tbuf = buf;
             if (STLUtil::compareString(tbuf,"quantum") == 0) {
@@ -7145,8 +7148,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             // are not created within the atoms referenced without calling the
             // TBond constructor, but the bond returned isn't used so casting
             // to void avoids a compiler warning.  GDB 1/5/2009
-            (void)new TBond(atomRef(atom1+offset-1),
-                            atomRef(atom2+offset-1),order);
+            (void)new TBond(atomRef((int)(atom1+offset-1)),
+                            atomRef((int)(atom2+offset-1)),order);
             // Again... no need to set the bond display style with the
             // one saved in this file.  We'll use the mainDisplayStyle
             // set in the builder.
