@@ -9,8 +9,8 @@
 // Existing calculations of a hidden code are never affected.
 //
 // The choice is per user (EcceGlobal "Codes.Shown", a string list).  With no
-// stored choice the default is the built-in codes plus every code registered on a
-// machine, or the site's list (siteconfig/Codes) when one exists.
+// stored choice the default is ECCE's own programs (ECCE-QM, -SE, -MD, -PW,
+// MLP) and hand-installed packs, or the site's list (siteconfig/Codes).
 /////////////////////////////////////////////////////////////////////////////
 
 #include <functional>
@@ -46,7 +46,8 @@ class CodeChoice
     static bool typeShown(ResourceType* type);
     // Same, for a resource type given by its name ("orca_es").
     static bool typeNameShown(const std::string& typeName);
-    // The last list entry: "9 more codes (hidden)...", "+9 hidden".
+    // The last list entry: "To activate more codes, go to Edit > Preferences...",
+    // and the editor bar's "+9 hidden".
     static std::string moreLabel(int count);
     static std::string barLabel(int count);
     static std::string moreTip(int count);

@@ -60,11 +60,12 @@ bool CodeChoice::registeredCode(const string& code)
   return !MachinePreferences::itemsForCode(code).empty();
 }
 
-// A code whose description says nothing for the lists came with a pack the
-// user installed by hand, which is choice enough.
+// Unasked, only ECCE's own programs are offered: a new user is not met with
+// a dozen codes they do not have. A code whose description says nothing for
+// the lists came with a pack the user installed by hand, which is choice enough.
 static bool shownUnasked(const CodeEntry& e)
 {
-  return !e.given || CodeChoice::registeredCode(e.code);
+  return !e.given || RefMachine::bundledCode(e.code, "localhost");
 }
 
 // siteconfig/Codes: one line "Shown: ECCE-QM ORCA ...", or "Shown: all".
@@ -200,8 +201,8 @@ bool CodeChoice::typeNameShown(const string& typeName)
 
 string CodeChoice::moreLabel(int n)
 {
-  return std::to_string(n) + (n == 1 ? " more code (hidden)..."
-                                     : " more codes (hidden)...");
+  (void)n;
+  return "To activate more codes, go to Edit > Preferences...";
 }
 
 string CodeChoice::barLabel(int n)
@@ -213,5 +214,5 @@ string CodeChoice::moreTip(int n)
 {
   return std::to_string(n) + (n == 1 ? " code is" : " codes are") +
          " hidden; tick " + (n == 1 ? "it" : "them") +
-         " in Preferences > Codes";
+         " in Edit > Preferences > Codes";
 }

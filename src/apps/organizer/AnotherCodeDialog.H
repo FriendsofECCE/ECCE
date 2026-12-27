@@ -26,7 +26,7 @@ public:
                     std::function<bool(EcceURL&)> chooser,
                     int hiddenCodes = 0);
 
-  /// The last entry, "N more codes (hidden)...", is the one chosen.
+  /// The last entry, "To activate more codes, go to Edit > Preferences...", is the one chosen.
   bool wantsMoreCodes() const;
   /// Every entry of the code choice, as shown.
   std::vector<std::string> labels() const;

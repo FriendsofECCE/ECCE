@@ -320,8 +320,10 @@ over these settings, and the tab says so.
 
 ### Codes
 
-Codes you have not ticked are hidden when you make a new calculation. Each
-list that hides some ends with an entry such as **9 more codes (hidden)...**
+Codes you have not ticked are hidden when you make a new calculation. Until
+you choose, only ECCE's own programs are ticked (ECCE-QM, ECCE-SE, ECCE-MD,
+ECCE-PW and the machine-learned potentials). Each list that hides some ends
+with the entry **To activate more codes, go to Edit > Preferences...**
 (the Calculation Editor's code bar ends with **+9 hidden**), which opens this
 tab with the hidden codes at the top; tick a code and it is offered at once,
 with no restart.

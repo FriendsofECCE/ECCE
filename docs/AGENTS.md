@@ -1819,10 +1819,11 @@ calculations (File > New, right-click New, Continue in Another Code, the
 workflow new-step buttons, the Calculation Editor code bar); existing
 calculations of them are unaffected. The setting is `Codes.Shown` in
 `~/.ECCE/EcceGlobal` (a string list starting with the marker `chosen`; absent =
-default: ECCE-QM plus codes registered on a machine, or `Shown:` in
+default: ECCE's own programs (`RefMachine::bundledCode`: ECCE-QM, -SE, -MD,
+-PW, MLP) and hand-installed packs, or `Shown:` in
 `$ECCE_HOME/siteconfig/Codes`); `Codes.Offered` holds the codes that had a row
 then, so a code added later follows the default. Every hiding list ends with
-`N more codes (hidden)...` (editor bar `+N hidden`). Test hooks (Organizer
+`To activate more codes, go to Edit > Preferences...` (editor bar `+N hidden`). Test hooks (Organizer
 `ECCE_TEST_ORGANIZER`): `prefs codes list|all|registered|page [hiddenfirst]|
 tick NAME on|off`; `tests/apps/code_choice_test.py`. One filter:
 `CodeChoice` (`include/dsm/CodeChoice.H`). The page groups the codes under a
