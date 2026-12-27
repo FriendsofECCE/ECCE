@@ -10,9 +10,8 @@ floating around the few residues actually shown, and over the poses inside
 the box.
 
 The shipped acetylcholinesterase + huprine example is opened in the Builder:
-with the receptor shown the labels cover its residues, and switching to the
-pocket view must leave fewer labelled -- the ones still drawn -- not the same
-number.
+the panel opens in the pocket view, so leaving it must bring back the labels
+of the residues it had hidden, and going back in must take them away again.
 
 Exit 77 (skip) without an install, Xvfb or the example.
 """
@@ -54,18 +53,19 @@ def run(display):
     urls = installLocal(folder, {"ache_huprine": CALC})
     os.environ["ECCE_LOCAL_DATA"] = folder
     restorePrefs = fixture.settleUpgradeNotices()
+    #  The Poses panel opens in the pocket view, so the first reading is the
+    #  pocket's; leaving it is what brings the whole receptor back.
     script = ["wait 15000",
               "poses status",
-              "residuelabels info",          # off, before anything
               "residuelabels on",
               "wait 1500",
+              "residuelabels info",          # the pocket, as the panel opens
+              "poses pocket off",
+              "wait 4000",
               "residuelabels info",          # the whole receptor
               "poses pocket on",
               "wait 4000",
-              "residuelabels info",          # only what the pocket draws
-              "poses pocket off",
-              "wait 3000",
-              "residuelabels info",          # the whole receptor again
+              "residuelabels info",          # the pocket again
               "quit"]
     try:
         #  Without the trailing slash: the panels are registered under the
@@ -79,20 +79,19 @@ def run(display):
         os.environ.pop("ECCE_LOCAL_DATA", None)
 
     seen = labelled(log)
-    if not check(len(seen) >= 4, "the viewer answered for every step",
+    if not check(len(seen) >= 3, "the viewer answered for every step",
                  "%s\n%s" % (seen, run_tests._tail(log, 15))):
         return
-    before, whole, pocket, again = seen[0][0], seen[1][0], seen[2][0], seen[3][0]
-    print("     labelled: off=%d whole=%d pocket=%d back=%d"
-          % (before, whole, pocket, again))
+    pocket, whole, again = seen[0][0], seen[1][0], seen[2][0]
+    print("     labelled: pocket=%d whole=%d pocket again=%d" % (pocket, whole, again))
     check(whole > 0 and whole != -1,
           "the structure's residues carry labels when they are drawn", whole)
-    check(pocket >= 0 and pocket < whole,
-          "the pocket view labels fewer residues than the whole receptor",
-          (pocket, whole))
-    check(pocket > 0, "and still labels the residues it does draw", pocket)
-    check(again == whole,
-          "leaving the pocket view brings the other labels back", (again, whole))
+    check(pocket > 0, "the pocket view labels the residues it draws", pocket)
+    check(pocket < whole,
+          "and not the whole receptor it hides", (pocket, whole))
+    check(again == pocket,
+          "going back to the pocket view takes the other labels away again",
+          (again, pocket))
 
 
 def main():
