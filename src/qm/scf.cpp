@@ -714,6 +714,7 @@ ScfResult lowest_scf_from(Basis& basis, const Molecule& mol, const ScfOptions& o
       if (opt.on_cycle) {
         kept.cycle = before;
         opt.on_cycle(kept);
+        last = kept;
       }
     }
   }
@@ -732,13 +733,29 @@ ScfResult lowest_scf_from(Basis& basis, const Molecule& mol, const ScfOptions& o
       if (!st.unstable || round == 2) break;
       ScfOptions o = opt;
       o.max_iter = std::min(o.max_iter, kSecondStartCycles);
-      if (opt.on_cycle) o.on_cycle = [&](const ScfCycle& c) { ScfCycle l = c; l.cycle += before_check; opt.on_cycle(l); };
+      ScfCycle restart_last;
+      bool restart_seen = false;
+      if (opt.on_cycle)
+        o.on_cycle = [&](const ScfCycle& c) {
+          restart_last = c;
+          restart_last.cycle += before_check;
+          restart_seen = true;
+          opt.on_cycle(restart_last);
+        };
       ScfResult r = solve_scf(basis, mol, o, &st.start, sh, &R.energy, nullptr, true);
       before_check += r.iterations;
       if (opt.verbose)
         std::cerr << "stability start: E = " << r.energy << ", " << r.energy - R.energy << " after " << r.iterations << " cycles"
                   << (r.converged ? "\n" : ", given up\n") << std::flush;
-      if (!(r.converged && r.energy < R.energy - kLowerState)) break;
+      if (!(r.converged && r.energy < R.energy - kLowerState)) {
+        if (opt.on_cycle && restart_seen) {  // the monitor reads the last line: the kept one's
+          ScfCycle l = last;
+          l.cycle = before_check;
+          opt.on_cycle(l);
+        }
+        break;
+      }
+      last = restart_last;
       r.stability_lower_by = R.stability_lower_by + R.energy - r.energy;
       r.second_start = R.second_start;
       r.first_gap = R.first_gap;
