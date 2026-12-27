@@ -1,8 +1,8 @@
 #include <fstream>
 #include <sstream>
 #ifdef _WIN32
-#include <filesystem>
-namespace fs = std::filesystem;
+#include "util/Filesystem.H"
+namespace fs = ecce::fs;
 #endif
 using std::ifstream;
 using std::ofstream;

@@ -2,13 +2,13 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include "util/Spawn.H"
 
 using std::string;
 using std::vector;
-namespace fs = std::filesystem;
+namespace fs = ecce::fs;
 
 namespace {
 

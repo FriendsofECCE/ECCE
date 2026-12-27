@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as d:
     os.mkdir(folder)
     own = os.path.join(folder, "own.model")
     shutil.copy(os.path.join(data, "density.model"), own)
-    env = {"ECCE_ML_MODELS": folder, "OMP_NUM_THREADS": "2", "HOME": d, "XDG_CACHE_HOME": d}
+    env = {"ECCE_ML_MODELS": folder, "OMP_NUM_THREADS": "2", "HOME": d, "XDG_CACHE_HOME": d, "LOCALAPPDATA": d}
     with open(os.path.join(data, "silicon.xyz")) as f:
         silicon = f.read()
     direct = subprocess.run([program, own, os.path.join(data, "silicon.xyz")],
@@ -177,7 +177,8 @@ with tempfile.TemporaryDirectory() as d:
         r = subprocess.run([driver, "--check", deck], env=dict(os.environ, **env), stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=60)
         return r.returncode, r.stdout.decode()
-    seen = os.path.join(d, "ecce", "checked-models.txt")
+    # LOCALAPPDATA comes first, so the list is in d/ECCE on every system.
+    seen = os.path.join(d, "ECCE", "checked-models.txt")
     with open(seen) as f:
         lines = f.read()
     check("remembered as wrong", lines.startswith("wrong ") and lines.count("\n") == 1)
@@ -194,7 +195,7 @@ with tempfile.TemporaryDirectory() as d:
         f.write(model[:len(model) // 2] + b"?" + model[len(model) // 2 + 1:])
     text = run([], "engine=ecce-ml runtype=Energy model=" + own, silicon, env)
     check("damaged model", "ERROR" in text and "ownload it again" in text and "terminated normally" not in text)
-    none = {"ECCE_ML_MODELS": folder, "HOME": d, "XDG_CACHE_HOME": d}
+    none = {"ECCE_ML_MODELS": folder, "HOME": d, "XDG_CACHE_HOME": d, "LOCALAPPDATA": d}
     text = run([], "engine=ecce-ml runtype=Energy model=large", silicon, none)
     check("missing model named", "MACE_MPtrj_2022.9.model" in text and "releases/tag/mace_mp_0" in text and folder in text and "terminated normally" not in text)
     text = run([], "engine=ecce-ml runtype=Energy model=mace-mh-1", silicon, none)

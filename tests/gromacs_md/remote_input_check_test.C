@@ -1,7 +1,7 @@
 // RemoteInputCheck with this computer's sh as the machine; run by
 // verify_remote_test.py: DIR INPUT PARSERS GENSUB [cancel|stagecancel|nologin|drop|gone].
 #include <cstdio>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <fstream>
 #include <thread>
 #include <glob.h>
@@ -27,8 +27,8 @@ struct Here : RemoteInputCheck::Machine {
       glob_t found;
       const bool none = glob(f.c_str(), 0, NULL, &found) != 0;
       for (size_t i = 0; !none && i < found.gl_pathc; i++)
-        std::filesystem::copy(found.gl_pathv[i], folder + "/" +
-                              std::filesystem::path(found.gl_pathv[i]).filename().string());
+        ecce::fs::copy(found.gl_pathv[i], folder + "/" +
+                              ecce::fs::path(found.gl_pathv[i]).filename().string());
       globfree(&found);
       if (none) return false;
     }
@@ -68,7 +68,7 @@ int main(int argc, char **argv)
   staged->list();
   job.inputs = staged;
   job.dir = staged->dir + "-work";
-  std::filesystem::create_directory(job.dir);
+  ecce::fs::create_directory(job.dir);
   job.input = argv[2];
   job.code = "GROMACS";
   job.machine = "testhost";
@@ -85,16 +85,16 @@ int main(int argc, char **argv)
   if (mode == "stagecancel") {
     // Cancel while the staged files are copied: a large one is the second.
     std::ofstream(staged->dir + "/large").close();
-    std::filesystem::resize_file(staged->dir + "/large", 200u << 20);
+    ecce::fs::resize_file(staged->dir + "/large", 200u << 20);
     staged->files = {"topol.top", "large", "conf.gro"};
     std::thread([&cancelled, first = job.dir + "/topol.top"] {
-      while (!std::filesystem::exists(first)) std::this_thread::yield();
+      while (!ecce::fs::exists(first)) std::this_thread::yield();
       cancelled = true;
     }).detach();
   }
   printf("%s\n", RemoteInputCheck::run(job, here, cancelled).c_str());
   if (here.opened) printf("logged in\n");
   for (const string& f : staged->files)
-    if (!std::filesystem::exists(staged->dir + "/" + f)) printf("staged %s is gone\n", f.c_str());
+    if (!ecce::fs::exists(staged->dir + "/" + f)) printf("staged %s is gone\n", f.c_str());
   return 0;
 }
