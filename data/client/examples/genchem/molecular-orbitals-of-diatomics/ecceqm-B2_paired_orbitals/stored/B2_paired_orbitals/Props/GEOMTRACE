@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvectable columnLabel="Atom" columnLabels="X Y Z" columns="3" name="GEOMTRACE" rowLabel="Geometry Step" rowLabels="1-B 2-B" rows="2" units="Angstrom" vectorLabel="Coordinate" vectors="1">
+
+  <step number="1">0.0000000000   0.0000000000   0.0000000000   0.0000000000
+0.0000000000   1.5900000000</step>
+  <step number="2">0.0000000000   0.0000000000   -0.0089145524   0.0000000000
+0.0000000000   1.5989145524</step>
+  <step number="3">0.0000000000   0.0000000000   -0.0136074686   0.0000000000
+0.0000000000   1.6036074686</step>
+  <step number="4">0.0000000000   0.0000000000   -0.0139483430   0.0000000000
+0.0000000000   1.6039483430</step>
+
+</tsvectable>

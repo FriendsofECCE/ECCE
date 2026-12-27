@@ -9347,7 +9347,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "58";
+const char *const kExampleSetVersion = "59";
 
 string treeName(string s)
 {
@@ -10590,7 +10590,13 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"H2_cation",
      "ECCE-QM, UHF/cc-pVTZ, optimisation and frequencies, orbitals "
      "localised. This calculation shows H2+, held together by a single "
-     "electron in the bonding sigma orbital."},
+     "electron in the bonding sigma orbital. The orbitals are in two lists, "
+     "one for each spin; H2_cation_paired_orbitals has one list for both."},
+    {"H2_cation_paired_orbitals",
+     "H2+ (paired orbitals). ECCE-QM, restricted open-shell HF/cc-pVTZ, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of H2+ and their energies in one list, where an orbital has "
+     "2, 1 or 0 electrons; H2_cation has a list for each spin."},
     {"HF",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the molecular orbitals of HF, "
@@ -10619,8 +10625,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "localised. This calculation shows the single sigma bond of Li2, built "
      "from the 2s orbitals of the two lithium atoms."},
     {"LiF",
-     "ECCE-QM, B3LYP/6-31G*, geometry optimisation, orbitals localised. "
-     "This calculation shows the very polar bond of LiF, whose bonding "
+     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
+     "localised. This calculation shows the very polar bond of LiF, whose bonding "
      "orbital lies almost entirely on fluorine."},
     {"LiH",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
@@ -10700,7 +10706,13 @@ static const struct { const char *name, *text; } kNotes[] = {
      "ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the two unpaired electrons of B2, one "
      "in each of the two pi orbitals, which lie below the sigma orbital made "
-     "from 2p."},
+     "from 2p. The orbitals are in two lists, one for each spin; "
+     "B2_paired_orbitals has one list for both."},
+    {"B2_paired_orbitals",
+     "B2 (paired orbitals). ECCE-QM, restricted open-shell B3LYP/6-31G*, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of B2 and their energies in one list, where an orbital has 2, "
+     "1 or 0 electrons; B2 has a list for each spin."},
     {"C2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the molecular orbitals of C2 and "

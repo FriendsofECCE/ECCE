@@ -1,18 +1,18 @@
 .	http://purl.oclc.org/NET/cmcs/schema/:hasConfigurations		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Parameters/chemsys.mvm" xlink:type="simple"></rdf:href></rdf:li><rdf:li><rdf:href xlink:href="Parameters/BasisSet.ecce_basisset" xlink:type="simple"></rdf:href></rdf:li><rdf:li><rdf:href xlink:href="Parameters/SetupParams" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
-.	http://www.emsl.pnl.gov/ecce:annotation		ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals localised. This calculation shows the two unpaired electrons of B2, one in each of the two pi orbitals, which lie below the sigma orbital made from 2p.
+.	http://www.emsl.pnl.gov/ecce:annotation		ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals localised. This calculation shows the two unpaired electrons of B2, one in each of the two pi orbitals, which lie below the sigma orbital made from 2p. The orbitals are in two lists, one for each spin; B2_paired_orbitals has one list for both.
 .	http://www.emsl.pnl.gov/ecce:application		ECCE-QM
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 18 Nov 2026 21:14:55 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Sun, 27 Dec 2026 20:10:59 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
-.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Tue, 22 Dec 2026 08:10:30 GMT
-.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.8.0-dev
+.	http://www.emsl.pnl.gov/ecce:creationdate		Sun, 27 Dec 2026 20:10:54 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.8.0-dev
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
 .	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
 .	http://www.emsl.pnl.gov/ecce:inputCollection		Inputs
-.	http://www.emsl.pnl.gov/ecce:job_clienthost		nerdegg
+.	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
 .	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
@@ -21,7 +21,7 @@
 .	http://www.emsl.pnl.gov/ecce:launch_account		
 .	http://www.emsl.pnl.gov/ecce:launch_gpus		0
 .	http://www.emsl.pnl.gov/ecce:launch_gputype		
-.	http://www.emsl.pnl.gov/ecce:launch_machine		nerdegg
+.	http://www.emsl.pnl.gov/ecce:launch_machine		localhost
 .	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
 .	http://www.emsl.pnl.gov/ecce:launch_maxwall		
 .	http://www.emsl.pnl.gov/ecce:launch_minscratch		0
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1797927032.292 idle=0 at=1797927032\nscf cycle=7 energy=-49.3718419955 dE=-1.71e-13/1e-10 grad=8.28e-09/1e-07 converged=yes\nscf~ dE=-6.55e-08,-1.01e-08,-4.17e-10,1.65e-11,-1.94e-11,-1.71e-13\nopt step=4 energy=-49.3718419955 maxgrad=7.57e-06/3e-04 rmsgrad=4.37e-06/1e-04 maxstep=1.76e-05/4e-03 rmsstep=1.02e-05/2e-03 dE=-1.96e-07/5e-06 converged=yes\nopt~ maxgrad=1.23e-02,4.24e-03,2.90e-04,7.57e-06\nopt~ rmsgrad=7.11e-03,2.45e-03,1.68e-04,4.37e-06\nfreq kind=analytic point=6/6 done=yes real=1 imaginary=0 zpe=0.0023104062\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798402256.407 idle=0 at=1798402256\nscf cycle=5 energy=-49.3718419955 dE=-1.66e-12/1e-10 grad=7.47e-08/1e-07 converged=yes\nscf~ dE=-6.55e-08,-1.01e-08,-4.18e-10,-1.66e-12\nopt step=4 energy=-49.3718419955 maxgrad=7.59e-06/3e-04 rmsgrad=4.38e-06/1e-04 maxstep=1.77e-05/4e-03 rmsstep=1.02e-05/2e-03 dE=-1.96e-07/5e-06 converged=yes\nopt~ maxgrad=1.23e-02,4.24e-03,2.90e-04,7.59e-06\nopt~ rmsgrad=7.11e-03,2.45e-03,1.68e-04,4.38e-06\nfreq kind=analytic point=6/6 done=yes real=1 imaginary=0 zpe=0.0023104063\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		GeoVib
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Triplet
-.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 18 Nov 2026 21:14:51 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Sun, 27 Dec 2026 20:10:55 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1797927031
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798402255
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/DFT

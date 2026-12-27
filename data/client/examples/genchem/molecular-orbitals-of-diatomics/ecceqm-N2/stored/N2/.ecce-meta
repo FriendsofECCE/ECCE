@@ -2,17 +2,17 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals localised. This calculation shows the triple bond of N2, with one sigma and two pi bonding orbitals filled.
 .	http://www.emsl.pnl.gov/ecce:application		ECCE-QM
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Tue, 22 Dec 2026 08:10:37 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Sun, 27 Dec 2026 20:11:07 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
-.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
-.	http://www.emsl.pnl.gov/ecce:creationdate		Tue, 22 Dec 2026 08:10:34 GMT
-.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.8.0-dev
+.	http://www.emsl.pnl.gov/ecce:creationdate		Sun, 27 Dec 2026 20:11:02 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.8.0-dev
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
 .	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
 .	http://www.emsl.pnl.gov/ecce:inputCollection		Inputs
-.	http://www.emsl.pnl.gov/ecce:job_clienthost		nerdegg
+.	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
 .	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
@@ -21,7 +21,7 @@
 .	http://www.emsl.pnl.gov/ecce:launch_account		
 .	http://www.emsl.pnl.gov/ecce:launch_gpus		0
 .	http://www.emsl.pnl.gov/ecce:launch_gputype		
-.	http://www.emsl.pnl.gov/ecce:launch_machine		nerdegg
+.	http://www.emsl.pnl.gov/ecce:launch_machine		localhost
 .	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
 .	http://www.emsl.pnl.gov/ecce:launch_maxwall		
 .	http://www.emsl.pnl.gov/ecce:launch_minscratch		0
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1797927035.831 idle=0 at=1797927035\nscf cycle=4 energy=-109.4685216992 dE=-9.39e-11/1e-10 grad=8.86e-08/1e-07 converged=yes\nscf~ dE=-9.10e-09,-1.29e-09,-9.39e-11\nopt step=4 energy=-109.4685216992 maxgrad=7.47e-06/3e-04 rmsgrad=4.31e-06/1e-04 maxstep=2.34e-06/4e-03 rmsstep=1.35e-06/2e-03 dE=-4.52e-08/5e-06 converged=yes\nopt~ maxgrad=1.69e-02,3.81e-04,7.47e-06\nopt~ rmsgrad=9.74e-03,2.20e-04,4.31e-06\nfreq point=12/12 done=yes real=1 imaginary=0 zpe=0.0055965287\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798402264.631 idle=0 at=1798402264\nscf cycle=4 energy=-109.4685216992 dE=-9.40e-11/1e-10 grad=8.97e-08/1e-07 converged=yes\nscf~ dE=-9.10e-09,-1.30e-09,-9.40e-11\nopt step=4 energy=-109.4685216992 maxgrad=7.48e-06/3e-04 rmsgrad=4.32e-06/1e-04 maxstep=2.34e-06/4e-03 rmsstep=1.35e-06/2e-03 dE=-4.54e-08/5e-06 converged=yes\nopt~ maxgrad=1.69e-02,3.81e-04,7.48e-06\nopt~ rmsgrad=9.74e-03,2.20e-04,4.32e-06\nfreq kind=analytic point=6/6 done=yes real=1 imaginary=0 zpe=0.0055963942\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		GeoVib
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Tue, 22 Dec 2026 08:10:34 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Sun, 27 Dec 2026 20:11:03 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1797927034
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798402262
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/DFT
