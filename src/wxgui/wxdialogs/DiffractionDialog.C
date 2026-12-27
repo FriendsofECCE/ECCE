@@ -976,8 +976,11 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_selectionText = sel.str();
 
   auto *top = new wxBoxSizer(wxVERTICAL);
-  auto *bar = new wxBoxSizer(wxHORIZONTAL);
-  bar->Add(new wxStaticText(this, wxID_ANY, "View"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+  // Two groups that go onto two lines when the pane is too narrow for both.
+  auto *bar = new wxWrapSizer(wxHORIZONTAL);
+  auto *viewRow = new wxBoxSizer(wxHORIZONTAL);
+  auto *sourceRow = new wxBoxSizer(wxHORIZONTAL);
+  viewRow->Add(new wxStaticText(this, wxID_ANY, "View"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
   p_view = new ViewCombo(this);
   p_view->periodic = p_periodic;
   for (const char *v : {"Debye", "Fibre", "Powder", "Single crystal", "Detector frame"})
@@ -986,19 +989,26 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
                      : "Choose the calculated diffraction view. Powder, Single "
                        "crystal and Detector frame need a periodic structure: "
                        "add a cell in the Periodic Builder");
-  p_view->SetMinSize(wxSize(90, -1));
-  bar->Add(p_view, 1, wxRIGHT, 6);
-  bar->Add(new wxStaticText(this, wxID_ANY, "Source"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+  // As wide as its longest entry: at a fixed 90 px "Detector frame" and
+  // "Single crystal" were cut off in a narrow panel.
+  int longest = 0;
+  for (unsigned i = 0; i < p_view->GetCount(); ++i)
+    longest = std::max(longest, p_view->GetTextExtent(p_view->GetString(i)).GetWidth());
+  p_view->SetMinSize(wxSize(longest + FromDIP(40), -1));
+  viewRow->Add(p_view, 1, wxRIGHT, 6);
+  sourceRow->Add(new wxStaticText(this, wxID_ANY, "Source"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
   p_source = new wxChoice(this, wxID_ANY);
   for (const char *v : {"Cu (1.5406 Å)", "Mo (0.7093 Å)", "Co (1.7890 Å)", "Other"})
     p_source->Append(U(v));
   p_source->SetSelection(0);
   p_source->SetToolTip("Radiation wavelength; choose Other and enter a wavelength in Options");
   p_source->SetMinSize(wxSize(130, -1));
-  bar->Add(p_source, 1, wxRIGHT, 6);
+  sourceRow->Add(p_source, 1, wxRIGHT, 6);
   p_pattern = new wxToggleButton(this, wxID_ANY, "Pattern", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
   p_pattern->SetToolTip("Open the whole pattern in a separate window for close study and export; toggle again to dock it");
-  bar->Add(p_pattern, 0);
+  sourceRow->Add(p_pattern, 0);
+  bar->Add(viewRow, 1, wxBOTTOM, 2);
+  bar->Add(sourceRow, 1, wxBOTTOM, 2);
   top->Add(bar, 0, wxEXPAND | wxALL, 4);
   p_panel = new DiffractionPanel(this, this);
   p_plot = new PowderPanel(this, this);
