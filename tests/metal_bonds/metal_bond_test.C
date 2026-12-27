@@ -155,7 +155,7 @@ int main()
     double d[3] = {cen[0] - fe[0], cen[1] - fe[1], cen[2] - fe[2]};
     double dl = sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
     printf("     Fe-centroid %.3f\n", dl);
-    check(fabs(dl - 1.5) < 0.03, "Fe-centroid of a six-ring 1.5 A");
+    check(fabs(dl - 1.55) < 0.03, "Fe-centroid of a six-ring 1.55 A");
     double dirn[3] = {a, -a, a};
     double cosang = (d[0]*dirn[0] + d[1]*dirn[1] + d[2]*dirn[2]) / (dl * 2.2);
     check(cosang > 0.999, "centroid lies on the nub direction");

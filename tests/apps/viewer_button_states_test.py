@@ -3,7 +3,8 @@
 The Organizer's calculation summary (#1088, item 9): the Viewer button keeps
 its place under the Launcher row in every run state, including after a
 Terminate (a submitted job that becomes killed), and never lies inside the
-Progress box. Runs with and without ECCE_ONE_PROCESS, including a stored
+Progress box. The box stands above the Viewer row while the job runs and below
+it once the job has ended, where the results come first. Runs with and without ECCE_ONE_PROCESS, including a stored
 progress snapshot and stop reason. Headless, through the ECCE_TEST_ORGANIZER hooks "summary",
 "setstate" and "progressbox".  Exit 77 (skip) without an install or Xvfb.
 """
@@ -24,6 +25,7 @@ import run_tests          # noqa: E402
 
 STATES = ["Created", "Ready", "Submitted", "Running", "Complete",
           "Unsuccessful", "Killed"]
+ENDED = ("Complete", "Unsuccessful", "Killed", "Killed reselected")
 failures = []
 
 
@@ -58,8 +60,11 @@ def judge(tag, answer):
     check(viewer[1] > launcher[1], tag + ": Viewer below the Launcher row",
           "viewer=%s launcher=%s" % (viewer, launcher))
     if boxr[2] > 0 and boxr[3] > 0:
-        check(boxr[1] + boxr[3] <= viewer[1],
-              tag + ": a shown Progress box sits above the Viewer row",
+        ended = tag.split(" (")[0].endswith(ENDED)
+        check(boxr[1] >= viewer[1] + viewer[3] if ended
+              else boxr[1] + boxr[3] <= viewer[1],
+              tag + ": a shown Progress box sits %s the Viewer row" %
+              ("below" if ended else "above"),
               "viewer=%s box=%s" % (viewer, boxr))
 
 

@@ -2,7 +2,7 @@
 type: map
 title: "Structure Library ligands: a Nub atom bonded to each donor atom, pointing at the metal site"
 area: wx-viewer
-paths: ["data/client/StructureLibrary/Inorganic/Ligands", "src/viz/sgcommands/SGFragment.C", "src/apps/builder/StructLib.C", "src/tdat/chemistry/Fragment.C", "tests/structlib/pi_ligand_check.py"]
+paths: ["data/client/StructureLibrary/Inorganic/Ligands", "src/viz/sgcommands/SGFragment.C", "src/apps/builder/StructLib.C", "src/tdat/chemistry/Fragment.C", "src/tdat/chemistry/MetalPi.C", "src/tdat/ffield/PBonds.C", "tests/structlib/pi_ligand_check.py"]
 issues: [327]
 ---
 A library fragment attaches through its `Nub` pseudo-atoms (symbol `Nub`, one
@@ -27,7 +27,10 @@ alkynes) are GFN1-xTB: GFN2 gives C=C 1.325 A in COD and NBD, and as a free
 dianion a COT2- with alternating bonds. COD is stored as the tub, which is not
 its free minimum: only there do the two C=C share the plane a metal needs.
 
-`Fragment::bondPiLigand` places the metal by a constant metal-carbon length (2.05 A
-for iron, others by the Cordero radius in `ElementData`), not a constant distance to
+`metalPiLength` (`tdat/MetalPi.H`) is the one table of metal-carbon lengths, for
+`Fragment::bondPiLigand` and for the stretch term of Clean (`PBonds`); UFF's own
+half-order bond put Fe-arene at 1.69 A just after it was attached at 1.50. It is a
+length (iron: 2.05 A, six- and seven-rings 2.08, C=C 2.11; others by the Cordero
+radius in `ElementData`), not a constant distance to
 the centre: that put Ru-arene at 1.84 instead of 1.70 A. `TPerTab::covalentRadius`
 holds bond-guessing radii; do not take distances of heavy metals from it.

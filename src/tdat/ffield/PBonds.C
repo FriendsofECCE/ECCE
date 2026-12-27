@@ -13,6 +13,8 @@
 #include "util/ErrMsg.H"
 #include "tdat/PBonds.H"
 #include "tdat/PBond.H"
+#include "tdat/MetalPi.H"
+#include "tdat/TBond.H"
 #include "tdat/UFFParams.H"
 #include "tdat/TPerTab.H"
 #include "tdat/FFCoords.H"
@@ -149,6 +151,11 @@ void PBonds::setBondParameters(void)
     }
     double r12 = parameterserver->r12(uffTypeIndex1, uffTypeIndex2,
                                         bondOrder);
+    if (bondOrder == TBond::Metal) {
+      // UFF's half-order bond is 0.1 A too long from iron to an arene.
+      double pi = metalPiLength(atm1, (*p_atmptrs)[jat]);
+      if (pi > 0) r12 = pi;
+    }
     double zStar1 = parameterserver->effCharge(uffTypeIndex1);
     double zStar2 = parameterserver->effCharge(uffTypeIndex2);
     double r12cubed = r12 * r12 * r12;
