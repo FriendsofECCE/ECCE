@@ -433,6 +433,13 @@ for until, nth, point, part in (
             {"SAPT0": {"point": point, "part": part, "done": None}}, nth=nth)
 
 
+# OpenMolcas (a pack, #1540).  The output is that of its own test.
+case("openmolcas optimisation (RHF)", "packs/OpenMolcas/parsers/openmolcas.desc",
+     os.path.join(ROOT, "tests", "packs", "openmolcas", "water_rhf_opt.molcasout"),
+     {"scf": {"cycle": "3", "energy": has("-75.936178")},
+      "opt": {"step": "4", "energy": "-75.93617814", "maxgrad": "0.000056", "converged": "yes"}})
+
+
 def run_case(name, desc, out, want, hist, out2, until, before):
     with tempfile.TemporaryDirectory(prefix="ecce-progress-cut-") as work:
         if until:

@@ -1,0 +1,95 @@
+# Every property entry hands its lines, the Begin line included, to openmolcas.results.
+# The "::" lines are the ones OpenMolcas marks as its results; the last of each
+# kind is the result, as a geometry optimisation prints them for every step.
+
+# The best energy of the run: CASPT2 (the multistate one after the single-state
+# one it prints first), else CASSCF, else SCF.
+[TE]
+Script=openmolcas.total
+Begin=^::\s+(?:Total SCF energy|RASSCF root number\s+1\s|(?:X?MS-)?CASPT2 Root\s+1\s)
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[ESCF]
+Script=openmolcas.results
+Begin=^::\s+Total SCF energy
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[ECAS]
+Script=openmolcas.results
+Begin=^::\s+RASSCF root number\s+1\s
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[ECASPT2]
+Script=openmolcas.results
+Begin=^::\s+(?:X?MS-)?CASPT2 Root\s+1\s
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[MCSTATES]
+Script=openmolcas.results
+Begin=^\s+Final state energy\(ies\):
+Frequency=last
+Skip=0
+End=^\+\+
+[END]
+
+[CASPT2STATES]
+Script=openmolcas.results
+Begin=^\s+Total (?:X?MS-)?CASPT2 energies:
+Frequency=last
+Skip=0
+End=^\s*$
+[END]
+
+[NOOCC]
+Script=openmolcas.results
+Begin=^\s+Natural orbitals and occupation numbers for root\s+1\s*$
+Frequency=last
+Skip=0
+End=^\s*$
+[END]
+
+# A step's geometry is the one SLAPAF proposes for the next step: it is paired
+# with the energy of the next step, which the table of the next call ends with.
+[GEOMTRACE]
+Script=openmolcas.results
+Begin=^ \* Nuclear coordinates for the next iteration / angstrom
+Frequency=all
+Skip=0
+End=^\s*$
+[END]
+
+[TEVEC]
+Script=openmolcas.results
+Begin=^\*\s+Energy Statistics for Geometry Optimization
+Frequency=all
+Skip=0
+End=^\s*$
+[END]
+
+[PROGRESS]
+Begin=^\s+(\d+)\s+(-?\d+\.\d{9})\s+-?\d+\.\d{9}\s+-?\d+\.\d{9}\s+(-?\d\.\d+E[-+]\d+)
+Progress=scf cycle=$1 energy=$2 dE=$3
+History=dE
+[END]
+
+[PROGRESS]
+Begin=^\s+(\d+)\s+(-?\d+\.\d{8})\s+(-?\d+\.\d{8})\s+(\d\.\d{6})\s+(\d\.\d{6})\s+\S+\s+(\d\.\d{6})
+Progress=opt step=$1 energy=$2 maxgrad=$5 maxstep=$6
+[END]
+
+[PROGRESS]
+Begin=^\s+Geometry is converged in\s+\d+ iterations
+Progress=opt converged=yes
+[END]

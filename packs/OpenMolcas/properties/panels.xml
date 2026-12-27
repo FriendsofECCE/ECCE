@@ -1,0 +1,38 @@
+<PropertyPanels>
+  <PropertyPanel>
+    <name>CASPT2 Energy</name>
+    <group>Summary</group>
+    <class>KeyValuePropertyPanel</class>
+    <property name="ECASPT2"/>
+  </PropertyPanel>
+  <PropertyPanel>
+    <name>CASSCF State Energies</name>
+    <group>Multiconfigurational</group>
+    <class>TablePlotPropertyPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <xAxis>State</xAxis>
+    <yAxis>Energy (Hartree)</yAxis>
+    <property name="MCSTATES"/>
+  </PropertyPanel>
+  <PropertyPanel>
+    <name>CASPT2 State Energies</name>
+    <group>Multiconfigurational</group>
+    <class>TablePlotPropertyPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <xAxis>State</xAxis>
+    <yAxis>Energy (Hartree)</yAxis>
+    <property name="CASPT2STATES"/>
+  </PropertyPanel>
+  <PropertyPanel>
+    <name>Natural Orbital Occupations</name>
+    <group>Multiconfigurational</group>
+    <class>TablePlotPropertyPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <xAxis>Active orbital</xAxis>
+    <yAxis>Occupation (electrons)</yAxis>
+    <property name="NOOCC"/>
+  </PropertyPanel>
+</PropertyPanels>
