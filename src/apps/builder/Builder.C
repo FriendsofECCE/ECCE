@@ -4908,6 +4908,11 @@ void Builder::OnPropertyMenuClick( wxCommandEvent& event )
     selectDetail(name.ToStdString());
     return;
   }
+  // A panel the menu only offers is made when it is first chosen.
+  if (!p_mgr.GetPane(name).IsOk() && event.IsChecked() &&
+      name == "Isotope Pattern" && p_calculation) {
+    createPropertyPanel(name.ToStdString());
+  }
   wxAuiPaneInfo &pane = p_mgr.GetPane(name);
   if (!pane.IsOk()) {
     return;
@@ -7793,10 +7798,15 @@ void Builder::updatePropertyMenus()
     needUpate = true;
   }
 
-  // The isotope pattern needs only the formula of the structure.
-  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Isotope Pattern", this)) {
-    createPropertyPanel("Isotope Pattern");
-    needUpate = true;
+  // The isotope pattern needs only the formula of the structure. Offered
+  // unchecked in the Properties menu and made when chosen
+  // (OnPropertyMenuClick), so not every structure's list carries a Mass
+  // spectrometry heading (#1552).
+  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Isotope Pattern", this) &&
+      p_propertyMenu->FindItem("Isotope Pattern") == wxNOT_FOUND) {
+    p_propertyMenu->AppendCheckItem(
+        ID_PROPERTY_MENU_BASE + p_propertyMenu->GetMenuItemCount(),
+        "Isotope Pattern", "")->Check(false);
   }
 
   // First shells and hydrogen bonds need only the coordinates (#693).
@@ -9843,9 +9853,16 @@ void Builder::addPropertyPanel(PropertyPanel *panel, const string& name)
   // checked/selected on open, even for panels deliberately left hidden by
   // the defaultShownPanels logic above.
   wxAuiPaneInfo &added = p_mgr.GetPane(panel);
-  p_propertyMenu->AppendCheckItem(
-          ID_PROPERTY_MENU_BASE+p_propertyMenu->GetMenuItemCount(),
-          name, "")->Check(added.IsShown());
+  // An item the menu offered before the panel existed is reused: removing
+  // it would let the next item take an id still in use.
+  const int offered = name == "Isotope Pattern"
+      ? p_propertyMenu->FindItem(name) : wxNOT_FOUND;
+  if (offered != wxNOT_FOUND)
+    p_propertyMenu->Check(offered, added.IsShown());
+  else
+    p_propertyMenu->AppendCheckItem(
+            ID_PROPERTY_MENU_BASE+p_propertyMenu->GetMenuItemCount(),
+            name, "")->Check(added.IsShown());
   if (MoPanel *mo = dynamic_cast<MoPanel*>(panel)) rebuildSurfacesMenu(mo);
 }
 
@@ -9906,6 +9923,10 @@ Builder *Builder::containing(const wxWindow *w)
 //  checked.  testSize: the ECCE_OPEN_PANEL_SIZE hook for a floating pane.
 bool Builder::openPropertyPanel(const wxString& name, bool testSize)
 {
+  // offered by the Properties menu, made when first opened (#1552)
+  if (!p_mgr.GetPane(name).IsOk() && name == "Isotope Pattern" &&
+      p_calculation && p_propertyMenu->FindItem(name) != wxNOT_FOUND)
+    createPropertyPanel(name.ToStdString());
   wxAuiPaneInfo &pane = p_mgr.GetPane(name);
   if (!pane.IsOk()) return false;
   pane.Show(true);

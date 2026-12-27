@@ -79,7 +79,9 @@ def main():
 
         water, typed, none = (os.path.join(s.state, n + ".csv")
                               for n in ("water", "typed", "none"))
-        lines = ["wait 5000", "panel Isotope Pattern", "wait 1000", "isotope state",
+        lines = ["wait 5000", "propertyitem Isotope Pattern",
+                 "property Isotope Pattern", "wait 1000",
+                 "propertyitem Isotope Pattern", "isotope state",
                  "isotope charge 2", "isotope from", "isotope csv " + water,
                  "isotope type CO2", "isotope csv " + typed,
                  "isotope type Zz9", "isotope csv " + none,
@@ -87,6 +89,12 @@ def main():
         text, _ = bo.runScript(s, display, env, wrappers,
                                ["-context", "file://" + calc + "/"], lines, png,
                                "isotope", {"ECCE_PANEL_MODE": "detail"})
+        items = re.findall(r"BUILDER: propertyitem Isotope Pattern present=(\d) "
+                           r"checked=(\d) pane=(\d)", text)
+        check(items[:1] == [("1", "0", "0")],
+              "Isotope Pattern is offered unchecked, no panel yet (#1552): %s" % items[:1])
+        check(items[1:2] == [("1", "1", "1")],
+              "choosing it makes and opens the panel: %s" % items[1:2])
         rows = re.findall(r"BUILDER: isotope formula=(\S*) charge=(\S+) drawn=(\S+) "
                           r"drawncharge=(\S+)", text)
         check(len(rows) == 9 and rows[0] == ("H2O", "0", "H2O", "0"),

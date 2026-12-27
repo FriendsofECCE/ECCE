@@ -950,6 +950,15 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         int id = p_toolMenu->FindItem(name);
         fprintf(stderr, "BUILDER: menu %s enabled=%d\n", name.c_str(),
                 id == wxNOT_FOUND ? -1 : (p_toolMenu->IsEnabled(id) ? 1 : 0));
+      } else if (w[0] == "propertyitem" && w.size() >= 2) {
+        //  A Properties menu item and its panel: offered panels (#1552)
+        //  have the item before the panel exists.
+        std::string name = line.substr(line.find("propertyitem") + 13);
+        int id = p_propertyMenu->FindItem(name);
+        fprintf(stderr, "BUILDER: propertyitem %s present=%d checked=%d pane=%d\n",
+                name.c_str(), id != wxNOT_FOUND,
+                id != wxNOT_FOUND && p_propertyMenu->IsChecked(id),
+                p_mgr.GetPane(wxString(name)).IsOk() ? 1 : 0);
       } else if (w[0] == "residues") {
         std::string names;
         for (int i = 0; i < frag->numResidues(); i++)
