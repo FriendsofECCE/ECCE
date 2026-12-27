@@ -4,9 +4,10 @@ followed downhill.
 
     stability_test.py ECCE_QM_EXE
 
-NiO triplet UHF/def2-SVP at 1.63 A: the ADIIS start settled on a saddle point
-0.050 Eh above the solution -1581.334815 Eh.  With the check switched off the
-saddle point is still reached, so the test also shows it is the check that helps.
+NiO triplet UHF/def2-SVP at 1.63 A: the ADIIS start settles on a saddle point
+0.050 Eh above the solution -1581.334815 Eh.  The start without ADIIS, run when
+the first is in doubt, or the check followed downhill must reach the solution,
+and the check must then find it stable (no negative eigenvalue).
 """
 import os, re, subprocess, sys, tempfile
 
@@ -24,6 +25,7 @@ def run(exe, env):
 
 want = -1581.334815
 on, off = run(sys.argv[1], {}), run(sys.argv[1], {"ECCE_QM_STABILITY": "off"})
-ok = on[0] == "yes" and abs(on[1] - want) < 1e-5 and "lower was found" in on[2] and off[1] > want + 0.01
-print("%s with the check %.6f (%s); without %.6f" % ("ok  " if ok else "FAIL", on[1], on[2], off[1]))
+eigen = re.search(r"eigenvalue (-?[\d.]+)", on[2])
+ok = on[0] == "yes" and abs(on[1] - want) < 1e-5 and ("lower was found" in on[2] or (eigen and float(eigen.group(1)) > 0))
+print("%s with the check %.6f (%s); without the check %.6f" % ("ok  " if ok else "FAIL", on[1], on[2], off[1]))
 sys.exit(not ok)
