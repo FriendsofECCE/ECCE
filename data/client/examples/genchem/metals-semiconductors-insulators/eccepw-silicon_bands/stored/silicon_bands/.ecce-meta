@@ -2,11 +2,11 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ECCE-PW, PBE, plane waves (36 Ry), 8x8x8 k-points, the primitive cell with two atoms, bands along the path L, Γ, X, W, K, Γ and density of states; a run of under a minute with two processors. This calculation shows the energy bands of silicon. Open Band Structure under Properties, and beside it that of aluminium_bands and sodium_chloride_bands: the three have the same path and the same energy window. Look at where the filled bands (blue) end and what is above them, and at the density of states at 0 eV.
 .	http://www.emsl.pnl.gov/ecce:application		ECCE-PW
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Thu, 24 Dec 2026 13:15:37 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Sun, 27 Dec 2026 22:56:07 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
 .	http://www.emsl.pnl.gov/ecce:createdWith		9.8.0-dev
-.	http://www.emsl.pnl.gov/ecce:creationdate		Thu, 24 Dec 2026 13:15:15 GMT
+.	http://www.emsl.pnl.gov/ecce:creationdate		Sun, 27 Dec 2026 22:56:04 GMT
 .	http://www.emsl.pnl.gov/ecce:currentVersion		9.8.0-dev
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
@@ -40,7 +40,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798118122.507 idle=0 at=1798118128\nscf cycle=7 energy=-8.4622812503 scferr=2.978e-12/1.0e-10 converged=yes\nscf~ scferr=2.822e-02,1.099e-03,1.683e-05,8.871e-08,6.635e-09,1.553e-10,2.978e-12\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1798412166.219 idle=0 at=1798412166\nscf cycle=7 energy=-8.4622812503 scferr=2.978e-12/1.0e-10 converged=yes\nscf~ scferr=2.822e-02,1.099e-03,1.683e-05,8.871e-08,6.635e-09,1.553e-10,2.978e-12\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,8 +52,8 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		Energy
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Thu, 24 Dec 2026 13:15:21 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Sun, 27 Dec 2026 22:56:05 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1798118120
+.	http://www.emsl.pnl.gov/ecce:submitdate		1798412164
 .	http://www.emsl.pnl.gov/ecce:theory		PW/PW
 .	http://www.emsl.pnl.gov/ecce:version		ecce-pw 9.7.0

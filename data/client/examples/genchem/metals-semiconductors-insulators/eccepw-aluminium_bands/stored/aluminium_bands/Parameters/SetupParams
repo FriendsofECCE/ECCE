@@ -2,6 +2,7 @@ ES.Runtype.ECCEPW.BandPath|L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5; W 0.5 0.25 0.75;
 ES.Runtype.ECCEPW.BandSteps|20||1|1|integer_input
 ES.Runtype.ECCEPW.Bands|1||1|1|toggle_input
 ES.Runtype.ECCEPW.Dos|1||1|1|toggle_input
+ES.Runtype.ECCEPW.DosByElement|0||1|1|toggle_input
 ES.Runtype.ECCEPW.DosGrid|32 32 32||1|1|text_input
 ES.Runtype.ECCEPW.DosWidth|0||1|1|float_input
 ES.Runtype.PW.PrintForces|1||1|1|toggle_input
