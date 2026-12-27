@@ -36,7 +36,8 @@ Psi4 input (per case; `reference uhf` for the doublets, `Gh(F)` for a ghost):
     # for mp2_type df: basis_helper(<the BSE cc-pVDZ-RIFIT file>, key="DF_BASIS_MP2")
     energy('mp2')
 
-Timing, one core (nerdegg, ecce-qm Release build, whole run including the SCF):
+Timing, one core (nerdegg, Intel i7-4930K, ecce-qm Release build, whole run including the SCF):
 water/cc-pVTZ (58 functions) takes 0.45 s with exact integrals (MP2 step
 0.19 s) and 0.29 s density-fitted (MP2 step 0.03 s); benzene/cc-pVDZ fitted
-(114 functions) 6.1 s, of which MP2 0.5 s.
+(114 functions) 6.1 s, of which MP2 0.5 s; benzene/cc-pVTZ fitted (264
+functions) 86 s, of which MP2 4.8 s. With fitting the SCF, not MP2, sets the time.
