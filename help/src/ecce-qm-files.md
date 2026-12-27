@@ -325,6 +325,8 @@ threads 4
 | `energy_coulomb` | electron-electron Coulomb energy |
 | `energy_exchange_hf` | the Hartree-Fock exchange that is part of the energy: the whole exchange for HF, the fraction in a hybrid functional, zero for `svwn` and `pbe` |
 | `energy_xc` | the exchange-correlation energy of the functional (zero for HF) |
+| `energy_x_dft`, `energy_c_dft` | the functional's exchange and correlation parts of `energy_xc`, at the weights the functional uses (DFT only; not for wB97X) |
+| `energy_exchange_exact` | the Hartree-Fock exchange of the final occupied orbitals at full weight, for every method |
 | `grid_electrons` | the number of electrons found by integrating the density on the grid; it should be very close to the true number, and is a check on the grid (DFT only) |
 | `s_squared` | the spin expectation value S^2 |
 | `dipole_au`, `dipole_debye` | the dipole moment vector, and in Debye its three components followed by its length |

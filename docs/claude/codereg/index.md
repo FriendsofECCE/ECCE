@@ -350,6 +350,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM MP2 (#1570)](ecceqm-mp2-1570.md) - energies only (refused before the SCF otherwise), frozen core minus ECP, ghosts freeze nothing, RI sets apart from the JK sets, energy_total is the MP2 total.
 - [ECCE-QM range-separated hybrids (#563)](ecceqm-range-separated-563.md) - `exx` is only the short-range share, the sign convention of libxc, which LC-wPBE and why.
 - [ECCE-QM meta-GGAs (#1570)](ecceqm-meta-gga-1570.md) - tau only in energy and gradient (no kernel), the libxc family test, `r2scan` vs the `r` prefix, 150 radial points.
+- [ECCE-QM exchange and correlation apart (#1570)](ecceqm-xc-parts-1570.md) - parts through the parent functional (omega of CAM/LC parts), wB97X has no split, exact exchange at weight 1 from the final orbitals.
 - [Counterpoise job and properties](counterpoise-job-and-properties-1091.md): one input, split by gensub, block parsed by counterpoise.parse (#1091)
 - [GROMACS Prepare, Mineral from the Builder (#1140)](gromacs-prepare-mineral-from-builder-1140.md) - `minff_topology.py system`, MIN/ions/SOL order, no water layer, genion only for a charge.
 - [GROMACS NPT on a mineral stack: compressibility (#1140)](gromacs-npt-mineral-compressibility-1140.md) - water's value makes C-rescale oscillate and mdrun segfault; default 2e-6 /bar with PeriodicMolecules.

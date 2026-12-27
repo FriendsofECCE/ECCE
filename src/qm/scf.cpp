@@ -247,6 +247,31 @@ double add_long_range_exchange(const FunctionalSpec& fs, const EriStore& eri, bo
 
 }  // namespace
 
+void energy_components(Basis& basis, const ScfOptions& opt, ScfResult& r) {
+  const FunctionalSpec fs = functional_by_name(opt.method);
+  const bool closed = r.reference != Reference::Unrestricted && r.nalpha == r.nbeta;
+  if (!fs.is_hf()) {
+    const Molecule& mol = basis.molecule();
+    XcIntegrator xc(basis, fs, make_grid(mol, opt.grid_radial, opt.grid_angular, opt.grid_prune));
+    const XcEnergyParts p = xc.energy_parts(r.D_a, r.D_b, closed);
+    r.xc_split = p.split;
+    r.e_x_dft = p.x;
+    r.e_c_dft = p.c;
+  }
+  if (fs.exx != 0 && !fs.range_separated()) {
+    // HF and global hybrids already have it: the SCF's exchange over its weight.
+    r.e_exchange_exact = r.e_exchange_hf / fs.exx;
+  } else {
+    std::shared_ptr<const TwoElectron> eri;
+    if (r.fit) eri = r.fit;
+    else eri = std::make_shared<const EriStore>(basis);
+    std::vector<Mat> J, K;
+    eri->jk({r.D_a, r.D_b}, J, K, true);
+    r.e_exchange_exact = -0.5 * ((r.D_a.array() * K[0].array()).sum() + (r.D_b.array() * K[1].array()).sum());
+  }
+  r.have_components = true;
+}
+
 std::shared_ptr<const EriStore> long_range_store(Basis& basis, const FunctionalSpec& fs) {
   constexpr double kMaxBytes = 12e9;  // of both stores
   const double need = 2 * EriStore::bytes_needed(basis.nbf());

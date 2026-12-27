@@ -228,6 +228,9 @@ if(QM_PYTHON3)
   # MP2 against Psi4, counterpoise, refusals (tests/qm/mp2/README.md, #1570).
   add_test(NAME qm_mp2 COMMAND ${QM_PYTHON3} ${_qm_tests}/mp2/mp2_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_mp2 PROPERTIES TIMEOUT 900)
+  # The functional's exchange and correlation apart, exact exchange: Psi4 and the H atom (#1570).
+  add_test(NAME qm_xc_parts COMMAND ${QM_PYTHON3} ${_qm_tests}/xc_parts/xc_parts_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_xc_parts PROPERTIES TIMEOUT 900)
   add_test(NAME qm_excited COMMAND ${QM_PYTHON3} ${_qm_tests}/excited/excited_test.py $<TARGET_FILE:ecce-qm>)
   # Orbitals of equal energy lie along the symmetry axes; nothing else changes.
   add_test(NAME qm_align COMMAND ${QM_PYTHON3} ${_qm_tests}/align_test.py $<TARGET_FILE:ecce-qm>)

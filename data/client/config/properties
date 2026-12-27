@@ -65,6 +65,9 @@ Energy		Hubbard (DFT+U) Energy			EHUBBARD	Energy		PropValue	Components
 Energy		Potential Energy			PE		Energy		PropValue	Components
 Energy		Exchange Energy				EXCHANGE	Energy		PropValue	Components
 Energy		Exchange-Correlation Energy		EXCORR		Energy		PropValue	Components
+Energy		DFT Exchange Energy			EXDFT		Energy		PropValue	Components
+Energy		DFT Correlation Energy			ECDFT		Energy		PropValue	Components
+Energy		Exact Exchange Energy			EXEXACT		Energy		PropValue	Components
 Energy		Kinetic Energy				KE		Energy		PropValue	Components
 Energy		Atomic Energy				AE		Energy		PropTable<Basis Set,Theory>
 # 

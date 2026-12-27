@@ -506,6 +506,87 @@ double XcIntegrator::compute(const Mat& Da, const Mat& Db, bool closed, Mat& Va,
   return Exc;
 }
 
+XcEnergyParts XcIntegrator::energy_parts(const Mat& Da, const Mat& Db, bool closed) {
+  Timed tm("XC exchange and correlation");
+  const bool gga = spec_.gga, mgga = spec_.mgga;
+  const int blk = kBatch;
+  const int nblk = static_cast<int>(impl_->batches.size());
+  const int pol = closed ? 0 : 1;
+  XcEnergyParts out;
+  // Each libxc part is evaluated from its initialised parent, so the parts of a
+  // range-separated functional keep the parent's omega and weights.
+  auto kind_of = [](const xc_func_type* p) {
+    const int k = p->info->kind;
+    return k == XC_EXCHANGE ? 0 : k == XC_CORRELATION ? 1 : 2;
+  };
+  double sum[3] = {0, 0, 0};
+#pragma omp parallel
+  {
+    std::vector<std::unique_ptr<Func>> fs;
+    for (int id : spec_.libxc_ids) fs.emplace_back(new Func(id, pol));
+    struct Part { const xc_func_type* p; double w; int kind; };
+    std::vector<Part> parts;
+    for (auto& f : fs) {
+      const xc_func_type* p = &f->f;
+      if (p->n_func_aux == 0) parts.push_back({p, 1.0, kind_of(p)});
+      for (int i = 0; i < p->n_func_aux; ++i) parts.push_back({p->func_aux[i], p->mix_coef[i], kind_of(p->func_aux[i])});
+    }
+    double st[3] = {0, 0, 0};
+    AoValues ao;
+    Mat Dl, t;
+    std::vector<double> xyz(3 * blk);
+#pragma omp for schedule(dynamic)
+    for (int ib = 0; ib < nblk; ++ib) {
+      const Impl::Batch& B = impl_->batches[ib];
+      const size_t g0 = B.g0;
+      const int n = B.n;
+      for (int g = 0; g < n; ++g) {
+        xyz[3 * g] = grid_.x[g0 + g]; xyz[3 * g + 1] = grid_.y[g0 + g]; xyz[3 * g + 2] = grid_.z[g0 + g];
+      }
+      eval_ao(basis_, xyz.data(), n, gga ? 1 : 0, ao, &B.shells);
+      Vec rho[2], gr[2][3], ka, kb;
+      gather(Da, B.ao, Dl);
+      mul(ao.phi, Dl, t);
+      density_from(ao, t, gga, rho[0], gr[0]);
+      if (mgga) tau_from(ao, Dl, t, ka);
+      if (!closed) {
+        gather(Db, B.ao, Dl);
+        mul(ao.phi, Dl, t);
+        density_from(ao, t, gga, rho[1], gr[1]);
+        if (mgga) tau_from(ao, Dl, t, kb);
+      } else {
+        // libxc's unpolarised input is the total density: twice the alpha one.
+        rho[0] *= 2;
+        if (gga) for (int e = 0; e < 3; ++e) gr[0][e] *= 2;
+        ka *= 2;
+      }
+      const int ns = closed ? 1 : 2;
+      std::vector<double> r, s;
+      xc_inputs(ns, n, gga, rho, gr, r, s);
+      std::vector<double> tau(mgga ? r.size() : 0), lap(tau.size(), 0.0), zk(n);
+      for (int g = 0; mgga && g < n; ++g) {
+        if (closed) tau[g] = ka[g];
+        else { tau[2 * g] = ka[g]; tau[2 * g + 1] = kb[g]; }
+      }
+      for (const Part& q : parts) {
+        std::fill(zk.begin(), zk.end(), 0.0);
+        if (q.p->info->family == XC_FAMILY_LDA) xc_lda_exc(q.p, n, r.data(), zk.data());
+        else if (is_mgga(q.p)) xc_mgga_exc(q.p, n, r.data(), s.data(), lap.data(), tau.data(), zk.data());
+        else xc_gga_exc(q.p, n, r.data(), s.data(), zk.data());
+        double e = 0;
+        for (int g = 0; g < n; ++g) e += grid_.w[g0 + g] * (closed ? r[g] : r[2 * g] + r[2 * g + 1]) * zk[g];
+        st[q.kind] += q.w * e;
+      }
+    }
+#pragma omp critical
+    for (int k = 0; k < 3; ++k) sum[k] += st[k];
+  }
+  out.x = sum[0];
+  out.c = sum[1];
+  out.split = sum[2] == 0.0;
+  return out;
+}
+
 void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vector<double>& grad) {
   Timed tm("XC gradient");
   const int nb = basis_.nbf();

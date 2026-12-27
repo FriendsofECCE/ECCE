@@ -2461,6 +2461,31 @@ CASES = [
         },
     ),
     dict(
+        # The functional's exchange and correlation apart, exact exchange (#1570).
+        name='ecceqm-xc-parts',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_pbe0_xc_parts.qmout',
+        parse_args=('.', 'Energy', 'DFT', 'DFT', '0'),
+        silent_ok={'*': 'only the exchange and correlation keys are pinned here'},
+        expect={
+            'EXDFT': dict(keys={'EXDFT': {'values': '-6.704206547728', 'units': 'Hartree'}}),
+            'ECDFT': dict(keys={'ECDFT': {'values': '-0.331500486298', 'units': 'Hartree'}}),
+            'EXEXACT': dict(keys={'EXEXACT': {'values': '-8.957584140409', 'units': 'Hartree'}}),
+        },
+    ),
+    dict(
+        # MP2 total and correlation energy (#1570), density fitted, frozen core.
+        name='ecceqm-mp2',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_mp2.qmout',
+        parse_args=('.', 'Energy', 'MP2', 'RHF', '0'),
+        silent_ok={'*': 'only the MP2 keys are pinned here'},
+        expect={
+            'EMP2': dict(keys={'EMP2': {'values': '-76.228422896574', 'units': 'Hartree'}}),
+            'CORRELTN': dict(keys={'CORRELTN': {'values': '-0.201650843181', 'units': 'Hartree'}}),
+        },
+    ),
+    dict(
         name='ecceqm-scf-trace',
         desc='ecceqm.desc',
         fixture='ecceqm/water_scf_trace.qmout',

@@ -379,6 +379,53 @@ transition-state searches), no solvent, no D3(BJ), no improved virtual
 orbitals, no excited states, no polarizability or Raman. A deck that asks for
 one of these stops before the SCF.
 
+## Exchange and correlation apart
+
+For a density functional the output also gives the functional's **exchange**
+and **correlation** energies separately, and for every method the **exact
+exchange** of the final orbitals. Comparing them shows where a functional's
+error comes from, and whether the errors in exchange and in correlation cancel.
+
+| Line (property) | Meaning |
+|---|---|
+| `energy_x_dft` (DFT Exchange Energy) | the exchange part of the functional, at the weight the functional gives it: all of PBE exchange for PBE, 75 % of it for PBE0, 90 % of TPSS exchange for TPSSh, 8 % Slater plus 72 % Becke 88 for B3LYP. For CAM-B3LYP and LC-wPBE it includes the attenuated (short-range) DFT exchange; their long-range exact exchange is in `energy_exchange_hf` |
+| `energy_c_dft` (DFT Correlation Energy) | the correlation part of the functional |
+| `energy_exchange_exact` (Exact Exchange Energy) | the Hartree-Fock exchange energy of the occupied orbitals at full weight and over the whole Coulomb operator, for Hartree-Fock (where it equals `energy_exchange_hf`) and for every functional, including those that contain no exact exchange |
+
+`energy_x_dft` and `energy_c_dft` add up to `energy_xc`. wB97X has no such
+split: Libxc evaluates it only as a whole, so these two lines are missing for
+it. With density fitting the exact exchange is the fitted one.
+
+**Example: the hydrogen atom.** With one electron there is no electron to
+exchange with or to correlate with, so the exact exchange energy is minus the
+Coulomb energy (the electron's repulsion with its own charge cloud is cancelled
+completely) and the correlation energy is zero. Hartree-Fock satisfies both:
+with aug-cc-pV5Z, `energy_exchange_hf` = −`energy_coulomb` = −0.31249 hartree and
+the energy is −0.49999 hartree, against the exact −0.5. With the same basis set:
+
+| | E | `energy_coulomb` | `energy_x_dft` | `energy_c_dft` |
+|---|---|---|---|---|
+| SVWN | −0.47867 | 0.29838 | −0.25641 | −0.02166 |
+| PBE | −0.49998 | 0.30683 | −0.30176 | −0.00571 |
+| PBE0 | −0.50132 | 0.30865 | −0.22730 (+ 0.25 × −0.30865 exact) | −0.00580 |
+
+PBE exchange is 0.0051 hartree too weak (−0.30176 against −0.30683): part of
+the electron's repulsion with itself is left over, the **self-interaction
+error**. PBE correlation, which should vanish, is −0.0057 hartree. The two
+errors nearly cancel, so the PBE energy of the H atom is close to −0.5. In
+PBE0 a quarter of the exchange is exact, and the exchange error falls to
+0.0042 hartree. The local density approximation (SVWN) misses 0.042 hartree of
+exchange and has 0.022 hartree of spurious correlation.
+
+Over a reaction, take the difference of each line between products and
+reactants (or between a transition state and the reactant) and compare the
+exchange difference of the functional with that of the exact exchange: where
+the exchange error is large and the correlation difference has the opposite
+sign, the functional is right for the wrong reasons.
+
+The parts cost one more pass over the integration grid at the end of the run,
+and, for a functional without exact exchange, one more exchange build.
+
 ## Excited states
 
 Tick **Calculate excited states** under **Excited States** in **Theory
@@ -526,7 +573,8 @@ as their origin. Cite F. Weigend, J. Comput. Chem. 2008, 29, 167
 ## What you get
 
 - the total energy, and its parts (nuclear repulsion, one-electron, Coulomb,
-  exchange, exchange-correlation);
+  exchange, exchange-correlation), with the functional's exchange and
+  correlation apart and the exact exchange (see *Exchange and correlation apart*);
 - orbital energies and occupations, the HOMO and LUMO, and the orbital
   coefficients, so the molecular orbitals can be drawn and the orbital
   diagram shown (the orbital diagram is shown by default; untick **Show the MO

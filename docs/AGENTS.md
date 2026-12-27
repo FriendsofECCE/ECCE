@@ -2115,6 +2115,18 @@ lines: `method mp2`, `mp2_frozen_core true|false <n>`, `mp2_density_fitting`,
 `energy_mp2`; the importer restores both settings and the properties `CORRELTN` and `EMP2`
 are stored. `verifyinput` flags each refused keyword and `romp2` with an open shell.
 
+**ECCE-QM exchange and correlation apart** (#1570): every converged ECCE-QM run
+prints, after `energy_xc`, `energy_x_dft` and `energy_c_dft` (DFT only: the functional's
+exchange and correlation parts at the weights it uses, so 0.75 PBE exchange for PBE0;
+they add up to `energy_xc`; none for wB97X, which libxc evaluates whole) and
+`energy_exchange_exact` (always, HF included: the Hartree-Fock exchange of the final
+occupied orbitals at weight 1 over the full 1/r; fitted when `density_fitting true`).
+`energy_exchange_hf` and `energy_xc` are unchanged. Stored as the properties `EXDFT`,
+`ECDFT` and `EXEXACT` (Energies panel, Components). No input keyword; nothing to set
+in a script. For one electron (H atom) the exact values are E_x = -`energy_coulomb`
+and E_c = 0, so `energy_x_dft + energy_coulomb` is the functional's self-interaction
+error in exchange.
+
 **ECCE-QM range-separated hybrids**: `method cam-b3lyp`, `wb97x` or `lc-wpbe` in
 a `.qm` deck (prefix `u` or `ro` as for the others). Energy, gradient, optimisation
 and scans; frequencies and Raman by finite differences (slow). Memory is twice
