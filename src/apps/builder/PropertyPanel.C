@@ -9,6 +9,9 @@
 #include "PropertyPanel.H"
 #include "PropertyPanelFactory.H"
 #include "Builder.H"
+#include <wx/choice.h>
+#include <wx/sizer.h>
+#include <wx/stattext.h>
 
 
 IMPLEMENT_DYNAMIC_CLASS(PropertyPanel, wxScrolledWindow)
@@ -435,4 +438,40 @@ bool PropertyPanel::prefersFloating() const
 wxSize PropertyPanel::preferredFloatingSize() const
 {
   return wxSize(900, 700);
+}
+
+
+void PropertyPanel::addEntryChoice()
+{
+  if (p_entryChoice || !p_description || p_description->entry.empty() ||
+      !GetSizer())
+    return;
+  wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+  row->Add(new wxStaticText(this, wxID_ANY, _("Method:")), 0,
+           wxALIGN_CENTER_VERTICAL | wxRIGHT, 5);
+  p_entryChoice = new wxChoice(this, wxID_ANY);
+  row->Add(p_entryChoice, 1, wxALIGN_CENTER_VERTICAL);
+  GetSizer()->Insert(0, row, 0, wxEXPAND | wxALL, 3);
+  p_entryChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event) {
+    const int i = event.GetSelection();
+    if (i >= 0 && i < (int)p_entryNames.size() && p_entryNames[i] != getName())
+      if (Builder *b = builder()) b->showEntryMember(p_entryNames[i]);
+  });
+  //  Until the Builder lists the others (only in the list + detail
+  //  layout), the choice names this panel's own method.
+  setEntryChoices(std::vector<string>(1, getName()));
+}
+
+
+void PropertyPanel::setEntryChoices(const std::vector<string>& names)
+{
+  if (!p_entryChoice) return;
+  if (names != p_entryNames) {
+    p_entryNames = names;
+    wxArrayString labels;
+    for (const string& n : names) labels.Add(wxString(n));
+    p_entryChoice->Set(labels);
+  }
+  for (size_t i = 0; i < p_entryNames.size(); ++i)
+    if (p_entryNames[i] == getName()) p_entryChoice->SetSelection((int)i);
 }

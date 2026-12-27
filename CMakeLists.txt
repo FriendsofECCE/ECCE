@@ -8635,6 +8635,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_property_groups PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # One Charges entry under Orbitals with a choice of method (#1554).
+  add_test(NAME apps_charges_entry
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/charges_entry_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_charges_entry PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # The vibrational spectrum as CSV (#392).
   add_test(NAME apps_spectrum_csv
            COMMAND ${PYTHON3_EXECUTABLE}

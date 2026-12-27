@@ -114,7 +114,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
 `libatom` `library` `libsearch` `ligand` `ligands` `manipulator` `markclean`
 `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
-`menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
+`menu` `menuenabled` `menustate` `method` `minsizes` `modal` `mode` `molsurface`
 `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
 `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
 `plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
@@ -1112,9 +1112,23 @@ table and playback refer to the active calculation. Test:
 `tests/apps/scan_compare_test.py`, with isolated stored fixtures copied from
 an existing scan example. Put `background 1 1 1` before screenshots.
 
+### Charges: one entry, a choice of method (#1554)
+
+The Properties list (list + detail layout) has one row **Orbitals/Charges**
+for every atomic charge set; the panels keep their names (`Mulliken Charges`,
+`Löwdin Charges`, `CHELPG / ESP-Fitted Charges`, `Natural (NPA) Charges,
+computed by ECCE`, `Partial Charges`, ...) and are the methods of a
+**Method** choice at the top of the panel. Panels sharing a row carry
+`<entry>Charges</entry>` in PropertyPanelDescriptor.xml. Builder script:
+`list Charges` opens the method shown last (else the first the calculation
+has); `list <panel name>` still opens that method; `method` prints
+`BUILDER: method SHOWN|CHOICE|...` for the shown panel and `method <panel
+name>` chooses one. Bond orders and spin moments moved to the group
+**Population analysis**.
+
 ### Bond orders (#576)
 
-Properties > Charges > Bond Orders is the property `BONDORDER`: one row per
+Properties > Population analysis > Bond Orders is the property `BONDORDER`: one row per
 atom pair (`C1-O2`, atoms from 1), columns distance (angstrom) and Mayer bond
 order, pairs above 0.1, final geometry. ECCE-QM (`begin bond_orders mayer` in
 its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is

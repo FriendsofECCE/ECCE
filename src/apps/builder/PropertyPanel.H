@@ -8,6 +8,7 @@
   using std::set;
 #include <string>
   using std::string;
+#include <vector>
 
 #include "dsm/ResourceDescriptor.H"
 
@@ -22,6 +23,7 @@ class Builder;
 class IPropCalculation;
 class PropertyPanelDescription;
 class wxCustomButton;
+class wxChoice;
 
 
 /**
@@ -149,6 +151,16 @@ class PropertyPanel : public wxScrolledWindow, public ewxStyledWindow
     /** Height at which the first plot is in view without scrolling; -1 without one. */
     int plotRoomHeight() const { return p_plotRoom; }
 
+    /**
+     * Panels that share one row of the Properties list (<entry> in
+     * PropertyPanelDescriptor.xml, one method each) put a choice of method
+     * at their top; the Builder fills it with the panels the calculation has.
+     */
+    void addEntryChoice();
+    void setEntryChoices(const std::vector<string>& names);
+    const std::vector<string>& entryChoices() const { return p_entryNames; }
+    wxChoice *entryChoice() const { return p_entryChoice; }
+
   protected:
     virtual void initialize();
     virtual wxSize DoGetBestSize() const override;
@@ -168,6 +180,8 @@ class PropertyPanel : public wxScrolledWindow, public ewxStyledWindow
     int p_contentHeight = 0;     // what the content needs, 0 when it does not scroll
     bool p_inLayout = false;
     PlotRoom::Order p_order;
+    wxChoice *p_entryChoice = 0;
+    std::vector<string> p_entryNames;
 
     static set<PropertyPanel*> p_allPropertyPanels;
     static map<string, set<PropertyPanel*> > p_propertyPanels;

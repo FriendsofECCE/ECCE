@@ -153,7 +153,7 @@ The values are remembered by the Builder.
 
 ## Bond orders from a calculation
 
-**Bond Orders** (Properties, under Charges) lists the Mayer bond order of each
+**Bond Orders** (Properties, under Population analysis) lists the Mayer bond order of each
 pair of atoms: roughly, how many electron pairs the two atoms share in the
 computed wave function. A single bond gives about 1, a double bond about 2, and
 a C–C bond in benzene about 1.4. Compare similar bonds computed with the same

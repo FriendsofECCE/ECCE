@@ -236,6 +236,9 @@
 #include "IRCPanel.H"
 #include "ContactsPanel.H"
 #include "IsotopePanel.H"
+#include "PropertyPanelFactory.H"
+#include <wx/choice.h>
+#include <algorithm>
 #include "UvVisPanel.H"
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
@@ -2447,7 +2450,12 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             GetEventHandler()->ProcessEvent(ev);
           }
         } else if (w[0] == "list") {
-          if (!p_index || !p_index->click(name))
+          //  A method of a shared row (Charges) keeps its old name here.
+          const bool member = !PropertyPanelFactory::getPropertyPanelFactory()
+              .entryOf(name).empty() && p_mgr.GetPane(wxString(name)).IsOk();
+          if (member && p_index && p_panelMode == PANELS_DETAIL)
+            showEntryMember(name);
+          else if (!p_index || !p_index->click(name))
             outcome = "not in the Properties list: " + name;
         } else {
           VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(
@@ -2762,6 +2770,32 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         if (p_index)
           for (const auto& e : p_index->listing())
             fprintf(stderr, "BUILDER: entry %s\n", e.c_str());
+      } else if (w[0] == "method") {
+        //  method [NAME]: the shown panel's choice of method (Charges) as
+        //  "BUILDER: method SHOWN|CHOICE|CHOICE...", or NAME chosen in it.
+        PropertyPanel *shown = dynamic_cast<PropertyPanel*>(p_detail);
+        string name;
+        for (size_t i = 1; i < w.size(); ++i) name += (i > 1 ? " " : "") + w[i];
+        if (!shown || !shown->entryChoice()) {
+          outcome = "the shown panel has no choice of method";
+        } else if (name.empty()) {
+          string line = shown->getName();
+          for (const string& n : shown->entryChoices()) line += "|" + n;
+          fprintf(stderr, "BUILDER: method %s\n", line.c_str());
+        } else {
+          const std::vector<string>& names = shown->entryChoices();
+          auto at = std::find(names.begin(), names.end(), name);
+          if (at == names.end()) {
+            outcome = "no method " + name + " in the choice";
+          } else {
+            wxChoice *choice = shown->entryChoice();
+            choice->SetSelection(int(at - names.begin()));
+            wxCommandEvent ev(wxEVT_CHOICE, choice->GetId());
+            ev.SetEventObject(choice);
+            ev.SetInt(choice->GetSelection());
+            choice->GetEventHandler()->ProcessEvent(ev);
+          }
+        }
       } else if (w[0] == "vibnote" && w.size() == 1) {
         //  vibnote: what the Vibrational Frequencies panel's note line shows (#1042).
         NModePanel *nm = 0;

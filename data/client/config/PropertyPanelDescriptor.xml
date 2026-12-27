@@ -27,6 +27,10 @@
       Whether this panel can be maximized.  Useful for panels that are
       otherwise a fixed size but are useful to be maximized e.g. plots, tables.
     </allowMax>
+    <entry>
+      Optional: panels with the same entry are one row of the Properties
+      list (one method each); a choice at the top of each switches.
+    </entry>
     <xAxis>, <yAxis>
       Axis titles with the unit, for TablePlotPropertyPanel.
     </xAxis>
@@ -201,7 +205,6 @@
   </PropertyPanel>
 
 
-
   <PropertyPanel>
     <name>Geometry Trace</name>
     <group>Geometry</group>
@@ -302,45 +305,10 @@
     <property type="tsvector" indexedBy="Wave Step"/>
   </PropertyPanel>
 
-  <PropertyPanel>
-    <name>Mulliken Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="MULLIKEN"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>Löwdin Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="LOEWDIN"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>Hirshfeld Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="HIRSHFELD"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>Hirshfeld (Gaussian or unstated reference)</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="HIRSHFELDGAUSS"/>
-  </PropertyPanel>
 
   <PropertyPanel>
     <name>Bond Orders</name>
-    <group>Charges</group>
+    <group>Population analysis</group>
     <class>BondOrderPanel</class>
     <consumer>true</consumer>
     <property name="BONDORDER"/>
@@ -348,7 +316,7 @@
 
   <PropertyPanel>
     <name>Mulliken Spin Moments</name>
-    <group>Charges</group>
+    <group>Population analysis</group>
     <class>MullikenPanel</class>
     <consumer>true</consumer>
     <allowPin>false</allowPin>
@@ -357,7 +325,7 @@
 
   <PropertyPanel>
     <name>Hirshfeld Spin Moments</name>
-    <group>Charges</group>
+    <group>Population analysis</group>
     <class>MullikenPanel</class>
     <consumer>true</consumer>
     <allowPin>false</allowPin>
@@ -366,84 +334,13 @@
 
   <PropertyPanel>
     <name>Spin Moments (atomic spheres)</name>
-    <group>Charges</group>
+    <group>Population analysis</group>
     <class>MullikenPanel</class>
     <consumer>true</consumer>
     <allowPin>false</allowPin>
     <property name="SPHERESPIN"/>
   </PropertyPanel>
 
-  <PropertyPanel>
-    <name>CM5 Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="CM5"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>MBIS Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="MBIS"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>Natural (NPA) Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="NPA"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>Natural (NPA) Charges, computed by ECCE</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="NPAECCE"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>AIM (Bader) Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="AIM"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>APT Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="APT"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>CHELPG / ESP-Fitted Charges</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="ESPFIT"/>
-  </PropertyPanel>
-
-  <PropertyPanel>
-    <name>Merz-Kollman Charges (ESP-Fitted)</name>
-    <group>Charges</group>
-    <class>MullikenPanel</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="MKFIT"/>
-  </PropertyPanel>
 
   <PropertyPanel>
     <name>MOs</name>
@@ -459,6 +356,136 @@
     <class>SurfacesPanel</class>
     <consumer>false</consumer>
     <allowPin>false</allowPin>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Mulliken Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="MULLIKEN"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Löwdin Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="LOEWDIN"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Hirshfeld Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="HIRSHFELD"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Hirshfeld (Gaussian or unstated reference)</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="HIRSHFELDGAUSS"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>CM5 Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="CM5"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>MBIS Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="MBIS"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Natural (NPA) Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="NPA"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Natural (NPA) Charges, computed by ECCE</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="NPAECCE"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>AIM (Bader) Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="AIM"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>APT Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="APT"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>CHELPG / ESP-Fitted Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="ESPFIT"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Merz-Kollman Charges (ESP-Fitted)</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="MKFIT"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Partial Charges</name>
+    <group>Orbitals</group>
+    <entry>Charges</entry>
+    <class>PartialCharges</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="ESPCHARGE"/>
   </PropertyPanel>
 
   <PropertyPanel>
@@ -782,15 +809,6 @@
     <property name="VIBRAMDEPOL"/>
   </PropertyPanel>
 
-
-  <PropertyPanel>
-    <name>Partial Charges</name>
-    <group>Charges</group>
-    <class>PartialCharges</class>
-    <consumer>true</consumer>
-    <allowPin>false</allowPin>
-    <property name="ESPCHARGE"/>
-  </PropertyPanel>
 
   <!-- Spectrum displays -->
   <PropertyPanel>
