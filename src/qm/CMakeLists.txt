@@ -40,7 +40,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/d3/d3.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/geom.cmake)
 add_library(eccems STATIC
   basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
-  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp tscheck.cpp tspath.cpp irc.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp)
+  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
 target_link_libraries(eccems PUBLIC eccegeom ecce_d3 Eigen3::Eigen cint qm_xc)

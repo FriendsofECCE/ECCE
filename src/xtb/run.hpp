@@ -4,6 +4,7 @@
 #pragma once
 #include "conformers.hpp"
 #include "gfn2.hpp"
+#include "../qm/irc.hpp"
 
 #include <iosfwd>
 #include <string>
@@ -15,6 +16,26 @@ struct RunOptions {
   std::string convergence = "normal";  // or "tight": the limits of ecce-qm
   int maxSteps = 0;                    // of the optimiser; 0: 200 or 3 per atom
   bool conformers = false;
+  // The run types of ecce-qm, with its keywords: ts (from a guess, or between
+  // a reactant and a product), irc, held coordinates and a scan.
+  bool ts = false, irc = false;
+  std::vector<qm::GeoConstraint> constraints;
+  struct Scan {
+    bool on = false;
+    qm::GeoConstraint coordinate;
+    double start = 0, end = 0;  // bohr or radian
+    int points = 0;
+    double value(int k) const { return points < 2 ? start : start + (end - start) * k / (points - 1); }
+  } scan;
+  bool twoEnds = false, hasGuess = false;
+  Molecule reactant, product;
+  int tsImages = 9;
+  int tsHessianEvery = -1;              // -1: every step up to 40 atoms, else at the start only
+  int tsMode = 0;
+  bool hasTsFollow = false;
+  qm::GeoConstraint tsFollow;
+  qm::IrcOptions ircOptions;
+  int ircDirection = 0;                 // 0 both, 1 forward, -1 backward
   SearchOptions search;
   std::string xyzFile;                 // the final geometry (all conformers), if not empty
 };
