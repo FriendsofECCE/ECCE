@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""The total energy: the number at the end of the "::" line openmolcas.desc picked."""
+import re
+import sys
+
+found = re.search(r'(-?\d+\.\d+)\s*$', sys.stdin.readline())
+if found:
+    print('key: TE\nsize:\n1\nvalues:\n%s\nunits:\nHartree\nEND' % found.group(1))

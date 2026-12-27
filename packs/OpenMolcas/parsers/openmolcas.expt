@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Imports an output: writes <name>.param (settings) and <name>.frag (geometry)."""
+import re
+import sys
+from pathlib import Path
+
+out = Path(sys.argv[-1])
+text = out.read_text(encoding='utf-8', errors='replace')
+echo = re.search(r'^\+\+ -+\s+Input file\s+-+\s*\n(.*?)^-- -{10,}', text, re.S | re.M)
+deck = echo.group(1) if echo else ''
+table = re.search(r'Center\s+Label\s+x\s+y\s+z\s+x\s+y\s+z\s*\n(.*?)\n\s*\n', text, re.S)
+atoms = re.findall(r'^\s+\d+\s+([A-Za-z]+)\d*\s+(?:-?\d+\.\d+\s+){3}(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)',
+                   table.group(1), re.M) if table else []
+if not atoms or '&' not in deck:
+    print('No geometry, or no OpenMolcas input, found in %s' % out)
+    sys.exit(1)
+
+
+def setting(module, name, default=None):
+    body = re.search(r'^\s*&%s\s*\n(.*?)(?=^\s*&|^\s*>>>|\Z)' % module, deck, re.M | re.S | re.I)
+    found = re.search(r'^\s*%s\s*=?\s*(.*?)\s*$' % name, body.group(1), re.M | re.I) if body else None
+    return found.group(1) if found else default
+
+
+charge = setting('RASSCF', 'Charge') or setting('SCF', 'Charge') or '0'
+multiplicity = setting('RASSCF', 'Spin') or setting('SCF', 'Spin') or '1'
+basis = setting('GATEWAY', 'Basis', 'ANO-RCC-VDZP')
+settings = [('title', out.stem)]
+if re.search(r'^\s*&CASPT2', deck, re.M | re.I):
+    kind = 'XMS-CASPT2' if setting('CASPT2', 'XMultistate') else 'MS-CASPT2' if setting('CASPT2', 'Multistate') else 'SS-CASPT2'
+    settings += [('Category', 'Multiconfigurational'), ('Theory', 'CASPT2'), ('ES.Theory.CASPT2.Kind', kind)]
+elif re.search(r'^\s*&RASSCF', deck, re.M | re.I):
+    settings += [('Category', 'Multiconfigurational'), ('Theory', 'CASSCF')]
+else:
+    settings += [('Category', 'SCF'), ('Theory', 'UHF' if re.search(r'^\s*UHF\b', deck, re.M | re.I) else 'RHF')]
+if settings[1][1] == 'Multiconfigurational':
+    active = (setting('RASSCF', 'nActEl') or '2').split()[0]
+    roots = (setting('RASSCF', 'CiRoot') or '1').split()[0]
+    settings += [('ES.Theory.CAS.Electrons', active), ('ES.Theory.CAS.Orbitals', setting('RASSCF', 'Ras2', '2')),
+                 ('ES.Theory.CAS.Roots', roots)]
+settings += [('ES.Theory.OpenMolcas.Basis', basis),
+             ('RunType', 'Geometry' if re.search(r'^\s*&SLAPAF', deck, re.M | re.I) else 'Energy'),
+             ('Charge', charge), ('ES.ChemSys.Multiplicity', multiplicity)]
+out.with_suffix('.param').write_text(''.join('%s:\t%s\n' % s for s in settings))
+out.with_suffix('.frag').write_text(
+    'title:\t%s\ntype:\tmolecule\ncharge:\t%s\nnum_atoms:\t%d\natom_info:\tsymbol cart\natom_list:\n%s'
+    % (out.stem, charge, len(atoms), ''.join(' %s\n' % ' '.join((a[0].capitalize(),) + a[1:]) for a in atoms)))

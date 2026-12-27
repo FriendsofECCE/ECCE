@@ -1,0 +1,4 @@
+Energy	CASPT2 Energy	ECASPT2	Energy	PropValue
+Energy	CASSCF State Energies	MCSTATES	Energy	PropTable<State,Method>
+Energy	CASPT2 State Energies	CASPT2STATES	Energy	PropTable<State,Method>
+EStruct	Natural Orbital Occupations	NOOCC	NA	PropTable<Orbital,Property>
