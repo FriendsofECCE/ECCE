@@ -133,6 +133,9 @@ def check(lines, told, finding):
         if line.startswith('# not as in GROMACS, '):
             finding('UNSURE', i, 'cutoffs', 'This differs from the GROMACS run in the folder: {}. Energies, '
                     'densities and pressures then differ too.'.format(line[len('# not as in GROMACS, '):].strip()))
+        elif line.startswith('# not as asked, '):
+            # a system built in ECCE that came out other than its settings said
+            finding('UNSURE', i, 'system', line[len('# not as asked, '):].strip())
     if 'kspace_style' in where and abs(net) > 5e-3:
         finding('UNSURE', where['begin'] + start, 'charge',
                 'The periodic cell has a net charge of {:.3f} e; LAMMPS runs it with a neutralising background.'.format(net))

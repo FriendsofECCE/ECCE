@@ -35,8 +35,8 @@ which the Debian program has.
   flexible SPC model.
 - **MINFF**: minerals with an angle term for each O-metal-O angle; choose its
   force constant. A mineral with water and MINFF runs with the
-  force field **Molecular** instead: prepare it for GROMACS (Mineral, from the Builder) and
-  give that folder. All water models of the Prepare work.
+  force field **Molecular** instead, with **System from** set to *the structure shown, as a
+  mineral (MINFF)*; see [below](#a-system-built-in-ecce).
 
 ClayFF and MINFF need a periodic cell. If the structure has an atom the force
 field does not know, ECCE says which type is missing and writes no input.
@@ -45,8 +45,8 @@ field does not know, ECCE says which type is missing and writes no input.
   [below](#a-bead-spring-polymer-melt).
 
 - **Molecular**: molecules, water and ions with a force field such as AMBER, GAFF
-  or OPLS-AA, prepared for GROMACS; see
-  [below](#a-system-prepared-for-gromacs).
+  or OPLS-AA, prepared for GROMACS or built in ECCE; see
+  [below](#a-system-prepared-for-gromacs) and [A system built in ECCE](#a-system-built-in-ecce).
 
 - **ReaxFF**: a reactive force field; see [below](#reactions-with-a-reactive-force-field).
 - **EAM**, **MEAM**, **Tersoff** and **StillingerWeber**: potentials for metals
@@ -322,8 +322,8 @@ its bond lengths can differ a little from the rigid ones.
 ECCE writes no input, and says why, when
 
 - the folder has no topology, or no structure with the same number of atoms;
-- the force field files are neither in the folder nor on this machine: install
-  GROMACS here, or name the folder of a run made after the Prepare;
+- a force field file is neither in the folder, nor in an installed GROMACS, nor among
+  the force fields that come with ECCE: the message names the file;
 - the topology has a term that is not converted: water with five sites
   (TIP5P), hydrogens made virtual, position restraints that are switched on, or a second state for free energies;
 - the time step is above 1 fs and a carbon has four hydrogens (methane, ammonium): LAMMPS can hold
@@ -334,6 +334,30 @@ of LAMMPS. They place the fourth site themselves, so the calculation has three a
 with the charge of the fourth site on the oxygen. Energies and forces are those of GROMACS.
 To compare the energy of one structure, give GROMACS the fourth site exactly: at step 0 it uses the
 site as it stands in the `.gro` file, whose three decimals change the energy by 0.3 %.
+
+### A system built in ECCE
+
+LAMMPS needs no GROMACS for these systems: ECCE builds them on this computer, with
+the force fields that come with it, each time the input is written. Choose the theory
+**Molecular** and, in **Theory Details**, **System from**:
+
+- *a box of molecules*: water, salt (that many Na⁺ and Cl⁻ each), Lennard-Jones atoms,
+  or a molecule of your own (its `.itp`, with the `.gro` of one molecule of the same name
+  beside it), one kind or two, packed at the density you give. Choose the force field and
+  the water model; a molecule of your own must use that force field's atom types. The
+  packing is the one GROMACS Prepare uses for a box of molecules. If not every molecule
+  fits, the box holds fewer, the input says so in a comment and the Input Checker warns;
+  lower the density, then equilibrate at constant pressure. A box of up to 100 000 atoms.
+- *the structure shown, as a mineral (MINFF)*: the structure in the Builder with its
+  periodic cell. An O with two H closer than 1.25 Å is a water and runs as the water model
+  you choose; lone atoms of Li, Na, K, Rb, Cs, F, Cl, Br and I are ions; everything else
+  is the mineral, typed by MINFF with the angle constant you choose. Nothing is added
+  or moved.
+- *a GROMACS run folder*: as above; also any folder with `topol.top` and `conf.gro`, such
+  as a builder writes.
+
+A system built in ECCE has no `.mdp`: the values under **Range** are used. Proteins
+need a GROMACS Prepare (pdb2gmx): build them there and name the folder.
 
 ### Martini beads
 

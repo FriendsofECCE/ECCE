@@ -3877,6 +3877,22 @@ Five-site water, virtual hydrogens, active position restraints and free-energy s
 refused by name; bonds with hydrogen on an atom that has four (methane) stay flexible, and a `TimeStep` above 1 fs is then refused.
 Test: `lammps_prepared`.
 
+`ES.Theory.LAMMPS.SystemSource` (#1550) = `a GROMACS run folder` (default, also when the key
+is missing: the folder above) | `a box of molecules` | `the structure shown, as a mineral (MINFF)`.
+The last two need no GROMACS: ai.lammps (`lammps_built.py`) writes `topol.top` and `conf.gro`
+into a temporary folder each time the deck is written and reads it as a prepared folder,
+with the cutoffs of Theory Details. Box keys, as GROMACS Prepare's box (`gmx_box.py`, now in the
+core install): `BoxForceField` (oplsaa | amber99sb-ildn | charmm27 | gromos54a7), `BoxWater`
+(spce | tip3p | tip4p | tip4pew | spc), `BoxKind1` (water | salt | lj | mol), `BoxN1`, `BoxKind2`
+(none | ...), `BoxN2`, `BoxDensity` (g/cm³), `BoxAtom1`/`BoxAtom2` (lj: name σ/nm ε/(kJ/mol)
+mass), `BoxMolecule1`/`BoxMolecule2` (mol: path of an `.itp` with the `.gro` of one molecule
+beside it); salt N is that many NA and CL each; at most 100 000 atoms. Molecules that do not
+fit give `# not as asked, ...` (Input Checker: UNSURE, `system`). Mineral keys: `MineralAngle`
+(0 | 250 | 500 | 1500), `MineralWater` (opc3 | opc | spce | tip3p | tip4pew); `minff_topology.py
+system` types the structure: O with two H within 1.25 Å is water, lone Li Na K Rb Cs F Cl Br I
+are ions, the rest the mineral. Proteins stay on a GROMACS Prepare. Test: `lammps_built_system`
+(no gmx, GMXLIB, GMXDATA or GROMACS share folder; the same deck and energy as the folder route).
+
 A folder of Martini 3 beads (every bead type has a mass of 36, 45, 54 or 72) takes the same
 route (#1207); the settings are then Martini's, whatever `Cutoff`, `KspaceAccuracy`,
 `TailCorrection` and `Constraints` say: Lennard-Jones shifted at 11 Angstrom, reaction field with epsilon_r 15.
