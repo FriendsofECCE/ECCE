@@ -112,6 +112,10 @@ add_test(NAME qm_d3 COMMAND qm_d3_test ${_qm_tests}/d3bj_orca.txt)
 add_executable(qm_opt_translation_test ${_qm_tests}/opt_translation_test.cpp)
 target_link_libraries(qm_opt_translation_test PRIVATE eccems)
 add_test(NAME qm_opt_translation COMMAND qm_opt_translation_test)
+# The orbitals of a restricted open shell give back its density (#1546).
+add_executable(qm_rohf_spaces_test ${_qm_tests}/rohf_spaces_test.cpp)
+target_link_libraries(qm_rohf_spaces_test PRIVATE eccems)
+add_test(NAME qm_rohf_spaces COMMAND qm_rohf_spaces_test ${_ecce_root}/data/admin/basissets)
 # Transition-state search from both ends (#1480): the path, without energies.
 add_executable(qm_ts_path_test ${_qm_tests}/tspath_test.cpp)
 target_link_libraries(qm_ts_path_test PRIVATE eccems)

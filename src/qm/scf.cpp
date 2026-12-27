@@ -1068,6 +1068,30 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     E += Po.transpose() * B * Pc + Po.transpose() * A * Pv + Pv.transpose() * Fc * Pc;
     return Mat(E + E.transpose());
   };
+  // The reported orbitals of a restricted open shell, canonical within the
+  // spaces of Da and Db: closed from Fc, open and empty from Fa.  One
+  // diagonalisation of effective(Fa, Fb, true) mixes the spaces wherever an
+  // open or empty energy lies near a closed one, and the returned density
+  // would no longer be the one the energy belongs to.  (Atoms keep their
+  // symmetry labels through solve.)
+  auto spaces_canonical = [&](const Mat& A, const Mat& B, Mat& C, Vec& e) {
+    const Mat SX = S * X;
+    const int m = static_cast<int>(X.cols());
+    Eigen::SelfAdjointEigenSolver<Mat> occ(SX.transpose() * (Da + Db) * SX);  // 2 closed, 1 open, 0 empty
+    const Mat W = occ.eigenvectors().rowwise().reverse();
+    const Mat Fc = 0.5 * (A + B);
+    C.resize(n, m);
+    e.resize(m);
+    const int lo[3] = {0, nb, na}, hi[3] = {nb, na, m};
+    for (int k = 0; k < 3; ++k) {
+      const int w = hi[k] - lo[k];
+      if (w <= 0) continue;
+      const Mat P = X * W.middleCols(lo[k], w);
+      Eigen::SelfAdjointEigenSolver<Mat> es(P.transpose() * (k == 0 ? Fc : A) * P);
+      e.segment(lo[k], w) = es.eigenvalues();
+      C.middleCols(lo[k], w) = P * es.eigenvectors();
+    }
+  };
   Diis diis;
   // Beyond Ar, Pulay's method alone wandered for 60 cycles, tens of hartree up
   // and down (ferrocene).
@@ -1297,8 +1321,12 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
         const double viol = mom ? aufbau_violation(eps_a, na, nb) : 0.0;
         // The same spaces, with the reported orbitals in each; their energies
         // need not ascend from one space to the next.
-        solve(effective(Fa, Fb, true), X, eps_a, Ca);
-        mom_reorder(S, Db, Da - Db, na, nb, Ca, eps_a);
+        if (atom) {
+          solve(effective(Fa, Fb, true), X, eps_a, Ca);
+          mom_reorder(S, Db, Da - Db, na, nb, Ca, eps_a);
+        } else {
+          spaces_canonical(Fa, Fb, Ca, eps_a);
+        }
         eps_b = eps_a; Cb = Ca;
         if (opt.verbose && mom) std::cerr << "converged under maximum overlap, aufbau violation " << viol << "\n";
         if (mom && !atom && viol > order_tol) {
