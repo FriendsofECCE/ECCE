@@ -71,7 +71,12 @@ except OSError as error:
     file_error(b'Cannot overwrite nwchem input file ' + path, 60, error.errno or 255)
 
 # More memory per core than a node gives: say so, the user decides.
-import memcheck
-memcheck.warn(memcheck.params(values.get('p')), memcheck.nwchem(b''.join(contents).decode('latin-1')),
-              'NWChem', 'memory, per process', 'Set Memory in the Theory Details to at most %(gb)s GB,'
-              ' or choose a machine or queue whose nodes give more memory per core.')
+# An older ECCE without memcheck.py launches as before.
+try:
+    import memcheck
+except ImportError:
+    memcheck = None
+if memcheck:
+    memcheck.warn(memcheck.params(values.get('p')), memcheck.nwchem(b''.join(contents).decode('latin-1')),
+                  'NWChem', 'memory, per process', 'Set Memory in the Theory Details to at most %(gb)s GB,'
+                  ' or choose a machine or queue whose nodes give more memory per core.')

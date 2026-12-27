@@ -87,7 +87,12 @@ except OSError:
     sys.exit(2)
 
 # More memory per core than a node gives: say so, the user decides.
-import memcheck
-memcheck.warn(memcheck.params(values.get("p")), memcheck.orca("".join(input_text)), "ORCA",
-              "%maxcore", "Set Memory Per Core in the Theory Details to at most %(gbint)s GB,"
-              " or choose a machine or queue whose nodes give more memory per core.")
+# An older ECCE without memcheck.py launches as before.
+try:
+    import memcheck
+except ImportError:
+    memcheck = None
+if memcheck:
+    memcheck.warn(memcheck.params(values.get("p")), memcheck.orca("".join(input_text)), "ORCA",
+                  "%maxcore", "Set Memory Per Core in the Theory Details to at most %(gbint)s GB,"
+                  " or choose a machine or queue whose nodes give more memory per core.")
