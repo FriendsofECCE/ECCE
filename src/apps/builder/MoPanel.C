@@ -234,6 +234,12 @@ void MoPanel::updateFieldNote()
       p_fieldDescription = _("Click an orbital to draw it.");
    const wxString facts = signedView(key) ? fieldFacts(key) : wxString();
    if (!facts.IsEmpty()) p_fieldDescription += "\n" + facts;
+   //  The table opens on the alpha HOMO; the beta list is out of view (#1563).
+   if (key == "MO" && !p_surfaceMode && getCalculation() &&
+       getCalculation()->getProperty("ORBENGBETA"))
+      p_fieldDescription += (p_fieldDescription.IsEmpty() ? "" : "\n") +
+         _("Unrestricted: two lists of orbitals, alpha above and beta below "
+           "(Type column), each with its own energies.");
    auto *choice = (ewxChoice*)FindWindow(ID_CHOICE_MO_TYPE);
    wxString tip = p_fieldDescription;
    if (p_surfaceMode) {

@@ -181,6 +181,15 @@ struct MoLevel
    double         occupancyBeta;
 
    /**
+    * An unrestricted calculation (#1563): the beta orbitals matched to this
+    * level have their own energy (Hartree, their mean), and the diagram
+    * draws them apart from the alpha level.  calcEnergyBeta is the same for
+    * the model diagram's calculation column.
+    */
+   bool           betaApart;
+   double         energyBeta, calcEnergyBeta;
+
+   /**
     * Extra tooltip text, written after the composition line.  Only the
     * fragment-orbital construction fills it (class, shares, capture).
     */
@@ -225,6 +234,7 @@ struct MoLevel
    MoLevel() : energy(0.0), shareLeft(-1.0), shareRight(-1.0),
                shell(-1), slot(-1), tabulated(0.0), character(UNKNOWN),
                pairing(-1), occupancy(0.0), degeneracy(0), occupancyBeta(-1.0),
+               betaApart(false), energyBeta(0.0), calcEnergyBeta(0.0),
                model(false), clipped(false), hasCalc(false), calcEnergy(0.0), calcOverlap(0.0),
                calcOccupancy(0.0), calcOccupancyBeta(-1.0), calcDegeneracy(0), nearMerged(false),
                coreAtom(-1), coreSide(0) {}

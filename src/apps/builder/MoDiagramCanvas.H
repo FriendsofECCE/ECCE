@@ -589,6 +589,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
       int only;                  // >= 0: index into calcOnly (no model partner)
       double e;                  // eV
       int deg;
+      int spin;                  // 0 both spins, 1 alpha, 2 beta (unrestricted, drawn apart)
       bool strip, loose;
       int y, top, bottom, w, lane, x;
       vector<Piece> pieces;
@@ -658,14 +659,25 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         if (dup) continue;
         CalcItem it;
         it.level = (int)i; it.only = -1; it.e = l.calcEnergy*HARTREE_EV; it.strip = l.clipped;
-        it.deg = 1; it.loose = false; it.y = it.top = it.bottom = it.w = it.lane = it.x = 0;
+        it.deg = 1; it.spin = 0; it.loose = false; it.y = it.top = it.bottom = it.w = it.lane = it.x = 0;
         items.push_back(it);
       }
       for (size_t i = 0; i < p_centre.calcOnly.size(); i++) {
         CalcItem it;
         it.level = -1; it.only = (int)i; it.e = p_centre.calcOnly[i].calcEnergy*HARTREE_EV; it.strip = false;
-        it.deg = 1; it.loose = false; it.y = it.top = it.bottom = it.w = it.lane = it.x = 0;
+        it.deg = 1; it.spin = 0; it.loose = false; it.y = it.top = it.bottom = it.w = it.lane = it.x = 0;
         items.push_back(it);
+      }
+      //  Unrestricted (#1563): each level twice, alpha (up arrows) and beta
+      //  (down arrows), each at its own energy.
+      for (size_t k = 0, n = items.size(); k < n; k++) {
+        const MoLevel& l = itemLevel(items[k]);
+        if (!l.betaApart) continue;
+        items[k].spin = 1;
+        CalcItem beta = items[k];
+        beta.spin = 2;
+        beta.e = l.calcEnergyBeta*HARTREE_EV;
+        items.push_back(beta);
       }
 
       //  The broken axis: only where the model has one, and only levels
@@ -708,7 +720,8 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         const MoLevel& l = itemLevel(it);
         it.deg = min(max(l.calcDegeneracy, 1), 5);
         it.loose = it.only < 0 && l.calcOverlap < 0.80;
-        splitLabel(l.calcLabel, it.pieces);
+        splitLabel(l.calcLabel + (it.spin == 1 ? " α" : it.spin == 2 ? " β" : ""),
+                   it.pieces);
         it.energy = energyText(it.e);
         if (!p_showEnergies) it.energy.clear();
         if (it.only < 0) {
@@ -737,8 +750,10 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         vector<int> halves;
         for (size_t k = 0; k < items.size(); k++) {
           const MoLevel& l = itemLevel(items[k]);
-          halves.push_back(l.calcOccupancy > 0.0 || l.calcOccupancyBeta > 0.0
-                           ? (int)ARROW_HALF : max(9, labelH/2));
+          const int spin = items[k].spin;
+          const bool arrows = (spin != 2 && l.calcOccupancy > 0.0) ||
+                              (spin != 1 && l.calcOccupancyBeta > 0.0);
+          halves.push_back(arrows ? (int)ARROW_HALF : max(9, labelH/2));
         }
         openRows(y, [&](size_t a, size_t b) { return halves[a] + halves[b]; },
                  plot.y + ARROW_HALF, plot.y + plot.height - ARROW_HALF);
@@ -846,8 +861,9 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
           dc.DrawLine(it.x + d*calcSlot, it.y, it.x + d*calcSlot + calcSlot - 4, it.y);
         MoLevel occ;
         occ.degeneracy = it.deg;
-        occ.occupancy = l.calcOccupancy;
-        occ.occupancyBeta = l.calcOccupancyBeta;
+        occ.occupancy = it.spin == 2 ? 0.0 : l.calcOccupancy;
+        occ.occupancyBeta = it.spin == 1 ? 0.0
+                          : it.spin == 2 ? max(0.0, l.calcOccupancyBeta) : l.calcOccupancyBeta;
         drawElectrons(dc, occ, it.x, calcSlot, calcSlot - 4, it.y, 0, plot);
 
         //  One hit box per bar, each with its own orbital.
@@ -3208,6 +3224,28 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         out << "hit MO " << h.orbital + 1 << " key " << h.level << " box "
             << h.box.x << " " << h.box.y << " " << h.box.width << " "
             << h.box.height << " | " << describeLevel(h.level) << "\n";
+      return out.str();
+    }
+
+    /** Scene report: the calculation column's rows as painted, with the spin each one draws. */
+    string calcRowsText()
+    {
+      wxSize size = GetClientSize();
+      if (size.x < 200 || size.y < 200) size = wxSize(900, 700);
+      wxBitmap bmp(size.x, size.y);
+      wxMemoryDC dc(bmp);
+      paintOnto(dc, size);
+      dc.SelectObject(wxNullBitmap);
+      ostringstream out;
+      static const char *spinName[] = { "both", "alpha", "beta" };
+      for (const CalcItem& it : p_calcRows) {
+        const MoLevel& l = itemLevel(it);
+        const double up = it.spin == 2 ? 0.0 : l.calcOccupancy;
+        const double down = it.spin == 1 ? 0.0 : max(0.0, l.calcOccupancyBeta);
+        out << "calc eV " << it.e << " spin " << spinName[it.spin] << " deg " << it.deg
+            << " up " << up << " down " << down << " y " << it.y
+            << " label " << l.calcLabel << "\n";
+      }
       return out.str();
     }
 

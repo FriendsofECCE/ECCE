@@ -8897,6 +8897,9 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
             out << md->coreText();
           } else if (w[2] == "hits") {
             out << md->hitsText();
+          } else if (w[2] == "calcrows") {
+            //  The calculation column's rows: energy, spin drawn, arrows.
+            out << md->calcRowsText();
           } else if (w[2] == "frontier") {
             out << md->frontierText() << "\n";
           } else if (w[2] == "zoom" || w[2] == "zoomangle" || w[2] == "zoomstate" ||

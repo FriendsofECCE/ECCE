@@ -5028,6 +5028,14 @@ said in the text under the diagram. **Show core orbitals** is off by default.
 Builder script: `modiagram <name> frontier 0` writes `frontier=0|1 levels=N
 fragments=N links=N core=N`. Test: `tests/apps/modiagram_frontier_test.py`.
 
+MO Diagram of an unrestricted calculation (#1563): when the matched alpha and
+beta levels differ in energy, the calculation column draws each level twice,
+alpha (`α`, up arrows) and beta (`β`, down arrows), at its own energy
+(`MoLevel::betaApart`, `energyBeta`); restricted open shell keeps one row.
+Builder script: `modiagram <name> calcrows 0` writes one line per row:
+`calc eV <e> spin both|alpha|beta deg <n> up <n> down <n> y <px> label <l>`.
+Test: `tests/apps/modiagram_unrestricted_test.py`.
+
 Builder script: `modiagram <name> exportsvg|exportpng <n>` writes the MO
 diagram's model part alone (no calculation column) to `<name>.svg` or
 `<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.

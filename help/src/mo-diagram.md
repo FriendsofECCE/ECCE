@@ -134,7 +134,12 @@ Arrows on a level show its electrons. Degenerate levels, which have the same
 energy, are drawn as one level with the number of orbitals it holds. When the
 calculation gives no symmetry labels, levels within 0.5 mEh of each other are
 drawn as one degenerate level. For an open-shell molecule alpha and beta
-electrons are drawn separately.
+electrons are drawn separately. In an unrestricted calculation (UHF, UKS) the
+alpha and beta orbitals have their own energies: the column of the calculation
+draws each level twice, marked α (up arrows) and β (down arrows), each at its
+own energy. In O₂ the empty beta π* lies about 5 eV above the filled alpha
+π*. A restricted open-shell calculation (ROHF, ROKS) has one set of orbitals
+and keeps one level with its arrows.
 
 ## Under the diagram
 

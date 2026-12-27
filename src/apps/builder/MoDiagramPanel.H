@@ -120,6 +120,7 @@ class MoDiagramPanel : public VizPropertyPanel,
       string frontierText() const { return p_frontierText; }
       string coreHitsText();
       string hitsText();
+      string calcRowsText();
       /**
        * The enlarged phase sketch (#370), for scripts: "open" n (the n-th small
        * sketch in drawing order, 0-based), "close", "angle" n (degrees; stops

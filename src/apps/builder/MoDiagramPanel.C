@@ -262,6 +262,12 @@ string MoDiagramPanel::coreText() const
 }
 
 
+string MoDiagramPanel::calcRowsText()
+{
+  return p_canvas ? p_canvas->calcRowsText() : string();
+}
+
+
 string MoDiagramPanel::hitsText()
 {
   return p_canvas ? p_canvas->hitsText() : string();
@@ -3077,6 +3083,32 @@ void MoDiagramPanel::buildOnce()
         betaSum += oB[b];
       }
       if (ok) level.occupancyBeta = betaSum;
+    }
+    //  Unrestricted (#1563): beta levels at their own energies, so the run
+    //  does not look like a restricted open-shell one.  Equal energies in
+    //  both lists mean one set of spatial orbitals: one level as before.
+    bool unrestricted = false;
+    vector<double> betaMean(centre.levels.size(), 0.0);
+    vector<bool> betaOk(centre.levels.size(), false);
+    for (size_t i = 0; i < centre.levels.size(); i++) {
+      const MoLevel& level = centre.levels[i];
+      double sum = 0.0;
+      bool ok = !level.orbitals.empty();
+      for (size_t k = 0; k < level.orbitals.size() && ok; k++) {
+        const int a = level.orbitals[k];
+        const int b = (a >= 0 && a < (int)betaOfAlpha.size()) ? betaOfAlpha[a] : -1;
+        ok = b >= 0 && b < (int)eB.size();
+        if (ok) sum += eB[b];
+      }
+      if (!ok) continue;
+      betaOk[i] = true;
+      betaMean[i] = sum / level.orbitals.size();
+      if (fabs(betaMean[i] - level.energy) > 1.0e-5) unrestricted = true;
+    }
+    for (size_t i = 0; unrestricted && i < centre.levels.size(); i++) {
+      if (!betaOk[i]) continue;
+      centre.levels[i].betaApart = true;
+      centre.levels[i].energyBeta = betaMean[i];
     }
   }
 
