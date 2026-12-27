@@ -23,6 +23,7 @@ Input parse_input(std::istream& in) {
   Input r;
   std::string line;
   bool explicit_ref = false;
+  bool grid_given = false;
   double unit = kAngstromToBohr;
   std::string method = "hf";
   int lineno = 0;
@@ -125,7 +126,7 @@ Input parse_input(std::istream& in) {
     else if (k == "method") method = lower(rest);
     else if (k == "basis") r.basis = rest;
     else if (k == "spherical") { std::string v = lower(rest); r.spherical = (v == "true" || v == "yes" || v == "1"); }
-    else if (k == "grid") { std::stringstream g(rest); if (!(g >> r.scf.grid_radial >> r.scf.grid_angular)) throw bad("grid needs two integers"); }
+    else if (k == "grid") { grid_given = true; std::stringstream g(rest); if (!(g >> r.scf.grid_radial >> r.scf.grid_angular)) throw bad("grid needs two integers"); }
     else if (k == "grid_prune") { std::string v = lower(rest); r.scf.grid_prune = (v == "true" || v == "yes" || v == "on" || v == "1"); }
     else if (k == "guess_mix") { std::string v = lower(rest); r.scf.guess_mix = (v == "true" || v == "yes" || v == "on" || v == "1"); }
     else if (k == "read_orbitals") r.read_orbitals = rest;
@@ -445,14 +446,20 @@ Input parse_input(std::istream& in) {
   // method prefix
   std::string m = method;
   Reference ref = r.mol.multiplicity == 1 ? Reference::Restricted : Reference::RestrictedOpen;
-  if (m.compare(0, 2, "ro") == 0 && m != "ro") { ref = Reference::RestrictedOpen; m = m.substr(2); explicit_ref = true; }
+  // r2scan is a method, not r in front of one.
+  bool bare = false;
+  try { functional_by_name(m); bare = true; } catch (const Error&) {}
+  if (bare) {}
+  else if (m.compare(0, 2, "ro") == 0 && m != "ro") { ref = Reference::RestrictedOpen; m = m.substr(2); explicit_ref = true; }
   else if (m[0] == 'u') { ref = Reference::Unrestricted; m = m.substr(1); explicit_ref = true; }
   else if (m[0] == 'r' && m != "r") { ref = Reference::Restricted; m = m.substr(1); explicit_ref = true; }
   (void)explicit_ref;
   r.scf.method = m;
+  // r2SCAN on 99 radial points is still 2e-6 Eh from the converged grid; 150 brings it within 1e-7.
+  if (!grid_given && functional_by_name(m).mgga) r.scf.grid_radial = std::max(r.scf.grid_radial, 150);
   if (!r.scf.dispersion.empty()) {
     D3Params dp;
-    if (!d3bj_params(r.scf.method, dp)) throw Error("dispersion d3bj has no parameters for method " + r.scf.method + " (hf, pbe, b3lyp, pbe0 have them)");
+    if (!d3bj_params(r.scf.method, dp)) throw Error("dispersion d3bj has no parameters for method " + r.scf.method + " (hf, pbe, r2scan, tpss, b3lyp, pbe0, tpssh have them)");
   }
   r.scf.reference = ref;
   if (r.excited_states > 0) {

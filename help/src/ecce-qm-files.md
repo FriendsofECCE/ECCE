@@ -34,7 +34,7 @@ names the line.
 | `title` | any text | none |
 | `charge` | whole number | 0 |
 | `multiplicity` | whole number, 2S+1 | 1 |
-| `method` | `hf`, `svwn`, `pbe`, `b3lyp`, `pbe0`, `cam-b3lyp`, `wb97x` or `lc-wpbe`, optionally with `r`, `u` or `ro` in front | `hf` |
+| `method` | `hf`, `svwn`, `pbe`, `r2scan`, `tpss`, `b3lyp`, `pbe0`, `tpssh`, `cam-b3lyp`, `wb97x` or `lc-wpbe`, optionally with `r`, `u` or `ro` in front | `hf` |
 | `basis` | a basis set name from ECCE's library, such as `6-31G*` | `STO-3G` |
 | `spherical` | `true` or `false` | `true` |
 | `grid` | two whole numbers: radial points, angular points | `99 590` |
@@ -128,6 +128,15 @@ A geometry block is required. Everything else has a default.
 functionals: `svwn` (Slater exchange with VWN5 correlation, `lda` is the same
 thing), `pbe`, `b3lyp` (with the VWN5 form of the correlation, which is what ORCA uses; Gaussian's B3LYP differs slightly and is not offered)
 and `pbe0`.
+
+`r2scan` and `tpss` are **meta-GGAs** (they use the kinetic-energy density, no
+exact exchange) and `tpssh` is a **meta-hybrid** with 10 % exact exchange. Energies,
+gradients, optimisations, scans, `dispersion d3bj` and `density_fitting` work.
+Frequencies are by finite differences of the gradient (6N runs), so they are
+slower than for `pbe` or `b3lyp`. `excited_states` is refused with them. Without a
+`grid` line they are integrated on 150 radial points instead of 99. A leading
+`r` also means restricted, so `r2scan` is the functional and `rr2scan` is
+restricted r²SCAN.
 
 `cam-b3lyp`, `wb97x` and `lc-wpbe` are **range-separated hybrids**: the share of
 exact exchange grows with the distance between two electrons.

@@ -37,7 +37,7 @@ Everything is static, so the same CMake works on Linux, macOS and MSYS2
     title water
     charge 0
     multiplicity 1
-    method b3lyp          # hf svwn pbe b3lyp pbe0 cam-b3lyp wb97x lc-wpbe; prefix r, u or ro (rhf, uhf, rohf, rob3lyp ...)
+    method b3lyp          # hf svwn pbe r2scan tpss b3lyp pbe0 tpssh cam-b3lyp wb97x lc-wpbe; prefix r, u or ro (rhf, uhf, rohf, rob3lyp ...)
     basis def2-SVP        # any ECCE library name: 6-31G*, STO-3G, def2-TZVP, ...
     spherical true        # default; false = Cartesian d, f
     grid 99 590           # radial x Lebedev points per atom (DFT)
@@ -67,6 +67,12 @@ restricted-open otherwise.
 * RHF, UHF, ROHF; Kohn-Sham equivalents with SVWN (Slater + VWN5), PBE,
   B3LYP (libxc `HYB_GGA_XC_B3LYP5`, i.e. VWN5, as ORCA and GAMESS; Gaussian's
   B3LYP uses VWN3 and gives different energies; not provided), PBE0.
+* Meta-GGAs r2SCAN and TPSS and the meta-hybrid TPSSh (10 % exact exchange), from
+  libxc with the kinetic-energy density tau (#1570). Energy and analytic gradient;
+  frequencies by finite differences of the gradient; density fitting and D3(BJ) work;
+  excited states are refused (no response kernel). The method keyword `r2scan`
+  starts with the restricted prefix: parsers strip a prefix only when the rest is a
+  functional name.
 * Range-separated hybrids CAM-B3LYP, wB97X and LC-wPBE (libxc
   `HYB_GGA_XC_CAM_B3LYP`, `HYB_GGA_XC_WB97X`, `HYB_GGA_XC_LC_WPBE_WHS`):
   energy and analytic gradient, with the exchange over erf(omega r)/r from a

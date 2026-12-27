@@ -10,7 +10,7 @@
 namespace qm {
 
 struct FunctionalSpec {
-  std::string name;           // lower case: hf, svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x, lc-wpbe
+  std::string name;           // lower case: hf, svwn, pbe, r2scan, tpss, b3lyp, pbe0, tpssh, cam-b3lyp, wb97x, lc-wpbe
   std::vector<int> libxc_ids; // empty for HF
   double exx = 1.0;           // fraction of exact exchange (1 for HF)
   // Range separation: exact exchange with exx/r + lr erf(omega r)/r, so exx is
@@ -19,6 +19,7 @@ struct FunctionalSpec {
   double omega = 0.0;         // 1/bohr
   bool range_separated() const { return lr != 0.0; }
   bool gga = false;
+  bool mgga = false;          // also the kinetic-energy density tau; implies gga
   bool fine_kernel = false;   // second derivatives that 194 directions do not integrate
   bool is_hf() const { return libxc_ids.empty(); }
 };
@@ -42,7 +43,7 @@ struct XcPart {
 std::vector<XcPart> xc_composition(const FunctionalSpec& f);
 
 // True where XcIntegrator::kernel works: every libxc part LDA or GGA with fxc
-// available.  HF too.  The exact exchange is the caller's.
+// available, so no meta-GGA.  HF too.  The exact exchange is the caller's.
 bool xc_kernel_supported(const FunctionalSpec& f);
 
 // The same without the range-separated ones, for the analytic Hessian.
