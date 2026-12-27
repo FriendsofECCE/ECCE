@@ -35,15 +35,18 @@ FetchContent_MakeAvailable(libcint)
 
 # D3(BJ) dispersion (target ecce_d3), shared with ecce-pw.
 include(${CMAKE_CURRENT_SOURCE_DIR}/d3/d3.cmake)
+# The layer for graphics cards (docs/pw/gpu.md).
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gpu ${CMAKE_CURRENT_BINARY_DIR}/gpu)
 
 # --- the library and the command line tool ---------------------------------
 include(${CMAKE_CURRENT_SOURCE_DIR}/geom.cmake)
 add_library(eccems STATIC
   basislib.cpp basis.cpp ecp.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
-  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp)
+  scf.cpp align.cpp charges.cpp gradient.cpp hessian.cpp polar.cpp excited.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
+  card.cpp gpu_kernels.c)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
-target_link_libraries(eccems PUBLIC eccegeom ecce_d3 Eigen3::Eigen cint qm_xc)
+target_link_libraries(eccems PUBLIC eccegeom ecce_d3 Eigen3::Eigen cint qm_xc PRIVATE eccegpu)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccems PUBLIC OpenMP::OpenMP_CXX)
 endif()
@@ -109,6 +112,10 @@ add_test(NAME qm_d3 COMMAND qm_d3_test ${_qm_tests}/d3bj_orca.txt)
 add_executable(qm_opt_translation_test ${_qm_tests}/opt_translation_test.cpp)
 target_link_libraries(qm_opt_translation_test PRIVATE eccems)
 add_test(NAME qm_opt_translation COMMAND qm_opt_translation_test)
+# The orbitals of a restricted open shell give back its density (#1546).
+add_executable(qm_rohf_spaces_test ${_qm_tests}/rohf_spaces_test.cpp)
+target_link_libraries(qm_rohf_spaces_test PRIVATE eccems)
+add_test(NAME qm_rohf_spaces COMMAND qm_rohf_spaces_test ${_ecce_root}/data/admin/basissets)
 # Transition-state search from both ends (#1480): the path, without energies.
 add_executable(qm_ts_path_test ${_qm_tests}/tspath_test.cpp)
 target_link_libraries(qm_ts_path_test PRIVATE eccems)
@@ -178,6 +185,16 @@ if(QM_PYTHON3)
   # cycles, threads) against the plain one (#1473).
   add_test(NAME qm_grid_speed COMMAND ${QM_PYTHON3} ${_qm_tests}/grid_speed_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_grid_speed PROPERTIES TIMEOUT 1800)
+  add_test(NAME qm_scf_cycles COMMAND ${QM_PYTHON3} ${_qm_tests}/scf_cycles_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_scf_cycles PROPERTIES TIMEOUT 600)
+  # Restricted open shell of a high-spin ion; stability check beyond Ar (#1546).
+  add_test(NAME qm_rohf_metal COMMAND ${QM_PYTHON3} ${_qm_tests}/rohf_metal_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_rohf_metal PROPERTIES TIMEOUT 600)
+  add_test(NAME qm_stability COMMAND ${QM_PYTHON3} ${_qm_tests}/stability_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_stability PROPERTIES TIMEOUT 600)
+  add_test(NAME qm_single_precision COMMAND ${QM_PYTHON3} ${_qm_tests}/single_precision_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_single_precision PROPERTIES TIMEOUT 900)
+  add_test(NAME qm_ptx_current COMMAND ${QM_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/../gpu/ptx_checksum.py --check ${CMAKE_CURRENT_SOURCE_DIR}/gpu_kernels.c)
   # The small first grid finds the state of the plain SCF and ends whenever it
   # does: difficult closed shells, from atoms and from stored orbitals.
   add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm> --fit)

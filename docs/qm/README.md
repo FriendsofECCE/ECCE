@@ -96,6 +96,17 @@ restricted-open otherwise.
   SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
   `ECCE_QM_TIMING=1` prints the wall time of each part to stderr. These three
   variables are for tests and diagnosis.
+* SCF beyond Ar (#1544): closed-shell and unrestricted runs start with ADIIS and
+  a level shift of 0.5 Eh until the orbital gradient is below 0.1, then DIIS
+  as for light elements (`tests/qm/scf_cycles_test.py`, ctest `qm_scf_cycles`).
+* Single precision (#1544): the density-fitted exchange until the orbital
+  gradient is below 1e-3, and the fitted response in the coupled-perturbed
+  iterations. The last cycles, the right-hand sides and the last response are
+  double (ctest `qm_single_precision`). `ECCE_QM_DOUBLE=1` does everything in
+  double. `ECCE_QM_CARD=1` gives the single-precision part to an NVIDIA card
+  (`card.cpp`, src/gpu; off by default); without a card, or with too little
+  memory on it, the processor goes on. After a change of `gpu_kernels.c` or
+  `src/gpu/gemm_kernel.h` run `src/gpu/make_ptx.sh`.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 
@@ -152,6 +163,27 @@ Definition: the library's `.POT`, or an `ecp` block when the input has
 * `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, `=all` converges every start
   on the full grid (`-v` prints each energy).
 
+### Stability check beyond Ar (#1546)
+
+* A converged closed-shell or unrestricted solution of a molecule with an atom
+  beyond Ar, started from atoms, is checked for stability: the lowest eigenvalue
+  of the orbital Hessian (real rotations within the reference), by Davidson
+  steps on forward differences of the orbital gradient (one Fock matrix each,
+  usually 4 to 10). A negative Ritz value proves a lower solution nearby; the
+  SCF starts again a little downhill along its vector, with ADIIS and its
+  level shift until 2 mEh below (plain Roothaan steps went back to the saddle
+  point), and keeps the result when it is lower by more than 5e-5 Eh. Output
+  line `scf_stability ...`. `ECCE_QM_STABILITY=off` switches it off, `on`
+  checks light molecules too (tests only).
+* Beyond Ar the SCF starts with ADIIS. When that start ends unconverged, more
+  than 10 mEh above what the second start found, or on a saddle point the
+  stability check could not leave, the start with Pulay's method alone is run
+  too and the lower converged solution kept ([Ni(H2O)4]2+ triplet HF: 34 mEh,
+  FeO B3LYP: 7 mEh lower). `ECCE_QM_NO_ADIIS=1` starts without ADIIS (tests).
+* Restricted open shells are not checked; a restricted open shell that ends
+  more than 1 mEh above a determinant it passed is reported as not converged,
+  with a `convergence_note`.
+
 ### Second start at a small gap (#1476)
 
 * `run_scf`, started from the atomic densities, starts again from the converged
@@ -206,7 +238,7 @@ set. The density does not change; the members of a set get one energy, their mea
 
 Coulomb and exact exchange with an auxiliary basis in the Coulomb metric
 (RI-JK), `src/qm/df.cpp`: B = L^-1 (P|mn), (P|Q) = L L^T, kept in memory (naux x
-n(n+1)/2 doubles). J = B^T (B D), K from the half-transformed B with the occupied
+n(n+1)/2 doubles at most: pairs mn without overlap are left out). J = B^T (B D), K from the half-transformed B with the occupied
 orbitals. The energy, its gradient, the second derivatives and the CPHF
 response all belong to the same fitted energy, so every run type is
 consistent; the XC part, the one-electron terms and the atomic guess are as

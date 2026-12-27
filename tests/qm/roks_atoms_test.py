@@ -21,9 +21,14 @@ ATOMS = [("H", 2), ("He", 1), ("Li", 2), ("Be", 1), ("B", 2), ("C", 3), ("N", 4)
          ("O", 3), ("F", 2), ("Ne", 1), ("Na", 2), ("Mg", 1), ("Al", 2), ("Si", 3),
          ("P", 4), ("S", 3), ("Cl", 2), ("Ar", 1), ("Ca", 1), ("Cr", 7), ("Cu", 2)]
 # name, multiplicity, atoms (angstrom), {method: energy with aufbau-only ROHF}
+# NO ROHF has two X 2Pi stationary points with the same occupations (#1546):
+# -128.962335 and -128.949224.  The 9.8.0-beta.1 engine gives the second, but
+# its own orbital gradient at the first is 4e-8, so the first is a proper ROHF
+# solution, 13 mEh lower; its aufbau step with Fa in the open-open block only
+# moved away from it.
 MOLECULES = [
     ("NO", 2, [("N", 0, 0, 0), ("O", 0, 0, 1.5)],
-     {"rohf": -128.949223533819, "rob3lyp": -129.611642504800}),
+     {"rohf": -128.962334914949, "rob3lyp": -129.611642504800}),
     ("O2", 3, [("O", 0, 0, 0), ("O", 0, 0, 1.21)],
      {"rohf": -149.469877589309, "rob3lyp": -150.140772956098}),
     ("CH2", 3, [("C", 0, 0, 0), ("H", 0, 0.9978, 0.5765), ("H", 0, -0.9978, 0.5765)],

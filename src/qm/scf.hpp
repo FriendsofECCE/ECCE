@@ -73,6 +73,8 @@ struct ScfOptions {
   // Dispersion correction: "" none, "d3bj" Grimme D3 with BJ damping.
   std::string dispersion;
   bool keep_steps = false;        // fill ScfResult::steps
+  // Beyond Ar, start with ADIIS and a level shift (off: Pulay's method alone).
+  bool adiis_start = !std::getenv("ECCE_QM_NO_ADIIS");
   std::function<void(const ScfCycle&)> on_cycle;  // called after every cycle
 };
 
@@ -112,6 +114,10 @@ struct ScfResult {
   // The SCF was started again (see run_scf) from a solution with first_gap, and
   // found one lower by lower_by; 0: none.
   bool second_start = false;
+  // Lowest eigenvalue of the orbital Hessian (hartree; INFINITY: not checked)
+  // and the Fock matrices the check took.
+  double stability_lowest = INFINITY, stability_lower_by = 0;
+  int stability_builds = 0;
   double first_gap = 0, lower_by = 0;
   // guess_mix.  Lost: polarised orbitals were given and the SCF came back to
   // the closed shell.  Given: polarised orbitals were given and still are.

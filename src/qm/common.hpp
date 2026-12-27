@@ -7,6 +7,9 @@
 namespace qm {
 
 using Mat = Eigen::MatrixXd;
+using MatF = Eigen::MatrixXf;
+template <class Real>
+using MatOf = Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic>;
 using Vec = Eigen::VectorXd;
 
 constexpr double kBohrToAngstrom = 0.529177210903;  // CODATA 2018

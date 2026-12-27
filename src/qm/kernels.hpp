@@ -14,6 +14,7 @@ struct Kernels {
   // C = A B (trans = 0) or A^T B (1), column-major; C is m x n, the inner
   // dimension k.  Null: Eigen's product is the best there is here.
   void (*gemm)(int trans, int m, int n, int k, const double* A, int lda, const double* B, int ldb, double* C, int ldc);
+  void (*gemmf)(int trans, int m, int n, int k, const float* A, int lda, const float* B, int ldb, float* C, int ldc);
   // e[i] = exp(-a r2[i]); n is rounded up to a multiple of 4 (arrays hold it).
   void (*gauss)(int n, double a, const double* r2, double* e);
   // R[m] = f (d/dr2)^m sum_p c_p e_p for m = 0..nder, 0 where r2 > ext2.
@@ -32,6 +33,8 @@ struct Kernels {
   // of 8 symmetric densities at once; D, J, K are n x n x 8, the density
   // index fastest.  J and K still need their transpose added.
   void (*jk8)(long ij, const int* pi, const int* pj, const double* row, int n, const double* D, double* J, double* K);
+  // The same row for one symmetric density, n x n; K may be null.
+  void (*jk1)(int i, int j, const double* row, int n, const double* D, double* J, double* K);
 };
 
 extern const Kernels kernels_base;

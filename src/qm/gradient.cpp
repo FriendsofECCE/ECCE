@@ -1,7 +1,10 @@
 #include "gradient.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
+#include <utility>
+#include <vector>
 #include "cint_wrap.hpp"
 #include "integrals.hpp"
 #include "timing.hpp"
@@ -109,8 +112,8 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
   if (!basis.ecps().empty()) ecp_gradient(basis, Dt, g);
 
   // Two-electron terms.  The derivative acts on the first function of
-  // (ij|kl); the four centres of a symmetric contraction are equivalent, so
-  // dE/dA = -2 sum_{i on A} [ Dt_ij Dt_kl - exx sum_s D_ik D_jl ] (grad i j|kl).
+  // (ij|kl).  Over quartets that are different, each centre X of one takes
+  // -4 [ Dt_ij Dt_kl - exx/2 sum_s (D_ik D_jl + D_il D_jk) ] (grad on X).
   if (opt.fit) {
     std::vector<Mat> C{r.C_a.leftCols(r.nalpha)};
     if (!closed) C.push_back(r.C_b.leftCols(r.nbeta));
@@ -139,47 +142,84 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
           dS[I * ns + J] = std::max(r.D_a.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff(),
                                     r.D_b.block(sh[I].ao0, sh[J].ao0, blkI, blkJ).cwiseAbs().maxCoeff());
         }
+      // I >= J; a pair whose functions do not overlap makes no integral
+      std::vector<std::pair<int, int>> pairs;
+      for (int I = 0; I < ns; ++I)
+        for (int J = 0; J <= I; ++J)
+          if (std::max({Q[I * ns + J], Qd[I * ns + J], Qd[J * ns + I]}) > 1e-16) pairs.push_back({I, J});
 #pragma omp parallel
       {
-        std::vector<double> gt(3 * natm, 0.0), buf(static_cast<size_t>(maxn) * maxn * maxn * maxn * 3), cache;
+        const size_t most = static_cast<size_t>(maxn) * maxn * maxn * maxn;
+        std::vector<double> gt(3 * natm, 0.0), buf(most * 3), G(most), cache;
 #pragma omp for schedule(dynamic, 2)
-        for (int IJ = 0; IJ < ns * ns; ++IJ) {
-          const int I = IJ / ns, J = IJ % ns;
-          for (int K = 0; K < ns; ++K)
-            for (int L = 0; L <= K; ++L) {
-              const double wmax = 4 * cj * dT[I * ns + J] * dT[K * ns + L] +
-                                  4 * exx * (dS[I * ns + K] * dS[J * ns + L] + dS[I * ns + L] * dS[J * ns + K]);
-              if (Qd[I * ns + J] * Q[K * ns + L] * wmax < kSchwarzThreshold) continue;
-              int shls[4] = {I, J, K, L};
-              size_t cs = f(nullptr, nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, nullptr);
-              if (cache.size() < cs + 16) cache.resize(cs + 16);
-              const int ni = sh[I].nao, nj = sh[J].nao, nk = sh[K].nao, nl = sh[L].nao;
-              if (!f(buf.data(), nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, cache.data())) continue;
-              const double wkl = K == L ? 1.0 : 2.0;
-              const size_t blk = static_cast<size_t>(ni) * nj * nk * nl;
-              for (int c = 0; c < 3; ++c) {
-                double acc = 0;
-                for (int l = 0; l < nl; ++l)
-                  for (int k = 0; k < nk; ++k)
-                    for (int j = 0; j < nj; ++j)
-                      for (int i = 0; i < ni; ++i) {
-                        const int a = sh[I].ao0 + i, b = sh[J].ao0 + j, kk = sh[K].ao0 + k, ll = sh[L].ao0 + l;
-                        double w = -2 * cj * wkl * Dt(a, b) * Dt(kk, ll);
-                        if (exx != 0.0) {
-                          double ex = 0;
-                          for (int s = 0; s < 2; ++s) {
-                            const Mat& Ds = *D[s];
-                            ex += Ds(a, kk) * Ds(b, ll);
-                            if (K != L) ex += Ds(a, ll) * Ds(b, kk);
-                          }
-                          w += 2 * exx * ex;
-                        }
-                        acc += w * buf[c * blk + i + ni * (j + nj * (k + static_cast<size_t>(nk) * l))];
-                      }
-                gt[3 * sh[I].atom + c] += acc;
-              }
+        for (int IJ = 0; IJ < static_cast<int>(pairs.size()); ++IJ)
+          for (int KL = 0; KL <= IJ; ++KL) {
+            const int S[4] = {pairs[IJ].first, pairs[IJ].second, pairs[KL].first, pairs[KL].second};
+            const int I = S[0], J = S[1], K = S[2], L = S[3];
+            const double wmax = 4 * cj * dT[I * ns + J] * dT[K * ns + L] +
+                                4 * exx * (dS[I * ns + K] * dS[J * ns + L] + dS[I * ns + L] * dS[J * ns + K]);
+            const double q1 = Q[I * ns + J], q2 = Q[K * ns + L];
+            // Moving all four functions together changes nothing: the atom
+            // with most of them takes minus the sum of the others.
+            int rest = sh[I].atom, best = 0;
+            for (int x = 0; x < 4; ++x) {
+              int c = 0;
+              for (int y = 0; y < 4; ++y) c += sh[S[y]].atom == sh[S[x]].atom;
+              if (c > best) { best = c; rest = sh[S[x]].atom; }
             }
-        }
+            if (best == 4) continue;
+            bool have = false;
+            const int nn[4] = {sh[I].nao, sh[J].nao, sh[K].nao, sh[L].nao};
+            const size_t blk = static_cast<size_t>(nn[0]) * nn[1] * nn[2] * nn[3];
+            const double f4 = -4.0 * (I == J ? 0.5 : 1) * (K == L ? 0.5 : 1) * (IJ == KL ? 0.5 : 1);
+            for (int x = 0; x < 4; ++x) {
+              const int A = sh[S[x]].atom;
+              if (A == rest) continue;
+              // the derivative acts on the first function: x, its partner, the other pair
+              const int o[4] = {x, x ^ 1, x < 2 ? 2 : 0, x < 2 ? 3 : 1};
+              if (Qd[S[o[0]] * ns + S[o[1]]] * (x < 2 ? q2 : q1) * wmax < kSchwarzThreshold) continue;
+              int shls[4] = {S[o[0]], S[o[1]], S[o[2]], S[o[3]]};
+              const size_t cs = f(nullptr, nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, nullptr);
+              if (cache.size() < cs + 16) cache.resize(cs + 16);
+              if (!f(buf.data(), nullptr, shls, basis.atm().data(), basis.natm(), basis.bas().data(), ns, basis.env().data(), opt2, cache.data())) continue;
+              if (!have) {
+                have = true;
+                size_t p = 0;
+                for (int l = 0; l < nn[3]; ++l)
+                  for (int k = 0; k < nn[2]; ++k) {
+                    const int kk = sh[K].ao0 + k, ll = sh[L].ao0 + l;
+                    const double dkl = cj * Dt(kk, ll);
+                    for (int j = 0; j < nn[1]; ++j) {
+                      const int b = sh[J].ao0 + j;
+                      for (int i = 0; i < nn[0]; ++i) G[p + i] = dkl * Dt(sh[I].ao0 + i, b);
+                      if (exx != 0.0)
+                        for (int s = 0; s < 2; ++s) {
+                          const Mat& Ds = *D[s];
+                          const double u = 0.5 * exx * Ds(b, ll), v = 0.5 * exx * Ds(b, kk);
+                          const double *dk = &Ds(sh[I].ao0, kk), *dl = &Ds(sh[I].ao0, ll);
+                          for (int i = 0; i < nn[0]; ++i) G[p + i] -= u * dk[i] + v * dl[i];
+                        }
+                      p += nn[0];
+                    }
+                  }
+              }
+              const size_t stride[4] = {1, static_cast<size_t>(nn[0]), static_cast<size_t>(nn[0]) * nn[1],
+                                        static_cast<size_t>(nn[0]) * nn[1] * nn[2]};
+              const size_t s0 = stride[o[0]];
+              double acc[3] = {0, 0, 0};
+              const double *bx = buf.data(), *by = bx + blk, *bz = by + blk;
+              for (int d = 0; d < nn[o[3]]; ++d)
+                for (int c = 0; c < nn[o[2]]; ++c)
+                  for (int b = 0; b < nn[o[1]]; ++b) {
+                    const double* w = &G[d * stride[o[3]] + c * stride[o[2]] + b * stride[o[1]]];
+                    for (int a = 0; a < nn[o[0]]; ++a) {
+                      const double wa = w[a * s0];
+                      acc[0] += wa * *bx++; acc[1] += wa * *by++; acc[2] += wa * *bz++;
+                    }
+                  }
+              for (int c = 0; c < 3; ++c) { gt[3 * A + c] += f4 * acc[c]; gt[3 * rest + c] -= f4 * acc[c]; }
+            }
+          }
 #pragma omp critical
         for (int k = 0; k < 3 * natm; ++k) g[k] += gt[k];
       }

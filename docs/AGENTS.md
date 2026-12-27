@@ -2063,6 +2063,19 @@ keeps their state. For a scan of a small-gap molecule, compare its last point wi
 single point started from atoms. `ECCE_QM_SECOND_START=off` switches it off (`all`:
 at any gap), for tests only.
 
+ECCE-QM stability check (#1546): a converged SCF of a molecule with an atom beyond
+Ar (closed shell or unrestricted, started from atoms) is checked for a lower
+solution nearby and followed downhill to it. Output line `scf_stability lowest
+orbital Hessian eigenvalue X Eh` (negative with `no lower solution reached`: look at
+the state yourself) or `scf_stability a solution X Eh lower was found and kept; ...`.
+A restricted open shell that ends far above an energy it passed says
+`converged no` with a `convergence_note`: use the unrestricted method.
+`ECCE_QM_STABILITY=off` switches the check off, `on` adds light molecules, for tests only.
+When the ADIIS start beyond Ar ends unconverged, far above the second start's
+solution, or on a saddle point, ECCE-QM also runs the start without ADIIS and keeps
+the lower solution (verbose: `start without ADIIS: E = ...`); the cycles count both.
+`ECCE_QM_NO_ADIIS=1` starts without ADIIS, for tests only.
+
 ECCE-QM single atom (#797): every occupation of the valence shell is started and
 the lowest kept, up to Kr. Output lines `atom_configuration 1s2 2s2 2p4` and
 `atom_configurations_compared N`; `iterations` counts the final runs only. Set the

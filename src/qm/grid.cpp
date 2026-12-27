@@ -77,13 +77,16 @@ void BeckePartition::cells(const double* p) {
     d_[k] = std::sqrt(dx * dx + dy * dy + dz * dz);
   }
   sum_ = 0;
+  // The nearest atom first: it decides at once that most others have no share.
+  const int near = static_cast<int>(std::min_element(d_.begin(), d_.end()) - d_.begin());
+  auto step = [&](int i, int j) {
+    const double mu = (d_[i] - d_[j]) / rij_[i * na_ + j];
+    return becke_s(mu + aij_[i * na_ + j] * (1 - mu * mu));
+  };
   for (int i = 0; i < na_; ++i) {
-    double pr = 1;
-    for (int j = 0; j < na_ && pr > 1e-30; ++j) {
-      if (i == j) continue;
-      double mu = (d_[i] - d_[j]) / rij_[i * na_ + j];
-      pr *= becke_s(mu + aij_[i * na_ + j] * (1 - mu * mu));
-    }
+    double pr = i == near ? 1 : step(i, near);
+    for (int j = 0; j < na_ && pr > 1e-30; ++j)
+      if (j != i && j != near) pr *= step(i, j);
     P_[i] = pr;
     sum_ += pr;
   }
