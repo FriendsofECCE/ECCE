@@ -2073,9 +2073,17 @@ void MoPanel::showComposition()
       } else {
          const string list = shareList(namedTypes(comp.types, mo, type == "beta"));
          p_compSummary = list;
+         //  Whole atoms first: the shell list hides small parts under
+         //  "other", so adding its shells up would fall short of an atom's share.
+         vector<MoAoBasis::Share> atoms = comp.atoms;
+         const vector<string> names = ShellLabel::atomNames(p_aoBasis->elements);
+         for (size_t k = 0; k < atoms.size(); k++)
+            if (atoms[k].atom >= 0 && atoms[k].atom < (int)names.size())
+               atoms[k].label = names[atoms[k].atom];
          text = wxString::Format(_("MO %d%s, composition (%s population):\n"),
                   mo, type == "beta" ? " beta" : "",
-                  MoAoBasis::methodName(MoAoBasis::MULLIKEN)) + list;
+                  MoAoBasis::methodName(MoAoBasis::MULLIKEN)) +
+                _("By atom: ") + shareList(atoms) + "\n" + _("By shell: ") + list;
          if (MoAoBasis::sharesExceedWhole(comp.types))
             text += _("\nSome shares are negative, so the others add up to "
                       "more than 100 %.");
