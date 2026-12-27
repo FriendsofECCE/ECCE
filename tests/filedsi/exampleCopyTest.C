@@ -491,12 +491,14 @@ int main(int argc, char **argv)
       return ok;
     };
     const string edited = slurp(dir + "/Parameters/SetupParams") + "\n";
+    // the unmarked remains kept above are still there
+    const size_t was = entries(user + "/proj");
     why.clear();
     check(!StoredCalcCopy::copy(proj, stored, calc, ID, why, true, meanwhile) &&
               slurp(dir + "/Parameters/SetupParams") == edited,
           late ? "kept: a copy saved to while it is replaced"
                : "kept: a copy saved to before it is replaced", why);
-    check(entries(user + "/proj") == 1, "and nothing is left beside it");
+    check(entries(user + "/proj") == was, "and nothing is left beside it");
     check(slurp(dir + "/.ecce-meta").find("exampleUnfinished") == string::npos,
           "nor a mark on it");
   }
