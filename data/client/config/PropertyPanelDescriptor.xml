@@ -124,7 +124,7 @@
   <PropertyPanel>
     <!-- Bert says these aren't energies and to put them in their 
          own panel. -->
-    <name>S**2</name>
+    <name>⟨S²⟩</name>
     <group>Summary</group>
     <class>KeyValuePropertyPanel</class>
     <consumer>true</consumer>

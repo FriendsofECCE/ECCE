@@ -111,7 +111,7 @@ bool describesOnePoint(PropertyPanel *panel)
   const std::string name = panel->getName();
   if (name.compare(0, 15, "Energy Gradient") == 0) return false;
   return classes.count(panel->getClass()) || name == "Energies" ||
-         name == "S**2" || name.compare(0, 4, "EPR ") == 0;
+         name == "\u27e8S\u00b2\u27e9" || name.compare(0, 4, "EPR ") == 0;
 }
 
 std::string panelPointNote(PropertyPanel *panel)

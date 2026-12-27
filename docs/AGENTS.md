@@ -1140,7 +1140,7 @@ compared calculation without the chosen form is left out of the ECD spectrum, wi
 Two mirror-image molecules give opposite curves.
 
 On a relaxed scan or an IRC, a panel with the data of one structure (charges,
-moments, Energies, S**2, vibrations, thermochemistry, UV/Vis, NMR/EPR, density
+moments, Energies, ⟨S²⟩, vibrations, thermochemistry, UV/Vis, NMR/EPR, density
 of states) starts with a line such as `Point 5 of 5 (last point); not stored
 for the other points. Selected: point 2 of 5.` Energies adds the selected
 point's total energy. ORCA IRC data is the transition state's; other codes
