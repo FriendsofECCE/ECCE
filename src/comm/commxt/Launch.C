@@ -58,6 +58,7 @@
 #include "util/ResourceUtils.H"
 
 
+#include "tdat/Queue.H"
 #include "tdat/QueueMgr.H"
 #include "tdat/GUIValues.H"
 #include "tdat/RefMachine.H"
@@ -4180,6 +4181,24 @@ bool Launch::postProcessInput(void)
       os << "scratchDir: " << p_cache->scratchDir << endl;
 
     os << "machineName: " << p_cache->fullMachineName << endl;
+
+    // What one core may use, for the code's own check of the memory its
+    // input asks for: a warning only, the launch goes on.
+    {
+      const QueueManager *qm = QueueManager::lookup(p_cache->machineName);
+      const string qname = (*p_options)["##queue##"];
+      const Queue *q = (qm && !qname.empty()) ? qm->queue(qname) : 0;
+      const unsigned long cores = strtoul((*p_options)["##numProcs##"].c_str(), 0, 10);
+      string from;
+      const unsigned long perCore = RefMachine::memoryPerCoreMB(
+          RefMachine::config(p_cache->machineName), q ? q->memLimit() : 0,
+          cores ? cores : 1, from);
+      if (perCore > 0) {
+        os << "memPerCoreMB: " << perCore << endl;
+        os << "memLimitFrom: " << from << endl;
+        os << "machineRef: " << p_cache->machineName << endl;
+      }
+    }
 
     const string pseudoDir = machinePseudoDir();
     if (!pseudoDir.empty())

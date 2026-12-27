@@ -3353,6 +3353,17 @@ Placeholders in request lines and commands: `$nodes`, `$totalprocs`, `$ppn`,
 line whose placeholder is empty is left out. Placeholders do not work in
 environment variables.
 
+**Memory per core at launch.** `Launch::postProcessInput` writes `memPerCoreMB`,
+`memLimitFrom` and `machineRef` into the launchpp's `postParams` when the machine says
+what one core may use: a `#SBATCH --mem-per-cpu=N[K|M|G|T]` line in any CONFIG block
+(`RefMachine::memoryPerCoreMB`), else the queue's `memLimit` (MB) divided by the cores.
+`orca.launchpp` (`%maxcore`), `gaussian-16.launchpp` (`%mem` divided by the cores) and
+`nwchem.launchpp` (`memory`, per process) compare with `scripts/parsers/memcheck.py` and
+print an ECCE-LAUNCH-WARNING ("ORCA asks for 4000 MB per core (%maxcore); the nodes of
+KebnekaiseAMD give 2500 MB, ..."): the Launcher asks Cancel / Launch anyway, Launch
+Selected and `ecce-launch` list it with the result. Never blocks. ECCE-QM, xTB and MOPAC
+inputs have no memory setting. Tests: `mem_per_core`, `memlimit_launchpp`.
+
 ## Registering a new code (a developer task)
 
 Adding a code to ECCE is a change to the source tree, not a setting. Treat it

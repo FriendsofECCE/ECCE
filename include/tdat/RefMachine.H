@@ -135,6 +135,14 @@ public:
     // file removes the key.  scripts/gensub applies the same rule.
     static map<string,string> config(const string& refname);
 
+    // The memory one core may use on this machine's nodes, in MB, from an
+    // effective config (a job script header line "#SBATCH --mem-per-cpu=")
+    // or else a queue's memory limit (MB, 0 or INT_MAX = none) shared by
+    // procs cores; 0 when neither says.  from says which, for a message.
+    static unsigned long memoryPerCoreMB(const map<string,string>& config,
+                                         unsigned long queueMemMB,
+                                         unsigned long procs, string& from);
+
     // The PATH shellPath() returns, from an effective config (lower-case
     // keys): xappsPath, perlPath and qmgrPath in front of the system path.
     // Register Machines uses it on its unsaved form.

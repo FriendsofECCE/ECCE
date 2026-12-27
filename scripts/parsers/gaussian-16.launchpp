@@ -89,3 +89,10 @@ with dest:
             + b'. at ' + os.fsencode(sys.argv[0]) + b' line 87.\n')
         sys.exit(25)
     dest.writelines(contents[start:])
+
+# More memory per core than a node gives: say so, the user decides.
+import memcheck
+memcheck.warn(memcheck.params(opts.get('p')),
+              memcheck.gaussian(b''.join(contents).decode('latin-1'), procs), 'Gaussian 16',
+              '%mem divided by the cores', 'Set Memory in the Theory Details to at most %(gb)s GB'
+              ' times the number of cores, or choose a machine or queue whose nodes give more memory per core.')

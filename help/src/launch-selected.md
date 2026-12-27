@@ -47,6 +47,18 @@ submitted. When a calculation is launched, the machine and settings used are
 stored with it, as the Launcher stores them, so **Reconnect** and the
 Launcher afterwards show where it ran.
 
+## Memory per core
+
+When the input asks for more memory per core than a node of the machine
+gives, the launch shows a warning, for example: "ORCA asks for 4000 MB per
+core (%maxcore); the nodes of KebnekaiseAMD give 2500 MB". ECCE reads what a
+node gives from the machine's job script header (a line
+`#SBATCH --mem-per-cpu=2500M`) or else from the memory limit of the queue,
+shared by the cores. It compares the memory setting of ORCA (memory per
+core), Gaussian 16 (memory of the job, divided by the cores) and NWChem
+(memory per process). The job is still submitted. Lower **Memory** in the
+Theory Details, or choose a machine or queue that gives more memory per core.
+
 ## Why a calculation is skipped
 
 - **not ready**: the calculation is already submitted or finished.
