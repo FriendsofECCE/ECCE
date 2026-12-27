@@ -11,6 +11,8 @@ solution is kept.
 * A closed shell stays closed; an unrestricted singlet is not polarised.
 * Ordinary molecules get no second start and the same number of cycles.
 * read_orbitals keeps the state of the orbitals.
+* A broken-symmetry solution of a linear molecule (PdCl2) is kept although
+  its gradient stays on a floor.
 * Optimisation, scan, IRC and finite differences: one second start, at the first
   geometry, and no jump along the path.
 """
@@ -123,6 +125,14 @@ def main():
                 bend = [e[i + 3] - 3 * e[i + 2] + 3 * e[i + 1] - e[i] for i in range(len(e) - 3)]
                 # the other solution is 0.015 to 0.09 away
                 check(len(e) == 7 and max(abs(x) for x in bend) < 3e-3, "  smooth: third differences up to %.1e Eh" % max(abs(x) for x in bend))
+
+        print("a lower solution that turns about the molecular axis")
+        # PdCl2 B3LYP (#1546): the broken-symmetry solution 6.0 mEh below the
+        # symmetric one leaves the gradient on a floor near 7e-7 (the grid alone
+        # fixes its orientation); it must still count as converged and be kept.
+        pd = run(exe, work, [("Pd", 0, 0, 0), ("Cl", 0, 0, 2.17), ("Cl", 0, 0, -2.17)], "b3lyp", "def2-SVP")
+        check(abs(pd["e"] - -1047.856925) < 5e-5 and "lower was found" in (pd["note"] or ""),
+              "PdCl2 B3LYP/def2-SVP: %.6f (the symmetric solution is -1047.850901); %s" % (pd["e"], pd["note"]))
     print("%d failures" % fails)
     return 1 if fails else 0
 
