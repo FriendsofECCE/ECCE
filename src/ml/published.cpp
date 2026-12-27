@@ -114,6 +114,7 @@ void checkPublished(const Entry& p, const fs::path& file) {
   if (!ec && !cache.empty()) {
     std::ifstream in(list, std::ios::binary);
     for (std::string line; !known && std::getline(in, line);) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();  // a list edited on Windows
       right = line == key.str();
       known = right || line == wrong + key.str();
     }
