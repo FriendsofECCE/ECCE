@@ -7,6 +7,7 @@ import re
 import sys
 
 import md_structure
+from md_forcefield import shipped_library
 
 # Beads of a mapping of two to four heavy atoms; no element has one of these masses.
 MASSES = (36, 45, 54, 72)
@@ -17,7 +18,7 @@ def library(name, path):
     """An include that is not beside its file: with the topology, or GROMACS's own."""
     data = os.environ.get('GMXDATA')
     dirs = [os.path.dirname(path), os.environ.get('GMXLIB'), data and os.path.join(data, 'top'),
-            '/usr/share/gromacs/top']
+            '/usr/share/gromacs/top'] + [str(d) for d in shipped_library()]
     return next((f for f in (os.path.join(d, name) for d in dirs if d is not None) if os.path.isfile(f)), None)
 
 

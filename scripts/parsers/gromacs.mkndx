@@ -6,6 +6,7 @@ import re
 import sys
 
 from grompp_warn import WS, fields, number
+from md_forcefield import shipped_library
 
 
 # Perl's buffered regular-file reads leave ENOTTY in $!, which die returns.
@@ -47,7 +48,7 @@ class Topology:
         candidates = [os.path.join(d, n) for d in (parent, '.') for n in (name, flat)]
         dirs = [os.environ.get('GMXLIB'),
                 os.path.join(os.environ['GMXDATA'], 'top') if os.environ.get('GMXDATA') else None,
-                '/usr/share/gromacs/top']
+                '/usr/share/gromacs/top'] + [str(d) for d in shipped_library()]
         candidates += [os.path.join(d, name) for d in dirs if d is not None]
         return next((p for p in candidates if os.path.isfile(p)), None)
 

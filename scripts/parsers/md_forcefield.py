@@ -134,7 +134,23 @@ def library():
     gmx = next(filter(None, map(shutil.which, ('gmx', 'gmx_mpi', 'gmx_d'))), None)
     if gmx:
         folders.append(Path(gmx).resolve().parent.parent / 'share/gromacs/top')
-    return folders + [Path('/usr/share/gromacs/top'), Path('/usr/local/gromacs/share/gromacs/top')]
+    folders += [Path('/usr/share/gromacs/top'), Path('/usr/local/gromacs/share/gromacs/top')]
+    return folders + shipped_library()
+
+
+def shipped_library():
+    """ECCE's copy of GROMACS's force-field folders (third_party/gromacs-top,
+    installed as data/gromacs-top), so a topology can be read without GROMACS.
+    Last in library(): an installed GROMACS keeps giving the same results."""
+    here = Path(__file__).resolve().parent.parent.parent
+    roots = [Path(os.environ['ECCE_HOME'])] if os.environ.get('ECCE_HOME') else []
+    found = []
+    for root in roots + [here]:
+        for sub in ('data/gromacs-top', 'third_party/gromacs-top'):
+            d = root / sub
+            if (d / 'oplsaa.ff' / 'forcefield.itp').is_file() and d not in found:
+                found.append(d)
+    return found
 
 
 def lines(path, defines):

@@ -1993,6 +1993,12 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/clayff/clayff.ff)
           COMPONENT client)
 endif()
 
+# third_party/gromacs-top: GROMACS's force-field folders, unchanged (LGPL-2.1+),
+# so md_forcefield.shipped_library() can read a topology without GROMACS (#1550).
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/gromacs-top/
+        DESTINATION data/gromacs-top
+        COMPONENT client)
+
 # scripts/gensub: job-submission-script generator, invoked as a bare
 # command (Launch.C:2372, `p_localconn->execout("gensub -v  -p subParams",
 # ...)`, relying entirely on $PATH -- unlike processmachine/std2NWChem
@@ -8970,6 +8976,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/molecules_test.py)
     set_tests_properties(lammps_molecules PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    add_test(NAME lammps_shipped_ff
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/shipped_ff_test.py)
+    set_tests_properties(lammps_shipped_ff PROPERTIES TIMEOUT 300)
     add_test(NAME lammps_martini
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/martini_test.py)
