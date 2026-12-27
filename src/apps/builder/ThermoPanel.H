@@ -1,6 +1,7 @@
 #ifndef THERMOPANEL__H
 #define THERMOPANEL__H
 
+#include <memory>
 #include <string>
 #include <wx/scrolwin.h>
 #include <wx/string.h>
@@ -11,6 +12,7 @@ class wxChoice;
 class wxGrid;
 class wxStaticText;
 class wxTextCtrl;
+class wxTimer;
 
 /**
  * Thermochemistry (#692) for a frequency calculation: H, S and G recomputed
@@ -43,7 +45,8 @@ class ThermoPanel : public PropertyPanel
       virtual int openingHeight() const { return 460; }
 
       /** Test hook: set the controls (treatment by ecce-thermo name). */
-      bool setChoice(const std::string& treatment, double kelvin, bool oneMolar);
+      bool setChoice(const std::string& treatment, double kelvin, bool oneMolar,
+                     int waitMs = 60000);
       /** Test hook: symmetry number override (0 = as used) and rotor (0 auto, 1 linear, 2 non-linear). */
       void setSymmetry(int sigma, int rotor);
       /** The notes shown above the table (symmetry line, warnings). */
@@ -51,13 +54,18 @@ class ThermoPanel : public PropertyPanel
       /** What the table shows: recomputed H, S, G; false if there are none. */
       bool shown(ThermoValue *v) const;
       std::string errorText() const { return p_error; }
+      /** Shows the running calculation's values, waiting at most this long
+       *  for them; false if they are not there yet (they come later). */
+      bool finish(int milliseconds);
       /** Test hook: the contributions table as shown, one "label|cell|..." line per row. */
       std::string contribText() const;
       /** Test hook: the scrolled body that holds the controls and both grids. */
       wxScrolledWindow *body() const { return p_body; }
 
    protected:
+      /** Starts ecce-thermo for the present choices. */
       void fill();
+      void show(const ThermoRunResult& result);
       /** The contributions, energies in the shared unit; nothing is recomputed. */
       void fillContributions();
       void rewrap();
@@ -73,6 +81,9 @@ class ThermoPanel : public PropertyPanel
       wxGrid *p_contrib;   ///< U, S, Cv by contribution (#1044)
       /** Everything but the frame scrolls vertically, so both grids keep all their rows. */
       wxScrolledWindow *p_body = nullptr;
+      struct Job;
+      std::shared_ptr<Job> p_job;   ///< running; empty when the table is current
+      wxTimer *p_timer = nullptr;
       std::string p_error;
       bool p_have;
       ThermoValue p_value;

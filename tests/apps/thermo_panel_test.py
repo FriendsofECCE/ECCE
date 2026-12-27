@@ -162,6 +162,24 @@ def main():
         check("segmentation" not in text.lower(), "no crash")
         got = re.findall(r"BUILDER: thermo (\S+) H=(\S+) S=(\S+) G=(\S+) (ok|failed.*)", text)
         check(len(got) == len(cases) + 2, "every thermo command answered", text[-1500:])
+        # ecce-thermo runs beside the window: the last choice wins, also when
+        # an older one is still running, and a closed panel takes the answer along.
+        t0 = TREATMENTS[0]
+        late, _ = bo.runScript(
+            s, display, env, wrappers, ["-context", url + "/"],
+            ["wait 6000", "thermo %s 350 1M now" % t0, "thermo %s 298.15 1atm now" % t0, "thermo shown now",
+             "wait 5000", "thermo shown now", "thermo %s 350 1M now" % t0,
+             "context " + url.rsplit("/", 1)[0] + "/none", "wait 3000", "info", "quit"],
+            png, "late", {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Thermochemistry",
+                          "ECCE_TEST_BACKGROUND_MS": "1500"})
+        with open(os.path.join(png, "late.log"), "w") as f:
+            f.write(late)
+        seen = re.findall(r"BUILDER: thermo (\S+) H=(\S+) S=(\S+) G=(\S+) (ok|failed.*)", late)
+        check(len(seen) == 5 and "being calculated" in seen[2][4], "the table says that it is being calculated", str(seen))
+        check(len(seen) == 5 and seen[3][4] == "ok" and
+              abs(float(seen[3][3]) - want[(t0, 298.15, False)]["G"]) < 2e-6,
+              "the answer to the last choices is shown, not to the older ones", str(seen))
+        check("CONTEXTS:" in late.split("BUILDER: thermo ")[-1], "a panel closed before its answer does no harm", late[-800:])
         for (t, T, molar), g in zip(cases, got):
             w = want[(t, T, molar)]
             ok = (g[0] == t and g[4] == "ok" and abs(float(g[1]) - w["H"]) < 2e-6 and

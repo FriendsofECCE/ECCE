@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 
@@ -7,11 +8,13 @@
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
+#include <wx/timer.h>
 #include <wx/wrapsizer.h>
 
 #include "dsm/PropertyTask.H"
 #include "dsm/VDoc.H"
 #include "tdat/PropValue.H"
+#include "util/BackgroundWork.H"
 #include "util/Ecce.H"
 
 #include "ThermoPanel.H"
@@ -35,6 +38,11 @@ bool stored(IPropCalculation *c, const char *key, double *v)
 }
 }
 
+struct ThermoPanel::Job {
+  std::atomic<bool> done{false};
+  ThermoRunResult result;
+};
+
 IMPLEMENT_DYNAMIC_CLASS(ThermoPanel, PropertyPanel)
 
 ThermoPanel::ThermoPanel()
@@ -54,6 +62,7 @@ ThermoPanel::ThermoPanel(IPropCalculation *calculation,
 
 ThermoPanel::~ThermoPanel()
 {
+  delete p_timer;
 }
 
 bool ThermoPanel::Create(IPropCalculation *calculation,
@@ -169,20 +178,68 @@ void ThermoPanel::fill()
   IPropCalculation *calc = getCalculation();
   double kelvin = atof(p_temp->GetValue().utf8_str());
   if (kelvin <= 0) kelvin = 298.15;
-  const std::string cli = GibbsTreatmentPref::selected(p_treatment);
   const int sigma = atoi(p_sigma->GetValue().utf8_str());
-  const ThermoRunResult r = calc ? runThermo(calc->getURL().toString(), kelvin,
-                                             p_state->GetSelection() == 1,
-                                             sigma > 0 ? sigma : 0,
-                                             p_rotor->GetSelection())
-                                 : ThermoRunResult();
+  const int state = p_state->GetSelection(), rotor = p_rotor->GetSelection();
+  p_job.reset();   // an answer to older choices is dropped
+  if (!calc) {
+    show(ThermoRunResult());
+    return;
+  }
+  //  A program of its own, up to seconds for a large molecule: the window
+  //  does not wait for it.
+  auto job = std::make_shared<Job>();
+  p_job = job;
+  ThermoRunResult busy;
+  busy.error = "being calculated";
+  show(busy);
+  if (!p_timer) {
+    p_timer = new wxTimer();
+    p_timer->Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+      finish(0);
+    });
+  }
+  p_timer->Start(50);
+  const std::string url = calc->getURL().toString();
+  try {
+    BackgroundWork::start([job, url, kelvin, state, sigma, rotor]() {
+      try {
+        job->result = runThermo(url, kelvin, state == 1, sigma > 0 ? sigma : 0, rotor);
+      } catch (...) {
+        job->result.error = "ecce-thermo could not be run.";
+      }
+      job->done = true;
+    });
+  } catch (...) {   // no thread to be had
+    job->result.error = "ecce-thermo could not be run.";
+    job->done = true;
+  }
+}
+
+bool ThermoPanel::finish(int milliseconds)
+{
+  for (int waited = 0; p_job && !p_job->done; waited += 10) {
+    if (waited >= milliseconds) return false;   // the timer goes on looking
+    wxMilliSleep(10);
+  }
+  if (p_timer) p_timer->Stop();
+  if (!p_job) return true;
+  const std::shared_ptr<Job> ready = p_job;
+  p_job.reset();
+  show(ready->result);
+  return true;
+}
+
+void ThermoPanel::show(const ThermoRunResult& r)
+{
+  IPropCalculation *calc = getCalculation();
+  const std::string cli = GibbsTreatmentPref::selected(p_treatment);
   p_have = false;
   p_error.clear();
   wxString msg;
   const ThermoValue *v = r.ok ? r.find(cli) : 0;
   if (!v) {
     p_error = r.error.empty() ? "no values" : r.error;
-    msg = "No recomputed values: " + wxString::FromUTF8(p_error.c_str());
+    msg = p_job ? wxString("The values are being calculated.") : "No recomputed values: " + wxString::FromUTF8(p_error.c_str());
   } else {
     p_have = true;
     p_value = *v;
@@ -301,13 +358,15 @@ void ThermoPanel::rewrap()
 
 void ThermoPanel::OnChange(wxCommandEvent& e)
 {
+  if (IsBeingDeleted()) return;    // a field loses the focus while the panel closes
   if (e.GetId() == ID_TREATMENT)   // redraws this panel too
     GibbsTreatmentPref::set(GibbsTreatmentPref::selected(p_treatment));
   else
     fill();
 }
 
-bool ThermoPanel::setChoice(const std::string& treatment, double kelvin, bool oneMolar)
+bool ThermoPanel::setChoice(const std::string& treatment, double kelvin, bool oneMolar,
+                            int waitMs)
 {
   const std::vector<ThermoTreatmentInfo>& t = thermoTreatments();
   for (size_t i = 0; i < t.size(); i++)
@@ -316,6 +375,7 @@ bool ThermoPanel::setChoice(const std::string& treatment, double kelvin, bool on
       p_temp->SetValue(wxString::Format("%.2f", kelvin));
       p_state->SetSelection(oneMolar ? 1 : 0);
       fill();
+      finish(waitMs);
       return true;
     }
   return false;
@@ -326,6 +386,7 @@ void ThermoPanel::setSymmetry(int sigma, int rotor)
   p_sigma->SetValue(sigma > 0 ? wxString::Format("%d", sigma) : wxString());
   p_rotor->SetSelection(rotor);
   fill();
+  finish(60000);
 }
 
 bool ThermoPanel::shown(ThermoValue *v) const
