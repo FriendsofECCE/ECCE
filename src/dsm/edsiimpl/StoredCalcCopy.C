@@ -233,6 +233,16 @@ bool sameProps(const EcceURL& url, const vector<MetaDataResult>& shipped)
          usersProps(mine) == usersProps(shipped);
 }
 
+// True if the folder holds no file and no property of the user's: every
+// calculation is made with Inputs and the like, which a stored copy lacks.
+bool emptyFolder(const EcceURL& url)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<ResourceResult> found;
+  return edsi && edsi->listCollection(found) && found.empty() &&
+         sameProps(url, vector<MetaDataResult>());
+}
+
 // True if every file below url is the shipped one, its content and its
 // properties; a file the shipped copy lacks is the user's.  Only the
 // picture the viewer renders at the top may be there besides.
@@ -255,6 +265,7 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool top,
     while (!name.empty() && name.back() == '/') name.pop_back();
     if (r.resourcetype == ResourceDescriptor::RT_COLLECTION) {
       Records self;
+      if (!have(name) && emptyFolder(r.url)) continue;
       if (!have(name) || !isDir(srcDir + "/" + name)) {
         why = name + " was added";
         return false;
@@ -459,11 +470,9 @@ bool untouched(const EcceURL& calc, const string& srcDir,
                const string& identity, const string& note, string& why,
                const std::set<string>* earlier)
 {
-  if (hiddenFiles(calc)) {
-    why = "a hidden file is in it";
-    return false;
-  }
   // A file system that ignores case finds the user's "Water" for "water".
+  // Asked first: the folder may not exist as spelled, which the look for
+  // hidden files would report as one.
   const string name = calc.getFilePathTail();
   std::unique_ptr<EDSI> parent(EDSIFactory::getEDSI(calc.getParent()));
   vector<ResourceResult> beside;
@@ -477,6 +486,10 @@ bool untouched(const EcceURL& calc, const string& srcDir,
         return n == name;
       })) {
     why = "the name is written differently";
+    return false;
+  }
+  if (hiddenFiles(calc)) {
+    why = "a hidden file is in it";
     return false;
   }
 
