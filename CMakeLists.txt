@@ -6896,6 +6896,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_BINARY_DIR}/example-copy-test)
   set_tests_properties(example_copy PROPERTIES TIMEOUT 120
     ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+  # Real copies of 9.7.4 are known as untouched by their fingerprints.
+  add_test(NAME example_copy_earlier
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/example_copy_earlier_test.py
+                   $<TARGET_FILE:exampleCopyTest>)
+  set_tests_properties(example_copy_earlier PROPERTIES TIMEOUT 600
+    SKIP_RETURN_CODE 77 ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
 
   # Tools > Allocations: every window that waits for a query is told.
   add_executable(allocation_waiters_test tests/allocations/waiters_test.C)

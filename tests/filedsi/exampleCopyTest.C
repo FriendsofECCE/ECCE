@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -233,6 +234,112 @@ int main(int argc, char **argv)
           "kept: H2+ with an edited basis set");
     fs::remove_all(mine);
     EDSIFactory::removePoolResource(there);
+  }
+
+  // The shipped example changed after the copy was made: a copy that is
+  // still what it was copied from is replaced, an edited one kept.
+  {
+    // whole stored folders: the stamp is beside the calculation
+    fs::copy(src, string(argv[2]) + "/shipped-then", fs::copy_options::recursive);
+    fs::copy(src, string(argv[2]) + "/shipped-now", fs::copy_options::recursive);
+    const string from = string(argv[2]) + "/shipped-then/" + calc;
+    const string now = string(argv[2]) + "/shipped-now/" + calc;
+    put(now + "/Parameters/SetupParams", "\n", true);
+    put(now + "/.ecce-meta", line("runtype", "Geometry"), true);
+    auto copyThen = [&]() {
+      fs::remove_all(dir);
+      EDSIFactory::removePoolResource(url);
+      why.clear();
+      check(StoredCalcCopy::copy(proj, from, calc, why), "copied then", why);
+      why.clear();
+    };
+    copyThen();
+    check(StoredCalcCopy::untouched(url, now, "", why),
+          "a copy of the example as it was is untouched", why);
+    put(dir + "/.ecce-meta", line("reviewed", "true") +
+                                 line("reviewedDate", "today"), true);
+    why.clear();
+    check(StoredCalcCopy::untouched(url, now, "", why),
+          "and still after it was viewed", why);
+    put(dir + "/Parameters/SetupParams", "\n", true);
+    why.clear();
+    check(!StoredCalcCopy::untouched(url, now, "", why),
+          "kept: edited method of the copy then");
+    copyThen();
+    put(dir + "/.ecce-meta", line("annotation", "mine"), true);
+    check(!StoredCalcCopy::untouched(url, now, "", why),
+          "kept: annotation of the user's on the copy then");
+
+    // A copy of an earlier release: no fingerprint of its own, only the list.
+    copyThen();
+    const string listed = calc + " " + StoredCalcCopy::fingerprint(url);
+    {
+      string meta = slurp(dir + "/.ecce-meta"), out, l;
+      std::istringstream in(meta);
+      while (std::getline(in, l))
+        if (l.find("exampleFingerprint") == string::npos &&
+            l.find("exampleStamp") == string::npos)
+          out += l + "\n";
+      put(dir + "/.ecce-meta", out);
+    }
+    why.clear();
+    check(!StoredCalcCopy::untouched(url, now, "", why),
+          "kept: an unstamped copy not in the list", why);
+    std::set<string> earlier = {listed};
+    why.clear();
+    check(StoredCalcCopy::untouched(url, now, "", why, &earlier),
+          "an unstamped copy in the list is untouched", why);
+    put(dir + "/Parameters/chemsys.mvm", "\n", true);
+    why.clear();
+    check(!StoredCalcCopy::untouched(url, now, "", why, &earlier),
+          "kept: an edited unstamped copy");
+
+    // The fingerprint tools/examples/earlier_copies.py takes of a shipped
+    // tree is the one of its copy.
+    copyThen();
+    const string cmd = "python3 \"" + string(getenv("ECCE_HOME")) +
+        "/tools/examples/earlier_copies.py\" --dir \"" + from + "\"";
+    string py;
+    if (FILE *pipe = popen(cmd.c_str(), "r")) {
+      char buf[512];
+      while (fgets(buf, sizeof buf, pipe)) py += buf;
+      pclose(pipe);
+    }
+    while (!py.empty() && py.back() == '\n') py.pop_back();
+    check(py == calc + " " + StoredCalcCopy::fingerprint(url),
+          "earlier_copies.py fingerprints as the copy does",
+          py + " / " + StoredCalcCopy::fingerprint(url));
+  }
+
+  // Real copies of earlier releases (EXAMPLE_COPY_EARLIER: a folder of
+  // stored calculations, tests/filedsi/example_copy_earlier_test.py) are
+  // in data/client/examples/earlier-copies.txt as their copies are.
+  if (const char *olds = getenv("EXAMPLE_COPY_EARLIER")) {
+    std::set<string> earlier;
+    {
+      std::ifstream in(string(argv[1]) + "/earlier-copies.txt");
+      string l;
+      while (std::getline(in, l)) earlier.insert(l);
+    }
+    int n = 0;
+    for (const auto& e : fs::directory_iterator(olds)) {
+      if (!e.is_directory()) continue;
+      const string name = e.path().filename().string();
+      const EcceURL there = proj->getURL().getChild(name);
+      fs::remove_all(user + "/proj/" + name);
+      EDSIFactory::removePoolResource(there);
+      why.clear();
+      if (!StoredCalcCopy::copy(proj, e.path().string(), name, why)) {
+        check(false, "copied " + name, why);
+        continue;
+      }
+      const string line = name + " " + StoredCalcCopy::fingerprint(there);
+      check(earlier.count(line) == 1, name + " of then is in the list", line);
+      fs::remove_all(user + "/proj/" + name);
+      EDSIFactory::removePoolResource(there);
+      n++;
+    }
+    std::cout << "     " << n << " copies of an earlier release" << std::endl;
   }
 
   // a disk that is full: no file may grow beyond some kB

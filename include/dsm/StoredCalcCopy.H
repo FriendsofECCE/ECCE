@@ -1,6 +1,7 @@
 #ifndef STOREDCALCCOPY_HH
 #define STOREDCALCCOPY_HH
 
+#include <set>
 #include <string>
 
 class EcceURL;
@@ -41,8 +42,17 @@ namespace StoredCalcCopy {
   // of the same input as srcDir: stamped, never run, no file, property or
   // annotation of the user's (note: the text ECCE gave it), the name the same
   // in upper and lower case.  In doubt false, with the reason in why.
+  //  It is untouched as well when it is still what it was copied from: its
+  //  fingerprint is the one recorded at the copy, or one in earlier
+  //  ("<calc> <fingerprint>", from data/client/examples/earlier-copies.txt),
+  //  so a newer shipped example does not keep an older copy.
   bool untouched(const EcceURL& calc, const std::string& srcDir,
-                 const std::string& note, std::string& why);
+                 const std::string& note, std::string& why,
+                 const std::set<std::string>* earlier = 0);
+  // "<files and properties> <annotation>" hashes of a calculation; viewing
+  // it (reviewed) and ECCE's own bookkeeping do not change it.  "" if it
+  // cannot be read.
+  std::string fingerprint(const EcceURL& calc);
   // Copy the tree at srcDir (<example>/stored/<calc>) into project as
   // calcName (a file X.gz as X) and record its stamp.  It takes its name only
   // when complete; with replace, a calculation of that name goes only then.
