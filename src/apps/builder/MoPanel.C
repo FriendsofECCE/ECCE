@@ -4206,6 +4206,15 @@ bool MoPanel::chooseField(const string& key)
    return false;
 }
 
+void MoPanel::reserveComputeRoom(bool keep)
+{
+   wxWindow *compute = FindWindow(ID_BUTTON_MO_COMPUTE);
+   wxSizerItem *item = compute ? GetSizer()->GetItem(compute, true) : 0;
+   if (!item) return;
+   item->SetFlag(keep ? item->GetFlag() | wxRESERVE_SPACE_EVEN_IF_HIDDEN
+                      : item->GetFlag() & ~wxRESERVE_SPACE_EVEN_IF_HIDDEN);
+}
+
 void MoPanel::showGeometricSurface(bool on)
 {
    if (on) {
@@ -4215,6 +4224,8 @@ void MoPanel::showGeometricSurface(bool on)
       }
       hideShown(GetSizer(), {FindWindow(ID_CHOICE_MO_TYPE), p_fieldNote, p_molSurface},
                 p_hiddenForMolSurface);
+      //  The surface choice keeps its width when Compute goes.
+      reserveComputeRoom(true);
       p_molSurface->Show();
       if (IsShownOnScreen()) p_molSurface->show(selectedFieldKey());
    } else if (p_molSurface && p_molSurface->IsShown()) {
@@ -4222,6 +4233,7 @@ void MoPanel::showGeometricSurface(bool on)
       p_molSurface->Hide();
       for (wxWindow *w : p_hiddenForMolSurface) w->Show();
       p_hiddenForMolSurface.clear();
+      reserveComputeRoom(false);
    }
    reflow();
 }
