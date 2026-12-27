@@ -565,7 +565,7 @@ Stability stability(const ScfOptions& opt, const ScfResult& R, Shared& sh) {
   const bool closed = R.reference == Reference::Restricted;
   const int n = static_cast<int>(R.C_a.cols()), na = R.nalpha, nb = closed ? 0 : R.nbeta;
   const int la = (n - na) * na, lb = (n - nb) * nb, len = la + lb;
-  if (la == 0 || len == 0) return st;
+  if (len == 0) return st;  // all alpha filled still leaves beta rotations
   auto rotated = [&](const Mat& C, int nocc, const double* k, double t) {
     Mat K = Mat::Zero(n, n);
     for (int i = 0; i < nocc; ++i)
