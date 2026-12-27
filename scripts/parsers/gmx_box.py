@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GROMACS Prepare, source "Box of molecules": the amounts, the cube's edge and
-the topology of one or two kinds of molecules.  gmx insert-molecules does the
-packing in the job (gensub).
+the topology of one or two kinds of molecules, and the packing (pack()), done
+at launch so that the job gets the coordinates and needs no insert-molecules.
 
     gmx_box.py FILE     FILE holds the box keys as KEY=value lines; prints the
                         sentence the editor shows (status 1: what is wrong)
@@ -20,6 +20,7 @@ Keys: KIND1 KIND2   lj | water | salt | mol (KIND2 also none); KIND1 also
 
 import base64
 import math
+import random
 import re
 import sys
 
@@ -44,6 +45,11 @@ SALT_CELL = {('NA', 'CL'): 0.5640, ('K', 'CL'): 0.6293}     # nm, 25 °C
 MAX_ATOMS = 1000000
 MAX_EDGE = 999                # nm; the columns of a .gro run together at 1000
 MAX_PLACED = 100000           # these travel in the recipe
+# Above MAX_PLACED atoms the job packs with gmx insert-molecules, as recipes
+# written before packing moved to the client still do.
+PACK_SEED = 1548
+CONTACT = 0.075               # nm, half the closest approach of two atoms with no radius of their own
+PACK_TRIES = 400              # placements tried for one molecule
 NUMBER = r'\d+(?:\.\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?'
 
 
@@ -370,6 +376,89 @@ def build(keys, ff='amber99sb-ildn', water='spce', pion='NA', nion='CL'):
             dict(vacuum=vacuum))
 
 
+def rotation(rng):
+    """A uniformly distributed rotation (Shoemake), as ECCE-MD's fill draws it."""
+    u, v, w = rng.random(), 2 * math.pi * rng.random(), 2 * math.pi * rng.random()
+    x, y = math.sqrt(1 - u) * math.sin(v), math.sqrt(1 - u) * math.cos(v)
+    z, e = math.sqrt(u) * math.sin(w), math.sqrt(u) * math.cos(w)
+    return ((1 - 2 * (y * y + z * z), 2 * (x * y - z * e), 2 * (x * z + y * e)),
+            (2 * (x * y + z * e), 1 - 2 * (x * x + z * z), 2 * (y * z - x * e)),
+            (2 * (x * z - y * e), 2 * (y * z + x * e), 1 - 2 * (x * x + y * y)))
+
+
+def pack(species, edge, seed=PACK_SEED):
+    """The lines of a .gro with every molecule whole, at a random orientation,
+    no atom closer to an atom of another molecule than the sum of their radii
+    (lj: 0.4 σ, others CONTACT).  As ECCE-MD's fill, the molecules go first to
+    the centres of the cells of a lattice in random order, a site where ten
+    turns do not fit goes to the back of the queue, and then anywhere at all."""
+    rng = random.Random(seed)
+    total = sum(s['n'] for s in species)
+    n = 1
+    while n ** 3 < total:
+        n += 1
+    sites = [((i + 0.5) * edge / n, (j + 0.5) * edge / n, (k + 0.5) * edge / n)
+             for i in range(n) for j in range(n) for k in range(n)]
+    for i in range(len(sites) - 1, 0, -1):
+        j = int(rng.random() * (i + 1))
+        sites[i], sites[j] = sites[j], sites[i]
+    reach = 2 * max(s['radius'] or CONTACT for s in species)
+    cells = max(1, int(edge / reach))
+    size = edge / cells
+    grid = {}
+    lines = []
+    molecule = 0
+
+    def cell(p):
+        return tuple(int(c / size) % cells for c in p)
+
+    def clear(atoms, r):
+        for p in atoms:
+            ci = cell(p)
+            near = {((ci[0] + a) % cells, (ci[1] + b) % cells, (ci[2] + c) % cells)
+                    for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1)}
+            for key in near:
+                for q, rq in grid.get(key, ()):
+                    d2 = 0.0
+                    for k in range(3):
+                        d = p[k] - q[k]
+                        d -= edge * round(d / edge)
+                        d2 += d * d
+                    if d2 < (r + rq) ** 2:
+                        return False
+        return True
+
+    for s in species:
+        rows = s['gro'][2:2 + s['atoms']]
+        names = [(l[5:10].strip(), l[10:15].strip()) for l in rows]
+        xyz = [[float(l[20 + 8 * k:28 + 8 * k]) for k in range(3)] for l in rows]
+        mid = [sum(p[k] for p in xyz) / len(xyz) for k in range(3)]
+        offsets = [[p[k] - mid[k] for k in range(3)] for p in xyz]
+        r = s['radius'] or CONTACT
+        for placed in range(s['n']):
+            for trial in range(PACK_TRIES):
+                if trial % 10 == 0:
+                    if trial and site is not None:
+                        sites.append(site)
+                    site = sites.pop(0) if sites and trial < PACK_TRIES // 2 else None
+                centre = site or [rng.random() * edge for _ in range(3)]
+                m = rotation(rng)
+                atoms = [[centre[k] + sum(m[k][c] * o[c] for c in range(3)) for k in range(3)] for o in offsets]
+                if clear(atoms, r):
+                    break
+            else:
+                raise BoxError('Only %d of the %d %s molecules fit in the cube of %.3f nm with their atoms apart. '
+                               'Choose a lower density, a longer edge or fewer molecules.'
+                               % (placed, s['n'], 'water' if s['name'] == 'SOL' else s['name'], edge))
+            site = None
+            molecule += 1
+            for (res, atom), p in zip(names, atoms):
+                grid.setdefault(cell(p), []).append((p, r))
+                lines.append('%5d%-5s%5s%5d%8.3f%8.3f%8.3f' % (molecule % 100000, res[:5], atom[:5],
+                                                           (len(lines) + 1) % 100000, *p))
+    return ['Box of molecules', str(len(lines))] + lines + ['%10.5f%10.5f%10.5f' % (edge, edge, edge)]
+
+
 def summary(species, edge, rho, more):
     box = edge if isinstance(edge, list) else [edge] * 3
     text = ', '.join('%s%d %s' % ('about ' if more.get('solvate') and s['name'] == 'SOL' else '', s['n'],
@@ -396,8 +485,11 @@ def summary(species, edge, rho, more):
     return text
 
 
-def recipe(species, edge, rho, top, more):
-    """The recipe lines gensub's job script reads back."""
+def recipe(species, edge, rho, top, more, seed=PACK_SEED):
+    """The recipe lines gensub's job script reads back.  A box of molecules is
+    packed here, as a crystal is built: the job starts from these coordinates."""
+    if 'start' not in more and sum(s['n'] * s['atoms'] for s in species) <= MAX_PLACED:
+        more = dict(more, start=pack(species, edge, seed), solvate=False, gap=0)
     lines = ['NOTE=' + summary(species, edge, rho, more), 'VACUUM=%g' % more['vacuum']]
     if more['vacuum']:
         # the later runs' check (gmx_check) knows a slab by this

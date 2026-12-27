@@ -5,7 +5,7 @@ The amounts, the edge and the refusals of gmx_box.py against numbers worked
 out here; then real boxes through md.gmxprep, gromacs.launchpp and gensub's job
 script, judged by gmx: liquid argon that stays liquid in a short run, NaCl in
 water by numbers, a mole fraction, a molecule from its own .itp and .gro, and a
-density that cannot be reached.
+density that cannot be reached (refused at launch, #1548).
 
     tests/gromacs_md/box_test.py [-v] [--no-gmx]
 """
@@ -269,6 +269,7 @@ def boxes(gmx, tmp):
         log = open(os.path.join(tmp, "run-prep-" + name, "gromacs.gmxlog"), errors="replace").read()
         if d is None:
             print(log[-1200:])
+        check("gmx insert-molecules" not in log, name + ": packed at launch, no insert-molecules in the job")
         return d, log
 
     d, log = make("argon", "BOXN1=500\nBOXRHO=1.40\n")
@@ -309,10 +310,9 @@ def boxes(gmx, tmp):
               "a molecule from its own files: %.3f g/cm3, %s" % (rho, mols))
         simulate(gmx, d, "em", MINIMISE, "ecceSession_prepare.gro")
 
-    d, log = make("dense", "BOXN1=300\nBOXRHO=14\n")
-    if d:
-        check("only" in log and "WARNING: the density is lower than asked for" in log,
-              "a density that cannot be reached is said, and the box made as dense as it gets")
+    # packed at launch (#1548): a density that cannot be reached stops before the job
+    rc, out = run([os.path.join(rt.PARSERS, "md.gmxprep")], input=b"SOURCE=box\nBOXN1=300\nBOXRHO=14\n")
+    check(rc != 0 and "Only" in out and "lower density" in out, "a density that cannot be reached is refused at launch")
     crystals(gmx, make)
 
 

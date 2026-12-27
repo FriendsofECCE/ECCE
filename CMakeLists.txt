@@ -4055,6 +4055,14 @@ add_test(NAME gromacs_box_of_molecules
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/box_test.py)
 set_tests_properties(gromacs_box_of_molecules PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+# #1548: the box packed at launch: counts, edge, distances, seed, refusal (3 s);
+# then gmx grompp on the packed systems and a Prepare job without insert-molecules.
+add_test(NAME gromacs_box_pack
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/gromacs_md/pack_test.py)
+set_tests_properties(gromacs_box_pack PROPERTIES TIMEOUT 120)
+add_test(NAME gromacs_box_pack_grompp
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/gromacs_md/pack_test.py --gmx)
+set_tests_properties(gromacs_box_pack_grompp PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_grompp_warnings
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/grompp_warn_test.py)
