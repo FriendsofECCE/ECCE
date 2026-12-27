@@ -340,7 +340,7 @@ static string recipeValue(const string& recipe, const string& key,
    return dflt;
 }
 
-// The recipe without the coordinates of a crystal, which run to thousands of lines.
+// The recipe without the coordinates of a crystal or a packed box, thousands of lines.
 static string shortRecipe(const string& recipe)
 {
    std::istringstream in(recipe);
@@ -350,7 +350,7 @@ static string shortRecipe(const string& recipe)
       if (line.compare(0, 6, "GRO=0 ") == 0) left++;
       else out += line + "\n";
    }
-   if (left > 0) out += "# and " + std::to_string(left) + " lines GRO=0 with the coordinates of the crystal\n";
+   if (left > 0) out += "# and " + std::to_string(left) + " lines GRO=0 with the coordinates\n";
    return out;
 }
 
@@ -387,8 +387,9 @@ string GmxPrepare::verifyText()
       return "Source:      Box of molecules\n"
              "Force field: " + m->forceField() + " (not used by Lennard-Jones atoms alone)\n"
              "Water model: " + w + "\n\n"
-             "Each kind is packed with gmx insert-molecules -box <edge> on the compute "
-             "machine, ions first and water last. A crystal is placed instead, and gmx "
+             "The molecules are packed on this computer at launch, ions first and water "
+             "last, and the job starts from their coordinates (above 100000 atoms gmx "
+             "insert-molecules packs them in the job). A crystal is placed instead, and gmx "
              "solvate puts water round it when asked for. genion only if a molecule "
              "of your own leaves a charge and there is water to replace.\n\nRecipe:\n\n" + recipe;
    if (m->source() == "built")

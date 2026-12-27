@@ -297,8 +297,11 @@ def check_prepare(mdp, gmx):
     if recipe.get('SOURCE') == 'built':
         return check_staged(gmx, mineral=False)
     if recipe.get('SOURCE') == 'box':
-        # md.gmxprep worked out the amounts; nothing here comes from a file
-        emit("The recipe is accepted; the box is packed on the job's machine.\n")
+        # md.gmxprep packed the box; what did not fit is a warning, not a stop
+        lines = read(mdp).split('\n')
+        where = "on the job's machine" if any(l.startswith('MOL=') for l in lines) else 'on this computer'
+        emit('The recipe is accepted; the box is packed %s.\n' % where)
+        warn_own([(l[5:], False) for l in lines if l.startswith('WARN=')])
         return 0
     pdbs = sorted(glob.glob('*.gmxpdb')) or sorted(glob.glob('*.pdb'))
     if not pdbs:
