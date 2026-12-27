@@ -112,7 +112,9 @@ class Organizer(object):
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             if os.path.exists(self.path("answers")):
-                rows = open(self.path("answers")).read().splitlines()
+                # One answer a line, ended by LF only: a CR inside an answer
+                # must not make two (newline="" keeps it; so does split).
+                rows = open(self.path("answers"), newline="").read().split("\n")[:-1]
                 if len(rows) > self.seen:
                     self.seen += 1
                     return rows[self.seen - 1].split(": ", 1)[-1]
@@ -133,8 +135,8 @@ class Organizer(object):
                 self.table[-1][2].append(line.strip().split("\t", 1)[-1])
         self.logged = len(text)
 
-    def act(self, action, line, settle=2):
-        self.answers[action] = self.command(line)
+    def act(self, action, line, settle=2, timeout=180):
+        self.answers[action] = self.command(line, timeout)
         time.sleep(settle)
         self.collect(action)
 

@@ -4462,6 +4462,9 @@ void CalcMgr::runTestCommand(const string& line)
   } catch (std::exception& ex) {
     outcome = string("exception: ") + ex.what();
   }
+  // Remote output ends its lines in CR LF; a reader that splits on CR would
+  // take what follows one for the next answer.
+  std::replace(outcome.begin(), outcome.end(), '\r', ' ');
   cerr << "ECCE_TEST_ORGANIZER: " << line << ": " << outcome << endl;
   // A test that acts on answers while the Organizer runs (real clicks at a
   // row's position, #951) reads them from this file; stderr comes at the end.
