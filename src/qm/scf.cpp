@@ -327,7 +327,7 @@ ScfResult turned(const ScfResult& R, const Pair& p) {
 // orbitals and fills those with the largest overlap.
 struct FreeAtom { const AtomFrame* frame; Mat Da, Db; };
 ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh,
-                    const double* settled = nullptr, const FreeAtom* atom = nullptr);
+                    const double* settled = nullptr, const FreeAtom* atom = nullptr, bool downhill = false);
 
 // Free atoms (docs/qm/README.md): every occupation of the valence shell is
 // started, and the solutions that stay near the lowest are converged.  Returns
@@ -509,6 +509,157 @@ double polarisation(const ScfResult& R) {
 }
 constexpr double kPolarised = 1e-4;
 
+// Energy and spin Fock matrices of the densities Da, Db, in double precision
+// on the full grid: what the stability check differentiates.
+double fock_of(Shared& sh, const ScfOptions& opt, const FunctionalSpec& fs, bool closed, const Mat& Da, const Mat& Db, Mat& Fa,
+               Mat& Fb) {
+  const OneElectron& oe = *sh.oe;
+  Mat H = oe.T + oe.V;
+  for (int c = 0; c < 3; ++c)
+    if (opt.field[c] != 0.0) H += opt.field[c] * oe.dip[c];
+  const bool want_k = fs.exx != 0.0;
+  std::vector<Mat> J, K;
+  if (closed) {
+    sh.store->jk({Da}, J, K, want_k);
+    J.push_back(J[0]);
+    if (want_k) K.push_back(K[0]);
+  } else sh.store->jk({Da, Db}, J, K, want_k);
+  const Mat Jt = J[0] + J[1], Dt = Da + Db;
+  Fa = H + Jt;
+  Fb = Fa;
+  double E = (Dt.array() * H.array()).sum() + 0.5 * (Dt.array() * Jt.array()).sum();
+  if (want_k) {
+    Fa -= fs.exx * K[0];
+    Fb -= fs.exx * K[1];
+    E -= 0.5 * fs.exx * ((Da.array() * K[0].array()).sum() + (Db.array() * K[1].array()).sum());
+  }
+  if (sh.long_range) E += add_long_range_exchange(fs, *sh.long_range, closed, Da, Db, Fa, Fb);
+  if (sh.xc) {
+    Mat Va, Vb;
+    E += sh.xc->compute(Da, Db, closed, Va, Vb);
+    Fa += Va;
+    Fb += Vb;
+  }
+  if (sh.pcm) {
+    const Vec V = sh.pcm->potential(Dt);
+    const Vec q = sh.pcm->cavity().charges(V);
+    E += 0.5 * q.dot(V);
+    const Mat Fs = sh.pcm->fock(q);
+    Fa += Fs;
+    Fb += Fs;
+  }
+  return E;
+}
+
+// Stability of a converged closed-shell or unrestricted solution against real
+// rotations of its occupied and empty orbitals (within its reference): the
+// lowest eigenvalue of the orbital Hessian, by Davidson steps on forward
+// differences of the orbital gradient, each one Fock matrix.  A Ritz value is
+// an upper bound of the lowest eigenvalue, so a negative one already proves a
+// lower solution nearby; `start` is then a step downhill along its vector.
+// ADIIS and its level shift can settle on such a saddle point (NiO, PdCl2).
+struct Stability { double lowest = INFINITY; bool unstable = false; int fock_builds = 0; ScfResult start; };
+Stability stability(const ScfOptions& opt, const ScfResult& R, Shared& sh) {
+  Stability st;
+  const FunctionalSpec fs = functional_by_name(opt.method);
+  const bool closed = R.reference == Reference::Restricted;
+  const int n = static_cast<int>(R.C_a.cols()), na = R.nalpha, nb = closed ? 0 : R.nbeta;
+  const int la = (n - na) * na, lb = (n - nb) * nb, len = la + lb;
+  if (la == 0 || len == 0) return st;
+  auto rotated = [&](const Mat& C, int nocc, const double* k, double t) {
+    Mat K = Mat::Zero(n, n);
+    for (int i = 0; i < nocc; ++i)
+      for (int a = nocc; a < n; ++a) {
+        K(a, i) = t * k[i * (n - nocc) + (a - nocc)];
+        K(i, a) = -K(a, i);
+      }
+    Mat U = Mat::Identity(n, n) + K + 0.5 * K * K;
+    Eigen::SelfAdjointEigenSolver<Mat> es(U.transpose() * U);  // orthonormal again
+    U = U * es.eigenvectors() * es.eigenvalues().array().rsqrt().matrix().asDiagonal() * es.eigenvectors().transpose();
+    return Mat(C * U);
+  };
+  // Energy and gradient (empty-occupied block of the Fock matrix in the
+  // rotated orbitals) at x * t.
+  auto at = [&](const Vec& x, double t, Vec* g) {
+    const Mat Ca = rotated(R.C_a, na, x.data(), t), Cb = closed ? Ca : rotated(R.C_b, nb, x.data() + la, t);
+    Mat Fa, Fb;
+    const double E = fock_of(sh, opt, fs, closed, density(Ca, na), density(Cb, closed ? na : nb), Fa, Fb);
+    ++st.fock_builds;
+    if (g) {
+      g->resize(len);
+      Mat ga = Ca.rightCols(n - na).transpose() * Fa * Ca.leftCols(na);
+      std::copy(ga.data(), ga.data() + la, g->data());
+      if (lb) {
+        Mat gb = Cb.rightCols(n - nb).transpose() * Fb * Cb.leftCols(nb);
+        std::copy(gb.data(), gb.data() + lb, g->data() + la);
+      }
+    }
+    return E;
+  };
+  Vec d(len);
+  for (int i = 0; i < na; ++i)
+    for (int a = na; a < n; ++a) d(i * (n - na) + a - na) = R.eps_a(a) - R.eps_a(i);
+  for (int i = 0; i < nb; ++i)
+    for (int a = nb; a < n; ++a) d(la + i * (n - nb) + a - nb) = R.eps_b(a) - R.eps_b(i);
+  Vec g0;
+  const double E0 = at(Vec::Zero(len), 0, &g0);
+  constexpr double h = 1e-3, kNegative = -1e-3;
+  constexpr int kStart = 3, kSteps = 8;
+  std::vector<int> idx(len);
+  for (int i = 0; i < len; ++i) idx[i] = i;
+  const int k0 = std::min(kStart, len);
+  std::partial_sort(idx.begin(), idx.begin() + k0, idx.end(), [&](int a, int b) { return d(a) < d(b); });
+  Mat V(len, 0), W(len, 0);
+  auto add = [&](Vec v) {
+    for (int pass = 0; pass < 2; ++pass) v -= V * (V.transpose() * v);
+    const double nv = v.norm();
+    if (nv < 1e-6) return;
+    v /= nv;
+    Vec g;
+    at(v, h, &g);
+    V.conservativeResize(Eigen::NoChange, V.cols() + 1);
+    W.conservativeResize(Eigen::NoChange, W.cols() + 1);
+    V.col(V.cols() - 1) = v;
+    W.col(W.cols() - 1) = (g - g0) / h;
+  };
+  for (int k = 0; k < k0; ++k) add(Vec::Unit(len, idx[k]));
+  Vec x;
+  for (int step = 0; V.cols() > 0; ++step) {
+    Mat T = V.transpose() * W;
+    T = (0.5 * (T + T.transpose())).eval();
+    Eigen::SelfAdjointEigenSolver<Mat> es(T);
+    const double lam = es.eigenvalues()(0);
+    x = V * es.eigenvectors().col(0);
+    const Vec r = W * es.eigenvectors().col(0) - lam * x;
+    st.lowest = lam;
+    if (opt.verbose) std::cerr << "stability step " << step << ": lowest " << lam << ", residual " << r.norm() << "\n";
+    if (lam < kNegative) { st.unstable = true; break; }
+    if (r.norm() < std::max(1e-3, 0.1 * lam) || step >= kSteps || V.cols() >= len) break;
+    Vec c(len);
+    for (int i = 0; i < len; ++i) {
+      double den = d(i) - lam;
+      if (std::fabs(den) < 1e-2) den = den < 0 ? -1e-2 : 1e-2;
+      c(i) = r(i) / den;
+    }
+    const Eigen::Index before = V.cols();
+    add(c);
+    if (V.cols() == before) break;
+  }
+  if (!st.unstable) return st;
+  // Downhill along x: the lowest of a few steps, each twice the last.
+  double best = E0, tb = 0.1;
+  for (double t = 0.1; t < 1.7; t *= 2) {
+    const double E = at(x, t, nullptr);
+    if (E < best) { best = E; tb = t; }
+    else if (best < E0) break;
+  }
+  st.start = R;
+  st.start.C_a = rotated(R.C_a, na, x.data(), tb);
+  st.start.C_b = closed ? st.start.C_a : rotated(R.C_b, nb, x.data() + la, tb);
+  if (opt.verbose) std::cerr << "stability: downhill by " << E0 - best << " Eh at step " << tb << "\n";
+  return st;
+}
+
 // The SCF, with a second start where the gap is small.
 ScfResult lowest_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
   ScfCycle last;
@@ -565,6 +716,39 @@ ScfResult lowest_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, c
         opt.on_cycle(kept);
       }
     }
+  }
+  // Beyond Ar a converged solution is checked for stability and followed
+  // downhill; lighter molecules have not needed it and keep their cost.
+  bool heavy = false;
+  for (const Atom& a : mol.atoms) heavy = heavy || a.basis_Z() > 18;
+  const char* senv = std::getenv("ECCE_QM_STABILITY");
+  const bool check = senv ? std::string(senv) != "off" : heavy;
+  if (check && R.converged && !atom && R.reference != Reference::RestrictedOpen && !usable_guess(guess, basis.nbf(), R.nalpha, R.nbeta)) {
+    int before_check = R.iterations;
+    for (int round = 0; round < 3; ++round) {  // the last only checks
+      Stability st = stability(opt, R, sh);
+      R.stability_lowest = st.lowest;
+      R.stability_builds += st.fock_builds;
+      if (!st.unstable || round == 2) break;
+      ScfOptions o = opt;
+      o.max_iter = std::min(o.max_iter, kSecondStartCycles);
+      if (opt.on_cycle) o.on_cycle = [&](const ScfCycle& c) { ScfCycle l = c; l.cycle += before_check; opt.on_cycle(l); };
+      ScfResult r = solve_scf(basis, mol, o, &st.start, sh, &R.energy, nullptr, true);
+      before_check += r.iterations;
+      if (opt.verbose)
+        std::cerr << "stability start: E = " << r.energy << ", " << r.energy - R.energy << " after " << r.iterations << " cycles"
+                  << (r.converged ? "\n" : ", given up\n") << std::flush;
+      if (!(r.converged && r.energy < R.energy - kLowerState)) break;
+      r.stability_lower_by = R.stability_lower_by + R.energy - r.energy;
+      r.second_start = R.second_start;
+      r.first_gap = R.first_gap;
+      r.lower_by = R.lower_by;
+      r.stability_builds = R.stability_builds;
+      R = std::move(r);
+      R.frontier_gap = INFINITY;
+      for (const Pair& p : frontier_pairs(R)) R.frontier_gap = std::min(R.frontier_gap, p.gap);
+    }
+    R.iterations = before_check;
   }
   return R;
 }
@@ -681,7 +865,7 @@ void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, 
 namespace {
 
 ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh,
-                    const double* settled, const FreeAtom* atom) {
+                    const double* settled, const FreeAtom* atom, bool downhill) {
   mol.check();
   FunctionalSpec fs = functional_by_name(opt.method);
   const bool dft = !fs.is_hf();
@@ -831,12 +1015,17 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   Diis diis;
   // Beyond Ar, Pulay's method alone wandered for 60 cycles, tens of hartree up
   // and down (ferrocene).
-  constexpr double kAdiisUntil = 0.1;
+  // Downhill: until well below the saddle point; ADIIS then only crawls.
+  constexpr double kAdiisUntil = 0.1, kDownhillUntil = 1e-4, kDownhillBy = 2e-3;
+  constexpr int kDownhillCycles = 40;
   Adiis adiis;
   // Also for a restricted open shell (ferrocenium went 38 Eh up in one plain
   // step): the energy and its Fock matrices are those of the two spin
   // densities, as unrestricted; only the step goes through the effective Fock.
-  bool metal = !light && !atom && !settled;
+  // downhill: from a step off a saddle point (the stability check).  Plain
+  // Roothaan steps there went straight back to it (FeO, PdCl2); ADIIS with its
+  // shift only goes down.
+  bool metal = (!light && !atom && !settled) || (downhill && settled);
   // ROHF: aufbau occupations, and the maximum overlap method only when aufbau
   // is still moving whole orbitals between the doubly, singly occupied and
   // virtual spaces after aufbau_window cycles (an unevenly filled degenerate
@@ -1089,7 +1278,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     first = false;
     Mat Fx;
     if (metal) {
-      if (gmax < kAdiisUntil) metal = false;
+      if (downhill ? gmax < kDownhillUntil || E < *settled - kDownhillBy || it > kDownhillCycles : gmax < kAdiisUntil) metal = false;
       else {
         Mat D(n, closed ? n : 2 * n);
         if (closed) D = Da; else D << Da, Db;

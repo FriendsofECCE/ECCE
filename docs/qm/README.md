@@ -163,6 +163,22 @@ Definition: the library's `.POT`, or an `ecp` block when the input has
 * `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, `=all` converges every start
   on the full grid (`-v` prints each energy).
 
+### Stability check beyond Ar (#1546)
+
+* A converged closed-shell or unrestricted solution of a molecule with an atom
+  beyond Ar, started from atoms, is checked for stability: the lowest eigenvalue
+  of the orbital Hessian (real rotations within the reference), by Davidson
+  steps on forward differences of the orbital gradient (one Fock matrix each,
+  usually 4 to 10). A negative Ritz value proves a lower solution nearby; the
+  SCF starts again a little downhill along its vector, with ADIIS and its
+  level shift until 2 mEh below (plain Roothaan steps went back to the saddle
+  point), and keeps the result when it is lower by more than 5e-5 Eh. Output
+  line `scf_stability ...`. `ECCE_QM_STABILITY=off` switches it off, `on`
+  checks light molecules too (tests only).
+* Restricted open shells are not checked; a restricted open shell that ends
+  more than 1 mEh above a determinant it passed is reported as not converged,
+  with a `convergence_note`.
+
 ### Second start at a small gap (#1476)
 
 * `run_scf`, started from the atomic densities, starts again from the converged

@@ -399,6 +399,15 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   if (r.second_start) os << "second_start " << second_start_note(r) << "\n";
   else if (!in.read_orbitals.empty() && r.frontier_gap < small_gap_limit(in.scf.method))
     os << "second_start not made: the run began from given orbitals and keeps their state\n";
+  if (std::isfinite(r.stability_lowest)) {
+    char b[200];
+    if (r.stability_lower_by > 0)
+      std::snprintf(b, sizeof b, "a solution %.6f Eh lower was found and kept; lowest orbital Hessian eigenvalue there %.4f Eh",
+                    r.stability_lower_by, r.stability_lowest);
+    else std::snprintf(b, sizeof b, "lowest orbital Hessian eigenvalue %.4f Eh%s", r.stability_lowest,
+                       r.stability_lowest < 0 ? "; no lower solution reached" : "");
+    os << "scf_stability " << b << "\n";
+  }
   if (r.broken != ScfResult::Broken::NotAsked)
     os << "broken_symmetry "
        << broken_symmetry_note(r, in.runtype != RunType::Energy && in.runtype != RunType::Gradient && in.runtype != RunType::Frequency) << "\n";
