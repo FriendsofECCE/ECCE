@@ -1,7 +1,7 @@
-title Argon gas at 100 K
+title Argon gas at 120 K
 runtype md
 ensemble nvt
-temperature 100
+temperature 120
 timestep 0.002
 equilibration_steps 50000
 equilibration_ensemble nvt

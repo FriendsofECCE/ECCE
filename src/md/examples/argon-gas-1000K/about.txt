@@ -4,16 +4,16 @@ ECCE-MD, Lennard-Jones argon, 256 atoms, 1000 K, 0.032 g/cm3, 400 ps after 100 p
 equilibration: the box, the atoms and the settings of argon-gas, at more than three times its
 temperature (300 K). Only the temperature differs.
 This calculation shows how the speeds of the atoms of a gas depend on temperature. It is
-one of three runs of the same box, at 100, 300 and 1000 K.
+one of three runs of the same box, at 120, 300 and 1000 K.
 The run takes about 5 seconds on a computer with 4 cores, using 2 of them.
 
 What to look at.
 - Speed Distribution: open it, press Compare... and tick argon_gas and the run at the
-  other temperature (argon-gas-100K). As the temperature rises, the peak moves to higher speeds
+  other temperature (argon-gas-120K). As the temperature rises, the peak moves to higher speeds
   and the curve becomes lower and broader: more atoms are fast, and the speeds are
   spread more widely.
 - The mean speed grows as the square root of the temperature: ten times the temperature
-  gives about 3.2 times the speed. Maxwell-Boltzmann gives 230 m/s at 100 K, 399 m/s at
+  gives about 3.2 times the speed. Maxwell-Boltzmann gives 252 m/s at 120 K, 399 m/s at
   300 K and 728 m/s at 1000 K; this run found MEASURED m/s.
 - Pressure (Energy): MEASURED bar. The ideal gas law, p = nRT/V, gives 66.7 bar for this box.
 

@@ -35,9 +35,9 @@ The speeds need the velocities of the run, saved with `nstvout`; a run without
 them has no speed distribution. **Compare...** draws selected calculations of the
 same folder over this one: helium over argon shows that the lighter atoms are
 faster by √(m<sub>Ar</sub>/m<sub>He</sub>), and the curve is lower and wider. The
-ECCE-MD runs argon_gas_100K, argon_gas (300 K) and argon_gas_1000K are one box at
+ECCE-MD runs argon_gas_120K, argon_gas (300 K) and argon_gas_1000K are one box at
 three temperatures: as T rises the peak moves to higher speeds and the curve
-broadens, and the mean speed grows as √T (230, 399 and 728 m/s). Each
+broadens, and the mean speed grows as √T (252, 399 and 728 m/s). Each
 run is named by its study (for a GROMACS run) or calculation, as in
 "Ar (ar-gas-300K) simulation"; with runs compared, the labels of the vertical lines
 also give the temperature ("rms Ar 300 K"). **Remove**

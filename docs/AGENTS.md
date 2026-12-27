@@ -4008,9 +4008,9 @@ production, and every average, starts. `StageEquilibrate` 0 averages from the st
 `energy` of an ECCE-MD run (JSON `begin`, `averages_from`; the series stays whole); `--begin 0`
 includes the equilibration. A molecule without
 parameters is an error that names it, never a guess. Class examples (#1183; argon
-as gas (100, 300 and 1000 K), liquid and solid, water, speeds of four noble gases) with input, purpose
+as gas (120, 300 and 1000 K), liquid and solid, water, speeds of four noble gases) with input, purpose
 text and results are in the source tree, `src/md/examples`; the runs are in the
-General Chemistry set, topic Gases, liquids and solids (`argon_gas`, `argon_gas_100K`,
+General Chemistry set, topic Gases, liquids and solids (`argon_gas`, `argon_gas_120K`,
 `argon_gas_1000K`, `argon_liquid`,
 `argon_solid`, `noble_gas_speeds`, `water_liquid`); `make_examples.py OUTDIR --program ecce-md --mdanalysis mdanalysis` runs and
 checks them (`--seeds 8`: eight starts of each, with mean and spread, as quoted in the

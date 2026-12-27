@@ -10891,23 +10891,23 @@ static const struct { const char *name, *text; } kNotes[] = {
      "same 256 atoms at another density and temperature: compare the "
      "trajectories, and in MD Analysis the radial distribution and the "
      "displacement."},
-    {"argon_gas_100K",
-     "ECCE-MD, Lennard-Jones argon, 256 atoms, 100 K, 0.032 g/cm^3, 400 ps "
+    {"argon_gas_120K",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 120 K, 0.032 g/cm^3, 400 ps "
      "after 100 ps of equilibration; a run of a few seconds. The box of "
-     "argon_gas at a third of its temperature. Open Speed Distribution and "
+     "argon_gas at 40 % of its temperature. Open Speed Distribution and "
      "draw argon_gas and argon_gas_1000K over it with Compare...: as the "
      "temperature rises, the peak moves to higher speeds and the curve "
      "broadens. The mean speed grows as the square root of T; "
-     "Maxwell-Boltzmann gives 230 m/s at 100 K, 399 at 300 K and 728 at "
+     "Maxwell-Boltzmann gives 252 m/s at 120 K, 399 at 300 K and 728 at "
      "1000 K."},
     {"argon_gas_1000K",
      "ECCE-MD, Lennard-Jones argon, 256 atoms, 1000 K, 0.032 g/cm^3, 400 ps "
      "after 100 ps of equilibration; a run of a few seconds. The box of "
      "argon_gas at more than three times its temperature. Open Speed "
-     "Distribution and draw argon_gas and argon_gas_100K over it with "
+     "Distribution and draw argon_gas and argon_gas_120K over it with "
      "Compare...: as the temperature rises, the peak moves to higher speeds "
      "and the curve broadens. The mean speed grows as the square root of T; "
-     "Maxwell-Boltzmann gives 230 m/s at 100 K, 399 at 300 K and 728 at "
+     "Maxwell-Boltzmann gives 252 m/s at 120 K, 399 at 300 K and 728 at "
      "1000 K."},
     {"argon_liquid",
      "ECCE-MD, Lennard-Jones argon, 256 atoms, 90 K, 1.38 g/cm^3, 160 ps after "
