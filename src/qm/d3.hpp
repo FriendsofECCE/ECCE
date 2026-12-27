@@ -13,8 +13,8 @@ namespace qm {
 
 using D3Params = d3::Params;
 
-// The published D3(BJ) parameters for an ECCE-QM method (hf, pbe, b3lyp,
-// pbe0); false when there are none (svwn).
+// The published D3(BJ) parameters for an ECCE-QM method (hf, pbe, r2scan,
+// tpss, b3lyp, pbe0, tpssh); false when there are none (svwn).
 inline bool d3bj_params(const std::string& method, D3Params& p) { return d3::bj_params(method, p); }
 
 // Dispersion energy (hartree) of the molecule (bohr; Z = 0 atoms ignored).

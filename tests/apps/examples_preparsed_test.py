@@ -31,7 +31,7 @@ SETS = {"getting-started": ("Examples/Getting_Started", 6),
         "computational": ("Examples/Computational", 4),
         "organic": ("Examples/Organic_Chemistry", 52),
         "spectroscopy": ("Examples/Spectroscopy", 21),
-        "genchem": ("Examples/General_Chemistry", 145),
+        "genchem": ("Examples/General_Chemistry", 147),
         "workflows": ("Examples/Workflows", 9),
         "test": ("Examples/Test", 22),
         "docking": ("Examples/Docking", 3)}

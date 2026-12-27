@@ -109,6 +109,27 @@ def atoms(s, url):
     return out
 
 
+def residueNames(s, url):
+    """Residue name of every atom, from the stored structure's pdb_list block.
+
+    Fixed columns, as Fragment::dumpMVM writes them and its reader takes them
+    back: coupling at 0, atom name at 2, residue name at 7.  A blank name is a
+    real answer here, so the line cannot be split on whitespace.
+    """
+    rc, text = s.driver("structure", url)
+    if rc != 0:
+        return []
+    out, inside = [], False
+    for line in text.splitlines():
+        m = re.match(r"\s*([a-z_]+):", line)
+        if m:
+            inside = m.group(1) == "pdb_list"
+            continue
+        if inside and line.strip():
+            out.append(line[7:11].strip())
+    return out
+
+
 def gui(s, url, *keys):
     rc, text = s.driver("guiget", url, *keys)
     got = {}
@@ -172,6 +193,18 @@ def checkMember(s, row, template, templateAtoms, wantBox, ligandAtoms):
     kept = [a for i, a in enumerate(templateAtoms) if i + 1 not in ligandAtoms]
     check(same(got[:receptor], kept), "%s: the template's receptor, atom for atom" % name,
           (got[:receptor][:2], kept[:2]))
+
+    #  A ligand built from SMILES carries no residue; without one of its own it is
+    #  nameless in the pose contacts, and deleting one of its atoms asserts in a
+    #  fragment that has residues at all (Andy, 12-25).
+    res = residueNames(s, row["url"])
+    if check(len(res) == len(got), "%s: a residue for every atom" % name,
+             (len(res), len(got))):
+        check(set(res[receptor:]) == {"LIG"}, "%s: the ligand's residue is LIG" % name,
+              sorted(set(res[receptor:])))
+        check("LIG" not in set(res[:receptor]),
+              "%s: the receptor's own residues are untouched" % name,
+              sorted(set(res[:receptor]))[:4])
 
     values = gui(s, row["url"])
     check(box(values) == wantBox, "%s: the template's search box" % name,

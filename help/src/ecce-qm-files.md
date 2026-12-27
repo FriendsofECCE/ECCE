@@ -34,7 +34,7 @@ names the line.
 | `title` | any text | none |
 | `charge` | whole number | 0 |
 | `multiplicity` | whole number, 2S+1 | 1 |
-| `method` | `hf`, `svwn`, `pbe`, `b3lyp`, `pbe0`, `cam-b3lyp`, `wb97x` or `lc-wpbe`, optionally with `r`, `u` or `ro` in front | `hf` |
+| `method` | `hf`, `svwn`, `pbe`, `r2scan`, `tpss`, `b3lyp`, `pbe0`, `tpssh`, `cam-b3lyp`, `wb97x`, `lc-wpbe` or `mp2`, optionally with `r`, `u` or `ro` in front | `hf` |
 | `basis` | a basis set name from ECCE's library, such as `6-31G*` | `STO-3G` |
 | `spherical` | `true` or `false` | `true` |
 | `grid` | two whole numbers: radial points, angular points | `99 590` |
@@ -42,6 +42,8 @@ names the line.
 | `units` | `angstrom` or `bohr` (`au` also means bohr) | `angstrom` |
 | `charges` | any of `loewdin`, `chelpg`, `mk`: extra atomic charges besides Mulliken (see below) | none |
 | `density_fitting` | `true` or `false`: Coulomb and exact exchange with an auxiliary basis (see Density fitting on the ECCE-QM page) | `false` |
+| `frozen_core` | `true` or `false`: MP2 leaves the core orbitals out of the correlation | `true` |
+| `mp2_density_fitting` | `auto`, `true` or `false`: MP2 with a correlation-fitting set (RI-MP2); `auto` uses one when the basis has a set made for it | `auto` |
 | `maxiter` | whole number | 150 |
 | `runtype` | `energy`, `gradient`, `optimize` (or `opt`), `frequency` (or `freq`), or `optfreq` (optimise, then frequencies at the optimised geometry) | `energy` |
 | `maxsteps` | whole number: geometry optimisation steps (energy and gradient evaluations) | 100 |
@@ -129,6 +131,15 @@ functionals: `svwn` (Slater exchange with VWN5 correlation, `lda` is the same
 thing), `pbe`, `b3lyp` (with the VWN5 form of the correlation, which is what ORCA uses; Gaussian's B3LYP differs slightly and is not offered)
 and `pbe0`.
 
+`r2scan` and `tpss` are **meta-GGAs** (they use the kinetic-energy density, no
+exact exchange) and `tpssh` is a **meta-hybrid** with 10 % exact exchange. Energies,
+gradients, optimisations, scans, `dispersion d3bj` and `density_fitting` work.
+Frequencies are by finite differences of the gradient (6N runs), so they are
+slower than for `pbe` or `b3lyp`. `excited_states` is refused with them. Without a
+`grid` line they are integrated on 150 radial points instead of 99. A leading
+`r` also means restricted, so `r2scan` is the functional and `rr2scan` is
+restricted r²SCAN.
+
 `cam-b3lyp`, `wb97x` and `lc-wpbe` are **range-separated hybrids**: the share of
 exact exchange grows with the distance between two electrons.
 
@@ -145,6 +156,16 @@ ECCE-QM stops with a message if such a method is combined with
 `density_fitting` or `dispersion d3bj`. `lc-wpbe` is the 2009
 form of Weintraub, Henderson and Scuseria; the first form (2006) gives total
 energies a few millihartree away, so compare only energies of the same form.
+
+`mp2` is **second-order Moller-Plesset** perturbation theory on Hartree-Fock
+orbitals: `mp2` or `rmp2` for a closed shell, `ump2` for an open shell (`mp2`
+with a multiplicity above 1 also means UHF orbitals; `romp2` is refused). It
+gives single-point energies only, so `runtype` must be `energy`; scans,
+solvent, `dispersion d3bj`, `excited_states`, `polarizability` and `raman` are
+refused with it. Core orbitals are left out of the correlation unless
+`frozen_core false`. With cc-pVDZ, cc-pVTZ, aug-cc-pVDZ, def2-SVP and def2-TZVP
+the integrals are density-fitted with the matching RI set; other basis sets
+use the exact integrals, which limits them to small molecules.
 
 A letter in front chooses the orbitals: `r` restricted (closed shell), `u`
 unrestricted, `ro` restricted open shell. Without a letter the program takes
@@ -297,20 +318,25 @@ threads 4
 | `nbf` | number of basis functions, which is also the number of orbitals |
 | `nalpha`, `nbeta` | electrons of each spin |
 | `converged`, `iterations` | whether the SCF converged, and in how many cycles |
-| `energy_total` | the total energy, in Hartree |
+| `energy_total` | the total energy, in Hartree; for MP2 the MP2 total |
+| `energy_scf` | for MP2: the Hartree-Fock energy the correlation is added to |
 | `energy_nuclear` | nuclear repulsion |
 | `energy_one_electron` | kinetic energy and attraction to the nuclei |
 | `energy_coulomb` | electron-electron Coulomb energy |
 | `energy_exchange_hf` | the Hartree-Fock exchange that is part of the energy: the whole exchange for HF, the fraction in a hybrid functional, zero for `svwn` and `pbe` |
 | `energy_xc` | the exchange-correlation energy of the functional (zero for HF) |
+| `energy_x_dft`, `energy_c_dft` | the functional's exchange and correlation parts of `energy_xc`, at the weights the functional uses (DFT only; not for wB97X) |
+| `energy_exchange_exact` | the Hartree-Fock exchange of the final occupied orbitals at full weight, for every method |
 | `grid_electrons` | the number of electrons found by integrating the density on the grid; it should be very close to the true number, and is a check on the grid (DFT only) |
 | `s_squared` | the spin expectation value S^2 |
 | `dipole_au`, `dipole_debye` | the dipole moment vector, and in Debye its three components followed by its length |
 | `wall_seconds` | time in the SCF, in seconds |
 | `density_fitting` | the auxiliary basis and its number of functions; only in a run with density fitting |
+| `energy_mp2_same_spin`, `energy_mp2_opposite_spin`, `energy_mp2_correlation`, `energy_mp2` | for MP2: the two parts of the correlation energy, their sum, and the MP2 total |
+| `mp2_frozen_core`, `mp2_density_fitting`, `mp2_integrals`, `mp2_correlated_occupied`, `mp2_virtual`, `mp2_seconds` | for MP2: the settings, whether the integrals were fitted (and with which set), the orbitals correlated, and the time of the MP2 step |
 | `threads` | the number of processor threads the run used |
 
-The five energy parts add up to `energy_total`. All energies are in Hartree,
+The five energy parts add up to `energy_total` (to `energy_scf` for MP2). All energies are in Hartree,
 as everywhere in ECCE.
 
 ### Atoms and Mulliken charges

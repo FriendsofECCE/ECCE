@@ -285,6 +285,7 @@ Fragment& Fragment::operator=(const Fragment& frag)
       }
       delete bondIndices;
       p_chains = frag.p_chains;
+      p_sites = frag.p_sites;   // SITE records are plain values (#1320)
 
       pointGroup(frag.pointGroup());
 
@@ -1080,6 +1081,34 @@ LatticeDef *Fragment::getLattice() const
 //    Add a single residue
 //
 ///////////////////////////////////////////////////////////////////////////////
+/**
+ * Add a PDB SITE record's residues (#1320).  A site named more than once in the
+ * file -- SITE spells out at most four residues per line -- extends the one
+ * already there instead of starting a second of the same name.
+ */
+void Fragment::addSite(const Site& site)
+{
+  if (site.name.empty() || site.residues.empty()) return;
+  for (Site& have : p_sites) {
+    if (have.name != site.name) continue;
+    //  Only residues that are not already in it: a fragment read twice, or
+    //  appended to one that already holds the same site, would otherwise list
+    //  every residue of it again (#1320, found in review).  Two DIFFERENT
+    //  structures that each name an AC1 still merge here -- after a merge
+    //  there is one structure, and nothing in the record says whose site it
+    //  was.
+    for (const SiteResidue& r : site.residues) {
+      bool seen = false;
+      for (const SiteResidue& h : have.residues)
+        if (h.number == r.number && h.chain == r.chain &&
+            h.insertCode == r.insertCode && h.name == r.name) { seen = true; break; }
+      if (!seen) have.residues.push_back(r);
+    }
+    return;
+  }
+  p_sites.push_back(site);
+}
+
 void Fragment::addResidue(Residue* residue)
 {
   // Update residue index anytime residues change
@@ -4481,6 +4510,7 @@ void Fragment::clearState()
     p_residueSequence.pop_back();
   }
 
+  p_sites.clear();
   editResidueMode(false, -1);
   p_chains.clearChainID();
   p_name = "";
@@ -4636,6 +4666,11 @@ static bool readRecordLine(istream& is, vector<char>& buf, size_t minLen)
     buf.assign(minLen, '\0');  // an empty line, as a failed getline left it
     return false;
   }
+  //  A file written on Windows ends every line with CR LF, and getline strips
+  //  only the LF: the CR would then be read as the last fixed column of the
+  //  record -- a chain ID, an insertion code -- and stored as if the file said
+  //  it (#1320, found in review).
+  if (!s.empty() && s.back() == '\r') s.pop_back();
   size_t n = s.size() + 1;
   if (n < minLen) n = minLen;
   buf.assign(n, '\0');
@@ -5342,6 +5377,39 @@ bool Fragment::restorePDB(istream& infile, double mult, bool genBonds,
           }
           atom->atomResidue(res);
         }
+      }
+    } else if (strncmp(record,"SITE  ",6) == 0) {
+//  A binding site the depositor named (#1320).  Fixed columns: siteID at 11,
+//  then up to four residues from column 18, 11 columns apart -- name, chain,
+//  number, insertion code.  A site with more residues is continued on further
+//  SITE lines, which addSite joins to the one already read.  Everything here
+//  is what the record itself says; REMARK 800's prose is not kept.
+      const string siteLine(buf);
+      if (siteLine.size() >= 22) {
+        Site site;
+        site.name = siteLine.substr(11, 3);
+        while (!site.name.empty() && site.name.back() == ' ') site.name.pop_back();
+        while (!site.name.empty() && site.name.front() == ' ') site.name.erase(site.name.begin());
+//  Four residues to a record and no more: columns 73-80 of an old PDB carry the
+//  entry's own name, which would otherwise read as a fifth residue.  The count
+//  in columns 15-16 is the site's total over all its lines, so it caps the last
+//  line, not every line.
+        int want = atoi(siteLine.substr(15, 2).c_str());
+        if (want <= 0) want = 4;
+        for (size_t at = 18, slot = 0;
+             at + 9 <= siteLine.size() && slot < 4 && (int)site.residues.size() < want;
+             at += 11, slot++) {
+          SiteResidue r;
+          r.name = siteLine.substr(at, 3);
+          while (!r.name.empty() && r.name.back() == ' ') r.name.pop_back();
+          while (!r.name.empty() && r.name.front() == ' ') r.name.erase(r.name.begin());
+          if (r.name.empty()) continue;
+          r.chain = siteLine[at + 4];
+          r.number = atoi(siteLine.substr(at + 5, 4).c_str());
+          r.insertCode = (at + 9 < siteLine.size()) ? siteLine[at + 9] : ' ';
+          site.residues.push_back(r);
+        }
+        addSite(site);
       }
     } else if (strncmp(record,"MODEL",5) == 0) {
       imdl++;
@@ -6266,6 +6334,23 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
     a1[1] = '\0';
     segid[4] = '\0';
 
+//  The PDB's own SITE records, kept so that a stored structure still knows the
+//  binding sites its file named (#1320).  One line per residue: site, residue
+//  name, number, chain, insertion code, the last two as '_' when blank so that
+//  the line always has five fields.
+    if (!p_sites.empty()) {
+      int nres = 0;
+      for (const Site& st : p_sites) nres += st.residues.size();
+      outfile << "site_list: " << nres << "\n";
+      for (const Site& st : p_sites)
+        for (const SiteResidue& r : st.residues)
+          outfile << " " << (st.name.empty() ? "_" : st.name)
+                  << " " << (r.name.empty() ? "_" : r.name)
+                  << " " << r.number
+                  << " " << (r.chain == ' ' ? '_' : r.chain)
+                  << " " << (r.insertCode == ' ' ? '_' : r.insertCode) << "\n";
+    }
+
     if (p_residueSequence.size() > 0) writePDB = true;
     if (writePDB) {
       outfile << "pdb_list: \n"; 
@@ -6881,13 +6966,16 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   bool error = false;
   int atomNum, atmCnt = 0, ijunk1;
   int numBonds = -1;
-  int offset = numAtoms();
+  //  numAtoms() counts in size_t, and so must the place these records are
+  //  read into: an int offset would narrow it silently (found in review,
+  //  codex, 12-27).
+  const size_t offset = numAtoms();
   LengthUnit unit = ANGSTROM;
   vector<int> beadTypes;
   int fragmentOffset = 0;
   for (const auto& state : p_fragmentStates)
     fragmentOffset = std::max(fragmentOffset, state.first);
-  for (int i = 0; i < offset; ++i)
+  for (size_t i = 0; i < offset; ++i)
     fragmentOffset = std::max(fragmentOffset, p_atoms[i]->fragmentId());
   vector<char> bufStore;
   bool setEnvInd = true;
@@ -7030,6 +7118,29 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         if (fractional) {
            convertFromFractionalCoords();
         }
+      } else if (STLUtil::compareString(key,"site_list") == 0) {
+//  PDB SITE records written by dumpMVM (#1320): site, residue name, number,
+//  chain, insertion code, with '_' for a blank chain or code.
+        const int count = atoi(line.c_str());
+        for (int i = 0; i < count && !error; i++) {
+          if (!readRecordLine(infile, bufStore, 120)) { error = true; break; }
+          std::istringstream siteLine(bufStore.data());
+          string sname, rname, chain, icode;
+          int number = 0;
+          if (!(siteLine >> sname >> rname >> number >> chain >> icode)) {
+            error = true;
+            break;
+          }
+          Site site;
+          site.name = (sname == "_") ? "" : sname;
+          SiteResidue r;
+          r.name = (rname == "_") ? "" : rname;
+          r.number = number;
+          r.chain = (chain == "_") ? ' ' : chain[0];
+          r.insertCode = (icode == "_") ? ' ' : icode[0];
+          site.residues.push_back(r);
+          addSite(site);
+        }
       } else if (STLUtil::compareString(key,"pdb_list") == 0) {
         // Read in PDB information
         char* cptr;
@@ -7053,13 +7164,18 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         i6[6] = '\0';
         TAtm* atm;
         Residue* res = (Residue*)0;
+        //  A model read into a fragment that already holds atoms is appended,
+        //  so this block's records belong to the atoms from `offset` on.  Read
+        //  from 0 they renamed and re-chained the atoms that were already
+        //  there and left the new ones without a residue (found in review).
         p_chains.clearChainID();
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             blankPastEnd(bufStore);
             char* buf = bufStore.data();
             cptr = buf;
-            atm = p_atoms[index];
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             coupling = cptr[0];
             cptr += 2;
             strncpy(a4,cptr,4);
@@ -7116,7 +7232,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            atm = p_atoms[index];
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             // Trailing blanks are column padding, not part of the suffix.
             string suffix = buf;
             suffix.erase(suffix.find_last_not_of(" \t\r") + 1);
@@ -7151,7 +7268,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
             cptr = buf;
-            atm = p_atoms[index];
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             if (strlen(cptr) >= 9) {
               strncpy(a9,cptr,9);
               atm->partialCharge(atof(a9));
@@ -7192,7 +7310,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
             cptr = buf;
-            atm = p_atoms[index];
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             strncpy(a5,cptr,5);
             atm->atomType(a5);
             cptr += 5;
@@ -7220,7 +7339,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            atm = p_atoms[index];
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             atm->setMass(atof(buf));
           }
         }
@@ -7230,7 +7350,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             char* buf = bufStore.data();
-            atm = p_atoms[index];
+            if (offset + (size_t)index >= p_atoms.size()) { error = true; break; }
+            atm = p_atoms[offset + index];
             tbuf = buf;
             if (STLUtil::compareString(tbuf,"quantum") == 0) {
               atm->setBehaviorType(TAtm::QUANTUM);
@@ -7335,8 +7456,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             // are not created within the atoms referenced without calling the
             // TBond constructor, but the bond returned isn't used so casting
             // to void avoids a compiler warning.  GDB 1/5/2009
-            (void)new TBond(atomRef(atom1+offset-1),
-                            atomRef(atom2+offset-1),order);
+            (void)new TBond(atomRef((int)(atom1+offset-1)),
+                            atomRef((int)(atom2+offset-1)),order);
             // Again... no need to set the bond display style with the
             // one saved in this file.  We'll use the mainDisplayStyle
             // set in the builder.

@@ -64,8 +64,9 @@ dependency was wanted.
 - **Comparing**: `md.log` has six digits, too few for the Coulomb terms: use
   `gmx energy`. LAMMPS' `pppm 1e-5` alone moves decane's Coulomb energy by
   0.4 kJ/mol; the test uses 1e-8.
-- `md_forcefield.py` travels in the LAMMPS pack, the only user now. When
-  GROMACS uses it, take it out of `pack.txt` and raise the pack's `min_ecce`.
+- `md_forcefield.py` stays in the install (9.8.0): the GROMACS pack
+  (`gmx_beads.py`, `gromacs.mkndx`) and the LAMMPS pack both import it, and
+  a pack may not import a module that only another pack has (packs_preinstalled).
 
 `lammps_molecules` compares every term with stored GROMACS numbers for water,
 decane, Trp-cage, a CHARMM tryptophan, a CHARMM peptide in water (also with force

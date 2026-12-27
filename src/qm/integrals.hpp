@@ -68,6 +68,8 @@ class EriStore : public TwoElectron {
   }
   double get(int i, int j, int k, int l) const;
   int nbf() const { return n_; }
+  // (ij|kl) at [IJ (IJ+1)/2 + KL], IJ = i(i+1)/2 + j >= KL; for transformations.
+  const double* packed() const { return v_.data(); }
 
  private:
   void contract(const std::vector<Mat>& D, int nsym, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const;

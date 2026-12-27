@@ -44,9 +44,19 @@ std::string preparationNote(const Fragment& both, const std::vector<int>& ligand
 /// Builder's add-structure path (vinaPlaceAddedLigand) both take it from here.
 void ligandShift(const Fragment& f, int first, double d[3]);
 
+/// Atoms [first, first+count) are the ligand: if none of them has a residue -- a
+/// ligand built from SMILES has none -- give them one named LIG, numbered past the
+/// receptor's last.  Without it the ligand is nameless in pose contacts and in any
+/// PDB written from the structure, the MVM round trip invents a blank residue for
+/// it, and Fragment::deleteAtom asserts fatally on a receptor that does have
+/// residues.  A ligand that came from a file keeps the residues it brought.
+void nameLigandResidue(Fragment& f, int first, int count);
+
 /// A copy of the receptor with the ligand appended, the ligand moved just past the
 /// receptor's +x face (5 A gap, centred in y and z) as File > Add Structure does for
-/// Vina.  first/count are the ligand's atoms in the result.
+/// Vina.  first/count are the ligand's atoms in the result.  A ligand with no
+/// residues of its own (one built from SMILES) is given one named LIG, so that
+/// contacts and written PDB lines name it.
 Fragment *combine(const Fragment& receptor, const Fragment& ligand, int& first, int& count);
 
 /// "1-14" style value of ES.Runtype.Docking.LigandAtoms for atoms [first, first+count).

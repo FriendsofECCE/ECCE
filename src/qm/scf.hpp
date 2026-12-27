@@ -83,6 +83,10 @@ struct ScfResult {
   std::string convergence_note;  // set when the energy-plateau rule ended the run
   int iterations = 0;
   double energy = 0, e_nuc = 0, e_one = 0, e_coulomb = 0, e_exchange_hf = 0, e_xc = 0;
+  // Set by energy_components(): the functional's exchange and correlation
+  // (xc_split false where libxc has no split) and the exact exchange at weight 1.
+  bool have_components = false, xc_split = false;
+  double e_x_dft = 0, e_c_dft = 0, e_exchange_exact = 0;
   Reference reference = Reference::Restricted;
   // Orbitals.  Restricted and restricted-open: eps_b = eps_a, C_b = C_a.
   Vec eps_a, eps_b;
@@ -153,6 +157,11 @@ double small_gap_limit(const std::string& method);
 // guess: the converged result of a nearby geometry of the same molecule and
 // basis, used instead of the atomic-density guess (ignored if it does not fit).
 ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess = nullptr);
+
+// Fills r's energy components for the converged densities D_a, D_b: E_xc split
+// into exchange and correlation (DFT), and the exact exchange of the occupied
+// orbitals at weight 1 over the full 1/r, fitted where the SCF was.
+void energy_components(Basis& basis, const ScfOptions& opt, ScfResult& r);
 
 // The integrals over erf(omega r)/r of a range-separated functional.  Throws when
 // they and the plain ones together are too large.

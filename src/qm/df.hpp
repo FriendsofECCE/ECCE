@@ -23,7 +23,8 @@ class DfStore : public TwoElectron {
  public:
   // Throws qm::Error for an orbital basis without a fitting set, an element
   // the set does not cover, Cartesian d functions, or no basis library.
-  explicit DfStore(Basis& b, double max_bytes = 12e9);
+  // set: the fitting set by library name; empty takes fitting_set_for().
+  explicit DfStore(Basis& b, double max_bytes = 12e9, const std::string& set = "");
   void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const override;
   void jk_rough(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const override;
   // Derivative of the fitted Coulomb and exact exchange energy with respect to
@@ -95,7 +96,7 @@ struct JointBasis {
   std::vector<int> bas;
   std::vector<double> env;
   int ns = 0, nx = 0;
-  explicit JointBasis(Basis& orbital);
+  explicit JointBasis(Basis& orbital, const std::string& set = "");
 };
 
 }  // namespace qm

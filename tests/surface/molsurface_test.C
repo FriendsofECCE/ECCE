@@ -63,5 +63,49 @@ int main()
   check("benzene, accessible: volume", m.volume, 326, 0.7);
   m = run(benzene, radii, MolSurface::EXCLUDED);
   printf("     benzene, excluded: %.2f, %.2f\n", m.area, m.volume);
+
+  // One cell of a periodic solid (#1551): the atom's images make the surface,
+  // pieces of it in the cell add up to one atom's share, area and volume per cell.
+  const auto inCell = [&](const vector<double>& c, double rad, const MolSurface::Cell& cell,
+                          MolSurface::Kind kind) {
+    vector<double> ic, ir;
+    vector<int> image;
+    MolSurface::cellImages(c, {rad}, cell, p, h, ic, ir, image);
+    return MolSurface::measuredInCell(ic, ir, cell, kind, p, h);
+  };
+  const auto isZero = [](const char *what, double got, double slack) {
+    const bool ok = std::fabs(got) <= slack;
+    printf("%-4s %-38s %9.3f, expected     0.000\n", ok ? "ok" : "FAIL", what, got);
+    if (!ok) failures++;
+  };
+  // Spheres apart: a whole sphere per cell, though the atom sits on the corner.
+  MolSurface::Cell wide{{0, 0, 0}, {8, 0, 0, 0, 8, 0, 0, 0, 8}};
+  m = inCell({0, 0, 0}, r, wide, MolSurface::ACCESSIBLE);
+  check("cubic cell 8 A, accessible: area", m.area, 4 * M_PI * R * R, 0.7);
+  check("cubic cell 8 A, accessible: volume", m.volume, 4 * M_PI * R * R * R / 3, 1.0);
+  m = inCell({0, 0, 0}, r, wide, MolSurface::EXCLUDED);
+  check("cubic cell 8 A, excluded: area", m.area, 4 * M_PI * r * r, 1.0);
+  check("cubic cell 8 A, excluded: volume", m.volume, 4 * M_PI * r * r * r / 3, 1.5);
+  MolSurface::Cell hex{{-1, 2, 0.5}, {8, 0, 0, 4, 4 * std::sqrt(3.0), 0, 0, 0, 8}};
+  m = inCell({3, 3, 3}, r, hex, MolSurface::ACCESSIBLE);
+  check("hexagonal cell 8 A, accessible: area", m.area, 4 * M_PI * R * R, 0.7);
+  check("hexagonal cell 8 A, accessible: volume", m.volume, 4 * M_PI * R * R * R / 3, 1.0);
+  // Spheres that overlap their six neighbours: each loses six caps.
+  MolSurface::Cell tight{{-1, -1, -1}, {5, 0, 0, 0, 5, 0, 0, 0, 5}};
+  cap = R - 2.5;
+  m = inCell({0.3, 0.2, 0.1}, r, tight, MolSurface::ACCESSIBLE);
+  check("cubic cell 5 A, accessible: area", m.area, 4 * M_PI * R * R - 6 * 2 * M_PI * R * cap, 0.7);
+  check("cubic cell 5 A, accessible: volume", m.volume,
+        4 * M_PI * R * R * R / 3 - 6 * M_PI * cap * cap * (3 * R - cap) / 3, 1.0);
+  // Simple cubic polonium: the probe cannot enter, so no surface and a full
+  // cell, where the atom alone gives a sphere of 4 pi (r + p)^2.
+  const double po_a = 3.359;
+  MolSurface::Cell po{{0, 0, 0}, {po_a, 0, 0, 0, po_a, 0, 0, 0, po_a}};
+  for (MolSurface::Kind kind : {MolSurface::ACCESSIBLE, MolSurface::EXCLUDED}) {
+    const char *k = kind == MolSurface::ACCESSIBLE ? "accessible" : "excluded";
+    m = inCell({0, 0, 0}, 2.0, po, kind);
+    isZero((std::string("simple cubic Po, ") + k + ": area").c_str(), m.area, 0.5);
+    check((std::string("simple cubic Po, ") + k + ": volume").c_str(), m.volume, po_a * po_a * po_a, 1.5);
+  }
   return failures ? 1 : 0;
 }

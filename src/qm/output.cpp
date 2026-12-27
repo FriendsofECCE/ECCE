@@ -266,7 +266,7 @@ static void write_scf_trace(std::ostream& os, const ScfResult& r, const Function
 void write_text_output(std::ostream& os, const Input& in, const Basis& b, const ScfResult& r, double seconds,
                        const OptResult* opt, const FrequencyOutput* freq, const ChargeSets* charges,
                        const Molecule* full_mol, const PolarOutput* polar, bool more_follows,
-                       const ExcitedOutput* excited) {
+                       const ExcitedOutput* excited, const Mp2Result* mp2) {
   const bool dft = in.scf.method != "hf";
   const bool restricted = r.reference != Reference::Unrestricted;
   const Molecule& mol = b.molecule();
@@ -285,7 +285,7 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "title " << in.title << "\n";
   static const char* kRunNames[] = {"energy", "gradient", "optimize", "frequency", "optfreq", "ts", "irc"};
   os << "runtype " << kRunNames[static_cast<int>(in.runtype)] << "\n";
-  os << "method " << in.scf.method << "\n";
+  os << "method " << (mp2 ? "mp2" : in.scf.method) << "\n";
   os << "reference " << ref_name(r.reference, dft) << "\n";
   os << "basis " << in.basis << "\n";
   if (!r.fitting_set.empty())  // Coulomb and exact exchange (RI-JK); energy_total is the fitted one
@@ -329,13 +329,39 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
     os << "opt_converged " << (opt->converged ? "yes" : "no") << "\n";
     os << "opt_evaluations " << opt->evaluations << "\n";
   }
-  os << "energy_total " << r.energy << "\n";
+  if (mp2) {
+    static const char* kFit[] = {"auto", "true", "false"};
+    os << "mp2 " << (mp2->unrestricted ? "ump2" : "rmp2") << "\n";
+    os << "mp2_frozen_core " << (in.mp2.frozen_core ? "true " : "false ") << mp2->frozen << "\n";
+    os << "mp2_density_fitting " << kFit[static_cast<int>(in.mp2.fitting)] << "\n";
+    if (!mp2->fitting_set.empty())
+      os << "mp2_integrals fitted " << mp2->fitting_set << " " << mp2->fitting_functions << "\n";
+    else os << "mp2_integrals exact\n";
+    if (!mp2->exact_why.empty()) os << "mp2_integrals_note exact integrals: " << mp2->exact_why << "\n";
+    os << "mp2_correlated_occupied " << mp2->occ_a << " " << mp2->occ_b << "\n";
+    os << "mp2_virtual " << mp2->virt_a << " " << mp2->virt_b << "\n";
+    os << "mp2_seconds " << std::setprecision(3) << mp2->seconds << std::setprecision(12) << "\n";
+    // The orbitals, charges and dipole below are those of the HF reference.
+    os << "energy_scf " << r.energy << "\n";
+    os << "energy_total " << mp2->e_total << "\n";
+  } else os << "energy_total " << r.energy << "\n";
   os << "energy_nuclear " << r.e_nuc << "\n";
   os << "energy_one_electron " << r.e_one << "\n";
   os << "energy_coulomb " << r.e_coulomb << "\n";
   os << "energy_exchange_hf " << r.e_exchange_hf << "\n";
   os << "energy_xc " << r.e_xc << "\n";
   if (dft) os << "grid_electrons " << r.xc_electrons << "\n";
+  if (r.have_components) {
+    // The functional's own parts of energy_xc; exact exchange at weight 1.
+    if (dft && r.xc_split) os << "energy_x_dft " << r.e_x_dft << "\nenergy_c_dft " << r.e_c_dft << "\n";
+    os << "energy_exchange_exact " << r.e_exchange_exact << "\n";
+  }
+  if (mp2) {
+    os << "energy_mp2_same_spin " << mp2->e_ss << "\n";
+    os << "energy_mp2_opposite_spin " << mp2->e_os << "\n";
+    os << "energy_mp2_correlation " << mp2->e_corr << "\n";
+    os << "energy_mp2 " << mp2->e_total << "\n";
+  }
   if (!in.scf.dispersion.empty())  // already in energy_total
     os << "dispersion D3(BJ)\nenergy_dispersion " << r.e_disp << "\n";
   if (in.scf.solvent_eps > 0) {

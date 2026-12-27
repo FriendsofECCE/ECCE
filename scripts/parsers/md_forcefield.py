@@ -438,9 +438,9 @@ def prepared(where):
         except MissingInclude as e:
             missing = e
     else:
-        raise ForceFieldError('%s, a force field file that is neither in the folder nor on this machine. Install GROMACS here '
-                              '(Debian: gromacs-data is enough), or name the folder of a GROMACS run made after the '
-                              'Prepare: its ecce_pp.top has the whole force field' % missing)
+        raise ForceFieldError('%s, a force field file that is neither in the folder, nor in an installed GROMACS, nor among '
+                              'the force fields that come with ECCE. Put it beside the topology, or name the folder of a '
+                              'GROMACS run made after the Prepare: its ecce_pp.top has the whole force field' % missing)
     count = sum(n * len(ff.molecules[name].atoms) for name, n in ff.system)
 
     def fits(gro):

@@ -53,6 +53,7 @@ class MolSurfaceView : public wxPanel
     /** "one", "element" or "charge" (n-th charge set, from 1). */
     bool setColour(const std::string& how, int n = 1);
     bool busy() const { return p_job != nullptr; }
+    bool measured() const { return p_mesh != nullptr; }   // done, or failed
     /** One line: shown, kind, probe, colour, area, volume, atoms, busy. */
     std::string info() const;
 
@@ -64,6 +65,7 @@ class MolSurfaceView : public wxPanel
     void draw();
     void report(const wxString& text);
     std::string atomState() const;
+    bool cellOf(MolSurface::Cell& cell) const;   // false: no lattice
 
     PropertyPanel *p_host;
     wxCheckBox *p_show;

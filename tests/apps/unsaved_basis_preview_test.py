@@ -5,7 +5,8 @@ The input preview of a new ECCE-QM calculation shows the default basis set.
 A calculation made by New Calculation from Selected... stores no basis set;
 the editor shows the code's default and Save stores it.  Until then the
 preview must be generated with the basis set shown, not fail for want of a
-stored one.  Exit 77 (skip) without an install or Xvfb.
+stored one.  Regenerate Input File before the first Save makes the deck
+from the same settings.  Exit 77 (skip) without an install or Xvfb.
 """
 
 import os
@@ -33,7 +34,7 @@ def check(ok, what, detail=""):
         failures.append(what)
 
 
-def run(display):
+def run(display, step="save"):
     data = tempfile.mkdtemp(prefix="ecce-newbasis-data-")
     try:
         project = os.path.join(data, "users", "local", "newbasis")
@@ -60,7 +61,7 @@ def run(display):
         def inspect(_display):
             for line, wait in (("start CalculationEditor file://" + calc, 30),
                                ("setup input", 8), ("setup text", 2),
-                               ("setup save", 8), ("setup input", 4),
+                               ("setup " + step, 8), ("setup input", 4),
                                ("setup text", 2)):
                 with open(cmds, "a") as handle:
                     handle.write(line + "\n")
@@ -78,6 +79,11 @@ def run(display):
             return
         check("could not be generated" not in texts[0] and "Unsaved changes" in texts[0],
               "before the first Save the preview is generated", texts[0][:600])
+        if step == "regenerate":
+            said = pb.answers(log, "setup regenerate")
+            check(said[:1] == ["generated"],
+                  "Regenerate Input File before the first Save writes the deck",
+                  str(said))
         before, after = (t.split(" || ", 1)[-1].strip() for t in texts[:2])
         check(before and before == after,
               "and it is the input that Save then writes",
@@ -90,6 +96,7 @@ def run(display):
 def main():
     def checkApp(display, name, results, verbose=False):
         run(display)
+        run(display, "regenerate")
         if failures:
             results.fail("unsaved-basis-preview", "; ".join(failures))
     run_tests.checkApp = checkApp

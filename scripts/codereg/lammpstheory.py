@@ -16,6 +16,9 @@ def StoredBeforeCutoffs():
     return "ES.Theory.LAMMPS.PreparedSystem" in have and "ES.Theory.LAMMPS.PreparedCutoffs" not in have
 
 
+SOURCES = ["a GROMACS run folder", "a box of molecules", "the structure shown, as a mineral (MINFF)"]
+
+
 # Written by tools/packs/lammps_potentials.py from LAMMPS' folder of potentials.
 METALS = {
     "EAM": [
@@ -183,6 +186,9 @@ class LammpsTheoryPanel(EccePanel):
 
         if EcceGlobals.Theory == "Molecular":
             molSizer = EcceBoxSizer(self, label="Molecular Force Field, prepared as for GROMACS", cols=1)
+            self.source = EcceComboBox(self, choices=SOURCES, name="ES.Theory.LAMMPS.SystemSource",
+                                       default=0, label="System from:", export=1)
+            molSizer.AddWidget(self.source)
             self.prepared = EcceTextInput(self,
                                           size=(260, -1),
                                           name="ES.Theory.LAMMPS.PreparedSystem",
@@ -191,9 +197,48 @@ class LammpsTheoryPanel(EccePanel):
                                           export=1)
             molSizer.AddWidget(self.prepared)
             molSizer.AddWidget(wx.StaticText(self,
-                label="The folder of a GROMACS Prepare, Optimize or Dynamics on this machine."))
+                label="A GROMACS Prepare, Optimize or Dynamics, or a folder with topol.top and conf.gro."))
             molSizer.AddWidget(wx.StaticText(self,
                 label="Atoms, water, ions and force field come from there; the structure shown is not used."))
+            # The same keys and defaults as lammpstheory.dlg; ai.lammps builds the system.
+            self.boxWidgets = [
+                EcceComboBox(self, choices=["oplsaa", "amber99sb-ildn", "charmm27", "gromos54a7"],
+                             name="ES.Theory.LAMMPS.BoxForceField", default=0, label="Box: force field:", export=1),
+                EcceComboBox(self, choices=["spce", "tip3p", "tip4p", "tip4pew", "spc"],
+                             name="ES.Theory.LAMMPS.BoxWater", default=0, label="Box: water model:", export=1),
+                EcceComboBox(self, choices=["water", "salt", "lj", "mol"],
+                             name="ES.Theory.LAMMPS.BoxKind1", default=0, label="Box: first kind:", export=1),
+                EcceSpinCtrl(self, hardRange="[1..)", softRange="[1..100000]", name="ES.Theory.LAMMPS.BoxN1",
+                             default=500, label="Box: number of the first kind:", export=1),
+                EcceComboBox(self, choices=["none", "water", "salt", "lj", "mol"],
+                             name="ES.Theory.LAMMPS.BoxKind2", default=0, label="Box: second kind:", export=1),
+                EcceSpinCtrl(self, hardRange="[1..)", softRange="[1..100000]", name="ES.Theory.LAMMPS.BoxN2",
+                             default=10, label="Box: number of the second kind:", export=1),
+                EcceFloatInput(self, unit="g/cm³", name="ES.Theory.LAMMPS.BoxDensity", default=1.0,
+                               hardRange="(0..)", softRange="[0.1..3]", label="Box: density:", export=1),
+                EcceTextInput(self, size=(260, -1), name="ES.Theory.LAMMPS.BoxAtom1", default="AR 0.3405 0.996 39.948",
+                              label="Box: lj atom 1 (name, σ nm, ε kJ/mol, mass):", export=1),
+                EcceTextInput(self, size=(260, -1), name="ES.Theory.LAMMPS.BoxAtom2", default="HE 0.2556 0.0845 4.0026",
+                              label="Box: lj atom 2:", export=1),
+                EcceTextInput(self, size=(260, -1), name="ES.Theory.LAMMPS.BoxMolecule1", default="",
+                              label="Box: mol 1 (.itp; its .gro beside it):", export=1),
+                EcceTextInput(self, size=(260, -1), name="ES.Theory.LAMMPS.BoxMolecule2", default="",
+                              label="Box: mol 2 (.itp; its .gro beside it):", export=1)]
+            for w in self.boxWidgets:
+                molSizer.AddWidget(w)
+            molSizer.AddWidget(wx.StaticText(self,
+                label="Salt: that many Na+ and Cl- each. Packed here, as GROMACS Prepare packs a box; no GROMACS is needed."))
+            self.mineralWidgets = [
+                EcceComboBox(self, choices=["0", "250", "500", "1500"], name="ES.Theory.LAMMPS.MineralAngle", default=2,
+                             label="Mineral: O-M-O angle constant (kJ/mol/rad²):", export=1),
+                EcceComboBox(self, choices=["opc3", "opc", "spce", "tip3p", "tip4pew"], name="ES.Theory.LAMMPS.MineralWater",
+                             default=0, label="Mineral: water model:", export=1)]
+            for w in self.mineralWidgets:
+                molSizer.AddWidget(w)
+            molSizer.AddWidget(wx.StaticText(self,
+                label="Mineral: waters (O with two H) and Li, Na, K, Rb, Cs, F, Cl, Br, I atoms are kept apart; nothing is added."))
+            molSizer.AddWidget(wx.StaticText(self,
+                label="Proteins: make the system with a GROMACS Prepare and name its folder."))
             molSizer.AddWidget(wx.StaticText(self,
                 label="Martini beads bring their own cutoffs and electrostatics; the settings below are not used for them."))
             self.constraints = EcceComboBox(self,
@@ -377,6 +422,13 @@ class LammpsTheoryPanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
+        if EcceGlobals.Theory == "Molecular":
+            source = self.source.GetValue()
+            self.prepared.Enable(source == SOURCES[0])
+            for w in self.boxWidgets:
+                w.Enable(source == SOURCES[1])
+            for w in self.mineralWidgets:
+                w.Enable(source == SOURCES[2])
         if EcceGlobals.Theory == "ReaxFF" or EcceGlobals.Theory in METALS:
             own = self.potential.GetValue() == "my own file"
             self.potentialFile.Enable(own)

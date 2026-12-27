@@ -123,6 +123,7 @@ static std::string s_registerMessage;
 static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "dsm/SmilesBatch.H"
 #include <wx/choicdlg.h>
+#include "DockCompareWindow.H"
 #include "QsarWindow.H"
 #include "BatchSmilesDialog.H"
 #include "dsm/SiteScreen.H"
@@ -843,6 +844,7 @@ static const int ID_SI_EXPORT = wxNewId();
 static const int ID_ALLOCATIONS = wxNewId();
 static const int ID_BATCH_SMILES = wxNewId();
 static const int ID_QSAR = wxNewId();
+static const int ID_DOCK_COMPARE = wxNewId();
 static vector<std::pair<string, string> > folderCalculations(Resource *folder);
 
 // Include submenu paths so tests can check the action and its enabled state.
@@ -3227,6 +3229,60 @@ void CalcMgr::runTestCommand(const string& line)
         outcome += " | " + referenceResult + " | reference=" + dlg.selectedReference();
         for (const string& name : dlg.referenceChoices()) outcome += " | choice=" + name;
       }
+    } else if (command == "dockcompare") {
+      // "dockcompare <out.csv> <url> [window] [clicks] [newwindow] [measured]":
+      // the Compare Docking window's own table as CSV, the lines around it as
+      // <out.csv>.text, and the Measured plot as .plot (the column, then one
+      // line per point), .stats and .plottable (#1373). `clicks` is a comma
+      // list of column numbers, each driven through the same call a click on
+      // that heading makes, so clicking one heading twice reverses it here
+      // too; `measured` is the column plotted, to the end of the line.
+      std::istringstream args(calcName);
+      string out, url, clicks;
+      double window = 1.0, again = 0;
+      args >> out >> url;
+      if (!(args >> window) || window <= 0) window = 1.0;
+      args >> clicks >> again;
+      //  The rest of the line is the measured column to plot, which is a
+      //  user's own heading and may hold spaces.
+      string measured;
+      std::getline(args, measured);
+      while (!measured.empty() && (measured[0] == ' ' || measured[0] == '\t'))
+        measured.erase(0, 1);
+      if (measured == "-") measured.clear();
+      DockCompareWindow *d = new DockCompareWindow(this, EcceURL(url), window);
+      string why;
+      if (!d->ok(why)) outcome = "failed: " + why;
+      else {
+        for (size_t at = 0; at < clicks.size(); ) {
+          size_t end = clicks.find(',', at);
+          if (end == string::npos) end = clicks.size();
+          const string one = clicks.substr(at, end - at);
+          if (!one.empty() && one != "-") d->sortBy(atoi(one.c_str()));
+          at = end + 1;
+        }
+        if (again > 0 && !d->setWindow(again, why)) outcome = "failed: " + why;
+        if (outcome.empty() && !measured.empty() && !d->plotMeasured(measured))
+          outcome = "failed: " + measured + " cannot be plotted";
+        if (outcome.empty()) {
+          std::ofstream(out) << d->csv();
+          std::ofstream(out + ".text") << d->headline();
+          //  The plot as plotted: one line per point, then what it says of
+          //  itself.
+          std::ofstream plotted(out + ".plot");
+          plotted << d->plotted() << "\n";
+          for (const auto& point : d->points())
+            plotted << point.first << "," << point.second.first << ","
+                    << point.second.second << "\n";
+          std::ofstream(out + ".stats") << d->statistics() << "\n";
+          std::ofstream columns(out + ".plottable");
+          for (const string& m : d->plottable()) columns << m << "\n";
+          d->Show();
+          for (int i = 0; i < 5; ++i) wxYield();
+          outcome = "ok";
+        }
+      }
+      d->Destroy();
     } else if (command == "qsartable" || command == "qsarpca" || command == "qsarpls") {
       // "qsartable <out.csv> <url>,<url>... [groups] [png]", "qsarpca <outdir>
       // <url>,... [scaling] [components] [png]", "qsarpls <outdir> <url>,... <y>
@@ -4462,6 +4518,9 @@ void CalcMgr::runTestCommand(const string& line)
   } catch (std::exception& ex) {
     outcome = string("exception: ") + ex.what();
   }
+  // Remote output ends its lines in CR LF; a reader that splits on CR would
+  // take what follows one for the next answer.
+  std::replace(outcome.begin(), outcome.end(), '\r', ' ');
   cerr << "ECCE_TEST_ORGANIZER: " << line << ": " << outcome << endl;
   // A test that acts on answers while the Organizer runs (real clicks at a
   // row's position, #951) reads them from this file; stderr comes at the end.
@@ -9288,7 +9347,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "58";
+const char *const kExampleSetVersion = "59";
 
 string treeName(string s)
 {
@@ -10531,7 +10590,13 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"H2_cation",
      "ECCE-QM, UHF/cc-pVTZ, optimisation and frequencies, orbitals "
      "localised. This calculation shows H2+, held together by a single "
-     "electron in the bonding sigma orbital."},
+     "electron in the bonding sigma orbital. The orbitals are in two lists, "
+     "one for each spin; H2_cation_paired_orbitals has one list for both."},
+    {"H2_cation_paired_orbitals",
+     "H2+ (paired orbitals). ECCE-QM, restricted open-shell HF/cc-pVTZ, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of H2+ and their energies in one list, where an orbital has "
+     "2, 1 or 0 electrons; H2_cation has a list for each spin."},
     {"HF",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the molecular orbitals of HF, "
@@ -10560,8 +10625,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "localised. This calculation shows the single sigma bond of Li2, built "
      "from the 2s orbitals of the two lithium atoms."},
     {"LiF",
-     "ECCE-QM, B3LYP/6-31G*, geometry optimisation, orbitals localised. "
-     "This calculation shows the very polar bond of LiF, whose bonding "
+     "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
+     "localised. This calculation shows the very polar bond of LiF, whose bonding "
      "orbital lies almost entirely on fluorine."},
     {"LiH",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
@@ -10641,7 +10706,13 @@ static const struct { const char *name, *text; } kNotes[] = {
      "ECCE-QM, UB3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the two unpaired electrons of B2, one "
      "in each of the two pi orbitals, which lie below the sigma orbital made "
-     "from 2p."},
+     "from 2p. The orbitals are in two lists, one for each spin; "
+     "B2_paired_orbitals has one list for both."},
+    {"B2_paired_orbitals",
+     "B2 (paired orbitals). ECCE-QM, restricted open-shell B3LYP/6-31G*, "
+     "optimisation and frequencies. This calculation shows the molecular "
+     "orbitals of B2 and their energies in one list, where an orbital has 2, "
+     "1 or 0 electrons; B2 has a list for each spin."},
     {"C2",
      "ECCE-QM, B3LYP/6-31G*, optimisation and frequencies, orbitals "
      "localised. This calculation shows the molecular orbitals of C2 and "
@@ -13759,6 +13830,8 @@ void CalcMgr::addGlobalTools(wxMenu & menu)
   addItem(ID_BATCH_SMILES, _("Batch Add from SMILES..."), p_batchSmilesWired,
           &CalcMgr::OnBatchSmiles);
   addItem(ID_QSAR, _("QSAR..."), p_qsarWired, &CalcMgr::OnQsar);
+  addItem(ID_DOCK_COMPARE, _("Compare Docking..."), p_dockCompareWired,
+          &CalcMgr::OnDockCompare);
   menu.AppendSeparator();
 }
 
@@ -13846,6 +13919,39 @@ void CalcMgr::OnQsar(wxCommandEvent&)
   }
   w->Show();
 }
+
+// Tools > Compare Docking (#1373): one row per ligand of the docking series
+// in the selected folder. A calculation names its folder, so either selection
+// opens the same window; one window per folder.
+void CalcMgr::OnDockCompare(wxCommandEvent&)
+{
+  getSelection();
+  const vector<EcceURL> sel = launchSelection();
+  if (sel.empty()) {
+    wxMessageBox(_("Select the folder of the docking series (or one of its "
+                   "calculations) first."),
+                 _("Compare Docking"), wxOK | wxICON_INFORMATION, this);
+    return;
+  }
+  DockCompareWindow *w = new DockCompareWindow(this, sel.front());
+  string why;
+  if (!w->ok(why)) {
+    wxMessageBox(wxString::FromUTF8(why.c_str()), _("Compare Docking"),
+                 wxOK | wxICON_INFORMATION, this);
+    w->Destroy();
+    return;
+  }
+  for (wxWindow *c : GetChildren()) {
+    DockCompareWindow *o = dynamic_cast<DockCompareWindow *>(c);
+    if (o && o != w && o->folderKey() == w->folderKey()) {
+      w->Destroy();
+      o->Raise();
+      return;
+    }
+  }
+  w->Show();
+}
+
 
 void CalcMgr::OnAllocations(wxCommandEvent&)
 {

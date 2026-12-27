@@ -4,6 +4,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "forces.hpp"
 #include "stress.hpp"
@@ -75,5 +77,9 @@ struct Relaxation {
 
 // first: the start.  asked: the options as given, before the start filled them in.
 Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked, const RelaxOptions& options, const RelaxReport& report);
+
+// Plain-language warnings when the end looks like a collapse rather than a minimum:
+// the volume halved or doubled, or two atoms far closer than any pair at the start.
+std::vector<std::string> collapseWarnings(const Crystal& start, const Crystal& end);
 
 }  // namespace pw

@@ -75,9 +75,18 @@ int main(int argc, char **argv)
     for (int z : r.fallbackElements) printf(" %d", z);
     printf("\n");
   }
+  if (!frag.sites().empty()) {
+    printf("SITE records:");
+    for (const Fragment::Site& st : frag.sites())
+      printf(" %s(%d)", st.name.c_str(), (int)st.residues.size());
+    printf("\n");
+  }
   printf("%d pockets\n", (int)r.pockets.size());
   for (int i = 0; i < (int)r.pockets.size() && i < top; i++) {
     const PocketFinder::Pocket& p = r.pockets[i];
+    if (!p.site.empty())
+      printf("SITE %s: %.0f%% of its residues line pocket #%d\n",
+             p.site.c_str(), 100 * p.siteFraction, i + 1);
     printf("#%d score %.1f volume %.0f A3 enclosure %.2f apolar %.3f mouth %.3f rank %.2f "
            "centre %.2f %.2f %.2f extent %.1f x %.1f x %.1f\n  lining:", i + 1, p.score, p.volume, p.meanEnclosure,
            p.apolarFraction, p.mouthFraction, p.rankScore,

@@ -86,7 +86,8 @@ def main():
     shutil.copytree(str(REPO / 'scripts/parsers'), str(folder),
                     ignore=lambda d, n: [x for x in n if 'parsers/' + x in pack_files or x == '__pycache__'])
     left = sorted(p.name for p in folder.iterdir() if re.search('gromacs|gmx|grompp', p.name))
-    check(left == ['gromacs.md'], 'only what LAMMPS and ECCE-MD share stays in the install', left)
+    # gromacs.md: LAMMPS and ECCE-MD read its output; gmx_box/gmx_crystal: LAMMPS packs its boxes with them.
+    check(left == ['gmx_box.py', 'gmx_crystal.py', 'gromacs.md'], 'only what other codes share stays in the install', left)
     mine = {Path(n).name for n in pack_files if n.startswith('parsers/')}
     users = [p.name for p in folder.iterdir() if p.is_file() and mine &
              set(re.findall(r'^Script=(\S+)', p.read_text(encoding='latin-1'), re.M))]
