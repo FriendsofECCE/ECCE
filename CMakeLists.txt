@@ -5615,6 +5615,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_poses_pocket_steady PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # Residue labels follow the residues drawn (Andy 12-27).
+  add_test(NAME apps_residue_labels_drawn
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/residue_labels_drawn_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_residue_labels_drawn PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # Compare Docking: the window's table against the stored poses (#1373).
   add_test(NAME apps_dock_compare_window
            COMMAND ${PYTHON3_EXECUTABLE}

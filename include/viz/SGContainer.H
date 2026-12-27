@@ -252,6 +252,12 @@ public:
     void      setBondLabels(int on_off);
     void      setSelectModeDrag(int on_off);
     void      setResidueLabels(int on_off);
+    /// How many residues the scene would label now, over every display
+    /// style: a label follows the residues that are drawn, and a test can
+    /// see that it does.  -1 when a style still labels every residue.
+    int       residueLabelCount(void) const;
+    /// Whether residue labels are switched on at all.
+    bool      residueLabelsOn(void) const { return p_residueLabels; }
     void      setDepthCue(int on_off, float r, float g, float b);
     void      setDepthCueColor(float r, float g, float b);
     void      setShowHydrogens(int on_off);
