@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Writes the OpenMolcas input file.  Each ##Name## of openmolcas.tpl calls the method Name."""
+import re
+
+from ai_common import Generator, main
+from pertab import number_to_symbol
+
+NUMBERS = {s.lower().encode(): z for z, s in number_to_symbol.items()}
+WORDS = {b'singlet': b'1', b'doublet': b'2', b'triplet': b'3', b'quartet': b'4', b'quintet': b'5', b'sextet': b'6'}
+
+
+def number(text, default):
+    match = re.match(rb'\s*(\d+)', text or b'')
+    return int(match.group(1)) if match else default
+
+
+class OpenMolcas(Generator):
+    def __init__(self):
+        super().__init__('openmolcas')
+
+    def _prepare(self):
+        self.theory = self.value('Theory') or b'RHF'
+        self.multireference = self.theory in (b'CASSCF', b'CASPT2')
+        self.geometry = self.value('RunType') == b'Geometry'
+        spin = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
+        self.multiplicity = number(WORDS.get(spin.lower(), spin), 1)
+        self.charge = int(float(self.Charge()))
+
+    def electrons(self):
+        total = 0
+        for symbol, _ in self.atoms:
+            z = NUMBERS.get(symbol.lower())
+            if z is None:
+                self.error(b'unknown element ' + symbol)
+            total += z
+        return total - self.charge
+
+    def Header(self, *args):
+        title = re.sub(rb'\s+', b' ', self.TitleLine())
+        memory = number(self.value('ES.Theory.SCF.Memory'), 2) * 1024
+        # OpenMolcas takes its memory, in MB, from the environment of each module.
+        return b'* %s\n>>> EXPORT MOLCAS_MEM = %d\n' % (title, memory)
+
+    def Gateway(self, *args):
+        if not self.atoms:
+            self.error(b'the structure has no atoms')
+        rows = b'\n'.join(b'  %s %s' % (symbol, b' '.join(xyz)) for symbol, xyz in self.atoms)
+        basis = self.value('ES.Theory.OpenMolcas.Basis') or b'ANO-RCC-VDZP'
+        # No symmetry: orbital counts in the dialog then need no irreducible representations.
+        return (b'&GATEWAY\n  Title = %s\n  Coord\n  %d\n  Angstrom\n%s\n  Basis = %s\n  Group = NoSym\n'
+                % (re.sub(rb'\s+', b' ', self.TitleLine()), len(self.atoms), rows, basis))
+
+    def Body(self, *args):
+        electrons = self.electrons()
+        if (electrons + self.multiplicity - 1) % 2:
+            self.error(b'%d electrons cannot have multiplicity %d' % (electrons, self.multiplicity))
+        modules = [b'&SEWARD\n']
+        if self.multireference:
+            modules += self.scf(electrons, guess=True) + self.rasscf(electrons)
+            if self.theory == b'CASPT2':
+                modules.append(self.caspt2())
+        else:
+            modules += self.scf(electrons)
+        if not self.geometry:
+            return b''.join(modules)
+        if self.theory == b'CASPT2':
+            self.error(b'a CASPT2 geometry needs numerical gradients, which this pack does not offer yet; '
+                       b'optimise with CASSCF')
+        steps = number(self.value('ES.Runtype.GeomOpt.Iterations'), 50)
+        return (b'>>> DO WHILE\n' + b''.join(modules) + b'&SLAPAF\n  Iterations = %d\n>>> END DO\n' % steps)
+
+    def scf(self, electrons, guess=False):
+        # The orbitals CASSCF starts from: a closed-shell SCF where there is one.
+        if guess and (self.multiplicity != 1 or electrons % 2):
+            return []
+        unrestricted = self.theory == b'UHF'
+        if not unrestricted and not guess and self.multiplicity != 1:
+            self.error(b'RHF is for multiplicity 1; choose UHF')
+        text = b'&SCF\n  Charge = %d\n' % self.charge
+        if unrestricted:
+            text += b'  UHF\n  Spin = %d\n' % self.multiplicity
+        text += b'  Iterations = %d\n' % number(self.value('ES.Theory.SCF.ConvergenceIterations'), 100)
+        return [text]
+
+    def rasscf(self, electrons):
+        active = number(self.value('ES.Theory.CAS.Electrons'), 2)
+        orbitals = number(self.value('ES.Theory.CAS.Orbitals'), 2)
+        roots = number(self.value('ES.Theory.CAS.Roots'), 1)
+        inactive, odd = divmod(electrons - active, 2)
+        if active > electrons or odd:
+            self.error(b'the molecule has %d electrons; %d active electrons leave an odd or negative number '
+                       b'for the doubly occupied orbitals' % (electrons, active))
+        if active > 2 * orbitals:
+            self.error(b'%d active electrons do not fit into %d active orbitals' % (active, orbitals))
+        unpaired = self.multiplicity - 1
+        if unpaired > active or unpaired > 2 * orbitals - active:
+            self.error(b'multiplicity %d needs more active electrons or orbitals' % self.multiplicity)
+        text = (b'&RASSCF\n  Charge = %d\n  Spin = %d\n  nActEl = %d 0 0\n  Inactive = %d\n  Ras2 = %d\n'
+                % (self.charge, self.multiplicity, active, inactive, orbitals))
+        if roots > 1:
+            # Equal weights: the state average CASPT2 starts from.
+            text += b'  CiRoot = %d %d 1\n' % (roots, roots)
+        return [text]
+
+    def caspt2(self):
+        text = b'&CASPT2\n'
+        roots = number(self.value('ES.Theory.CAS.Roots'), 1)
+        kind = self.value('ES.Theory.CASPT2.Kind')
+        if roots > 1 and kind in (b'MS-CASPT2', b'XMS-CASPT2'):
+            text += b'  %s = all\n' % (b'XMultistate' if kind.startswith(b'X') else b'Multistate')
+        elif roots > 1:
+            text += b'  Multistate = %d %s\n' % (roots, b' '.join(b'%d' % r for r in range(1, roots + 1)))
+            text += b'  NoMulti\n'
+        shift = self.value('ES.Theory.CASPT2.Imaginary') or b'0'
+        if float(shift) > 0:
+            text += b'  Imaginary = %s\n' % shift
+        ipea = self.value('ES.Theory.CASPT2.IPEA')
+        if ipea:
+            text += b'  IPEA = %s\n' % ipea
+        return text
+
+
+if __name__ == '__main__':
+    main(OpenMolcas())
