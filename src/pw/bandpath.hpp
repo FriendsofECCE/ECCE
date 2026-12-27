@@ -1,6 +1,6 @@
 // Bands along straight lines between k-points, at the potential of a finished SCF.
 #pragma once
-#include "scf.hpp"
+#include "projection.hpp"
 
 namespace pw {
 
@@ -21,9 +21,12 @@ std::vector<PathPoint> pathPoints(const Cell& cell, const std::vector<PathCorner
 struct BandsAt {
   std::vector<Eigen::VectorXd> bands;        // per point, Hartree
   std::vector<bool> converged;
+  std::vector<Eigen::MatrixXd> share;        // per point, of the bands in these shells
+  double shareSeconds = 0;                   // of all threads together
 };
 
-BandsAt bandsAt(const PlaneWaveSystem& system, const Eigen::VectorXd& potential, const std::vector<Vector3d>& points, int bands);
+BandsAt bandsAt(const PlaneWaveSystem& system, const Eigen::VectorXd& potential, const std::vector<Vector3d>& points, int bands,
+                const std::vector<Shell>* shells = nullptr);
 
 struct BandPath : BandsAt {
   std::vector<PathPoint> points;

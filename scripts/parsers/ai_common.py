@@ -138,6 +138,20 @@ class Generator:
                     row += [b''] * (4 - len(row))
                     symbol = row[0] if symbols else SYMBOLS.get(row[0], b'')
                     self.atoms.append((symbol, row[1:4]))
+            elif line.startswith(b'site_label_list:'):
+                self.site_labels = [next(lines, b'').strip() for _ in range(count)]
+
+    # b'Element/Site' for every atom: the CIF's label where the structure has
+    # one, otherwise element and number.  Many sites would make tables with
+    # hundreds of columns, so such a cell keeps its elements only.
+    def sites(self, limit=24):
+        given = getattr(self, 'site_labels', [])
+        given += [b''] * (len(self.atoms) - len(given))
+        names = [re.sub(rb'[^A-Za-z0-9_.+*-]', b'_', label) if label not in (b'', b'-') else symbol + b'%d' % (i + 1)
+                 for i, ((symbol, _), label) in enumerate(zip(self.atoms, given))]
+        if len(set(zip(names, (symbol for symbol, _ in self.atoms)))) > limit:
+            names = [symbol for symbol, _ in self.atoms]
+        return [symbol + b'/' + name for (symbol, _), name in zip(self.atoms, names)]
 
     # A resolver that returns b'' is not automatically a bug. A resolver
     # producing several lines either sets line itself or writes straight to

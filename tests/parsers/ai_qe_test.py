@@ -130,6 +130,7 @@ def bands_checks(script, cases):
         problems.append('dos with a grid: rc %d %s' % (rc, err))
     rc, deck, err = run(dos + 'ES.Runtype.PW.DosGrid: 6 6 4\nES.Runtype.PW.DosByElement: 1\n')
     expect('dos by element', rc == 0 and '! ecce-pdos 6 6 4 0\n' in deck and '! ecce-dos' not in deck, 'rc %d %s' % (rc, err[:200]))
+    expect('dos by element names every atom', '! ecce-sites ' in deck and deck.index('! ecce-sites ') > deck.index('! ecce-pdos '), deck[-900:])
     rc, deck, err = run('ES.Runtype.PW.DosByElement: 1\n')
     expect('by element without a dos', rc == 0 and 'ecce-pdos' not in deck, 'rc %d %s' % (rc, err[:200]))
     for bad in ('ES.Runtype.PW.DosGrid: 6 6\n', 'ES.Runtype.PW.DosGrid: 6 0 6\n', 'ES.Runtype.PW.DosWidth: -1\n'):

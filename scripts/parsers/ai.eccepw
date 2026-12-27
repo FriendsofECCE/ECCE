@@ -77,6 +77,7 @@ class EccePw(Generator):
                         "Builder's Periodic Builder (a molecule: a box with some 5 Angstrom of vacuum)")
         if len(self.cell) != 3 or any(len(v) != 3 for v in self.cell) or abs(det(self.cell)) < 1e-3:
             self.refuse('the three lattice vectors of the structure do not span a cell')
+        sites = self.sites()
         self.atoms = [(s.decode('latin-1').capitalize(), [numeric(c) for c in xyz]) for s, xyz in self.atoms]
         self.kinds = list(dict.fromkeys(s for s, _ in self.atoms))
         self.functional = self.choice('ES.Theory.ECCEPW.Functional', 'PBE', tuple(TABLES))
@@ -114,6 +115,10 @@ class EccePw(Generator):
                 self.refuse('the width of the density of states cannot be negative')
             if width > 0:
                 self.dos.append('dos_width %.10g ev' % width)
+            if self.flag('ES.Runtype.ECCEPW.DosByElement', 0):
+                self.dos.append('dos_projected yes')
+                names = [site.decode('latin-1').split('/')[1] for site in sites]
+                self.dos += ['dos_sites ' + ' '.join(names[i:i + 10]) for i in range(0, len(names), 10)]
 
     def electrons(self):
         self.charge = int(round(numeric(self.value('Charge') or b'0')))
@@ -160,9 +165,6 @@ class EccePw(Generator):
             if self.total is None and not self.metal:
                 self.refuse('an insulator with spin polarisation needs a total moment: tick Fix total moment in '
                             'Theory Details (or set the multiplicity), or choose Smearing (metal) under Occupations')
-            if self.runtype == 'Energy' and self.flag('ES.Runtype.ECCEPW.Dos', 0):
-                self.refuse('ECCE-PW does not calculate the density of states with spin polarisation: '
-                            'untick Density of states under Run Details, or untick Spin polarised')
 
     def corners(self):
         """[(label or None, k)] of the band path."""

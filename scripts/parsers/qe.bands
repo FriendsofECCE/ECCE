@@ -294,8 +294,7 @@ def dos(lines):
         return
     cut = tetrahedra(recip, n, where) if width <= 0 else None
 
-    def curve(chosen, electrons, weights=None):
-        # weights: the share of an element in every level, by spin, k-point and band
+    def curve(chosen, electrons):
         states, full = [0.0] * len(half), [0.0] * (len(half) + 1)
 
         def add(weight, low, high, part):
@@ -308,23 +307,15 @@ def dos(lines):
 
         if width > 0:
             total = sum(w for _, w in found)
-            for s, bands in enumerate(chosen):
-                for i, ((_, w), b) in enumerate(zip(found, bands)):
-                    for j, level in enumerate(b):
-                        add(electrons * w / total * (weights[s][i][j] if weights else 1), level - 6 * width, level + 6 * width,
+            for bands in chosen:
+                for (_, w), b in zip(found, bands):
+                    for level in b:
+                        add(electrons * w / total, level - 6 * width, level + 6 * width,
                             lambda e, at=level: 0.5 * math.erfc((at - e) / width))
         else:
             each = electrons / sum(cut.values())
-            for s, bands in enumerate(chosen):
+            for bands in chosen:
                 for corners, often in cut.items():
-                    if weights:
-                        for pairs in zip(*(zip(bands[i], weights[s][i]) for i in corners)):
-                            c, a = zip(*sorted(pairs))
-                            mean = sum(a) / 4
-                            if mean > 0:
-                                add(each * often * mean, c[0] + 1e-9, c[3], lambda e, at=c, a=a, mean=mean:
-                                    sum(x * y for x, y in zip(corner_shares(at, e), a)) / mean)
-                        continue
                     for c in zip(*(bands[i] for i in corners)):
                         c = sorted(c)
                         add(each * often, c[0] + 1e-9, c[3], lambda e, at=c: below(at, e))
@@ -347,10 +338,63 @@ def dos(lines):
     if shares:
         columns = ['Energy'] + list(shares)
 
-        def by_element(chosen, electrons, spin):
-            curves = [curve(chosen, electrons, w[spin:spin + 1]) for w in shares.values()]
-            return [[row[0][0]] + [c[1] for c in row] for row in zip(*curves)]
-        parts = [by_element(spins[s:s + 1], 2.0 / len(spins), s) for s in range(len(spins))]
+        def by_element(bands, electrons, spin):
+            # The states of each level below every half step first, once for all columns.
+            nb, size = len(bands[0]), len(half)
+            filled = [[None] * nb for _ in found]       # first half step, then the values
+
+            def add(k, b, low, values, whole):
+                at = filled[k][b]
+                if at is None:
+                    at = filled[k][b] = [low, [], 0.0]
+                if low < at[0]:
+                    at[1][:0] = [0.0] * (at[0] - low)
+                    at[0] = low
+                start = low - at[0]
+                if len(at[1]) < start + len(values):    # what was added is full from its end on
+                    at[1] += [at[2]] * (start + len(values) - len(at[1]))
+                for i, v in enumerate(values, start):
+                    at[1][i] += v
+                for i in range(start + len(values), len(at[1])):
+                    at[1][i] += whole
+                at[2] += whole
+
+            def steps(low, high):
+                i = min(max(0, math.ceil((low - half[0]) / (0.5 * STEP))), size)
+                end = i
+                while end < size and half[end] < high:
+                    end += 1
+                return i, end
+            if width > 0:
+                total = sum(w for _, w in found)
+                for k, ((_, w), levels) in enumerate(zip(found, bands)):
+                    w *= electrons / total
+                    for b, level in enumerate(levels):
+                        i, end = steps(level - 6 * width, level + 6 * width)
+                        add(k, b, i, [w * 0.5 * math.erfc((level - e) / width) for e in half[i:end]], w)
+            else:
+                each = electrons / sum(cut.values())
+                for corners, often in cut.items():
+                    for b in range(nb):
+                        c, ks = zip(*sorted((bands[k][b], k) for k in corners))
+                        i, end = steps(c[0] + 1e-9, c[3])
+                        four = list(zip(*(corner_shares(c, e) for e in half[i:end]))) or [()] * 4
+                        for k, values in zip(ks, four):
+                            add(k, b, i, [each * often * v for v in values], 0.25 * each * often)
+            columns = []
+            for by_spin in shares.values():
+                sums, full = [0.0] * size, [0.0] * (size + 1)
+                for levels, weights in zip(filled, by_spin[spin]):
+                    for at, weight in zip(levels, weights):
+                        if at and weight:       # a k-point given twice is in no tetrahedron
+                            low, values, whole = at
+                            for i, v in enumerate(values, low):
+                                sums[i] += weight * v
+                            full[min(low + len(values), size)] += weight * whole
+                sums = [x + f for x, f in zip(sums, itertools.accumulate(full))]
+                columns.append([(sums[2 * i + 2] - sums[2 * i]) / STEP for i in range(count)])
+            return [[(first + i) * STEP] + list(row) for i, row in enumerate(zip(*columns))]
+        parts = [by_element(spins[s], 2.0 / len(spins), s) for s in range(len(spins))]
         put('DOSELEMENT', [[row[0][0]] + [sum(v) for v in list(zip(*row))[1:]] for row in zip(*parts)], columns)
         if len(parts) == 2:
             put('DOSELEMENTALPHA', parts[0], columns)

@@ -18,6 +18,7 @@ box label="Density of States" when="runtype==Energy"
 check name=ES.Runtype.ECCEPW.Dos label=" Density of states" default=0 export=1
 text name=ES.Runtype.ECCEPW.DosGrid label="k-point grid (empty: twice the SCF's):" enable_if="ES.Runtype.ECCEPW.Dos" export=1
 float name=ES.Runtype.ECCEPW.DosWidth label="Gaussian width (0: tetrahedra):" unit=eV default=0.0 hard="[0..)" soft="[0..1]" enable_if="ES.Runtype.ECCEPW.Dos" export=1
+check name=ES.Runtype.ECCEPW.DosByElement label=" By element, site and shell" default=0 enable_if="ES.Runtype.ECCEPW.Dos" export=1
 
 box label="Vibration" when="runtype==Vibration || runtype==GeoVib"
 float name=ES.Runtype.ECCEPW.VibStep label="Displacement of the atoms:" unit=Angstrom default=0.01 hard="(0..0.1]" soft="[0.003..0.03]" export=1

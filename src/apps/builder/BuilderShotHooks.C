@@ -2,6 +2,9 @@
 //  teaching text describe, so it can be photographed headlessly (#860):
 //    assigncharges <panel>      the charge panel's Assign Charges button,
 //                               then charge labels on every atom
+//    chargediff <url> <panel>   Compare With... without its dialog
+//    chargevalues <panel>       the panel's Show Values button
+//    atomcolours <tag>          the colours of the atoms, on stderr
 //    panelfloat <panel> <w> <h> float the pane at that client size
 //    panelsize <panel> <w> <h>  size the docked pane
 //    shot <name>                writes <outdir>/<name>.ready and keeps the
@@ -34,6 +37,7 @@
 
 #include "Builder.H"
 #include "MullikenPanel.H"
+#include "inv/ChemKit/ChemColor.H"
 #include "PartialCharges.H"
 #include "PropertyPanel.H"
 
@@ -64,8 +68,22 @@ bool Builder::shotHookCommand(SceneScript& s, const vector<string>& w,
 {
   const string& c = w[0];
 
-  if (c == "assigncharges") {
-    const string name = join(w, 1);
+  // atomcolours TAG: how the viewer colours the atoms, by element or each its own (#704).
+  if (c == "atomcolours" && w.size() == 2) {
+    ChemColor *colours = getSG()->getColorNode();
+    const bool own = colours->atomColorBinding.getValue() == ChemColor::ATOM_PER_ATOM;
+    const int n = std::min(own ? (int)getSG()->getFragment()->numAtoms() : 20, (int)colours->atomColor.getNum());
+    fprintf(stderr, "ATOMCOLOURS %s %s", w[1].c_str(), own ? "own" : "element");
+    for (int i = 0; i < n; i++)
+      fprintf(stderr, " %.3f,%.3f,%.3f", colours->atomColor[i][0], colours->atomColor[i][1], colours->atomColor[i][2]);
+    fprintf(stderr, "\n");
+    return true;
+  }
+
+  // assigncharges PANEL..., chargevalues PANEL...: the panel's buttons;
+  // chargediff URL PANEL...: the change from the calculation at URL (#704).
+  if ((c == "assigncharges" || c == "chargevalues") || (c == "chargediff" && w.size() > 2)) {
+    const string name = join(w, c == "chargediff" ? 2 : 1);
     wxAuiPaneInfo &pane = p_mgr.GetPane(wxString(name));
     if (!pane.IsOk()) return s.fail("assigncharges: no panel named '" + name + "'");
     pane.Show(true);
@@ -81,6 +99,19 @@ bool Builder::shotHookCommand(SceneScript& s, const vector<string>& w,
     }
     if (!mul && !part) return s.fail("assigncharges: '" + name + "' is no charge panel");
     (mul ? static_cast<PropertyPanel*>(mul) : part)->ensureInitialized();
+    if (c == "chargediff") {
+      if (!mul) return s.fail("chargediff: '" + name + "' does not compare");
+      const bool good = mul->compareWith(w[1]);
+      settle(300);
+      fprintf(stderr, "CHARGEDIFF %s\n%s\nCHARGEDIFF-END\n", good ? "ok" : "refused", mul->comparison().c_str());
+      return true;
+    }
+    if (c == "chargevalues") {
+      if (!mul) return s.fail("chargevalues: '" + name + "' does not compare");
+      mul->showCharges();
+      settle(300);
+      return true;
+    }
     if (mul) mul->assignCharges();
     else part->assignCharges();
     SGFragment *frag = getSG()->getFragment();

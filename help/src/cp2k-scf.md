@@ -46,3 +46,32 @@ multiplicity above 1) shows which atoms carry the unpaired electrons:
 
 The panel draws rectangular cells only. The cube files of other cells are
 stored with the results, for use in another program.
+
+## Density of states
+
+**Density of states by element** in Runtype Details (run type Energy) divides
+the density of states among the elements, the site labels of the CIF and the
+s, p and d shells. Atoms without a label are named by element and number. A
+cell with more than 24 different sites is divided by element only. **Empty
+orbitals** sets how far the curves extend above the filled levels, and
+**Gaussian width** the broadening.
+
+The calculation uses the Gamma point only, so a small cell gives few levels.
+The Band Structure panel shows the total and one curve for each element.
+**Energy window and export** has the list of the other divisions.
+
+## Change of the charges between two calculations
+
+The panel of the Hirshfeld or Mulliken charges of a periodic cell has the
+button **Compare With...**. Choose another calculation of the same framework,
+for example the cell without added sodium. Each atom is coloured by its charge
+in this calculation minus its charge in the chosen one. Red and blue are the
+two signs; the scale above the list gives the largest change. The list has the
+change of every atom, the sums by element and site label, and the atoms that
+only one of the cells contains. These are grey in the structure.
+
+The cells can have different origins: the common shift is found first and is
+stated above the list, with the largest distance between two paired atoms. A
+comparison is refused when the axes differ by more than 15 % in length, or
+when fewer than two thirds of the atoms have a partner. **Show Values** returns
+to the charges.

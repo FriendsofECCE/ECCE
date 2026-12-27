@@ -75,6 +75,8 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `dos_range LOWEST HIGHEST ev` | energies from the Fermi level, or from the highest filled level | from 1 eV below the lowest level up to where bands are missing |
 | `dos_step E UNIT` | distance of the energies | 0.05 eV |
 | `dos_width E UNIT` | a Gaussian of this width at each level, as in `smearing gaussian` | linear tetrahedra |
+| `dos_projected yes` | divides it by the orbitals of the atoms (Löwdin): a table with a column per site and shell, and `none` for what they do not hold | no |
+| `dos_sites NAME...` | a name for each atom, in their order; atoms of one name share a column; several lines add up | the name of the species |
 | `dos_bands N` | bands per k-point, at least one empty | as `path_bands` |
 | `bands N` | bands per k-point, at least half the electrons | filled bands + 1; with smearing 1.2 times half the electrons, at least 4 more than half |
 | `smearing KIND` | partial occupations, for metals: `cold` (or `marzari-vanderbilt`), `gaussian`, `methfessel-paxton` (first order), `none` | `none` |
@@ -340,8 +342,8 @@ are for tests. Measurements: `gpu.md`.
 - Without `smearing`, the test for a metal sees only the k-points used.
 - A smearing wider than about a tenth of the gap changes the energy of an
   insulator or semiconductor; leave it out there.
-- Spin is collinear: no spin-orbit coupling. With `spin yes` a density of states is
-  refused; bands along a path come as two blocks, spin up and spin down.
+- Spin is collinear: no spin-orbit coupling. With `spin yes` bands along a path come as
+  two blocks, spin up and spin down, and a density of states as the total and both spins.
 - The moment found can depend on the start: compare the energies of several.
 - No Hubbard U, no hybrid functional. The dispersion correction is D3(BJ) for PBE,
   without its three-body term.

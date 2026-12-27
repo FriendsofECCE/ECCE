@@ -26,6 +26,29 @@ class Cp2kRunTypePanel(EccePanel):
                                             default=True,
                                             export=1)
             propSizer.AddWidget(self.printForces)
+            self.dos = EcceCheckBox(self,
+                                    label=" Density of states by element",
+                                    name="ES.Runtype.GPW.Dos",
+                                    default=False,
+                                    export=1)
+            propSizer.AddWidget(self.dos)
+            self.dosNLumo = EcceSpinCtrl(self,
+                                         hardRange="[-1..)",
+                                         softRange="[-1..1000]",
+                                         name="ES.Runtype.GPW.DosNLumo",
+                                         default=50,
+                                         label="Empty orbitals (-1: all):",
+                                         export=1)
+            propSizer.AddWidget(self.dosNLumo)
+            self.dosWidth = EcceFloatInput(self,
+                                           default=0.2,
+                                           name="ES.Runtype.GPW.DosWidth",
+                                           hardRange="(0..)",
+                                           softRange="[0.01..1]",
+                                           unit="eV",
+                                           label="Gaussian width:",
+                                           export=1)
+            propSizer.AddWidget(self.dosWidth)
             self.panelSizer.Add(propSizer)
 
         elif EcceGlobals.RunType == "Geometry":
@@ -113,7 +136,9 @@ class Cp2kRunTypePanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
-        pass
+        if EcceGlobals.RunType == "Energy":
+            self.dosNLumo.Enable(self.dos.GetValue())
+            self.dosWidth.Enable(self.dos.GetValue())
 
 
 frame = Cp2kRunTypeFrame(None,

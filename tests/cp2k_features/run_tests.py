@@ -46,6 +46,13 @@ SI = dict(
     title="si",
     lattice=["-2.715 0.0 2.715", "0.0 2.715 2.715", "-2.715 2.715 0.0"],
     atoms=[("Si", 0.0, 0.0, 0.0), ("Si", -1.30, 1.40, 1.35)])
+# The conventional cell of MgO, one oxygen with a label of its own; "-" is no label.
+MGO = dict(
+    title="mgo",
+    lattice=["4.21 0.0 0.0", "0.0 4.21 0.0", "0.0 0.0 4.21"],
+    sites=["Mg1", "Mg1", "Mg1", "Mg1", "O1", "O1", "O1", "-"],
+    atoms=[("Mg", 0.0, 0.0, 0.0), ("Mg", 0.0, 2.105, 2.105), ("Mg", 2.105, 0.0, 2.105), ("Mg", 2.105, 2.105, 0.0),
+           ("O", 2.105, 0.0, 0.0), ("O", 0.0, 2.105, 0.0), ("O", 0.0, 0.0, 2.105), ("O", 2.105, 2.105, 2.105)])
 # NiO primitive rocksalt cell with the oxygen moved off its site so that
 # there are forces to follow.
 NIO = dict(
@@ -90,6 +97,8 @@ def deck(system, runtype, params, work=None, lattice=True, files=None):
                     "atom_info: symbol cart\n%satom_list:\n%s"
                     % (system["title"], len(atoms), cell,
                        "".join("%s %.8f %.8f %.8f\n" % a for a in atoms)))
+            if "sites" in system:
+                f.write("site_label_list:\n%s\n" % "\n".join(system["sites"]))
         p = ["title: " + system["title"], "RunType: " + runtype, "Charge: 0",
              "ChemSys.Multiplicity: 1"] + list(params)
         with open(os.path.join(work, "w.param"), "w") as f:
@@ -179,8 +188,23 @@ def key_tests():
           % sorted(summary - plain))
 
 
+def pdos_tests():
+    print("density of states by element (#704)")
+    want = ["ES.Runtype.GPW.Dos: 1", "ES.Runtype.GPW.DosNLumo: 10", "ES.Runtype.GPW.DosWidth: 0.3"]
+    text, _, rc = deck(MGO, "Energy", CHEAP + want)
+    rows = [line.strip() for line in section(text, "PDOS").split("\n")]
+    check(rc == 0 and "! ecce-dos 0.3" in rows and "NLUMO 10" in rows, "width and empty orbitals")
+    check([r for r in rows if r.startswith(("! ecce-site", "LIST"))] ==
+          ["! ecce-site Mg/Mg1", "LIST 1 2 3 4", "! ecce-site O/O1", "LIST 5 6 7", "! ecce-site O/O8", "LIST 8"],
+          "one list of atoms per site label; element and number without a label")
+    check("PDOS" not in deck(MGO, "Energy", CHEAP)[0], "not asked for: no &PDOS")
+    many = dict(MGO, sites=[], atoms=[("O", 0.1 * i, 0.0, 0.0) for i in range(30)])
+    check(deck(many, "Energy", CHEAP + want)[0].count("! ecce-site") == 1, "many sites: by element only")
+
+
 def deck_tests():
     key_tests()
+    pdos_tests()
     print("a silicon energy deck")
     text, err, rc = deck(SI, "Energy", CHEAP)
     check(rc == 0, "ai.cp2k exits 0")

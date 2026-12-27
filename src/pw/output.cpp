@@ -363,8 +363,32 @@ void writeDos(std::ostream& os, const Input& in, const PlaneWaveSystem& system, 
   os << "Energy (eV), states per eV and cell (both spins), states below the energy\n";
   for (std::size_t i = 0; i < d.energy.size(); ++i)
     print(os, "%12.5f %14.6f %14.6f\n", d.energy[i] * kHartreeEv, d.dos[i] / kHartreeEv, d.integral[i]);
+  const int spins = system.spins();
+  for (int s = 0; spins == 2 && s < 2; ++s) {
+    print(os, "Spin %s: energy (eV), states per eV and cell, states below the energy\n", s ? "down" : "up");
+    for (std::size_t i = 0; i < d.energy.size(); ++i)
+      print(os, "%12.5f %14.6f %14.6f\n", d.energy[i] * kHartreeEv, d.spin[s].dos[i] / kHartreeEv, d.spin[s].integral[i]);
+  }
+  for (int s = 0; in.dos.projected && s < spins; ++s) {
+    print(os, "Parts%s: energy (eV), then states per eV and cell in the orbitals of a site, and what no orbital holds\n",
+          spins == 1 ? "" : s ? ", spin down" : ", spin up");
+    os << " Energy";
+    for (const std::string& label : d.labels) os << " " << label;
+    os << " none\n";
+    for (std::size_t i = 0; i < d.energy.size(); ++i) {
+      print(os, "%12.5f", d.energy[i] * kHartreeEv);
+      for (Eigen::Index c = 0; c < d.spin[s].parts.cols(); ++c)
+        print(os, " %.6f", std::max(d.spin[s].parts(static_cast<Eigen::Index>(i), c) / kHartreeEv, 0.0));
+      os << "\n";
+    }
+  }
   os << "End of density of states\n\n";
-  if (system.metal()) {
+  if (system.metal() && spins == 2 && system.options().totalMoment) {
+    print(os, "  states below the Fermi levels of the SCF, %.5f and %.5f eV: %.6f for %g electrons\n", scf.fermi * kHartreeEv,
+          scf.fermiDown * kHartreeEv, d.atZero, system.crystal().electrons());
+    print(os, "  Fermi levels on this grid  %.5f eV (up), %.5f eV (down), density of states there %.6f per eV\n", d.fermi * kHartreeEv,
+          d.fermiDown * kHartreeEv, d.atFermi / kHartreeEv);
+  } else if (system.metal()) {
     print(os, "  states below the Fermi level of the SCF, %.5f eV: %.6f for %g electrons\n", scf.fermi * kHartreeEv, d.atZero,
           system.crystal().electrons());
     print(os, "  Fermi level on this grid  %.5f eV, density of states there %.6f per eV\n", d.fermi * kHartreeEv, d.atFermi / kHartreeEv);
@@ -376,6 +400,19 @@ void writeDos(std::ostream& os, const Input& in, const PlaneWaveSystem& system, 
   if (d.energy.back() > d.complete + in.dos.step)
     print(os, "WARNING: above %.3f eV bands are missing that were not calculated; raise 'dos_bands'\n", d.complete * kHartreeEv);
   if (d.unconverged) print(os, "WARNING: the bands of %d points did not converge\n", d.unconverged);
+  if (in.dos.projected) {
+    print(os, "\nFilled states in the orbitals of the atoms (electrons%s)\n", spins == 2 ? "; spin up, spin down" : "");
+    const Crystal& c = system.crystal();
+    for (std::size_t p = 0; p < d.shells.size(); ++p) {
+      const Shell& at = d.shells[p];
+      const Eigen::Index row = static_cast<Eigen::Index>(p);
+      if (!p || at.atom != d.shells[p - 1].atom) print(os, "%s%5d %-4s", p ? "\n" : "", at.atom + 1, c.species[c.atoms[at.atom].species].name.c_str());
+      print(os, "  %c %9.5f", "spdf"[at.l], d.spin[0].held[row]);
+      if (spins == 2) print(os, " %9.5f", d.spin[1].held[row]);
+    }
+    print(os, "\n  spilling (filled states that no orbital holds) %.3f %%\n", 100 * d.spilled);
+    print(os, "Time for the parts of the density of states %.2f s\n", d.projectionSeconds);
+  }
   print(os, "Time for the density of states %.2f s\n", d.seconds);
 }
 

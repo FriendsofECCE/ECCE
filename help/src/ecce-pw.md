@@ -65,7 +65,21 @@ Under **Density of States** in Runtype Details, tick **Density of states**. The
 k-point grid is empty by default, which means twice the grid of the SCF; a
 Gaussian width of 0 eV uses linear tetrahedra, a value above 0 broadens each
 level. The **Band Structure** panel then draws it beside the bands, or alone
-when the calculation has no path.
+when the calculation has no path. For a spin-polarised calculation the density of
+states of each spin is stored as well as the total.
+
+**By element, site and shell** divides the density of states by the s, p, d and f
+orbitals of each atom. Atoms with the same site label (Fe1, Fe2) are added
+together; atoms without a label are added by element. The list under
+**Energy window and export** in the **Band Structure** panel shows the curves by element, by shell or by site
+label. The parts are found by projecting each state on the atomic orbitals of
+the pseudopotential files, made orthogonal to each other (Löwdin). Spilling is
+the share of the filled states that these orbitals do not describe; the output file
+gives it in per cent, and the parts add up to less than the total by this amount.
+It is typically 1 to 2 % for filled bands. Empty states high above the gap or the
+Fermi level resemble free electrons and are described less well. The division
+depends on the choice of orbitals: compare parts between similar calculations
+and do not read them as exact numbers of electrons.
 
 ### A metal: aluminium
 
@@ -227,8 +241,8 @@ J. Comput. Chem. 2011, 32, 1456.
 
 **Fix the total moment** holds the cell at a given moment. A multiplicity above 1
 in the calculation switches spin on by itself, with the total moment
-multiplicity - 1 (O2 as a triplet: 2). The density of states is not calculated
-with spin. Bands (and the k-point levels) are stored for spin up, the majority
+multiplicity - 1 (O2 as a triplet: 2). The density of states is
+stored for both spins and as their sum. Bands (and the k-point levels) are stored for spin up, the majority
 spin; the spin-down levels are in the output file.
 
 ## How long it takes

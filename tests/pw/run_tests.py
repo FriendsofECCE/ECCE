@@ -810,6 +810,130 @@ def dos(exe, pseudo):
     return good
 
 
+def read_parts(text):
+    """Rows of the total by spin, the labels, rows of the parts by spin, states per atom and shell by spin, spilling in %."""
+    block, rest = text.split("\nDensity of states:")[1].split("End of density of states")
+    number = lambda lines: [[float(x) for x in line.split()] for line in lines if re.match(r" *-?\d", line)]
+    head, *parts = re.split(r"^Parts.*\n", block, flags=re.M)
+    first, *spins = re.split(r"^Spin (?:up|down):.*\n", head, flags=re.M)
+    labels = parts[0].split("\n")[0].split()[1:]
+    atoms = re.findall(r"^ +\d+ (\S+) +(.*)$", rest.split("in the orbitals of the atoms")[1].split("spilling")[0], re.M)
+    held = [(name, {shell: [float(v) for v in values.split()] for shell, values in re.findall(r"([spdf])((?: +-?\d+\.\d+)+)", line)}) for name, line in atoms]
+    return (number(first.split("\n")[2:]), [number(x.split("\n")) for x in spins], labels, [number(x.split("\n")[1:]) for x in parts], held,
+            float(re.search(r"no orbital holds\) +(-?[\d.]+) %", rest)[1]))
+
+
+def dos_parts(exe, pseudo):
+    """The density of states by site and shell: the parts and what no orbital holds are the total, symmetry changes nothing."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-110s %s" % (what, "ok" if ok else "FAIL"))
+        good &= bool(ok)
+
+    fcc = lambda a: [[0, a / 2, a / 2], [a / 2, 0, a / 2], [a / 2, a / 2, 0]]
+    cold = dict(smearing="cold", width=0.02)
+    cases = (
+        ("Si", crystal(fcc(10.26), [["Si", 0, 0, 0], ["Si", .25, .25, .25]], 24, 6, (3, 3, 3)), "dos_grid 6 6 6\n"),
+        ("MgO", crystal(fcc(7.96), [["Mg", 0, 0, 0], ["O", .5, .5, .5]], 70, 10, (2, 2, 2)), "dos_grid 4 4 4\n"),
+        # Two atoms, so that atoms change places; the second orbital set of iron, 3s and 4s, is one shell here.
+        ("Fe", crystal([[5.42 if i == j else 0 for j in range(3)] for i in range(3)], [["Fe", 0, 0, 0], ["Fe", .5, .5, .5]], 60, 24, (3, 3, 3), **cold),
+         "dos_grid 4 4 4\nspin yes\nstart_moment Fe 3\n"))
+    for name, c, extra in cases:
+        for method in ("", "dos_width 0.3 ev\n"):
+            text = scf_input(c, pseudo, "dos yes\ndos_projected yes\n" + extra + method)
+            yes = scf(exe, text)
+            total, spins, labels, parts, held, spilled = read_parts(yes["text"])
+            lost = float(re.search(r"Time for the parts.* (\S+) s", yes["text"])[1])
+            what = name + (", Gaussians" if method else ", tetrahedra")
+            whole = spins or [total]
+            gap = max(abs(sum(p[1:]) - t[1]) for ts, ps in zip(whole, parts) for t, p in zip(ts, ps))
+            check("%s: parts and rest sum to the total within %.6f per eV" % (what, gap), gap < 1e-6 * (len(labels) + 2))
+            check("%s: spilling %.3f %%, %.2f s for the parts" % (what, spilled, lost), 0 <= spilled < 2)
+            inside = sum(sum(v) for _, shells in held for v in shells.values())
+            # Not quite the electrons: another grid than the SCF's, and Gaussians reach into the gap.
+            filled = float(re.search(r"SCF, .*?: ([\d.]+) for" if name == "Fe" else r"([\d.]+) states below it", yes["text"])[1])
+            check("%s: %.4f of %.4f electrons in the orbitals: %s" % (what, inside, filled, "; ".join(
+                n + " " + " ".join("%s %s" % (k, "/".join("%.3f" % x for x in v)) for k, v in shells.items()) for n, shells in held)),
+                abs(inside - filled * (1 - spilled / 100)) < 1e-3)
+            # The FFT grid can lack the operation that exchanges two atoms.
+            alike = name == "MgO" or all(abs(x - y) < 1e-4 for k in held[0][1] for x, y in zip(held[0][1][k], held[1][1][k]))
+            check("%s: equal atoms hold the same" % what, alike)
+            other = read_parts(scf(exe, text + "symmetry no\n")["text"])
+            most = max([abs(x - y) for a, b in zip(parts, other[3]) for p, q in zip(a, b) for x, y in zip(p, q)])
+            atoms = max(abs(x - y) for (_, a), (_, b) in zip(held, other[4]) for k in a for x, y in zip(a[k], b[k]))
+            peak = max(t[1] for t in total)
+            check("%s: without symmetry within %.5f of %.2f per eV, per atom %.5f electrons" % (what, most, peak, atoms),
+                  most < 3e-3 * peak and atoms < 1e-3 and len(parts[0]) == len(other[3][0]))
+            if name == "MgO":
+                shells = dict(held)
+                check("MgO: oxygen holds the valence bands", shells["O"]["p"][0] > 4 and shells["Mg"]["p"][0] > 5.8)
+            if spins:
+                split = max(abs(u[1] + d[1] - t[1]) for t, u, d in zip(total, *spins))
+                moment = [v["d"][0] - v["d"][1] for _, v in held]
+                fermi = float(re.search(r"Total magnetisation +(\S+)", yes["text"])[1])
+                check("Fe: spin up and down are the total within %.6f; d moment %.3f of %.3f per atom" % (split, moment[0], fermi / 2),
+                      split < 3e-6 and abs(moment[0] - fermi / 2) < 0.25)
+        if name == "Si":
+            named = read_parts(scf(exe, text + "dos_sites Si1 Si2\n")["text"])
+            check("Si: a column for each named site, the same for both", named[2] == ["Si/Si1/s", "Si/Si1/p", "Si/Si2/s", "Si/Si2/p", "none"]
+                  and all(abs(r[1] - r[3]) < 2e-6 and abs(r[2] - r[4]) < 2e-6 for r in named[3][0]))
+            plain = scf(exe, text.replace("dos_projected yes\n", ""))["text"]
+            check("Si: the total is that of a run without the parts", read_dos(plain)[0] == total and "Parts" not in plain and "spilling" not in plain)
+    si = cases[0][1]
+    for extra, message in (("dos_projected yes\n", "without 'dos yes'"), ("dos yes\ndos_sites a b\n", "without 'dos_projected yes'"),
+                           ("dos yes\ndos_projected yes\ndos_sites a\n", "1 names for 2 atoms")):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "in"), "w") as f:
+                f.write(scf_input(si, pseudo, extra))
+            out = run(exe, os.path.join(d, "in"))
+        check("refused: " + message, out.returncode != 0 and message in out.stdout + out.stderr)
+    # An insulator with spin has two numbers of filled bands.
+    o2 = crystal([[10, 0, 0], [0, 9, 0], [0, 0, 9]], [["O", -.115, 0, 0], ["O", .115, 0, 0]], 40, 8, (1, 1, 1))
+    held, spilled = read_parts(scf(exe, scf_input(o2, pseudo, "spin yes\ntotal_moment 2\ndos yes\ndos_grid 1 1 1\ndos_projected yes\ndos_width 0.2 ev\n"))["text"])[4:]
+    check("O2 with a fixed moment: p of each atom %.3f up, %.3f down, spilling %.2f %%" % (*held[0][1]["p"], spilled),
+          abs(held[0][1]["p"][0] - held[0][1]["p"][1] - 1) < 0.1 and spilled < 3)
+    # Four unpaired electrons: a filled level of spin up lies above an empty one of spin down, each spin has its own gap.
+    text = scf(exe, scf_input(o2, pseudo, "spin yes\ntotal_moment 4\ndos yes\ndos_grid 1 1 1\ndos_projected yes\ndos_width 0.05 ev\n"))["text"]
+    held, spilled = read_parts(text)[4:]
+    both = [sum(v[s] for _, shells in held for v in shells.values()) for s in (0, 1)]
+    check("O2 with four unpaired electrons: %.3f up and %.3f down in the orbitals, spilling %.2f %%" % (*both, spilled),
+          # The eighth level is a diffuse one, which the orbitals of the atoms hold in part only.
+          both[0] > 6.5 and abs(both[1] - 4) < 0.1 and abs(sum(both) - 12 * (1 - spilled / 100)) < 1e-3)
+    return good
+
+
+def dos_electrons(exe, pseudo):
+    """The integral of each spin up to its Fermi level on the grid is its number of electrons."""
+    good = True
+    cold = dict(smearing="cold", width=0.02)
+    iron = crystal(BCC(5.42), [["Fe", 0, 0, 0]], 60, 14, (4, 4, 4), **cold)
+    cases = (("Al", crystal(FCC(7.63), [["Al", 0, 0, 0]], 20, 8, (4, 4, 4), **cold), "", [3]),
+             ("Si", crystal(FCC(10.26), [["Si", 0, 0, 0], ["Si", .25, .25, .25]], 20, 6, (3, 3, 3)), "", [8]),
+             ("Fe, free moment", iron, "spin yes\nstart_moment Fe 3\n", [16]),
+             ("Fe, moment 1.5", iron, "spin yes\ntotal_moment 1.5\n", [8.75, 7.25]))
+    for name, c, extra, wanted in cases:
+        for method in ("", "dos_width 0.1 ev\n"):
+            text = scf(exe, scf_input(c, pseudo, extra + "dos yes\ndos_projected yes\ndos_grid 6 6 6\ndos_step 0.01 ev\n" + method))["text"]
+            total, spins, _, parts, held, spilled = read_parts(text)
+            line = re.search(r"Fermi levels? on this grid +(\S+) eV(?: \(up\), (\S+) eV)?", text)
+            gap = re.search(r"highest filled level on this grid (\S+) eV, lowest empty level (\S+) eV", text)
+            levels = [0.5 * (float(gap[1]) + float(gap[2]))] if gap else [float(x) for x in line.groups() if x]
+            found = []
+            for level, rows in zip(levels, spins if len(wanted) == 2 else [total]):
+                above = next(i for i, r in enumerate(rows) if r[0] > level)
+                (a, _, n), (b, _, m) = rows[above - 1:above + 1]
+                found.append(n + (m - n) * (level - a) / (b - a))
+            ok = len(found) == len(wanted) and all(abs(x - y) < 0.01 for x, y in zip(found, wanted))
+            if spins:
+                ok = ok and all(abs(u[2] + d[2] - t[2]) < 3e-6 for t, u, d in zip(total, *spins))
+            print("%-90s %s" % ("%s, %s: %s of %s electrons below the Fermi level, spilling %.2f %%" % (name, "Gaussians" if method else "tetrahedra",
+                  " and ".join("%.4f" % x for x in found), " and ".join("%g" % x for x in wanted), spilled), "ok" if ok else "FAIL"))
+            good &= ok
+    return good
+
+
 def dos_reference(exe, pseudo):
     """Si and Al against dos.x of Quantum ESPRESSO (make_dos_reference.py)."""
     stored = os.path.join(HERE, "dos_reference.json")
@@ -1181,7 +1305,7 @@ if __name__ == "__main__":
              "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "relax": relax, "relax_cell": relax_cell, "relax_reference": relax_reference,
             
              "bands": bands, "bands_reference": bands_reference,
-             "dos": dos, "dos_reference": dos_reference,
+             "dos": dos, "dos_parts": dos_parts, "dos_electrons": dos_electrons, "dos_reference": dos_reference,
              "spin": spin, "spin_reference": spin_reference, "vibrations": vibrations, "charge": charge, "card": card, "tight": tight, "compute_on": compute_on}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")

@@ -957,6 +957,12 @@ target_include_directories(ecce-force-compare PRIVATE
 target_link_libraries(ecce-force-compare PRIVATE
   eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
 
+# Split density of states and charge difference of periodic cells (#704).
+add_executable(ecce-periodic src/apps/periodic/periodic.C)
+target_include_directories(ecce-periodic PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(ecce-periodic PRIVATE
+  eccecommxt eccecomm eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
+
 # flock(1) for the session scripts where util-linux is absent (macOS).
 if(NOT WIN32)   # the Windows client has no session scripts (#133)
   add_executable(ecce-flock src/apps/flock/ecce-flock.c)
@@ -1592,7 +1598,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-contacts ecce-surface
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-remote ecce-machine-put ecce-machine-run ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit ecce-contacts ecce-surface ecce-periodic
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis ecce-numerics)
 if(LIBSSH_FOUND)
@@ -3042,6 +3048,10 @@ set_tests_properties(radialdist PROPERTIES
 
 # tests/tdat/spintables_test: composition text, ordering and share in the
 # MOs panel's spin density tables.
+add_executable(periodic_parts_test tests/util/periodic_parts_test.C)
+target_link_libraries(periodic_parts_test PRIVATE ecceutil)
+add_test(NAME periodic_parts COMMAND periodic_parts_test)
+
 add_executable(spintables_test tests/tdat/spintables_test.C)
 target_link_libraries(spintables_test PRIVATE eccetdat ecceutil)
 add_test(NAME spintables COMMAND spintables_test)
@@ -4556,6 +4566,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_qe_neb
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_neb_test.py)
+  # #704: the divided density of states against the plain sum, on made-up levels.
+  add_test(NAME parsers_qe_dos_shares
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_dos_shares_test.py)
   add_test(NAME parsers_qe_dos
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_dos_test.py)
@@ -4590,6 +4604,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_neb_test.py)
   set_tests_properties(parsers_cp2k_neb PROPERTIES TIMEOUT 60)
+
+  add_test(NAME parsers_cp2k_pdos
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_pdos_test.py)
+  set_tests_properties(parsers_cp2k_pdos PROPERTIES TIMEOUT 60)
 
   add_test(NAME parsers_cp2k_old_forces
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -6334,6 +6353,22 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_scf_process PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # #704: the curves by element, shell and site in the Band Structure panel.
+  add_test(NAME apps_band_split_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/band_split_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_band_split_panel PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
+  # #704: Compare With... of the charge panel of two periodic cells.
+  add_test(NAME apps_charge_difference_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/charge_difference_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_charge_difference_panel PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
   # Band Structure panel on silicon from ecce-pw's own output (#1188).
   add_test(NAME apps_band_panel
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -9446,6 +9481,7 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-docksplit=bin/ecce-docksplit
   ecce-surface=bin/ecce-surface
   ecce-force-compare=bin/ecce-force-compare
+  ecce-periodic=bin/ecce-periodic
   ecce-check-props=bin/ecce-check-props
   ecce-contacts=bin/ecce-contacts
   ecce-displacement=bin/ecce-displacement

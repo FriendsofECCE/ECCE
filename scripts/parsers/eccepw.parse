@@ -118,9 +118,25 @@ def path(lines):
 
 def dos(lines):
     # Energy, states per eV and cell, states below; the header line says how it was made.
-    points = rows([l for l in lines[2:] if re.match(r' *-?\d', l)], 0, 3, 3)
-    if points:
-        table('DOS', points, 'eV', ['-'] * len(points), ('Energy', 'Density', 'Integral'), '%.6f')
+    # Tables of each spin and of the sites follow (#704).
+    starts = [1] + [i for i, l in enumerate(lines) if re.match('Spin (up|down):|Parts', l)] + [len(lines)]
+    split = []
+    for start, end in zip(starts, starts[1:]):
+        head, body = lines[start], [l for l in lines[start + 1:end] if re.match(r' *-?\d', l)]
+        if head.startswith('Parts'):
+            names = lines[start + 1].split()[:-1]            # the last column is what no orbital holds
+            split.append((names, rows(body, 0, len(names), len(names)) or []))
+            continue
+        points = rows(body, 0, 3, 3)
+        if points:
+            table({'Spin up': 'DOSALPHA', 'Spin do': 'DOSBETA'}.get(head[:7], 'DOS'), points, 'eV', ['-'] * len(points),
+                  ('Energy', 'Density', 'Integral'), '%.6f')
+    if not split or not all(points for _, points in split):
+        return
+    names = split[0][0]
+    both = split[0][1] if len(split) == 1 else [[a[0]] + [x + y for x, y in zip(a[1:], b[1:])] for a, b in zip(split[0][1], split[1][1])]
+    for key, points in [('DOSELEMENT', both)] + ([('DOSELEMENTALPHA', split[0][1]), ('DOSELEMENTBETA', split[1][1])] if len(split) == 2 else []):
+        table(key, points, 'eV', ['-'] * len(points), names, '%.6f')
 
 
 def vibrations(lines):

@@ -8,6 +8,9 @@ dialog title="ECCE CP2K Editor: Runtype Details"
 
 box label="Properties" when="runtype==Energy"
 check name=ES.Runtype.GPW.PrintForces label=" Forces on atoms" default=1 export=1
+check name=ES.Runtype.GPW.Dos label=" Density of states by element" default=0 export=1
+int name=ES.Runtype.GPW.DosNLumo label="Empty orbitals (-1: all):" default=50 hard="[-1..)" soft="[-1..1000]" enable_if="ES.Runtype.GPW.Dos" export=1
+float name=ES.Runtype.GPW.DosWidth label="Gaussian width:" unit=eV default=0.2 hard="(0..)" soft="[0.01..1]" enable_if="ES.Runtype.GPW.Dos" export=1
 
 box label="Optimizer" when="runtype==Geometry"
 combo name=ES.Runtype.GPW.Optimizer label="Method:" choices="BFGS|LBFGS|CG" default=BFGS export=1

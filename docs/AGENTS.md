@@ -99,23 +99,23 @@ Both scripts, but not the same thing (each script keeps its own meaning):
 Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `quit`:
 
 `add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
-`bandcsv` `bandopen` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
-`bondnumbers` `bondorders` `bonds` `calcdiffraction` `calcfragment`
-`calcframe` `calclayer` `calcmeasure` `calcpowder` `camerastate` `cancelwait`
-`cell` `cellunits` `charge` `chooser` `clean` `click` `comparewith`
-`constraints` `contacts` `context` `coords` `coordsraw` `counterpoise` `ctrlz`
-`cutcluster` `dclick` `debye` `delete` `delkey` `diffraction`
-`diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds` `drawnstyles`
-`dummy` `element` `elementdata` `ellipsoid` `emptyclick` `energyunit` `expect`
-`exportclick` `fetchdlg` `findpockets` `focus` `fold` `fragment`
-`fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover` `import`
-`importcalc` `importend` `info` `inview` `ionsites` `ircadd` `ircaxes`
-`irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove` `ircrow`
-`ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors` `libatom`
-`library` `libsearch` `ligand` `ligands` `manipulator` `markclean` `mdcompare`
-`mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels` `menu`
-`menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface` `mopick`
-`mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
+`bandcsv` `bandopen` `bandpng` `bandsplit` `bandwindow` `bonddipoles`
+`bondkind` `bondlen` `bondnumbers` `bondorders` `bonds` `calcdiffraction`
+`calcfragment` `calcframe` `calclayer` `calcmeasure` `calcpowder`
+`camerastate` `cancelwait` `cell` `cellunits` `charge` `chooser` `clean`
+`click` `comparewith` `constraints` `contacts` `context` `coords` `coordsraw`
+`counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
+`diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
+`drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
+`energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
+`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover`
+`import` `importcalc` `importend` `info` `inview` `ionsites` `ircadd`
+`ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove`
+`ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
+`libatom` `library` `libsearch` `ligand` `ligands` `manipulator` `markclean`
+`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
+`menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
+`mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
 `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
 `plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
 `progress` `propchange` `pullcsv` `quit` `receptor` `replacegroup`
@@ -137,20 +137,21 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
-`assigncharges` `atomlook` `atomnumbers` `bondlabels` `camera` `clear`
-`clipdir` `clipflip` `clipinfo` `clipoffset` `clipplane` `coin:` `collapse`
-`columntab` `cubegrid` `densitymap` `depthcue` `deselect` `dm3d` `dmclose`
-`dmcollapse` `dmcsv` `dmdiff` `dmdrag` `dmfill` `dmfollow` `dmhide` `dmlayout`
-`dmoffset` `dmopen` `dmpan` `dmperp` `dmpick` `dmplane` `dmpng` `dmpoint`
-`dmrefine` `dmreset` `dmresetoffset` `dmshow` `dmspin` `dmstate` `dmstep`
-`dmview` `dmviewcurrent` `dmwheel` `dmzoom` `dmzoomreset` `dockfloating`
-`dockpane` `dpatoms` `dpcancelafter` `dpcentre` `dpclip` `dpclose` `dpcombine`
-`dpcsv` `dpcylinder` `dpdiff` `dpfollow` `dplayout` `dpmargin` `dpmark` `dpmo`
-`dpmode` `dpmore` `dpopen` `dppick` `dppng` `dpquantity` `dpselect` `dpshift`
-`dpshow` `dpspin` `dpstate` `dpunit` `dpxaxis` `dpyaxis` `dpzoom` `drag`
-`dropat` `dropside` `dsstyle` `esp` `espdump` `esptest` `exportiso` `field`
-`floatstyle` `foldclick` `fragdump` `gridfaces` `gridnuclei` `gtclick`
-`gtclose` `gtcontext` `gtdisp` `gtdispcolour` `gtdispcompare` `gtdispexport`
+`assigncharges` `atomcolours` `atomlook` `atomnumbers` `bondlabels` `camera`
+`chargediff` `chargevalues` `clear` `clipdir` `clipflip` `clipinfo`
+`clipoffset` `clipplane` `coin:` `collapse` `columntab` `cubegrid`
+`densitymap` `depthcue` `deselect` `dm3d` `dmclose` `dmcollapse` `dmcsv`
+`dmdiff` `dmdrag` `dmfill` `dmfollow` `dmhide` `dmlayout` `dmoffset` `dmopen`
+`dmpan` `dmperp` `dmpick` `dmplane` `dmpng` `dmpoint` `dmrefine` `dmreset`
+`dmresetoffset` `dmshow` `dmspin` `dmstate` `dmstep` `dmview` `dmviewcurrent`
+`dmwheel` `dmzoom` `dmzoomreset` `dockfloating` `dockpane` `dpatoms`
+`dpcancelafter` `dpcentre` `dpclip` `dpclose` `dpcombine` `dpcsv` `dpcylinder`
+`dpdiff` `dpfollow` `dplayout` `dpmargin` `dpmark` `dpmo` `dpmode` `dpmore`
+`dpopen` `dppick` `dppng` `dpquantity` `dpselect` `dpshift` `dpshow` `dpspin`
+`dpstate` `dpunit` `dpxaxis` `dpyaxis` `dpzoom` `drag` `dropat` `dropside`
+`dsstyle` `esp` `espdump` `esptest` `exportiso` `field` `floatstyle`
+`foldclick` `fragdump` `gridfaces` `gridnuclei` `gtclick` `gtclose`
+`gtcontext` `gtdisp` `gtdispcolour` `gtdispcompare` `gtdispexport`
 `gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
 `gtmark` `gtpatterns` `gtpick` `gtplay` `gtremovepanels` `gtrepeat` `gtselect`
 `gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
@@ -3906,8 +3907,8 @@ registration (a build with `-DECCE_OFFER_PW=OFF` leaves it out). Dispersion: `ES
 stress and relaxation include it. No three-body term, which pw.x adds by default. Collinear spin:
 `ES.Theory.ECCEPW.Spin` (0/1), `.StartMoment` (Bohr magnetons for Fe, Co, Ni, Mn, Cr, O; 0: Fe 3, Co 2,
 Ni 1, Mn 4, Cr 3, O 1, others 0.5), `.FixMoment` and `.TotalMoment`. A multiplicity above 1 switches spin on with
-total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin is
-refused when the input is made; the Input Checker finds a start moment for an absent element and a total moment
+total moment multiplicity - 1 (a doublet of an odd metal cell does not). The density of states with spin
+stores `DOS` (the sum), `DOSALPHA` and `DOSBETA`; the Input Checker finds a start moment for an absent element and a total moment
 of the wrong parity.
 Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points with `Automatic (from the cell)`, `Occupations`, `Smearing`, `Degauss`,
@@ -3955,10 +3956,26 @@ and `BANDFILLBETA`; `DOS` stays the sum and `DOSALPHA`/`DOSBETA` (same columns) 
 The panel draws spin down dashed and the DOS as two curves with a key; `EFERMI` is the one pw.x prints (spin up of two).
 The names follow the `*BETA` keys of the open-shell codes, so ECCE-PW can use them later.
 `ES.Runtype.PW.DosByElement: 1` (with `.Dos: 1`) also runs `projwfc.x`, which must stand beside `pw.x` (#704). It stores `DOSELEMENT`,
-with spin also `DOSELEMENTALPHA` and `DOSELEMENTBETA`: the rows of `DOS`; columns `Energy` (eV), then one per species label of the
-input (`Mg`, `O`, or `Fe1`, `Fe2` when atoms of one element start with different moments), in states per eV and cell. Their sum is a
+with spin also `DOSELEMENTALPHA` and `DOSELEMENTBETA`: the rows of `DOS`; columns `Energy` (eV), then one per element,
+site and shell, `Element/Site/shell` (`Mg/Mg1/s`; the site is the CIF label, else element and number; a cell with more than 24 sites
+keeps its elements; runs before 9.8 have `Mg` or `Fe1` alone), in states per eV and cell. Their sum is a
 little below `DOS` (states outside the atomic orbitals). A failure of `projwfc.x` is one line in `ecce.submit.log`; the job does not fail.
 `bandcsv` adds the columns `<label> per eV` (with spin also `<label> spin up per eV`, `<label> spin down per eV`).
+CP2K, run type Energy: `ES.Runtype.GPW.Dos: 1`, `.DosNLumo` (empty orbitals, -1: all) and `.DosWidth` (eV) write `&PDOS` with one `&LDOS`
+per site; the same properties come from the `.pdos` files, also those of a deck written by hand (by kind). CP2K splits every orbital
+completely, so the parts add up to the total. ECCE-PW: `ES.Runtype.ECCEPW.DosByElement: 1` (with `.Dos: 1`; input `dos_projected yes`, `dos_sites NAME...` one name per atom)
+stores the same properties with every shell; the output has the last column `none` (what no orbital holds, not stored), the states of each atom and
+shell below the Fermi level or in the filled bands, and `spilling`, the share of the filled states that no atomic orbital (`PP_PSWFC`) holds.
+`ecce-periodic dos CALC [--by element|site|shell] [--element X] [--csv|--json]` prints the curves on the stored energies.
+`ecce-periodic charges A B [--scheme hirshfeld|mulliken] [--tolerance 0.8] [--csv|--json]` prints B - A per atom, per element and per
+site label. It first finds the common shift of the origin of B that pairs the most atoms, then pairs the atoms of each element with the
+least sum of squared distances; the shift and the largest distance are printed (`shift_angstrom`, `largest_distance_angstrom`).
+`other_shifts_fit: true` means that equivalent sites can be exchanged. Atoms without a partner are listed apart. Exit status 1 with the
+reason when the axes differ by more than 15 % or 10 degrees, or fewer than two thirds of the smaller cell find a partner.
+In the Builder the charge panels (Hirshfeld, Mulliken) of a periodic cell have **Compare With...**: the chosen calculation is A, the open one B;
+the atoms are coloured by B - A, atoms without a partner are grey. **Show Values** gives the charges back, and without **Show in viewer** or with the panel closed the atoms have the colours of the elements.
+Scene script: `chargediff URL PANEL NAME`, `chargevalues PANEL NAME`, `atomcolours TAG` (prints them).
+The list above the band plot chooses the curves (`Elements`, `s, p, d`, `Mg: site labels`, `Mg: s, p, d`); script: `bandsplit [NAME]`, without a name it prints the list.
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1031)**, the pack `packs/ECCE-MD` that comes with ECCE, runs on
@@ -4730,6 +4747,7 @@ launcher, without command wrappers for these tools.
 | `ecce-thermo` | Recompute thermochemistry from stored results; `--json` gives per treatment H, S, G and the contributions `U_trans/U_rot/U_vib/U_elec`, `ZPE` (kJ/mol), `S_*`, `Cv_*`, `Cv`, `Cp` (J/mol/K); `--contributions` prints them as text `--reaction "A + B -> C"` prints ΔG, ΔH and ΔS (`--json`: `deltaG`, `deltaH` in hartree, `deltaS_J_mol_K`) |
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
+| `ecce-periodic` | Density of states by element, site or shell; charge difference per atom between two periodic calculations |
 | `ecce-mlp` | Run an ML potential job from its input file (Python environment) |
 | `ecce-ml` | Energy, forces and stress of an XYZ file from a MACE model file: `ecce-ml MODEL FILE.xyz [--single] [--threads N] [--energy]`; `ECCE_ML_SIMD=base` uses the inner loops without AVX2 (same results, two to three times slower). The cell is `Lattice="..."` in the second line, with quotation marks. Exit status 1 and one sentence for a damaged model or an impossible structure |
 | `ecce-fetch-structure` | Find and download structures from the PDB and the COD |

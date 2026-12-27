@@ -147,8 +147,8 @@ static int calculate(int argc, char** argv) {
       }
     } else if (!in.path.empty()) os << "\nNo band structure: the self-consistent field did not converge\n";
     if (in.dos.wanted && r.converged) {
-      const int least = system.occupied() + 1;
-      const int bands = in.dos.bands ? in.dos.bands : std::max(system.occupied() + 4, system.bands());
+      const int most = std::max(system.occupied(0), system.occupied(1)), least = most + 1;
+      const int bands = in.dos.bands ? in.dos.bands : std::max(most + 4, system.bands());
       if (bands < least) throw Error("dos_bands: " + std::to_string(least) + " are needed, one of them empty");
       const Dos dos = densityOfStates(system, r, in.dos, bands);
       writeDos(os, in, system, r, dos);

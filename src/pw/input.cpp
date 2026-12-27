@@ -247,6 +247,19 @@ Input parseInput(std::istream& is, const std::string& folder) {
     } else if (key == "dos_step" || key == "dos_width") {
       (key == "dos_step" ? in.dos.step : in.dos.width) = l.energy(1);
       dosDetail = key;
+    } else if (key == "dos_projected") {
+      const std::string v = lower(l.word(1));
+      if (v != "yes" && v != "no") l.fail("dos_projected is yes or no");
+      in.dos.projected = v == "yes";
+      l.noMore(2);
+      dosDetail = key;
+    } else if (key == "dos_sites") {
+      for (std::size_t i = 1; i < l.size(); ++i) {
+        if (l.word(i).find('/') != std::string::npos) l.fail("a site name cannot hold '/'");
+        in.dos.sites.push_back(l.word(i));
+      }
+      if (l.size() < 2) l.fail("dos_sites needs a name for each atom");
+      dosDetail = key;
     } else if (key == "dos_bands") {
       in.dos.bands = l.integer(1, 1);
       l.noMore(2);
@@ -401,9 +414,14 @@ Input parseInput(std::istream& is, const std::string& folder) {
     in.relax.fixed.push_back(a.fixed);
     c.atoms.push_back({static_cast<int>(s), inFractions ? c.cell.cartesian(a.x) : Vector3d(atomUnit * a.x)});
   }
+  if (!in.dos.sites.empty() && !in.dos.projected) throw Error("dos_sites without 'dos_projected yes'");
+  if (!in.dos.sites.empty() && in.dos.sites.size() != c.atoms.size())
+    throw Error("dos_sites: " + std::to_string(in.dos.sites.size()) + " names for " + std::to_string(c.atoms.size()) + " atoms");
+  if (in.dos.projected)
+    for (const Species& sp : c.species)
+      if (sp.pseudo.orbitals.empty()) throw Error(sp.file + " holds no atomic orbitals: leave out 'dos_projected'");
   if (!o.spin && (o.totalMoment || !startMoments.empty())) throw Error("start_moment and total_moment need 'spin yes'");
   if (o.spin) {
-    if (in.dos.wanted) throw Error("no density of states with spin yet: leave out 'dos' or 'spin'");
     // Without a word on it every atom starts with a moment: from zero none would ever appear.
     const double each = !startMoments.empty() ? 0 : o.totalMoment ? *o.totalMoment / static_cast<double>(c.atoms.size()) : 1;
     for (const Species& sp : c.species) o.startMoments.push_back(std::max(-sp.pseudo.zValence, std::min(sp.pseudo.zValence, each)));

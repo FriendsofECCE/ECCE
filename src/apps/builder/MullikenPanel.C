@@ -1,11 +1,15 @@
 #include <algorithm>
+#include <cmath>
 #include <iostream>
   using std::cout;
   using std::cerr;
   using std::endl;
 #include <limits>
+#include <memory>
+#include <stdexcept>
 
 #include <wx/link.h>
+#include <wx/textctrl.h>
 
 #include "util/InternalException.H"
 #include "util/PreferenceLabels.H"
@@ -20,6 +24,10 @@
 #include "dsm/TGBSConfig.H"
 #include "dsm/ICalculation.H"
 #include "dsm/PropFactory.H"
+#include "dsm/EDSIFactory.H"
+#include "dsm/Resource.H"
+#include "dsm/PeriodicCell.H"
+#include "util/EcceURL.H"
 
 #include "wxgui/ewxColor.H"
 #include "wxgui/ewxButton.H"
@@ -35,6 +43,7 @@
 #include "wxviz/WxVizToolFW.H"
 
 #include "MullikenPanel.H"
+#include "OpenCalculationDialog.H"
 #include "PropertyPanelFactory.H"
 
   using std::find;
@@ -218,6 +227,28 @@ bool MullikenPanel::Create(IPropCalculation *calculation,
   optionsSizer->AddSpacer(5);
   p_assign = new ewxButton(this,-1,"Assign Charges");
   optionsSizer->Add(p_assign,0,wxGROW|wxALL,0);
+
+  std::unique_ptr<Fragment> frag(getCalculation() ? getCalculation()->fragment() : 0);
+  if (frag && frag->getLattice()) {
+    p_compare = new ewxButton(this, wxID_ANY, "Compare With...");
+    p_compare->SetToolTip("Change of the charges from another calculation of the same framework");
+    p_charges = new ewxButton(this, wxID_ANY, "Show Values");
+    p_charges->Disable();
+    optionsSizer->Add(p_compare, 0, wxGROW | wxLEFT, 5);
+    optionsSizer->Add(p_charges, 0, wxGROW | wxLEFT, 5);
+    p_changes = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition, wxSize(-1, FromDIP(120)),
+                               wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
+    p_changes->SetFont(wxFont(wxFontInfo().Family(wxFONTFAMILY_TELETYPE)));
+    p_changes->Hide();
+    GetSizer()->Insert(2, p_changes, 1, wxEXPAND | wxALL, 1);
+    p_compare->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+      OpenCalculationDialog dlg(this);
+      dlg.SetTitle("Charges relative to which calculation?");
+      dlg.setServerChoice(getCalculation()->getURL().getParent().toString());
+      if (dlg.ShowModal() == wxID_OK) compareWith(dlg.GetPath().ToStdString());
+    });
+    p_charges->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { showCharges(); });
+  }
 
   fillUI();
 
@@ -573,6 +604,72 @@ void MullikenPanel::receiveFocus()
 void MullikenPanel::loseFocus()
 {
    restoreColorTable();
+}
+
+
+bool MullikenPanel::compareWith(const string& url)
+{
+   using namespace periodicparts;
+   if (!p_changes) return false;
+   showCharges();
+   string words;
+   bool good = false;
+   try {
+      Resource *chosen = EDSIFactory::getResource(EcceURL(url));
+      IPropCalculation *other = dynamic_cast<IPropCalculation*>(chosen);
+      if (!other) throw std::runtime_error("The chosen item is not a calculation.");
+      const Cell a = storedCell(other, p_key), b = storedCell(getCalculation(), p_key);
+      const Difference d = chargeDifference(a, b, 0.8);
+      words = "A: " + chosen->getName() + "\nB: this calculation\n" + text(d, a, b);
+      good = d.problem.empty();
+      if (good) {
+         double top = 0;
+         for (const Pair& p : d.pairs) top = std::max(top, std::fabs(p.change));
+         top = std::max(top, 0.001);
+         clean();
+         p_nColors = (int)b.atoms.size();
+         p_red = new float[p_nColors];
+         p_green = new float[p_nColors];
+         p_blue = new float[p_nColors];
+         // Atoms without a partner have no change; grey keeps them apart from "unchanged".
+         std::fill(p_red, p_red + p_nColors, 0.45f);
+         std::fill(p_green, p_green + p_nColors, 0.45f);
+         std::fill(p_blue, p_blue + p_nColors, 0.45f);
+         Spectrum s(-top, top, gslices);
+         for (const Pair& p : d.pairs) s.getPosNegMidpointValue(p.change, p_red[p.b], p_green[p.b], p_blue[p.b]);
+         setSpectrumRange(-top, top);
+         // Colours of a panel without the viewer would stay after it is closed.
+         if (hasFocus()) setColorTable();
+         else setFocus(true);
+      }
+   } catch (const std::exception& e) {
+      words = e.what();
+   }
+   p_changes->ChangeValue(wxString::FromUTF8(words.c_str()));
+   p_changes->Show();
+   GetSizer()->Show(p_treelist->GetContainingSizer(), !good, true);
+   p_charges->Enable();
+   Layout();
+   return good;
+}
+
+
+void MullikenPanel::showCharges()
+{
+   if (!p_changes || !p_changes->IsShown()) return;
+   p_changes->Hide();
+   GetSizer()->Show(p_treelist->GetContainingSizer(), true, true);
+   p_charges->Disable();
+   p_treelist->DeleteRoot();
+   fillUI();
+   if (hasFocus()) setColorTable();
+   Layout();
+}
+
+
+string MullikenPanel::comparison() const
+{
+   return p_changes && p_changes->IsShown() ? string(p_changes->GetValue().utf8_str()) : string();
 }
 
 

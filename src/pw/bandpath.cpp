@@ -20,10 +20,13 @@ std::vector<PathPoint> pathPoints(const Cell& cell, const std::vector<PathCorner
   return out;
 }
 
-BandsAt bandsAt(const PlaneWaveSystem& system, const Eigen::VectorXd& potential, const std::vector<Vector3d>& points, int bands) {
+BandsAt bandsAt(const PlaneWaveSystem& system, const Eigen::VectorXd& potential, const std::vector<Vector3d>& points, int bands,
+                const std::vector<Shell>* shells) {
   BandsAt r;
   const int nk = static_cast<int>(points.size());
   r.bands.resize(nk);
+  if (shells) r.share.resize(nk);
+  std::vector<double> spent(nk);
   std::vector<char> done(nk, 0);             // not vector<bool>: threads write to it
   std::vector<std::string> failure(nk);
   const bool overK = nk >= threads();
@@ -39,8 +42,14 @@ BandsAt bandsAt(const PlaneWaveSystem& system, const Eigen::VectorXd& potential,
     done[k] = davidson(h, calculated, std::min<Eigen::Index>(bands, calculated), 1e-10, 200, psi, e).converged;
     if (e.size() < bands) throw Error("fewer plane waves than bands: raise the cutoff");
     r.bands[k] = e.head(bands);
+    if (shells) {
+      const auto start = std::chrono::steady_clock::now();
+      r.share[k] = shares(system, h, *shells, psi, e, bands);
+      spent[k] = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    }
   } catch (const std::exception& e) { failure[k] = e.what(); }
   for (const std::string& f : failure) if (!f.empty()) throw Error(f);
+  for (const double x : spent) r.shareSeconds += x;
   r.converged.assign(done.begin(), done.end());
   return r;
 }

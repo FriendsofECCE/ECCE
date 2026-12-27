@@ -8420,8 +8420,10 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
         //  "selectoverlay [N [M]]": select atoms N (and M), from 1, and report
         //  the bottom-left overlay text (#1236); no atoms clears the selection.
         if (w[0] == "selectoverlay") return selectOverlayCommand(s, w);
-        //  Photo hooks (#860): assigncharges, panelfloat, panelsize, shot.
+        //  Photo hooks (#860): assigncharges, panelfloat, panelsize, shot;
+        //  the charge difference (#704): chargediff, chargevalues, atomcolours.
         if (w[0] == "assigncharges" || w[0] == "panelfloat" ||
+            w[0] == "chargediff" || w[0] == "chargevalues" || w[0] == "atomcolours" ||
             w[0] == "panelsize" || w[0] == "shot")
           return shotHookCommand(s, w, outdir);
         //  "dp...": the Density Profile panel's controls.

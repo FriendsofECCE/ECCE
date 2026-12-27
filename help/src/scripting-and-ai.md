@@ -20,6 +20,7 @@ scripts and AI assistants:
 | `ecce-si-export` | the [Supporting Information export](si-export.md) |
 | `ecce-series` | [New Series](new-series.md): one setup on many structures |
 | `ecce-force-compare` | compare the stored forces of two calculations |
+| `ecce-periodic` | print the density of states by element, site label or shell (`dos`), or the change of the atomic charges between two calculations of the same framework (`charges`) |
 | `ecce-contacts` | metal-donor contacts of a structure |
 | `ecce-annotate --exclude` | the [excluded mark](excluded.md); it is not shown in the Organizer |
 

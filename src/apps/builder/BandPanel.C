@@ -20,6 +20,7 @@
 #include "tdat/PropValue.H"
 #include "tdat/TPerTab.H"
 #include "dsm/IPropCalculation.H"
+#include "util/PeriodicParts.H"
 #include "wxgui/OptionsFold.H"
 #include "wxgui/StableFrame.H"
 #include "XYPlotCanvas.H"
@@ -113,6 +114,11 @@ bool BandPanel::Create(IPropCalculation *calculation,
   bar->Add(new wxButton(p_options, ID_ALL, "All"), 0, wxRIGHT | wxBOTTOM, 6);
   bar->Add(new wxButton(p_options, ID_CSV, "Export .csv..."), 0, wxRIGHT | wxBOTTOM, 6);
   bar->Add(new wxButton(p_options, ID_PNG, "Export .png..."), 0, wxBOTTOM, 6);
+  p_split = new wxChoice(p_options, wxID_ANY);
+  p_split->SetToolTip("Curves of the density of states");
+  p_split->Hide();
+  bar->Add(p_split, 0, wxLEFT | wxBOTTOM, 6);
+  p_split->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { showSplit(); });
   p_options->SetSizer(bar);
   GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
 
@@ -286,10 +292,13 @@ void BandPanel::load()
   draw(lo, hi);
 }
 
-//  Columns after the energy: one for each element or site label.
+//  Columns after the energy: one for each element or site label, with its shell if known.
 void BandPanel::loadParts()
 {
   p_parts.clear();
+  p_columns.clear();
+  p_splits.clear();
+  if (p_split) { p_split->Clear(); p_split->Hide(); }
   IPropCalculation *calc = getCalculation();
   auto read = [&](const char *key) {
     PropTable *t = calc ? dynamic_cast<PropTable*>(calc->getProperty(key)) : 0;
@@ -299,11 +308,11 @@ void BandPanel::loadParts()
   const std::vector<std::string> *names = all ? all->colLabels() : 0;
   if (!names || (int)names->size() != all->columns()) return;
   const bool spins = !p_dosDw.empty() && up && down && up->columns() == all->columns() && down->columns() == all->columns();
-  std::map<std::string, int> seen;
+  std::vector<std::string> labels;
   for (int c = 1; c < all->columns(); c++) {
     Part part;
     part.label = (*names)[c];
-    part.colour = partColour(part.label, seen[part.label.substr(0, part.label.find_first_of("0123456789"))]++);
+    labels.push_back(part.label);
     for (int i = 0; i < all->rows(); i++) {
       part.total.push_back(all->value(i, c));
       if (spins) {
@@ -311,12 +320,78 @@ void BandPanel::loadParts()
         part.down.push_back(down->value(i, c));
       }
     }
-    p_parts.push_back(part);
+    p_columns.push_back(part);
   }
+  const auto elements = periodicparts::groups(labels, periodicparts::ELEMENT, "");
+  auto offer = [&](const wxString& words, periodicparts::Split split, const std::string& element) {
+    if (p_split) p_split->Append(words);
+    p_splits.push_back({split, element});
+  };
+  offer("Elements", periodicparts::ELEMENT, "");
+  if (periodicparts::groups(labels, periodicparts::SHELL, "").size() > 1) offer("s, p, d", periodicparts::SHELL, "");
+  for (const auto& element : elements) {
+    if (periodicparts::groups(labels, periodicparts::SITE, element.name).size() > 1)
+      offer(U8(element.name) + ": site labels", periodicparts::SITE, element.name);
+    if (elements.size() > 1 && periodicparts::groups(labels, periodicparts::SHELL, element.name).size() > 1)
+      offer(U8(element.name) + ": s, p, d", periodicparts::SHELL, element.name);
+  }
+  if (p_split) {
+    p_split->SetSelection(0);
+    p_split->Show(p_splits.size() > 1);
+    p_split->SetMinSize(p_split->GetBestSize());
+  }
+  splitParts();
   //  The narrow plot needs room for the names.
   if (p_dosCanvas && p_dosCanvas->GetContainingSizer()) {
     p_dosCanvas->SetMinSize(wxSize(150, 250));
     p_dosCanvas->GetContainingSizer()->GetItem(p_dosCanvas)->SetProportion(2);
+  }
+}
+
+void BandPanel::showSplit()
+{
+  splitParts();
+  p_wrapped = 0;
+  wrapText();
+  setWindow(p_lo, p_hi);
+  Layout();
+}
+
+bool BandPanel::chooseSplit(const wxString& name)
+{
+  if (!p_split || !p_split->IsShown() || !p_split->SetStringSelection(name)) return false;
+  showSplit();
+  return true;
+}
+
+wxString BandPanel::splits() const
+{
+  return p_split && p_split->IsShown() ? wxJoin(p_split->GetStrings(), '|', 0) : wxString();
+}
+
+void BandPanel::splitParts()
+{
+  static const wxColour SHELLS[] = {wxColour(0, 114, 178), wxColour(213, 94, 0), wxColour(0, 158, 115), wxColour(160, 80, 170)};
+  p_parts.clear();
+  const int chosen = p_split ? p_split->GetSelection() : 0;
+  if (chosen < 0 || chosen >= (int)p_splits.size()) return;
+  std::vector<std::string> labels;
+  for (const Part& column : p_columns) labels.push_back(column.label);
+  const auto split = (periodicparts::Split)p_splits[chosen].first;
+  std::map<std::string, int> seen;
+  for (const auto& group : periodicparts::groups(labels, split, p_splits[chosen].second)) {
+    Part part = p_columns[group.columns[0]];
+    const std::string element = periodicparts::column(part.label).element;
+    part.label = group.name;
+    const size_t shell = std::string("spdf").find(group.name);
+    part.colour = split == periodicparts::SHELL ? SHELLS[shell == std::string::npos ? 3 : shell]
+                                                : partColour(element, seen[element]++);
+    for (size_t n = 1; n < group.columns.size(); n++) {
+      const Part& more = p_columns[group.columns[n]];
+      for (size_t i = 0; i < part.total.size(); i++) part.total[i] += more.total[i];
+      for (size_t i = 0; i < part.up.size(); i++) { part.up[i] += more.up[i]; part.down[i] += more.down[i]; }
+    }
+    p_parts.push_back(part);
   }
 }
 
@@ -501,7 +576,12 @@ wxString BandPanel::partWords() const
 {
   wxString names;
   for (const Part& part : p_parts) names += (names.empty() ? "" : ", ") + U8(part.label);
-  return names.empty() ? names : " Density of states: total (grey) and shares of " + names + ".";
+  if (names.empty()) return names;
+  std::vector<double> sum(p_dosE.size());
+  for (const Part& column : p_columns)
+    for (size_t i = 0; i < sum.size(); i++) sum[i] += column.total[i];
+  const std::string words = periodicparts::heldWords(periodicparts::held(p_dosE, p_dosD, sum, p_zero));
+  return " Density of states: total (grey) and shares of " + names + "." + (words.empty() ? "" : " " + U8(words));
 }
 
 void BandPanel::setWindow(double lo, double hi)
