@@ -10,7 +10,8 @@ with what the Organizer and Builder read stored in the calculation:
   * silicon, ENERGY_FORCE: TE, EWVEC, DELTAE, MULLIKEN, HIRSHFELD, EGRADVEC,
     ETIME, with TE equal to the energy in the stored output;
   * NiO, UKS multiplicity 3, U on Ni, GEO_OPT stopped after 3 steps:
-    GEOMTRACE with 3 frames, TEVEC of the same length, SPINMOM adding up to
+    GEOMTRACE with the start structure and the 3 frames, TEVEC with their
+    energies (the start's is the first ENERGY| line), SPINMOM adding up to
     the total spin the output prints, and the progress messages the job store
     relays (#284) numbered in order, ending with the optimisation stage.
 
@@ -189,11 +190,15 @@ def main():
                 check("DFT+U energy" in out, "the stored output has a DFT+U energy")
                 frames = re.findall(r"^\s+i =\s+(\d+), E =\s+(\S+)\s*$", out, re.M)
                 check(len(frames) == 3, "the output has 3 trajectory frames")
+                # CP2K prints the start as no frame; the trace stores it first (cp2k.startgeom).
+                start = re.search(r"^\s*ENERGY\|.*energy [\[(](?:hartree|a\.u\.)[\])]:?\s+(-?\d+\.\d+)\s*$", out, re.M)
+                want = ([float(start.group(1))] if start else []) + [float(b) for a, b in frames]
                 tev = numbers(calc, "TEVEC")
-                check(len(tev) == 3 and all(abs(a - float(b[1])) < 1e-9 for a, b in zip(tev, frames)),
-                      "TEVEC %s equals the frame energies" % tev)
+                check(len(tev) == 4 == len(want) and all(abs(a - b) < 1e-9 for a, b in zip(tev, want)),
+                      "TEVEC %s is the start energy and the frame energies" % tev)
                 geo = numbers(calc, "GEOMTRACE")
-                check(len(geo) == 3 * 2 * 3, "GEOMTRACE has 3 frames of 2 atoms (%d numbers)" % len(geo))
+                check(len(geo) == 4 * 2 * 3,
+                      "GEOMTRACE has the start and 3 frames of 2 atoms (%d numbers)" % len(geo))
                 spin = numbers(calc, "SPINMOM")
                 tot = re.findall(r"# Total charge and spin\s+\S+\s+\S+\s+\S+\s+(\S+)", out)
                 check(spin and tot and abs(sum(spin) - float(tot[-1])) < 1e-6 and abs(float(tot[-1]) - 2) < 1e-3,
