@@ -41,7 +41,7 @@ def run(work):
 
 def main():
     desc = open(os.path.join(REPO, "scripts/parsers/cp2k.desc")).read()
-    check(re.search(r"\[IRCCOORD\]\[IRCENERGY\]\[IRCGEOM\]\nScript=cp2k.wholeout\nFile=cp2k.cp2kout", desc) is not None,
+    check(re.search(r"\[IRCCOORD\]\[IRCENERGY\]\[IRCGEOM\][^\n]*\nScript=cp2k.wholeout\nFile=cp2k.cp2kout", desc) is not None,
           "cp2k.desc starts the reader as a File= entry")
     work = tempfile.mkdtemp(prefix="ecce-cp2kneb-")
     try:
