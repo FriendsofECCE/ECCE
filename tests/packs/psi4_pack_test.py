@@ -103,6 +103,23 @@ def main():
                              stderr=subprocess.STDOUT, universal_newlines=True,
                              input=standard % 'O library "cc-pVDZ"\n  H library "cc-pVDZ"')
         check(out.stdout == DZ, 'a basis of the library is named', out.stdout)
+        # A set for each element: each one Psi4 has is named, with its core
+        # potential; the others are written out.
+        sets = [('O library "aug-cc-pVDZ"\n  H library "cc-pVDZ"', '',
+                 'basis {\nassign O aug-cc-pvdz\nassign H cc-pvdz\n}\n'),
+                ('I library "def2-TZVP"\n  H library "def2-SVP"',
+                 'NumericalBasis\nECP\n  I nelec 28\n  I ul\n  2 1.0 0.0\nEND\nEndNumericalBasis\n',
+                 'basis {\nassign I def2-tzvp\nassign H def2-svp\n}\n'),
+                ('O library "aug-cc-pVDZ"\n  H library "pcseg-1"',
+                 'NumericalBasis\nbasis "ao basis" spherical print\nH S\n    3.4252509 0.15432897\n'
+                 '    0.6239137 0.53532814\nEND\nEndNumericalBasis\n',
+                 'basis {\nassign ecce\nassign O aug-cc-pvdz\n[ ecce ]\nspherical\n****\nH  0\nS   2  1.00\n'
+                 '       3.42525090      0.15432897\n       0.62391370      0.53532814\n****\n}\n')]
+        for names, numbers, want in sets:
+            out = subprocess.run([sys.executable, str(PACK / 'parsers/std2Psi4')], env=ENV, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, universal_newlines=True,
+                                 input=numbers + standard % names)
+            check(out.stdout == want, 'sets for each element: ' + names.split('\n')[0], out.stdout)
 
         for name in ('water_hf', 'water_b3lyp_opt', 'ammonia_mp2', 'hydroxyl_uhf'):
             text = (DATA / (name + '.psi4out')).read_text()

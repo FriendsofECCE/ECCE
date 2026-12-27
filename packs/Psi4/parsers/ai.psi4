@@ -70,7 +70,7 @@ class Psi4(Generator):
         elif self.basis.startswith(b'library '):
             lines.append(b'basis ' + self.basis.split()[1])
         elif self.basis:
-            # Psi4 knows the fitting sets of its own basis sets only.
+            # One fitting set for every element: a block can mix sets Psi4 has with others.
             lines += [b'df_basis_scf def2-universal-jkfit', b'df_basis_mp2 def2-qzvpp-ri']
         else:
             self.error(b'no basis set has been chosen')
