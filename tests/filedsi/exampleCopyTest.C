@@ -142,11 +142,24 @@ int main(int argc, char **argv)
   check(slurp(dir + "/.ecce-meta").find("exampleUnfinished") == string::npos,
         "no mark is left");
   check(entries(user + "/proj") == 1, "nothing beside the copy");
-  put(dir + "/Thumbnail.jpeg", "x");
   put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
+  check(StoredCalcCopy::seal(url, ID), "fingerprint taken with the note");
+  put(dir + "/Thumbnail.jpeg", "x");
   check(StoredCalcCopy::untouched(url, stored, ID, "ECCE's note", why),
         "ECCE's own note and picture count as untouched", why);
-  keeps("annotation of the user's");
+  {
+    auto noteTo = [&](const string& text) {
+      string meta = slurp(dir + "/.ecce-meta"), out, l;
+      std::istringstream in(meta);
+      while (std::getline(in, l))
+        if (l.find(":annotation\t") == string::npos) out += l + "\n";
+      put(dir + "/.ecce-meta", out + (text.empty() ? "" : line("annotation", text)));
+    };
+    noteTo("");
+    keeps("ECCE's note cleared by the user");
+    noteTo("mine");
+    keeps("ECCE's note changed by the user");
+  }
 
   // Every file counts, whatever its name, hidden ones too; results by
   // their content; the properties of each file.
@@ -351,6 +364,14 @@ int main(int argc, char **argv)
     why.clear();
     check(StoredCalcCopy::untouched(url, now, ID, "", why, &earlier),
           "an unstamped copy in the list is untouched", why);
+    // ECCE gave its note after such a copy: without it the user cleared it
+    why.clear();
+    check(!StoredCalcCopy::untouched(url, now, ID, "ECCE's note", why, &earlier),
+          "kept: a listed copy without ECCE's note", why);
+    put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
+    why.clear();
+    check(StoredCalcCopy::untouched(url, now, ID, "ECCE's note", why, &earlier),
+          "a listed copy with ECCE's note is untouched", why);
     put(dir + "/Parameters/chemsys.mvm", "\n", true);
     why.clear();
     check(!StoredCalcCopy::untouched(url, now, ID, "", why, &earlier),

@@ -58,6 +58,10 @@ namespace StoredCalcCopy {
   // viewing it (reviewed), ECCE's own bookkeeping, nor the picture the
   // viewer renders.  "" if it cannot be read or holds a hidden file.
   std::string fingerprint(const EcceURL& calc, const std::string& identity);
+  // Record the calculation's fingerprint as it is now, after ECCE's own
+  // additions to a fresh copy (its note, the workflow it joins), so that
+  // untouched() sees any later change, a cleared note too.
+  bool seal(const EcceURL& calc, const std::string& identity);
   // Copy the tree at srcDir (<example>/stored/<calc>) into project as
   // calcName (a file X.gz as X) and record its stamp and fingerprint.  It
   // takes its name only when complete; with replace, a calculation of that

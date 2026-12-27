@@ -512,16 +512,19 @@ bool untouched(const EcceURL& calc, const string& srcDir,
   if ((stamped && !made.empty()) || (earlier && !earlier->empty())) {
     const string now = fingerprint(calc, identity);
     const string files = now.substr(0, now.find(' ') + 1);
-    const bool noted = !note.empty() && text == note;
-    auto same = [&](const string& then) {
-      return !now.empty() && (then == now || (noted &&
-             then.compare(0, files.size(), files) == 0));
-    };
+    // The recorded one was taken after ECCE gave its note (seal): a note
+    // the user cleared or changed differs from it.
     if (stamped && !made.empty()) {
-      if (same(made)) return true;
+      if (!now.empty() && now == made) return true;
       why = "changed since it was copied";
       return false;
     }
+    // An earlier release gave its note after the copy, over the shipped
+    // annotation: with a note, the copy must carry exactly that note.
+    auto same = [&](const string& then) {
+      return !now.empty() && then.compare(0, files.size(), files) == 0 &&
+             (note.empty() ? then == now : text == note);
+    };
     if (earlier) {
       const string key = identity.substr(identity.rfind('/') + 1) + " " + files;
       for (auto it = earlier->lower_bound(key);
@@ -538,11 +541,23 @@ bool untouched(const EcceURL& calc, const string& srcDir,
     }
   }
   if (!stamped) { why = "not a copy ECCE made"; return false; }
-  if (text != shipped[ecceKey("annotation")] && (note.empty() || text != note)) {
+  if (text != (note.empty() ? shipped[ecceKey("annotation")] : note)) {
     why = "annotation changed";
     return false;
   }
   return sameFiles(calc, srcDir, true, why);
+}
+
+bool seal(const EcceURL& calc, const string& identity)
+{
+  vector<MetaDataResult> stamp(1);
+  stamp[0].name = ecceKey("exampleFingerprint");
+  stamp[0].value = fingerprint(calc, identity);
+  // One that matches nothing when it cannot be taken: the copy is kept.
+  const bool ok = !stamp[0].value.empty();
+  if (!ok) stamp[0].value = "-";
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
+  return edsi && edsi->putMetaData(stamp) && ok;
 }
 
 bool gunzip(const string& src, string& out)

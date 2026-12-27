@@ -64,8 +64,11 @@ always parses.
   `reviewedDate` included, which opening sets; every file by path and
   CRC-32:size, results too, with no name excluded but the top
   `Thumbnail.jpeg` the viewer renders; the user's properties of every file
-  and folder, annotations included; the top annotation hashed apart). A
-  recorded fingerprint that differs is final: keep. A hidden file in a local
+  and folder, annotations included; the top annotation hashed apart).
+  `CalcMgr` takes it again with `StoredCalcCopy::seal` after the Organizer's
+  note and the workflow join, so a note the user clears is a change. A
+  recorded fingerprint that differs is final: keep. A copy of an earlier
+  release (the list) needs exactly the note when the example has one. A hidden file in a local
   copy (FileEDSI does not list dot names, removal takes them) keeps it too.
   Copies of 9.4.0 to 9.8.0-beta.1 have none and are looked up in
   `data/client/examples/earlier-copies.txt`, written by

@@ -11117,6 +11117,8 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
   }
   std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
   std::set<const ExampleOut *> stale;   // there, to be replaced
+  // stored copies made now, to be fingerprinted once ECCE's note is on them
+  vector<std::pair<EcceURL, string>> toSeal;
   vector<string> kept;
   int nExamples = 0;
   const string stampKey = VDoc::getEcceNamespace() + ":exampleStamp";
@@ -11344,10 +11346,11 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                 " != " + StoredCalcCopy::stampOf(dir + rel) + " for " +
                 dir + rel;
         }
+        const string identity = set->id + "/" + ex.dirRel + "/" + calcName;
         if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
-                                 set->id + "/" + ex.dirRel + "/" + calcName,
-                                 why, stale.count(&ex) > 0)) {
+                                 identity, why, stale.count(&ex) > 0)) {
+          toSeal.emplace_back(parent->getURL().getChild(calcName), identity);
           cerr << "Organizer: example copied: " << calcName << " in "
                << std::chrono::duration<double>(
                       std::chrono::steady_clock::now() - c0).count()
@@ -11425,6 +11428,10 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
     }
   };
   if (Resource *projRes = EDSIFactory::getResource(project)) annotate(projRes);
+  for (const auto &c : toSeal)
+    if (!StoredCalcCopy::seal(c.first, c.second))
+      cerr << "Organizer: no fingerprint for " << c.first.toString()
+           << "; a later top-up keeps it" << endl;
   // The imported calculations have no thumbnail until the Builder saves
   // one; ask VizThumbnail, as the Dirdy editor does. It renders in its own
   // process, so the import does not wait for it.
