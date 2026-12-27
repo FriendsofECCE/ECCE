@@ -1,6 +1,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <functional>
 #include <fstream>
 #include <map>
 #include <set>
@@ -635,7 +636,8 @@ string calcName(const string& dir)
 }
 
 bool copy(Resource *project, const string& srcDir, const string& calcName,
-          const string& identity, string& why, bool replace)
+          const string& identity, string& why, bool replace,
+          const std::function<bool(const EcceURL&)>& stillUntouched)
 {
   Records top;
   if (!readSidecar(srcDir, top, why)) return false;
@@ -685,11 +687,26 @@ bool copy(Resource *project, const string& srcDir, const string& calcName,
 
   EcceURL aside = folder;
   if (taken) {
+    // Asked again here, when the new one is ready, and once more when the
+    // old one is aside: what was saved to it before the move is seen.
+    if (stillUntouched && !stillUntouched(place)) {
+      why = calcName + " was changed meanwhile";
+      removeTree(made);
+      return false;
+    }
     const string old = besideName(folder, calcName + "-example-old");
     aside = folder.getChild(old);
     if (old.empty() || !setMark(place, true) || !moveTree(place, aside)) {
       setMark(place, false);
       why = "cannot move the old " + calcName;
+      removeTree(made);
+      return false;
+    }
+    if (stillUntouched && !stillUntouched(aside)) {
+      // unmarked first: a marked one beside is cleared away later
+      setMark(aside, false);
+      why = calcName + " was changed meanwhile";
+      if (!moveTree(aside, place)) why += "; it is kept as " + old;
       removeTree(made);
       return false;
     }

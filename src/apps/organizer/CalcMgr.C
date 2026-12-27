@@ -11117,6 +11117,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
   }
   std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
   std::set<const ExampleOut *> stale;   // there, to be replaced
+  std::map<const ExampleOut *, string> staleNote;   // ECCE's note on it
   // stored copies made now, to be fingerprinted once ECCE's note is on them
   vector<std::pair<EcceURL, string>> toSeal;
   vector<string> kept;
@@ -11155,6 +11156,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                                         set->id + "/" + ex.dirRel + "/" + calcName,
                                         ours ? ours : "", why, &earlier)) {
             stale.insert(&ex);
+            staleNote[&ex] = ours ? ours : "";
           } else {
             cerr << "Organizer: example kept: " << ex.calc << " (" << why
                  << ")" << endl;
@@ -11347,9 +11349,22 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                 dir + rel;
         }
         const string identity = set->id + "/" + ex.dirRel + "/" + calcName;
+        // Another client may have changed the old one since it was found
+        // untouched: asked again just before it is replaced.
+        auto stillUntouched = [&](const EcceURL &old) {
+          string because;
+          const bool ok = StoredCalcCopy::untouched(
+              old, stored + "/" + calcName, identity, staleNote[&ex], because,
+              &earlier);
+          if (!ok)
+            cerr << "Organizer: example kept: " << ex.calc << " (" << because
+                 << ")" << endl;
+          return ok;
+        };
         if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
-                                 identity, why, stale.count(&ex) > 0)) {
+                                 identity, why, stale.count(&ex) > 0,
+                                 stillUntouched)) {
           toSeal.emplace_back(parent->getURL().getChild(calcName), identity);
           cerr << "Organizer: example copied: " << calcName << " in "
                << std::chrono::duration<double>(

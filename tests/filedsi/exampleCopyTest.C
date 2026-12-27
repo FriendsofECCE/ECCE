@@ -476,6 +476,31 @@ int main(int argc, char **argv)
   check(!StoredCalcCopy::copy(proj, stored, calc, ID, why),
         "nothing is replaced without being asked to");
 
+  // Another client saves to the old copy after the top-up found it
+  // untouched: asked again before it is replaced, and kept.
+  for (const bool late : {false, true}) {
+    fresh();
+    int asked = 0;
+    auto meanwhile = [&](const EcceURL& old) {
+      // late: saved just after the check before the move, seen once aside
+      if (!late && asked == 0) put(dir + "/Parameters/SetupParams", "\n", true);
+      string because;
+      const bool ok = StoredCalcCopy::untouched(old, stored, ID, "", because);
+      if (late && asked == 0) put(dir + "/Parameters/SetupParams", "\n", true);
+      asked++;
+      return ok;
+    };
+    const string edited = slurp(dir + "/Parameters/SetupParams") + "\n";
+    why.clear();
+    check(!StoredCalcCopy::copy(proj, stored, calc, ID, why, true, meanwhile) &&
+              slurp(dir + "/Parameters/SetupParams") == edited,
+          late ? "kept: a copy saved to while it is replaced"
+               : "kept: a copy saved to before it is replaced", why);
+    check(entries(user + "/proj") == 1, "and nothing is left beside it");
+    check(slurp(dir + "/.ecce-meta").find("exampleUnfinished") == string::npos,
+          "nor a mark on it");
+  }
+
   // An archive whose Props sidecar is damaged: no copy without properties.
   for (const bool damaged : {false, true}) {
     const string set = string(argv[2]) + (damaged ? "/bad" : "/good");

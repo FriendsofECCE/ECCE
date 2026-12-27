@@ -1,6 +1,7 @@
 #ifndef STOREDCALCCOPY_HH
 #define STOREDCALCCOPY_HH
 
+#include <functional>
 #include <set>
 #include <string>
 
@@ -65,10 +66,12 @@ namespace StoredCalcCopy {
   // Copy the tree at srcDir (<example>/stored/<calc>) into project as
   // calcName (a file X.gz as X) and record its stamp and fingerprint.  It
   // takes its name only when complete; with replace, a calculation of that
-  // name goes only then.  On failure nothing is changed and why says what
+  // name goes only then, and only while stillUntouched (if given) says so
+  // of it right before.  On failure nothing is changed and why says what
   // went wrong.
   bool copy(Resource *project, const std::string& srcDir,
             const std::string& calcName, const std::string& identity,
-            std::string& why, bool replace = false);
+            std::string& why, bool replace = false,
+            const std::function<bool(const EcceURL&)>& stillUntouched = {});
 }
 #endif
