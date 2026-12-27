@@ -5,6 +5,7 @@
   <!-- GROMACS MD Study resource -->
   <ResourceType name="gromacs_md_study" resourceType="virtual_document" contentType="ecceSession"
     applicationType="GROMACS">
+    <Category>Molecular dynamics</Category>
     <SortPriority>20</SortPriority>
     <ListPlace group="md" order="10"/>
     <ListPlace list="preferences" order="60"/>
@@ -1365,6 +1366,7 @@
        would rewrite its .mdp is never offered. -->
   <ResourceType name="gromacs_md_run" resourceType="virtual_document"
     contentType="ecceMdRun" applicationType="GROMACS">
+    <Category>Molecular dynamics</Category>
     <SortPriority>30</SortPriority>
     <ListPlace group="md" order="20"/>
     <ListPlace list="workflow" order="115"/>

@@ -241,6 +241,7 @@
   <!-- ECCE-QM: the engine bundled with ECCE (src/qm). Cloned from orca_es (packs/ORCA). -->
   <ResourceType name="ecceqm_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ECCE-QM">
+    <Category>Molecular quantum chemistry</Category>
     <SortPriority>68</SortPriority>
     <ListPlace group="quantum" order="10"/>
     <ListPlace list="workflow" order="50"/>
@@ -535,6 +536,7 @@
        pieces; see CLAUDE.md's new-code checklist. -->
   <ResourceType name="mopac_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="MOPAC">
+    <Category>Semi-empirical and tight binding</Category>
     <SortPriority>66</SortPriority>
     <ListPlace group="semiempirical" order="20"/>
     <ListPlace list="workflow" order="110"/>
@@ -819,6 +821,7 @@
        the matching ContainsResource entry on "project" adds it to the Organizer menu. -->
   <ResourceType name="vina_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="Vina">
+    <Category>Docking</Category>
     <SortPriority>70</SortPriority>
     <ListPlace group="tools" order="20"/>
     <ListPlace list="editor" group="semiempirical" order="50"/>

@@ -2,6 +2,8 @@
 """What ECCE's lists say about a code comes from its <CodeEntry> (#475): the
 label, short label, colour, text and state are what they were when they stood
 in C++, a code without the element gets its name, and no C++ table is back.
+Preferences > Codes groups the codes by their <Category> (#1556): ECCE's own
+groups in order, a pack's new one after them, retired codes, then the rest.
 usage: code_entry_test.py --program CODEENTRYTEST"""
 import argparse
 import re
@@ -50,6 +52,14 @@ WANT = {
     'eccepw_es': ('ECCE-PW #5c940d', 'ECCE-PW|Built-in plane-wave DFT for teaching: crystals of a few '
                   'atoms; nothing to install.|', 'ECCE-PW'),
 }
+Q, SE, PER, MD = ('Molecular quantum chemistry', 'Semi-empirical and tight binding',
+                  'Periodic (solids and surfaces)', 'Molecular dynamics')
+CATEGORY = {'ecceqm_es': Q, 'gaussian16_es': Q, 'orca_es': Q, 'nwchem_es': Q, 'psi4_es': Q,
+            'xtb_es': SE, 'mopac_es': SE, 'eccese_es': SE,
+            'cp2k_es': PER, 'qe_es': PER, 'eccepw_es': PER,
+            'gromacs_md_study': MD, 'gromacs_md_run': MD, 'lammps_es': MD, 'eccemd_es': MD,
+            'mlp_es': 'Machine-learned potentials', 'crest_es': 'Conformer search',
+            'vina_es': 'Docking'}
 KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences', 'mdTrajectory'}
 failures = []
 
@@ -62,20 +72,60 @@ def check(what, got, want):
         print('FAIL %s\n  got  %s\n  want %s' % (what, got, want))
 
 
-def shown(program, types):
+def shown(program, types, order=False):
     """{type: facts} as ECCE reads them, for the types in a list."""
     lines = []
     for t in types:
         entry = t.find('CodeEntry')
         keys = {} if entry is None else entry.attrib
         check(t.get('name') + ': known keys', sorted(set(keys) - KEYS), [])
+        category = t.findtext('Category')
         lines.append('\t'.join([t.get('name'), t.get('applicationType'), t.get('contentType'),
                                 '0' if entry is None else '1'] +
-                               ['%s=%s' % kv for kv in keys.items()]))
+                               ['%s=%s' % kv for kv in keys.items()] +
+                               (['category=' + category] if category else [])))
+    if order:
+        return subprocess.run([program, 'order'], input='\n'.join(lines) + '\n', text=True,
+                              stdout=subprocess.PIPE, check=True).stdout
     out = subprocess.run([program], input='\n'.join(lines) + '\n', text=True,
                          stdout=subprocess.PIPE, check=True).stdout
     rows = [line.split('\t') for line in out.splitlines()]
     return {r[0]: tuple(r[1:]) for r in rows if r[1:3] != ['-', '-'] or r[0] in WANT}
+
+
+def preferencesOrder(program, types):
+    """Preferences > Codes with the retired packs as built, a pack with a category of
+    its own and one without: groups in their order, names alphabetical in each."""
+    sys.path.insert(0, str(REPO / 'tools/packs'))
+    import build_pack
+    extra = []
+    for pack in ('G09', 'G03'):
+        spec = build_pack.read_spec(REPO / 'packs' / pack / 'pack.txt')
+        extra += list(ET.fromstring(build_pack.fragment(spec).decode('latin-1')).iter('ResourceType'))
+    own = ET.Element('ResourceType', name='spec_es', applicationType='SpecCode',
+                     contentType='ecceCalculation')
+    ET.SubElement(own, 'CodeEntry', label='spec code')
+    ET.SubElement(own, 'Category').text = 'Spectroscopy'
+    bare = ET.Element('ResourceType', name='own_es', applicationType='OwnCode',
+                      contentType='ecceCalculation')
+    rows = [line.split('\t') for line in
+            shown(program, types + extra + [own, bare], order=True).splitlines()]
+    heads = []
+    for head, _ in rows:
+        if not heads or heads[-1] != head:
+            heads.append(head)
+    check('Preferences > Codes: groups in order', heads,
+          [Q, SE, PER, MD, 'Machine-learned potentials', 'Conformer search', 'Docking',
+           'Spectroscopy', 'Older versions', 'Other'])
+    for head in heads:
+        labels = [label for h, label in rows if h == head]
+        check('Preferences > Codes: %s alphabetical' % head, labels,
+              sorted(labels, key=str.lower))
+    check('retired codes under Older versions',
+          sorted(label for h, label in rows if h == 'Older versions'),
+          ['Gaussian-03', 'Gaussian-09', 'Gaussian-98'])
+    check('a code without a category under Other',
+          [label for h, label in rows if h == 'Other'], ['OwnCode'])
 
 
 def main():
@@ -89,6 +139,9 @@ def main():
                  if t.get('applicationType') and
                  any(p.get('name') == 'project' for p in t.iter('ContainedByResource'))]
         check(name + ': what the lists say', shown(program, types), WANT)
+        check(name + ': categories', {t.get('name'): t.findtext('Category') for t in types
+                                      if t.get('name') in WANT}, CATEGORY)
+    preferencesOrder(program, types)
 
     bare = ET.Element('ResourceType', name='own_es', applicationType='OwnCode',
                       contentType='ecceCalculation')

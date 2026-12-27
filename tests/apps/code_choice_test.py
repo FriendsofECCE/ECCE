@@ -134,14 +134,18 @@ def main():
     # The Codes page shows what is stored: same ticks, same count, hidden
     # codes first (here MOPAC and NWChem), then the core order.
     page, lst = a[15 + off] or "", a[16 + off] or ""
-    ticks = dict(t.split("=") for t in page.split("rows=")[-1].split(",") if t)
+    items = [t for t in page.split("rows=")[-1].split(",") if t]
+    ticks = dict(t.split("=") for t in items if not t.startswith("#"))
     stored = dict(t.split("=") for t in lst.split()[1:])
     check(ticks == stored, "page ticks equal the stored list", page + " | " + lst)
     check(page.startswith("note=2 codes are hidden"), "page count line says 2", page)
-    order = [t.split("=")[0] for t in page.split("rows=")[-1].split(",") if t]
-    check(order[:2] == ["NWChem", "MOPAC"] and order[2:9] == [
-        "ECCE-QM", "ORCA", "Gaussian-16", "xTB", "CREST", "GROMACS", "CP2K"],
-        "page order: hidden first, then core, then experimental", str(order))
+    order = [t.split("=")[0] for t in items]
+    heads = [t[1:] for t in order if t.startswith("#")]
+    want = ["Hidden", "Molecular quantum chemistry", "Semi-empirical and tight binding",
+            "Periodic (solids and surfaces)", "Molecular dynamics"]
+    check(order[:4] == ["#Hidden", "NWChem", "MOPAC", "#Molecular quantum chemistry"] and
+          order[4] == "ECCE-QM" and heads[:len(want)] == want,
+          "page order: hidden first, then the groups with a heading each (#1556)", str(order))
     tools = a[18 + off] or ""
     check(tools.startswith("ok") and "Electronic Structure &Editor" in tools,
           "the NWChem calculation itself still offers the Calculation Editor",

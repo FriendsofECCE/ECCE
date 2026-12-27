@@ -4,6 +4,7 @@
        to the types it names. -->
   <ResourceType name="gaussian16_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="Gaussian-16">
+    <Category>Molecular quantum chemistry</Category>
     <SortPriority>60</SortPriority>
     <ListPlace group="quantum" order="20"/>
     <ListPlace list="workflow" order="60"/>

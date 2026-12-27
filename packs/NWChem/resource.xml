@@ -5,6 +5,7 @@
   <!-- NWChem electronic structure calculation resource -->
   <ResourceType name="nwchem_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="NWChem">
+    <Category>Molecular quantum chemistry</Category>
     <SortPriority>40</SortPriority>
     <ListPlace group="quantum" order="30"/>
     <ListPlace list="workflow" order="100"/>

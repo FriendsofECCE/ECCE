@@ -1247,8 +1247,20 @@ CodeEntry ResourceDescriptor::getResourceCodeEntry(const ResourceType *resource,
   delete [] tag;
   DOMElement *ele = nodes != 0 && nodes->getLength() > 0 ?
                     (DOMElement*)nodes->item(0) : 0;
-  return CodeEntry::read(resource->getApplicationType(), resource->getName(),
-      ele != 0, [ele](const char *name) { return attributeOf(ele, name); });
+  CodeEntry e = CodeEntry::read(resource->getApplicationType(),
+      resource->getName(), ele != 0,
+      [ele](const char *name) { return attributeOf(ele, name); });
+  //  An element of its own, so that a type without <CodeEntry> (a retired
+  //  pack) can have one and still count as having no entry.
+  tag = XMLString::transcode("Category");
+  nodes = resourceElement->getElementsByTagName(tag);
+  delete [] tag;
+  if (nodes != 0 && nodes->getLength() > 0) {
+    char *text = XMLString::transcode(nodes->item(0)->getTextContent());
+    e.category = text ? text : "";
+    XMLString::release(&text);
+  }
+  return e;
 }
 
 

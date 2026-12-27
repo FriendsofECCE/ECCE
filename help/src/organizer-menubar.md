@@ -337,20 +337,23 @@ program for a hidden code ticks that code here.
 A new installation offers ECCE-QM and every code registered on a machine (a
 site may set another default in `siteconfig/Codes`). **Show all** ticks every
 code; **Only registered** ticks ECCE-QM and the codes registered on a
-machine. This tab lists every supported code, hidden or not:
+machine. This tab lists every supported code, hidden or not, grouped by
+type under a heading each and alphabetical within a group:
 
-- **ECCE-QM**: the built-in quantum chemistry engine; nothing to install.
-- **ORCA**: DFT, wavefunction methods and spectroscopy.
-- **Gaussian 16**: molecular quantum chemistry (optimisations, scans,
-  transition states, IRC).
-- **xTB**: fast semi-empirical tight-binding energies, geometries and
-  frequencies.
-- **CREST**: conformer and rotamer search with xTB.
-- **GROMACS**: classical molecular dynamics of liquids, solids and
-  biomolecules.
-- **CP2K**: periodic DFT and ab initio molecular dynamics.
-- Experimental: **NWChem**, **MOPAC**, **Quantum ESPRESSO**, **MLP (MACE)**
-  and **AutoDock Vina**.
+- **Molecular quantum chemistry**: ECCE-QM (built in; nothing to install),
+  Gaussian 16, NWChem, ORCA, Psi4.
+- **Semi-empirical and tight binding**: ECCE-SE, MOPAC, xTB.
+- **Periodic (solids and surfaces)**: CP2K, ECCE-PW, Quantum ESPRESSO.
+- **Molecular dynamics**: ECCE-MD, GROMACS, LAMMPS.
+- **Machine-learned potentials**: MLP (MACE).
+- **Conformer search**: CREST.
+- **Docking**: AutoDock Vina.
+- **Older versions**: retired codes such as Gaussian-09, for calculations
+  stored earlier.
+
+A code pack can bring a group of its own, listed after these; a code that
+names no group is under **Other**, last. Each row says what the code does,
+and experimental codes say so after their name.
 
 ### Windows and tabs
 

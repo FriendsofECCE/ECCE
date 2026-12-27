@@ -1825,7 +1825,13 @@ then, so a code added later follows the default. Every hiding list ends with
 `N more codes (hidden)...` (editor bar `+N hidden`). Test hooks (Organizer
 `ECCE_TEST_ORGANIZER`): `prefs codes list|all|registered|page [hiddenfirst]|
 tick NAME on|off`; `tests/apps/code_choice_test.py`. One filter:
-`CodeChoice` (`include/dsm/CodeChoice.H`).
+`CodeChoice` (`include/dsm/CodeChoice.H`). The page groups the codes under a
+heading each (#1556), alphabetical by shown name within a group: Molecular
+quantum chemistry, Semi-empirical and tight binding, Periodic (solids and
+surfaces), Molecular dynamics, Machine-learned potentials, Conformer search,
+Docking, a category only a pack brings, Older versions (retired packs), Other
+(no category); with `page hiddenfirst` hidden codes come first under Hidden.
+`prefs codes page-state` prints `#Heading,` before each group's rows.
 
 ### The life of a calculation
 
@@ -3683,6 +3689,11 @@ state="core|experimental" text=/>` beside it; without it the code's name and gre
 `noWorkflow="why"` / `noPreferences="why"` leave a code out of that list. LAMMPS
 has a workflow button and a row in Preferences > Codes; like other codes it is
 then hidden until ticked or registered on a machine. Test: `packs_code_entry`.
+
+**Group in Preferences > Codes**: `<Category>Molecular dynamics</Category>` in the
+`<ResourceType>` is the heading the code stands under (#1556); a new text makes a
+new group after ECCE's own. A retired pack's block gets `Older versions` when the
+pack is built (`retired yes` in pack.txt); none: Other. Test: `packs_code_entry`.
 
 **MOPAC and `results.h5`:** MOPAC inputs carry `AUX(PRECISION=9,MOS=99999,XP,XS)` only when
 `ES.Theory.SCF.ResultsFile` is 1 (Theory Details, "Results file for ECCE"; default on, set in

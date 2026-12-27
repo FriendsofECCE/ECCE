@@ -54,3 +54,11 @@ default (shown when registered). A choice without that record had the codes
 with a `<ListPlace list="preferences">`, so do not give LAMMPS or a new code
 one. A code without `<CodeEntry>` is a pack installed by hand: shown until
 unticked. Test: `packs_code_entry`.
+
+Preferences > Codes does not follow the ListPlace order on screen: it groups
+the rows by the type's `<Category>` element (#1556, `CodeEntry::category`,
+order in `CodeEntry::categoryRank`), alphabetical within a group. It is an
+element, not a `<CodeEntry>` attribute, because a `<CodeEntry>` makes a code
+hidden until registered; retired packs get `Older versions` from
+`build_pack.fragment`, so their default stays as it was. `known()` keeps the
+ListPlace order (`packs_list_order` checks it).

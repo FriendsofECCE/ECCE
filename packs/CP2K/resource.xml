@@ -6,6 +6,7 @@
        types it names. -->
   <ResourceType name="cp2k_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="CP2K">
+    <Category>Periodic (solids and surfaces)</Category>
     <SortPriority>68</SortPriority>
     <ListPlace group="solids" order="10"/>
     <ListPlace list="editor" group="solids" order="30"/>
