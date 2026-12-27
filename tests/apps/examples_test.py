@@ -129,8 +129,7 @@ GENCHEM = {
     "ar-gas-200K": ["dynamics:", "dynamics:TE", "dynamics:MDMSD", "dynamics:MDSPEED"],
 }
 # The ECCE-QM topics: the calculation names are the folder names without
-# "ecceqm-"; atoms, ions and the He2 single point have no vibrations, the LiF
-# optimisation ran out of steps before its frequencies, and the dipole-moment
+# "ecceqm-"; atoms, ions and the He2 single point have no vibrations, and the dipole-moment
 # topic holds optimisations without frequencies. Paired orbitals are one
 # list, so without localised orbitals, which come per spin.
 _GC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
@@ -146,7 +145,7 @@ for _topic in sorted(os.listdir(_GC)):
                                 "resonance-structures")
         GENCHEM[_name] = (["TE"] + QM_LOC[len(VIBS):] if _topic == "polar-bonds-and-dipole-moments"
                           else VIBS + ["MO"] if _name.endswith("_paired_orbitals")
-                          else QM_LOC if _molecular and _name not in ("He2", "LiF")
+                          else QM_LOC if _molecular and _name != "He2"
                           else SCAN if _topic == "bond-formation"
                           else VIBS + ["MO"] if _topic == "intermolecular-interactions"
                           else ["TE", "MO"])
