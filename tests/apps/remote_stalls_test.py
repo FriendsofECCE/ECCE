@@ -177,6 +177,10 @@ def run(kind, names, display, data, work, check):
             asked[name] = far.asked() - before
             if name in LAUNCHES:
                 time.sleep(DELAY)
+                if kind == "slow":
+                    # The launch goes on behind the window, one slow answer per step.
+                    apps.patience.waitFor(lambda: far.stored(LAUNCHES[name], "job_jobid")
+                                          not in ("", "999999"), 120)
                 launched[name] = (len(far.started()) - jobs,
                                   far.stored(LAUNCHES[name], "job_jobid"),
                                   far.stored(LAUNCHES[name], "state"))
