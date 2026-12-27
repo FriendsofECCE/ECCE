@@ -18,4 +18,6 @@ issues: [371, 1488]
   files it takes the size of water and ions from the residues of the .gro.
   Before, every pull with a `mol:` group failed to launch from such a computer.
 - A test on a computer with GROMACS must hide `/usr/share/gromacs/top` as well
-  as `gmx`; `input_check_test.py` does so in a copy of the scripts.
+  as `gmx`; `input_check_test.py` does so in a copy of the scripts. Since #1550
+  it must also hide ECCE's own copy (`md_forcefield.shipped_library()`,
+  `third_party/gromacs-top`), which every client now has.

@@ -79,6 +79,11 @@ class Case:
         for name in ('gmx_beads.py', 'gromacs.mkndx'):
             f = self.tools / name
             f.write_text(f.read_text().replace('/usr/share/gromacs/top', '/nonexistent'))
+        # ... and the copies that come with ECCE.
+        f = self.tools / 'md_forcefield.py'
+        text, shipped = f.read_text(), "'data/gromacs-top', 'third_party/gromacs-top'"
+        assert shipped in text, 'md_forcefield.py no longer names its shipped folders this way'
+        f.write_text(text.replace(shipped, "'nonexistent',"))
         (folder / 'empty').mkdir()
         self.env = {k: v for k, v in os.environ.items() if k not in ('GMXLIB', 'GMXDATA')}
         self.env['PATH'] = str(folder / 'empty')
