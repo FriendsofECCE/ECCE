@@ -111,11 +111,11 @@ class EcceQM(Generator):
         # The engine localises by default: old calculations keep their input.
         if v('ES.Theory.ECCEQM.Localise') == b'0':
             lines.append(b'localise false')
-        # Canonical virtuals are the engine default and are not written.
-        if v('ES.Theory.ECCEQM.Virtuals') == b'Improved (IVO)':
+        # Canonical virtuals are the engine default and are not written; MP2 needs them.
+        if v('ES.Theory.ECCEQM.Virtuals') == b'Improved (IVO)' and not self.MP2():
             lines.append(b'virtuals ivo')
         # D3(BJ) has no parameters for SVWN, where the dialog greys the box out.
-        if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN') and not self.RangeSeparated():
+        if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN') and not self.RangeSeparated() and not self.MP2():
             lines.append(b'dispersion d3bj')
         if self.BrokenSymmetry():
             lines.append(b'guess_mix true')
@@ -134,8 +134,15 @@ class EcceQM(Generator):
             # Off is the engine default: old calculations keep their input.
             if v('ES.Theory.ECCEQM.ExcitedMethod').startswith(b'Full'):
                 lines.append(b'excited_method full')
+        # Frozen core and fitted MP2 where a fitting set exists are the engine defaults.
+        if self.MP2():
+            if v('ES.Theory.ECCEQM.MP2AllElectrons') == b'1':
+                lines.append(b'frozen_core false')
+            if v('ES.Theory.ECCEQM.MP2Fitting') == b'0':
+                lines.append(b'mp2_density_fitting false')
         # Implicit solvent (CPCM); none is the engine default and is not written.
-        solvent = v('ES.Theory.ECCEQM.Solvent')
+        # The engine refuses it with MP2, where the dialog greys it out.
+        solvent = v('ES.Theory.ECCEQM.Solvent') if not self.MP2() else b''
         if solvent == b'Custom':
             lines.append(b'epsilon ' + v('ES.Theory.ECCEQM.Epsilon'))
         elif solvent and solvent != b'None':
@@ -152,6 +159,10 @@ class EcceQM(Generator):
         return (self.value('Category') == b'DFT' and
                 self.value('ES.Theory.DFT.XCFunctionals') in (b'CAM-B3LYP', b'wB97X', b'LC-wPBE'))
 
+    # MP2 energies after Hartree-Fock: single points, no excited states.
+    def MP2(self):
+        return self.value('Category') == b'MP2'
+
     # Meta-GGAs have no response kernel in the engine: no excited states.
     def MetaGGA(self):
         return (self.value('Category') == b'DFT' and
@@ -160,7 +171,7 @@ class EcceQM(Generator):
     # A stored tick outlives a change to a setting ecce-qm refuses them with.
     def ExcitedStates(self):
         v = self.value
-        return (not self.MetaGGA() and v('ES.Theory.TDDFT.Use') == b'1' and
+        return (not self.MetaGGA() and not self.MP2() and v('ES.Theory.TDDFT.Use') == b'1' and
                 (self.Multiplicity() == b'1' or v('ES.Theory.ECCEQM.Unrestricted') == b'1') and
                 v('RunType') != b'IRC' and v('ES.Theory.ECCEQM.Virtuals') != b'Improved (IVO)' and
                 v('ES.Theory.ECCEQM.Solvent') in (b'', b'None'))
@@ -181,8 +192,13 @@ class EcceQM(Generator):
                 self.error(b"functional '" + functional + b"' is not offered by ECCE-QM.\n  Offered: " + b', '.join(sorted(XCKeyword)))
         elif category == b'SCF' and theory == b'HF':
             method = b'hf'
+        elif category == b'MP2':
+            # Restricted open-shell MP2 is not in the engine: an open shell is UMP2.
+            if self.value('RunType') not in (b'Energy', b''):
+                self.error(b'MP2 in ECCE-QM gives single-point energies only (no MP2 gradient): choose the run type Energy')
+            return (b'u' if self.Multiplicity() != b'1' or self.BrokenSymmetry() else b'') + b'mp2'
         else:
-            self.error(b"unsupported theory '" + category + b'/' + theory + b"'.\n  Supported: HF, DFT")
+            self.error(b"unsupported theory '" + category + b'/' + theory + b"'.\n  Supported: HF, DFT, MP2")
         unrestricted = self.value('ES.Theory.ECCEQM.Unrestricted') == b'1' and not (self.ExcitedStates() and self.Multiplicity() == b'1')
         return (b'u' if unrestricted or self.BrokenSymmetry() else b'') + method
 

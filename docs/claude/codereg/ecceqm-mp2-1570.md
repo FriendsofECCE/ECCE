@@ -24,3 +24,11 @@ issues: [1570]
 * **energy_total is the MP2 total** in the output and in `results.h5`; the HF
   energy is `energy_scf`. Importers that read `energy_total` get MP2.
 * Verified against Psi4 1.11 to 1e-10 Eh (`tests/qm/mp2`).
+* **Editor side**: MP2 is its own Theory (`category="MP2"` in ECCE-QM.edml, run type
+  Energy only), not a functional. `ecceqmtheory.py` and `.dlg` grey D3, solvent, IVO,
+  excited states and the ROHF choice for it; `ai.ecceqm` drops those settings anyway,
+  as a stored tick outlives the category. `MP2AllElectrons` and `MP2Fitting` are stored
+  as the opposite of the engine defaults being written: only 1 and 0 reach the deck.
+  The importer reads `mp2_frozen_core` and `mp2_density_fitting` back; `energy_mp2` is
+  matched by `^energy_mp2\s` so it does not catch `energy_mp2_correlation`.
+  Test: `tests/qm/mp2_deck_test.py`.

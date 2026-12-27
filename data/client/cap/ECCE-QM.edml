@@ -6,7 +6,7 @@
    on; there is nothing to install or register.
 
    Kept deliberately small, because it is for students: HF and DFT
-   (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE), Energy, Gradient, Geometry, Vibration,
+   (MP2 energies; SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE), Energy, Gradient, Geometry, Vibration,
    GeoVib and Transition State (Opt-TS: saddle-point search from the
    structure in the editor, then frequencies; Two Ends: from a
    reactant and a product) (ai.ecceqm's
@@ -156,6 +156,10 @@
     <runtype>Transition State (Opt-TS)</runtype>
     <runtype>Transition State (Two Ends)</runtype>
     <runtype>IRC</runtype>
+  </Theory>
+  <!-- Energy only: the engine has no MP2 gradient and refuses other run types. -->
+  <Theory category="MP2" name="MP2">
+    <runtype>Energy</runtype>
   </Theory>
 
   <TheorySummary>

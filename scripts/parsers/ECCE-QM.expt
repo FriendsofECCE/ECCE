@@ -156,7 +156,11 @@ method = kv.get(b'method')
 # The deck writes a reference prefix (r, u, ro) in front of the method name.
 if method:
     method = re.sub(rb'^(ro|u|r)(?=hf$|svwn$|pbe0?$|r2scan$|tpssh?$|b3lyp$|cam-b3lyp$|wb97x$|lc-wpbe$)', b'', method)
-category, theory = (b'SCF', b'HF') if method == b'hf' else (b'DFT', b'DFT')
+# The output of an MP2 run names the method mp2 (ump2 for an open shell).
+if method:
+    method = re.sub(rb'^(ro|u|r)(?=mp2$)', b'', method)
+category, theory = ((b'SCF', b'HF') if method == b'hf' else
+                    (b'MP2', b'MP2') if method == b'mp2' else (b'DFT', b'DFT'))
 functional = {b'svwn': b'SVWN', b'pbe': b'PBE', b'b3lyp': b'B3LYP', b'pbe0': b'PBE0',
               b'r2scan': b'r2SCAN', b'tpss': b'TPSS', b'tpssh': b'TPSSh',
               b'cam-b3lyp': b'CAM-B3LYP', b'wb97x': b'wB97X', b'lc-wpbe': b'LC-wPBE'}
@@ -179,6 +183,12 @@ if kv.get(b'dispersion') == b'D3(BJ)':
     settings.append((b'ES.Theory.ECCEQM.Dispersion', b'1'))
 if not kv.get(b'broken_symmetry', b'not').startswith(b'not'):
     settings.append((b'ES.Theory.ECCEQM.BrokenSymmetry', b'1'))
+if method == b'mp2':
+    # Frozen core and fitted MP2 are the engine defaults.
+    if kv.get(b'mp2_frozen_core', b'').split()[:1] == [b'false']:
+        settings.append((b'ES.Theory.ECCEQM.MP2AllElectrons', b'1'))
+    if kv.get(b'mp2_density_fitting') == b'false':
+        settings.append((b'ES.Theory.ECCEQM.MP2Fitting', b'0'))
 if b'density_fitting' in kv:
     settings.append((b'ES.Theory.ECCEQM.DensityFitting', b'1'))
 if b'solvent' in kv:

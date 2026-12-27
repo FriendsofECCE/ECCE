@@ -13,6 +13,7 @@ META_GGA = ("r2SCAN", "TPSS", "TPSSh")
 XC_DEFAULT = "B3LYP"
 META_NOTE = ("Meta-GGA: uses the kinetic-energy density. Frequencies are by finite differences "
              "of the gradient, so they take longer; no excited states.")
+MP2_NOTE = "Single-point energies only; the cost grows as about N\u2075 with the size of the basis."
 LRC_NOTE = ("Range-separated: worth it for charge-transfer excitations, anions and long chains. "
             "No density fitting, no D3(BJ); frequencies take longer and the integrals need twice the memory.")
 SOLVENTS = ["None", "Water", "Methanol", "Ethanol", "Acetonitrile", "DMSO",
@@ -95,6 +96,25 @@ class EcceqmTheoryPanel(EccePanel):
             self.metaNote.Wrap(360)
             dftSizer.AddWidget(self.metaNote)
             self.panelSizer.Add(dftSizer)
+
+        # MP2 (frozen core and fitting are the engine defaults, so a stored 0
+        # for "all electrons" and a stored 1 for fitting are the defaults too).
+        if EcceGlobals.Category == "MP2":
+            mp2Sizer = EcceBoxSizer(self, label="MP2", cols=1)
+            mp2Sizer.AddWidget(EcceCheckBox(self,
+                                            label=" Correlate all electrons (default: frozen core)",
+                                            name="ES.Theory.ECCEQM.MP2AllElectrons",
+                                            default=False,
+                                            export=1))
+            mp2Sizer.AddWidget(EcceCheckBox(self,
+                                            label=" Density-fitted MP2 (RI-MP2 where a fitting set exists)",
+                                            name="ES.Theory.ECCEQM.MP2Fitting",
+                                            default=True,
+                                            export=1))
+            note = wx.StaticText(self, label=MP2_NOTE)
+            note.Wrap(360)
+            mp2Sizer.AddWidget(note)
+            self.panelSizer.Add(mp2Sizer)
 
         # Open-shell systems use restricted open-shell orbitals (ROHF/ROKS)
         # unless "Unrestricted" is chosen; a singlet is closed-shell unless
@@ -232,8 +252,12 @@ class EcceqmTheoryPanel(EccePanel):
 
     def CheckDependency(self):
         openShell = EcceGlobals.SpinMultiplicity > 1
-        self.restricted.Enable(openShell)
-        self.unrestricted.Enable(openShell)
+        mp2 = EcceGlobals.Category == "MP2"
+        # An open-shell MP2 is always unrestricted (ai.ecceqm writes ump2).
+        self.restricted.Enable(openShell and not mp2)
+        self.unrestricted.Enable(openShell and not mp2)
+        self.virtuals.Enable(not mp2)
+        self.solvent.Enable(not mp2)
         self.broken.Enable(not openShell)
         for widget in (self.closedNote, self.broken, self.brokenNote):
             widget.Show(not openShell)
@@ -246,7 +270,7 @@ class EcceqmTheoryPanel(EccePanel):
             self.metaNote.Show(meta)
         self.fitting.Enable(not lrc)
         if self.excited:
-            offered = (not meta and (not openShell or self.unrestricted.GetValue()) and
+            offered = (not meta and not mp2 and (not openShell or self.unrestricted.GetValue()) and
                        self.virtuals.GetValue() == "Canonical" and solvent == "None")
             wanted = offered and self.excited.GetValue()
             self.excited.Enable(offered)
@@ -254,9 +278,9 @@ class EcceqmTheoryPanel(EccePanel):
             # Unrestricted orbitals give one list of states, whatever their spin.
             self.stateSpin.Enable(wanted and not openShell and not self.broken.GetValue())
             self.stateMethod.Enable(wanted)
-        self.epsilon.Enable(solvent == "Custom")
+        self.epsilon.Enable(solvent == "Custom" and not mp2)
         svwn = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() == "SVWN"
-        self.dispersion.Enable(not svwn and not lrc)
+        self.dispersion.Enable(not svwn and not lrc and not mp2)
         self.Layout()
 
 
