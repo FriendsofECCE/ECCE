@@ -49,11 +49,13 @@ LOOP = r"""ecceLive() {
       }
       i++; done = at; n = bytes = 0
     }
-    END { if (done) printf "%.0f %d %d\n", done, i, every > "ecce-live-traj.state" }' > ecce-live-traj.new
+    END { if (done) printf "%.0f %d %d\n", done, i, every > "ecce-live-traj.next" }' > ecce-live-traj.new
+  # The state names the frames only once they are in the file.
   cat ecce-live-traj.new >> ecce-live-traj.txt
+  [ ! -f ecce-live-traj.next ] || mv -f ecce-live-traj.next ecce-live-traj.state
 }
 livePlanned=$(@planned@)
-rm -f ecce-live-traj.txt ecce-live-traj.state ecce-live-traj.new
+rm -f ecce-live-traj.txt ecce-live-traj.state ecce-live-traj.new ecce-live-traj.next
 me=$$
 # Told to stop, it finishes the command it is at and leaves no sleep behind.
 ( trap 'kill $! 2>/dev/null; exit' TERM
@@ -64,7 +66,7 @@ livePid=$!
 # The status of the run stays $?.
 STOP = """liveStatus=$?
 kill $livePid 2>/dev/null; wait $livePid 2>/dev/null
-rm -f ecce-live-traj.state ecce-live-traj.new
+rm -f ecce-live-traj.state ecce-live-traj.new ecce-live-traj.next
 (exit "$liveStatus")
 """
 

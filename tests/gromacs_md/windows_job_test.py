@@ -145,9 +145,12 @@ def main():
         a = umbrella("wham", *([p for _, p in single] + ["--temp", "300", "--bins", "60"]))
         b = umbrella("wham", *(folders + ["--temp", "300", "--bins", "60"]))
         check("error" not in a and "error" not in b, "WHAM ran on both")
+        #  20 ps near the barrier wander more than 0.02 nm: two runs may differ by
+        #  as much as each one's own halves do.
         for i, (m, n) in enumerate(zip(a["drift"], b["drift"])):
-            check(abs(m["mean"] - n["mean"]) < 0.02, "window %d: mean distance %.3f and %.3f nm"
-                  % (i + 1, m["mean"], n["mean"]))
+            noise = max(0.02, abs(m["shift"]) + abs(n["shift"]))
+            check(abs(m["mean"] - n["mean"]) < noise, "window %d: mean distance %.3f and %.3f nm (noise %.3f)"
+                  % (i + 1, m["mean"], n["mean"], noise))
         #  The PMF is a difference: compare its shape, not its zero.
         pa = dict(zip(a["pmf"]["distance"], a["pmf"]["pmf"]))
         xb, yb = b["pmf"]["distance"], b["pmf"]["pmf"]

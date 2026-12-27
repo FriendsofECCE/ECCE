@@ -136,10 +136,13 @@ licensed separately from the University of Wisconsin. After installing it:
 - **Gaussian:** add the line `PATH /path/to/nbo7/bin` for Gaussian 16, and
   set `BINDIR` in NBO's own `gaunbo7` script to the same folder.
 
-In the Gaussian 16 theory panel, **NBO version** says which NBO to run. **NBO 7**
-and **NBO 6** need the external program installed as above. **Built-in
-(NBO 3.1)** is the NBO inside Gaussian 16 itself: it needs nothing extra and
-gives the natural population analysis, without the files the external NBO saves.
+In the Gaussian 16 theory panel, **NBO version** says which NBO to run.
+**Built-in (NBO 3.1)**, the default, is the NBO inside Gaussian 16 itself: it
+needs nothing extra and gives the natural population analysis, without the
+files the external NBO saves. **NBO 7** and **NBO 6** need the external program
+installed as above. When one of them is chosen and the machine's Gaussian 16
+entry (environment or commands) names no NBO, Launch warns that the job will
+have no NBO charges; the job is still submitted if you go on.
 
 ## Tell ECCE where the codes are
 

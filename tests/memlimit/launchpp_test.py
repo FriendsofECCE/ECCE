@@ -15,13 +15,14 @@ def check(ok, what):
     fails += not ok
 
 
-def run(script, deck, procs, limit):
+def run(script, deck, procs, limit, extra=()):
     with tempfile.TemporaryDirectory() as work:
         open(os.path.join(work, "in.deck"), "w").write(deck)
         lines = ["inputFile: in.deck", "numProcs: %d" % procs, "numNodes: 1", "runDir: /r",
                  "machineName: fake.example.org"]
         if limit:
             lines += ["memPerCoreMB: %d" % limit, "memLimitFrom: " + FROM, "machineRef: FakeAMD"]
+        lines += list(extra)
         open(os.path.join(work, "postParams"), "w").write("\n".join(lines) + "\n")
         p = subprocess.run([sys.executable, os.path.join(PARSERS, script), "-p", "postParams"],
                            cwd=work, capture_output=True, text=True)
@@ -52,6 +53,22 @@ def main():
     check(rc == 0 and "NWChem asks for 4000 MB per core" in out, "NWChem: memory 4 gb per process warns")
     rc, out = run("nwchem.launchpp", NW.replace("memory 4 gb\n", ""), 2, 2500)
     check(rc == 0 and "ECCE-LAUNCH-WARNING" not in out, "NWChem without memory is quiet")
+
+    # NBO 6/7 are separate programs (#1567): a warning when the machine's
+    # Gaussian 16 entry does not name one; the built-in NBO never warns.
+    nbo7 = G16.replace("SP\n", "SP Pop=(NBO7,savenbos,full)\n")
+    rc, out = run("gaussian-16.launchpp", nbo7, 1, 0, ["codeSetup: "])
+    check(rc == 0 and out.count("ECCE-LAUNCH-WARNING") == 1 and "asks for NBO 7" in out
+          and "Built-in" in out, "Gaussian 16: NBO 7 on a machine that names none warns")
+    rc, out = run("gaussian-16.launchpp", nbo7, 4, 2500, ["codeSetup: "])
+    check(rc == 0 and out.count("ECCE-LAUNCH-WARNING") == 1 and "asks for NBO 7" in out
+          and "3000 MB per core" in out, "Gaussian 16: NBO and memory warnings under one marker")
+    rc, out = run("gaussian-16.launchpp", nbo7, 1, 0, ["codeSetup: PATH /opt/nbo7/bin "])
+    check(rc == 0 and "ECCE-LAUNCH-WARNING" not in out, "Gaussian 16: NBO 7 named in the environment is quiet")
+    rc, out = run("gaussian-16.launchpp", nbo7, 1, 0)
+    check(rc == 0 and "ECCE-LAUNCH-WARNING" not in out, "Gaussian 16: no codeSetup (older ECCE) is quiet")
+    rc, out = run("gaussian-16.launchpp", G16.replace("SP\n", "SP Pop=(NBO,full)\n"), 1, 0, ["codeSetup: "])
+    check(rc == 0 and "ECCE-LAUNCH-WARNING" not in out, "Gaussian 16: built-in NBO is quiet")
     print("FAILED: %d" % fails if fails else "all passed")
     return 1 if fails else 0
 

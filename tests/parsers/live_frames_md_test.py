@@ -55,8 +55,15 @@ def run(top, code, frames, stops, limit=None):
                                                            'lmp' if code == 'lammps' else 'ecce-md'))
     fake.chmod(0o755)
     (folder / 'user/.ECCE').mkdir(parents=True)
+    #  The append of new frames made slow, as on a busy machine: the state the
+    #  test waits for must not name frames the live file does not have yet.
+    slow = folder / 'slow'
+    slow.mkdir()
+    (slow / 'cat').write_text('#!/bin/sh\n[ "$1" != ecce-live-traj.new ] || sleep 1\nexec /bin/cat "$@"\n')
+    (slow / 'cat').chmod(0o755)
     env = dict(os.environ, ECCE_HOME=str(REPO), HOME=str(folder / 'user'), ECCE_REALUSERHOME=str(folder / 'user'),
-               ECCE_LAMMPS=str(fake), ECCE_ECCEMD=str(fake), ECCE_LIVE_SECONDS='0.2')
+               ECCE_LAMMPS=str(fake), ECCE_ECCEMD=str(fake), ECCE_LIVE_SECONDS='0.2',
+               PATH=str(slow) + os.pathsep + os.environ['PATH'])
     (folder / 'user/.ECCE/CONFIG.localhost').write_text('LAMMPS: %s\n' % fake)
     made = subprocess.run([sys.executable, str(REPO / 'scripts/gensub'), '-H', 'localhost', '-Q', 'Shell', '-c',
                            'LAMMPS' if code == 'lammps' else 'ECCE-MD', '-r', str(folder), '-i', names[0], '-o', names[1],
@@ -82,7 +89,7 @@ def run(top, code, frames, stops, limit=None):
     check('Final exit status = 0' in out + (folder / names[1]).read_text(), folder.name + ': the job ended well', out[-500:])
     live = (folder / LIVE).read_bytes()
     check(all(b.startswith(a) for a, b in zip(seen, seen[1:] + [live])), folder.name + ': only added to')
-    check(not list(folder.glob('ecce-live-traj.state')) + list(folder.glob('ecce-live-traj.new')),
+    check(not list(folder.glob('ecce-live-traj.state')) + list(folder.glob('ecce-live-traj.new')) + list(folder.glob('ecce-live-traj.next')),
           folder.name + ': no working files are left')
     return folder, seen
 
