@@ -1,5 +1,5 @@
 /*
- * ecce-series [--charge N] [--mult M] [basis=EL:SET,...] <template> <folder> <structure>...  (#621)
+ * ecce-series [--charge N] [--mult M] [basis=EL:SET,...] [set=KEY:VALUE]... <template> <folder> <structure>...  (#621)
  *
  * One new calculation per structure in <folder>, each the template's setup
  * (code, theory, run type, details, basis set, launch settings) with its own
@@ -8,7 +8,10 @@
  * comment line, else --charge/--mult) or a stored calculation (its final
  * geometry, charge and multiplicity). Paths are in the local data folder, or
  * URLs. basis=Hg:def2-tzvpp,*:6-31G* sets a set per element or atom, as the
- * Calculation Editor does. Works on the data directly: an open Organizer shows the new
+ * Calculation Editor does. set=ES.Runtype.GeomOpt.InitialHessian:Calculate
+ * (repeatable) changes one stored setting of the template (its SetupParams
+ * key) in every new calculation; a key the template does not store makes
+ * nothing and lists the template's keys. Works on the data directly: an open Organizer shows the new
  * calculations after the folder is refreshed.
  *
  * Prints "name: made <url>" or "name: not made: reason". Exit 0: all made;
@@ -48,12 +51,21 @@ int main(int argc, char **argv)
   }
   int charge = 0, mult = 0;
   string basis;
+  Series::Settings settings;
   vector<string> args;
   for (int i = 1; i < argc; i++) {
     string a = argv[i];
     if (a == "--charge" && i + 1 < argc) charge = atoi(argv[++i]);
     else if (a == "--mult" && i + 1 < argc) mult = atoi(argv[++i]);
     else if (a.compare(0, 6, "basis=") == 0) basis = a.substr(6);
+    else if (a.compare(0, 4, "set=") == 0) {
+      const string::size_type colon = a.find(':', 4);
+      if (colon == string::npos || colon == 4) {
+        std::cerr << "set= needs KEY:VALUE, e.g. set=ES.Runtype.GeomOpt.InitialHessian:Calculate" << std::endl;
+        return 64;
+      }
+      settings.push_back(std::make_pair(a.substr(4, colon - 4), a.substr(colon + 1)));
+    }
     else args.push_back(a);
   }
   if (args.size() == 2 && args[0] == "--fukui") {
@@ -70,7 +82,7 @@ int main(int argc, char **argv)
     return ok ? 0 : 1;
   }
   if (args.size() < 3) {
-    std::cerr << "usage: ecce-series [--charge N] [--mult M] [basis=EL:SET,...] <template calculation> "
+    std::cerr << "usage: ecce-series [--charge N] [--mult M] [basis=EL:SET,...] [set=KEY:VALUE]... <template calculation> "
                  "<folder> <structure.xyz or calculation>...\n"
                  "       ecce-series --fukui <finished calculation>" << std::endl;
     return 64;
@@ -92,7 +104,7 @@ int main(int argc, char **argv)
       else { std::cout << a << ": not made: " << why << std::endl; allOk = false; }
     }
   }
-  vector<Series::Outcome> r = Series::make(EcceURL(tUrl), EcceURL(fUrl), sources, charge, mult, "", basis);
+  vector<Series::Outcome> r = Series::make(EcceURL(tUrl), EcceURL(fUrl), sources, charge, mult, "", basis, settings);
   for (size_t i = 0; i < r.size(); i++) {
     if (r[i].ok) std::cout << r[i].name << ": made " << r[i].url
                            << (r[i].note.empty() ? "" : " (" + r[i].note + ")") << std::endl;

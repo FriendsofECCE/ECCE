@@ -2403,8 +2403,11 @@ code, takes over the implicit solvent between ECCE-SE, ECCE-QM, ORCA, Gaussian 1
 and CREST (`SolventCarry`); a sentence says when the other code lacks it. A solvent given
 by its dielectric constant goes only to ECCE-SE and ECCE-QM. For a list of
 structures or xyz files: Tools > Batch Add from SMILES (`batch-from-smiles`). You:
-`ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] <template> <folder> <file.xyz>...` makes one Ready calculation
-per structure with the template's setup; `ecce-batch-smiles` does the
+`ecce-series [basis=Hg:def2-tzvpp,*:6-31++g**] [set=KEY:VALUE]... <template> <folder> <file.xyz>...` makes one Ready calculation
+per structure with the template's setup; `set=` (repeatable) replaces a setting the template stores
+(SetupParams key, e.g. `set=ES.Runtype.GeomOpt.InitialHessian:Calculate`, `set=ES.Theory.SCF.MemorySize:4`
+in GB per core) before the deck is written, and marks it enabled as the editor's `detail` does; a key
+the template does not store makes nothing (exit 1, the line lists its keys). Test: `series_cli`; `ecce-batch-smiles` does the
 SMILES table; then `ecce-launch` the Ready calculations. A different run
 type needs a different template.
 

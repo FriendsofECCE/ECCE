@@ -2,6 +2,7 @@
 #define SERIES_HH
 
 #include <string>
+#include <utility>
 #include <vector>
 
 class EcceURL;
@@ -33,12 +34,17 @@ namespace Series {
   /// settings are kept), its results dropped, the basis set rebuilt from the
   /// template's basis name when the elements differ, and its deck generated.
   /// A non-empty basis ("Hg:def2-tzvpp,*:6-31G*", see BasisSteps.H) is then
-  /// assigned per element or atom, as the editor does.
+  /// assigned per element or atom, as the editor does.  Each of settings
+  /// (key, value) replaces a stored setting of the template (SetupParams key)
+  /// before the deck is written; a key the template does not store makes
+  /// nothing and the note lists the template's keys.
+  typedef std::vector<std::pair<std::string, std::string> > Settings;
   std::vector<Outcome> make(const EcceURL& templ, const EcceURL& folder,
                             const std::vector<std::string>& sources,
                             int defaultCharge = 0, int defaultMult = 0,
                             const std::string& nameSuffix = "",
-                            const std::string& basis = "");
+                            const std::string& basis = "",
+                            const Settings& settings = Settings());
 
   /// "New from This > Create Fukui Calculations" (#802): two single points at
   /// the final geometry and level of a finished calculation, one with an

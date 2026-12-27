@@ -258,6 +258,31 @@ def main():
             check(r.returncode == 1 and all(w in r.stdout for w in words) and
                   r.stdout.count("\n") == 1,
                   "basis=%s is refused with one line naming %s" % (spec, words))
+        # set=KEY:VALUE changes a stored setting of the template in every new one.
+        fs = os.path.join(project, "series-set")
+        os.makedirs(fs)
+        shutil.copy(PROJECT_META, os.path.join(fs, ".ecce-meta"))
+        sxyz = os.path.join(work, "sw.xyz")
+        open(sxyz, "w").write("3\n\n" + WATER)
+        r = subprocess.run([exe, "set=ES.Theory.SCF.Memory:1", "set=ES.Theory.SCF.MemorySize:3",
+                            tplg, fs, sxyz], env=env, capture_output=True, text=True, timeout=300)
+        print(r.stdout + r.stderr)
+        inp = os.path.join(fs, "sw", "Inputs")
+        text = " ".join(open(os.path.join(inp, f), errors="replace").read()
+                        for f in os.listdir(inp)) if os.path.isdir(inp) else ""
+        check(r.returncode == 0 and re.search(r"(?mi)^%mem=3GB$", text) is not None,
+              "set= turns the memory on at 3 GB in the deck (%d)" % r.returncode)
+        stored = open(os.path.join(fs, "sw", "Parameters", "SetupParams")).read() \
+            if os.path.exists(os.path.join(fs, "sw", "Parameters", "SetupParams")) else ""
+        check("ES.Theory.SCF.MemorySize|3|" in stored, "the new calculation stores the setting")
+        r = subprocess.run([exe, "set=ES.Theory.SCF.NoSuchKey:1", tplg, fs, os.path.join(work, "sx.xyz")],
+                           env=env, capture_output=True, text=True, timeout=300)
+        check(r.returncode == 1 and "ES.Theory.SCF.NoSuchKey" in r.stdout and
+              "ES.Theory.SCF.MemorySize" in r.stdout and not os.path.exists(os.path.join(fs, "sx")),
+              "an unknown key is refused with the template's keys")
+        r = subprocess.run([exe, "set=nocolon", tplg, fs, sxyz], env=env,
+                           capture_output=True, text=True, timeout=300)
+        check(r.returncode == 64, "set= without KEY:VALUE is a usage error (%d)" % r.returncode)
     finally:
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)
