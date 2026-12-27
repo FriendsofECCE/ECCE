@@ -67,6 +67,10 @@ PANELS = (
     "Forward Rate Constant Plot--TST/CVT Ratio", "1D Metadynamics Potential",
 )
 
+#  Panels the Properties menu only offers, made when chosen (#1552): not in
+#  the list, so opened by name on a calculation with a structure.
+OFFERED = {"Isotope Pattern": "formaldehyde"}
+
 
 def put(calc, key, text):
     with open(os.path.join(calc, "Props", key), "w") as f:
@@ -172,6 +176,7 @@ def main():
             entries = [l.split("/", 1)[1].strip() for l in text.splitlines()
                        if l.startswith("BUILDER: entry ") and "/" in l]
             check(entries, "%s: the Properties list has entries" % name)
+            entries += [p for p, on in OFFERED.items() if on == name and p not in entries]
             entries = [e for e in entries if e not in met and
                        (not args.only or args.only in e or args.only in name)]
             if not entries:
