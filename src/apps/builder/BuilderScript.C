@@ -3077,6 +3077,10 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             lines += (i ? "|" : "") + std::string(pc->vLinesShown()[i].utf8_str());
           wxString text = mp->summary();
           text.Replace("\n", "|");
+          double xlo = 0, xhi = 0;
+          if (pc) pc->shownX(&xlo, &xhi);
+          fprintf(stderr, "BUILDER: mdplot xrange=%.1f %.1f keyrows=%d\n", xlo, xhi,
+                  pc ? pc->keyRowsDrawn() : -1);
           fprintf(stderr, "BUILDER: mdplot curves=%s\nBUILDER: mdplot vlines=%s\n"
                   "BUILDER: mdplot text=%s\n", curves.c_str(), lines.c_str(),
                   (const char *)text.utf8_str());

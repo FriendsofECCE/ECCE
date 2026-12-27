@@ -29,6 +29,7 @@
 #include <wx/panel.h>
 #include <wx/settings.h>
 #include <wx/timer.h>
+#include <wx/tooltip.h>
 
 #include "tdat/VibSpectrum.H"
 #include "wxgui/PlotStyle.H"
@@ -192,12 +193,26 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
     }
     /** A dashed vertical line at x, labelled in its own row under the
      *  tick labels (an atom's position along a line profile). */
-    void addVLine(double x, const wxString& label)
+    void addVLine(double x, const wxString& label, const wxColour& colour = wxNullColour)
     {
       p_vlines.push_back(std::make_pair(x, label));
+      p_vlineColours.push_back(colour);
       Refresh();
     }
-    void clearVLines() { p_vlines.clear(); Refresh(); }
+    void clearVLines() { p_vlines.clear(); p_vlineColours.clear(); Refresh(); }
+    /** The lines as short ticks on the x axis in their own colour, named on
+     *  hover: many closely spaced lines (v_p, mean, rms of four gases) would
+     *  otherwise need a column of labels below the axis. */
+    void setVLineMarks(bool on) { p_vlineMarks = on; Refresh(); }
+    /** The names of the ticks under x pixel `px` (hover), "" if none. */
+    wxString vLineMarksAt(int px) const
+    {
+      wxString names;
+      for (size_t i = 0; i < p_vlines.size(); i++)
+        if (std::abs(xOf(p_vlines[i].first) - px) <= 3)
+          names += (names.empty() ? "" : "\n") + p_vlines[i].second;
+      return names;
+    }
     /** A tinted band over x in [from, to] behind the curves (occupied levels). */
     void setShadeX(double from, double to, bool on = true) { p_shadeOn = on; p_shadeLo = from; p_shadeHi = to; Refresh(); }
     int vLineCount() const { return (int)p_vlines.size(); }
@@ -463,7 +478,7 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
       //  The axis title sits on the bottom edge of the canvas and the plot
       //  leaves room above it, so a font taller than GetCharHeight() says
       //  (GTK scaling, descenders) cannot push it out of view.
-      const bool haveV = p_showXAxis && !p_vlines.empty();
+      const bool haveV = p_showXAxis && !p_vlines.empty() && !p_vlineMarks;
       //  As many rows of line labels as placing them left to right needs,
       //  the way they are drawn below: closely spaced lines (v_p, mean and
       //  rms of two gases) otherwise lose labels.
@@ -556,10 +571,18 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
         dc.DrawLine(p_plot.x, yOf(0.0), p_plot.GetRight(), yOf(0.0));
       }
       dc.SetPen(wxPen(p_palette.axis, 1, wxPENSTYLE_SHORT_DASH));
+      if (p_vlineMarks) p_vlinesShown.clear();
       for (size_t i = 0; i < p_vlines.size(); i++) {
         const int x = xOf(p_vlines[i].first);
-        if (x >= p_plot.x && x <= p_plot.GetRight())
+        if (x < p_plot.x || x > p_plot.GetRight()) continue;
+        if (p_vlineMarks) {
+          const wxColour c = p_vlineColours[i].IsOk() ? p_vlineColours[i] : p_palette.axis;
+          dc.SetPen(wxPen(c, 2));
+          dc.DrawLine(x, p_plot.GetBottom() - kMarkLength, x, p_plot.GetBottom());
+          p_vlinesShown.push_back(p_vlines[i].second);
+        } else {
           dc.DrawLine(x, p_plot.y, x, p_plot.GetBottom());
+        }
       }
       for (size_t c = 0; c < p_curves.size(); c++) paintCurve(dc, (int)c);
       if (pointOk(p_refCurve, p_refIndex)) {
@@ -654,6 +677,9 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
 
     std::vector< std::pair<double, wxString> > p_vlines;
     std::vector<wxString> p_vlinesShown;   // labels the last paint drew
+    std::vector<wxColour> p_vlineColours;
+    bool p_vlineMarks = false;
+    static const int kMarkLength = 10;
     static const int kMaxVRows = 6;
     bool p_zeroLine = false;
     bool p_shadeOn = false;
@@ -1210,6 +1236,14 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
       int c = -1, i = -1;
       const bool hit = p_plot.Contains(p) && pointAt(p, &c, &i);
       if (!hit) { c = -1; i = -1; }
+      if (p_vlineMarks) {
+        const wxString names = !hit && p.y >= p_plot.GetBottom() - kMarkLength - 4 &&
+            p.y <= p_plot.GetBottom() + 4 ? vLineMarksAt(p.x) : wxString();
+        if (names != GetToolTipText()) {
+          if (names.empty()) UnsetToolTip();
+          else SetToolTip(names);
+        }
+      }
       if (hit || p_hoverCurve >= 0) {
         p_hoverCurve = c;
         p_hoverIndex = i;

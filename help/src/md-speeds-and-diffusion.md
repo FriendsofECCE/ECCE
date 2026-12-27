@@ -26,10 +26,16 @@ distribution,
 f(v) = 4π (m / 2πk<sub>B</sub>T)<sup>3/2</sup> v² exp(−mv² / 2k<sub>B</sub>T),
 
 for the run's reference temperature T (the `ref-t` of its parameter file) and
-the atom mass m from its topology. Three vertical lines mark the speeds of that
-curve: the most probable speed (√(2k<sub>B</sub>T/m)), the mean speed
-(√(8k<sub>B</sub>T/πm)) and the root-mean-square speed (√(3k<sub>B</sub>T/m)).
-The text above the plot gives the measured mean and rms speeds beside them.
+the atom mass m from its topology. Three short ticks on the speed axis, in the
+colour of the gas, mark the speeds of that curve: the most probable speed
+v<sub>p</sub> (√(2k<sub>B</sub>T/m)), the mean speed (√(8k<sub>B</sub>T/πm)) and the
+root-mean-square speed (√(3k<sub>B</sub>T/m)); hold the pointer over a tick to see
+its name. The legend has one entry per gas.
+
+The table above the plot gives, for each gas, the measured mean and rms speeds
+with the Maxwell-Boltzmann value in brackets, and v<sub>p</sub>. The speed axis
+ends where the Maxwell-Boltzmann curves have fallen to 1 % of their peak; the
+rest of the tail is still in the exported CSV, and zooming out shows it.
 
 The speeds need the velocities of the run, saved with `nstvout`; a run without
 them has no speed distribution. **Compare...** draws selected calculations of the

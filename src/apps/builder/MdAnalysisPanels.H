@@ -9,6 +9,7 @@
 
 class wxButton;
 class wxCheckBox;
+class wxFlexGridSizer;
 class wxStaticText;
 class wxTextCtrl;
 class XYPlotCanvas;
@@ -34,7 +35,7 @@ class MdAnalysisPanel : public PropertyPanel
       bool exportCsv(const wxString& path);
       int curves() const { return p_curveTotal; }
       /** The text the panel shows above its plot. */
-      wxString summary() const;
+      virtual wxString summary() const;
       XYPlotCanvas *plot() const { return p_plot; }
 
    protected:
@@ -100,9 +101,15 @@ class SpeedPanel : public MdAnalysisPanel
       virtual void redraw();
       virtual std::string csvText();
 
+   public:
+      /** The table (a line per gas, cells joined by tabs) and the note. */
+      virtual wxString summary() const;
+
    private:
       std::vector<SpeedCurve> p_own;
       std::vector<std::vector<SpeedCurve>> p_other;
+      wxFlexGridSizer *p_table = nullptr;   // gas | mean | rms | v_p
+      std::vector<std::vector<wxString>> p_rows;
 };
 
 /** MSD of the molecules against lag time, with the Einstein fit for D. */

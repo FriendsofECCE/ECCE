@@ -61,6 +61,30 @@ def fit(rec, lo, hi):
     return (n * sxy - sx * sy) / (n * sxx - sx * sx) / 6 * 1000   # 1e-5 cm2/s
 
 
+def speeds(s, display, env, wrappers, project, png):
+    """#1564: the four gases of noble_gas_speeds at the default panel size."""
+    calc = os.path.join(project, "noble_gas_speeds")
+    shutil.copytree(os.path.join(EXAMPLES, "eccemd-noble_gas_speeds", "stored",
+                                 "noble_gas_speeds"), calc)
+    text, _ = bo.runScript(
+        s, display, env, wrappers, ["-context", "file://" + calc + "/"],
+        ["wait 6000", "plotheights", "mdplot speed", "shot noble", "quit"], png, "mdnoble",
+        {"ECCE_OPEN_PANEL": "Speed Distribution"})
+    curves = (re.findall(r"mdplot curves=(.*)", text) or [""])[0].split("|")
+    lines = (re.findall(r"mdplot text=(.*)", text) or [""])[0].split("|")
+    xr = re.findall(r"mdplot xrange=([\d.]+) ([\d.]+) keyrows=(\d+)", text)
+    h = re.findall(r"plotheight (\d+) seen \d+ width \d+ pane \d+x(\d+) in Speed", text)
+    say("noble gases: legend %s; text %s; x %s; plot/pane %s" % (curves, lines, xr, h))
+    named = [c for c in curves if c]
+    check(len(named) == 4, "noble_gas_speeds: four legend entries (%d)" % len(named))
+    check(sum(1 for l in lines if "\t" in l) == 4 and
+          sum(1 for l in lines if l.startswith("Dots: simulation")) == 1,
+          "noble_gas_speeds: a table of four gases and one note")
+    check(xr and float(xr[0][1]) < 1200, "noble_gas_speeds: the speed axis ends below 1200 m/s")
+    check(h and int(h[0][0]) * 2 >= int(h[0][1]),
+          "noble_gas_speeds: the plot has at least half the panel's height")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=os.path.join(REPO, "build"))
@@ -97,6 +121,8 @@ def main():
         display = xdisplay.Display().__enter__()
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
+        if os.path.isdir(os.path.join(build, "test-packs")):
+            env["ECCE_PACK_DIRS"] = os.path.join(build, "test-packs")
         project = os.path.join(s.localData(), "users", "local", "qm")
         os.makedirs(project, exist_ok=True)
         shutil.copy(bo.PROJECT_META, os.path.join(project, ".ecce-meta"))
@@ -130,16 +156,16 @@ def main():
         vlines = (re.findall(r"mdplot vlines=(.*)", text) or [""])[0].split("|")
         lines = (re.findall(r"mdplot text=(.*)", text) or [""])[0].split("|")
         say("legend: %s; line labels: %s; text: %s" % (curves, vlines, lines))
-        check("Ar (ar-gas-300K) simulation" in curves and "He (he-gas) simulation" in curves,
-              "each run's legend reads 'element (run)'")
+        named = [c for c in curves if c]
+        check(named == ["~Ar (ar-gas-300K)", "~He (he-gas)"],
+              "one legend entry per gas, 'element (run)', on its dashed line (#1564)")
         check(not any("_" in c for c in curves), "no CSV column name in the legend")
-        check("~He (he-gas) Maxwell\u2013Boltzmann, 300 K" in curves,
-              "the Maxwell-Boltzmann curve is dashed")
         check(len(vlines) == 6 and "rms Ar 300 K" in vlines and "rms He 300 K" in vlines,
-              "all six line labels are drawn, with the temperature")
-        check(len(lines) >= 2 and not any(re.match(r"\s*(\d|m/s)", l) for l in lines)
-              and not any(l.rstrip().endswith("\u209a") for l in lines),
-              "the text wraps between items, not inside one")
+              "all six markers are drawn, named with the temperature")
+        rows = [l.split("\t") for l in lines if "\t" in l]
+        check(len(rows) == 2 and all(len(r) == 4 for r in rows),
+              "the summary is a table, a row of gas, mean, rms and v_p per gas")
+        check(any(l.startswith("Dots: simulation") for l in lines), "one note for dots and lines")
         if os.path.exists(sp1) and os.path.exists(sp2):
             one, two = open(sp1).read(), open(sp2).read()
             check("speed_m/s,Ar_measured,Ar_MB" in one and "He_measured" not in one,
@@ -150,6 +176,7 @@ def main():
             check(abs(mean - 398.7) < 3, "measured mean argon speed %.1f m/s, theory 398.7" % mean)
         else:
             check(False, "the CSVs exist")
+        speeds(s, display, env, wrappers, project, png)
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             ["wait 6000", "shot panel", "mdfit 263 1000", "mdcsv msd %s" % ms1,

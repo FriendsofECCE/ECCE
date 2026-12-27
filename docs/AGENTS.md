@@ -2301,11 +2301,17 @@ thermochemistry, spectra and band matching, MD speeds and diffusion, MD
 Analysis. Each has a help page named in `help/src/index.md`.
 
 The Speed Distribution and Displacement panels name each run by its study
-(a GROMACS run) or calculation, as "Ar (ar-gas-300K) simulation"; with runs
-compared, line labels carry the temperature ("rms Ar 300 K"). Builder scene
-hooks: `mdcsv`, `mdcompare`/`comparewith`, `mdfit`, `mdloglog`, and `mdplot
-speed|msd`, which prints the legend (`~` before a dashed curve), the line
-labels the last paint drew and the text above the plot, `|`-separated
+(a GROMACS run) or calculation; with runs compared, line labels carry the
+temperature ("rms Ar 300 K"). Speed Distribution (#1564): one legend entry per
+gas ("Ar", or "Ar (ar-gas-300K)" with runs compared) on its dashed
+Maxwell-Boltzmann line, the dots unnamed; v<sub>p</sub>, mean and rms as ticks on
+the axis in the gas's colour, named on hover (`XYPlotCanvas::setVLineMarks`); a
+table gas | mean | rms | v<sub>p</sub> above the plot (Maxwell-Boltzmann in
+brackets) and one note; x to where the curves fall to 1 % of their peak.
+Builder scene hooks: `mdcsv`, `mdcompare`/`comparewith`, `mdfit`, `mdloglog`,
+and `mdplot speed|msd`, which prints the legend (`~` before a dashed curve),
+the markers the last paint drew, the text above the plot (`|` between lines,
+tabs between table cells) and `mdplot xrange=<lo> <hi> keyrows=N`
 (`tests/apps/md_analysis_panels_test.py`).
 
 The Density Profile panel shows only its mode and atoms, the **Options**

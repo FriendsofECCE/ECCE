@@ -336,6 +336,11 @@ bool SpeedPanel::Create(IPropCalculation *calculation, wxWindow *parent,
   if (!build(calculation, parent, id, pos, size, style, name)) return false;
   p_plot->setXAxisLabel("Speed (m/s)");
   p_plot->setYAxisLabel("Probability density (10⁻³ s/m)");
+  //  v_p, mean and rms of each gas: ticks on the axis, named on hover.
+  p_plot->setVLineMarks(true);
+  p_table = new wxFlexGridSizer(4, 2, 14);
+  GetSizer()->Insert(0, p_table, 0, wxLEFT | wxRIGHT | wxTOP, 6);
+  redraw();
   return true;
 }
 
@@ -348,13 +353,26 @@ void SpeedPanel::loadRecords(const std::vector<std::string>& own,
     if (!decodeSpeed(other[i], p_other[i])) p_other[i].clear();
 }
 
+//  Where the Maxwell-Boltzmann curve has fallen to 1 % of its peak: the plot
+//  ends there, the tail stays in the data and the CSV.
+static double speedTail(double mass, double T)
+{
+  const double vp = mbMostProbable(mass, T);
+  const double peak = mbDensity(vp, mass, T);
+  double v = vp;
+  while (v < 50 * vp && mbDensity(v, mass, T) > 0.01 * peak) v += 0.01 * vp;
+  return v;
+}
+
 void SpeedPanel::redraw()
 {
   p_plot->clearCurves();
   p_plot->clearVLines();
   p_curveTotal = 0;
-  wxString text;
+  p_rows.clear();
   int series = 0;
+  double xEnd = 0, refT = 0;
+  bool oneT = true;
   for (size_t pass = 0; pass <= p_other.size(); pass++) {
     const std::vector<SpeedCurve>& set = pass ? p_other[pass - 1] : p_own;
     const std::string run = pass ? p_compareRuns[pass - 1] :
@@ -367,35 +385,36 @@ void SpeedPanel::redraw()
         meas[b] = 1000 * c.density[b];
         mb[b] = 1000 * mbDensity(v[b], c.mass, c.refT);
       }
-      const wxString who = utf8(c.label + " (" + run + ")");
-      const int a = p_plot->addCurve(v, meas, who + " simulation", series, XYPlotCanvas::MARKERS);
+      //  One legend entry per gas, on its line; the dots share its colour.
+      const wxString who = p_other.empty() ? utf8(c.label) : utf8(c.label + " (" + run + ")");
+      const int a = p_plot->addCurve(v, meas, wxString(), series, XYPlotCanvas::MARKERS);
       p_plot->setCurveColour(a, p_plot->seriesColour(series));
-      const int b = p_plot->addCurve(v, mb, who + wxString::Format(wxString::FromUTF8(
-          " Maxwell\u2013Boltzmann, %.0f K"), c.refT), series, XYPlotCanvas::LINE);
+      const int b = p_plot->addCurve(v, mb, who, series, XYPlotCanvas::LINE);
       p_plot->setCurveColour(b, p_plot->seriesColour(series));
       //  Dashed, or it hides under the points it agrees with.
       p_plot->setCurveStyle(b, true, 2);
       //  With runs compared, two lines of one gas differ by temperature.
       const wxString what = p_other.empty() ? utf8(c.label) :
           utf8(c.label) + wxString::Format(" %.0f K", c.refT);
+      const wxColour colour = p_plot->seriesColour(series);
       p_plot->addVLine(mbMostProbable(c.mass, c.refT),
-                       wxString::FromUTF8("v\u209a ") + what);
-      p_plot->addVLine(mbMean(c.mass, c.refT), "mean " + what);
-      p_plot->addVLine(mbRms(c.mass, c.refT), "rms " + what);
+                       wxString::FromUTF8("vₚ ") + what, colour);
+      p_plot->addVLine(mbMean(c.mass, c.refT), "mean " + what, colour);
+      p_plot->addVLine(mbRms(c.mass, c.refT), "rms " + what, colour);
+      xEnd = std::max(xEnd, speedTail(c.mass, c.refT));
+      if (series && c.refT != refT) oneT = false;
+      refT = c.refT;
       series++;
       p_curveTotal += 2;
-      //  No-break spaces inside each item, so a wrap falls between items.
-      wxString line = wxString::Format(wxString::FromUTF8(
-          "%s (%s): mean speed %.0f m/s (Maxwell\u2013Boltzmann %.0f),\t"
-          "rms %.0f m/s (%.0f),\tmost probable v\u209a %.0f m/s"),
-                               utf8(c.label), utf8(run), c.mean, mbMean(c.mass, c.refT),
-                               c.rms, mbRms(c.mass, c.refT), mbMostProbable(c.mass, c.refT));
-      line.Replace(" ", wxString::FromUTF8("\u00a0"));
-      line.Replace("\t", " ");
-      text += line + "\n";
+      p_rows.push_back({who,
+          wxString::Format("%.0f (%.0f)", c.mean, mbMean(c.mass, c.refT)),
+          wxString::Format("%.0f (%.0f)", c.rms, mbRms(c.mass, c.refT)),
+          wxString::Format("%.0f", mbMostProbable(c.mass, c.refT))});
     }
   }
-  if (text.IsEmpty()) {
+  if (xEnd > 0) p_plot->setXWindow(0, 50 * ceil(xEnd / 50));
+  wxString text;
+  if (p_rows.empty()) {
     //  Another code than GROMACS says in its own words what saves them.
     MdAnalysisRun::Offer offer;
     TaskJob *job = dynamic_cast<TaskJob*>(getCalculation());
@@ -403,10 +422,41 @@ void SpeedPanel::redraw()
     text = "No velocities were saved in this run (nstvout in the .mdp file), so there is no speed distribution.";
     if (code && MdAnalysisRun::offer(code->name(), offer) && !offer.noVelocities.empty())
       text = utf8(offer.noVelocities);
+  } else {
+    text = wxString::FromUTF8("Dots: simulation; dashed line: Maxwell–Boltzmann");
+    text += oneT ? wxString::Format(" at %.0f K.", refT) : wxString(".");
+    text += wxString::FromUTF8(" In brackets: the Maxwell–Boltzmann value.");
   }
-  p_text->SetLabel(text.Trim());
+  if (p_table) {
+    p_table->Clear(true);
+    if (!p_rows.empty()) {
+      for (const char *h : {"Gas", "mean (m/s)", "rms (m/s)", "vₚ (m/s)"}) {
+        wxStaticText *t = new wxStaticText(this, wxID_ANY, wxString::FromUTF8(h));
+        t->SetFont(t->GetFont().Bold());
+        p_table->Add(t);
+      }
+      for (size_t r = 0; r < p_rows.size(); r++)
+        for (size_t k = 0; k < p_rows[r].size(); k++) {
+          wxStaticText *t = new wxStaticText(this, wxID_ANY, p_rows[r][k]);
+          if (k == 0) t->SetForegroundColour(p_plot->seriesColour((int)r));
+          p_table->Add(t, 0, k ? wxALIGN_RIGHT : 0);
+        }
+    }
+  }
+  p_text->SetLabel(text);
   p_text->Wrap(GetSize().x > 100 ? GetSize().x - 16 : 360);
   Layout();
+}
+
+wxString SpeedPanel::summary() const
+{
+  wxString all;
+  for (const std::vector<wxString>& row : p_rows) {
+    wxString line;
+    for (const wxString& cell : row) line += (line.empty() ? "" : "\t") + cell;
+    all += line + "\n";
+  }
+  return all + (p_text ? p_text->GetLabel() : wxString());
 }
 
 std::string SpeedPanel::csvText()
