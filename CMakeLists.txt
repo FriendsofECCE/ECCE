@@ -9037,6 +9037,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/built_test.py)
     set_tests_properties(lammps_built_system PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME lammps_mineral_ions
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/ions_test.py)
+    set_tests_properties(lammps_mineral_ions PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     add_test(NAME lammps_martini
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/martini_test.py)

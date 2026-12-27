@@ -3962,8 +3962,16 @@ beside it); salt N is that many NA and CL each; at most 100 000 atoms. Molecules
 fit give `# not as asked, ...` (Input Checker: UNSURE, `system`). Mineral keys: `MineralAngle`
 (0 | 250 | 500 | 1500), `MineralWater` (opc3 | opc | spce | tip3p | tip4pew); `minff_topology.py
 system` types the structure: O with two H within 1.25 Å is water, lone Li Na K Rb Cs F Cl Br I
-are ions, the rest the mineral. Proteins stay on a GROMACS Prepare. Test: `lammps_built_system`
-(no gmx, GMXLIB, GMXDATA or GROMACS share folder; the same deck and energy as the folder route).
+are ions, the rest the mineral. Ions (what GROMACS Prepare gives `genion`) are added on the client
+with `MineralIons` (none | to neutralise | to neutralise, with salt; default none, the deck is then
+unchanged), `MineralSalt` (mol/L, default 0.15, used with salt), `MineralCation` (Na | Li | K | Rb | Cs | Mg | Ca),
+`MineralAnion` (Cl | F | Br | I) and `MineralIonDistance` (nm, default 0.6): `md_ions.py` counts as genion does
+(salt pairs from concentration times box volume, then ions of one sign for the charge of the
+structure from `minff.json`), swaps waters for ions (each at least that far from the mineral and
+from earlier ions, minimum image, fixed random seed) and rewrites `[ molecules ]`; the deck says
+`+ N Na, M Cl ...`. Too few waters: the build stops and names the distance. Proteins stay on a GROMACS Prepare. Test: `lammps_built_system`
+(no gmx, GMXLIB, GMXDATA or GROMACS share folder; the same deck and energy as the folder route);
+`lammps_mineral_ions` (placement rules, and the counts against `gmx genion` when gmx is installed).
 
 A folder of Martini 3 beads (every bead type has a mass of 36, 45, 54 or 72) takes the same
 route (#1207); the settings are then Martini's, whatever `Cutoff`, `KspaceAccuracy`,

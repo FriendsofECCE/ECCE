@@ -5,6 +5,7 @@ mineral), so that the folder is read as a prepared one and no GROMACS is
 needed anywhere.  Each builder returns (what the deck says, a warning or '')."""
 
 import base64
+import json
 import math
 import os
 import subprocess
@@ -12,6 +13,7 @@ import sys
 from pathlib import Path
 
 import gmx_box
+import md_ions
 
 FOLDER, BOX, MINERAL = (b'a GROMACS run folder', b'a box of molecules', b'the structure shown, as a mineral (MINFF)')
 SOURCES = (FOLDER, BOX, MINERAL)
@@ -19,6 +21,10 @@ FORCE_FIELDS = (b'oplsaa', b'amber99sb-ildn', b'charmm27', b'gromos54a7')
 WATERS = (b'spce', b'tip3p', b'tip4p', b'tip4pew', b'spc')
 KINDS = (b'water', b'salt', b'lj', b'mol')
 MINFF_WATERS = (b'opc3', b'opc', b'spce', b'tip3p', b'tip4pew')
+IONS_NONE, IONS_NEUTRAL, IONS_SALT = (b'none', b'to neutralise', b'to neutralise, with salt')
+MINFF_IONS = (IONS_NONE, IONS_NEUTRAL, IONS_SALT)
+CATIONS = (b'Na', b'Li', b'K', b'Rb', b'Cs', b'Mg', b'Ca')
+ANIONS = (b'Cl', b'F', b'Br', b'I')
 # Lone atoms of these elements are ions; every other atom without a water
 # around it belongs to the mineral (Ca or Mg can be either and stay mineral).
 IONS = {'Li', 'Na', 'K', 'Rb', 'Cs', 'F', 'Cl', 'Br', 'I'}
@@ -101,9 +107,12 @@ def gro_text(atoms, cell):
     return '\n'.join(['Structure for MINFF', str(len(rows))] + rows + [last]) + '\n'
 
 
-def mineral(atoms, cell, folder, angle='500', water='opc3'):
+def mineral(atoms, cell, folder, angle='500', water='opc3', ions='none', salt=0.15, cation='Na', anion='Cl',
+            distance=0.6):
     """The structure shown, typed by minff_topology.py system: the mineral as one
-    molecule, waters as the water model, ions from min.ff.  Nothing is moved."""
+    molecule, waters as the water model, ions from min.ff.  Nothing is moved; IONS
+    ('to neutralise', 'to neutralise, with salt') swaps waters for ions as genion
+    would, each at least DISTANCE nm from the rest."""
     if not cell:
         raise BuildError('a mineral needs a periodic cell; add one in the Periodic Builder')
     structure = Path(folder, 'structure.gro')
@@ -117,4 +126,43 @@ def mineral(atoms, cell, folder, angle='500', water='opc3'):
         said = [l for l in run.stderr.splitlines() if l.strip()]
         raise BuildError('MINFF could not type the structure: ' + (said[-1] if said else 'no message'))
     n = len(waters(atoms))
-    return 'the structure shown, typed by MINFF (k = %s kJ/mol/rad^2) with %d %s waters, built in ECCE' % (angle, n, water), ''
+    said = 'the structure shown, typed by MINFF (k = %s kJ/mol/rad^2) with %d %s waters, built in ECCE' % (angle, n, water)
+    if ions == 'none':
+        return said, ''
+    more, warn = add_ions(folder, ions, salt, cation, anion, distance)
+    return said + '; ' + more, warn
+
+
+def add_ions(folder, ions, salt, cation, anion, distance):
+    """Waters of folder/conf.gro swapped for ions, topol.top following.  Returns
+    (what was added, a warning or '')."""
+    sys.path.insert(0, os.path.join(os.environ.get('ECCE_HOME') or str(Path(__file__).resolve().parents[2]), 'scripts'))
+    import minff_topology
+    folder = Path(folder)
+    known = minff_topology.ion_molecules(str(folder))
+    for name in (cation, anion):
+        if name not in known:
+            raise BuildError('min.ff has no ion %s' % name)
+    (_, pq), (_, nq) = known[cation], known[anion]
+    if pq <= 0 or nq >= 0:
+        raise BuildError('the cation %s and the anion %s must have charges of opposite sign' % (cation, anion))
+    qtot = json.loads((folder / 'minff.json').read_text(encoding='utf-8'))['total_charge']
+    gro = (folder / 'conf.gro').read_text(encoding='utf-8')
+    top = (folder / 'topol.top').read_text(encoding='utf-8')
+    conc = salt if ions == 'to neutralise, with salt' else 0.0
+    n_pos, n_neg = md_ions.counts(qtot, md_ions.volume(gro.splitlines()[-1]), conc, int(pq), int(nq), True)
+    what = '+ %d %s, %d %s %s' % (n_pos, cation, n_neg, anion, ions)
+    if not n_pos + n_neg:
+        return what + ' (the total charge is %g)' % qtot, ''
+    try:
+        if md_ions.read_molecules(top) != md_ions.runs(md_ions.read_gro(gro)[1]):
+            raise BuildError('the topology and the structure of the mineral list different molecules')
+        gro, runs = md_ions.add(gro, [(cation, known[cation][0], n_pos), (anion, known[anion][0], n_neg)],
+                                distance)
+    except md_ions.IonError as exc:
+        raise BuildError(str(exc))
+    (folder / 'conf.gro').write_text(gro, encoding='utf-8')
+    (folder / 'topol.top').write_text(md_ions.rewrite_molecules(top, runs), encoding='utf-8')
+    left = md_ions.left_over(qtot, n_pos, n_neg, pq, nq)
+    warn = ('%s and %s cannot neutralise a charge of %g: %g is left' % (cation, anion, qtot, left)) if abs(left) > 1e-3 else ''
+    return '%s (the total charge was %g)' % (what, qtot), warn
