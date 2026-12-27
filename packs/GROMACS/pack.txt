@@ -6,8 +6,9 @@
 # ecce-parse-md.txt with it, so the gromacs.* files are named one by one),
 # md_parse.py (NWChem MD), xtb_parse.py, nwchem_parse.py, ai_common.py,
 # ecce_gmxanalysis.py, ecce_umbrella.py, minff_topology.py, gmx_box.py and
-# gmx_crystal.py (LAMMPS packs its boxes with them), the Prepare editor
-# (gmxprepare), the mimetypes, the svg icons, the help pages.
+# gmx_crystal.py (LAMMPS packs its boxes with them), md_forcefield.py (the
+# force field both read and write), the Prepare editor (gmxprepare), the
+# mimetypes, the svg icons, the help pages.
 pack GROMACS
 version 1.0.0
 min_ecce 9.8.0
