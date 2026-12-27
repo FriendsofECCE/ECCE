@@ -1944,7 +1944,7 @@ marked (experimental) are newer and less tested.
 
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
-| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
+| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
@@ -2087,6 +2087,17 @@ the lowest kept, up to Kr. Output lines `atom_configuration 1s2 2s2 2p4` and
 `atom_configurations_compared N`; `iterations` counts the final runs only. Set the
 ground-state multiplicity yourself. A transition metal takes up to 15 s (def2-SVP)
 or 30 s (def2-TZVP) on one thread. `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, for tests only.
+
+**ECCE-QM meta-GGAs** (#1570): `method r2scan`, `tpss` (meta-GGAs) or `tpssh`
+(meta-hybrid, 10 % exact exchange) in a `.qm` deck, with the prefix `u` or `ro` as for
+the others (`ur2scan`; a bare leading `r` is part of `r2scan`, `rr2scan` is
+restricted). Energy, gradient, optimisation and scans; frequencies by finite
+differences of the gradient (6N runs, slow); 150 radial grid points instead of 99
+unless the deck has a `grid` line; `dispersion d3bj` and
+`density_fitting true` work; `excited_states` stops the run. Theory Details offers
+`ES.Theory.DFT.XCFunctionals` = `r2SCAN`, `TPSS`, `TPSSh` and greys the excited-state
+controls; `ai.ecceqm` drops a stale excited-state tick, `verifyinput` flags
+`excited_states`, and `ECCE-QM.expt` reads the name back.
 
 **ECCE-QM range-separated hybrids**: `method cam-b3lyp`, `wb97x` or `lc-wpbe` in
 a `.qm` deck (prefix `u` or `ro` as for the others). Energy, gradient, optimisation

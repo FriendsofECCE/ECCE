@@ -19,15 +19,25 @@ files](ecce-qm-files.md).
 | Choice | Offered |
 |---|---|
 | Hartree-Fock | restricted (RHF), unrestricted (UHF), restricted open shell (ROHF) |
-| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, B3LYP, PBE0, and the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
+| Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, the meta-GGAs r²SCAN and TPSS, B3LYP, PBE0, the meta-hybrid TPSSh, and the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
 
 In the Calculation Editor, **Theory** selects HF or DFT, and **Theory Details**
 selects the functional and, for a molecule that is not a closed shell, whether
 the orbitals are restricted open shell (the default) or unrestricted. A closed
 shell molecule always uses restricted orbitals. A range-separated functional
 is worth it for charge-transfer excitations, anions and long chains; it has no
-density fitting or D3(BJ) in ECCE-QM, and needs twice the memory. A new calculation starts as
-B3LYP.
+density fitting or D3(BJ) in ECCE-QM, and needs twice the memory.
+
+r²SCAN and TPSS are **meta-GGAs**: besides the density and its gradient they
+use the kinetic-energy density, and they have no exact exchange. TPSSh is a
+**meta-hybrid** with 10 % exact exchange. Energies, gradients, optimisations
+and scans work, with D3(BJ) and density fitting as for the other functionals.
+Frequencies come from finite differences of the gradient (6N SCF and gradient
+runs for N atoms), so they take longer than the analytic frequencies of SVWN,
+PBE, B3LYP and PBE0. Excited states are not offered for them. Their energies
+need a finer radial grid than the other functionals, so ECCE-QM integrates them on
+150 radial points instead of 99; r²SCAN is then within 1e-7 hartree of a converged
+grid. A new calculation starts as B3LYP.
 
 B3LYP here uses the VWN5 form of the local correlation, as ORCA does. A B3LYP
 built on the VWN3 form gives energies about a millihartree different from the
@@ -226,7 +236,7 @@ orbitals and the MOs panel has no **Localised MO** entry.
 
 **Theory Details** has a **D3(BJ)** tick box under **Dispersion correction**:
 Grimme's D3 dispersion correction with Becke-Johnson damping, for
-Hartree-Fock, PBE, B3LYP and PBE0 (there are no D3(BJ) parameters for SVWN,
+Hartree-Fock, PBE, r²SCAN, TPSS, B3LYP, PBE0 and TPSSh (there are no D3(BJ) parameters for SVWN,
 so the box is greyed out for it). The dispersion energy is added to the total
 energy and its gradient to the forces, so optimisations, scans, transition
 states and frequencies all include it; it is listed as **Dispersion
@@ -345,6 +355,10 @@ The method follows from the theory you chose, with **Method** at Tamm-Dancoff:
   the better choice for comparing with a measured UV/Vis spectrum, best with
   B3LYP or PBE0. States where an electron moves far come out too low with these;
   use CAM-B3LYP or another range-separated functional for them.
+
+A meta-GGA (r²SCAN, TPSS, TPSSh) has no excited states in ECCE-QM: the box is
+greyed out for them, because the response of the kinetic-energy density is not
+implemented.
 
 **Method: Full (TD-DFT, TD-HF)** solves the complete equations. It takes
 longer. Excitation energies are a little lower, and the oscillator

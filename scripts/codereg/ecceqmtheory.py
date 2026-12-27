@@ -5,10 +5,14 @@ from templates import *
 # The DFT functional list is the one place to add a functional (the keyword
 # it maps to is in ai.ecceqm's %XCKeyword).
 
-XC_FUNCTIONALS = ["SVWN", "PBE", "B3LYP", "PBE0", "CAM-B3LYP", "wB97X", "LC-wPBE"]
+XC_FUNCTIONALS = ["SVWN", "PBE", "r2SCAN", "TPSS", "B3LYP", "PBE0", "TPSSh", "CAM-B3LYP", "wB97X", "LC-wPBE"]
 # Long-range exchange: the engine refuses density fitting and D3(BJ).
 RANGE_SEPARATED = ("CAM-B3LYP", "wB97X", "LC-wPBE")
+# Kinetic-energy-density functionals: the engine has no response kernel for them.
+META_GGA = ("r2SCAN", "TPSS", "TPSSh")
 XC_DEFAULT = "B3LYP"
+META_NOTE = ("Meta-GGA: uses the kinetic-energy density. Frequencies are by finite differences "
+             "of the gradient, so they take longer; no excited states.")
 LRC_NOTE = ("Range-separated: worth it for charge-transfer excitations, anions and long chains. "
             "No density fitting, no D3(BJ); frequencies take longer and the integrals need twice the memory.")
 SOLVENTS = ["None", "Water", "Methanol", "Ethanol", "Acetonitrile", "DMSO",
@@ -74,6 +78,7 @@ class EcceqmTheoryPanel(EccePanel):
         EccePanel.__init__(self, parent, helpURL)
 
         self.lrcNote = None
+        self.metaNote = None
         if EcceGlobals.Category == "DFT":
             dftSizer = EcceBoxSizer(self, label="DFT Functional", cols=1)
             self.xcFunc = EcceComboBox(self,
@@ -86,6 +91,9 @@ class EcceqmTheoryPanel(EccePanel):
             self.lrcNote = wx.StaticText(self, label=LRC_NOTE)
             self.lrcNote.Wrap(360)
             dftSizer.AddWidget(self.lrcNote)
+            self.metaNote = wx.StaticText(self, label=META_NOTE)
+            self.metaNote.Wrap(360)
+            dftSizer.AddWidget(self.metaNote)
             self.panelSizer.Add(dftSizer)
 
         # Open-shell systems use restricted open-shell orbitals (ROHF/ROKS)
@@ -233,9 +241,12 @@ class EcceqmTheoryPanel(EccePanel):
         lrc = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() in RANGE_SEPARATED
         if self.lrcNote:
             self.lrcNote.Show(lrc)
+        meta = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() in META_GGA
+        if self.metaNote:
+            self.metaNote.Show(meta)
         self.fitting.Enable(not lrc)
         if self.excited:
-            offered = ((not openShell or self.unrestricted.GetValue()) and
+            offered = (not meta and (not openShell or self.unrestricted.GetValue()) and
                        self.virtuals.GetValue() == "Canonical" and solvent == "None")
             wanted = offered and self.excited.GetValue()
             self.excited.Enable(offered)

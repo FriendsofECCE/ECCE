@@ -38,6 +38,7 @@ from xtb_parse import options
 
 # Visible functional choices live here and in ecceqmtheory.py's list.
 XCKeyword = {b'SVWN': b'svwn', b'PBE': b'pbe', b'B3LYP': b'b3lyp', b'PBE0': b'pbe0',
+             b'r2SCAN': b'r2scan', b'TPSS': b'tpss', b'TPSSh': b'tpssh',
              b'CAM-B3LYP': b'cam-b3lyp', b'wB97X': b'wb97x', b'LC-wPBE': b'lc-wpbe'}
 
 
@@ -151,10 +152,15 @@ class EcceQM(Generator):
         return (self.value('Category') == b'DFT' and
                 self.value('ES.Theory.DFT.XCFunctionals') in (b'CAM-B3LYP', b'wB97X', b'LC-wPBE'))
 
+    # Meta-GGAs have no response kernel in the engine: no excited states.
+    def MetaGGA(self):
+        return (self.value('Category') == b'DFT' and
+                self.value('ES.Theory.DFT.XCFunctionals') in (b'r2SCAN', b'TPSS', b'TPSSh'))
+
     # A stored tick outlives a change to a setting ecce-qm refuses them with.
     def ExcitedStates(self):
         v = self.value
-        return (v('ES.Theory.TDDFT.Use') == b'1' and
+        return (not self.MetaGGA() and v('ES.Theory.TDDFT.Use') == b'1' and
                 (self.Multiplicity() == b'1' or v('ES.Theory.ECCEQM.Unrestricted') == b'1') and
                 v('RunType') != b'IRC' and v('ES.Theory.ECCEQM.Virtuals') != b'Improved (IVO)' and
                 v('ES.Theory.ECCEQM.Solvent') in (b'', b'None'))
