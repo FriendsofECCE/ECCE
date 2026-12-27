@@ -30,3 +30,7 @@ issues: [752, 949]
   new, up to the size measured first, so a half-written line is never taken.
   LAMMPS' head needs the first row of the table, which comes behind the first frame.
 - In awk, `printf "%d", a > b ? c : d` writes to a file named after b.
+- `ecce-live-traj.state` is replaced only after the frames are appended to
+  `ecce-live-traj.txt` (awk writes `.next`, `mv` after `cat`). Written by awk's END
+  directly, a busy machine showed a state naming frames the file did not have
+  yet (live_frames_md_test's slow `cat` reproduces it).
