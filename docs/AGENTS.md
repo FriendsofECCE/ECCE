@@ -2567,6 +2567,7 @@ of all points, the CSV export and `densityplane --csv` hold the grid only.
 With **One orbital** chosen, **Show each orbital in 3-D** (under **Options**,
 default on, remembered in `wxbuilder.ini`) also draws the map's orbital as a
 surface through the MOs panel, which may be closed, and selects its row (#1217).
+The MOs panel's composition box reads `By atom: F1 80.8%   H1 19.2%` then `By shell: ...` (Mulliken); take an atom's share from the By atom line, since By shell gathers small parts under `other`.
 Scene hooks: `dmshow 0|1|2` (total density, one orbital, the degenerate sum),
 `dmstep N...` (MO numbers stepped to without a pause), `dmspin alpha|beta`,
 `dm3d on|off` (the tick), `dmpoint` (the panels rebuilt as for another scan or

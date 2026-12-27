@@ -174,7 +174,11 @@ each code supplies is listed in its parse specification
    calculates the orbital on a grid and draws its surface in the 3D view,
    with different colours for the two signs. If that takes more than half a
    second a progress bar appears; you can go on to another row without
-   waiting for it.
+   waiting for it. The box under the table gives the orbital's make-up
+   (Mulliken population): first **By atom**, each atom's whole share, then
+   **By shell**, largest first, with the small parts gathered as *other*.
+   Read an atom's share from the first line: adding up its shells in the
+   second leaves out the parts under *other*.
 3. Untick **Show surface** to hide the surface without discarding it. While
    it is unticked, a click selects a row without drawing it; tick it again
    to see the selected orbital.
