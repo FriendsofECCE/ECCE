@@ -122,6 +122,12 @@ discarding it.
   for packing (how much room a molecule takes). The surface can be coloured
   by one colour, by element or by atomic charge, and is recomputed when the
   atoms move.
+  For a crystal, the surface is that of the solid: the atoms of the cell and
+  their neighbours in the next cells make it, only the part inside the cell is
+  drawn, and the area and volume are per cell. In a close-packed solid such as
+  a metal, a 1.4 Å ball cannot get between the atoms: there is no surface
+  inside the cell, the solid fills it, and the panel says so. A smaller probe
+  radius shows the gaps between the atoms.
 
 The selected view's description appears below the controls and in the
 drop-down's tooltip. The drop-down in **MOs** lists orbitals only.
