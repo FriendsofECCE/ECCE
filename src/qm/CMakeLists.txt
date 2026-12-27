@@ -208,6 +208,7 @@ if(QM_PYTHON3)
   set_tests_properties(qm_broken_symmetry PROPERTIES TIMEOUT 900 PROCESSORS 4)
   add_test(NAME qm_broken_symmetry_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/broken_symmetry_deck_test.py)
   add_test(NAME qm_range_separated_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/range_separated_deck_test.py)
+  add_test(NAME qm_meta_gga_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/meta_gga_deck_test.py)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.
   add_test(NAME qm_freq_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/freq_test.py $<TARGET_FILE:ecce-qm> --quick)
@@ -220,6 +221,9 @@ if(QM_PYTHON3)
   # Excited states (CIS, TDA) against ORCA (tests/qm/excited).
   add_test(NAME qm_range_separated COMMAND ${QM_PYTHON3} ${_qm_tests}/range_separated/range_separated_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_range_separated PROPERTIES TIMEOUT 1800)
+  # r2SCAN, TPSS and TPSSh against Psi4 and ORCA (tests/qm/meta_gga/README.md, #1570).
+  add_test(NAME qm_meta_gga COMMAND ${QM_PYTHON3} ${_qm_tests}/meta_gga/meta_gga_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_meta_gga PROPERTIES TIMEOUT 1800)
   add_test(NAME qm_excited COMMAND ${QM_PYTHON3} ${_qm_tests}/excited/excited_test.py $<TARGET_FILE:ecce-qm>)
   # Orbitals of equal energy lie along the symmetry axes; nothing else changes.
   add_test(NAME qm_align COMMAND ${QM_PYTHON3} ${_qm_tests}/align_test.py $<TARGET_FILE:ecce-qm>)
