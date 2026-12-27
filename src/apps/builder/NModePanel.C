@@ -1227,8 +1227,7 @@ int NModePanel::getSelectedMode() const
 
 //  The spectrum a calculation holds, for this panel's own calculation and
 //  for one it is compared with.  False without frequencies.
-static bool spectrumOf(IPropCalculation *expt, VibSpectrum& spectrum,
-                       bool *hasIntensities = 0)
+static bool spectrumOf(IPropCalculation *expt, VibSpectrum& spectrum)
 {
   PropVector *vec =  (PropVector*) ResultsFromCalc::property(expt, "VIBFREQ");
   PropVector *ivec = (PropVector*) ResultsFromCalc::property(expt, "VIBIR");
@@ -1255,7 +1254,6 @@ static bool spectrumOf(IPropCalculation *expt, VibSpectrum& spectrum,
   if (ivec != 0) spectrum.setIntensities(VIB_IR, ir, ivec->units());
   if (rvec != 0) spectrum.setIntensities(VIB_RAMAN, raman, rvec->units());
   if (cvec != 0) spectrum.setIntensities(VIB_CD, cd, cvec->units());
-  if (hasIntensities != 0) *hasIntensities = ivec != 0 || rvec != 0;
   return true;
 }
 
@@ -1269,8 +1267,7 @@ bool NModePanel::fillGraph()
   }
 
   VibSpectrum spectrum;
-  bool any = false;
-  if (!spectrumOf(expt, spectrum, &any)) {
+  if (!spectrumOf(expt, spectrum)) {
     wxFAIL_MSG( wxT("No frequency data available.") );
     return false;
   }
@@ -1284,7 +1281,9 @@ bool NModePanel::fillGraph()
   p_spectrum->setSelected(selected);
   if (axis.zoomed()) p_spectrum->zoomRange(axis.lo(), axis.hi());
 
-  return any;
+  //  All-zero intensities draw nothing (a homonuclear diatomic's stretch has
+  //  no IR band), so such a calculation opens on the table (#1558).
+  return spectrum.has(VIB_IR) || spectrum.has(VIB_RAMAN) || spectrum.has(VIB_CD);
 }
 
 

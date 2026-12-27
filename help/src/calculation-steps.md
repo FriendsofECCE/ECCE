@@ -355,7 +355,10 @@ calculation:
    structure the copy gets; to go on from the result choose **Last Geometry**.
 3. Save and launch as before.
 4. In the Viewer, choose **Properties > Vibrational Frequencies**.
-5. Use the **Table** and **Graph** tabs to see the three frequencies.
+5. Use the **Table** and **Spectrum** buttons to see the three frequencies.
+   A calculation without infrared or Raman intensities, or with all of them
+   zero (the stretch of a homonuclear diatomic such as N₂ has no infrared
+   band), opens on the **Table**, where the wavenumbers are.
 6. Choose **Animation** and select a frequency to see the motion.
    **Amplitude:** sets the size of the displacement and **Delay:** the
    speed. **Vector** shows arrows and stops the animation.

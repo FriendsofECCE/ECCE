@@ -753,5 +753,5 @@ string VibSpectrum::emptyMessage() const
 {
   if (nmr()) return "Enter a reference shielding to show chemical shifts.";
   return electronic() ? "No excited state has a nonzero oscillator strength."
-                      : "This calculation has no infrared or Raman intensities.";
+                      : "No infrared or Raman intensities to draw: the wavenumbers are in the Table.";
 }

@@ -176,6 +176,10 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `xshot` `zoomburst`
 <!-- end of script commands -->
 
+`vibstate` ends with `view=spectrum|table`, the view the Vibrational
+Frequencies panel shows. Without nonzero IR, Raman or VCD intensities the
+panel opens on the Table (#1558). Test: ctest `apps_vib_opens_on_table`.
+
 `hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
 PATH2|delete|close` opens a structure with that action already waiting.
 `ECCE_DEBUG_DRAW=1` prints one line per drawing of the view.

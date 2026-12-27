@@ -807,9 +807,10 @@ bool Builder::nmodeTestCommand(SceneScript& s, const vector<string>& w)
       sum += x[0] + 2*x[1] + 3*x[2];
     }
     fprintf(stderr, "VIBSTATE: atoms=%lu arrows=%d enabled=%d animating=%d "
-            "paused=%d coords=%.5f\n", (unsigned long)f->numAtoms(),
+            "paused=%d coords=%.5f view=%s\n", (unsigned long)f->numAtoms(),
             sg->getNMVecRoot()->getNumChildren(), nm->modesApply() ? 1 : 0,
-            nm->isAnimating() ? 1 : 0, nm->isPaused() ? 1 : 0, sum);
+            nm->isAnimating() ? 1 : 0, nm->isPaused() ? 1 : 0, sum,
+            nm->isGraphShown() ? "spectrum" : "table");
     return true;
   }
   //  "vibstarts": per arrow, the distance from its start to its atom's
