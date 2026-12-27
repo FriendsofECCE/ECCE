@@ -2474,6 +2474,18 @@ CASES = [
         },
     ),
     dict(
+        # MP2 total and correlation energy (#1570), density fitted, frozen core.
+        name='ecceqm-mp2',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_mp2.qmout',
+        parse_args=('.', 'Energy', 'MP2', 'RHF', '0'),
+        silent_ok={'*': 'only the MP2 keys are pinned here'},
+        expect={
+            'EMP2': dict(keys={'EMP2': {'values': '-76.228422896574', 'units': 'Hartree'}}),
+            'CORRELTN': dict(keys={'CORRELTN': {'values': '-0.201650843181', 'units': 'Hartree'}}),
+        },
+    ),
+    dict(
         name='ecceqm-scf-trace',
         desc='ecceqm.desc',
         fixture='ecceqm/water_scf_trace.qmout',
