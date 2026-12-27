@@ -814,12 +814,29 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   auto keep_occupied = [&](const Mat& D, int nocc, Vec& e, Mat& C) {
     if (atom) mom_reorder(S, D, nothing, nocc, nocc, C, e);
   };
+  // Restricted open shell, from the current spaces (docs/qm/README.md).  The
+  // diagonal blocks only fix the orbitals within each space.  While iterating
+  // they are all (Fa+Fb)/2: with open-open = Fa the singly occupied d of a
+  // high-spin ion lie below the ligands' doubly occupied orbitals, aufbau
+  // fills them twice, and the next cycle swaps back ([Fe(H2O)6]3+, ferrocenium:
+  // tens of hartree up and down).  The reported orbitals use `report`.
+  auto effective = [&](const Mat& A, const Mat& B, bool report = false) {
+    const Mat Fc = 0.5 * (A + B);
+    const Mat& Fo = report ? A : Fc;
+    const Mat Pc = Db * S, Po = (Da - Db) * S, Pv = Mat::Identity(n, n) - Da * S;
+    Mat E = 0.5 * (Pc.transpose() * Fc * Pc + Po.transpose() * Fo * Po + Pv.transpose() * Fo * Pv);
+    E += Po.transpose() * B * Pc + Po.transpose() * A * Pv + Pv.transpose() * Fc * Pc;
+    return Mat(E + E.transpose());
+  };
   Diis diis;
   // Beyond Ar, Pulay's method alone wandered for 60 cycles, tens of hartree up
   // and down (ferrocene).
   constexpr double kAdiisUntil = 0.1;
   Adiis adiis;
-  bool metal = !light && !atom && !settled && ref != Reference::RestrictedOpen;
+  // Also for a restricted open shell (ferrocenium went 38 Eh up in one plain
+  // step): the energy and its Fock matrices are those of the two spin
+  // densities, as unrestricted; only the step goes through the effective Fock.
+  bool metal = !light && !atom && !settled;
   // ROHF: aufbau occupations, and the maximum overlap method only when aufbau
   // is still moving whole orbitals between the doubly, singly occupied and
   // virtual spaces after aufbau_window cycles (an unevenly filled degenerate
@@ -844,6 +861,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   const int plateau_cycles = 5;
   const double plateau_grad_factor = 10.0;
   int stable = 0;
+  double passed_low = INFINITY;
   bool first = !have_guess;
   Mat Fa, Fb;
   Mat Dstart;
@@ -921,6 +939,8 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     const double E1 = (Dt.array() * H.array()).sum();
     const double EJ = 0.5 * (Dt.array() * Jt.array()).sum();
     double E = E1 + EJ + EK + Exc + R.e_nuc + Esolv + R.e_disp;
+    // Every cycle after the first is the energy of a determinant.
+    if (!first && full_grid) passed_low = std::min(passed_low, E);
 
     // ---- error vector, effective Fock ----
     Mat F, err;
@@ -967,15 +987,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       // core-open = Fb, open-virtual = Fa, core-virtual = (Fa+Fb)/2.
       // The off-diagonal blocks vanish at convergence; the diagonal blocks
       // only fix the canonical orbitals (docs/qm/README.md).
-      const Mat Fc = 0.5 * (Fa + Fb);
-      if (first) F = Fc;
-      else {
-        const Mat I = Mat::Identity(n, n);
-        Mat Pc = Db * S, Po = (Da - Db) * S, Pv = I - Da * S;
-        F = 0.5 * (Pc.transpose() * Fc * Pc + Po.transpose() * Fa * Po + Pv.transpose() * Fa * Pv);
-        F += Po.transpose() * Fb * Pc + Po.transpose() * Fa * Pv + Pv.transpose() * Fc * Pc;
-        F = F + F.transpose().eval();
-      }
+      F = first ? Mat(0.5 * (Fa + Fb)) : effective(Fa, Fb);
       Mat ea = X.transpose() * (F * Da * S - S * Da * F) * X, eb = X.transpose() * (F * Db * S - S * Db * F) * X;
       err.resize(n, 2 * n);
       err << ea, eb;
@@ -1037,8 +1049,12 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       else {
         solve(F, X, eps_a, Ca);
         if (mom) mom_reorder(S, Db, Da - Db, na, nb, Ca, eps_a);
-        eps_b = eps_a; Cb = Ca;
         const double viol = mom ? aufbau_violation(eps_a, na, nb) : 0.0;
+        // The same spaces, with the reported orbitals in each; their energies
+        // need not ascend from one space to the next.
+        solve(effective(Fa, Fb, true), X, eps_a, Ca);
+        mom_reorder(S, Db, Da - Db, na, nb, Ca, eps_a);
+        eps_b = eps_a; Cb = Ca;
         if (opt.verbose && mom) std::cerr << "converged under maximum overlap, aufbau violation " << viol << "\n";
         if (mom && !atom && viol > order_tol) {
           keep_step();   // before the copy, which may be the result
@@ -1075,12 +1091,18 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     if (metal) {
       if (gmax < kAdiisUntil) metal = false;
       else {
-        Mat D(n, F.cols());
+        Mat D(n, closed ? n : 2 * n);
         if (closed) D = Da; else D << Da, Db;
         // The starting density comes from no set of orbitals, and its energy
         // can be below that of every one that does.
         if (first_pass) Fx = F;
-        else {
+        else if (ref == Reference::RestrictedOpen) {
+          Mat Fs(n, 2 * n);
+          Fs << Fa, Fb;
+          adiis.push(Fs, D);
+          const Mat m = adiis.mixture(S, 0.5);
+          Fx = effective(m.leftCols(n), m.rightCols(n));
+        } else {
           adiis.push(F, D);
           Fx = adiis.mixture(S, 0.5);
         }
@@ -1143,6 +1165,17 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     if (closed) { solve(Fa, X, eps_a, Ca); keep_occupied(Da, na, eps_a, Ca); eps_b = eps_a; Cb = Ca; }
   }
 
+  // A restricted open shell that ends far above a determinant it passed is
+  // not the ground state: maximum overlap held another configuration
+  // (ferrocenium once "converged" 34 Eh up).  Said, not hidden.
+  constexpr double kPassedLower = 1e-3;
+  if (ref == Reference::RestrictedOpen && !atom && R.converged && R.energy > passed_low + kPassedLower) {
+    R.converged = false;
+    char b[300];
+    std::snprintf(b, sizeof b, "the SCF settled %.4f Eh above an energy it had passed: probably not the ground state; "
+                  "compare with the unrestricted method", R.energy - passed_low);
+    R.convergence_note = b;
+  }
   R.F_a = Fa; R.F_b = Fb;
   R.eps_a = eps_a; R.eps_b = eps_b; R.C_a = Ca; R.C_b = Cb;
   R.D_a = density(Ca, na);
