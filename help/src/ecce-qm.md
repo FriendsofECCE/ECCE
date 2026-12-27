@@ -368,8 +368,9 @@ MP2 gives single-point energies only, so the run type is Energy. To get an MP2
 energy at an optimised geometry, optimise with Hartree-Fock or DFT first and
 then run MP2 on that structure. The cost grows as about N⁵ with the number of
 basis functions N, against N⁴ or less for the SCF. As guidance for a laptop:
-water with cc-pVTZ takes well under a second, and molecules of up to roughly 20
-to 30 heavy atoms with cc-pVDZ and the fitted integrals are fine. Without
+on one core, water with cc-pVTZ takes under half a second, benzene with
+cc-pVDZ about 6 s and benzene with cc-pVTZ about 90 s. With the fitted
+integrals most of that time is the Hartree-Fock step, not MP2. Without
 fitting the exact transformed integrals must fit in memory, and the program
 refuses a run that needs more than 12 GB.
 
