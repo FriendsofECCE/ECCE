@@ -45,6 +45,8 @@ def every(steps, **settings):
 # name: title, atoms, cell, settings of Theory and Runtype Details
 EXAMPLES = {
     'argon-gas': ('Argon gas', ARGON, None, every(200000, Copies=256, Density=0.032, Temperature=300)),
+    'argon-gas-100K': ('Argon gas at 100 K', ARGON, None, every(200000, Copies=256, Density=0.032, Temperature=100)),
+    'argon-gas-1000K': ('Argon gas at 1000 K', ARGON, None, every(200000, Copies=256, Density=0.032, Temperature=1000)),
     'argon-liquid': ('Liquid argon', ARGON, None, every(80000, Copies=256, Density=1.38, Temperature=90)),
     'argon-solid': ('Solid argon', CRYSTAL[0], CRYSTAL[1], every(80000, Temperature=40)),
     'water-liquid': ('Liquid water', WATER, None,

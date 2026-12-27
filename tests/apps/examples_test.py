@@ -158,7 +158,8 @@ GENCHEM.update({c: ["TE", "BANDS", "BANDPATH", "DOS"]
                 for c in ("aluminium_bands", "silicon_bands", "sodium_chloride_bands")})
 # the ECCE-MD runs of Gases, liquids and solids
 GENCHEM.update({c: ["TE", "GEOMTRACE", "TEMPVEC", "MDMSD", "MDSPEED"]
-                for c in ("argon_gas", "argon_liquid", "argon_solid", "noble_gas_speeds", "water_liquid")})
+                for c in ("argon_gas", "argon_gas_100K", "argon_gas_1000K", "argon_liquid",
+                          "argon_solid", "noble_gas_speeds", "water_liquid")})
 # Molecular and covalent solids: relaxations, sucrose a single point.  Diamond
 # and graphite have zero forces by symmetry, so their relax stops after 0 steps
 # and stores no trace.
