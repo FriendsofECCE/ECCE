@@ -65,6 +65,11 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     /// Show frame `frame` (0-based) as a click on the playback bar would:
     /// the structure, the playback position and the plot marker.
     void showFrame(int frame);
+    //  An MD trajectory in a cell is drawn wrapped into it, each molecule
+    //  whole; "unwrapped" draws the stored, continuous positions.
+    bool wrapsFrames() const;
+    void setUnwrapped(bool on);
+    bool unwrapped() const { return p_unwrapped; }
     //  The Repeat choice under the playback buttons (PlaybackLoop.H values).
     void setRepeat(int repeat);
     int repeat() const;
@@ -160,6 +165,8 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     bool p_frameBonds;   // the run has the bonds of each frame
     int p_bondsAsked;    // number of frames when that was looked up
     bool p_fold;
+    bool p_unwrapped;
+    mutable int p_wraps;   // wrapsFrames(), once known; -1 before
 
     mutable string p_traceKey;   // once found stored: see traceKeyIn()
 

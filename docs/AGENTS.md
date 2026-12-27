@@ -152,10 +152,10 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `dsstyle` `esp` `espdump` `esptest` `exportiso` `field` `floatstyle`
 `foldclick` `fragdump` `gridfaces` `gridnuclei` `gtclick` `gtclose`
 `gtcontext` `gtdisp` `gtdispcolour` `gtdispcompare` `gtdispexport`
-`gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
+`gtcell` `gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
 `gtmark` `gtpatterns` `gtpick` `gtplay` `gtremovepanels` `gtrepeat` `gtselect`
 `gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
-`gttitle` `gtunfocusall` `gtupdate` `handturn` `hold` `idleframes`
+`gttitle` `gtunfocusall` `gtunwrapped` `gtupdate` `handturn` `hold` `idleframes`
 `importfile` `isolobe` `isotest` `labels` `layerpasses` `layout` `mo` `mobar`
 `moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid` `moiso`
 `mopanel` `moselect` `motable` `mowait` `narrowcolumn` `nmcheck` `nmhide`
@@ -1223,6 +1223,19 @@ sent; a rerun starts empty. `ECCE_LIVE_SECONDS` in the job's environment is the
 interval at which the LAMMPS and ECCE-MD job scripts look for new frames
 (default 30). Beads (BEADTRACE) come the same way. Tests:
 `tests/parsers/live_frames_md_test.py`, `tests/launch/live_store_test.py`.
+
+### MD frames drawn wrapped into the cell (#1562)
+
+The frames of an MD run (a trace with TIMEVEC in ps) whose structure has a cell
+are drawn wrapped into it: each molecule is moved whole, by cell vectors, until
+its centre is in the cell, so no bond is cut; single atoms are wrapped one by
+one only when nothing is bonded. The stored frames, and every analysis (MSD,
+diffusion, speeds), keep the unwrapped positions. The Geometry Trace panel's
+right-click **Show unwrapped (positions as stored)** draws them as stored
+(remembered as `GeomTrace/Unwrapped`). Runs that wrap their own frames into a
+compact cell are left as they are. Viewer scene: `gtunwrapped on|off`;
+`gtcell` logs `GTSTRESS: cell wraps=0|1 unwrapped=0|1 atoms=N outside=N
+bonds=N longest=<A> atom1 x y z`. Test: `tests/apps/trace_wrap_test.py`.
 
 ### The box of an MD run in Geometry Trace (#1181)
 

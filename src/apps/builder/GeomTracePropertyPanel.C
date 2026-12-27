@@ -43,6 +43,9 @@
 #include "dsm/IPropCalculation.H"
 #include "dsm/PropFactory.H"
 #include "dsm/PropertyTask.H"
+#include "dsm/MdTask.H"
+#include "tdat/Fragment.H"
+#include <cmath>
 #include "dsm/ScanPoint.H"
 
 #include "viz/GTStepCmd.H"
@@ -111,6 +114,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel()
     p_frameBonds(false),
     p_bondsAsked(-1),
     p_fold(true),
+    p_unwrapped(false),
+    p_wraps(-1),
     p_currentProp(""),
     p_propChosen(false),
     p_importantProps(),
@@ -139,6 +144,8 @@ GeomTracePropertyPanel::GeomTracePropertyPanel(IPropCalculation *calculation,
     p_frameBonds(false),
     p_bondsAsked(-1),
     p_fold(false),
+    p_unwrapped(false),
+    p_wraps(-1),
     p_currentProp(""),
     p_propChosen(false),
     p_importantProps(),
@@ -361,9 +368,15 @@ wxWindow * GeomTracePropertyPanel::GetTearableContent()
   tb->AddCheckTool(ID_CHECKBOX_BONDS, "Recompute bonds at each step",
                    wxNullBitmap, wxNullBitmap);
   tb->ToggleTool(ID_CHECKBOX_BONDS, p_recompute);
-  tb->AddCheckTool(ID_CHECKBOX_FOLD, "Fold into lattice at each step",
-                   wxNullBitmap, wxNullBitmap);
-  tb->ToggleTool(ID_CHECKBOX_FOLD, p_fold);
+  if (wrapsFrames()) {
+    tb->AddCheckTool(ID_CHECKBOX_FOLD, "Show unwrapped (positions as stored)",
+                     wxNullBitmap, wxNullBitmap);
+    tb->ToggleTool(ID_CHECKBOX_FOLD, p_unwrapped);
+  } else {
+    tb->AddCheckTool(ID_CHECKBOX_FOLD, "Fold into lattice at each step",
+                     wxNullBitmap, wxNullBitmap);
+    tb->ToggleTool(ID_CHECKBOX_FOLD, p_fold);
+  }
 
   tb->Realize();
 
@@ -384,6 +397,7 @@ void GeomTracePropertyPanel::restoreSettings()
   ewxConfig *config = ewxConfig::getConfig(INIFILE);
   config->Read("GeomTrace/Recompute",&p_recompute,false);
   config->Read("GeomTrace/Fold",&p_fold,false);
+  config->Read("GeomTrace/Unwrapped",&p_unwrapped,false);
   config->Read("GeomTrace/Delay",&p_delay,500);
   p_currentProp = config->Read("GeomTrace/Prop","");
   if (p_currentProp.empty() || !getCalculation()->getProperty(p_currentProp)) {
@@ -410,6 +424,7 @@ void GeomTracePropertyPanel::saveSettings()
   ewxConfig *config = ewxConfig::getConfig(INIFILE);
   config->Write("GeomTrace/Recompute", p_recompute);
   config->Write("GeomTrace/Fold", p_fold);
+  config->Write("GeomTrace/Unwrapped", p_unwrapped);
   config->Write("GeomTrace/Delay", p_delay);
   if (p_propChosen)
     config->Write("GeomTrace/Prop", wxString(p_currentProp));
@@ -516,6 +531,10 @@ void GeomTracePropertyPanel::OnToolClick(wxCommandEvent& event)
   if (event.GetId() == ID_CHECKBOX_BONDS) {
     p_recompute = !p_recompute;
   } else if (event.GetId() == ID_CHECKBOX_FOLD) {
+    if (wrapsFrames()) {
+      setUnwrapped(event.IsChecked());
+      return;
+    }
     p_fold = event.IsChecked();
   } else {
     selectProp(p_idToKey[event.GetId()]);
@@ -720,6 +739,23 @@ void GeomTracePropertyPanel::OnValidation(wxCommandEvent& event)
 
 // Commands executed directly instead of via fw.execute() because
 // we don't want/need undo
+//  Each molecule moved by whole cell vectors until its centre is in the cell,
+//  so no bond is cut; single atoms only when nothing is bonded (a structure
+//  too large to find its molecules would otherwise be split).
+static void wrapIntoCell(Fragment& frag)
+{
+  if (frag.makeMoleculesWhole(true)) return;
+  if (frag.numBonds() > 0) return;
+  frag.convertToFractionalCoords(false);
+  for (int i = 0; i < (int)frag.numAtoms(); i++) {
+    TAtm *atm = frag.atomRef(i);
+    const double *f = atm->coordinates();
+    atm->coordinates(f[0] - floor(f[0]), f[1] - floor(f[1]), f[2] - floor(f[2]));
+  }
+  frag.convertFromFractionalCoords();
+}
+
+
 void GeomTracePropertyPanel::processStep(int step)
 {
   // The playback position can outlive the trace it was set for (a reload
@@ -777,7 +813,13 @@ void GeomTracePropertyPanel::processStep(int step)
   }
   // Folding would find the bonds again from the distances.  The frames of a
   // run with bonds of its own have their molecules in the cell already.
-  if (p_fold && lattice && !ownBonds) {
+  if (wrapsFrames()) {
+     if (!p_unwrapped && lattice) {
+        frametiming::Scope t("wrap");
+        wrapIntoCell(*frag);
+        sg.touchChemDisplay();
+     }
+  } else if (p_fold && lattice && !ownBonds) {
      // We don't want to add this to the undo so just execute directly
      Command *cmd = new PBCFoldCmd("Trace Fold", &sg, frag);
      cmd->execute();
@@ -863,6 +905,30 @@ void GeomTracePropertyPanel::processStep(int step)
     ::wxYieldIfNeeded();
   }
   frametiming::end();
+}
+
+
+//  Frames of an MD run are stored unwrapped, which the analyses need; in the
+//  picture atoms then seem to leave the box.  A run that wraps its own frames
+//  (into a compact cell) is left as it is.
+bool GeomTracePropertyPanel::wrapsFrames() const
+{
+  if (p_wraps < 0) {
+    // Asked once: a property that is not stored is looked for on the disk.
+    IPropCalculation *calc = getCalculation();
+    TProperty *time = calc && !dynamic_cast<MdTask*>(calc)
+                      ? calc->getProperty("TIMEVEC") : 0;
+    p_wraps = time && time->units() == "ps";
+  }
+  return p_wraps == 1;
+}
+
+
+void GeomTracePropertyPanel::setUnwrapped(bool on)
+{
+  p_unwrapped = on;
+  saveSettings();
+  if (p_playback) processStep(p_playback->GetCurrentStep());
 }
 
 

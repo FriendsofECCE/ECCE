@@ -4,6 +4,7 @@
 //  switched or closed, the panels unfocused as on quit.  Used only through
 //  ECCE_VIEWER_SCENE (tests/apps/geomtrace_stress.py).
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <sstream>
@@ -20,6 +21,8 @@
 
 #include "tdat/PropTSVecTable.H"
 #include "tdat/TAtm.H"
+#include "tdat/TBond.H"
+#include "tdat/LatticeDef.H"
 #include "dsm/IPropCalculation.H"
 
 #include "viz/SGContainer.H"
@@ -276,6 +279,50 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
       fprintf(stderr, "GTSTRESS: framebox shown=%d %.3f %.3f %.3f to %.3f %.3f %.3f\n",
               sw && sw->whichChild.getValue() == SO_SWITCH_ALL ? 1 : 0,
               lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
+    return true;
+  }
+
+  //  "gtunwrapped on|off": the Show unwrapped toggle; the frame is drawn again.
+  if (c == "gtunwrapped" && w.size() == 2) {
+    if (!gt) return s.fail("gtunwrapped: no Geometry Trace panel");
+    gt->setUnwrapped(w[1] == "on");
+    spin(50);
+    return true;
+  }
+
+  //  "gtcell": how many atoms are drawn outside the cell, and the longest
+  //  bond (a bond cut by the cell face would be about a box length) (stderr).
+  if (c == "gtcell") {
+    SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+    LatticeDef *lat = frag ? frag->getLattice() : 0;
+    if (!gt || !lat) return s.fail("gtcell: no Geometry Trace panel or no cell");
+    vector<MPoint> *vecs = lat->toVectors();
+    MPoint b[3], inv[3];
+    for (int k = 0; k < 3; k++) b[k].xyz((*vecs)[k]);
+    delete vecs;
+    const double vol = b[0].crossProduct1(b[1]).dotProduct(b[2]);
+    inv[0] = b[1].crossProduct1(b[2]);
+    inv[1] = b[2].crossProduct1(b[0]);
+    inv[2] = b[0].crossProduct1(b[1]);
+    int outside = 0;
+    for (size_t i = 0; i < frag->numAtoms(); i++) {
+      MPoint p;
+      p.xyz(frag->atomRef(i)->coordinates());
+      for (int k = 0; k < 3; k++) {
+        const double f = p.dotProduct(inv[k]) / vol;
+        if (f < -1e-6 || f > 1 + 1e-6) { outside++; break; }
+      }
+    }
+    double longest = 0.0;
+    vector<TBond*> *bonds = frag->bonds();
+    for (TBond *bd : *bonds) longest = std::max(longest, bd->length());
+    delete bonds;
+    const double *a0 = frag->numAtoms() ? frag->atomRef(0)->coordinates() : 0;
+    fprintf(stderr, "GTSTRESS: cell wraps=%d unwrapped=%d atoms=%d outside=%d bonds=%d "
+            "longest=%.3f atom1 %.4f %.4f %.4f\n", (int)gt->wrapsFrames(),
+            (int)gt->unwrapped(), (int)frag->numAtoms(), outside,
+            (int)frag->numBonds(), longest, a0 ? a0[0] : 0., a0 ? a0[1] : 0.,
+            a0 ? a0[2] : 0.);
     return true;
   }
 

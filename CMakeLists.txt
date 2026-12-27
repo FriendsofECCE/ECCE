@@ -8372,6 +8372,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_trace_camera PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # MD frames drawn wrapped into the cell, molecules whole; Show unwrapped
+  # draws them as stored (#1562); skipped (77) without Xvfb.
+  add_test(NAME apps_trace_wrap
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/trace_wrap_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_trace_wrap PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # The MOPAC ammonia example's charges colour the atoms without closing the
   # Builder (#429); skipped (77) without Xvfb, import or python3-pil.
   add_test(NAME apps_example_charges

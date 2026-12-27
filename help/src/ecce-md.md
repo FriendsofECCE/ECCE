@@ -67,6 +67,12 @@ are added about once a minute, and the step you are looking at stays. At most ab
 shows fewer of them. When the job ends, the full set of up to 101 frames takes their
 place. A job you terminate keeps the frames that had arrived.
 
+The frames are drawn with every atom in the box: a molecule that leaves through one face
+comes back through the opposite one, as a whole, so no bond is cut. The stored paths are
+continuous, which the displacement and diffusion need; to see them, right-click the
+**Geometry Trace** panel and choose **Show unwrapped (positions as stored)**. Atoms then
+move freely out of the box.
+
 In a system of more than 1000 atoms, atoms and bonds are drawn with fewer facets while a
 trajectory, scan or path plays, so that it runs smoothly; the full drawing returns about
 half a second after it stops, and pictures you save are always drawn in full.
