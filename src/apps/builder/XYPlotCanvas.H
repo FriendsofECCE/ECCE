@@ -1149,10 +1149,20 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
       p_zoomed = true;
     }
 
+    //  The y a zoom keeps in place: the bottom where a panel asks for it, else
+    //  zero intensity whenever it is in view, so a spectrum keeps its baseline
+    //  (Andy, repeatedly); otherwise the pointer.
+    double yAnchor(double pointer) const
+    {
+      if (p_yLog) return pointer;
+      if (p_keepYBottom) return p_vy0;
+      return p_vy0 <= 0 && 0 <= p_vy1 ? 0.0 : pointer;
+    }
+
     void zoomAbout(double cx, double cy, double factor, bool alsoX = true)
     {
       startView();
-      if (p_keepYBottom && !p_yLog) cy = p_vy0;
+      cy = yAnchor(cy);
       if (alsoX) {
         p_vx0 = cx + (p_vx0 - cx) * factor;  p_vx1 = cx + (p_vx1 - cx) * factor;
       }
@@ -1281,7 +1291,7 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
       p_wheelX = p_wheelY = 0;
       startView();
       const double cx = p_wheelAnchor.x;
-      const double cy = p_keepYBottom && !p_yLog ? p_vy0 : p_wheelAnchor.y;
+      const double cy = yAnchor(p_wheelAnchor.y);
       // Apply both axes together so Shift changes do not cause extra paints.
       p_vx0 = cx + (p_vx0 - cx) * sx; p_vx1 = cx + (p_vx1 - cx) * sx;
       p_vy0 = cy + (p_vy0 - cy) * sy; p_vy1 = cy + (p_vy1 - cy) * sy;
