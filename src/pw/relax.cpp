@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <limits>
 
 namespace pw {
 namespace {
@@ -11,6 +13,38 @@ namespace {
 constexpr double kBond = 0.3, kElastic = 0.005;
 constexpr double kRadius = 0.3, kLargestRadius = 0.6;   // bohr, of the step of all atoms together
 constexpr double kSmallestRadius = 1e-6;
+
+// No bond is shorter than 0.74 Å (H2); a nearest contact cut to 60 % is a collapse, not a relaxation.
+constexpr double kShortest = 0.5 / kBohrAngstrom, kShrink = 0.6;
+
+struct Contact {
+  double distance = std::numeric_limits<double>::infinity();
+  std::size_t a = 0, b = 0;
+};
+
+// Shortest distance between any two atoms, periodic images included (an atom and its own image too).
+Contact shortest(const Crystal& c) {
+  Contact best;
+  for (std::size_t i = 0; i < c.atoms.size(); ++i)
+    for (std::size_t j = i; j < c.atoms.size(); ++j) {
+      Vector3d f = c.cell.fractional(c.atoms[j].r - c.atoms[i].r);
+      for (int k = 0; k < 3; ++k) f[k] -= std::round(f[k]);
+      for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y)
+          for (int z = -1; z <= 1; ++z) {
+            if (i == j && x == 0 && y == 0 && z == 0) continue;
+            const double d = c.cell.cartesian(f + Vector3d(x, y, z)).norm();
+            if (d < best.distance) best = {d, i, j};
+          }
+    }
+  return best;
+}
+
+std::string format(const char* form, double x, double y, double z = 0) {
+  char b[400];
+  std::snprintf(b, sizeof b, form, x, y, z);
+  return b;
+}
 
 }  // namespace
 
@@ -166,6 +200,24 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked
   }
   best.trouble = "the limits were not reached in " + std::to_string(o.maxSteps) + " steps";
   return best;
+}
+
+std::vector<std::string> collapseWarnings(const Crystal& start, const Crystal& end) {
+  std::vector<std::string> out;
+  const double ratio = end.cell.volume / start.cell.volume, a3 = std::pow(kBohrAngstrom, 3);
+  if (ratio < 0.5 || ratio > 2)
+    out.push_back(format("the cell volume went from %.1f Å³ to %.1f Å³ (%.0f %% of the start). A change this large is rarely real:"
+                         " check the starting structure, the pseudopotentials and the cutoff before using the result",
+                         start.cell.volume * a3, end.cell.volume * a3, 100 * ratio));
+  const Contact before = shortest(start), after = shortest(end);
+  if (after.distance < kShortest || after.distance < kShrink * before.distance) {
+    const auto name = [&](std::size_t a) { return end.species[static_cast<std::size_t>(end.atoms[a].species)].name + " " + std::to_string(a + 1); };
+    out.push_back("atoms " + name(after.a) + " and " + name(after.b) +
+                  format(" are %.2f Å apart; the shortest distance at the start was %.2f Å. Atoms this close usually mean a"
+                         " wrong starting structure or too low a cutoff: check the structure before using the result",
+                         after.distance * kBohrAngstrom, before.distance * kBohrAngstrom));
+  }
+  return out;
 }
 
 }  // namespace pw

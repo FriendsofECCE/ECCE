@@ -260,7 +260,7 @@ void writeRelaxStep(std::ostream& os, const Input& in, const RelaxStep& s) {
   os.flush();
 }
 
-void writeRelaxEnd(std::ostream& os, const Input&, const Relaxation& r) {
+void writeRelaxEnd(std::ostream& os, const Input& in, const Relaxation& r) {
   if (r.fresh) {
     const double difference = r.scf.energy.total() - r.constantSet;
     print(os, "\nRelaxed in %d steps with the plane waves of the starting cell; what follows is the relaxed cell with its own\n", r.steps);
@@ -269,6 +269,8 @@ void writeRelaxEnd(std::ostream& os, const Input&, const Relaxation& r) {
           r.stress->pressure() * kHartreeBohr3Kbar);
   } else if (r.converged) print(os, "\nRelaxed in %d steps; what follows belongs to the last one\n", r.steps);
   else print(os, "\nNOT RELAXED: %s\nWhat follows belongs to the best step so far\n", r.trouble.c_str());
+  if (r.system)
+    for (const std::string& w : collapseWarnings(in.crystal, r.system->crystal())) print(os, "WARNING: %s\n", w.c_str());
 }
 
 void writeStress(std::ostream& os, const Stress& s) {
