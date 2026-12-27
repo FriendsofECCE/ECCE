@@ -4,6 +4,7 @@
        types it names. -->
   <ResourceType name="lammps_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="LAMMPS">
+    <Category>Molecular dynamics</Category>
     <SortPriority>72</SortPriority>
     <ListPlace group="md" order="25"/>
     <ListPlace list="workflow" order="120"/>

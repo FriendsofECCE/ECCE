@@ -1,6 +1,6 @@
 # Isotope pattern (mass spectrum)
 
-The **Isotope Pattern** panel (Properties, group Mass spectrometry) shows the mass spectrum of a formula. It starts from the formula of the structure in the viewer and the charge of the structure. You can type another formula, for example `[Fe(CN)6]3-`, `C6H12O6` or `CD3OD` (`D` and `13C` name isotopes). **From structure** goes back to the structure.
+The **Isotope Pattern** panel shows the mass spectrum of a formula. Open it from the **Properties** menu, where it is offered for every structure; it then appears in the Properties list under Mass spectrometry. It starts from the formula of the structure in the viewer and the charge of the structure. You can type another formula, for example `[Fe(CN)6]3-`, `C6H12O6` or `CD3OD` (`D` and `13C` name isotopes). **From structure** goes back to the structure.
 
 Choose an adduct (+H, +Na, -H, ...) for an ion seen in a mass spectrometer. **Options** opens the rest: **Resolving power** sets how close two lines may be before they count as one. **Show** draws sticks, or peaks of the width you give (full width at half height, in Da). The table lists each line as M, M+1, M+2 and so on. **Export .csv** and **Export .png** save the table and the plot.
 

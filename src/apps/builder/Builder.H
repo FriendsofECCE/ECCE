@@ -777,6 +777,8 @@ class Builder: public BuilderGUI,
       void createPropertyPanel(const string& name);
    public:
       bool openPropertyPanel(const wxString& name, bool testSize = false);
+      //  One method of a shared Properties list row (Charges) chosen.
+      void showEntryMember(const string& name);
    private:
       void removePropertyPanels(const string& context="");
       void destroyOwnPropertyPanels();
@@ -1127,6 +1129,8 @@ class Builder: public BuilderGUI,
       struct FoldState { wxSize best; wxSize min; bool resizable; int proportion;
                          wxSize winMin; int row; };
       map<wxWindow*, FoldState> p_folded;
+      //  A shared Properties list row reopens on the method last shown.
+      map<string, string> p_entryLast;
       //  Each tool pane's own height floor; fitToolColumn() lowers the
       //  pane's min_size below it while the column is too short.
       map<wxWindow*, int> p_paneFloor;

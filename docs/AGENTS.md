@@ -114,7 +114,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
 `libatom` `library` `libsearch` `ligand` `ligands` `manipulator` `markclean`
 `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
-`menu` `menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface`
+`menu` `menuenabled` `menustate` `method` `minsizes` `modal` `mode` `molsurface`
 `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
 `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
 `plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
@@ -1112,9 +1112,23 @@ table and playback refer to the active calculation. Test:
 `tests/apps/scan_compare_test.py`, with isolated stored fixtures copied from
 an existing scan example. Put `background 1 1 1` before screenshots.
 
+### Charges: one entry, a choice of method (#1554)
+
+The Properties list (list + detail layout) has one row **Orbitals/Charges**
+for every atomic charge set; the panels keep their names (`Mulliken Charges`,
+`Löwdin Charges`, `CHELPG / ESP-Fitted Charges`, `Natural (NPA) Charges,
+computed by ECCE`, `Partial Charges`, ...) and are the methods of a
+**Method** choice at the top of the panel. Panels sharing a row carry
+`<entry>Charges</entry>` in PropertyPanelDescriptor.xml. Builder script:
+`list Charges` opens the method shown last (else the first the calculation
+has); `list <panel name>` still opens that method; `method` prints
+`BUILDER: method SHOWN|CHOICE|...` for the shown panel and `method <panel
+name>` chooses one. Bond orders and spin moments moved to the group
+**Population analysis**.
+
 ### Bond orders (#576)
 
-Properties > Charges > Bond Orders is the property `BONDORDER`: one row per
+Properties > Population analysis > Bond Orders is the property `BONDORDER`: one row per
 atom pair (`C1-O2`, atoms from 1), columns distance (angstrom) and Mayer bond
 order, pairs above 0.1, final geometry. ECCE-QM (`begin bond_orders mayer` in
 its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
@@ -1805,13 +1819,20 @@ calculations (File > New, right-click New, Continue in Another Code, the
 workflow new-step buttons, the Calculation Editor code bar); existing
 calculations of them are unaffected. The setting is `Codes.Shown` in
 `~/.ECCE/EcceGlobal` (a string list starting with the marker `chosen`; absent =
-default: ECCE-QM plus codes registered on a machine, or `Shown:` in
+default: ECCE's own programs (`RefMachine::bundledCode`: ECCE-QM, -SE, -MD,
+-PW, MLP) and hand-installed packs, or `Shown:` in
 `$ECCE_HOME/siteconfig/Codes`); `Codes.Offered` holds the codes that had a row
 then, so a code added later follows the default. Every hiding list ends with
-`N more codes (hidden)...` (editor bar `+N hidden`). Test hooks (Organizer
+`To activate more codes, go to Edit > Preferences...` (editor bar `+N hidden`). Test hooks (Organizer
 `ECCE_TEST_ORGANIZER`): `prefs codes list|all|registered|page [hiddenfirst]|
 tick NAME on|off`; `tests/apps/code_choice_test.py`. One filter:
-`CodeChoice` (`include/dsm/CodeChoice.H`).
+`CodeChoice` (`include/dsm/CodeChoice.H`). The page groups the codes under a
+heading each (#1556), alphabetical by shown name within a group: Molecular
+quantum chemistry, Semi-empirical and tight binding, Periodic (solids and
+surfaces), Molecular dynamics, Machine-learned potentials, Conformer search,
+Docking, a category only a pack brings, Older versions (retired packs), Other
+(no category); with `page hiddenfirst` hidden codes come first under Hidden.
+`prefs codes page-state` prints `#Heading,` before each group's rows.
 
 ### The life of a calculation
 
@@ -3742,6 +3763,11 @@ state="core|experimental" text=/>` beside it; without it the code's name and gre
 has a workflow button and a row in Preferences > Codes; like other codes it is
 then hidden until ticked or registered on a machine. Test: `packs_code_entry`.
 
+**Group in Preferences > Codes**: `<Category>Molecular dynamics</Category>` in the
+`<ResourceType>` is the heading the code stands under (#1556); a new text makes a
+new group after ECCE's own. A retired pack's block gets `Older versions` when the
+pack is built (`retired yes` in pack.txt); none: Other. Test: `packs_code_entry`.
+
 **MOPAC and `results.h5`:** MOPAC inputs carry `AUX(PRECISION=9,MOS=99999,XP,XS)` only when
 `ES.Theory.SCF.ResultsFile` is 1 (Theory Details, "Results file for ECCE"; default on, set in
 calculations made with 9.8 or later; absent in older ones, whose input stays byte for byte as in 9.7)
@@ -4890,7 +4916,7 @@ launcher, without command wrappers for these tools.
 | `ecce-fragorb` | Fragment-orbital analysis (`analyse <complex> <fragment>...`) and PDOS/OPDOS (`dos`) from results.h5 files of a complex and its fragment calculations at one geometry; `--json`, `--help` has the syntax. In the window: Fragment orbitals box, **Details...** (Diagram with zoom, sortable tables, PDOS/OPDOS) |
 | `ecce-npa` | Natural population analysis (Reed–Weinstock–Weinhold NPA) computed by ECCE from a calculation's results.h5 (`ecce-npa <calc URL\|folder\|results.h5> [--json]`): natural charges, core/valence/Rydberg populations, spin populations (open shell), natural electron configuration; agrees with NBO 7's NPA within 0.005 e; refuses semiempirical, periodic and Cartesian-d/f calculations with a one-line reason; the Viewer's Properties list has the same charges as **Natural (NPA) Charges, computed by ECCE** (property key `NPAECCE`, computed on first selection and stored in results.h5 as `charges/npa_ecce`), beside the code's own NBO row **Natural (NPA) Charges** (key `NPA`). results.h5 now records ECP cores (`ecp` group: atom, name, ncore; `nucleus/charge`) from the stored basis or the ORCA/Gaussian output; an ORCA basis named only on the route card now also gets a results.h5 (the generated deck carries `PrintBasis`, and the basis is read from the printed block; ORCA runs made before this have no block and get no file) |
 | `ecce-morse` | Morse fit of a stored bond-length scan: De, a, re, ω_e, ω_e x_e, D0 (`ecce-morse <calc> [--window KJ_PER_MOL] [--atoms I,J] [--masses M1,M2] [--json]`) |
-| Builder panel `Isotope Pattern` (Properties, Mass spectrometry) | Formula and charge of the structure shown (editable), adduct, resolving power, sticks or peaks, Export .csv/.png (the last under Options), table; it runs `ecce-isotopes --json`. Class `IsotopePanel`, opened with the structure, no result needed. Builder script: `isotope type FORMULA\|charge N\|from\|csv FILE\|state`; an export takes what stands in the fields |
+| Builder panel `Isotope Pattern` (Properties, Mass spectrometry) | Formula and charge of the structure shown (editable), adduct, resolving power, sticks or peaks, Export .csv/.png (the last under Options), table; it runs `ecce-isotopes --json`. Class `IsotopePanel`, no result needed; offered unchecked in the Properties menu for every structure and made when chosen (`property Isotope Pattern` or `panel Isotope Pattern`), so no Mass spectrometry heading until then. Builder script: `isotope type FORMULA\|charge N\|from\|csv FILE\|state`, `propertyitem NAME` (menu item present/checked, panel made); an export takes what stands in the fields |
 | `ecce-isotopes` | Isotope pattern (mass spectrum) of a formula: exact masses and relative intensities (`ecce-isotopes FORMULA [--charge N] [--adduct H,Na,-H,2H] [--resolution R] [--min-intensity PERCENT] [--fwhm DA\|--sigma DA] [--csv FILE] [--json]`). Formula with brackets, hydrate dots, isotopes (`D`, `13C`, `[13C]`) and a charge (`[Fe(CN)6]3-`); sticks closer than m/R are merged; data in `config/IsotopeData.csv` |
 | `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `rmsf`, `gyrate`, `density`, `hbond`, and those of packs (`membrane`); selections like `"residue:SOL & element:O"`, `protein`, `molecule:Protein_chain_A`. The atoms come from `ecce_pp.top` and the frames from `mdanalysis`, so `gmx` is needed only for `rdf --surf`, `density --dens charge`, a box not periodic in x, y and z, and a run stored without `ecce_pp.top` (#1146): without gmx, `groups --json` has `needs_gmx` (`{analysis: reason}`, `density:charge` for one kind), the analysis ends with that reason, and in the panel Run is grey (`gmxa state`: `run=0`, the reason in `status`). `gyrate` and `rms` of several chains: whole molecules, next to each other in the first frame (the pull groups at the distance GROMACS holds them), then followed; equal to `gmx gyrate` and `gmx rms` after `gmx trjconv -pbc cluster` or `-pbc nojump`. `rdf --ref SEL --sel SEL [--rmax NM] [--bin NM]` and `density --group SEL [--axis x\|y\|z] [--slices N] [--dens number\|mass]` are computed by ECCE's `mdanalysis` (#1484), pairs within a molecule included as in `gmx rdf`; `energy` and `viscosity` read `ener.edr` with `mdanalysis --edr FILE [--terms N,N] [--from PS] [--to PS]` (without `--terms`: the numbered list), averages defined as in `gmx energy`, a cut or damaged file up to that place with a line in `notes`; `--surf`, `--dens charge` and a run `mdanalysis` cannot read go to gmx, the last with a line in `notes`. `rms --group SEL [--fit SEL] [--against start|frame|average|calc] [--refframe PS] [--refcalc FOLDER] [--begin PS] [--end PS]` (#822): mass-weighted RMSD in nm after a fit, by `mdanalysis --rmsd atoms.txt --ref ref.trr --traj whole.trr [--ref-frame PS|--ref-average]`; the series is named after its reference; panel: **Compared with**, `gmxa set against start|frame|average|calc`, `gmxa set againsttext VALUE`. `rmsf --group SEL [--fit SEL] [--per atom\|residue] [--begin PS] [--end PS]` (#822): fluctuation in nm about the average structure after a mass-weighted fit on the starting structure, molecules made whole and followed across the box; per residue the mass-weighted root mean square of its atoms; `--csv` names every atom or residue, `--json` adds `atoms` (`total`, `numbers`, `values`). `hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG] [--pairs N] [--donors "N O"] [--acceptors "N O"] [--begin PS] [--end PS]` (#822): hydrogen bonds within one group or between two (defaults 0.35 nm, 30°, 100 rows): `series` the number per frame, `table` (`columns`, `rows` by falling occupancy, `total` pairs) with occupancy in %, mean distance and angle and the atom numbers, `correlation` C(t), `lifetime` (`state` value\|shorter\|longer\|none, `value` in ps: C(t) = 1/e, intermittent definition, so a bond broken and formed again counts as present); `--csv` puts the three side by side. `viscosity [--plateau A,B] [--begin PS] [--end PS]` (#1484, GROMACS and LAMMPS): shear viscosity in mPa s (reduced units for a bead model) by Green-Kubo from the pressure tensor in `ener.edr` or the LAMMPS table; `summary` value, error of 5 blocks, Einstein check, plateau; `series` the running integral; `plateau` its two times; needs energies every few fs at constant volume, `notes` warn otherwise (`mdanalysis --viscosity pressures.txt`); panel: **Viscosity**, `gmxa analysis viscosity`, `gmxa set rmax A,B` for the plateau. `residence --ref SEL --sel SEL [--cutoff NM] [--tstar PS] [--begin PS] [--end PS]` (#483): residence time of the `--sel` atoms (one per solvent molecule) in the shell of `--ref`, from C(t), the share still in the shell a time t later, an absence of up to t* ps allowed (Impey, Madden, McDonald); cut-off from the first minimum of g(r) when not given; `series` C(t), `summary` `mean residence time` (ps), `fit range`, molecules, mean number in the shell; `notes` warn when the frame spacing is too coarse or the run too short (`mdanalysis --residence groups.txt --traj F --cutoff NM --tstar PS`). In the panel: **Residence time in a shell**, script `gmxa analysis residence`, `gmxa set cutoff|tstar`, `gmxa run`; **Add to plot** keeps the earlier g(r) curves of the calculation (`gmxa add`, `gmxa csv` has all). `rmsf` and `hbond` also need ECCE's `mdanalysis` (`ECCE_MDANALYSIS`, `$ECCE_HOME/bin`, or beside the command). `conductivity --ref SEL --sel SEL --temperature K [--charge-ref E] [--charge-sel E] [--begin PS] [--end PS]` (#484): ionic conductivity in S/m (`--ref` cations, `--sel` anions; an ion is the chosen atoms of one molecule, moving as their centre of mass; its charge is the sum over those atoms in the topology of the run, rounded to a whole number when the force field scales charges, else +1/-1 as assumed; `--charge-ref`/`--charge-sel` in e override, and a `notes` line says which charges were used and whether from the topology, typed or assumed; only GROMACS runs give charges so far), two ways from their mean-square displacements: `Nernst-Einstein` (each kind of ion alone) and `collective` (displacement of the total charge, cross terms included, noisier), each with an error from 5 blocks, plus transference numbers, diffusion coefficients (10^-5 cm^2/s), `series` the three MSD curves; `notes` warn on a run too short for the fit, under 10 ions of a kind and frames too far apart (`mdanalysis --conductivity groups.txt --traj F --temperature K`); in the panel **Ionic conductivity**, `gmxa analysis conductivity`, `gmxa set temperature K`, `gmxa set chargeref|chargesel E`; `mdanalysis --conductivity ... --ions FILE`, one ion per line `ref|sel charge atom mass [atom mass ...]`. In the MD Analysis panel: **RMSF per atom or residue**, with **Colour atoms by RMSF** for the structure, and **Hydrogen bonds** with the table; script fields `gmxa set distance\|angle`, `gmxa set plot correlation`, and `gmxa dump` writes the table as `#table` lines. ECCE-MD (`rdf`, `energy`, `density`) and LAMMPS (`rdf`, `density`) runs need no `gmx`; the panel offers the same, and ECCE fetches `lammps.lammpstrj` with the run (#1484) |
 | `ecce-mocomp` | Atomic-orbital composition of one molecular orbital (`CALC --mo N\|homo\|lumo [--beta] [--method mulliken\|c2] [--min PCT] [--by ao,shell,type,atom] [--tsv]`), `--list` the orbitals, `--spin` Mulliken spin populations |

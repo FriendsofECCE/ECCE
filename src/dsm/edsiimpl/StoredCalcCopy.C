@@ -1,8 +1,10 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <functional>
 #include <fstream>
 #include <map>
+#include <set>
 #include <memory>
 #include <sstream>
 #include <vector>
@@ -17,6 +19,7 @@
 #include "dsm/Session.H"
 #include "dsm/VDoc.H"
 #include "util/EcceURL.H"
+#include "util/Filesystem.H"
 
 using std::map;
 using std::string;
@@ -182,7 +185,8 @@ bool notTheUsers(const string& name)
     return name.size() > 18 &&
            name.compare(name.size() - 18, 18, ":hasConfigurations") == 0;
   const string tail = name.substr(ns.size());
-  static const char *const own[] = {"exampleStamp", kUnfinished, "annotation",
+  static const char *const own[] = {"exampleStamp", "exampleFingerprint",
+    "exampleKept", kUnfinished, "annotation", "reviewed", "reviewedDate",
     "submitdate", "progress", "hasProperties", "recipe.key", "recipe.thermo",
     "thumbnail", "thumbnailDocument"};
   for (const char *o : own)
@@ -210,15 +214,46 @@ bool onlyBondMissing(const string& mine, const string& shipped)
          mine.compare(mine.size() - none.size(), none.size(), none) == 0;
 }
 
-// True if every file below url is the shipped one. Results made by a newer
-// parser may differ, but a property the shipped copy lacks is the user's.
-bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
+// The properties of a resource below the calculation that are the user's.
+std::set<string> usersProps(const vector<MetaDataResult>& props)
+{
+  std::set<string> out;
+  for (const MetaDataResult& m : props)
+    if (!m.value.empty() &&
+        (!notTheUsers(m.name) || m.name == ecceKey("annotation")))
+      out.insert(m.name + "\t" + m.value);
+  return out;
+}
+
+bool sameProps(const EcceURL& url, const vector<MetaDataResult>& shipped)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<MetaDataResult> mine;
+  return edsi && allProperties(*edsi, mine) &&
+         usersProps(mine) == usersProps(shipped);
+}
+
+// True if the folder holds no file and no property of the user's: every
+// calculation is made with Inputs and the like, which a stored copy lacks.
+bool emptyFolder(const EcceURL& url)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<ResourceResult> found;
+  return edsi && edsi->listCollection(found) && found.empty() &&
+         sameProps(url, vector<MetaDataResult>());
+}
+
+// True if every file below url is the shipped one, its content and its
+// properties; a file the shipped copy lacks is the user's.  Only the
+// picture the viewer renders at the top may be there besides.
+bool sameFiles(const EcceURL& url, const string& srcDir, bool top,
                string& why)
 {
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
   vector<ResourceResult> found;
-  if (!edsi || !edsi->listCollection(found)) {
-    why = "cannot be read";
+  Records recs;
+  if (!edsi || !edsi->listCollection(found) || !readSidecar(srcDir, recs, why)) {
+    if (why.empty()) why = "cannot be read";
     return false;
   }
   const vector<string> shipped = names(srcDir);
@@ -229,19 +264,26 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
     string name = r.url.getFilePathTail();
     while (!name.empty() && name.back() == '/') name.pop_back();
     if (r.resourcetype == ResourceDescriptor::RT_COLLECTION) {
-      if (!sameFiles(r.url, srcDir + "/" + name, name == "Props", why))
+      Records self;
+      if (!have(name) && emptyFolder(r.url)) continue;
+      if (!have(name) || !isDir(srcDir + "/" + name)) {
+        why = name + " was added";
         return false;
+      }
+      if (!readSidecar(srcDir + "/" + name, self, why)) return false;
+      if (!sameProps(r.url, self["."])) {
+        why = "the properties of " + name + " differ";
+        return false;
+      }
+      if (!sameFiles(r.url, srcDir + "/" + name, false, why)) return false;
       continue;
     }
-    if (startsWith(name, "Thumbnail") || startsWith(name, "eccejobstorelog") ||
-        name == "results.h5")
-      continue;
+    if (top && name == "Thumbnail.jpeg") continue;
     const bool gz = !have(name) && have(name + ".gz");
     if (!gz && !have(name)) {
       why = name + " was added";
       return false;
     }
-    if (results) continue;
     const string src = srcDir + "/" + name;
     string text;
     std::ostringstream mine;
@@ -254,8 +296,89 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool results,
       why = name + " differs";
       return false;
     }
+    if (!sameProps(r.url, recs[name])) {
+      why = "the properties of " + name + " differ";
+      return false;
+    }
   }
   return true;
+}
+
+string fnvHex(const string& text)
+{
+  unsigned long long h = 1469598103934665603ULL;
+  for (unsigned char c : text) { h ^= c; h *= 1099511628211ULL; }
+  std::ostringstream out;
+  out << std::hex << h;
+  return out.str();
+}
+
+// zlib's CRC-32 and the size: Python's zlib gives the same, fast, to
+// tools/examples/earlier_copies.py.
+string crcOf(const string& data)
+{
+  uLong crc = crc32(0L, Z_NULL, 0);
+  for (size_t at = 0; at < data.size(); at += 1u << 30)
+    crc = crc32(crc, reinterpret_cast<const Bytef*>(data.data()) + at,
+                (uInt)std::min<size_t>(data.size() - at, 1u << 30));
+  std::ostringstream out;
+  out << std::hex << crc << std::dec << ":" << data.size();
+  return out.str();
+}
+
+// The properties of one resource below the calculation that are the
+// user's, its annotation among them.
+void propLines(const EcceURL& url, const string& rel, vector<string>& lines,
+               bool& ok)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<MetaDataResult> props;
+  if (!edsi || !allProperties(*edsi, props)) { ok = false; return; }
+  for (const string& p : usersProps(props))
+    lines.push_back("p\t" + rel + "\t" + p);
+}
+
+// One line per file below url with its content's CRC and size, and one per
+// property of each file and folder.  Every file counts but the picture the
+// viewer renders after the copy: one the user added must keep the copy.
+bool fileLines(const EcceURL& url, const string& rel, vector<string>& lines)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
+  vector<ResourceResult> found;
+  if (!edsi || !edsi->listCollection(found)) return false;
+  bool ok = true;
+  for (const ResourceResult& r : found) {
+    string name = r.url.getFilePathTail();
+    while (!name.empty() && name.back() == '/') name.pop_back();
+    if (r.resourcetype == ResourceDescriptor::RT_COLLECTION) {
+      propLines(r.url, rel + name + "/", lines, ok);
+      if (!ok || !fileLines(r.url, rel + name + "/", lines)) return false;
+      continue;
+    }
+    if (rel.empty() && name == "Thumbnail.jpeg") continue;
+    std::ostringstream mine;
+    std::unique_ptr<EDSI> file(EDSIFactory::getEDSI(r.url));
+    if (!file || !file->getDataSet(mine)) return false;
+    lines.push_back("f\t" + rel + name + "\t" + crcOf(mine.str()));
+    propLines(r.url, rel + name, lines, ok);
+    if (!ok) return false;
+  }
+  return true;
+}
+
+// A file the local data layer does not list (a name with a leading dot,
+// other than its own side files) would go with the copy unseen.
+bool hiddenFiles(const EcceURL& calc)
+{
+  if (calc.getProtocol() != "file") return false;
+  std::error_code ec;
+  ecce::fs::recursive_directory_iterator it(ecce::fs::u8path(calc.getPath()),
+                                            ec), end;
+  for (; !ec && it != end; it.increment(ec)) {
+    const string n = it->path().filename().u8string();
+    if (!n.empty() && n[0] == '.' && !startsWith(n, ".ecce-meta")) return true;
+  }
+  return !!ec;
 }
 
 MetaDataResult markOn()
@@ -322,10 +445,34 @@ string besideName(const EcceURL& parent, const string& base)
 
 namespace StoredCalcCopy {
 
-bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
-               string& why)
+string fingerprint(const EcceURL& calc, const string& identity)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
+  vector<MetaDataResult> props;
+  // which example it is, so a renamed copy is not taken for another one
+  vector<string> lines(1, "i\t" + identity);
+  if (!edsi || hiddenFiles(calc) || !allProperties(*edsi, props) ||
+      !fileLines(calc, "", lines))
+    return "";
+  string text;
+  for (const MetaDataResult& m : props) {
+    if (m.name == ecceKey("annotation")) text = m.value;
+    if (!m.value.empty() && !notTheUsers(m.name))
+      lines.push_back("m\t" + m.name + "\t" + m.value);
+  }
+  std::sort(lines.begin(), lines.end());
+  string all;
+  for (const string& l : lines) all += l + "\n";
+  return fnvHex(all) + " " + fnvHex(text);
+}
+
+bool untouched(const EcceURL& calc, const string& srcDir,
+               const string& identity, const string& note, string& why,
+               const std::set<string>* earlier)
 {
   // A file system that ignores case finds the user's "Water" for "water".
+  // Asked first: the folder may not exist as spelled, which the look for
+  // hidden files would report as one.
   const string name = calc.getFilePathTail();
   std::unique_ptr<EDSI> parent(EDSIFactory::getEDSI(calc.getParent()));
   vector<ResourceResult> beside;
@@ -339,6 +486,10 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
         return n == name;
       })) {
     why = "the name is written differently";
+    return false;
+  }
+  if (hiddenFiles(calc)) {
+    why = "a hidden file is in it";
     return false;
   }
 
@@ -356,15 +507,46 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
   static const char *const launched[] = {"job_jobid", "job_path", "startdate",
     "completiondate", "launch_rundir", "launch_machine", "launch_user"};
   bool stamped = false;
-  string text;
+  string text, made;
   for (const MetaDataResult& m : mine) {
     if (m.name == ecceKey("exampleStamp")) stamped = !m.value.empty();
+    if (m.name == ecceKey("exampleFingerprint")) made = m.value;
     if (m.name == ecceKey("annotation")) text = m.value;
     for (const char *l : launched)
       if (m.name == ecceKey(l) && !m.value.empty()) {
         why = "it was run";
         return false;
       }
+  }
+  // Still what it was copied from, whatever the shipped example is now:
+  // the fingerprint taken at the copy, or one of a copy an earlier release
+  // made (data/client/examples/earlier-copies.txt).  A copy that recorded
+  // its fingerprint is decided by it alone: what a user removed is not seen
+  // by the comparison with the shipped example below.
+  if ((stamped && !made.empty()) || (earlier && !earlier->empty())) {
+    const string now = fingerprint(calc, identity);
+    const string files = now.substr(0, now.find(' ') + 1);
+    // The recorded one was taken after ECCE gave its note (seal): a note
+    // the user cleared or changed differs from it.
+    if (stamped && !made.empty()) {
+      if (!now.empty() && now == made) return true;
+      why = "changed since it was copied";
+      return false;
+    }
+    // An earlier release gave its note after the copy, over the shipped
+    // annotation: with a note, the copy must carry exactly that note.
+    auto same = [&](const string& then) {
+      return !now.empty() && then.compare(0, files.size(), files) == 0 &&
+             (note.empty() ? then == now : text == note);
+    };
+    if (earlier) {
+      const string key = identity.substr(identity.rfind('/') + 1) + " " + files;
+      for (auto it = earlier->lower_bound(key);
+           it != earlier->end() && it->compare(0, key.size(), key) == 0; ++it)
+        if (same(it->substr(key.size() - files.size()))) return true;
+    }
+  }
+  for (const MetaDataResult& m : mine) {
     if (notTheUsers(m.name)) continue;
     auto it = shipped.find(m.name);
     if (it == shipped.end() ? !m.value.empty() : it->second != m.value) {
@@ -373,11 +555,23 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
     }
   }
   if (!stamped) { why = "not a copy ECCE made"; return false; }
-  if (text != shipped[ecceKey("annotation")] && (note.empty() || text != note)) {
+  if (text != (note.empty() ? shipped[ecceKey("annotation")] : note)) {
     why = "annotation changed";
     return false;
   }
-  return sameFiles(calc, srcDir, false, why);
+  return sameFiles(calc, srcDir, true, why);
+}
+
+bool seal(const EcceURL& calc, const string& identity)
+{
+  vector<MetaDataResult> stamp(1);
+  stamp[0].name = ecceKey("exampleFingerprint");
+  stamp[0].value = fingerprint(calc, identity);
+  // One that matches nothing when it cannot be taken: the copy is kept.
+  const bool ok = !stamp[0].value.empty();
+  if (!ok) stamp[0].value = "-";
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
+  return edsi && edsi->putMetaData(stamp) && ok;
 }
 
 bool gunzip(const string& src, string& out)
@@ -396,6 +590,9 @@ bool gunzip(const string& src, string& out)
     z.avail_out = sizeof buf;
     state = inflate(&z, Z_NO_FLUSH);
     out.append(buf, sizeof buf - z.avail_out);
+    // A file of several gzip members is all of them, as gzip and Python's
+    // gzip.decompress read it (tools/examples/earlier_copies.py).
+    if (state == Z_STREAM_END && z.avail_in > 0) state = inflateReset(&z);
   }
   inflateEnd(&z);
   return state == Z_STREAM_END;
@@ -452,7 +649,8 @@ string calcName(const string& dir)
 }
 
 bool copy(Resource *project, const string& srcDir, const string& calcName,
-          string& why, bool replace)
+          const string& identity, string& why, bool replace,
+          const std::function<bool(const EcceURL&)>& stillUntouched)
 {
   Records top;
   if (!readSidecar(srcDir, top, why)) return false;
@@ -486,8 +684,15 @@ bool copy(Resource *project, const string& srcDir, const string& calcName,
   // the mark with the first properties: each request costs a disk sync
   vector<MetaDataResult> first = self;
   first.push_back(markOn());
-  if (!edsi->putMetaData(first) ||
-      !copyTree(made, srcDir, why) || !edsi->putMetaData(stamp)) {
+  bool ok = edsi->putMetaData(first) && copyTree(made, srcDir, why);
+  if (ok) {
+    // what untouched() compares a later top-up with
+    stamp.resize(2);
+    stamp[1].name = ecceKey("exampleFingerprint");
+    stamp[1].value = fingerprint(made, identity);
+    ok = !stamp[1].value.empty() && edsi->putMetaData(stamp);
+  }
+  if (!ok) {
     if (why.empty()) why = "cannot write the properties of " + calcName;
     removeTree(made);
     return false;
@@ -495,11 +700,26 @@ bool copy(Resource *project, const string& srcDir, const string& calcName,
 
   EcceURL aside = folder;
   if (taken) {
+    // Asked again here, when the new one is ready, and once more when the
+    // old one is aside: what was saved to it before the move is seen.
+    if (stillUntouched && !stillUntouched(place)) {
+      why = calcName + " was changed meanwhile";
+      removeTree(made);
+      return false;
+    }
     const string old = besideName(folder, calcName + "-example-old");
     aside = folder.getChild(old);
     if (old.empty() || !setMark(place, true) || !moveTree(place, aside)) {
       setMark(place, false);
       why = "cannot move the old " + calcName;
+      removeTree(made);
+      return false;
+    }
+    if (stillUntouched && !stillUntouched(aside)) {
+      // unmarked first: a marked one beside is cleared away later
+      setMark(aside, false);
+      why = calcName + " was changed meanwhile";
+      if (!moveTree(aside, place)) why += "; it is kept as " + old;
       removeTree(made);
       return false;
     }

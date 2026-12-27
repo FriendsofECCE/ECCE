@@ -255,6 +255,7 @@ bool MullikenPanel::Create(IPropCalculation *calculation,
   GetEventHandler()->Connect(p_assign->GetId(), wxEVT_COMMAND_BUTTON_CLICKED,
            wxCommandEventHandler(MullikenPanel::OnAssign));
 
+  addEntryChoice();
   GetSizer()->Fit(this);
   GetSizer()->SetSizeHints(this);
 

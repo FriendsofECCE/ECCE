@@ -128,8 +128,13 @@ private:
   void updateResetButton();
 
 
-  struct CodeRow { std::string name; ewxCheckBox* box; wxSizer* row; };
+  // heading: the group (CodeEntry::heading()); rows stay in grouped order.
+  struct CodeRow { std::string name; ewxCheckBox* box; wxSizer* row;
+                   std::string heading; };
   vector<CodeRow> p_codeRows;
+  // One bold line per group, and "Hidden" over hidden codes put first.
+  vector<std::pair<std::string, wxWindow*> > p_codeHeadings;
+  void layoutCodeRows(const vector<CodeRow>& rows, size_t hidden = 0);
   wxBoxSizer* p_codesList;
   ewxStaticText* p_codesNote;
   wxWindow* p_codesPage;

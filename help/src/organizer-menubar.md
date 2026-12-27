@@ -320,8 +320,10 @@ over these settings, and the tab says so.
 
 ### Codes
 
-Codes you have not ticked are hidden when you make a new calculation. Each
-list that hides some ends with an entry such as **9 more codes (hidden)...**
+Codes you have not ticked are hidden when you make a new calculation. Until
+you choose, only ECCE's own programs are ticked (ECCE-QM, ECCE-SE, ECCE-MD,
+ECCE-PW and the machine-learned potentials). Each list that hides some ends
+with the entry **To activate more codes, go to Edit > Preferences...**
 (the Calculation Editor's code bar ends with **+9 hidden**), which opens this
 tab with the hidden codes at the top; tick a code and it is offered at once,
 with no restart.
@@ -337,20 +339,23 @@ program for a hidden code ticks that code here.
 A new installation offers ECCE-QM and every code registered on a machine (a
 site may set another default in `siteconfig/Codes`). **Show all** ticks every
 code; **Only registered** ticks ECCE-QM and the codes registered on a
-machine. This tab lists every supported code, hidden or not:
+machine. This tab lists every supported code, hidden or not, grouped by
+type under a heading each and alphabetical within a group:
 
-- **ECCE-QM**: the built-in quantum chemistry engine; nothing to install.
-- **ORCA**: DFT, wavefunction methods and spectroscopy.
-- **Gaussian 16**: molecular quantum chemistry (optimisations, scans,
-  transition states, IRC).
-- **xTB**: fast semi-empirical tight-binding energies, geometries and
-  frequencies.
-- **CREST**: conformer and rotamer search with xTB.
-- **GROMACS**: classical molecular dynamics of liquids, solids and
-  biomolecules.
-- **CP2K**: periodic DFT and ab initio molecular dynamics.
-- Experimental: **NWChem**, **MOPAC**, **Quantum ESPRESSO**, **MLP (MACE)**
-  and **AutoDock Vina**.
+- **Molecular quantum chemistry**: ECCE-QM (built in; nothing to install),
+  Gaussian 16, NWChem, ORCA, Psi4.
+- **Semi-empirical and tight binding**: ECCE-SE, MOPAC, xTB.
+- **Periodic (solids and surfaces)**: CP2K, ECCE-PW, Quantum ESPRESSO.
+- **Molecular dynamics**: ECCE-MD, GROMACS, LAMMPS.
+- **Machine-learned potentials**: MLP (MACE).
+- **Conformer search**: CREST.
+- **Docking**: AutoDock Vina.
+- **Older versions**: retired codes such as Gaussian-09, for calculations
+  stored earlier.
+
+A code pack can bring a group of its own, listed after these; a code that
+names no group is under **Other**, last. Each row says what the code does,
+and experimental codes say so after their name.
 
 ### Windows and tabs
 

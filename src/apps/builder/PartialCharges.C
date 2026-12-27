@@ -216,6 +216,7 @@ bool PartialCharges::Create(IPropCalculation *calculation,
             wxCommandEventHandler(PartialCharges::OnAssign));
 
 
+   addEntryChoice();
    GetSizer()->Fit(this);
    GetSizer()->SetSizeHints(this);
 

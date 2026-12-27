@@ -3,6 +3,7 @@
        No place in the list "preferences": an older stored choice would hide it. -->
   <ResourceType name="eccepw_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ECCE-PW">
+    <Category>Periodic (solids and surfaces)</Category>
     <SortPriority>74</SortPriority>
     <ListPlace group="solids" order="5"/>
     <ListPlace list="workflow" order="75"/>

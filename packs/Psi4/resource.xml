@@ -2,6 +2,7 @@
   <!-- Psi4 (#1052).  build_pack.py needs a comment right before each block. -->
   <ResourceType name="psi4_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="Psi4">
+    <Category>Molecular quantum chemistry</Category>
     <SortPriority>71</SortPriority>
     <ListPlace group="quantum" order="60"/>
     <CodeEntry short="Psi4" colour="#2f6f5e"

@@ -582,7 +582,7 @@ as their origin. Cite F. Weigend, J. Comput. Chem. 2008, 29, 167
   **Edit > Preferences...** to hide it);
 - atomic charges: Mulliken always, and on request Löwdin, CHELPG and
   Merz-Kollman charges, which are ticked under **Theory Details** and listed
-  under Charges in the Viewer next to the Mulliken charges. CHELPG and
+  under Charges in the Viewer as methods beside Mulliken. CHELPG and
   Merz-Kollman charges are fitted to the electrostatic potential and are
   less dependent on the basis set than Mulliken charges; the electrostatic
   potential surface uses the CHELPG charges when they were requested;

@@ -1036,9 +1036,19 @@ void Builder::syncIndexSelection(wxWindow *win)
 {
   if (!p_index || !win) return;
   wxAuiPaneInfo &pane = p_mgr.GetPane(win);
-  if (pane.IsOk() && dynamic_cast<PropertyPanel*>(win))
+  if (pane.IsOk() && dynamic_cast<PropertyPanel*>(win)) {
+    const string shared = PropertyPanelFactory::getPropertyPanelFactory()
+        .entryOf(pane.name.ToStdString());
     p_index->setSelected(dynamic_cast<MoPanel*>(win) ?
-       static_cast<MoPanel*>(win)->selectedSurface() : pane.name.ToStdString());
+       static_cast<MoPanel*>(win)->selectedSurface() :
+       shared.empty() ? pane.name.ToStdString() : shared);
+  }
+}
+
+
+void Builder::showEntryMember(const string& name)
+{
+  CallAfter([this, name]() { selectDetail(name); });
 }
 
 
@@ -1050,6 +1060,25 @@ void Builder::selectDetail(const string& name)
   if (mo && name == "Surfaces" && !mo->surfaceEntries().empty()) {
     panelName = "MOs";
     surface = true;
+  }
+  //  A shared row (Charges) opens the method shown last, else the first
+  //  this calculation has; choosing a method there remembers it.
+  PropertyPanelFactory &factory = PropertyPanelFactory::getPropertyPanelFactory();
+  string shared = factory.entryOf(name);
+  if (!p_mgr.GetPane(wxString(name)).IsOk()) {
+    vector<string> members = factory.entryMembers(name);
+    if (!members.empty()) {
+      shared = name;
+      panelName.clear();
+      if (p_entryLast.count(name) && p_mgr.GetPane(wxString(p_entryLast[name])).IsOk())
+        panelName = p_entryLast[name];
+      for (size_t i = 0; panelName.empty() && i < members.size(); ++i)
+        if (p_mgr.GetPane(wxString(members[i])).IsOk() &&
+            !panelRedundant(members[i]))
+          panelName = members[i];
+    }
+  } else if (!shared.empty()) {
+    p_entryLast[shared] = name;
   }
   wxAuiPaneInfo &pane = p_mgr.GetPane(wxString(panelName));
   if (!pane.IsOk()) {
@@ -1080,7 +1109,7 @@ void Builder::selectDetail(const string& name)
   sizeIndexPane();
   updatePanes(true);
   focusShownPanel(pane.window);
-  if (p_index) p_index->setSelected(name);
+  if (p_index) p_index->setSelected(shared.empty() ? name : shared);
 }
 
 
@@ -1216,6 +1245,29 @@ void Builder::updatePropertyIndex()
                const std::pair<int, PropertyIndexPanel::Entry>& b) {
               return a.first < b.first;
             });
+  //  Panels sharing an <entry> (the charge methods) are one row, at the
+  //  place of the first, and each one's choice lists the others shown.
+  map<string, vector<string> > members;
+  for (size_t i = 0; i < ordered.size(); ++i) {
+    const string shared = factory.entryOf(ordered[i].second.name);
+    if (!shared.empty()) members[shared].push_back(ordered[i].second.name);
+  }
+  for (size_t i = 0; i < ordered.size(); ) {
+    const string shared = factory.entryOf(ordered[i].second.name);
+    if (shared.empty()) { ++i; continue; }
+    ordered.erase(ordered.begin() + i);
+    if (members[shared].empty()) continue;   // its row is placed already
+    PropertyIndexPanel::Entry row;
+    row.name = shared;
+    row.group = factory.groupOf(members[shared].front());
+    row.tooltip = "One method at a time; choose it at the top of the panel";
+    ordered.insert(ordered.begin() + i, std::make_pair(-1, row));
+    for (PropertyPanel *p : panels)
+      if (factory.entryOf(p->getName()) == shared)
+        p->setEntryChoices(members[shared]);
+    members[shared].clear();
+    ++i;
+  }
   vector<PropertyIndexPanel::Entry> entries;
   for (size_t i = 0; i < ordered.size(); ++i) {
     entries.push_back(ordered[i].second);

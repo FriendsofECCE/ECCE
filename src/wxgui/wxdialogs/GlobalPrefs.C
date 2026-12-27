@@ -812,9 +812,19 @@ void GlobalPrefs::createCodesPage(wxWindow* page)
       wxDefaultPosition, wxSize(-1, 300), wxVSCROLL);
   scroll->SetScrollRate(0, 10);
   p_codesList = new wxBoxSizer(wxVERTICAL);
-  for (const CodeEntry& info : CodeChoice::known()) {
+  vector<CodeEntry> grouped = CodeChoice::known();
+  std::stable_sort(grouped.begin(), grouped.end(), CodeEntry::preferencesBefore);
+  auto addHeading = [&](const string& text) {
+    ewxStaticText* h = new ewxStaticText(scroll, wxID_ANY, wxString::FromUTF8(text.c_str()));
+    h->SetFont(h->GetFont().Bold());
+    p_codeHeadings.push_back(std::make_pair(text, h));
+  };
+  addHeading("Hidden");
+  for (const CodeEntry& info : grouped) {
     CodeRow r;
     r.name = info.code;
+    r.heading = info.heading();
+    if (p_codeHeadings.back().first != r.heading) addHeading(r.heading);
     wxBoxSizer* row = new wxBoxSizer(wxVERTICAL);
     wxString label = wxString::FromUTF8(info.label.c_str());
     if (info.experimental) label += _(" (experimental)");
@@ -826,9 +836,9 @@ void GlobalPrefs::createCodesPage(wxWindow* page)
       row->Add(new ewxStaticText(scroll, wxID_ANY,
           wxString::FromUTF8(info.text.c_str())), 0, wxLEFT, PAD*3);
     r.row = row;
-    p_codesList->Add(row, 0, wxGROW|wxLEFT|wxRIGHT, PAD);
     p_codeRows.push_back(r);
   }
+  layoutCodeRows(p_codeRows);
   scroll->SetSizer(p_codesList);
   outer->Add(scroll, 1, wxGROW|wxALL, PAD);
 
@@ -882,18 +892,18 @@ void GlobalPrefs::saveCodes()
 void GlobalPrefs::showCodesPage(bool hiddenFirst)
 {
   updateCodesPage();
-  // Hidden codes first when asked, then the order of CodeChoice::known().
+  // Hidden codes first when asked, then the groups.
   vector<CodeRow> order;
   if (hiddenFirst)
     for (CodeRow& r : p_codeRows) if (!r.box->GetValue()) order.push_back(r);
-  for (const CodeEntry& info : CodeChoice::known())
+  for (const std::pair<std::string, wxWindow*>& h : p_codeHeadings)
     for (CodeRow& r : p_codeRows)
-      if (r.name == info.code &&
-          !(hiddenFirst && !r.box->GetValue())) order.push_back(r);
-  for (CodeRow& r : p_codeRows) p_codesList->Detach(r.row);
-  for (CodeRow& r : order)
-    p_codesList->Add(r.row, 0, wxGROW|wxLEFT|wxRIGHT, PAD);
-  p_codeRows = order;
+      if (r.heading == h.first && !(hiddenFirst && !r.box->GetValue()))
+        order.push_back(r);
+  size_t hidden = 0;
+  while (hiddenFirst && hidden < order.size() && !order[hidden].box->GetValue())
+    ++hidden;
+  layoutCodeRows(order, hidden);
   // Set the boxes again after the move so what is drawn is the stored state.
   updateCodesPage();
   p_codesList->Layout();
@@ -901,6 +911,35 @@ void GlobalPrefs::showCodesPage(bool hiddenFirst)
   p_codesPage->Refresh();
   for (size_t i = 0; i < p_book->GetPageCount(); i++)
     if (p_book->GetPageText(i) == _("Codes")) p_book->SetSelection(i);
+}
+
+
+//  Puts the rows of `order` into the list, a heading over each run of rows
+//  of one group; the first `hidden` rows stand under "Hidden".
+void GlobalPrefs::layoutCodeRows(const vector<CodeRow>& rows, size_t hidden)
+{
+  const vector<CodeRow> order = rows;   // rows may be p_codeRows itself
+  for (CodeRow& r : p_codeRows)
+    if (p_codesList->GetItem(r.row)) p_codesList->Detach(r.row);
+  for (const std::pair<std::string, wxWindow*>& h : p_codeHeadings) {
+    if (p_codesList->GetItem(h.second)) p_codesList->Detach(h.second);
+    h.second->Hide();
+  }
+  string last = "\n";
+  for (size_t i = 0; i < order.size(); ++i) {
+    const string heading = i < hidden ? string("Hidden") : order[i].heading;
+    if (heading != last) {
+      for (const std::pair<std::string, wxWindow*>& h : p_codeHeadings)
+        if (h.first == heading) {
+          h.second->Show();
+          p_codesList->Add(h.second, 0, wxLEFT|wxRIGHT|wxTOP, PAD);
+          break;
+        }
+      last = heading;
+    }
+    p_codesList->Add(order[i].row, 0, wxGROW|wxLEFT|wxRIGHT, PAD);
+  }
+  p_codeRows = order;
 }
 
 
@@ -942,8 +981,16 @@ string GlobalPrefs::codesTest(const string& line)
   // count line, to compare with "list".
   if (op == "page-state") {
     string out = "note=" + string(p_codesNote->GetLabel().ToUTF8()) + " rows=";
-    for (CodeRow& r : p_codeRows)
-      out += r.name + "=" + (r.box->GetValue() ? "on" : "off") + ",";
+    //  "#Heading," before each group's rows, in the order shown.
+    for (wxSizerItemList::compatibility_iterator n =
+             p_codesList->GetChildren().GetFirst(); n; n = n->GetNext()) {
+      wxSizerItem* item = n->GetData();
+      for (const std::pair<std::string, wxWindow*>& h : p_codeHeadings)
+        if (item->GetWindow() == h.second) out += "#" + h.first + ",";
+      for (CodeRow& r : p_codeRows)
+        if (item->GetSizer() == r.row)
+          out += r.name + "=" + (r.box->GetValue() ? "on" : "off") + ",";
+    }
     return out;
   }
   return "unknown";

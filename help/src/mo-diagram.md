@@ -138,7 +138,7 @@ For a molecule of two equal atoms (H2, N2, O2, F2) the text also gives the
 bond order of the model: half of the bonding minus the antibonding valence
 electrons, for example ½(8 − 4) = 2 for O2. For other molecules this count is
 not given, because two levels can both be bonding (HF) and the sum would be
-too high; **Properties > Charges > Bond Orders** has their bond orders.
+too high; **Properties > Population analysis > Bond Orders** has their bond orders.
 
 Clicking a level also writes its description under the diagram. Untick
 **Describe clicked level** to hide that text; hovering a level still shows it

@@ -1,6 +1,8 @@
 #ifndef STOREDCALCCOPY_HH
 #define STOREDCALCCOPY_HH
 
+#include <functional>
+#include <set>
 #include <string>
 
 class EcceURL;
@@ -37,18 +39,39 @@ namespace StoredCalcCopy {
   // <name>.gz stands for <name>.
   bool gunzip(const std::string& src, std::string& out);
 
+  // identity below: "<set>/<topic and example folders>/<calc>", where the
+  // example is shipped (data/client/examples), so that a copy is known as
+  // the copy of that example and of no other.
+  //
   // True if the calculation is still the copy ECCE made of a stored one and
   // of the same input as srcDir: stamped, never run, no file, property or
   // annotation of the user's (note: the text ECCE gave it), the name the same
   // in upper and lower case.  In doubt false, with the reason in why.
+  //  A copy that recorded its fingerprint is untouched only while it has it.
+  //  One without is untouched as well when its fingerprint is in earlier
+  //  ("<calc> <fingerprint>", from data/client/examples/earlier-copies.txt),
+  //  so a newer shipped example does not keep an older copy.
   bool untouched(const EcceURL& calc, const std::string& srcDir,
-                 const std::string& note, std::string& why);
+                 const std::string& identity, const std::string& note,
+                 std::string& why, const std::set<std::string>* earlier = 0);
+  // "<identity, files, properties> <annotation>" hashes of a calculation:
+  // every file's content and every resource's properties count, but not
+  // viewing it (reviewed), ECCE's own bookkeeping, nor the picture the
+  // viewer renders.  "" if it cannot be read or holds a hidden file.
+  std::string fingerprint(const EcceURL& calc, const std::string& identity);
+  // Record the calculation's fingerprint as it is now, after ECCE's own
+  // additions to a fresh copy (its note, the workflow it joins), so that
+  // untouched() sees any later change, a cleared note too.
+  bool seal(const EcceURL& calc, const std::string& identity);
   // Copy the tree at srcDir (<example>/stored/<calc>) into project as
-  // calcName (a file X.gz as X) and record its stamp.  It takes its name only
-  // when complete; with replace, a calculation of that name goes only then.
-  // On failure nothing is changed and why says what went wrong.
+  // calcName (a file X.gz as X) and record its stamp and fingerprint.  It
+  // takes its name only when complete; with replace, a calculation of that
+  // name goes only then, and only while stillUntouched (if given) says so
+  // of it right before.  On failure nothing is changed and why says what
+  // went wrong.
   bool copy(Resource *project, const std::string& srcDir,
-            const std::string& calcName, std::string& why,
-            bool replace = false);
+            const std::string& calcName, const std::string& identity,
+            std::string& why, bool replace = false,
+            const std::function<bool(const EcceURL&)>& stillUntouched = {});
 }
 #endif

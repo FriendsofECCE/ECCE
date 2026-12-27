@@ -2,7 +2,7 @@
 type: map
 title: "Example import copies a pre-parsed calculation; the parse is the fallback"
 area: codereg
-paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/dsm/edsiimpl/StoredFiles.C", "tools/examples/pack_stored.py", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py", "tests/filedsi/exampleCopyTest.C"]
+paths: [tools/examples/earlier_copies.py, data/client/examples/earlier-copies.txt, "data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/dsm/edsiimpl/StoredFiles.C", "tools/examples/pack_stored.py", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py", "tests/filedsi/exampleCopyTest.C"]
 issues: [448, 444, 1434, 569]
 ---
 Each file-output example holds `<[topic/]example>/stored/<calc>/` (the calculation
@@ -56,6 +56,33 @@ always parses.
   In doubt it is kept and named in the message, so an example whose INPUT or
   output was re-made, one from before #1434 (no stamp) and a workflow step with
   an attached Hessian are not refreshed (#569).
+- "Untouched" is decided against what the copy was made FROM, not against
+  the new shipped example: `copy` records `ecce:exampleFingerprint`
+  (`StoredCalcCopy::fingerprint`: the example's identity
+  `<set>/<example folders>/<calc>`, so a renamed copy is not another
+  example's; top properties without ECCE's bookkeeping, `reviewed`/
+  `reviewedDate` included, which opening sets; every file by path and
+  CRC-32:size, results too, with no name excluded but the top
+  `Thumbnail.jpeg` the viewer renders; the user's properties of every file
+  and folder, annotations included; the top annotation hashed apart).
+  `CalcMgr` takes it again with `StoredCalcCopy::seal` after the Organizer's
+  note and the workflow join, so a note the user clears is a change. A
+  recorded fingerprint that differs is final: keep. A copy of an earlier
+  release (the list) needs exactly the note when the example has one. A hidden file in a local
+  copy (FileEDSI does not list dot names, removal takes them) keeps it too.
+  Copies of 9.4.0 to 9.8.0-beta.1 have none and are looked up in
+  `data/client/examples/earlier-copies.txt`, written by
+  `tools/examples/earlier_copies.py` from the release tags (regenerate it
+  whenever the fingerprint changes). Change what the
+  fingerprint covers and every recorded one goes stale (all copies kept):
+  change both implementations together; `example_copy` compares them and
+  `example_copy_earlier` copies the 9.7.4 examples where they were shipped
+  (one name is in several examples). The old full comparison remains for
+  stamped copies with neither; it compares contents and properties of
+  every file, results included. A server copy whose XML-valued property
+  comes back reformatted by DavEDSI does not match the list and is kept.
+  A kept copy is named to the user once per shipped stamp
+  (`ecce:exampleKept`), after that only on stderr.
 - `StoredCalcCopy::copy` builds `<calc>-example-new` (marked
   `ecce:exampleUnfinished`) and renames it when complete; a replaced one goes
   aside as `<calc>-example-old` first and is removed last. Never remove the old

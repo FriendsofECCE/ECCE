@@ -376,7 +376,7 @@ the molecule, with the sum fixed to the charge of the molecule; the header of
 the block gives the number of points. They differ from Mulliken charges, and
 from each other, by amounts that depend on the basis set. In the Calculation
 Editor the three are tick boxes in **Theory Details**, and the Viewer lists
-them under Charges beside Mulliken.
+them as methods of **Charges** beside Mulliken.
 
 ### Polarizability and Raman activities
 

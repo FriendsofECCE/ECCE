@@ -6933,6 +6933,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_BINARY_DIR}/example-copy-test)
   set_tests_properties(example_copy PROPERTIES TIMEOUT 120
     ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+  # Real copies of 9.7.4 are known as untouched by their fingerprints.
+  add_test(NAME example_copy_earlier
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/example_copy_earlier_test.py
+                   $<TARGET_FILE:exampleCopyTest>)
+  set_tests_properties(example_copy_earlier PROPERTIES TIMEOUT 600
+    SKIP_RETURN_CODE 77 ENVIRONMENT "ECCE_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
 
   # Tools > Allocations: every window that waits for a query is told.
   add_executable(allocation_waiters_test tests/allocations/waiters_test.C)
@@ -8673,6 +8680,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_property_groups PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # One Charges entry under Orbitals with a choice of method (#1554).
+  add_test(NAME apps_charges_entry
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/charges_entry_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_charges_entry PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # The vibrational spectrum as CSV (#392).
   add_test(NAME apps_spectrum_csv
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -9871,6 +9886,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/atom_numbers
     apps/atom_opacity
     apps/nmode_edit
+    apps/bond_cylinders
     apps/bond_dipoles
     apps/bond_order_numbers
     apps/builder_click_camera

@@ -2,8 +2,8 @@
 """Preferences > Codes (#1049), headless, through the Organizer's hooks.
 
 Codes unticked in the Codes page leave File > New, the right-click New menu
-and Continue in Another Code; each of those lists ends with "N more codes
-(hidden)..." where N is the number of unticked codes, and ticking a code
+and Continue in Another Code; each of those lists ends with "To activate more
+codes, go to Edit > Preferences..." when a code is unticked, and ticking a code
 adds it back without a restart.  A calculation of a hidden code is still in
 the tree and still offers the usual tools.
 
@@ -111,37 +111,41 @@ def main():
             seq[number].startswith(line + ": ") else None
     check(not result.crashed, "the Organizer did not crash", log)
     a = answers
-    check(a[1] and "new=ORCA" in a[1] and "hidden" not in a[1],
+    check(a[1] and "new=ORCA" in a[1] and "To activate more codes" not in a[1],
           "all codes ticked: ORCA in File > New, no hidden entry", str(a[1]))
     check(a[2] and a[2].startswith("hidden=0"), "list: nothing hidden", str(a[2]))
     check(a[6] and a[6].startswith("hidden=3") and "ORCA=off" in a[6],
           "three codes unticked: hidden=3", str(a[6]))
-    check(a[7] and "new=ORCA" not in a[7] and "new=3 more codes (hidden)..." in a[7],
-          "File > New: no ORCA, ends with '3 more codes (hidden)...'", str(a[7]))
-    check(a[8] and "3 more codes (hidden)...|" in a[8].split("new=")[-1] and
+    check(a[7] and "new=ORCA" not in a[7] and "new=To activate more codes, go to Edit > Preferences..." in a[7],
+          "File > New: no ORCA, ends with 'To activate more codes...'", str(a[7]))
+    check(a[8] and "To activate more codes, go to Edit > Preferences...|" in a[8].split("new=")[-1] and
           "ORCA|" not in a[8].split("new=")[-1],
-          "right-click New: ends with '3 more codes (hidden)...'", str(a[8]))
+          "right-click New: ends with 'To activate more codes...'", str(a[8]))
     check(a[8] and "selection=" + proj in a[8],
           "the project holding a calculation of a hidden code opens", str(a[8]))
     check(a[10] and a[10].startswith("hidden=2") and "ORCA=on" in a[10],
           "ticking ORCA: hidden=2", str(a[10]))
-    check(a[11] and "new=ORCA" in a[11] and "new=2 more codes (hidden)..." in a[11],
+    check(a[11] and "new=ORCA" in a[11] and "new=To activate more codes, go to Edit > Preferences..." in a[11],
           "File > New: ORCA back without a restart, label says 2", str(a[11]))
-    check(a[14 + off] and "code=2 more codes (hidden)...;" in a[14 + off] and
+    check(a[14 + off] and "code=To activate more codes, go to Edit > Preferences...;" in a[14 + off] and
           "code=ORCA;" in a[14 + off] and "code=NWChem;" not in a[14 + off],
           "Continue in Another Code: ORCA offered, last entry says 2 hidden",
           str(a[14 + off]))
     # The Codes page shows what is stored: same ticks, same count, hidden
     # codes first (here MOPAC and NWChem), then the core order.
     page, lst = a[15 + off] or "", a[16 + off] or ""
-    ticks = dict(t.split("=") for t in page.split("rows=")[-1].split(",") if t)
+    items = [t for t in page.split("rows=")[-1].split(",") if t]
+    ticks = dict(t.split("=") for t in items if not t.startswith("#"))
     stored = dict(t.split("=") for t in lst.split()[1:])
     check(ticks == stored, "page ticks equal the stored list", page + " | " + lst)
     check(page.startswith("note=2 codes are hidden"), "page count line says 2", page)
-    order = [t.split("=")[0] for t in page.split("rows=")[-1].split(",") if t]
-    check(order[:2] == ["NWChem", "MOPAC"] and order[2:9] == [
-        "ECCE-QM", "ORCA", "Gaussian-16", "xTB", "CREST", "GROMACS", "CP2K"],
-        "page order: hidden first, then core, then experimental", str(order))
+    order = [t.split("=")[0] for t in items]
+    heads = [t[1:] for t in order if t.startswith("#")]
+    want = ["Hidden", "Molecular quantum chemistry", "Semi-empirical and tight binding",
+            "Periodic (solids and surfaces)", "Molecular dynamics"]
+    check(order[:4] == ["#Hidden", "NWChem", "MOPAC", "#Molecular quantum chemistry"] and
+          order[4] == "ECCE-QM" and heads[:len(want)] == want,
+          "page order: hidden first, then the groups with a heading each (#1556)", str(order))
     tools = a[18 + off] or ""
     check(tools.startswith("ok") and "Electronic Structure &Editor" in tools,
           "the NWChem calculation itself still offers the Calculation Editor",

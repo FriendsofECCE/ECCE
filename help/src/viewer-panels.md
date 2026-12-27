@@ -136,6 +136,17 @@ drop-down's tooltip. The drop-down in **MOs** lists orbitals only.
 a plane or a line through chosen atoms; see [Density Map](density-map.md)
 and [Density Profile](density-profile.md); [Density of States (OPDOS)](density-of-states-opdos.md) plots the density of states and the overlap population between two atom groups; [Band Structure](band-structure.md) plots the bands of a crystal along a path.
 
+## Atomic charges
+
+The **Charges** entry under **Orbitals** in the **Properties** list shows
+one set of atomic charges at a time. **Method** at the top of the panel
+lists the sets the calculation has (Mulliken, Löwdin, Hirshfeld, CM5, MBIS,
+natural (NPA), AIM, APT, CHELPG, Merz-Kollman), plus the natural charges
+ECCE computes on request when the stored orbitals allow it. The table,
+the colouring of the atoms and **Assign Charges** below follow the method
+chosen, and the entry opens on the method shown last. Bond orders and spin
+moments are under **Population analysis**.
+
 ## Stress tensor of a periodic calculation
 
 Open **Properties > Geometry > Stress Tensor** for a Quantum ESPRESSO or

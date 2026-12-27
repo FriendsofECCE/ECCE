@@ -11188,9 +11188,22 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
   }
   std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
   std::set<const ExampleOut *> stale;   // there, to be replaced
+  std::map<const ExampleOut *, string> staleNote;   // ECCE's note on it
+  // stored copies made now, to be fingerprinted once ECCE's note is on them
+  vector<std::pair<EcceURL, string>> toSeal;
   vector<string> kept;
   int nExamples = 0;
   const string stampKey = VDoc::getEcceNamespace() + ":exampleStamp";
+  const string keptKey = VDoc::getEcceNamespace() + ":exampleKept";
+  // Fingerprints of the copies earlier releases made, so an untouched one
+  // is replaced although the shipped example changed since.
+  std::set<string> earlier;
+  {
+    std::ifstream in((dir + "../earlier-copies.txt").c_str());
+    string line;
+    while (std::getline(in, line))
+      if (!line.empty() && line[0] != '#') earlier.insert(line);
+  }
   for (const ExampleTopic &topic : set->topics) {
     Resource *folder = topic.name.empty() ? proj
                                           : childOf(proj, treeName(topic.name));
@@ -11211,12 +11224,18 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                                          ex.calc);
           string why;
           if (StoredCalcCopy::untouched(have->getURL(), stored + "/" + calcName,
-                                        ours ? ours : "", why)) {
+                                        set->id + "/" + ex.dirRel + "/" + calcName,
+                                        ours ? ours : "", why, &earlier)) {
             stale.insert(&ex);
+            staleNote[&ex] = ours ? ours : "";
           } else {
             cerr << "Organizer: example kept: " << ex.calc << " (" << why
                  << ")" << endl;
-            kept.push_back(ex.calc);
+            // Named to the user once per shipped version, not at every start.
+            if (have->getProp(keptKey) != stamp) {
+              kept.push_back(ex.calc);
+              have->addProp(keptKey, stamp);
+            }
           }
         }
       }
@@ -11400,9 +11419,24 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                 " != " + StoredCalcCopy::stampOf(dir + rel) + " for " +
                 dir + rel;
         }
+        const string identity = set->id + "/" + ex.dirRel + "/" + calcName;
+        // Another client may have changed the old one since it was found
+        // untouched: asked again just before it is replaced.
+        auto stillUntouched = [&](const EcceURL &old) {
+          string because;
+          const bool ok = StoredCalcCopy::untouched(
+              old, stored + "/" + calcName, identity, staleNote[&ex], because,
+              &earlier);
+          if (!ok)
+            cerr << "Organizer: example kept: " << ex.calc << " (" << because
+                 << ")" << endl;
+          return ok;
+        };
         if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
-                                 why, stale.count(&ex) > 0)) {
+                                 identity, why, stale.count(&ex) > 0,
+                                 stillUntouched)) {
+          toSeal.emplace_back(parent->getURL().getChild(calcName), identity);
           cerr << "Organizer: example copied: " << calcName << " in "
                << std::chrono::duration<double>(
                       std::chrono::steady_clock::now() - c0).count()
@@ -11480,6 +11514,10 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
     }
   };
   if (Resource *projRes = EDSIFactory::getResource(project)) annotate(projRes);
+  for (const auto &c : toSeal)
+    if (!StoredCalcCopy::seal(c.first, c.second))
+      cerr << "Organizer: no fingerprint for " << c.first.toString()
+           << "; a later top-up keeps it" << endl;
   // The imported calculations have no thumbnail until the Builder saves
   // one; ask VizThumbnail, as the Dirdy editor does. It renders in its own
   // process, so the import does not wait for it.

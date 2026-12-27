@@ -10,6 +10,7 @@
 // Every attribute may be left out.  Where the code stands is its ListPlace.
 // Header only and free of XML and wx, so a test can compile the rule alone.
 /////////////////////////////////////////////////////////////////////////////
+#include <cctype>
 #include <cstdlib>
 #include <string>
 
@@ -23,6 +24,9 @@ struct CodeEntry
   std::string shortLabel;  // workflow buttons, step names and recipe files
   std::string title;     // editor and Register Machines; the code's name
   std::string text;      // one line on what the code does
+  // Heading of the code's group in Preferences > Codes, from the type's
+  // <Category> element (a retired pack gets "Older versions"); "" for none.
+  std::string category;
   bool experimental = false;
   // The code stores an MD trajectory (GEOMTRACE and LATTICEVEC frames): a
   // workflow step may take its last frame, or a cluster round an atom.
@@ -73,6 +77,35 @@ struct CodeEntry
            noWorkflow.empty();
   }
 
+  // Preferences > Codes: ECCE's own groups in this order, then a category
+  // only a pack brings, then retired codes, then codes without a category.
+  static int categoryRank(const std::string& c)
+  {
+    static const char *const own[] = {
+      "Molecular quantum chemistry", "Semi-empirical and tight binding",
+      "Periodic (solids and surfaces)", "Molecular dynamics",
+      "Machine-learned potentials", "Conformer search", "Docking"};
+    const int n = sizeof(own) / sizeof(own[0]);
+    for (int i = 0; i < n; ++i)
+      if (c == own[i]) return i;
+    if (c == "Older versions") return n + 1;
+    return c.empty() ? n + 2 : n;
+  }
+  std::string heading() const { return category.empty() ? "Other" : category; }
+  // Grouped as above, alphabetical by the shown name within a group.
+  static bool preferencesBefore(const CodeEntry& a, const CodeEntry& b)
+  {
+    const int ra = categoryRank(a.category), rb = categoryRank(b.category);
+    if (ra != rb) return ra < rb;
+    if (a.category != b.category) return a.category < b.category;
+    auto lower = [](const std::string& s) {
+      std::string t(s);
+      for (char& c : t) c = (char)std::tolower((unsigned char)c);
+      return t;
+    };
+    const std::string la = lower(a.label), lb = lower(b.label);
+    return la != lb ? la < lb : a.code < b.code;
+  }
   bool preferencesRow(const std::string& contentType) const
   {
     return (given || contentType == "ecceCalculation") && noPreferences.empty();

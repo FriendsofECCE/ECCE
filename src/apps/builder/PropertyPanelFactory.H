@@ -23,6 +23,7 @@ struct PropertyPanelDescription {
   bool consumer;
   bool allowPin;
   string group;   // heading in the Properties list; "Other" if none
+  string entry;   // row shared with other panels (one method each); may be empty
   string xAxis, yAxis;   // axis titles (TablePlotPropertyPanel); may be empty
   set<string> properties;
 };
@@ -41,6 +42,10 @@ class PropertyPanelFactory
     // Position in PropertyPanelDescriptor.xml (-1 if unknown) and its group.
     int indexOf(const string& name) const;
     string groupOf(const string& name) const;
+    //  The Properties list row a panel shares with others ("" if its own),
+    //  and the panels of such a row in descriptor order.
+    string entryOf(const string& name) const;
+    vector<string> entryMembers(const string& entry) const;
 
   protected:
     PropertyPanelFactory();

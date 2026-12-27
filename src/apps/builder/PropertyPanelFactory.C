@@ -247,6 +247,14 @@ void PropertyPanelFactory::createPropertyPanelDescriptions(DOMDocument *doc)
       description->group = "Other";
     }
 
+    XMLString::transcode("entry", tmpStr, tmpStrLength);
+    element = (DOMElement*)panel->getElementsByTagName(tmpStr)->item(0);
+    if (element && element->getFirstChild()) {
+      char *entry = XMLString::transcode(element->getFirstChild()->getNodeValue());
+      description->entry = entry;
+      XMLString::release(&entry);
+    }
+
     XMLString::transcode("property", tmpStr, tmpStrLength);
     properties = panel->getElementsByTagName(tmpStr);
 
@@ -396,4 +404,21 @@ string PropertyPanelFactory::groupOf(const string& name) const
   map<string, PropertyPanelDescription*>::const_iterator it =
       p_panelsByName.find(name);
   return it == p_panelsByName.end() ? "Other" : it->second->group;
+}
+
+
+string PropertyPanelFactory::entryOf(const string& name) const
+{
+  map<string, PropertyPanelDescription*>::const_iterator it =
+      p_panelsByName.find(name);
+  return it == p_panelsByName.end() ? string() : it->second->entry;
+}
+
+
+vector<string> PropertyPanelFactory::entryMembers(const string& entry) const
+{
+  vector<string> names;
+  for (size_t i = 0; !entry.empty() && i < p_panels.size(); ++i)
+    if (p_panels[i]->entry == entry) names.push_back(p_panels[i]->name);
+  return names;
 }

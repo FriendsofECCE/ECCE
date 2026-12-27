@@ -149,6 +149,8 @@ def fragment(spec):
     # imports calculations of one without it.
     if spec['retired']:
         blocks = re.sub(r'[ \t]*<MenuItem>New [^<]*</MenuItem>\n', '', blocks)
+        # Preferences > Codes lists retired codes last, under one heading.
+        blocks = re.sub(r'(<ResourceType [^>]*>\n)', r'\1    <Category>Older versions</Category>\n', blocks)
     return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % blocks).encode('latin-1')
 
 

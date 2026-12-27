@@ -5,6 +5,7 @@
        types it names. -->
   <ResourceType name="orca_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ORCA">
+    <Category>Molecular quantum chemistry</Category>
     <SortPriority>65</SortPriority>
     <ListPlace group="quantum" order="40"/>
     <ListPlace list="editor" group="quantum" order="25"/>

@@ -5,11 +5,11 @@ ECCE computes natural charges itself from a calculation's stored orbitals (`resu
 ## In the Viewer
 
 1. Open the calculation in the Viewer.
-2. In the **Properties** list, Charges group, choose **Natural (NPA) Charges, computed by ECCE**.
+2. In the **Properties** list, under Orbitals, choose **Charges**, then **Natural (NPA) Charges, computed by ECCE** under **Method** at the top of the panel.
 
 The first time, ECCE computes the charges (under a second for course-size molecules) and stores them with the calculation, so later selections show them at once. They are shown and coloured on the atoms like the other charge sets; **Assign Charges** puts them on the atoms.
 
-If the code ran NBO itself (ORCA with NBO, Gaussian with `Pop=NBO`), the list also has **Natural (NPA) Charges**: those are NBO's numbers. The two rows use the same definition and normally agree to about 0.001 e.
+If the code ran NBO itself (ORCA with NBO, Gaussian with `Pop=NBO`), the **Method** choice also has **Natural (NPA) Charges**: those are NBO's numbers. The two rows use the same definition and normally agree to about 0.001 e.
 
 The row is not offered for calculations without stored orbitals, and not for semiempirical or periodic ones (see below).
 
