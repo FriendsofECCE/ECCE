@@ -256,8 +256,7 @@ stress and band structure if asked for. A run that does not get there writes `NO
 RELAXED` with the reason, the results of the best geometry, and ends with status 241.
 A `WARNING` follows either line when the end looks like a collapse rather than a
 minimum: the cell volume below half or above twice that of the start, or two atoms
-closer than 0.5 Å or than 60 % of the shortest distance at the start (periodic
-images included). The run goes on; check the structure before using the result.
+closer than 0.5 Å (periodic images included). The run goes on; check the structure before using the result.
 
 Steps come from a BFGS model of the second derivatives, limited to a length (at
 first 0.3 bohr over all atoms) that grows or shrinks with how well the model

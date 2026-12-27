@@ -14,8 +14,8 @@ constexpr double kBond = 0.3, kElastic = 0.005;
 constexpr double kRadius = 0.3, kLargestRadius = 0.6;   // bohr, of the step of all atoms together
 constexpr double kSmallestRadius = 1e-6;
 
-// No bond is shorter than 0.74 Å (H2); a nearest contact cut to 60 % is a collapse, not a relaxation.
-constexpr double kShortest = 0.5 / kBohrAngstrom, kShrink = 0.6;
+// No bond is shorter than 0.74 Å (H2). Only an absolute limit: atoms that start far apart may rightly bond.
+constexpr double kShortest = 0.5 / kBohrAngstrom;
 
 struct Contact {
   double distance = std::numeric_limits<double>::infinity();
@@ -210,7 +210,7 @@ std::vector<std::string> collapseWarnings(const Crystal& start, const Crystal& e
                          " check the starting structure, the pseudopotentials and the cutoff before using the result",
                          start.cell.volume * a3, end.cell.volume * a3, 100 * ratio));
   const Contact before = shortest(start), after = shortest(end);
-  if (after.distance < kShortest || after.distance < kShrink * before.distance) {
+  if (after.distance < kShortest) {
     const auto name = [&](std::size_t a) { return end.species[static_cast<std::size_t>(end.atoms[a].species)].name + " " + std::to_string(a + 1); };
     out.push_back("atoms " + name(after.a) + " and " + name(after.b) +
                   format(" are %.2f Å apart; the shortest distance at the start was %.2f Å. Atoms this close usually mean a"
