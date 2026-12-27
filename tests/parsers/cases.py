@@ -2461,6 +2461,19 @@ CASES = [
         },
     ),
     dict(
+        # The functional's exchange and correlation apart, exact exchange (#1570).
+        name='ecceqm-xc-parts',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_pbe0_xc_parts.qmout',
+        parse_args=('.', 'Energy', 'DFT', 'DFT', '0'),
+        silent_ok={'*': 'only the exchange and correlation keys are pinned here'},
+        expect={
+            'EXDFT': dict(keys={'EXDFT': {'values': '-6.704206547728', 'units': 'Hartree'}}),
+            'ECDFT': dict(keys={'ECDFT': {'values': '-0.331500486298', 'units': 'Hartree'}}),
+            'EXEXACT': dict(keys={'EXEXACT': {'values': '-8.957584140409', 'units': 'Hartree'}}),
+        },
+    ),
+    dict(
         name='ecceqm-scf-trace',
         desc='ecceqm.desc',
         fixture='ecceqm/water_scf_trace.qmout',

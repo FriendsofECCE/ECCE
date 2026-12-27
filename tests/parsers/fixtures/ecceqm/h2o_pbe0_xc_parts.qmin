@@ -1,0 +1,11 @@
+method pbe0
+basis def2-SVP
+conv_energy 1e-11
+conv_grad 1e-8
+grid 250 974
+grid_prune false
+geometry
+O 0 0 0.1173
+H 0 0.7572 -0.4692
+H 0 -0.7572 -0.4692
+end
