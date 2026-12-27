@@ -3,17 +3,27 @@
 
 ai.eccese -p -f -n <basename> -t <template> [-h] [-v]
 """
+import errno
+import os
+from pathlib import Path
 import re
 
-from ai_common import Generator, main, numeric
+from ai_common import Generator, WS, main, numeric, scalar
 
+TWO_ENDS = b'Transition State (Two Ends)'
 RUNTYPES = {b'Energy': b'energy', b'Geometry': b'optimize', b'Vibration': b'frequency', b'GeoVib': b'optfreq',
-            b'Conformer Search': b'conformers'}
+            b'Conformer Search': b'conformers', TWO_ENDS: b'ts', b'IRC': b'irc'}
 
 
 class EcceSe(Generator):
     def __init__(self):
         super().__init__('eccese')
+        self.constraints, self.scans = [], []
+
+    # Geometry and GeoVib with Find: Transition State search a saddle point.
+    def findsTs(self):
+        return self.value('RunType') in (b'Geometry', b'GeoVib') and \
+            self.value('ES.Runtype.GeomOpt.SearchFor') == b'Transition State'
 
     def Heading(self, *args):  # a # in the template itself would be dropped
         return b'# ' + self.TitleLine().strip()
@@ -21,20 +31,41 @@ class EcceSe(Generator):
     def RunType(self, *args):
         run = self.value('RunType')
         if run not in RUNTYPES:
-            self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration, GeoVib and Conformer Search only)")
-        return RUNTYPES[run]
+            self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration, GeoVib, Conformer Search, "
+                       b"Transition State (Two Ends) and IRC only)")
+        return b'ts' if self.findsTs() else RUNTYPES[run]
 
     def Multiplicity(self, *args):
         return b'%d' % (int(self.Unpaired()) + 1)
 
     def Settings(self, *args):
         lines = []
-        if self.value('RunType') in (b'Geometry', b'GeoVib'):
-            if self.value('ES.Runtype.ECCESE.Convergence') == b'Tight':
+        run = self.value('RunType')
+        if run in (b'Geometry', b'GeoVib', TWO_ENDS):
+            if self.value('ES.Runtype.ECCESE.Convergence') == b'Tight' and run != TWO_ENDS:
                 lines.append(b'opt_conv tight')
             steps = self.value('ES.Runtype.ECCESE.MaxSteps')
             if re.match(rb'^\s*[1-9]\d*\s*$', steps):
                 lines.append(b'maxsteps ' + steps.strip())
+        if self.findsTs():
+            mode = self.value('ES.Runtype.TS.Mode').strip()
+            if re.fullmatch(rb'[1-9]\d*', mode):
+                lines.append(b'ts_mode ' + mode)
+            follow = self.value('ES.Runtype.TS.Follow').strip(WS)
+            if follow:
+                if not re.fullmatch(rb'(bond \d+ \d+|angle \d+ \d+ \d+|torsion \d+ \d+ \d+ \d+)', follow, re.I):
+                    self.error(b"the TS coordinate '" + follow + b"' must be bond 1 2, angle 1 2 3 or torsion 1 2 3 4")
+                lines.append(b'ts_follow ' + follow.lower())
+        if run == TWO_ENDS:
+            images = self.value('ES.Runtype.TS.Images').strip()
+            if re.fullmatch(rb'\d+', images) and int(images) != 9:
+                lines.append(b'ts_images ' + images)
+        if run == b'IRC':
+            points = self.value('ES.Runtype.IRC.MaximumStepsValue').strip()
+            step = self.value('ES.Runtype.IRC.StepSize').strip()
+            lines.extend([b'irc_max_points ' + (points if re.fullmatch(rb'[1-9]\d*', points) else b'20'),
+                          b'irc_step ' + (step if re.fullmatch(rb'\d*\.?\d+', step) and numeric(step) > 0 else b'0.1'),
+                          b'irc_direction ' + (self.value('ES.Runtype.IRC.Direction').strip().lower() or b'both')])
         if self.value('RunType') == b'Conformer Search':
             for word, key in ((b'conf_window ', 'Window'), (b'conf_starts ', 'Starts')):
                 said = self.value('ES.Runtype.ECCESE.Conformer' + key).strip()
@@ -52,6 +83,81 @@ class EcceSe(Generator):
         elif solvent not in (b'', b'None'):
             lines.append(b'solvent ' + solvent.lower())
         return b'\n'.join(lines)
+
+    # The structure in the editor is the reactant of a search from two ends.
+    def GeometryHeader(self, *args):
+        return b'reactant' if self.value('RunType') == TWO_ENDS else b'geometry'
+
+    # The product and the TS guess (written by the Calculation Editor in this
+    # calculation's atom order), the held coordinates and the scan.
+    def EndBlocks(self, *args):
+        blocks = []
+        run = self.value('RunType')
+        if run == TWO_ENDS:
+            blocks.append(self.endBlock(b'product', 'neb_product.xyz'))
+            if os.access('neb_guess.xyz', os.R_OK):
+                blocks.append(self.endBlock(b'geometry', 'neb_guess.xyz'))
+        self.readConstraints()
+        if run in (b'Geometry', b'Energy') and not self.findsTs():
+            if self.constraints and run == b'Geometry':
+                blocks.append(b'constraints\n' + b''.join(self.constraints) + b'end')
+            if self.scans:
+                if len(self.scans) > 1:
+                    self.error(b'a scan scans one coordinate; %d are marked in the Builder' % len(self.scans))
+                blocks.append(b'scan\n' + b''.join(self.scans) + b'end')
+        elif self.constraints or self.scans:
+            blocks.append(b'# the held coordinates and the scan of the structure are not used by this run type')
+        self.line = b'\n'.join(blocks) + b'\n' if blocks else b''
+        return b''
+
+    def endBlock(self, name, filename):
+        role = b'product' if name == b'product' else b'TS guess'
+        try:
+            rows = [line.split()[:4] for line in Path(filename).read_bytes().splitlines()[2:] if line.strip()]
+        except OSError:
+            self.error(b'Transition State (Two Ends) needs a product structure: pick the product calculation in the Calculation Editor.', errno.ENOENT)
+        if len(rows) != len(self.atoms):
+            self.error(b'the reactant has %d atoms and the %s %d: they must be the same atoms.' % (len(self.atoms), role, len(rows)))
+        for i, (atom, row) in enumerate(zip(self.atoms, rows), 1):
+            if atom[0].capitalize() != row[0].capitalize():
+                self.error(b'atom %d is %s in the reactant and %s in the %s: both need the same atoms in the same order.' % (i, atom[0], row[0], role))
+        return name + b'\n' + b''.join(b'  %-2s  %14.9f  %14.9f  %14.9f\n' % ((row[0],) + tuple(numeric(c) for c in row[1:4]))
+                                       for row in rows) + b'end'
+
+    # The Builder's held coordinates (.con): atom numbers from 0 there, from 1
+    # in the input; angstrom and degrees.  A scan of n steps is n+1 points.
+    def readConstraints(self):
+        try:
+            lines = iter(Path(self.confile).read_bytes().split(b'\n')) if self.confile else iter(())
+        except OSError:
+            return
+        for line in lines:
+            if not re.search(rb'<Constraint\s', line, re.I):
+                continue
+            match = re.search(rb'type\s*=\s*"\s*(\S*)\s*"', line, re.I)
+            kind = match[1].lower() if match else b''
+            value, group, steps, step = b'', [], 0, b'0'
+            for row in lines:
+                if re.search(rb'</Constraint>', row, re.I):
+                    break
+                val = re.search(rb'<Value>\s*(\S*)\s*</Value>', row, re.I)
+                grp = re.search(rb'<Group>(.*)</Group>', row, re.I)
+                scan = re.search(rb'<Scan\s+steps="(\d+)"\s+step="([^"]+)"', row, re.I)
+                if val:
+                    value = val[1]
+                if grp:
+                    group = grp[1].split()
+                if scan:
+                    steps, step = int(scan[1]), scan[2]
+            atoms = b' '.join(scalar(numeric(atom) + 1) for atom in group)
+            if kind in (b'bond', b'angle', b'torsion'):
+                if steps > 0:
+                    end = scalar(numeric(value) + steps * numeric(step))
+                    self.scans.append(b'  ' + kind + b' ' + atoms + b' ' + value + b' ' + end + b' %d\n' % (steps + 1))
+                else:
+                    self.constraints.append(b'  ' + kind + b' ' + atoms + b' ' + value + b'\n')
+            elif kind == b'fixed':
+                self.constraints.extend(b'  fix ' + scalar(numeric(atom) + 1) + b'\n' for atom in group)
 
     def chemsys(self, *args):
         if not self.atoms:

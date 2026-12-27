@@ -1939,7 +1939,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search | GFN2-xTB, H to Rn: pre-optimisation, conformers, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); no constraints, TS or orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -1993,6 +1993,20 @@ use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
 `Water`, ..., `Custom` as in ECCE-QM) and `ES.Theory.ECCESE.Epsilon`; in the input
 `solvent`, `epsilon`, `cavity_scale`, `cavity_points`. The energy difference to the gas
 phase is electrostatic only (`EPCM` is the polarisation energy, not that difference).
+
+ECCE-SE transition states (#1547): ECCE-QM's TS search, IRC, held coordinates and
+scan on GFN2-xTB, with ECCE-QM's input words and output blocks (`ts_path`,
+`irc_table`, `irc_geometry`, `scan_table`, `scan_geometry`, `ts_note`/`ts_warning`).
+A TS from one structure is `runtype="Geometry"` (or GeoVib) with
+`ES.Runtype.GeomOpt.SearchFor=Transition State` (input `runtype ts`; frequencies
+always follow), plus `ES.Runtype.TS.Mode` and `ES.Runtype.TS.Follow` (`bond 1 5`);
+`runtype="Transition State (Two Ends)"` takes the product picked as for ECCE-QM
+(`ES.Runtype.TS.Images`, 9); `runtype="IRC"` with `ES.Runtype.IRC.MaximumStepsValue`,
+`.StepSize`, `.Direction`. Held coordinates come from the Builder (Geometry), a scan
+from a marked coordinate (Geometry relaxed, Energy rigid). Hessian from gradients
+at every TS step up to 40 atoms (`ts_hessian_every` in the input). Exit status 1
+when the stationary point has not exactly one imaginary frequency. Diels-Alder
+butadiene + ethene: C-C 2.32 A, -394 cm-1 (B3LYP-D3BJ/def2-TZVP 2.24 A, -531 cm-1).
 
 ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
 `ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and

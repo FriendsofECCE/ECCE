@@ -4,6 +4,7 @@ runtype ##RunType##
 charge ##Charge##
 multiplicity ##Multiplicity##
 ##Settings##
-geometry
+##GeometryHeader##
 ##chemsys##
 end
+##EndBlocks##

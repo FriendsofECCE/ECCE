@@ -242,6 +242,44 @@ End=^end conformer
 [END]
 
 [PROGRESS]
+Begin=^progress irc (.*)$
+Progress=irc $1
+[END]
+
+[PROGRESS]
+Begin=^progress scan (.*)$
+Progress=scan $1
+[END]
+
+# TS search from reactant and product: the points of the path between them,
+# then what the engine found about the transition state.  A value holds no
+# spaces, so the sentences are made in JobProgress::summary().
+[PROGRESS]
+Begin=^progress path (.*)$
+Progress=path $1
+[END]
+
+[PROGRESS]
+Begin=^ts_note the imaginary mode leads from reactant to product \(overlap ([\d.]+)\)
+Progress=ts connects=yes overlap=$1
+[END]
+
+[PROGRESS]
+Begin=^ts_warning the imaginary mode does not lead from reactant to product \(overlap ([\d.]+)\)
+Progress=ts connects=no overlap=$1
+[END]
+
+[PROGRESS]
+Begin=^ts_warning exchanging atoms (\S+) and (\S+) of the product
+Progress=ts swap=$1,$2
+[END]
+
+[PROGRESS]
+Begin=^ts_warning (?!exchanging atoms|the imaginary mode does not lead)
+Progress=ts warning=yes
+[END]
+
+[PROGRESS]
 Begin=^progress conformers stage=coarse start=(\d+)/(\d+)
 Progress=samples point=$1/$2
 [END]
@@ -250,4 +288,42 @@ Progress=samples point=$1/$2
 [PROGRESS]
 Begin=^progress conformers stage=tight start=(\d+)/(\d+)
 Progress=refine point=$1/$2
+[END]
+
+# IRC: the table is rewritten after every point; the structures come once at
+# the end, in path order with the TS in the middle (as in orca.desc).
+[IRCCOORD][IRCENERGY]
+Script=ecceqm.parse
+Begin=^begin irc_table\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end irc_table
+[END]
+
+[IRCGEOM]
+Script=ecceqm.parse
+Begin=^begin irc_geometry\b
+Frequency=all
+Skip=0
+End=^end irc_geometry
+[END]
+
+# Relaxed scan: the engine rewrites the table after every point, so the last
+# one is the whole scan; each point's structure is a block of its own.
+[SCANCOORD][SCANENERGY]
+Script=ecceqm.parse
+Begin=^begin scan_table\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end scan_table
+[END]
+
+[SCANGEOM]
+Script=ecceqm.parse
+Begin=^begin scan_geometry\b
+Frequency=all
+Skip=0
+End=^end scan_geometry
 [END]

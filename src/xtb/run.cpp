@@ -2,10 +2,13 @@
 #include "run.hpp"
 
 #include "../qm/geomout.hpp"
+#include "../qm/tscheck.hpp"
+#include "../qm/tspath.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -128,11 +131,11 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
         "# Method: GFN2-xTB. Reference: C. Bannwarth, S. Ehlert, S. Grimme,\n"
         "# J. Chem. Theory Comput. 2019, 15, 1652-1671, doi:10.1021/acs.jctc.8b01176\n"
         "format_version 1\nprogram ecce-se 0.1\n";
-  os << "runtype " << (run.conformers ? "conformers" : run.optimize ? run.frequencies ? "optfreq" : "optimize"
-                                    : run.frequencies ? "frequency" : "energy") << "\n";
+  os << "runtype " << (run.conformers ? "conformers" : run.ts ? "ts" : run.irc ? "irc" : run.optimize
+                                    ? run.frequencies ? "optfreq" : "optimize" : run.frequencies ? "frequency" : "energy") << "\n";
   os << "method GFN2-xTB\ncharge " << mol.charge << "\nmultiplicity " << mol.unpaired + 1 << "\n";
 
-  if (run.frequencies)  // before the hours of an optimisation and the displacements
+  if (run.frequencies || run.irc)  // before the hours of an optimisation and the displacements
     for (int z : mol.z) {
       try { qm::isotope_mass(z); } catch (const std::exception&) {
         throw std::runtime_error("no frequencies for a molecule with " + std::string(qm::element_symbol(z)) +
@@ -142,30 +145,218 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
 
   Eigen::VectorXd state;
   bool converged = true;
+  int status = 0;  // 1: a TS search that ended somewhere else
   std::vector<Conformer> conformers;
-  if (run.conformers) {
+  int workers = 1;
+#ifdef _OPENMP
+  workers = omp_get_max_threads();
+#endif
+  Options loose = opt;
+  loose.tolerance = std::max(opt.tolerance, kLooseTolerance);
+  const auto evaluate = [&](const qm::Molecule& m) {
+    setPositions(mol, m);
+    const Result r = settled(mol, loose, state, os);
+    return qm::OptEval{r.e.total(), flat(r.gradient), r.iterations, r.converged};
+  };
+  // Second derivatives from gradients at displaced geometries, as frequency runs make them.
+  bool hessianProgress = true;
+  const auto derivatives = [&](const qm::Molecule& at) {
+    Molecule base = mol;
+    setPositions(base, at);
+    Eigen::VectorXd charges0 = state;
+    const auto displaced = [&](const qm::Molecule& m) {
+      Molecule moved = base;
+      setPositions(moved, m);
+      Eigen::VectorXd own = charges0;
+      const Result p = singlePoint(moved, opt, &own);
+      if (!p.converged) throw NoCharges("the charges did not converge at a displaced geometry");
+      qm::PointEval out;
+      out.grad = flat(p.gradient);
+      for (int k = 0; k < 3; ++k) out.dipole[k] = p.dipole[k];
+      return out;
+    };
+    const int every = std::max(1, 6 * base.size() / 100);
+    return qm::finite_difference_derivatives(at, kHessianStep, displaced, [&](int k, int n) {
+      if (hessianProgress && (k % every == 0 || k == n)) qm::write_progress_freq(os, k, n);
+    }, workers, 1);
+  };
+  const auto hessian = [&](const qm::Molecule& at) { return derivatives(at).hessian; };
+  qm::OptOptions geo;
+  geo.set_convergence(run.convergence);
+  geo.min_curvature = 0.005;
+  geo.hessian_memory = 20;
+  geo.gradient_suffices = 0.6;
+  geo.max_steps = run.maxSteps > 0 ? run.maxSteps : std::max(200, 3 * mol.size());
+  geo.constraints = run.constraints;
+  int lastStep = 0, stepsBefore = 0;
+  const auto onStep = [&](const qm::OptStep& one) {
+    qm::OptStep st = one;
+    st.index += stepsBefore;
+    qm::write_opt_step(os, st);
+    qm::write_progress_opt(os, st, geo);
+    lastStep = st.index;
+  };
+  const qm::Molecule inputMol = toQm(mol);
+  const qm::Molecule reactant = toQm(run.reactant), product = toQm(run.product);
+  qm::OptOptions tsOpt = geo;
+  qm::Molecule tsStart = inputMol;  // of the TS search: the guess or the top of the path
+
+  if (run.irc) {
+    // The input structure is the transition state; the path leaves it along
+    // the imaginary mode in both directions.
+    hessianProgress = false;
+    const qm::Molecule ts = inputMol;
+    const qm::OptEval e0 = evaluate(ts);
+    const qm::Mat H0 = hessian(ts);
+    const int total = (run.ircDirection == 0 ? 2 : 1) * run.ircOptions.max_points;
+    std::vector<qm::IrcPoint> back, fwd;
+    qm::IrcPoint top;
+    top.mol = ts;
+    top.energy = e0.energy;
+    const auto table = [&]() {
+      std::vector<qm::IrcPoint> all(back.rbegin(), back.rend());
+      all.push_back(top);
+      all.insert(all.end(), fwd.begin(), fwd.end());
+      return all;
+    };
+    qm::write_progress_irc(os, 0, total);
+    int done = 0;
+    std::string ended;
+    const auto walk = [&](int sign, std::vector<qm::IrcPoint>& into) {
+      std::string why;
+      state.resize(0);
+      qm::irc_path(ts, H0, sign, run.ircOptions, evaluate, hessian, [&](const qm::IrcPoint& p) {
+        into.push_back(p);
+        qm::write_irc_table(os, table());
+        qm::write_progress_irc(os, ++done, total);
+      }, &why);
+      ended += std::string(ended.empty() ? "" : "; ") + (sign > 0 ? "forward" : "backward") + " " +
+               std::to_string(into.size()) + " points, " + why;
+    };
+    if (run.ircDirection >= 0) walk(+1, fwd);
+    if (run.ircDirection <= 0) walk(-1, back);
+    const std::vector<qm::IrcPoint> all = table();
+    qm::write_irc_table(os, all);
+    qm::write_irc_geometries(os, all);
+    os << "irc_points " << all.size() << "\n";
+    os << "progress irc point=" << done << "/" << total << " ended: " << ended << "\n";
+    setPositions(mol, ts);
+    state.resize(0);
+  } else if (run.scan.on) {
+    // Relaxed on an optimisation, rigid on an energy run: every rigid point is
+    // the input structure with the coordinate set.
+    const bool bond = run.scan.coordinate.kind == qm::GeoConstraint::Bond;
+    const double toOut = bond ? kBohrInAngstrom : 180.0 / qm::kPi;
+    std::vector<qm::ScanPointOut> points;
+    qm::Molecule cur = inputMol;
+    qm::write_progress_scan(os, 0, run.scan.points);
+    for (int k = 0; k < run.scan.points; ++k) {
+      qm::GeoConstraint c = run.scan.coordinate;
+      c.value = run.scan.value(k);
+      qm::ScanPointOut p;
+      p.value = c.value * toOut;
+      if (run.optimize) {
+        qm::OptOptions held = geo;
+        held.constraints.push_back(c);
+        lastStep = 0;
+        const qm::OptResult res = qm::optimize_geometry(cur, held, evaluate, [&](const qm::OptStep& st) {
+          qm::write_opt_step(os, st);
+          qm::write_progress_opt(os, st, held);
+          lastStep = st.index;
+        });
+        qm::write_progress_opt_end(os, lastStep, res.converged);
+        cur = res.mol;
+        p.converged = res.converged;
+        converged = converged && res.converged;
+      } else {
+        cur = qm::set_coordinate_rigid(inputMol, c);
+        p.converged = true;
+      }
+      setPositions(mol, cur);
+      p.energy = settled(mol, opt, state, os).e.total();
+      points.push_back(p);
+      qm::write_scan_geometry(os, k + 1, p.value, cur);
+      qm::write_scan_table(os, points, bond);
+      qm::write_progress_scan(os, k + 1, run.scan.points);
+    }
+    if (run.optimize) os << "opt_converged " << (converged ? 1 : 0) << "\n";
+  } else if (run.conformers) {
     conformers = searchConformers(mol, run.search, [&](const Molecule& m, bool coarse) {
       return relax(m, opt, coarse, run.maxSteps);
     }, os);
     mol = conformers[0].mol;
+  } else if (run.ts) {
+    // A Hessian at every step is what makes the walk to a saddle point
+    // reliable; it costs 6N gradients, so large molecules update it instead.
+    tsOpt.ts_hessian_every = run.tsHessianEvery >= 0 ? run.tsHessianEvery : mol.size() <= 40 ? 1 : 0;
+    tsOpt.ts_mode = run.tsMode;
+    tsOpt.has_ts_follow = run.hasTsFollow;
+    tsOpt.ts_follow = run.tsFollow;
+    if (run.twoEnds) {
+      const std::string numbering = qm::numbering_warning(reactant, product);
+      if (!numbering.empty()) os << "ts_warning " << numbering << "\n";
+      if (run.hasGuess) {
+        os << "ts_start guess\n";
+        tsOpt.ts_direction = qm::path_direction(reactant, product, tsStart);
+      } else {
+        const qm::TsPath path = qm::interpolate_path(reactant, product, run.tsImages);
+        const int n = int(path.images.size());
+        std::vector<double> energy;
+        qm::write_progress_path(os, 0, n);
+        for (int k = 0; k < n; ++k) {
+          state.resize(0);  // each point from no charges: those of the last one can lead astray
+          energy.push_back(evaluate(path.images[k]).energy);
+          qm::write_progress_path(os, k + 1, n);
+        }
+        qm::write_ts_path(os, path.images, path.s, energy);
+        const qm::PathTop top = qm::path_top(path, energy);
+        if (!top.barrier) {
+          const std::string why = std::string("no barrier on the path from reactant to product: ") +
+                                  (top.highest == 0 ? "its highest point is the reactant" : top.highest == n - 1
+                                   ? "its highest point is the product" : "it does not rise above its ends") +
+                                  ". Check both ends, or give a TS guess";
+          os << "ts_no_barrier " << why << "\nend_of_output\n";
+          return 1;
+        }
+        os << "ts_start path point " << top.highest + 1 << " of " << n << ", s = " << top.s << " bohr\n";
+        tsStart = top.mol;
+        tsOpt.ts_direction = top.tangent;
+      }
+    }
+    state.resize(0);
+    hessianProgress = false;
+    qm::OptResult res = qm::optimize_ts(tsStart, tsOpt, evaluate, hessian, onStep);
+    // Ends of high symmetry can lead to a saddle point of higher order, where
+    // no force leaves the symmetry: step off along the other imaginary modes.
+    for (int again = 0; run.twoEnds && res.converged && again < 2 && lastStep < geo.max_steps; ++again) {
+      const qm::VibResult v = qm::analyse_vibrations(res.mol, derivatives(res.mol));
+      if (v.n_imaginary < 2) break;
+      int keep = 0;
+      double best = -1;
+      for (int i = 0; i < v.n_imaginary; ++i) {
+        const double ov = qm::mode_overlap(reactant, product, res.mol, v.modes.col(i));
+        if (ov > best) { best = ov; keep = i; }
+      }
+      os << "ts_restart " << v.n_imaginary << " imaginary modes after step " << lastStep << ": moved off and searched again\n";
+      qm::Molecule off = res.mol;
+      for (int i = 0; i < v.n_imaginary; ++i)
+        if (i != keep)
+          for (std::size_t a = 0; a < off.atoms.size(); ++a)
+            for (int k = 0; k < 3; ++k) off.atoms[a].x[k] += 0.2 * v.modes(3 * a + k, i);
+      tsOpt.ts_mode = 0;
+      tsOpt.has_ts_follow = false;
+      tsOpt.ts_direction = v.modes.col(keep);
+      stepsBefore = lastStep;
+      tsOpt.max_steps = geo.max_steps - lastStep;
+      res = qm::optimize_ts(off, tsOpt, evaluate, hessian, onStep);
+    }
+    hessianProgress = true;
+    setPositions(mol, res.mol);
+    converged = res.converged;
+    qm::write_progress_opt_end(os, lastStep, res.converged);
+    os << "opt_converged " << (res.converged ? 1 : 0) << "\nopt_evaluations " << lastStep << "\n";
   } else if (run.optimize) {
-    qm::OptOptions geo;
-    geo.set_convergence(run.convergence);
-    geo.min_curvature = 0.005;
-    geo.hessian_memory = 20;
-    geo.gradient_suffices = 0.6;
-    geo.max_steps = run.maxSteps > 0 ? run.maxSteps : std::max(200, 3 * mol.size());
-    Options loose = opt;
-    loose.tolerance = std::max(opt.tolerance, kLooseTolerance);
-    const auto evaluate = [&](const qm::Molecule& m) {
-      setPositions(mol, m);
-      const Result r = settled(mol, loose, state, os);
-      return qm::OptEval{r.e.total(), flat(r.gradient), r.iterations, r.converged};
-    };
-    const qm::OptResult res = qm::optimize_geometry(toQm(mol), geo, evaluate, [&](const qm::OptStep& st) {
-      qm::write_opt_step(os, st);
-      qm::write_progress_opt(os, st, geo);
-    });
+    const qm::OptResult res = qm::optimize_geometry(inputMol, geo, evaluate, onStep);
     setPositions(mol, res.mol);
     converged = res.converged;
     qm::write_progress_opt_end(os, res.evaluations, res.converged);
@@ -189,27 +380,9 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     if (!xyz.flush()) throw std::runtime_error("cannot write " + run.xyzFile);
   }
 
-  if (run.frequencies) {
-    int workers = 1;
-#ifdef _OPENMP
-    workers = omp_get_max_threads();
-#endif
+  if (run.frequencies && (converged || !run.ts)) {
     const qm::Molecule at = toQm(mol);
-    const auto evaluate = [&](const qm::Molecule& m) {
-      Molecule moved = mol;
-      setPositions(moved, m);
-      Eigen::VectorXd own = state;
-      const Result p = singlePoint(moved, opt, &own);
-      if (!p.converged) throw NoCharges("the charges did not converge at a displaced geometry");
-      qm::PointEval out;
-      out.grad = flat(p.gradient);
-      for (int k = 0; k < 3; ++k) out.dipole[k] = p.dipole[k];
-      return out;
-    };
-    const int every = std::max(1, 6 * mol.size() / 100);
-    const qm::Derivatives d = qm::finite_difference_derivatives(
-        at, kHessianStep, evaluate,
-        [&](int k, int n) { if (k % every == 0 || k == n) qm::write_progress_freq(os, k, n); }, workers, 1);
+    const qm::Derivatives d = derivatives(at);
     qm::FrequencyOutput f;
     f.vib = qm::analyse_vibrations(at, d);
     f.thermo = qm::thermochemistry(at, f.vib, 298.15, 1.0, 0);
@@ -218,12 +391,31 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     f.hessian = d.hessian;
     qm::write_progress_freq_end(os, 6 * mol.size(), f);
     qm::write_frequency_blocks(os, f, at, r.e.total());
+    if (run.ts && f.vib.n_imaginary == 1) {
+      // A converged search can still sit on another reaction's saddle point.
+      std::vector<std::string> warnings = qm::check_saddle(tsStart, at, f.vib, tsOpt,
+                                                           run.twoEnds && !run.hasTsFollow ? 0.0 : 0.15);
+      if (run.twoEnds) {
+        const double ov = qm::mode_overlap(reactant, product, at, f.vib.modes.col(0));
+        char b[160];
+        std::snprintf(b, sizeof b, "%.2f", ov);
+        os << "ts_direction_overlap " << b << "\n";
+        if (ov >= 0.3) os << "ts_note the imaginary mode leads from reactant to product (overlap " << b << ")\n";
+        else warnings.push_back(std::string("the imaginary mode does not lead from reactant to product (overlap ") + b +
+                                "): this may be the transition state of another reaction");
+      }
+      for (const std::string& w : warnings) os << "ts_warning " << w << "\n";
+    }
+    if (run.ts && f.vib.n_imaginary != 1) {
+      os << "# the stationary point has " << f.vib.n_imaginary << " imaginary frequencies, not one: it is not a transition state\n";
+      status = 1;
+    }
   }
   os << std::fixed << std::setprecision(2) << "wall_seconds "
      << std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() << "\n";
   if (!converged) os << "not_converged geometry\n";
   os << "end_of_output\n";
-  return converged ? 0 : 2;
+  return status ? status : converged ? 0 : 2;
 } catch (const NoCharges& e) {
   os << "# " << e.what() << "\nnot_converged charges\nend_of_output\n";
   return 2;

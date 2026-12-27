@@ -1,13 +1,30 @@
 # ECCE-SE Runtype Details; the only form of this dialog (no .py).
+# Find: Transition State turns Geometry and GeoVib into ecce-se's runtype ts,
+# as the same key does for Gaussian; a reaction study's TS step sets it.
 
 dialog title="ECCE-SE Editor: Runtype Details"
 
 list CONF = Conformer Search
 list OPT = Geometry|GeoVib
+list ENDS = Transition State (Two Ends)
+list TSFIND = Transition State
+list IRC = IRC
 
 box label="Geometry Optimization" when="runtype in @OPT"
+combo name=ES.Runtype.GeomOpt.SearchFor label="Find:" choices="Minimum|Transition State" default=Minimum default_if="rxn!=0 && calcname==Transition-State => Transition State" export_if="default!=@0"
 combo name=ES.Runtype.ECCESE.Convergence label="Convergence:" choices="Normal|Tight" default=Normal export=1
 int name=ES.Runtype.ECCESE.MaxSteps label="Maximum steps:" default=200 hard="[1..)" export=1
+int name=ES.Runtype.TS.Mode label="Start along mode n (0: lowest):" default=0 hard="[0..)" soft="[0..30]" enable_if="ES.Runtype.GeomOpt.SearchFor in @TSFIND" export=1
+text name=ES.Runtype.TS.Follow label="Start along the mode that moves (empty: none):" default="" enable_if="ES.Runtype.GeomOpt.SearchFor in @TSFIND" export=1
+
+box label="Search from Reactant and Product" when="runtype in @ENDS"
+int name=ES.Runtype.TS.Images label="Points on the path (no TS guess):" default=9 hard="[3..51]" soft="[3..51]" export=1
+int name=ES.Runtype.ECCESE.MaxSteps label="Maximum steps:" default=200 hard="[1..)" export=1
+
+box label="Reaction Path" when="runtype in @IRC"
+int name=ES.Runtype.IRC.MaximumStepsValue label="Max points per direction:" default=20 hard="[1..)" soft="[1..200]" export=1
+float name=ES.Runtype.IRC.StepSize label="Step (bohr*sqrt(amu)):" default=0.1 hard="(0..)" soft="[0.02..0.5]" export=1
+combo name=ES.Runtype.IRC.Direction label="Direction:" choices="Both|Forward|Backward" default=Both export=1
 
 box label="Conformer Search" when="runtype in @CONF"
 float name=ES.Runtype.ECCESE.ConformerWindow label="Energy window:" unit=kJ/mol default=25.0 hard="(0..)" soft="[5..100]" export=1

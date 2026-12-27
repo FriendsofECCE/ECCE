@@ -49,12 +49,43 @@ the same run type, which then requires fewer steps.
 | **Theory Details...** | **Solvent:** | `None` (gas phase), one of eight solvents, or `Custom` with a **Dielectric constant** |
 | **Runtype Details...** | **Convergence:** | `Normal`, or `Tight` before a frequency calculation of a flexible molecule |
 | **Runtype Details...** | **Maximum steps:** | 200 |
+| **Runtype Details...** | **Find:** | `Minimum`, or `Transition State` for a saddle-point search from the structure in the editor (Geometry and GeoVib) |
 
 | **Runtype Details...** | **Energy window:** | 25 kJ/mol, for a conformer search. Conformers above it are not kept |
 | **Runtype Details...** | **Maximum number of start structures:** | 200, for a conformer search |
 
-The run types are `Energy`, `Geometry`, `Vibration`, `GeoVib` and
-`Conformer Search`.
+The run types are `Energy`, `Geometry`, `Vibration`, `GeoVib`,
+`Conformer Search`, `Transition State (Two Ends)` and `IRC`.
+
+## Transition states and reaction paths
+
+ECCE-SE finds transition states with the same methods as [ECCE-QM](ecce-qm.md),
+on GFN2-xTB energies. A search takes seconds for a small molecule, so it is a good
+start for a refinement with a density functional.
+
+- **Held coordinates and scans.** Bonds, angles and torsions marked in the Builder
+  are held in a `Geometry` run; a coordinate marked for a scan gives a relaxed scan
+  (`Geometry`) or a rigid scan (`Energy`). The Viewer shows the scan as for ECCE-QM.
+  A structure with the forming bonds held at about 2.2 Å is a good guess for a
+  transition state.
+- **From a guess.** `Geometry` with **Find:** `Transition State` follows the lowest
+  mode of the Hessian uphill. **Start along mode n** or **Start along the mode that
+  moves** (for example `bond 1 5`) choose another mode. The frequencies are
+  calculated at the end; a transition state has exactly one imaginary frequency.
+- **From reactant and product.** `Transition State (Two Ends)` takes the reactant
+  (this calculation) and the product picked in the Calculation Editor, as for
+  ECCE-QM. The energies along the straight path between them give the start.
+- **IRC.** From a transition state, the path is followed downhill in both
+  directions. The Viewer shows the path as for ECCE-QM.
+
+The Hessian is calculated from gradients at every step up to 40 atoms, and only at
+the start for larger molecules.
+
+For the Diels-Alder reaction of butadiene and ethene, ECCE-SE gives both forming
+C–C bonds at 2.32 Å and one imaginary frequency of −394 cm⁻¹, from a guess and
+from the two ends, in about 2 s on four processor cores. B3LYP-D3BJ/def2-TZVP
+gives 2.24 Å and −531 cm⁻¹. The IRC leads to cyclohexene on one side and to the
+two molecules 3.3 Å apart on the other.
 
 ## Solvent
 
@@ -175,8 +206,7 @@ Flexible molecules require more steps than rigid ones of the same size.
 
 ## Limits
 
-- Constraints, transition-state searches and molecular
-  dynamics are not available.
+- Molecular dynamics is not available.
 - The output contains no orbitals.
 - Molecules with unpaired electrons are described with one set of orbitals for
   both spins. The energy does not include the preference for parallel spins, and
@@ -223,8 +253,12 @@ H -0.240  0.930  0.000
 end
 ```
 
-`runtype` is `energy`, `optimize`, `frequency` or `optfreq`; coordinates are in
-Å. `solvent water` or `epsilon 78.4` selects a solvent, and `cavity_scale` (1.2)
+`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `ts` or
+`irc`; coordinates are in Å. The keywords and blocks of the transition-state search,
+the IRC, held coordinates and scans are those of ECCE-QM: `reactant`, `product`,
+`constraints` and `scan` blocks, `ts_mode`, `ts_follow`, `ts_images`,
+`ts_hessian_every`, `irc_step`, `irc_max_points`, `irc_direction` and
+`irc_hessian_every`. `solvent water` or `epsilon 78.4` selects a solvent, and `cavity_scale` (1.2)
 multiplies the radii of the cavity. `scf_maxcycles` sets how many cycles the charges may take (250). In a
 terminal, `ecce-se FILE.sein > FILE.seout` runs it, and
 **File > Import Calculation from Output File...** reads the output.
