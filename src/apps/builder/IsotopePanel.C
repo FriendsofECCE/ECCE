@@ -287,6 +287,9 @@ void IsotopePanel::draw()
     }
     p_canvas->addCurve(x, y, "Sticks", 0, XYPlotCanvas::LINE);
   }
+  // One mass unit beyond the outer lines: with the default sliver they sat on
+  // the frame, and the view cannot be zoomed out past the data.
+  p_canvas->setXPadding(p_result.charge ? 1.0 / std::abs(p_result.charge) : 1.0);
   p_canvas->setYRange(0, 105);
 }
 
