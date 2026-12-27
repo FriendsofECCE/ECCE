@@ -492,6 +492,9 @@ bool gunzip(const string& src, string& out)
     z.avail_out = sizeof buf;
     state = inflate(&z, Z_NO_FLUSH);
     out.append(buf, sizeof buf - z.avail_out);
+    // A file of several gzip members is all of them, as gzip and Python's
+    // gzip.decompress read it (tools/examples/earlier_copies.py).
+    if (state == Z_STREAM_END && z.avail_in > 0) state = inflateReset(&z);
   }
   inflateEnd(&z);
   return state == Z_STREAM_END;

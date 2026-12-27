@@ -109,6 +109,18 @@ int main(int argc, char **argv)
     std::cout << "     " << why << std::endl;
   };
 
+  {
+    // gzip("a") then gzip("b"): one file of two members
+    const string twoMembers(
+        "\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x4b\x04\x00\x43\xbe\xb7"
+        "\xe8\x01\x00\x00\x00\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x4b"
+        "\x02\x00\xf9\xef\xbe\x71\x01\x00\x00\x00", 42);
+    put(string(argv[2]) + "/two.gz", twoMembers);
+    string text;
+    check(StoredCalcCopy::gunzip(string(argv[2]) + "/two.gz", text) &&
+              text == "ab", "every member of a gzip file is read", text);
+  }
+
   fresh();
   check(StoredCalcCopy::untouched(url, stored, "", why), "a copy is untouched",
         why);
