@@ -3,8 +3,10 @@
 //   title <text>
 //   charge <int>                 (default 0)
 //   multiplicity <int>           (default 1)
-//   method <hf|svwn|pbe|b3lyp|pbe0|cam-b3lyp|wb97x|lc-wpbe>
-//                                optionally prefixed r, u or ro
+//   method <hf|svwn|pbe|b3lyp|pbe0|cam-b3lyp|wb97x|lc-wpbe|mp2>
+//                                optionally prefixed r, u or ro; mp2 is RMP2 or
+//                                UMP2 on HF orbitals (runtype energy; an open
+//                                shell without a prefix gets UHF; romp2 is refused)
 //                                (rhf, uhf, rohf, ub3lyp, rob3lyp, ...);
 //                                without a prefix: restricted for
 //                                multiplicity 1, restricted-open otherwise
@@ -41,6 +43,12 @@
 //                                basis (RI-JK) instead of the four-centre integrals;
 //                                default false.  The fitting set follows from the
 //                                orbital basis; one without a suitable set is refused
+//   frozen_core <true|false>     mp2: leave the noble-gas cores of the atoms out of the
+//                                correlation (default true; false correlates every electron)
+//   mp2_density_fitting <auto|true|false>  mp2: (ia|jb) from a correlation-fitting set
+//                                (RI-MP2; cc-pVDZ, cc-pVTZ, aug-cc-pVDZ, def2-SVP, def2-TZVP have
+//                                one) or from the exact integrals.  auto (default): fitted when
+//                                the basis has a set, exact otherwise
 //   dispersion <none|d3bj>       Grimme D3 with Becke-Johnson damping (two-body
 //                                terms, no three-body term), added to the energy
 //                                and the gradient; hf, pbe, b3lyp, pbe0 only.
@@ -133,6 +141,7 @@
 #include "excited.hpp"
 #include "irc.hpp"
 #include "molecule.hpp"
+#include "mp2.hpp"
 #include "optimizer.hpp"
 #include "scf.hpp"
 #include "solvent.hpp"
@@ -185,6 +194,7 @@ struct Input {
   ExcitedSpin excited_spin = ExcitedSpin::Singlet;
   bool excited_full = false;
   bool parallel_points = true;
+  Mp2Options mp2;           // method mp2: correlation energy after the HF SCF
   bool numeric_hessian = false;  // frequency: finite differences even where the analytic Hessian applies
   double field_step = 0.001;   // a.u.
   // Z -> shells from a basis_data block (empty: use the library).

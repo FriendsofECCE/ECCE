@@ -9,6 +9,7 @@
 #include "geomout.hpp"
 #include <vector>
 #include "input.hpp"
+#include "mp2.hpp"
 #include "optimizer.hpp"
 #include "scf.hpp"
 #include "vibration.hpp"
@@ -28,7 +29,7 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
                        const OptResult* opt = nullptr, const FrequencyOutput* freq = nullptr,
                        const ChargeSets* charges = nullptr, const Molecule* full = nullptr,
                        const PolarOutput* polar = nullptr, bool more_follows = false,
-                       const ExcitedOutput* excited = nullptr);
+                       const ExcitedOutput* excited = nullptr, const Mp2Result* mp2 = nullptr);
 
 // The rest of a run's output once the frequencies are known: after a
 // write_text_output with more_follows (#602).

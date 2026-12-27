@@ -34,7 +34,7 @@ names the line.
 | `title` | any text | none |
 | `charge` | whole number | 0 |
 | `multiplicity` | whole number, 2S+1 | 1 |
-| `method` | `hf`, `svwn`, `pbe`, `r2scan`, `tpss`, `b3lyp`, `pbe0`, `tpssh`, `cam-b3lyp`, `wb97x` or `lc-wpbe`, optionally with `r`, `u` or `ro` in front | `hf` |
+| `method` | `hf`, `svwn`, `pbe`, `r2scan`, `tpss`, `b3lyp`, `pbe0`, `tpssh`, `cam-b3lyp`, `wb97x`, `lc-wpbe` or `mp2`, optionally with `r`, `u` or `ro` in front | `hf` |
 | `basis` | a basis set name from ECCE's library, such as `6-31G*` | `STO-3G` |
 | `spherical` | `true` or `false` | `true` |
 | `grid` | two whole numbers: radial points, angular points | `99 590` |
@@ -42,6 +42,8 @@ names the line.
 | `units` | `angstrom` or `bohr` (`au` also means bohr) | `angstrom` |
 | `charges` | any of `loewdin`, `chelpg`, `mk`: extra atomic charges besides Mulliken (see below) | none |
 | `density_fitting` | `true` or `false`: Coulomb and exact exchange with an auxiliary basis (see Density fitting on the ECCE-QM page) | `false` |
+| `frozen_core` | `true` or `false`: MP2 leaves the core orbitals out of the correlation | `true` |
+| `mp2_density_fitting` | `auto`, `true` or `false`: MP2 with a correlation-fitting set (RI-MP2); `auto` uses one when the basis has a set made for it | `auto` |
 | `maxiter` | whole number | 150 |
 | `runtype` | `energy`, `gradient`, `optimize` (or `opt`), `frequency` (or `freq`), or `optfreq` (optimise, then frequencies at the optimised geometry) | `energy` |
 | `maxsteps` | whole number: geometry optimisation steps (energy and gradient evaluations) | 100 |
@@ -154,6 +156,16 @@ ECCE-QM stops with a message if such a method is combined with
 `density_fitting` or `dispersion d3bj`. `lc-wpbe` is the 2009
 form of Weintraub, Henderson and Scuseria; the first form (2006) gives total
 energies a few millihartree away, so compare only energies of the same form.
+
+`mp2` is **second-order Moller-Plesset** perturbation theory on Hartree-Fock
+orbitals: `mp2` or `rmp2` for a closed shell, `ump2` for an open shell (`mp2`
+with a multiplicity above 1 also means UHF orbitals; `romp2` is refused). It
+gives single-point energies only, so `runtype` must be `energy`; scans,
+solvent, `dispersion d3bj`, `excited_states`, `polarizability` and `raman` are
+refused with it. Core orbitals are left out of the correlation unless
+`frozen_core false`. With cc-pVDZ, cc-pVTZ, aug-cc-pVDZ, def2-SVP and def2-TZVP
+the integrals are density-fitted with the matching RI set; other basis sets
+use the exact integrals, which limits them to small molecules.
 
 A letter in front chooses the orbitals: `r` restricted (closed shell), `u`
 unrestricted, `ro` restricted open shell. Without a letter the program takes
@@ -306,7 +318,8 @@ threads 4
 | `nbf` | number of basis functions, which is also the number of orbitals |
 | `nalpha`, `nbeta` | electrons of each spin |
 | `converged`, `iterations` | whether the SCF converged, and in how many cycles |
-| `energy_total` | the total energy, in Hartree |
+| `energy_total` | the total energy, in Hartree; for MP2 the MP2 total |
+| `energy_scf` | for MP2: the Hartree-Fock energy the correlation is added to |
 | `energy_nuclear` | nuclear repulsion |
 | `energy_one_electron` | kinetic energy and attraction to the nuclei |
 | `energy_coulomb` | electron-electron Coulomb energy |
@@ -317,9 +330,11 @@ threads 4
 | `dipole_au`, `dipole_debye` | the dipole moment vector, and in Debye its three components followed by its length |
 | `wall_seconds` | time in the SCF, in seconds |
 | `density_fitting` | the auxiliary basis and its number of functions; only in a run with density fitting |
+| `energy_mp2_same_spin`, `energy_mp2_opposite_spin`, `energy_mp2_correlation`, `energy_mp2` | for MP2: the two parts of the correlation energy, their sum, and the MP2 total |
+| `mp2_frozen_core`, `mp2_density_fitting`, `mp2_integrals`, `mp2_correlated_occupied`, `mp2_virtual`, `mp2_seconds` | for MP2: the settings, whether the integrals were fitted (and with which set), the orbitals correlated, and the time of the MP2 step |
 | `threads` | the number of processor threads the run used |
 
-The five energy parts add up to `energy_total`. All energies are in Hartree,
+The five energy parts add up to `energy_total` (to `energy_scf` for MP2). All energies are in Hartree,
 as everywhere in ECCE.
 
 ### Atoms and Mulliken charges

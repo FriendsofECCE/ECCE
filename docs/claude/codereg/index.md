@@ -347,6 +347,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM free atoms (#797)](ecceqm-free-atoms-797.md) - orbitals of fixed parity, all valence occupations started; why the ordinary SCF drifts, why 4s-3d mixtures need a downhill search and a threefold axis.
 - [ECCE-QM second SCF start (#1476)](ecceqm-second-start-1476.md) - at a small gap, from atoms only: the pair turned by 45 degrees, the lower energy kept; limits, their evidence, paths.
 - [ECCE-QM density fitting (#1472)](ecceqm-density-fitting-1472.md) - one fitted energy from SCF to CPHF, which fitting sets, where the option travels, no mixing with exact energies.
+- [ECCE-QM MP2 (#1570)](ecceqm-mp2-1570.md) - energies only (refused before the SCF otherwise), frozen core minus ECP, ghosts freeze nothing, RI sets apart from the JK sets, energy_total is the MP2 total.
 - [ECCE-QM range-separated hybrids (#563)](ecceqm-range-separated-563.md) - `exx` is only the short-range share, the sign convention of libxc, which LC-wPBE and why.
 - [ECCE-QM meta-GGAs (#1570)](ecceqm-meta-gga-1570.md) - tau only in energy and gradient (no kernel), the libxc family test, `r2scan` vs the `r` prefix, 150 radial points.
 - [Counterpoise job and properties](counterpoise-job-and-properties-1091.md): one input, split by gensub, block parsed by counterpoise.parse (#1091)

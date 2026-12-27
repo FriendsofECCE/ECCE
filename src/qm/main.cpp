@@ -21,6 +21,7 @@
 #include "results_h5.hpp"
 #include "input.hpp"
 #include "kernels.hpp"
+#include "mp2.hpp"
 #include "integrals.hpp"
 #include "output.hpp"
 #include "polar.hpp"
@@ -595,12 +596,19 @@ int main(int argc, char** argv) {
     if (in.runtype == qm::RunType::Frequency && r.converged) fo.reset(new qm::FrequencyOutput(frequencies(in.mol.without_dummies(), e.grad)));
     auto cs = extra_charges();
     auto po = polar_output();
-    qm::write_text_output(os, in, *basis, r, seconds(), nullptr, fo.get(), cs.get(), &at_full, po.get(), false, excite());
+    // MP2 on the converged HF orbitals; parse time allows it only here.
+    std::unique_ptr<qm::Mp2Result> mp2;
+    if (in.mp2.on && r.converged) {
+      mp2.reset(new qm::Mp2Result(qm::run_mp2(*basis, at, r, in.mp2)));
+      if (verbose) std::cerr << "mp2 " << mp2->seconds << " s\n";
+    }
+    qm::write_text_output(os, in, *basis, r, seconds(), nullptr, fo.get(), cs.get(), &at_full, po.get(), false, excite(), mp2.get());
     keep_orbitals();
     if (!molden.empty()) {
       std::ofstream f(molden);
       qm::write_molden(f, in, *basis, r, fo.get());
     }
+    if (mp2) r.energy = mp2->e_total;  // results.h5 keeps the energy of the method
     write_results(fo.get());
     if (probe.size() == 3) {
       // orbital values and electron density at a point, for checking exports
