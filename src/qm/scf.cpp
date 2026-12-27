@@ -1403,6 +1403,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       ScfCycle c = mom_result->cycle;
       c.cycle = iters;
       opt.on_cycle(c);
+      last_cycle = c;
     }
   }
   if (!R.converged) {
@@ -1420,6 +1421,11 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     std::snprintf(b, sizeof b, "the SCF settled %.4f Eh above an energy it had passed: probably not the ground state; "
                   "compare with the unrestricted method", R.energy - passed_low);
     R.convergence_note = b;
+    if (opt.on_cycle) {  // the last line said converged
+      ScfCycle c = last_cycle;
+      c.converged = c.by_plateau = false;
+      opt.on_cycle(c);
+    }
   }
   R.F_a = Fa; R.F_b = Fb;
   R.eps_a = eps_a; R.eps_b = eps_b; R.C_a = Ca; R.C_b = Cb;
