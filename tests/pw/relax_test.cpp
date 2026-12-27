@@ -136,6 +136,43 @@ static void heldAtom(const std::string& pseudo) {
   }
 }
 
+// A relaxation that ends with the cell squashed or atoms on top of each other is
+// usually a wrong start or setting, not chemistry: the output must say so.
+static void collapse() {
+  Crystal c;
+  c.cell = Cell(Eigen::Matrix3d(10 * Eigen::Matrix3d::Identity()));
+  Species si;
+  si.name = "Si";
+  c.species.push_back(si);
+  c.atoms = {{0, {1, 1, 1}}, {0, {5, 5, 5}}};
+  check("an unchanged structure gives no warning", collapseWarnings(c, c).empty());
+
+  Crystal near = c;
+  near.atoms[1].r = Vector3d(4.6, 4.6, 4.6);
+  check("a contact 10 % shorter gives no warning", collapseWarnings(c, near).empty());
+
+  Crystal small = c;
+  small.cell = Cell(Eigen::Matrix3d(7 * Eigen::Matrix3d::Identity()));
+  for (Atom& a : small.atoms) a.r *= 0.7;
+  const auto volume = collapseWarnings(c, small);
+  check("a cell shrunk to a third is named", volume.size() == 1 && volume[0].find("volume") != std::string::npos);
+
+  Crystal big = c;
+  big.cell = Cell(Eigen::Matrix3d(14 * Eigen::Matrix3d::Identity()));
+  check("a cell grown to almost three times is named", collapseWarnings(c, big).size() == 1);
+
+  Crystal close = c;
+  close.atoms[1].r = Vector3d(1.5, 1, 1);
+  const auto pair = collapseWarnings(c, close);
+  check("two atoms 0.26 Å apart are named", pair.size() == 1 && pair[0].find("Si 1 and Si 2") != std::string::npos);
+
+  // Through the face of the cell: 0.4 bohr apart, not 9.6.
+  Crystal across = c;
+  across.atoms[0].r = Vector3d(0.2, 5, 5);
+  across.atoms[1].r = Vector3d(9.8, 5, 5);
+  check("two atoms close through the cell face are named", collapseWarnings(c, across).size() == 1);
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) { std::fprintf(stderr, "usage: pw_relax_test PSEUDODOJO_DIR\n"); return 2; }
   {
@@ -177,6 +214,7 @@ int main(int argc, char** argv) {
     check("noise at the minimum is not a step uphill", m.report(5e-12, Eigen::VectorXd::Constant(1, 2e-8), true) && m.radius() == radius);
     check("a step uphill is", !m.report(1e-9, Eigen::VectorXd::Constant(1, 1e-8), true));
   }
+  collapse();
   almostSymmetric();
   heldAtom(argv[1]);
   // The last three once ended in a refused step at the minimum.
