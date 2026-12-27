@@ -16,6 +16,11 @@ int name=ES.Runtype.GeomOpt.MaximumStepsValue default=20 hard="[1..)" soft="[1..
 box label="Stationary Point" cols=1 when="runtype in @GEO"
 combo name=ES.Runtype.GeomOpt.SearchFor label="Find:" choices="Minimum|Transition State" default=Minimum export=1
 
+# COPT in ai.orca; ORCA allows it for a TS search only with its GMF step.
+box label="Coordinates" cols=1 when="runtype in @GEO"
+combo name=ES.Runtype.GeomOpt.Coordinates label="Optimise in:" choices="Internal|Cartesian" default=Internal export=1 enable_if="ES.Runtype.GeomOpt.SearchFor==Minimum"
+note label="Cartesian: for an angle near 180 degrees, or when the output says that internal coordinates were rebuilt. Slower for large molecules."
+
 box label="Hessian" cols=1 when="runtype in @GEO"
 combo name=ES.Runtype.GeomOpt.InitialHessian label="Initial Hessian:" choices="Default|Calculate|Read from previous calculation" default=Default export=1
 int name=ES.Runtype.GeomOpt.RecalcFC label="Recalculate every N steps (0 = never):" default=0 hard="[0..)" soft="[0..50]" export=1

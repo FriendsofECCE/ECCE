@@ -3157,6 +3157,7 @@ add_test(NAME basis_core_port COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basis/py
 set_tests_properties(basisflatten PROPERTIES ENVIRONMENT ECCE_TEST_BUILD=${CMAKE_BINARY_DIR})
 # ORCA Geometry/GeoVib on one atom: no Opt, Freq kept; runs ORCA when installed (#623).
 add_test(NAME orca_one_atom COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_one_atom/run_tests.py)
+add_test(NAME orca_copt COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_copt/run_tests.py)
 # Opt=QST2/QST3 decks for HCN<->HNC, run with Gaussian 16 when installed (#419)
 add_test(NAME gaussian_qst
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/gaussian_qst/run_tests.py ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR})

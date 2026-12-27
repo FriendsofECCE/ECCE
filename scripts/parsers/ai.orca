@@ -670,7 +670,7 @@ class Orca(Generator):
         if self.NoOptForOneAtom():
             result = b'Freq' if runtype == b'GeoVib' else b''
         elif runtype in (b'Geometry', b'GeoVib'):
-            result = (b'OptTS' if self.IsOptTS(runtype) else b'Opt') + (b' Freq' if runtype == b'GeoVib' else b'')
+            result = (b'OptTS' if self.IsOptTS(runtype) else b'COpt' if self.CartesianOpt() else b'Opt') + (b' Freq' if runtype == b'GeoVib' else b'')
         elif self.IsGoat():
             result = b'GOAT-ENTROPY' if self.value('ES.Runtype.Conformers.Entropy') == b'1' else b'GOAT'
         else:
@@ -682,6 +682,17 @@ class Orca(Generator):
         if self.HasFrequencies(runtype) and self.value('ES.Runtype.Vibration.Method') == b'Numerical':
             result = re.sub(rb'\s*\bFreq\b', b'', result, count=1)
         return result
+
+    # ORCA 6.1.1 refuses COPT with bond, angle or torsion constraints and
+    # with relaxed scans; frozen atoms are Cartesian and allowed.  A TS
+    # search in Cartesian coordinates needs ORCA's GMF step, not offered.
+    def CartesianOpt(self):
+        if self.value('ES.Runtype.GeomOpt.Coordinates') != b'Cartesian':
+            return False
+        if self.scans or any(not c.startswith(b'  { C ') for c in self.constraints):
+            sys.stderr.buffer.write(b"ai.orca warning [COpt]: ORCA optimises in Cartesian coordinates only with frozen atoms; with bond, angle or torsion constraints or a scan the optimisation uses internal coordinates.\n")
+            return False
+        return True
 
     def ChargeAndMultiplicity(self, *args):
         # FlipSpin starts from the high-spin state; FinalMs is the state asked for.

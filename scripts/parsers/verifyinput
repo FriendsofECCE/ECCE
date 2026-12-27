@@ -8,6 +8,7 @@ not everything a chemistry code accepts.
 """
 
 import importlib
+import math
 import os
 import re
 import subprocess
@@ -529,10 +530,51 @@ def orca():
     if closed:
         finding('GOOD', closed, 'geomblock', "The geometry block is closed by a '*'.")
         geometryLines(openAt + 1, closed - 2, None, 'geometry block', withoutAtomSets(L, openAt + 1))
+        kw = L[bang - 1] if bang else ''
+        if re.search(r'(^|\s)!?\s*Opt(\s|$)', kw, re.I | re.A):
+            orcaLinearAngle(L[openAt + 1:closed - 1], openAt + 2)
     else:
         finding('BAD', openAt + 1, 'geomblock',
                 'The geometry block opened here is never closed by a line '
                 "holding a single '*'.")
+
+
+# Covalent radii (Angstrom, Cordero 2008) for the bond test below; others 1.5.
+COVALENT = {'H': 0.31, 'B': 0.84, 'C': 0.76, 'N': 0.71, 'O': 0.66, 'F': 0.57,
+            'Si': 1.11, 'P': 1.07, 'S': 1.05, 'Cl': 1.02, 'Br': 1.20, 'I': 1.39}
+
+
+# ORCA's redundant internal coordinates break down near 180 degrees; COPT
+# (Cartesian) avoids that.  A note, as the optimisation often still works.
+def orcaLinearAngle(rows, firstLine):
+    atoms = []
+    for i, row in enumerate(rows):
+        m = re.search(r'^\s*([A-Za-z]{1,2})\S*\s+(' + NUM + r')\s+(' + NUM + r')\s+(' + NUM + r')(\s|$)', row, re.A)
+        if m:
+            atoms.append((m.group(1).capitalize(), [float(m.group(k).replace('d', 'e').replace('D', 'e')) for k in (2, 3, 4)]))
+    if len(atoms) < 3 or len(atoms) > 500:
+        return
+    def dist(a, b):
+        return math.dist(atoms[a][1], atoms[b][1])
+    def bonded(a, b):
+        d = dist(a, b)
+        return 0.1 < d < 1.2 * (COVALENT.get(atoms[a][0], 1.5) + COVALENT.get(atoms[b][0], 1.5))
+    neighbours = [[b for b in range(len(atoms)) if b != a and bonded(a, b)] for a in range(len(atoms))]
+    for centre, near in enumerate(neighbours):
+        for x in range(len(near)):
+            for y in range(x + 1, len(near)):
+                a, b = near[x], near[y]
+                u = [p - q for p, q in zip(atoms[a][1], atoms[centre][1])]
+                v = [p - q for p, q in zip(atoms[b][1], atoms[centre][1])]
+                cosine = sum(p * q for p, q in zip(u, v)) / (dist(a, centre) * dist(b, centre))
+                angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
+                if angle > 175.0:
+                    finding('UNSURE', firstLine + centre, 'coordinates',
+                            'Atoms {}-{}-{} form an angle of {:.1f} degrees. ORCA\'s internal '
+                            'coordinates can fail near 180 degrees: if the optimisation stops, or the '
+                            'output says that internal coordinates were rebuilt, set Optimise in to '
+                            'Cartesian in the Runtype Details.'.format(a + 1, centre + 1, b + 1, angle))
+                    return
 
 
 def withoutAtomSets(L, start):

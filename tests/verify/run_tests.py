@@ -266,6 +266,8 @@ CASES = [
     #  wrong by construction; the others are only worth a word.
     ("orca-tddft-nroots0.orcain", "ORCA",         4, [("BAD", "excited")]),
     ("orca-tddft-ccsd.orcain",  "ORCA",           4, [("UNSURE", "excited")]),
+    #  A near-linear angle with Opt: a note pointing to Cartesian (COPT).
+    ("orca-linear-opt.orcain",  "ORCA",           3, [("UNSURE", "coordinates")]),
     ("g16-td-nstates0.g16in",   "Gaussian-16",    4, [("UNSURE", "excited")]),
     ("g16-td-opt.g16in",        "Gaussian-16",    4, [("UNSURE", "excited")]),
 

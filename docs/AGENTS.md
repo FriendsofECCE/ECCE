@@ -5090,6 +5090,14 @@ unless a unit is named (column `energy_kJ_per_mol`); Energy Sums shows Eh, kJ/mo
   start included). Per-step pressure also exists for GROMACS, LAMMPS
   and ECCE-MD (PRESSVEC); QE and ECCE-PW store only the final STRESS/PRESSURE.
 
+ORCA Cartesian optimisation: `ES.Runtype.GeomOpt.Coordinates=Cartesian` (Runtype
+Details, "Optimise in:", Geometry/GeoVib, Find: Minimum only) writes `! COpt` instead of
+`Opt`. Absent or `Internal`: the input is unchanged. With bond/angle/torsion constraints or a
+scan ai.orca writes `Opt` and a `[COpt]` warning (ORCA 6.1.1 refuses COPT there; frozen atoms
+are fine). OptTS is never changed (ORCA needs `%geom Step GMF` for a Cartesian TS search).
+verifyinput adds an UNSURE `coordinates` note when an ORCA input with `Opt` has an angle
+within 5 degrees of 180 between bonded atoms. Test: `orca_copt`.
+
 ORCA (#282, #471): `ES.Runtype.ORCA.UsePolarizability=1` writes `%elprop Polar 1`
 for any run type; `orca.polar` stores POLARIZ (XX XY XZ YY YZ ZZ, a.u.). Run types
 `Transition State (NEB)` and `(NEB-CI)` beside `(NEB-TS)`; the final PATH SUMMARY
