@@ -65,6 +65,17 @@ static string content(const string& dir)
   return all;
 }
 
+// As a copy of a release before fingerprints were recorded.
+static void unrecord(const string& calcDir)
+{
+  std::ifstream in((calcDir + "/.ecce-meta").c_str(), std::ios::binary);
+  string out, l;
+  while (std::getline(in, l))
+    if (l.find("exampleFingerprint") == string::npos) out += l + "\n";
+  in.close();
+  put(calcDir + "/.ecce-meta", out);
+}
+
 static size_t entries(const string& dir)
 {
   size_t n = 0;
@@ -196,6 +207,7 @@ int main(int argc, char **argv)
     const string old = now.substr(0, types) +
         "atom_type_list:\n        0   1\n        0   1\nnum_bonds: 0\n";
     put(mvm, old);
+    unrecord(mine);
     why.clear();
     check(StoredCalcCopy::untouched(there, from, "", why),
           "H2 from before its bond is untouched", why);
@@ -231,6 +243,7 @@ int main(int argc, char **argv)
     check(at != string::npos, "with the new stamp");
     if (at != string::npos) meta.replace(at, now.size(), then);
     put(mine + "/.ecce-meta", meta);
+    unrecord(mine);
     const string basis = mine + "/Parameters/BasisSet.ecce_basisset";
     fs::remove(basis);
     fs::remove(mine + "/Parameters/SetupParams");
@@ -281,6 +294,19 @@ int main(int argc, char **argv)
     put(dir + "/.ecce-meta", line("annotation", "mine"), true);
     check(!StoredCalcCopy::untouched(url, now, "", why),
           "kept: annotation of the user's on the copy then");
+
+    // A recorded fingerprint that differs is final, also when what is left
+    // of the copy equals the shipped example.
+    {
+      const string less = string(argv[2]) + "/shipped-less";
+      fs::copy(src, less, fs::copy_options::recursive);
+      fs::remove(less + "/" + calc + "/Parameters/SetupParams");
+      copyThen();
+      fs::remove(dir + "/Parameters/SetupParams");
+      why.clear();
+      check(!StoredCalcCopy::untouched(url, less + "/" + calc, "", why),
+            "kept: a file removed from a stamped copy", why);
+    }
 
     // A copy of an earlier release: no fingerprint of its own, only the list.
     copyThen();
@@ -357,6 +383,11 @@ int main(int argc, char **argv)
   // a disk that is full: no file may grow beyond some kB
   fresh();
   fs::remove(dir + "/Props/TE");
+  why.clear();
+  check(!StoredCalcCopy::untouched(url, stored, "", why),
+        "kept: a stamped copy that lost a result", why);
+  unrecord(dir);
+  why.clear();
   check(StoredCalcCopy::untouched(url, stored, "", why),
         "an older copy that lacks a result is untouched", why);
   const string before = content(dir);

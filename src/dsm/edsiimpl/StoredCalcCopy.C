@@ -443,7 +443,9 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
   }
   // Still what it was copied from, whatever the shipped example is now:
   // the fingerprint taken at the copy, or one of a copy an earlier release
-  // made (data/client/examples/earlier-copies.txt).
+  // made (data/client/examples/earlier-copies.txt).  A copy that recorded
+  // its fingerprint is decided by it alone: what a user removed is not seen
+  // by the comparison with the shipped example below.
   if ((stamped && !made.empty()) || (earlier && !earlier->empty())) {
     const string now = fingerprint(calc);
     const string files = now.substr(0, now.find(' ') + 1);
@@ -452,7 +454,11 @@ bool untouched(const EcceURL& calc, const string& srcDir, const string& note,
       return !now.empty() && (then == now || (noted &&
              then.compare(0, files.size(), files) == 0));
     };
-    if (stamped && same(made)) return true;
+    if (stamped && !made.empty()) {
+      if (same(made)) return true;
+      why = "changed since it was copied";
+      return false;
+    }
     if (earlier) {
       const string key = name + " " + files;
       for (auto it = earlier->lower_bound(key);
