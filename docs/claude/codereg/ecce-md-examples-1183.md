@@ -8,7 +8,7 @@ issues: [1183, 1181]
 `src/md/examples/<name>/` has `eccemd.mdin` (from `ai.eccemd`; ctest `eccemd_examples`
 compares), `about.txt` (what to look at in class) and `results/` (from `make_examples.py`;
 the speeds and displacements are of the 81 production frames of 101, the trajectory is
-thinned). The five are shipped in Gases, liquids and solids as `eccemd-<name>`, stored by
+thinned). The seven are shipped in Gases, liquids and solids as `eccemd-<name>`, stored by
 an import: `<name>.mdout` and `.mdin`, `ecce-parse-md.txt`, and `ecce-parse-traj.txt`,
 which is the input, a line `ECCE-TRAJ` and the frames of `results/eccemd.gro`.
 After a new run, make these again and run `preparse.py genchem`.

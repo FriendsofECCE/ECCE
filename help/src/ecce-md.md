@@ -95,6 +95,7 @@ Calculations > General Chemistry**, topic Gases, liquids and solids.
 | Run | Set up | Time | What came out |
 |---|---|---|---|
 | Argon gas | one Ar atom; 256 copies, 0.032 g/cm³, 300 K, 200000 steps | 5 s | g(r) has one low peak (1.6 at 3.9 Å), then 1; the displacement curves up, then straightens; 19.6 bar (ideal gas: 20.0) |
+| Argon gas at 100 K and at 1000 K | as Argon gas, at 100 K or 1000 K | 5 s | the speeds of one box at three temperatures: mean speeds of 230, 399 and 728 m/s from Maxwell-Boltzmann (MEASURED) |
 | Liquid argon | one Ar atom; 256 copies, 1.38 g/cm³, 90 K, 80000 steps | 8 s | peak of 2.8 at 3.7 Å with 12 neighbours, no order far away; straight line, D = 2.1 × 10⁻⁵ cm²/s |
 | Solid argon | cubic close-packed crystal, edge 5.33 Å, 4 × 4 × 4 cells; 40 K, 80000 steps | 10 s | separate peaks to the edge of the box, 12 neighbours; flat line, atoms move 0.4 Å |
 | Liquid water | one H₂O; 216 copies, NPT, 298 K, 1 bar, 40000 steps | 2 min | 1.00 g/cm³; O to O 2.8 Å with 4 to 5 neighbours; D = 2.5 × 10⁻⁵ cm²/s |
@@ -102,7 +103,10 @@ Calculations > General Chemistry**, topic Gases, liquids and solids.
 
 Together the argon runs show what gas, liquid and solid mean for atoms: use
 **Compare...** in the Displacement panel to draw one over another. The speeds
-do not tell the three apart: they depend on temperature and mass alone.
+do not tell the three apart: they depend on temperature and mass alone. To see the
+temperature, open Speed Distribution of argon_gas_100K and use **Compare...** to draw
+argon_gas and argon_gas_1000K over it: as T rises the peak moves to higher speeds and
+the curve broadens; the mean speed grows as √T.
 
 For the teacher: another random seed gives another run, with the same picture. In
 eight runs the diffusion coefficient of the gas, of the liquid and of water varied by
