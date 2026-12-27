@@ -64,8 +64,11 @@ def run(display):
         script += ["poses select %d" % rank, "wait 3000", "poses info"]
     script += ["quit"]
     try:
+        #  Without the trailing slash: the Builder's own context URL is the
+        #  key the panels are registered under, and a slash the context does
+        #  not carry leaves the script looking at an empty set of panels.
         log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT", script,
-                           urls["ache_huprine"],
+                           urls["ache_huprine"].rstrip("/"),
                            {"ECCE_OPEN_PANEL": "Poses", "ECCE_PANEL_MODE": "detail"})
     finally:
         restorePrefs()
