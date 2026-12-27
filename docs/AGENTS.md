@@ -5206,6 +5206,11 @@ script: `molsurface show molecular|accessible|density` (density: the MOs panel o
 (returns when the surface is computed), `molsurface state`. `state` (and every command but
 `show`) prints `BUILDER: molsurface shown=<0|1> kind=<name> probe=<A> colour=<one|element|chargeN>
 area=<A^2> volume=<A^3> polar=<A^2 on N, O and their H> atoms=<N> busy=<0|1> drawn=<nodes in the scene> controls=<0|1>`. Drive it: `show`, `wait`, `state`.
+A structure with a cell (#1551) gets the surface of the periodic solid: the cell's atoms and
+their images, only the part inside the cell drawn, area and volume per cell; `state` adds
+`cell=1 spheres=<atoms with images>`, and `atoms` stays the cell's atoms. A solid the probe
+cannot enter (dense metals at 1.4 Angstrom) gives area 0 and the cell's volume, with a note in
+the panel; a smaller probe shows the gaps between the atoms.
 
 ## Hessian of a frequency run (#486)
 A frequency run stores its Hessian as the result `HESSIAN`: the upper triangle

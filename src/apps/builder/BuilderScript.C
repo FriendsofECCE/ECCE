@@ -3786,7 +3786,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else if (w[1] == "wait") {
           //  The next command waits; the panel may close meanwhile.
           st->busy = [view = wxWeakRef<MolSurfaceView>(mv)]() {
-            if (view && (view->busy() || view->info().find("area=0.00") != std::string::npos))
+            //  A solid the probe cannot enter is measured with area 0 (#1551).
+            if (view && (view->busy() || !view->measured()))
               return true;
             fprintf(stderr, "BUILDER: molsurface %s\n", view ? view->info().c_str() : "none");
             return false;
