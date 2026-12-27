@@ -4,7 +4,7 @@
 // the returned result's, and the stability check also looks at beta when every
 // alpha orbital is filled.
 //
-//   qm_rohf_spaces_test BASIS_DIR [all]
+//   qm_rohf_spaces_test BASIS_DIR [all | CASE]
 //
 // Without "all" only the fast cases run; "all" adds high-spin [Fe(H2O)6]3+
 // (HF and PBE), ferrocenium (PBE) and NiO (UHF, stability restarts).
@@ -23,6 +23,7 @@
 using namespace qm;
 
 static int fails = 0;
+static const char* only = nullptr;  // one case by name, for a closer look
 
 static Molecule aqua_fe() {
   Molecule m;
@@ -68,8 +69,10 @@ static Molecule oxygen() {
 
 static void one(BasisLibrary& lib, const char* name, const Molecule& m, const char* basis, const char* method,
                 Reference ref = Reference::RestrictedOpen) {
+  if (only && std::string(name) != only) return;
   Basis b(m, lib, basis, 1);
   ScfOptions o;
+  o.verbose = std::getenv("ECCE_QM_TEST_VERBOSE") != nullptr;
   o.method = method;
   o.reference = ref;
   ScfCycle last;
@@ -101,7 +104,8 @@ static void one(BasisLibrary& lib, const char* name, const Molecule& m, const ch
 int main(int argc, char** argv) {
   setenv("ECCE_QM_FULL_GRID", "1", 1);
   BasisLibrary lib(argc > 1 ? argv[1] : "");
-  const bool all = argc > 2 && std::string(argv[2]) == "all";
+  const bool all = argc > 2 && std::string(argv[2]) != "fast";
+  if (all && std::string(argv[2]) != "all") only = argv[2];
   one(lib, "O2", oxygen(), "def2-SVP", "hf");
   one(lib, "O2", oxygen(), "def2-SVP", "pbe");
   {
