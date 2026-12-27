@@ -9818,6 +9818,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/atom_numbers
     apps/atom_opacity
     apps/nmode_edit
+    apps/bond_cylinders
     apps/bond_dipoles
     apps/bond_order_numbers
     apps/builder_click_camera

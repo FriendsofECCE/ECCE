@@ -222,6 +222,7 @@ static void checkForPick(SoRayPickAction *action, SbLine &pickLine,
 // then draws one smooth point of the line width at each distinct end. Capped,
 // so a big system draws exactly what it did before.
 #include <algorithm>
+#include <cmath>
 #include <vector>
 namespace {
 struct WfJoint {
@@ -238,14 +239,40 @@ struct WfRec {
 	bool on = false, over = false, lines = false, stipple = false;
 	float col[3] = {0, 0, 0};
 	std::vector<WfJoint> v;
+	bool contrast = false;	// set while renderBondsAsWireframe draws
+	float bg[4] = {0, 0, 0, 0};
 } wfRec;
+// Lines are unlit, so a colour as light as the background vanishes: white
+// hydrogen halves on the white background left only the carbon halves of
+// C-H bonds as stubs (#1553). Such a colour is darkened (or lightened on a
+// dark background) to a fixed brightness step from the background; the
+// result already has that step, so applying it twice changes nothing.
+const float WF_MIN_STEP = 0.3f;
+inline float wfLum(const float *c) {
+	return 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+}
+inline void wfContrast(float *c) {
+	const float lb = wfLum(wfRec.bg), lc = wfLum(c);
+	if (std::fabs(lc - lb) >= WF_MIN_STEP - 1e-4f) return;
+	if (lb >= 0.5f) {
+		const float target = lb - WF_MIN_STEP;
+		const float k = lc > 0 ? target / lc : 0.0f;
+		for (int i = 0; i < 3; i++) c[i] = lc > 0 ? c[i] * k : target;
+	} else {
+		// Towards white: lum(c + t(1 - c)) = lc + t(1 - lc).
+		const float target = lb + WF_MIN_STEP;
+		const float t = lc < 1 ? (target - lc) / (1 - lc) : 0.0f;
+		for (int i = 0; i < 3; i++) c[i] += t * (1 - c[i]);
+	}
+}
 inline void wfBegin(GLenum m) {
 	wfRec.lines = (m == GL_LINES || m == GL_LINE_STRIP);
 	glBegin(m);
 }
 inline void wfColor(const float *c) {
 	wfRec.col[0] = c[0]; wfRec.col[1] = c[1]; wfRec.col[2] = c[2];
-	glColor3fv(c);
+	if (wfRec.contrast) wfContrast(wfRec.col);
+	glColor3fv(wfRec.col);
 }
 inline void wfVertex(const float *p) {
 	if (wfRec.on && wfRec.lines && !wfRec.stipple && !wfRec.over) {
@@ -323,6 +350,8 @@ printf("In ChemDisplay::renderBondsAsWireframe\n");
 			}
 		}
 		wfRec.on = !renderAsPoints;
+		glGetFloatv(GL_COLOR_CLEAR_VALUE, wfRec.bg);
+		wfRec.contrast = true;
 		wfRec.over = false;
 		wfRec.stipple = false;
 		wfRec.v.clear();
@@ -413,6 +442,7 @@ printf("In ChemDisplay::renderBondsAsWireframe\n");
 				glEnd();
 			}
 		}
+		wfRec.contrast = false;
 		ChemDisplayParam::setLineWidthScale(savedLineScale);
 
 		if (!renderAsPoints &&
