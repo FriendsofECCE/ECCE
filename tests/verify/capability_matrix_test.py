@@ -36,6 +36,9 @@ KNOWN = {
     ('runtype', 'MOPAC', 'Vibration: EGIBBS'):
         'on purpose: MOPAC has no absolute energy, see mopac.thermo; the Energies panel has the rest',
     ('runtype', 'MOPAC', 'GeoVib: EGIBBS'): 'as for Vibration',
+    ('runtype', 'ECCE-PW', 'Vibration: EGIBBS'):
+        'frequencies at the zone centre only; a crystal needs the whole phonon band for its free energy',
+    ('runtype', 'ECCE-PW', 'GeoVib: EGIBBS'): 'as for Vibration',
     ('empty', '-', 'Energy Gradient Norm Vector'): 'no code prints a norm per atom',
     ('empty', '-', 'Forward Rate Constant'): RATES,
     ('empty', '-', 'Reverse Rate Constant'): RATES,
