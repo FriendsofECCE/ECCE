@@ -56,18 +56,19 @@ run by making a new calculation from the changed file.
 
 ## Make more calculations from it
 
-Right-click the calculation and use **New from This**:
+Right-click the calculation and use:
 
 - **Duplicate**: a copy with the same files, Ready to launch.
-- **Continue from Last Geometry** (also **Edit > Duplicate Setup with Last
-  Geometry**): a copy whose starting `.gro` is the final frame of the run,
+- **Duplicate with Final Geometry** (also **Edit > New from This > Duplicate with
+  Final Geometry**): a copy whose starting `.gro` is the final frame of the run,
   velocities included. A calculation made from a `.tpr` has no `.gro`, so its
   copy runs the same `.tpr` again.
-- **Continue in Another Code...** (in the calculation table): a calculation in another
-  code, for example xTB or ORCA, that starts from the final frame.
+- **New Calculations in Another Code...** (select the calculation and one more,
+  or use **Tools > New Calculations in Another Code...**): a calculation in
+  another code, for example xTB or ORCA, that starts from the final frame.
 
 The other way, from an xTB, ORCA or other calculation to GROMACS: select the
-calculation, choose **New from This > Continue in Another Code...** and pick
+calculation, choose **Tools > New Calculations in Another Code...** and pick
 **GROMACS (from files)**. ECCE asks for your `.mdp`, `.gro` and `.top` as
 above, and the coordinates in the `.gro` are replaced by the calculation's
 final structure. The atoms must be the same and in the same order as in the

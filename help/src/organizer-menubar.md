@@ -40,12 +40,13 @@ on its run state.
 
 ## Edit
 
-- **New from This**: the same three items as **New from This** in the
-  right-click menu.
+- **New from This**: the same three commands as in the right-click menu, where
+  the first two are at the top of the calculation's menu and the third is in
+  **Follow-up Calculations**.
   - **Duplicate**: a copy of the selected calculation with the same structure and
     settings, ready to launch. When the calculation changed the geometry, it asks
     whether the copy gets the **Starting Structure** or the **Last Geometry**.
-  - **Continue from Last Geometry**: a copy that starts from the geometry the
+  - **Duplicate with Final Geometry**: a copy that starts from the geometry the
     calculation ended on.
     After a finished transition-state search from a reactant and a product, the
     copy is an ordinary calculation of the transition state: reactant and
@@ -53,7 +54,7 @@ on its run state.
     are known, otherwise Vibration. NEB and NEB-CI give the highest
     image between the ends; if an end is as high, no barrier was found and no
     copy is made.
-  - **Continue from Final Orbitals**: as the previous item, and the copy also
+  - **Start from Final Orbitals**: as the previous item, and the copy also
     starts from the final orbitals.
 - **Cut** (Ctrl+X), **Copy** (Ctrl+C), **Paste** (Ctrl+V): move or copy the
   selection into the selected project or folder.
@@ -329,7 +330,7 @@ tab with the hidden codes at the top; tick a code and it is offered at once,
 with no restart.
 
 The tick decides only what is offered for a **new** calculation: **File >
-New**, the right-click **New** menu, **New from This > Continue in Another
+New**, the right-click **New** menu, **Tools > New Calculations in Another
 Code...**, the workflow view's new-step buttons and the Calculation Editor's
 code bar. A calculation of a hidden code still opens, reruns and is analysed
 as before. **Register Machines** also leaves hidden codes out of its list;
@@ -478,7 +479,7 @@ greyed out.
   icon at the left, which opens the calculation's Viewer (the job's progress
   and, when it ends, its results). At the right it has **Terminate...** while
   the job is submitted or running, and, once it has ended, **Duplicate**
-  (with Continue from Last Geometry and Continue from Final Orbitals, as in
+  (with Duplicate with Final Geometry and Start from Final Orbitals, as in
   the Organizer) and **Reset for Rerun...**, which asks before it removes the
   outputs. The area on the right has an **Input file | Output file** switch
   in place of its title. After a launch it opens on **Output file**, at the

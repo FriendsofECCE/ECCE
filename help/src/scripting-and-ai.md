@@ -172,7 +172,7 @@ keeping its name and run log. A job that has started is refused. See
 ## Rerunning a calculation
 
 `ecce-rerun [on=MACHINE] [launch] <calculation>...` asks the running
-Organizer for **New from This > Duplicate**. It makes a copy in the same folder,
+Organizer for **Duplicate** (right-click menu, or **Edit > New from This > Duplicate**). It makes a copy in the same folder,
 named `<name>_r2`, then `_r3` and so on, using the first free name. The copy
 keeps the structure, code, theory, basis, run type and launch settings;
 finished, killed and failed calculations become Ready, with results removed.
@@ -188,7 +188,7 @@ other items still proceed. If submission fails, the line identifies the copy
 that was made and gives the launch failure; the copy remains available.
 
 `ecce-rerun --last-geometry [cores=N] [wall="D H:M"] <calculation>...` uses
-**New from This > Continue from Last Geometry** instead. The copy starts from
+**Duplicate with Final Geometry** instead. The copy starts from
 the last geometry in the stored geometry trace, and its annotation begins
 `continued from <name> (last geometry)`, and its input is written again from that geometry, so the copy is Ready. If the input cannot be written, the copy stays Created and the line says to open it in the Calculation Editor. A Submitted, Running or Waiting
 calculation is terminated first, as `ecce-terminate` does. A calculation with

@@ -118,7 +118,7 @@ approximation: the other orbitals are taken not to change.
 The other three compare three calculations at one geometry:
 
 1. In the Organizer, right-click the finished calculation and choose
-   **New from This > Create Fukui Calculations**. This makes two single points
+   **Follow-up Calculations > Fukui Calculations (N±1)**. This makes two single points
    beside it, `<name>_electron_added` and `<name>_electron_removed`.
 2. Launch both. Keep their names and their folder: the Viewer finds them by
    name.

@@ -362,7 +362,8 @@ frequencies.
 ORCA, Gaussian 16, NWChem, ECCE-QM, MOPAC, CP2K and Quantum ESPRESSO calculations can keep
 final orbitals or density for a follow-on calculation's initial guess.
 
-1. Select the finished calculation and choose **New from This > Continue
+1. Select the finished calculation and choose **Follow-up Calculations > Start
+   from Final Orbitals** (right-click menu) or **Edit > New from This > Start
    from Final Orbitals** in the Organizer. The copy starts from the last
    geometry and its orbitals. The item is grey when no orbital file was
    stored. Gaussian 16 needs **Create Checkpoint File** enabled in the source,
@@ -390,7 +391,7 @@ wavefunction with `SCF_GUESS RESTART`.
 
 When a Gaussian 16 calculation has no stored checkpoint (it was deleted, or
 the Preferences switch below discarded it) but has a results.h5 with
-orbitals, **Continue from Final Orbitals** writes those orbitals into the
+orbitals, **Start from Final Orbitals** writes those orbitals into the
 copy's input and Gaussian reads them with `Guess=Cards`. The guess line in
 the Calculation Editor ends with **from its results.h5** (or **from its
 checkpoint** when the checkpoint is used; it is preferred when both exist).
@@ -521,7 +522,7 @@ In **Runtype Details...** of an ORCA **Geometry** or **GeoVib** calculation:
   writes `Calc_Hess true`. **Read from previous calculation** writes
   `inhess read` and the name of the Hessian file (`.hess`) of the
   calculation this one was made from with **Edit > New from This >
-  Continue from Final Orbitals**. That file exists only if the earlier job computed a Hessian
+  Start from Final Orbitals**. That file exists only if the earlier job computed a Hessian
   (a frequency job, or an optimisation with **Calculate**). If none is
   attached the checker warns and ORCA uses its default.
 

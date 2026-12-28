@@ -3,21 +3,36 @@
 The menu bar, the toolbar and the Preferences window are described in
 [The Organizer's menu bar](organizer-menubar.md).
 
-## Any item
+## What the menus hold
 
-Right-click an item in the tree, or rows of the project table.
+Right-click an item in the tree, or rows of the project table. The menu
+depends on what is selected, and the tree and the table give the same menu for
+the same calculation. A calculation's menu has at most ten entries; the
+rest are inside submenus, one level deep.
 
-- **New...** offers what can be made in the nearest project or folder, as
-  **File > New**, and below a separator **Import Calculation from Output
-  File...**. It is grey where nothing can be made.
-- **Cut**, **Copy**, **Paste**, **Rename** and **Delete** work as in the
-  **Edit** menu. **Paste** is grey when nothing has been cut or copied; for a
-  system folder **Cut**, **Rename** and **Delete** are grey.
-- **Move to...** and **Copy to...** open a list of folders, and put the
-  selection in the one you choose, as Cut or Copy followed by Paste would. The
-  folder the item is in is selected to begin with, and **OK** stays grey for a
-  folder that cannot take it, with the reason below the list. The list shows
-  every tree the Organizer shows, so it can also move work to a server.
+- **Move or Copy** holds **Cut**, **Copy**, **Paste**, **Move to...** and
+  **Copy to...**. Cut, Copy and Paste work as in the **Edit** menu; **Paste**
+  is grey when nothing has been cut or copied, and for a system folder
+  **Cut** is grey. **Move to...** and **Copy to...** open a list of folders and
+  put the selection in the one you choose, as Cut or Copy followed by Paste
+  would. The folder the item is in is selected to begin with, and **OK** stays
+  grey for a folder that cannot take it, with the reason below the list. The
+  list shows every tree the Organizer shows, so it can also move work to a
+  server.
+- **Rename** and **Delete** work as in the **Edit** menu, and come last, away
+  from **Duplicate** and **Launch...**. For a system folder both are grey.
+  With several items selected there is no **Rename**.
+
+## A project or folder
+
+**New...** offers what can be made in the nearest project or folder, as
+**File > New**, and below a separator **Import Calculation from Output
+File...**. It is grey where nothing can be made. After it come **Import as
+Calculation...** (for a run folder or output the importer recognises),
+**Compare Energies...**, **Site Screening Results** where it applies,
+**Paste**, **Move or Copy**, **Rename** and **Delete**. A server root that
+you added also has **Connect** or **Disconnect** and **Remove from list** at
+the top.
 
 ## Viewing a file
 
@@ -36,44 +51,53 @@ as a downloaded editor copy.
 
 ## A calculation
 
-- **New from This** makes a new calculation from this one. Its first three
-  items are the same as **Edit > New from This**:
-  - **Duplicate**: a copy with the
-    same structure and settings, reset and ready to launch. When the calculation
-    changed the geometry, it asks whether the copy gets the **Starting
-    Structure** or the **Last Geometry**.
-  - **Continue from Last Geometry**: a copy that starts from the geometry the
-    calculation ended on.
-    After a finished transition-state search from a reactant and a product, the
-    copy is an ordinary calculation of the transition state: reactant and
-    product are not carried over, and the run type is IRC when the frequencies
-    are known, otherwise Vibration. NEB and NEB-CI give the highest
-    image between the ends; if an end is as high, no barrier was found and no
-    copy is made.
-  - **Continue from Final Orbitals**: as the previous item, and the new calculation also
-    starts from the final orbitals. It is grey when the code or the stored
-    results cannot give a starting guess; the tooltip says why. Supported
-    codes are ORCA, Gaussian 16, NWChem, ECCE-QM, MOPAC, CP2K and Quantum ESPRESSO. See
+- **Duplicate**: a copy with the same structure and settings, reset and ready
+  to launch. When the calculation changed the geometry, it asks whether the copy
+  gets the **Starting Structure** or the **Last Geometry**.
+- **Duplicate with Final Geometry**: a copy that starts from the geometry the
+  calculation ended on.
+  After a finished transition-state search from a reactant and a product, the
+  copy is an ordinary calculation of the transition state: reactant and
+  product are not carried over, and the run type is IRC when the frequencies
+  are known, otherwise Vibration. NEB and NEB-CI give the highest
+  image between the ends; if an end is as high, no barrier was found and no
+  copy is made.
+- **Follow-up Calculations** holds what is made from a finished calculation:
+  - **Start from Final Orbitals**: as **Duplicate with Final Geometry**, and
+    the new calculation also starts from the final orbitals. It is grey when the
+    code or the stored results cannot give a starting guess; the tooltip says
+    why. Supported codes are ORCA, Gaussian 16, NWChem, ECCE-QM, MOPAC, CP2K and
+    Quantum ESPRESSO. See
     [Starting from earlier orbitals](calculation-steps.md#starting-from-the-orbitals-of-an-earlier-calculation)
     for basis and atom compatibility.
-  - **Continue in Another Code...** (in the project table only): one new calculation
-    in another code from each selected calculation, with a setup you make
-    once; see [New Series](new-series.md). Also **Tools > New Calculations
-    in Another Code...**.
-  - **Screen Sites with MLP (MACE)...**, for a periodic calculation: one MLP
+  - **Fukui Calculations (N±1)**, for a calculation that is not periodic: two
+    calculations of the same molecule with one electron more and one fewer. It
+    is grey, with the reason, until the calculation is finished and has
+    orbitals; see [Electron density views](electron-density-views.md).
+  - **Screen Adsorption Sites (MACE)...**, for a periodic calculation: one MLP
     calculation for each interstitial site or vacancy pair of the host; see
     [MLP (MACE)](mlp.md).
-- **Make Workflow...** moves the calculation into a new workflow as its first
-  step. It is grey, with the reason, when the calculation cannot be moved.
-- **Move into Workflow** lists the workflows in the same folder and moves the
-  calculation into the one you choose. See [Workflows](workflows.md).
-- **Run** collects what is done with the job: **Launch...**, **Reconnect...**,
-  **Terminate**, **Reset for Rerun**, **Re-Parse Outputs** and **Shell in Run Directory**. Items
+- **Run Control** collects what is done with the job: **Launch...**,
+  **Reconnect...**, **Terminate**, then **Reset for Rerun** and **Re-Parse
+  Outputs**, then **Shell in Run Directory**. Items
   that do not fit the state of the calculation are grey. Reconnect is
   available when the job was started from this installation and has a job id
   and a run directory. With one calculation selected, **Launch...** opens
   that calculation's editor tab (or switches to it) with the Launch panel
   on the right; with several selected it opens the Launcher.
+- **Workflow** holds **Make Workflow...**, which moves the calculation into a
+  new workflow as its first step (grey, with the reason, when the calculation
+  cannot be moved), and below a separator **Move into** each workflow of the
+  same folder. See [Workflows](workflows.md).
+- **Open the Original**, for a copy made from a run folder, selects the stored
+  calculation it was made from.
+- **Site Screening Results**, in the folder of a site screen.
+- **Move or Copy**, **Rename** and **Delete**, as above.
+
+New calculations of the folder, and **Import as Calculation...**, are on the
+menu of the folder (and **File > New**), not of a calculation. To make the
+same setup in another code, duplicate the calculation and change the code in
+the Calculation Editor's code bar, or select several calculations (below).
 
 The Builder, the Electronic Structure Editor (**Tools > Electronic Structure
 Editor...**, Ctrl+E), its basis panel and the Viewer are opened from the
@@ -89,25 +113,38 @@ again once the results are stored and it shows them.
 
 ## A task of an MD study
 
-- **Duplicate** makes a copy of the task that keeps its place in
-  the study.
-- **Terminate Calculation...** and **Shell in Calculation Run Directory...**
-  appear in the states where they apply.
+**Duplicate** makes a copy of the task that keeps its place in the study.
+**Run Control** holds **Launch...**, **Reconnect...**, **Terminate
+Calculation...** (grey when the task is not running), **Re-Parse Outputs** and,
+in the states where it applies, **Shell in Calculation Run Directory...**.
+Then **Move or Copy**, **Rename** and **Delete**.
+
+## A file
+
+**View**, **Import as Calculation...** for recognised output, **Download
+File...**, **Move or Copy**, **Rename** and **Delete**.
 
 ## Several calculations, or a folder
 
 A right-click on one calculation in the project table opens the same menu as
 in the tree.
 
-With two or more calculations selected in the project table, or with a folder
-selected in the tree, **Compare Energies...** lists their energies relative to
-each other; see [Compare Energies](compare-energies.md).
+With two or more calculations selected in the project table, the menu begins
+with **Compare Energies...**, which lists their energies relative to each
+other (see [Compare Energies](compare-energies.md)), and **New Calculations in
+Another Code...**: one new calculation in another code from each selected
+calculation, with a setup you make once; see [New Series](new-series.md). Also
+**Tools > New Calculations in Another Code...**. A folder selected in the tree
+has **Compare Energies...** too.
 
-With two or more calculations selected in the project table, **Run** holds
-**Launch Selected...**, **Reconnect Selected...**, **Terminate Selected...**
-and **Re-Parse Outputs**. **Make Workflow from Selected...** moves them into
-a new workflow, with links between them, and **Move Selected into Workflow**
-moves them into a workflow of the folder.
+With two or more calculations selected, **Run Control** holds **Launch
+Selected...**, **Reconnect Selected...**, **Terminate Selected...** and
+**Re-Parse Outputs**. **Workflow** holds **Make Workflow from Selected...**,
+which moves them into a new workflow, with links between them, and **Move
+Selected into** each workflow of the folder. Then **Move or Copy** and
+**Delete**. When files or folders are selected with the calculations, only
+**Move or Copy** and **Delete** (and **Import as Calculation...** when all are
+importable) are offered.
 
 In the folder of a site screen, which holds a calculation named `host`,
 **Site Screening Results** lists E - E(host) of the finished site

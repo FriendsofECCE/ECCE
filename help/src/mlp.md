@@ -405,7 +405,7 @@ ESPRESSO.
 Start from an MLP (MACE) calculation of the host with its cell; its run type,
 model and cell relaxation are used for every site (a Geometry run with the
 atoms relaxed and the cell fixed is the usual choice). In the Organizer,
-right-click it and choose **Screen Sites with MLP (MACE)...**. For a host set up for
+right-click it and choose **Follow-up Calculations > Screen Adsorption Sites (MACE)...**. For a host set up for
 another code, duplicate it as an MLP calculation first.
 
 - **One atom per void**: the element to insert, and two distances.

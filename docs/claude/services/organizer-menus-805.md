@@ -5,10 +5,18 @@ area: services
 paths: ["src/apps/organizer/CalcMgr.C", "src/apps/organizer/ChecksDialog.C", "src/apps/organizer/SiExport.C", "data/client/config/ResourceDescriptor.xml", "data/client/config/ResourceDescriptorRxn.xml", "tests/apps/organizer_menus_test.py"]
 issues: [805, 703, 573, 1397]
 ---
-- **Calculation menu**: Cut/Copy/Paste/Rename/Delete, New from This (the
-  three `wxID_DUPLICATE*` items), Run (Launch, Reconnect via `reconnectProblem`,
-  Terminate and Shell in Run Directory = the state-based Run Mgmt tasks, listed
-  always and grey when the state does not offer them). The tool list is gone.
+- **Calculation menu** (redesign, Dec 2026): Duplicate, Duplicate with Final
+  Geometry (`wxID_DUPLICATE2`), Follow-up Calculations (`wxID_DUPLICATE3`,
+  Fukui or Screen Adsorption Sites), Run Control (Launch, Reconnect via
+  `reconnectProblem`, Terminate and Shell in Run Directory = the state-based
+  Run Mgmt tasks, listed always and grey when the state does not offer them),
+  Workflow, Move or Copy, Rename, Delete.  `getContextMenu` picks one of
+  several / calculation / study task / file / mixed / folder from the
+  selection once, appends separators freely and `tidySeparators` removes the
+  doubled and edge ones, so an empty group takes its separators with it.  Tree
+  and table build the same menu; `tests/apps/menu_shape.py` holds the exact
+  paths and the shape rules (at most ten at the top, no submenu in a submenu).
+  The tool list is gone.
   Hook `menulabels URL` prints the labels as for a right-click on that tree
   item (`menuSource(p_treeCtrl)`); without that, a row still selected in the
   project table answered `getSelection()` and a folder lost Compare Energies

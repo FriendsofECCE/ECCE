@@ -327,7 +327,7 @@ replaced atom's label follows its element (Al1 to Ga1). Each structure-changing
 action adds a line to the structure's site history (`site_history:` block of
 the .mvm, copied with the structure); `pbc sites history` prints the `pbc sites`
 commands that rebuild the model, one per line after `SITES:`. The last
-geometry of a CP2K/QE cell optimisation (workflow step, Continue from Last
+geometry of a CP2K/QE cell optimisation (workflow step, Duplicate with Final
 Geometry) carries the cell of the last step (LATTICEVEC). Example:
 `pbc sites replace sites=Nb1 new=Ti n=25% near=Na min=3`. Geometry without a
 window: `tdat/SiteOps.H`. Tests: `site_ops`, `site_labels`, `step_cell`, `apps_pbc_sites`.
@@ -1692,8 +1692,26 @@ not an editor). Stored in `~/.ECCE/EcceGlobal` as `WindowsAndTabs.Layout`
 opened after a change follows it; the tab strip itself is made when the
 Organizer starts, so going from Windowed to tabs needs a restart (a fresh install is Normal). The window's
 menu bar is the active tab's. One calculation right-clicked in the project table
-has the tree's menu (New from This, Run); several have Run > Launch Selected and
-the other batch items. File > New > Project with a project or calculation
+has the tree's menu: Duplicate, Duplicate with Final Geometry, Follow-up
+Calculations > (Start from Final Orbitals, Fukui Calculations (N±1) or Screen
+Adsorption Sites (MACE)...), Run Control > (Launch..., Reconnect..., Terminate,
+Reset for Rerun, Re-Parse Outputs, Shell in Run Directory), Workflow > (Make
+Workflow..., Move into NAME), Open the Original and Site Screening Results where
+they apply, Move or Copy > (Cut, Copy, Paste, Move to..., Copy to...), Rename,
+Delete: at most ten entries, never a submenu inside a submenu. Several
+calculations have Compare Energies..., New Calculations in Another Code..., Run
+Control > (Launch Selected..., Reconnect Selected..., Terminate Selected...,
+Re-Parse Outputs), Workflow > (Make Workflow from Selected..., Move Selected into
+NAME), Move or Copy and Delete. A study task has Duplicate, Run Control >
+(Launch..., Reconnect..., Terminate Calculation..., Re-Parse Outputs, Shell in
+Calculation Run Directory...), Move or Copy, Rename, Delete. A file has View,
+Import as Calculation..., Download File..., Move or Copy, Rename, Delete. A
+project or folder has New..., Import as Calculation..., Compare Energies...,
+Paste, Move or Copy, Rename, Delete. Edit > New from This holds Duplicate,
+Duplicate with Final Geometry and Start from Final Orbitals. The Organizer test
+hooks `treecontextmenu URL`, `tablecontextmenu URL...` and `tablecontextclick
+URL PATH` use these paths with ">" between a submenu and its item ("Run
+Control>Launch...") and "~" before a disabled path; `menulabels URL` uses "/". File > New > Project with a project or calculation
 selected asks **Where**: inside that project (chosen) or in the top folder.
 Right-click on a tab: **Open in Window** (this
 time) and **Always open in a window** (also sets that tool's row to Window);
@@ -1826,7 +1844,7 @@ See `help/src/server-administration.md` for the administrator workflow.
 ### Which codes are offered (Preferences > Codes, #1049)
 
 Codes unticked in **Edit > Preferences > Codes** are hidden from making new
-calculations (File > New, right-click New, Continue in Another Code, the
+calculations (File > New, right-click New, New Calculations in Another Code, the
 workflow new-step buttons, the Calculation Editor code bar); existing
 calculations of them are unaffected. The setting is `Codes.Shown` in
 `~/.ECCE/EcceGlobal` (a string list starting with the marker `chosen`; absent =
@@ -2498,8 +2516,8 @@ Launcher. You: after the user's yes, `ecce-launch [on=MACHINE] [profile=NAME]
 [queue=QUEUE] [wall=H:MM] [procs=N] <calculation>...`.
 
 **A series or a batch.** User: select calculations in the table, Tools >
-New Calculations in Another Code... (or the table's right-click New from
-This > Continue in Another Code...; `new-series`): the first new
+New Calculations in Another Code... (or the table's right-click New Calculations in
+Another Code... with several rows selected; `new-series`): the first new
 calculation opens in the Calculation Editor, then "Make the Others" copies
 its setup to the rest, each with its source's final geometry, charge and
 multiplicity (the same code as `ecce-series`; test hooks `anothercode`,
@@ -2522,7 +2540,7 @@ the output, `Props/`.
 **Fetch files** the run directory holds and ECCE did not copy back (ORCA
 `.hess`, cube files, PDOS): `ecce-fetch`.
 
-**Rerun.** User: a calculation's right-click menu, **New from This > Duplicate** (a copy; when the calculation changed the geometry the menu item asks: **Starting Structure** or **Last Geometry**; `ecce-rerun` and the Results box never ask and take the starting structure), or **Run > Reset for Rerun** (the calculation itself), then Launch.
+**Rerun.** User: a calculation's right-click menu, **Duplicate** (a copy; when the calculation changed the geometry the menu item asks: **Starting Structure** or **Last Geometry**; `ecce-rerun` and the Results box never ask and take the starting structure), or **Run Control > Reset for Rerun** (the calculation itself), then Launch.
 You: `ecce-rerun <calc>` (an identical copy) or `ecce-rerun --last-geometry`
 (continue from the last geometry).
 
@@ -3665,12 +3683,12 @@ File > Import Files into Study... (with the study selected) asks for the task
 `ok <url>`). The task is Ready and follows the study's last task; a .tpr is
 not accepted there.
 
-Hand-offs: New from This > Duplicate and Continue from Last Geometry (hook
+Hand-offs: Duplicate and Duplicate with Final Geometry (hook
 `duplicate URL [last|ask:start|ask:last|ask:cancel]`; with `last` the copy's starting .gro is the run's
-final frame, Ready), Continue in Another Code from it to another code (hook
+final frame, Ready), New Calculations in Another Code from it to another code (hook
 `anothercode TYPE SUFFIX FOLDER|- URL`: the final frame, charge 0,
 multiplicity from the electron count), and to GROMACS from any calculation:
-Continue in Another Code > GROMACS (from files), hook `anothercodegmx MDP GRO TOP
+New Calculations in Another Code > GROMACS (from files), hook `anothercodegmx MDP GRO TOP
 SUFFIX|- FOLDER|- SOURCE...` (one calculation per source, named source +
 suffix, Ready; the source's final structure replaces the .gro's coordinates,
 refused with the differing atom when the atoms or their order differ; box
@@ -4267,7 +4285,7 @@ killed command (SIGTERM) does not stop the batch in the Organizer.
 
     ecce-rerun [--last-geometry] [cores=N] [wall="D H:M"] [basis=EL:SET,...] [on=MACHINE] [launch] <calculation>...
 
-Uses the Organizer's **New from This > Duplicate**: copies the full setup
+Uses the Organizer's **Duplicate**: copies the full setup
 (structure, code, theory, basis, run type and launch settings) into the same
 folder, removes the copy's results and makes a finished, killed or failed
 calculation Ready. A copy of an imported or Created calculation (a stored
@@ -4278,7 +4296,7 @@ it is Created. The original stays untouched. Names are `<name>_r2`,
 `_r3`, and so on, taking the first free name. Submitted, Running and Waiting
 for Login calculations and non-calculations are refused with their reason.
 
-`--last-geometry` uses **New from This > Continue from Last Geometry**
+`--last-geometry` uses **Duplicate with Final Geometry**
 instead: the copy starts from the last geometry in the calculation's stored
 geometry trace, and its annotation begins `continued from <name> (last
 geometry)`. The copy of a finished search from two ends (QST, NEB, Two Ends) has
@@ -4807,7 +4825,7 @@ into it. In a script:
     ecce-workflow move <calculation> <workflow>
     ecce-workflow create <workflow-or-new-name> <calculation>... [--link A:B[=role]]... [--auto-links]
 
-**Make Workflow...** and **Move into Workflow >** of the Organizer: `make`
+**Workflow > Make Workflow...** and **Workflow > Move into NAME** of the Organizer: `make`
 moves a calculation into a new workflow of its folder as a step, `move` into an
 existing one, and `create` does this for several calculations of one folder
 with the links given (A and B are calculation names) or, with `--auto-links`,
