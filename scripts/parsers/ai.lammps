@@ -441,7 +441,12 @@ class Lammps(Generator):
                 cell = [[float(x) for x in v] for v in self.cell] if self.cell else None
                 said, warn = lammps_built.mineral(
                     atoms, cell, folder, self.choice('ES.Theory.LAMMPS.MineralAngle', b'500', (b'0', b'250', b'500', b'1500')).decode(),
-                    self.choice('ES.Theory.LAMMPS.MineralWater', b'opc3', lammps_built.MINFF_WATERS).decode())
+                    self.choice('ES.Theory.LAMMPS.MineralWater', b'opc3', lammps_built.MINFF_WATERS).decode(),
+                    self.choice('ES.Theory.LAMMPS.MineralIons', b'none', lammps_built.MINFF_IONS).decode(),
+                    self.positive('ES.Theory.LAMMPS.MineralSalt', b'0.15', b'the salt concentration (mol/L)', zero=True),
+                    self.choice('ES.Theory.LAMMPS.MineralCation', b'Na', lammps_built.CATIONS).decode(),
+                    self.choice('ES.Theory.LAMMPS.MineralAnion', b'Cl', lammps_built.ANIONS).decode(),
+                    self.positive('ES.Theory.LAMMPS.MineralIonDistance', b'0.6', b'the minimum ion distance (nm)'))
             else:
                 keys = dict(KIND1=self.choice('ES.Theory.LAMMPS.BoxKind1', b'water', lammps_built.KINDS).decode(),
                             KIND2=self.choice('ES.Theory.LAMMPS.BoxKind2', b'none', (b'none',) + lammps_built.KINDS).decode(),

@@ -47,7 +47,12 @@ text name=ES.Theory.LAMMPS.BoxMolecule2 label="Box: mol 2 (.itp; its .gro beside
 note label="Salt: that many Na+ and Cl- each. Packed here, as GROMACS Prepare packs a box; no GROMACS is needed."
 combo name=ES.Theory.LAMMPS.MineralAngle label="Mineral: O-M-O angle constant (kJ/mol/rad²):" choices="0|250|500|1500" default=500 export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
 combo name=ES.Theory.LAMMPS.MineralWater label="Mineral: water model:" choices="opc3|opc|spce|tip3p|tip4pew" default=opc3 export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
-note label="Mineral: waters (O with two H) and Li, Na, K, Rb, Cs, F, Cl, Br, I atoms are kept apart; nothing is added."
+combo name=ES.Theory.LAMMPS.MineralIons label="Mineral: add ions:" choices="none|to neutralise|to neutralise, with salt" default=none export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
+float name=ES.Theory.LAMMPS.MineralSalt label="Mineral: salt concentration:" unit=mol/L default=0.15 hard="[0..)" soft="[0..2]" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
+combo name=ES.Theory.LAMMPS.MineralCation label="Mineral: cation:" choices="Na|Li|K|Rb|Cs|Mg|Ca" default=Na export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
+combo name=ES.Theory.LAMMPS.MineralAnion label="Mineral: anion:" choices="Cl|F|Br|I" default=Cl export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
+float name=ES.Theory.LAMMPS.MineralIonDistance label="Mineral: minimum ion distance:" unit=nm default=0.6 hard="(0..)" soft="[0.3..1.5]" export=1 enable_if="ES.Theory.LAMMPS.SystemSource in @MINERAL"
+note label="Mineral: waters (O with two H) and Li, Na, K, Rb, Cs, F, Cl, Br, I atoms are kept as they are. Ions are added only as asked above: each replaces a water, as GROMACS genion does, with the total charge of the structure and the box volume counted here."
 note label="Proteins: make the system with a GROMACS Prepare and name its folder."
 combo name=ES.Theory.LAMMPS.Constraints label="Constrained bonds (water is always rigid):" choices="h-bonds|none" default=h-bonds export=1
 combo name=ES.Theory.LAMMPS.PreparedCutoffs label="Cutoffs:" choices="as in the GROMACS run (.mdp)|those given below" default="as in the GROMACS run (.mdp)" default_if="storedSystem!=none && storedCutoffs==none => those given below" export=1

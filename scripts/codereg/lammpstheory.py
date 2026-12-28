@@ -232,11 +232,21 @@ class LammpsTheoryPanel(EccePanel):
                 EcceComboBox(self, choices=["0", "250", "500", "1500"], name="ES.Theory.LAMMPS.MineralAngle", default=2,
                              label="Mineral: O-M-O angle constant (kJ/mol/rad²):", export=1),
                 EcceComboBox(self, choices=["opc3", "opc", "spce", "tip3p", "tip4pew"], name="ES.Theory.LAMMPS.MineralWater",
-                             default=0, label="Mineral: water model:", export=1)]
+                             default=0, label="Mineral: water model:", export=1),
+                EcceComboBox(self, choices=["none", "to neutralise", "to neutralise, with salt"],
+                             name="ES.Theory.LAMMPS.MineralIons", default=0, label="Mineral: add ions:", export=1),
+                EcceFloatInput(self, unit="mol/L", name="ES.Theory.LAMMPS.MineralSalt", default=0.15,
+                               hardRange="[0..)", softRange="[0..2]", label="Mineral: salt concentration:", export=1),
+                EcceComboBox(self, choices=["Na", "Li", "K", "Rb", "Cs", "Mg", "Ca"],
+                             name="ES.Theory.LAMMPS.MineralCation", default=0, label="Mineral: cation:", export=1),
+                EcceComboBox(self, choices=["Cl", "F", "Br", "I"], name="ES.Theory.LAMMPS.MineralAnion",
+                             default=0, label="Mineral: anion:", export=1),
+                EcceFloatInput(self, unit="nm", name="ES.Theory.LAMMPS.MineralIonDistance", default=0.6,
+                               hardRange="(0..)", softRange="[0.3..1.5]", label="Mineral: minimum ion distance:", export=1)]
             for w in self.mineralWidgets:
                 molSizer.AddWidget(w)
             molSizer.AddWidget(wx.StaticText(self,
-                label="Mineral: waters (O with two H) and Li, Na, K, Rb, Cs, F, Cl, Br, I atoms are kept apart; nothing is added."))
+                label="Mineral: waters (O with two H) and Li, Na, K, Rb, Cs, F, Cl, Br, I atoms are kept as they are. Ions are added only as asked above: each replaces a water, as GROMACS genion does, with the total charge of the structure and the box volume counted here."))
             molSizer.AddWidget(wx.StaticText(self,
                 label="Proteins: make the system with a GROMACS Prepare and name its folder."))
             molSizer.AddWidget(wx.StaticText(self,

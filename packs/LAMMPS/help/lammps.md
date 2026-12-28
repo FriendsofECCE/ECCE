@@ -352,8 +352,17 @@ the force fields that come with it, each time the input is written. Choose the t
 - *the structure shown, as a mineral (MINFF)*: the structure in the Builder with its
   periodic cell. An O with two H closer than 1.25 Å is a water and runs as the water model
   you choose; lone atoms of Li, Na, K, Rb, Cs, F, Cl, Br and I are ions; everything else
-  is the mineral, typed by MINFF with the angle constant you choose. Nothing is added
-  or moved.
+  is the mineral, typed by MINFF with the angle constant you choose. Nothing is moved,
+  and nothing is added unless you ask for ions: **Mineral: add ions** *to neutralise*
+  replaces waters by the cation you choose until the structure's total charge is
+  cancelled (an anion for a positive charge); *to neutralise, with salt* also adds
+  salt pairs at the concentration you give (mol/L, counted in the box volume), as
+  GROMACS `genion` does. Each ion takes the place of a water at least the *minimum ion
+  distance* (0.6 nm by default) from the mineral and from the other ions; the choice is
+  the same every time. If too few waters are that far away, the build stops and names
+  the distance: make it smaller or add water to the structure. The deck's comment says
+  how many ions were added. Divalent ions (Mg, Ca) cancel only a charge they divide;
+  the input then says what is left.
 - *a GROMACS run folder*: as above; also any folder with `topol.top` and `conf.gro`, such
   as a builder writes.
 

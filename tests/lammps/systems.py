@@ -11,7 +11,8 @@ PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parser
 THEORY = ('Units', 'LJParameters', 'Cutoff', 'Mixing', 'TailCorrection', 'Charges', 'ClayffBend', 'MinffAngle',
           'KspaceAccuracy', 'Potential', 'PotentialFile', 'MeamParameterFile', 'SnapCore', 'Chains', 'ChainLength', 'BeadDensity',
           'PreparedSystem', 'Constraints', 'PreparedCutoffs', 'SystemSource', 'BoxKind1', 'BoxKind2', 'BoxN1', 'BoxN2',
-          'BoxDensity', 'BoxAtom1', 'BoxAtom2', 'BoxMolecule1', 'BoxMolecule2', 'BoxForceField', 'BoxWater', 'MineralWater', 'MineralAngle')
+          'BoxDensity', 'BoxAtom1', 'BoxAtom2', 'BoxMolecule1', 'BoxMolecule2', 'BoxForceField', 'BoxWater', 'MineralWater', 'MineralAngle',
+          'MineralIons', 'MineralSalt', 'MineralCation', 'MineralAnion', 'MineralIonDistance')
 ARGON = 'Ar 0.238 3.405'
 FCC = ((0, 0, 0), (.5, .5, 0), (.5, 0, .5), (0, .5, .5))
 
