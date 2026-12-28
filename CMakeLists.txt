@@ -3566,7 +3566,7 @@ add_executable(compare_energies_test tests/compareenergies/compare_energies_test
 target_include_directories(compare_energies_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/organizer ${XercesC_INCLUDE_DIRS})
 target_link_libraries(compare_energies_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
 add_test(NAME compare_energies COMMAND compare_energies_test)
-# Continue from Last Geometry after a search from two ends (header only)
+# Duplicate with Final Geometry after a search from two ends (header only)
 add_executable(runtype_after_ts_test tests/apps/runtype_after_ts_test.C)
 add_test(NAME runtype_after_ts COMMAND runtype_after_ts_test)
 add_executable(compare_forces_test tests/compareenergies/compare_forces_test.C)
@@ -5594,7 +5594,7 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_new_series PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
-  # New from This > In Another Code (hooks anothercode, #1037).
+  # Tools > New Calculations in Another Code (hooks anothercode, #1037).
   add_test(NAME apps_another_code
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/another_code_test.py
@@ -6468,7 +6468,7 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_organizer_menus PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
-  # Continue from Last Geometry after a band; the items of a table row's menu.
+  # Duplicate with Final Geometry after a band; the items of a table row's menu.
   add_test(NAME apps_table_row_menu
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/table_row_menu_test.py

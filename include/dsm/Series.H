@@ -46,7 +46,7 @@ namespace Series {
                             const std::string& basis = "",
                             const Settings& settings = Settings());
 
-  /// "New from This > Create Fukui Calculations" (#802): two single points at
+  /// "Follow-up Calculations > Fukui Calculations" (#802): two single points at
   /// the final geometry and level of a finished calculation, one with an
   /// electron more and one with an electron fewer, named after it with
   /// Fukui::ADDED_SUFFIX and REMOVED_SUFFIX.  Ready, not launched.  Each
@@ -64,7 +64,7 @@ namespace Series {
   Outcome fromTemplate(const EcceURL& templ, const EcceURL& target,
                        Fragment *frag, int mult, bool writeDeck = true);
 
-  /// "New from This > In Another Code": the first calculation, of the code
+  /// "Tools > New Calculations in Another Code": the first calculation, of the code
   /// with resource type typeName, from one source's final structure, charge
   /// and multiplicity, named source + suffix.  Not Ready: the user sets it up.
   Outcome first(const std::string& typeName, const EcceURL& folder,

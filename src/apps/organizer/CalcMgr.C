@@ -786,8 +786,8 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  * sitescreenresults <url>
  *                 Site Screening Results for the folder of <url>, as above
  * duplicate <url> [last|ask:start|ask:last|ask:cancel]
- *                 right-click <url> > New from This > Duplicate (or Continue
- *                 from Last Geometry; ask: = the menu item with that answer to
+ *                 right-click <url> > Duplicate (or Duplicate with Final
+ *                 Geometry; ask: = the menu item with that answer to
  *                 its question which structure); the tree's selection and
  *                 collapse events during it, then the tree
  * size <w> <h>   resize the Organizer window
@@ -7215,7 +7215,7 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
     string why;
     WxResourceTreeItemData *copy = 0;
     if (lastGeom) {
-      // The Continue from Last Geometry copy; its coordinates are the last
+      // The Duplicate with Final Geometry copy; its coordinates are the last
       // trace step, not the input's.
       copy = duplicate(item, false, next);
       if (copy) resetWithLastGeom(copy);
@@ -8183,7 +8183,7 @@ static vector<std::pair<string, string> > anotherCodeList()
 
 
 /*!
- * New from This > Continue in Another Code (#1037).  The first calculation is made
+ * Tools > New Calculations in Another Code (#1037).  The first calculation is made
  * from the first selected one and opened in the Calculation Editor, where the
  * user sets the theory, run type, basis set and launch settings once;
  * finishAnotherCode then copies that setup to the others through
@@ -8740,7 +8740,7 @@ bool CalcMgr::getAuthorization(AuthEvent& event)
 /*!
  * wxEVT_COMMAND_MENU_SELECTED event handler for wxID_DUPLICATE3
  *
- * Like Continue from Last Geometry, and the duplicate also carries
+ * Like Duplicate with Final Geometry, and the duplicate also carries
  * the source's final orbitals, which belong to that geometry.
  */
 void CalcMgr::OnDuplicate3Click( wxCommandEvent& event )
@@ -14754,7 +14754,7 @@ void CalcMgr::resetForRerun()
   if (!skipped.empty()) {
     char buf[64];
     string msg = "Imported results cannot be reset, because that would "
-                 "delete them. Use Edit > New from This > Duplicate (also in "
+                 "delete them. Use Edit > Duplicate (also in "
                  "the right-click menu) to run "
                  "the calculation again.";
     if (!selections.empty()) {

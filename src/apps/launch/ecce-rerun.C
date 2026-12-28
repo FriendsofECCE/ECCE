@@ -1,5 +1,5 @@
-// Ask the running Organizer to copy a calculation through New from This >
-// Rerun, keeping its setup and optionally submitting the new calculation.
+// Ask the running Organizer to duplicate a calculation (Duplicate), keeping its
+// setup and optionally submitting the new calculation.
 #include "util/Filesystem.H"
 
 #include <chrono>

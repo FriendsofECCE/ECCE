@@ -218,7 +218,7 @@ public:
   /// wxEVT_COMMAND_MENU_SELECTED event handler for wxID_DUPLICATE2
   void OnDuplicate2Click( wxCommandEvent& event );
 
-  /// "Continue from Final Orbitals": the last geometry and the orbitals
+  /// "Start from Final Orbitals": the last geometry and the orbitals
   void OnDuplicate3Click( wxCommandEvent& event );
   void OnLaunchSelectedClick( wxCommandEvent& event );
   void OnReconnectSelectedClick( wxCommandEvent& event );
@@ -230,7 +230,7 @@ public:
   void OnNewSeriesClick( wxCommandEvent& event );
   void newSeries(const EcceURL& templ, const vector<string>& sources,
                  string *outcome);
-  /// New from This > Continue in Another Code (#1037): the first calculation, opened
+  /// Tools > New Calculations in Another Code (#1037): the first calculation, opened
   /// in the Calculation Editor; finishAnotherCode makes the others from its
   /// setup.  outcome: the hooks' answers (no editor window, no prompt).
   void OnAnotherCodeClick( wxCommandEvent& event );
@@ -252,7 +252,7 @@ public:
   void screenSites(const EcceURL& templ, bool dialog, bool vacancy,
                    const string& element, double minHost, double minSep,
                    double maxDist, string *outcome);
-  /// New from This > Create Fukui Calculations (#802): the calculation's two
+  /// Follow-up Calculations > Fukui Calculations (#802): the calculation's two
   /// ions, ready beside it.
   void createFukui(const EcceURL& calc, string *outcome);
   void siteResults(const EcceURL& at, bool interactive, string *outcome);
