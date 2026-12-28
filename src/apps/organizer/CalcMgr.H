@@ -271,6 +271,8 @@ public:
   bool attachJobId(TaskJob *job, const string& jobId, string& why);
   // Launch steps run on a worker thread; a login it needs is asked here.
   bool getAuthorization(AuthEvent& event);
+  // The rows New Calculations in Another Code starts from.
+  vector<string> anotherCodeSources(const vector<EcceURL>& rows);
   // Launch Selected (#492); `outcome` and `shot` only for the test hook.
   vector<EcceURL> launchSelection();
   void launchSelected(const vector<EcceURL>& urls, bool interactive,

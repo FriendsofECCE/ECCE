@@ -8159,6 +8159,23 @@ void CalcMgr::newSeries(const EcceURL& templ, const vector<string>& sources,
 
 
 
+vector<string> CalcMgr::anotherCodeSources(const vector<EcceURL>& rows)
+{
+  vector<string> sources;
+  for (size_t i = 0; i < rows.size(); i++) {
+    // The tree's listing first: the menu asks this, and off this machine
+    // a lookup is a round trip (#1273).
+    WxResourceTreeItemData *n = findNode(rows[i], false, true);
+    Resource *r = n && n->getResource() ? n->getResource()
+                                        : EDSIFactory::getResource(rows[i]);
+    if ((dynamic_cast<ICalculation*>(r) && dynamic_cast<PropertyTask*>(r)) ||
+        GromacsCalc::isRun(r))
+      sources.push_back(rows[i].toString());
+  }
+  return sources;
+}
+
+
 /**
  * The codes Continue in Another Code offers: those ticked in Preferences >
  * Codes (#1049), then GROMACS from the user's own files.
@@ -8198,14 +8215,7 @@ void CalcMgr::OnAnotherCodeClick( wxCommandEvent& event )
     p_anotherDialog->Raise();
     return;
   }
-  vector<EcceURL> rows = launchSelection();
-  vector<string> sources;
-  for (size_t i = 0; i < rows.size(); i++) {
-    Resource *r = EDSIFactory::getResource(rows[i]);
-    if ((dynamic_cast<ICalculation*>(r) && dynamic_cast<PropertyTask*>(r)) ||
-        GromacsCalc::isRun(r))
-      sources.push_back(rows[i].toString());
-  }
+  vector<string> sources = anotherCodeSources(launchSelection());
   if (sources.empty()) {
     setMessage("Select one or more calculations first.", WxFeedback::INFO);
     return;
@@ -13490,9 +13500,13 @@ void CalcMgr::getContextMenu(wxMenu & menu)
         CallAfter([this]() { wxCommandEvent e; OnRank(e); });
       }, id);
     }
+    const bool another = !anotherCodeSources(tableRows).empty();
     menu.Append(wxID_ANOTHER_CODE, _("New Calculations in Another Code..."),
-                _("One new calculation in another code from each selected "
-                  "calculation, all with the setup you make once"));
+                another ? _("One new calculation in another code from each "
+                            "selected calculation, all with the setup you make once")
+                        : _("None of the selected items is a calculation another "
+                            "code can start from"))
+        ->Enable(another);
     menu.AppendSeparator();
     wxMenu *batch = new wxMenu();
     batch->Append(wxID_LAUNCH_SELECTED, _("Launch Selected..."));
