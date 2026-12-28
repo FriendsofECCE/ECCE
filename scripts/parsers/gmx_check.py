@@ -250,6 +250,19 @@ def mdp_checks(m):
             say.append(('The temperature coupling time (%g ps) is too short for Nosé-Hoover: use at least %g ps.'
                         % (min(short), least), True))
     pc = m.get('pcoupl', 'no').lower()
+    # The run-control dialog has NVE, NVT and NPT only (#1483); an older task
+    # with a barostat alone is refused, not given a thermostat silently.
+    if pc != 'no' and tc == 'no' and kind not in ('sd', 'bd'):
+        say.append(('Pressure coupling needs temperature coupling: choose NPT (both) or NVT or NVE '
+                    'in the run control.', True))
+    if any(a.lower() not in ('no', '') for a in m.get('annealing', 'no').split()):
+        times, backwards = values(m.get('annealing-time')), False
+        for n in values(m.get('annealing-npoints')):
+            group, times = times[:int(n)], times[int(n):]
+            backwards = backwards or any(b < a for a, b in zip(group, group[1:]))
+        if backwards:
+            say.append(('The annealing starts after it ends (annealing-time = %s ps): start it earlier '
+                        'or hold fewer steps after the change.' % m.get('annealing-time'), True))
     if pc != 'no':
         need = {'isotropic': 1, 'semiisotropic': 2, 'surface-tension': 2, 'anisotropic': 6}.get(
             m.get('pcoupltype', 'isotropic').lower())

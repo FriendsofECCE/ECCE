@@ -3972,6 +3972,11 @@ set_tests_properties(progress-gromacs PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77
 add_test(NAME gromacs_ensemble
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/ensemble_test.py)
+# #1483: the run-control dialog's view of a model (fs, bar) gives the same .mdp.
+add_test(NAME gromacs_runcontrol_identity
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/runcontrol_identity_test.py)
+set_tests_properties(gromacs_runcontrol_identity PROPERTIES TIMEOUT 600)
 add_executable(gromacs_includes tests/gromacs_md/includes.C
                src/dsm/chemistry/GromacsIncludes.C)
 add_test(NAME gromacs_md

@@ -27,6 +27,168 @@ import sys
 import tempfile
 from md_parse import WS, match, num, raw, write
 
+# The shared MD run control (#1483) shows fs and bar for every code; the model
+# keeps ps and Pa.  The dialog is a view of the model: --runcontrol-values
+# gives the model's values in the dialog's keys, --apply writes the dialog's
+# changed keys back into the model's XML.  Decimal, so that 2 fs is 0.002 ps
+# exactly and an untouched value comes back as the same number.
+RC = 'ES.Runtype.GROMACS.'
+
+def _model(lines):
+    found, section = {}, 'Top'
+    for line in lines:
+        m = match(rb'^\s*<(/?)(Interaction|Constraints|Optimize|Control|Dynamics|Thermodynamics|Files)>\s*$', line)
+        field = match(rb'^\s*<([A-Za-z0-9_]+)>\s*([^<]*?)\s*</[A-Za-z0-9_]+>\s*$', line)
+        if m:
+            section = 'Top' if m[1] else m[2].decode('ascii')
+        elif field:
+            found[(section, field[1].decode('ascii'))] = field[2].decode('utf-8')
+    return found
+
+def _dec(text):
+    from decimal import Decimal
+    return Decimal(text.strip())
+
+def _text(value):
+    # 2.000 -> 2, 1E+5 -> 100000; never an exponent the model would not read back.
+    text = format(value.normalize(), 'f')
+    return text if text not in ('-0', '') else '0'
+
+def _scaled(text, factor):
+    from decimal import Decimal
+    return _text(_dec(text) * Decimal(factor))
+
+# Dialog key -> (model section, tag, model default, dialog value times factor
+# = model value).  The defaults are those md.gmxtask uses below for an omitted
+# value; None: the value may be empty, and then the model has no tag.
+SIMPLE = {
+    'Temperature': ('Dynamics', 'NVTTemperature', '298.15', None),
+    'TimeStep': ('Dynamics', 'TimeStep', '0.001', '0.001'),
+    'TempDamp': ('Dynamics', 'SolventRxTime', '0.1', '0.001'),
+    'Pressure': ('Dynamics', 'NPTPressure', '101325', '100000'),
+    'PressDamp': ('Dynamics', 'NPTRxTime', '0.5', '0.001'),
+    'FinalTemperature': ('Dynamics', 'FinalAnnealTemp', '298.15', None),
+    'AnnealStart': ('Dynamics', 'InitAnnealTime', '0', '0.001'),
+    # Empty: the time the task before ended / ai.gromacs's choice for the system.
+    'InitialTime': ('Dynamics', 'InitialTime', None, '0.001'),
+    'Compressibility': ('Dynamics', 'Compressibility', None, '0.00001'),
+    'RemoveCMEvery': ('Dynamics', 'RemoveCMFreq', '10', None),
+    'MaxSteps': ('Optimize', 'SDMaxIterations', '100', None),
+    'MinimizerStep': ('Optimize', 'SDInitialStepSize', '0.001', None),
+    'ForceTolerance': ('Optimize', 'SDTolerance', '0.0001', None),
+}
+FLAGS = {'TemperatureRamp': 'UseAnnealing', 'Resume': 'ResumeOpt', 'RemoveCM': 'RemoveCM'}
+
+def runcontrol_values(model):
+    """The dialog's keys from a model, as name -> text."""
+    get = lambda section, tag, default='': model.get((section, tag), '') or default
+    flag = lambda section, tag: get(section, tag, '0').strip() in ('1', 'true')
+    v = {}
+    for key, (section, tag, default, factor) in SIMPLE.items():
+        text = get(section, tag, default or '')
+        if text and factor:
+            from decimal import Decimal
+            text = _text(_dec(text) / Decimal(factor))
+        v[key] = text
+    for key, tag in FLAGS.items():
+        v[key] = '1' if flag('Dynamics', tag) else '0'
+    nvt, npt = flag('Dynamics', 'UseNVT'), flag('Dynamics', 'UseNPT')
+    # A barostat without a thermostat is shown as NPT; the input check refuses it as stored.
+    v['Ensemble'] = 'NPT' if npt else 'NVT' if nvt else 'NVE'
+    steps = int(_dec(get('Dynamics', 'EquilibrationSteps', '0'))) + int(_dec(get('Dynamics', 'DataSteps', '0')))
+    v['Steps'] = str(steps)
+    hold = 0
+    end = _dec(get('Dynamics', 'FinalAnnealTime', '100')) / _dec(get('Dynamics', 'TimeStep', '0.001'))
+    # An annealing that ends after the run or between two steps shows 0; its
+    # stored end stays until the run or the ramp is changed.
+    if flag('Dynamics', 'UseAnnealing') and end == end.to_integral_value() and 0 <= end <= steps:
+        hold = steps - int(end)
+    v['HoldSteps'] = str(hold)
+    v['ThermoEvery'] = get('Files', 'PrintMDFreq', '10') if flag('Files', 'PrintMD') else '0'
+    v['FrameEvery'] = get('Files', 'CoordinatesSoluteFreq', '100') if flag('Files', 'WriteTrajectory') else '0'
+    return {RC + k: v[k] for k in sorted(v)}
+
+def _set(lines, section, tag, value):
+    """Set or (value None) remove <tag> in <section> of the model's XML lines."""
+    open_ = b'<' + section.encode('ascii') + b'>'
+    close = b'</' + section.encode('ascii') + b'>'
+    new = None if value is None else (b'    <' + tag.encode('ascii') + b'> ' + value.encode('utf-8')
+                                      + b'</' + tag.encode('ascii') + b'>\n')
+    inside, start = False, None
+    for i, line in enumerate(lines):
+        s = line.strip(WS)
+        if s == open_:
+            inside, start = True, i
+        elif s == close and inside:
+            if new is not None:
+                lines.insert(i, new)
+            return
+        elif inside and match(rb'^\s*<' + tag.encode('ascii') + rb'>', line):
+            if new is None:
+                del lines[i]
+            else:
+                lines[i] = new
+            return
+    if new is not None:
+        end = max(i for i, line in enumerate(lines) if line.strip(WS).startswith(b'</'))
+        lines[end:end] = [b'  ' + open_ + b'\n', new, b'  ' + close + b'\n']
+
+def apply_values(lines, changed):
+    """Write the dialog keys in `changed` (name -> text) into the model's XML lines."""
+    model = _model(lines)
+    v = {k[len(RC):]: t for k, t in runcontrol_values(model).items()}
+    given = {k[len(RC):]: t.strip() for k, t in changed.items() if k.startswith(RC)}
+    v.update(given)
+    for key in given:
+        if key in SIMPLE:
+            section, tag, default, factor = SIMPLE[key]
+            value = v[key] and (_scaled(v[key], factor) if factor else v[key])
+            if value or default is None:
+                _set(lines, section, tag, value or None)
+        elif key in FLAGS:
+            _set(lines, 'Dynamics', FLAGS[key], '1' if v[key] == '1' else '0')
+        elif key == 'Ensemble':
+            _set(lines, 'Dynamics', 'UseNVT', '0' if v[key] == 'NVE' else '1')
+            _set(lines, 'Dynamics', 'UseNPT', '1' if v[key] == 'NPT' else '0')
+        elif key == 'Steps':
+            _set(lines, 'Dynamics', 'EquilibrationSteps', '0')
+            _set(lines, 'Dynamics', 'DataSteps', v[key])
+        elif key == 'ThermoEvery':
+            on = int(_dec(v[key])) > 0
+            _set(lines, 'Files', 'PrintMD', '1' if on else '0')
+            if on:
+                _set(lines, 'Files', 'PrintMDFreq', v[key])
+        elif key == 'FrameEvery':
+            on = int(_dec(v[key])) > 0
+            _set(lines, 'Files', 'WriteTrajectory', '1' if on else '0')
+            if on:
+                _set(lines, 'Files', 'CoordinatesSoluteFreq', v[key])
+    # The ramp ends HoldSteps before the end of the run: it moves with the run.
+    if v['TemperatureRamp'] == '1' and set(given) & {'Steps', 'TimeStep', 'HoldSteps', 'TemperatureRamp'}:
+        from decimal import Decimal
+        end = (int(v['Steps']) - int(v['HoldSteps'])) * _dec(v['TimeStep']) / Decimal(1000)
+        _set(lines, 'Dynamics', 'FinalAnnealTime', _text(end))
+    return lines
+
+def _values(path):
+    out = {}
+    with open(path, 'rb') as f:
+        for line in f.read().decode('utf-8').split('\n'):
+            name, eq, value = line.partition('=')
+            if eq:
+                out[name.strip()] = value
+    return out
+
+if len(sys.argv) > 1 and sys.argv[1] in ('--runcontrol-values', '--apply'):
+    with open(sys.argv[2], 'rb') as f:
+        model_lines = f.read().splitlines(True)
+    if sys.argv[1] == '--runcontrol-values':
+        write(b''.join((k + '=' + t + '\n').encode('utf-8') for k, t in runcontrol_values(_model(model_lines)).items()))
+    else:
+        with open(sys.argv[4], 'wb') as f:
+            f.write(b''.join(apply_values(model_lines, _values(sys.argv[3]))))
+    sys.exit(0)
+
 # Section -> key -> value; Top holds keys outside a section.
 D = {b'Top': {}}
 sect = b'Top'
