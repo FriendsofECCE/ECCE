@@ -50,8 +50,9 @@ Then name the program, `~/psi4/env/bin/psi4` with its full path, in **Register M
   the pair, each molecule alone, then the four parts of the energy.
 - The memory is in GB for the whole job.
 - Dipole moment and charges are those of the HF or DFT density. For an MP2 energy this is the HF density.
-- A basis set Psi4 does not have in its library is written into the input. One with
-  effective core potentials must be a def2 set.
+- Each element can have its own basis set. A set Psi4 has in its library is named in the
+  input; a def2 set brings its effective core potentials. Any other set is written into the
+  input, and then it must have no effective core potentials.
 - The total energy of an output made outside ECCE is not read; the SAPT parts are.
 
 ## Cite

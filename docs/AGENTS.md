@@ -5416,6 +5416,9 @@ one of them, closed shells; otherwise the input is not written and the message s
 the setting `ES.Theory.SAPT.Basis` (default jun-cc-pVDZ), not ECCE's basis set. Memory
 (`ES.Theory.SCF.Memory`) is in GB for the whole job. Results: `SAPTELST`, `SAPTEXCH`, `SAPTIND`, `SAPTDISP`
 and the sum `SAPTTOT`; a SAPT0 run has no total energy `TE`. There are no orbitals or frequencies.
+Basis sets (other theories): a set from Psi4's library is named in the input, per element when the
+elements have different sets (a def2 set brings its core potential); any other set is written out, and must
+then have no core potential. A set for a single atom is refused.
 Progress (`ecce:progress`): `scf`, `opt step=` (sent when the step is finished) and
 `SAPT0 point=4/7 part=electrostatics` (parts `dimer`, `monomer-A`, `monomer-B`, `electrostatics`, `exchange`,
 `induction`, `dispersion`; `done=yes` at the end).

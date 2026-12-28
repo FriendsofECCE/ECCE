@@ -27,6 +27,9 @@ OWN = ('basis {\nassign ecce\n[ ecce ]\nspherical\n****\n'
        'S 3 1.00\n 5.0331513 -0.09996723\n 1.1695961 0.39951283\n 0.3803890 0.70011547\n'
        'P 3 1.00\n 5.0331513 0.15591627\n 1.1695961 0.60768372\n 0.3803890 0.39195739\n****\n'
        'H 0\nS 3 1.00\n 3.4252509 0.15432897\n 0.6239137 0.53532814\n 0.1688554 0.44463454\n****\n}\n')
+# A set for each element, as std2Psi4 names them; Psi4 picks the fitting sets.
+MIXED = 'basis {\nassign O aug-cc-pvdz\nassign H cc-pvdz\n}\n'
+HI = 'basis {\nassign I def2-tzvp\nassign H def2-svp\n}\n'
 # name: (category, theory, runtype, multiplicity, atoms, fragments, basis, settings)
 CASES = {
     'water_hf': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {}),
@@ -37,6 +40,8 @@ CASES = {
     'argon_dimer_sapt0': ('SAPT', 'SAPT0', 'Energy', 1, 'Ar 0.0 0.0 0.0\nAr 0.0 0.0 3.76\n', '12', '', {}),
     'wrong_input': ('SCF', 'RHF', 'Energy', 1, WATER, '', 'library cc-pvdx\n', {}),
     'unconverged': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {'ES.Theory.SCF.ConvergenceIterations': '3'}),
+    'water_mixed_mp2': ('MP2', 'RMP2', 'Energy', 1, WATER, '', MIXED, {}),
+    'hi_def2_hf': ('SCF', 'RHF', 'Energy', 1, 'I 0.0 0.0 0.0\nH 0.0 0.0 1.609\n', '', HI, {}),
     'own_basis': ('MP2', 'RMP2', 'Energy', 1, WATER, '', OWN, {'ES.Theory.SCF.Memory': '4'}),
 }
 check = Checker()
@@ -91,6 +96,9 @@ def main():
             check(rc == 0 and deck == (DATA / (name + '.psi4in')).read_text(), 'input of ' + name, out + deck)
         if '--write' in sys.argv:
             return 0
+        for name in ('water_mixed_mp2', 'hi_def2_hf', 'own_basis'):
+            deck = (DATA / (name + '.psi4in')).read_text()
+            check('df_basis' not in deck, name + ': Psi4 chooses the fitting sets', deck)
         for frags, text in (('', 'needs two fragments'), ('111111', 'needs two fragments'), ('121120', 'neither fragment')):
             rc, out, deck = generate(work, CASES['water_dimer_sapt0'][:5] + (frags, '', {}))
             check(rc != 0 and text in out, 'SAPT with fragments "%s" says why not' % frags, out)
@@ -103,6 +111,23 @@ def main():
                              stderr=subprocess.STDOUT, universal_newlines=True,
                              input=standard % 'O library "cc-pVDZ"\n  H library "cc-pVDZ"')
         check(out.stdout == DZ, 'a basis of the library is named', out.stdout)
+        # A set for each element: each one Psi4 has is named, with its core
+        # potential; the others are written out.
+        sets = [('O library "aug-cc-pVDZ"\n  H library "cc-pVDZ"', '',
+                 'basis {\nassign O aug-cc-pvdz\nassign H cc-pvdz\n}\n'),
+                ('I library "def2-TZVP"\n  H library "def2-SVP"',
+                 'NumericalBasis\nECP\n  I nelec 28\n  I ul\n  2 1.0 0.0\nEND\nEndNumericalBasis\n',
+                 'basis {\nassign I def2-tzvp\nassign H def2-svp\n}\n'),
+                ('O library "aug-cc-pVDZ"\n  H library "pcseg-1"',
+                 'NumericalBasis\nbasis "ao basis" spherical print\nH S\n    3.4252509 0.15432897\n'
+                 '    0.6239137 0.53532814\nEND\nEndNumericalBasis\n',
+                 'basis {\nassign ecce\nassign O aug-cc-pvdz\n[ ecce ]\nspherical\n****\nH  0\nS   2  1.00\n'
+                 '       3.42525090      0.15432897\n       0.62391370      0.53532814\n****\n}\n')]
+        for names, numbers, want in sets:
+            out = subprocess.run([sys.executable, str(PACK / 'parsers/std2Psi4')], env=ENV, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, universal_newlines=True,
+                                 input=numbers + standard % names)
+            check(out.stdout == want, 'sets for each element: ' + names.split('\n')[0], out.stdout)
 
         for name in ('water_hf', 'water_b3lyp_opt', 'ammonia_mp2', 'hydroxyl_uhf'):
             text = (DATA / (name + '.psi4out')).read_text()
