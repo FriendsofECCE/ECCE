@@ -271,7 +271,7 @@ class MoPanel : public MoGUI,
       void onDrawTimer(wxTimerEvent& event);
       void cancelDraw();
       void showDrawProgress(int percent);   // < 0: hide the bar
-      void requestedGrid(int dim[3], double box[6]);
+      void requestedGrid(int dim[3], double box[6], int factor = 1);
       string orbitalKey() const;
       void placeCursor(int row);
       void rowPicked(int row);
@@ -449,7 +449,7 @@ class MoPanel : public MoGUI,
       bool p_keepIso = false;     // a recompute keeps the slider's value
       double p_keepIsoLog = 0;
       double p_shownIsoLog = 0;   // log10 of the isovalue last drawn, unrounded
-      int p_gridPoints = 0;       // per-axis points forcing the compute's grid; 0 = the dialog's
+      int p_gridFactor = 1;       // >1: the grid of a saved image, that much finer
 
       /* The first plot; all symmetries are on same x value. */
       XYPlotCanvas *p_plotReg;

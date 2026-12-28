@@ -2115,16 +2115,40 @@ class ComputeProgress : public ProgressMonitor
 
 
 //  Points per axis and the box (x0 x1 y0 y1 z0 z1) of the next compute.
-void MoPanel::requestedGrid(int dim[3], double box[6])
+//  The points follow a spacing in Angstrom, not a fixed count per axis: 30
+//  points over a padded box left a Li2 core density about three cells
+//  across, drawn as a polyhedron (#1557).  The total is capped, so a large
+//  molecule gets a coarser spacing instead of an unbounded compute.  The
+//  Grid dialog's numbers are a minimum.
+void MoPanel::requestedGrid(int dim[3], double box[6], int factor)
 {
+   //  0.1 A puts ~10 points across a 1 A lobe; 2 million points is a few
+   //  seconds of density for a 50-atom molecule on a laptop.  A saved image
+   //  (factor > 1) is finer by the factor, up to 160^3.
+   const double s_spacing = 0.1;
+   const double s_maxPoints = 2.0e6, s_maxFinePoints = 160.0 * 160.0 * 160.0;
    // Could not do this at create time becaus fragment is not yet set
    updateGridDlg();
    bool uniform;
    float b[6];
-   p_griddlg->getResolution(dim[0], dim[1], dim[2], uniform);
-   if (p_gridPoints > 0) dim[0] = dim[1] = dim[2] = p_gridPoints;
+   int asked[3];
+   p_griddlg->getResolution(asked[0], asked[1], asked[2], uniform);
    p_griddlg->getExtent(b[0], b[1], b[2], b[3], b[4], b[5]);
    std::copy(b, b + 6, box);
+   factor = std::max(1, factor);
+   const double cap = factor > 1 ? s_maxFinePoints : s_maxPoints;
+   double h = s_spacing / factor;
+   for (int tries = 0; tries < 400; tries++, h *= 1.02) {
+      double total = 1.0;
+      for (int k = 0; k < 3; k++) {
+         dim[k] = std::max(2, (int)ceil(fabs(box[2*k+1] - box[2*k]) / h) + 1);
+         total *= dim[k];
+      }
+      if (total <= cap) break;
+   }
+   for (int k = 0; k < 3; k++)
+      dim[k] = std::max(dim[k], std::min(factor > 1 ? 160 : asked[k],
+                                         asked[k] * factor));
 }
 
 
@@ -2193,7 +2217,7 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
 
    int dim[3];
    double box[6];
-   requestedGrid(dim, box);
+   requestedGrid(dim, box, p_gridFactor);
    if (p_finished && p_finished->key == orbitalKey() &&
        std::equal(dim, dim + 3, p_finished->dim) &&
        std::equal(box, box + 6, p_finished->box))
@@ -2742,7 +2766,7 @@ bool MoPanel::startBackground(int round)
 
    if (round == 0) std::fill(p_gridGrow, p_gridGrow + 6, 0.f);
    std::unique_ptr<DrawJob> job(new DrawJob);
-   requestedGrid(job->dim, job->box);
+   requestedGrid(job->dim, job->box, p_gridFactor);
    for (int k = 0; k < 3; k++) if (job->dim[k] < 2) return false;
    job->key = orbitalKey();
    SingleGrid *cached = sg.getMOGrid(job->key);
@@ -3016,21 +3040,22 @@ void MoPanel::recheckGridFaces(double isoLog)
 
 
 /**
- * A larger Save Image needs a finer surface than the on-screen 30 points per
- * axis, or the lobes show facets.  The finer grid is for the render only: the
- * on-screen surface is computed again afterwards at the same isovalue and box.
+ * A larger Save Image needs a finer surface than the on-screen grid, or the
+ * lobes show facets.  The finer grid is for the render only: the on-screen
+ * surface is computed again afterwards at the same isovalue and box.
  */
 bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
 {
-   int base = 0, y, z;
-   bool uniform;
    if (factor <= 1 || p_drawnType.empty() || p_surfaceMode || !p_isValid ||
        p_griddlg == 0)
       return render();
-   p_griddlg->getResolution(base, y, z, uniform);
-   //  The cap keeps memory and time sane (160^3 points) at 4x of a larger grid.
-   const int fine = std::min(160, std::max(base, base * factor));
-   if (fine <= base) return render();
+   int screen[3], fine[3];
+   double box[6];
+   requestedGrid(screen, box, 1);
+   requestedGrid(fine, box, factor);
+   if ((double)fine[0] * fine[1] * fine[2] <=
+       (double)screen[0] * screen[1] * screen[2])
+      return render();
 
    const double isoLog = p_shownIsoLog;
    const int savedRound = p_gridRound;
@@ -3040,10 +3065,12 @@ bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
    p_keepIso = true;
    p_keepIsoLog = isoLog;
    p_gridRound = 1;          // keep the box the face check grew
-   p_gridPoints = fine;
+   p_gridFactor = factor;
    OnButtonMoComputeClick(ev);
-   fprintf(stderr, "MOPANEL: fine grid %d for the saved image\n", fine);
-   p_gridPoints = 0;
+   fprintf(stderr, "MOPANEL: fine grid %dx%dx%d (screen %dx%dx%d) for the "
+           "saved image\n", fine[0], fine[1], fine[2], screen[0], screen[1],
+           screen[2]);
+   p_gridFactor = 1;
    const bool ok = render();
    OnButtonMoComputeClick(ev);
    p_gridRound = savedRound;
