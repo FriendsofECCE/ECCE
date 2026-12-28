@@ -6,8 +6,8 @@ At the default isovalue, through the panel's own Compute:
     (O2_paired_orbitals): grid spacing at most MAX_SPACING A, no triangle
     edge over MAX_EDGE A, and the per-vertex normals (from the field
     gradient) close to the facet normals: at most MAX_ROUGH of the
-    triangles have a vertex normal more than 30 degrees off their facet,
-    and at most MAX_FLIPPED are wound against their normals (drawn dark).
+    area has a vertex normal more than 30 degrees off its facet, and at
+    most MAX_FLIPPED is wound against its normals (drawn dark).
   - benzene and a 57-atom complex (ORCA): the grid stays within
     MAX_POINTS points; the compute time is printed, not judged.
 
@@ -45,16 +45,20 @@ BENZENE = os.path.join(EX, "getting-started", "orca-benzene", "stored",
 COMPLEX = os.path.join(EX, "spectroscopy", "sulfate-coordination",
                        "orca-co2_en4_oh_so4_bridged", "stored",
                        "co2_en4_oh_so4_bridged")
-#  (name, calculation, field, MO number or 0, judged for smoothness)
-CASES = (("li2-rho", LI2, "Density", 0, True),
-         ("o2-mo5", O2, "MO", 5, True),
-         ("o2-mo8", O2, "MO", 8, True),
-         ("benzene-rho", BENZENE, "Density", 0, False),
-         ("co2-57-rho", COMPLEX, "Density", 0, False))
+#  (name, calculation, field, MO number or 0, judged for smoothness, env);
+#  ECCE_SURFACE_PROPS=1 times the older per-atom walk, which calculations
+#  without results.h5 and localised orbitals still use.
+CASES = (("li2-rho", LI2, "Density", 0, True, None),
+         ("o2-mo5", O2, "MO", 5, True, None),
+         ("o2-mo8", O2, "MO", 8, True, None),
+         ("benzene-rho", BENZENE, "Density", 0, False, None),
+         ("benzene-rho-walk", BENZENE, "Density", 0, False,
+          {"ECCE_SURFACE_PROPS": "1"}),
+         ("co2-57-rho", COMPLEX, "Density", 0, False, None))
 MAX_SPACING = 0.15
 MAX_EDGE = 0.30
 MAX_ROUGH = 0.02
-MAX_FLIPPED = 0.002
+MAX_FLIPPED = 0.001
 MAX_POINTS = 2.2e6
 
 
@@ -94,12 +98,16 @@ def dot(a, b):
 
 
 def triangles(out):
-    """Facet measures over every exported lobe, or None without triangles."""
+    """Facet measures over every exported lobe, or None without triangles.
+
+    "rough" and "flipped" are fractions of the surface area, so the slivers
+    marching cubes leaves (tiny triangles with an ill-defined facet normal)
+    do not count for more than they show."""
     path = os.path.join(out, "lobes-iso.txt")
     if not os.path.exists(path):
         return None
-    tris = edge = rough = flipped = 0
-    edge = 0.0
+    tris = 0
+    edge = area = rough = flipped = 0.0
     for line in open(path):
         f = line.split()
         if not f or f[0] != "tri":
@@ -110,20 +118,22 @@ def triangles(out):
         for i in range(3):
             e = sub(p[i], p[(i + 1) % 3])
             edge = max(edge, math.sqrt(dot(e, e)))
-        face = unit(cross(sub(p[1], p[0]), sub(p[2], p[0])))
+        c = cross(sub(p[1], p[0]), sub(p[2], p[0]))
+        a = 0.5 * math.sqrt(dot(c, c))
+        face = unit(c)
+        tris += 1
         if face is None or None in n:
             continue
-        tris += 1
-        mean = unit(tuple(sum(c) for c in zip(*n)))
+        area += a
+        mean = unit(tuple(sum(k) for k in zip(*n)))
         if mean is None or dot(face, mean) < 0.0:
-            flipped += 1
-            continue
-        if min(dot(face, k) for k in n) < math.cos(math.radians(30.0)):
-            rough += 1
-    if tris == 0:
+            flipped += a
+        elif min(dot(face, k) for k in n) < math.cos(math.radians(30.0)):
+            rough += a
+    if area == 0.0:
         return None
-    return {"tris": tris, "edge": edge, "rough": rough / tris,
-            "flipped": flipped / tris}
+    return {"tris": tris, "edge": edge, "area": area, "rough": rough / area,
+            "flipped": flipped / area}
 
 
 def cross(a, b):
@@ -156,7 +166,7 @@ def main():
             subprocess.run([os.path.join(apps.INSTALL, "bin",
                                          "ecce-gateway-start")],
                            env=display.env(), timeout=180)
-            for name, source, field, mo, judged in CASES:
+            for name, source, field, mo, judged, env in CASES:
                 url = base.makeCalc(data, name, source=source)
                 shot = None
                 if opts.shot and judged:
@@ -164,7 +174,8 @@ def main():
                     shot = os.path.join(opts.shot, name + ".png")
                 out = os.path.join(work, name)
                 res = base.runBuilder(display, url, out,
-                                      scene(field, mo, shot), shot=shot)
+                                      scene(field, mo, shot), shot=shot,
+                                      extraEnv=env)
                 got = readFaces(out)
                 tri = triangles(out)
                 if res.crashed or got is None or tri is None:
@@ -188,11 +199,12 @@ def main():
                 if points > MAX_POINTS:
                     why.append("too many points")
                 print("%s %s: grid %s (%.3f A, %d points) in %.0f ms; %d "
-                      "triangles, longest edge %.3f A, %.2f%% rough, %.3f%% "
-                      "flipped%s" % (
+                      "triangles, %.2f A2, longest edge %.3f A, %.2f%% rough, "
+                      "%.3f%% flipped%s" % (
                           "FAIL " if why else "ok   ", name,
                           "x".join(map(str, dim)), spacing, points,
-                          got.get("ms", [0])[0], tri["tris"], tri["edge"],
+                          got.get("ms", [0])[0], tri["tris"], tri["area"],
+                          tri["edge"],
                           100 * tri["rough"], 100 * tri["flipped"],
                           (": " + ", ".join(why)) if why else ""))
                 if why:
