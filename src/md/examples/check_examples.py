@@ -14,6 +14,8 @@ R = 8.314462618
 EXPECT = {
     'argon-gas': dict(peak=(0.35, 0.42), height=(1.2, 1.8), far=(0.95, 1.05), early=(1.5, 2.05), power=(0.8, 1.3),
                       D=(650, 1250), T=(296, 304), pressure=(17, 22)),
+    'argon-gas-120K': dict(T=(118, 122)),
+    'argon-gas-1000K': dict(T=(985, 1015)),
     'argon-liquid': dict(peak=(0.36, 0.38), height=(2.6, 3.1), near=(11, 14), power=(0.85, 1.15), D=(1.6, 2.7),
                          T=(88, 92)),
     'argon-solid': dict(peak=(0.37, 0.385), height=(4, 8), near=(11.9, 12.1), power=(-0.1, 0.1), moved=(0.02, 0.06),

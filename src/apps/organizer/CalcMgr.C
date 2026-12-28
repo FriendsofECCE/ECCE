@@ -9376,9 +9376,11 @@ void collectExamples(const string &setDir, const string &topicDir,
       o.calc = n.substr(8);
     } else {
       // the output is the first file with one of these extensions, or the
-      // same gzip-compressed (tools/examples/preparse.py does the same)
+      // same gzip-compressed: keep the list equal to EXTENSIONS in
+      // tools/examples/preparse.py, which can store only what is found here
       string found;
-      for (const char *ext : {".qmout", ".eprint", ".pwout", ".out"}) {
+      for (const char *ext : {".qmout", ".eprint", ".pwout", ".out", ".mdout",
+                              ".epwout"}) {
         vector<string> files;
         for (const auto &f : fs::directory_iterator(setDir + dirRel, ec)) {
           string name = f.path().filename().string();
@@ -10962,6 +10964,26 @@ static const struct { const char *name, *text; } kNotes[] = {
      "same 256 atoms at another density and temperature: compare the "
      "trajectories, and in MD Analysis the radial distribution and the "
      "displacement."},
+    {"argon_gas_120K",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 120 K, 0.032 g/cm^3, 400 ps "
+     "after 100 ps of equilibration; a run of a few seconds. This calculation shows "
+     "the box of "
+     "argon_gas at 40 % of its temperature. Open Speed Distribution and "
+     "draw argon_gas and argon_gas_1000K over it with Compare...: as the "
+     "temperature rises, the peak moves to higher speeds and the curve "
+     "broadens. The mean speed grows as the square root of T; "
+     "Maxwell-Boltzmann gives 252 m/s at 120 K, 399 at 300 K and 728 at "
+     "1000 K."},
+    {"argon_gas_1000K",
+     "ECCE-MD, Lennard-Jones argon, 256 atoms, 1000 K, 0.032 g/cm^3, 400 ps "
+     "after 100 ps of equilibration; a run of a few seconds. This calculation shows "
+     "the box of "
+     "argon_gas at more than three times its temperature. Open Speed "
+     "Distribution and draw argon_gas and argon_gas_120K over it with "
+     "Compare...: as the temperature rises, the peak moves to higher speeds "
+     "and the curve broadens. The mean speed grows as the square root of T; "
+     "Maxwell-Boltzmann gives 252 m/s at 120 K, 399 at 300 K and 728 at "
+     "1000 K."},
     {"argon_liquid",
      "ECCE-MD, Lennard-Jones argon, 256 atoms, 90 K, 1.38 g/cm^3, 160 ps after "
      "40 ps of equilibration; a run of a few seconds. This calculation shows "
