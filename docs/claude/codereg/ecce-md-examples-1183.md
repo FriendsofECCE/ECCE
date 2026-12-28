@@ -13,8 +13,10 @@ an import: `<name>.mdout` and `.mdin`, `ecce-parse-md.txt`, and `ecce-parse-traj
 which is the input, a line `ECCE-TRAJ` and the frames of `results/eccemd.gro`.
 After a new run, make these again and run `preparse.py genchem`.
 
-- The Organizer has no list entry for `.mdout`: it finds the output by `stored/stamp`. For a
-  new example make `stored/<name>/` and the stamp first, or `preparse.py` does not see it.
+- The Organizer finds an example's output by the extension list in `collectExamples`
+  (`.mdout`, `.epwout` since 9.8; keep it equal to `EXTENSIONS` in `preparse.py`), else only
+  through a current `stored/stamp` and `stored/<calc>/`. Without `.mdout` listed a new
+  example, which has no stored copy yet, was never imported and `preparse.py` could not store it.
 
 Each run has a minimisation and an equilibration of a quarter of its steps. The numbers in
 `about.txt` and in help `ecce-md.md` are means of `--seeds 8`; "+-" is the standard

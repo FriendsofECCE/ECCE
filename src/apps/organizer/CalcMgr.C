@@ -9317,9 +9317,11 @@ void collectExamples(const string &setDir, const string &topicDir,
       o.calc = n.substr(8);
     } else {
       // the output is the first file with one of these extensions, or the
-      // same gzip-compressed (tools/examples/preparse.py does the same)
+      // same gzip-compressed: keep the list equal to EXTENSIONS in
+      // tools/examples/preparse.py, which can store only what is found here
       string found;
-      for (const char *ext : {".qmout", ".eprint", ".pwout", ".out"}) {
+      for (const char *ext : {".qmout", ".eprint", ".pwout", ".out", ".mdout",
+                              ".epwout"}) {
         vector<string> files;
         for (const auto &f : fs::directory_iterator(setDir + dirRel, ec)) {
           string name = f.path().filename().string();
