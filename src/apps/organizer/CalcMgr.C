@@ -10895,7 +10895,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "displacement."},
     {"argon_gas_120K",
      "ECCE-MD, Lennard-Jones argon, 256 atoms, 120 K, 0.032 g/cm^3, 400 ps "
-     "after 100 ps of equilibration; a run of a few seconds. The box of "
+     "after 100 ps of equilibration; a run of a few seconds. This calculation shows "
+     "the box of "
      "argon_gas at 40 % of its temperature. Open Speed Distribution and "
      "draw argon_gas and argon_gas_1000K over it with Compare...: as the "
      "temperature rises, the peak moves to higher speeds and the curve "
@@ -10904,7 +10905,8 @@ static const struct { const char *name, *text; } kNotes[] = {
      "1000 K."},
     {"argon_gas_1000K",
      "ECCE-MD, Lennard-Jones argon, 256 atoms, 1000 K, 0.032 g/cm^3, 400 ps "
-     "after 100 ps of equilibration; a run of a few seconds. The box of "
+     "after 100 ps of equilibration; a run of a few seconds. This calculation shows "
+     "the box of "
      "argon_gas at more than three times its temperature. Open Speed "
      "Distribution and draw argon_gas and argon_gas_120K over it with "
      "Compare...: as the temperature rises, the peak moves to higher speeds "
