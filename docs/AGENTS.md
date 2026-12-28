@@ -908,6 +908,17 @@ when `rvdw` is off by more than 0.05 nm or CHARMM36 has no switch. In the model 
 `constraints = none`, `<UseSHAKE>1` `h-bonds`, with `<AllBonds>1` `all-bonds`; by script (`ECCE_TEST_MDED`)
 `bonds [none|h-bonds|all-bonds]` in the Optimize, Equilibrate and Dynamics editors. A `constraints` line in `GmxExtraMdp` wins.
 Tests: `gromacs_run_lines`, `gromacs_force_field_settings`, `run_settings_at_launch`.
+GROMACS run control (#1483): the Optimize, Equilibrate and Dynamics editors of a GROMACS task show a
+**Run control** page (`scripts/codereg/gromacsruntype.dlg`, built from `md_runcontrol.dlgi` like LAMMPS's
+and ECCE-MD's run types) instead of the Optimize/Dynamics and Files pages; NWChem's editors keep those.
+Keys `ES.Runtype.GROMACS.*` in fs and bar (`Ensemble Temperature TimeStep Steps TempDamp Pressure PressDamp
+Compressibility TemperatureRamp FinalTemperature HoldSteps AnnealStart Resume InitialTime RemoveCM
+RemoveCMEvery ThermoEvery FrameEvery`; Optimize: `MaxSteps MinimizerStep ForceTolerance`). The page is a
+view of the task model: `md.gmxtask --runcontrol-values MODEL.xml` prints a model's values in those keys,
+`md.gmxtask --apply MODEL.xml VALUES OUT.xml` writes the `name=value` lines given into the model (ps, Pa);
+the `.mdp` path itself is unchanged (test `gromacs_runcontrol_identity`). By script (`ECCE_TEST_MDED`):
+`runcontrol` (`name=value|...`), `runcontrol-set NAME VALUE`. `gmx_check.py` refuses pressure coupling
+without temperature coupling and an annealing that ends before it starts.
 Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
 (the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`, `frame 1366 768` (window size);
 `fields` has `pack=`, `packvalues=`, `packtext=`. In the Dynamics editor `pairlist-set 20` types the pair list interval. A tool that replaces a task's structure sends

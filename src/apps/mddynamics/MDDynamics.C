@@ -137,6 +137,9 @@ void MDDynamics::applyCodeProfile(bool gromacs)
    // processor and cell layout); a GROMACS job is told its processors
    // when it is launched
    setPageShown(p_control, !gromacs);
+   // GROMACS has these on its Run control page (#1483)
+   setPageShown(p_dynamics, !gromacs);
+   setPageShown(p_files, !gromacs);
 }
 
 
@@ -185,6 +188,7 @@ void MDDynamics::refreshGUI()
    p_interaction->refreshGUI();
    p_constraint->refreshGUI();
    if (p_gmxRun != 0) p_gmxRun->refresh();
+   refreshRunControl();
    p_dynamics->refreshGUI();
    p_thermo->refreshGUI();
    enableLaunch(p_dynamics->getDynamicsModel()->getDataSteps() > 0);

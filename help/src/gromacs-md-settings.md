@@ -5,6 +5,37 @@ write the run-control file, the `.mdp`, from their pages. The **Run settings**
 page holds what the other pages have no field for. Every setting starts off,
 and a task that leaves them alone gets the same `.mdp` as before.
 
+## Run control
+
+The **Run control** page holds the run itself: for a minimisation the
+maximum steps, the first step and the force at which it stops; for
+Equilibrate and Dynamics the ensemble, temperature, time step, steps,
+thermostat and barostat times, pressure, a temperature change during the
+run, and the output. It is the same set of settings, in the same units,
+as the run types of LAMMPS and ECCE-MD: times in fs, pressures in bar. The
+`.mdp` gets them in ps and bar, converted when it is written.
+
+- **Energies every (steps)**: 0 writes about a hundred lines over the run.
+  **Trajectory frame every (steps)**: 0 writes no trajectory.
+- **Change the temperature during production** ramps the thermostat from
+  the temperature to the temperature at the end. The change starts at the
+  time given and ends **Steps to hold after the change** before the end of
+  the run; the rest of the run stays at the final temperature. It moves with
+  the run when the steps or the time step change.
+- **Start**: go on with the velocities of the task before (otherwise new
+  velocities at the temperature), the start time (see *Continuing a run*),
+  and removing the motion of the centre of mass.
+
+Settings GROMACS does not have are not on the page: there are no stages
+(the tasks of the study are the stages), no random seed, and no pressure
+change during the run. Cell changes (the coupling type), the barostat and
+pulling are on the Run settings page.
+
+A calculation made before this page opens with its own values, and its
+`.mdp` stays the same until one of them is changed. One that has a barostat
+without a thermostat, which the page cannot show, is refused by **Verify**
+and at launch: choose NPT, NVT or NVE.
+
 ## Defines and position restraints
 
 - **Defines:** flags for the topology's preprocessor, for example
@@ -50,15 +81,15 @@ the names that are.
 
 ## Ensemble
 
-At the top of the Dynamics page, **Ensemble** chooses what the run keeps
+On the Run control page, **Ensemble** chooses what the run keeps
 constant:
 
 - **NVE:** number of atoms, volume and energy. No thermostat and no barostat.
 - **NVT:** number of atoms, volume and temperature. The thermostat holds the
-  temperature; the Temperature tab gives the value and the relaxation time.
+  temperature; the temperature and the thermostat time are beside it.
 - **NPT:** number of atoms, pressure and temperature. The thermostat and the
-  barostat hold them and the box changes size; the Pressure tab gives the
-  pressure and the compressibility.
+  barostat hold them and the box changes size; the pressure, the barostat
+  time and the compressibility (in 1/bar) are beside it.
   Left at its default, the compressibility is water's (4.5e-5 /bar), or
   2e-6 /bar when molecules cross the cell (a mineral): a mineral stack is
   much stiffer than water, and water's value makes the box swing until the
@@ -165,8 +196,8 @@ large. An `nstvout` line under Extra .mdp lines takes precedence.
 
 A Dynamics task that follows another Dynamics task continues its clock: the
 new `.mdp`'s `tinit` is the time at which the previous run ended,
-unless you set an **initial time** on the Dynamics page. The times on the
-Annealing page count from the start of the run itself. An initial time of 0
+unless you set a **start time** on the Run control page. The start of a
+temperature change counts from the start of the run itself. An initial time of 0
 means the same as leaving it blank — continue from the previous task — so set
 a non-zero time when a run should restart its own clock.
 

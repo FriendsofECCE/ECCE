@@ -156,11 +156,12 @@ def main():
         check("GROMACS" in out and "Optimize" in out, "the window says GROMACS Optimize: %s" % out)
         tabs = ed.cmd("tabs").split("|")
         say("  pages: %s" % tabs)
-        check(tabs[0] == "Inputs" and "Optimize" in tabs and "Control" not in tabs
+        check(tabs[0] == "Inputs" and "Run control" in tabs and "Optimize" not in tabs
+              and "Files" not in tabs and "Control" not in tabs
               and "Thermodynamics" not in tabs,
               "Inputs first; NWChem's Control and Thermodynamics pages are not there")
         ed.shots(png, "01-optimize", ["Inputs", "Interactions", "Constraints",
-                                      "Optimize", "Files"], "empty")
+                                      "Run control"], "empty")
         out = ed.cmd("inputs")
         check("none attached" in out and "Not ready" in out, "nothing attached yet: %s" % out)
         check(ed.cmd("save") == "ok", "Save generates the input file with nothing attached")
@@ -198,7 +199,7 @@ def main():
               "Launch is enabled before Save: it saves, then launches")
         check(ed.cmd("save") == "ok", "Save, with the system attached")
         check(ed.cmd("launch") == "enabled", "Launch is enabled")
-        ed.shots(png, "02-optimize", ["Inputs", "Optimize"], "attached")
+        ed.shots(png, "02-optimize", ["Inputs", "Run control"], "attached")
         mdp = open(os.path.join(task, "Inputs", "gromacs.mdp")).read()
         check(re.search(r"integrator\s*=\s*steep", mdp) and re.search(r"nsteps\s*=\s*100\b", mdp)
               and re.search(r"constraints\s*=\s*h-bonds", mdp),
@@ -257,8 +258,9 @@ def main():
         check("Equilibrate" in out, "the window says Equilibrate: %s" % out)
         tabs = ed.cmd("tabs").split("|")
         say("  pages: %s" % tabs)
-        check(tabs[0] == "Inputs" and "Dynamics" in tabs and "Control" not in tabs,
-              "Inputs, Dynamics and no Control page")
+        check(tabs[0] == "Inputs" and "Run control" in tabs and "Dynamics" not in tabs
+              and "Control" not in tabs,
+              "Inputs, Run control, no Dynamics or Control page")
         out = ed.cmd("inputs")
         check("(from optimize)" in out and "Ready" in out,
               "the topology and structure are found on the Optimize task: %s" % out)
@@ -298,7 +300,7 @@ def main():
               "restraints off again (this topology has none)")
         check(ed.cmd("launch") == "enabled", "Launch is enabled with nothing attached here")
         ed.shots(png, "03-equilibrate", ["Inputs", "Interactions", "Constraints",
-                                         "Dynamics", "Files"], "equilibrate")
+                                         "Run control"], "equilibrate")
         ed.close()
         editors.pop("eq")
         say("running Equilibrate")
@@ -351,7 +353,7 @@ def main():
               and "; Note: ComGroups use the defined groups, but none is defined; System is used"
               in mdp,
               "the saved .mdp of the Dynamics task carries the System note")
-        ed.shots(png, "04-dynamics", ["Inputs", "Dynamics", "Files"], "dynamics")
+        ed.shots(png, "04-dynamics", ["Inputs", "Run control"], "dynamics")
         ed.close()
         editors.pop("dyn")
         say("running Dynamics")
