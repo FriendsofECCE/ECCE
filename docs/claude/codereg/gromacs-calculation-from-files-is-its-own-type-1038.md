@@ -19,7 +19,7 @@ be added wherever the MD types are listed (`TaskJob` serializer,
 - `EDSIFactory::createTask` makes an MD task only inside a session;
   `CT_MDRUN` is let through without one.
 - `MdTask::copy` refuses a task outside a study; `CT_MDRUN` copies as a
-  plain resource (Rerun, Continue from Last Geometry, Copy).
+  plain resource (Rerun, Duplicate with Final Geometry, Copy).
 - `MdTask`'s follower walks (`resetForRerun`, `resetForRestart`,
   `canChangeState`, `getDeleteMessage`) go through `followers()`, empty
   with no session; `getSession()->` on a `CT_MDRUN` task is a SIGSEGV.
@@ -39,5 +39,5 @@ be added wherever the MD types are listed (`TaskJob` serializer,
 - `getDataFiles(RESTART_OUTPUT)` lists the attached `.gro` and the run's own
   together. Ask `GromacsCalc::startFile` which one a launch takes; the Inputs
   page took the first and named the result as the start (#336).
-- Continue from Last Geometry must take the final frame before
+- Duplicate with Final Geometry must take the final frame before
   `resetForRerun`, which removes the copy's outputs.

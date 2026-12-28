@@ -13,8 +13,7 @@ licence, and your site installs it; see
 1. **Open the example.** In the Organizer, choose **File > Open Example
    Calculations**, select **Workflows** and click **OK**. Open the SN2
    reaction in the project `Examples/Workflows`.
-2. **Copy it.** Select `sn2_reactant` and choose **Edit > New from This >
-   Duplicate**. The copy has the same molecule and settings and has not been
+2. **Copy it.** Select `sn2_reactant` and choose **Edit > Duplicate**. The copy has the same molecule and settings and has not been
    run.
 3. **Read the settings.** Select the copy and click **Editor**. It should show
    **Theory:** `RDFT`, **Runtype:** `GeoVib`, the basis set `6-31+G*`,

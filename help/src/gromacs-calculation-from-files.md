@@ -59,7 +59,7 @@ run by making a new calculation from the changed file.
 Right-click the calculation and use:
 
 - **Duplicate**: a copy with the same files, Ready to launch.
-- **Duplicate with Final Geometry** (also **Edit > New from This > Duplicate with
+- **Duplicate with Final Geometry** (also **Edit > Duplicate with
   Final Geometry**): a copy whose starting `.gro` is the final frame of the run,
   velocities included. A calculation made from a `.tpr` has no `.gro`, so its
   copy runs the same `.tpr` again.

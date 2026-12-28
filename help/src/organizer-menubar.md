@@ -40,22 +40,23 @@ on its run state.
 
 ## Edit
 
-- **New from This**: the same three commands as in the right-click menu, where
-  the first two are at the top of the calculation's menu and the third is in
-  **Follow-up Calculations**.
-  - **Duplicate**: a copy of the selected calculation with the same structure and
-    settings, ready to launch. When the calculation changed the geometry, it asks
-    whether the copy gets the **Starting Structure** or the **Last Geometry**.
-  - **Duplicate with Final Geometry**: a copy that starts from the geometry the
-    calculation ended on.
-    After a finished transition-state search from a reactant and a product, the
-    copy is an ordinary calculation of the transition state: reactant and
-    product are not carried over, and the run type is IRC when the frequencies
-    are known, otherwise Vibration. NEB and NEB-CI give the highest
-    image between the ends; if an end is as high, no barrier was found and no
-    copy is made.
-  - **Start from Final Orbitals**: as the previous item, and the copy also
-    starts from the final orbitals.
+The first three commands are the same as in the right-click menu, where the
+first two are at the top of the calculation's menu and the third is in
+**Follow-up Calculations**.
+
+- **Duplicate**: a copy of the selected calculation with the same structure and
+  settings, ready to launch. When the calculation changed the geometry, it asks
+  whether the copy gets the **Starting Structure** or the **Last Geometry**.
+- **Duplicate with Final Geometry**: a copy that starts from the geometry the
+  calculation ended on.
+  After a finished transition-state search from a reactant and a product, the
+  copy is an ordinary calculation of the transition state: reactant and
+  product are not carried over, and the run type is IRC when the frequencies
+  are known, otherwise Vibration. NEB and NEB-CI give the highest
+  image between the ends; if an end is as high, no barrier was found and no
+  copy is made.
+- **Start from Final Orbitals**: as the previous item, and the copy also
+  starts from the final orbitals.
 - **Cut** (Ctrl+X), **Copy** (Ctrl+C), **Paste** (Ctrl+V): move or copy the
   selection into the selected project or folder.
 - **Rename**: renames the selected item; one item only.
@@ -138,7 +139,7 @@ Selected...** and **Re-Parse Outputs**.
 - **Reset for Rerun** (Alt+R): resets a finished calculation so that it can
   be launched again; the outputs of the previous run are removed. Imported
   calculations are skipped, since the reset would delete the only copy of
-  their results; use **Edit > New from This > Duplicate** for them.
+  their results; use **Edit > Duplicate** for them.
 - **Reset for Restart**: sets the state back to ready; the outputs stay.
 - **Reset State**: changes the state alone, to completed, incomplete,
   imported or killed.
