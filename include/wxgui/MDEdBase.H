@@ -36,6 +36,7 @@ class InteractionPanel;
 class ConstraintPanel;
 class ControlPanel;
 class FilesPanel;
+class GromacsRunControl;
 
 
 /**
@@ -46,8 +47,6 @@ class FilesPanel;
  * the registry name for the tool in order to successfully connect with
  * messaging.
  */
-class GromacsRunControl;
-
 class MDEdBase: public MDEdBaseGUI,
                 public TaskApp,
                 public WxDavAuth,
