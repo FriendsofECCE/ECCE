@@ -3,8 +3,8 @@ type: map
 title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
 area: codereg
 section: "Code packs"
-paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/GROMACS/pack.txt", "src/dsm/xml/ResourceDescriptor.C", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md", "src/apps/builder/TablePlotPropertyPanel.C", "src/apps/builder/PropertyPanelFactory.C", "src/dsm/edsiimpl/PropFactory.C"]
-issues: [475, 1171, 1177]
+paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/GROMACS/pack.txt", "src/dsm/xml/ResourceDescriptor.C", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tests/packs/example_foo_test.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md", "src/apps/builder/TablePlotPropertyPanel.C", "src/apps/builder/PropertyPanelFactory.C", "src/dsm/edsiimpl/PropFactory.C"]
+issues: [475, 1171, 1177, 1571]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
 Everything is behind CMake `ECCE_CODE_PACKS` (default ON; OFF has every code
@@ -36,6 +36,17 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
   plots a curve per column against the row labels; `<xAxis>` and `<yAxis>` are
   the titles, with the unit. Row labels that are not numbers give the row number.
 - The code's `.desc` names the key and the script that prints the table.
+
+**Dialogs (#1571).** Every dialog an `.edml` of the pack names in
+`<Editor theorydialog= runtypedialog=>` must have its `.dlg` in `codereg/`
+(`foo.py` -> `codereg/foo.dlg`): the Calculation Editor draws that one, and
+the wxPython fallback is no longer shipped, so a pack with only the `.py`
+showed no dialog on Windows. `build_pack.py` (`check_dialogs`) refuses the
+pack otherwise, and also a `.dlg` that includes a fragment found neither in
+the pack nor in the core's `scripts/codereg`. `packs_install_built`
+(`install_built_packs.py`, given `ecce-dialog`) loads each installed pack's
+`.dlg` with `ecce-dialog --inventory` for every theory and run type its
+`.edml` lists, headless; a load or build error fails the fixture.
 
 `build_pack.py` refuses a malformed line, a key or panel name ECCE has, and a
 panel of an unknown key; ECCE itself only skips what is faulty. Do not put

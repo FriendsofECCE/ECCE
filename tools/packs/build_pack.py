@@ -179,12 +179,36 @@ def descriptors(specs, outdir):
     return made
 
 
+def check_dialogs(spec, files):
+    """Every Theory and Run Type dialog an .edml of the pack names has its .dlg
+    in the pack (#1571): the Calculation Editor draws that one, and the
+    wxPython fallback is no longer shipped.  A fragment a .dlg includes is in
+    the pack or in the core's scripts/codereg."""
+    missing = []
+    for rel, data in sorted(files.items()):
+        if rel.startswith('cap/') and rel.endswith('.edml'):
+            text = data.decode('latin-1')
+            for kind, name in re.findall(r'(theory|runtype)dialog="([^"]*)"', text):
+                dlg = 'codereg/%s.dlg' % name.rsplit('.', 1)[0] if name else None
+                if dlg and dlg not in files:
+                    missing.append('%s names the %s dialog %s, and the pack has no %s'
+                                   % (rel, 'Theory' if kind == 'theory' else 'Run Type', name, dlg))
+        if rel.startswith('codereg/') and rel.endswith(('.dlg', '.dlgi')):
+            for name in re.findall(r'^\s*include\s+.*?\bfile="?([^"\s]+)', files[rel].decode('utf-8'), re.M):
+                if 'codereg/' + name not in files and not (REPO / PARTS['codereg'] / name).is_file():
+                    missing.append('%s includes %s, which is neither in the pack nor in %s'
+                                   % (rel, name, PARTS['codereg']))
+    if missing:
+        raise RuntimeError('%s: %s' % (spec['pack'], '; '.join(missing)))
+
+
 def collect(spec):
     """({pack-relative path: bytes}, {path: unix mode})."""
     files, modes = {}, {}
     for rel, path in tree_files(spec):
         files[rel] = path.read_bytes()
         modes[rel] = path.stat().st_mode & 0o777
+    check_dialogs(spec, files)
     if spec.get('fragment'):
         files['config/%s.xml' % spec['pack']] = fragment(spec)
     files.update(help_pages(spec))

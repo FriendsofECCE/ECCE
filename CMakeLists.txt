@@ -10213,7 +10213,7 @@ if(ECCE_CODE_PACKS AND PYTHON3_EXECUTABLE)
   add_test(NAME packs_install_built
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/install_built_packs.py
-                   ${_testpacks} ${CMAKE_BINARY_DIR}/packs)
+                   ${_testpacks} ${CMAKE_BINARY_DIR}/packs $<TARGET_FILE:ecce-dialog>)
   set_tests_properties(packs_install_built PROPERTIES TIMEOUT 300 LABELS packs
                        FIXTURES_SETUP built_packs)
   get_property(_alltests DIRECTORY PROPERTY TESTS)
