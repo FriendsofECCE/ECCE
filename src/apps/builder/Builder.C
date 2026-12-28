@@ -8805,6 +8805,13 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
               shown += (shown.empty() ? "" : ",") + pi.name.ToStdString();
           }
           out << "shown " << shown << "\n";
+          //  A panel that opens in a window of its own (MO Diagram) covers
+          //  the list on a small screen: a test clicking rows skips it.
+          for (size_t k = 0; k < all.GetCount(); k++) {
+            PropertyPanel *pp = dynamic_cast<PropertyPanel*>(all.Item(k).window);
+            if (pp && pp->prefersFloating())
+              out << "ownwindow " << all.Item(k).name.ToStdString() << "\n";
+          }
           if (MoPanel *mo = dynamic_cast<MoPanel*>(p_mgr.GetPane("MOs").window))
             out << "mopanel " << mo->selectedSurface() << "\n";
           if (p_index) for (const auto& entry : p_index->listing())
