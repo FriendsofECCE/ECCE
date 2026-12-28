@@ -6,7 +6,7 @@ Created when one H was moved in the Builder and saved, and the Calculation
 Editor then put the runtype details back at their defaults: the Raman tick
 was lost.  Checked: after moving H2 by 0.1 A the state is still Ready, the
 stored settings (Parameters/SetupParams) are unchanged, the input file has
-the new O-H distance and still asks for Raman, and the editor shows the tick
+the moved H and still asks for Raman, and the editor shows the tick
 without the "structure has changed" warning.  Second case: adding an atom
 still makes the calculation Created, and both the Builder and the editor say
 which settings that touches.
@@ -59,11 +59,12 @@ def atoms(text):
                                  % (num, num, num), text, re.M)]
 
 
-def oh2(text):
+def oh2(text, shift=(0.0, 0.0, 0.0)):
+    """|H2 - O| with H2 moved by shift."""
     a = atoms(text)
     if len(a) < 3:
         return None
-    return math.dist(a[0][1:], a[1][1:])
+    return math.dist(a[0][1:], [h + s for h, s in zip(a[1][1:], shift)])
 
 
 def main():
@@ -90,9 +91,9 @@ def main():
                       "(%s)" % state(calc), tail)
             sym.check("Raman" in before, "editor: the deck asks for Raman",
                       before[:600] + "\n" + tail)
-            d0 = oh2(before)
-            sym.check(d0 is not None and abs(d0 - 0.96) < 0.002,
-                      "editor: O-H2 is 0.96 A in the deck (%s)" % d0, before[:600])
+            want = oh2(before, (0.1, 0.0, 0.0))
+            sym.check(want is not None, "editor: the deck has O, H, H",
+                      before[:600])
             settings = setup(calc)
             sym.check(RAMAN + "|1|" in settings,
                       "editor: the Raman tick is stored", settings[:800])
@@ -109,9 +110,9 @@ def main():
             sym.check(setup(calc) == settings,
                       "move: the stored settings are unchanged", tail)
             d1 = oh2(after)
-            want = math.hypot(0.1, 0.96)
-            sym.check(d1 is not None and abs(d1 - want) < 0.002,
-                      "move: the deck has the new O-H2 distance %.4f (%s)"
+            sym.check(d1 is not None and want is not None
+                      and abs(d1 - want) < 0.002 and abs(d1 - oh2(before)) > 0.002,
+                      "move: the deck has the new O-H2 distance %s (%s)"
                       % (want, d1), after[:600] + "\n" + tail)
             sym.check("Raman" in after, "move: the deck still asks for Raman",
                       after[:600])
