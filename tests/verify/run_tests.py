@@ -68,6 +68,15 @@ CASES = [
                                                       ("GOOD", "charge")]),
     ("g16-ozone-sci.g16in",   "Gaussian-16",      3, [("GOOD", "geometry")]),
     ("g16-gen-basis.g16in",   "Gaussian-16",      3, [("GOOD", "basis")]),
+    #  #1574: a counterpoise deck has a charge and multiplicity pair per
+    #  fragment and (Fragment=n) on every atom; both are Gaussian's syntax.
+    ("g16-counterpoise.g16in", "Gaussian-16",     6, [("GOOD", "geometry"),
+                                                      ("GOOD", "charge"),
+                                                      ("GOOD", "electrons"),
+                                                      ("GOOD", "fragments")]),
+    #  NBO on its ghost-atom fragments stops Gaussian in l607 (#1574).
+    ("g16-counterpoise-nbo.g16in", "Gaussian-16", 6, [("GOOD", "geometry"),
+                                                      ("UNSURE", "counterpoise")]),
     #  CREST Solvation Shell: the solvent molecule is a $solvent block
     #  before the molecule's xyz part, not part of the molecule.
     ("crest-qcg-methanol.crestin", "CREST",       6, [("GOOD", "solvent"),

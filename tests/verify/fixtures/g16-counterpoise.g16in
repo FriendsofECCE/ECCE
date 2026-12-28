@@ -1,0 +1,15 @@
+%Mem=2GB
+%Chk=water-dimer-cp.chk
+#P rB3LYP/6-31G* 6D 10F Counterpoise=2  GFInput 
+Punch=(MO) empiricaldispersion=GD3BJ Pop=(full) 
+
+water dimer counterpoise
+
+0 1 0 1 0 1 ! charge and multiplicity
+ O(Fragment=1)     -1.5500000000     0.0000000000     0.0000000000
+ H(Fragment=1)     -1.9300000000     0.7600000000     -0.4500000000
+ H(Fragment=1)     -1.9300000000     -0.7600000000     -0.4500000000
+ O(Fragment=2)     1.3500000000     0.0000000000     0.0000000000
+ H(Fragment=2)     0.4000000000     0.0000000000     0.0000000000
+ H(Fragment=2)     1.6800000000     0.0000000000     0.9000000000
+

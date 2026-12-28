@@ -27,6 +27,8 @@ finally:
 
 
 NUM = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][-+]?\d+)?'
+# Gaussian's charge line: a charge and multiplicity pair, then one per fragment.
+CHARGE_LINE = r'^\s*-?\d+\s+-?\d+(?:\s+-?\d+\s+-?\d+)*\s*(!.*)?$'
 Z = dict(zip(
     'H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe '
     'Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn '
@@ -273,7 +275,7 @@ def gaussian():
         return
     swallowed = -1
     for i in range(titleAt, titleEnd):
-        if (re.search(r'^\s*-?\d+\s+-?\d+\s*(!.*)?$', L[i], re.A) or
+        if (re.search(CHARGE_LINE, L[i], re.A) or
                 re.search(r'^\s*[A-Za-z][A-Za-z]?\S*\s+$NUM\s+$NUM\s+$NUM(\s|$)'.replace('$NUM', NUM), L[i], re.A)):
             swallowed = i
             break
@@ -285,15 +287,17 @@ def gaussian():
         return
     finding('GOOD', '{}-{}'.format(titleAt + 1, titleEnd), 'title', 'A title is present and closed.')
     chargeAt = titleEnd + 1
-    if chargeAt >= len(L) or not re.search(r'^\s*-?\d+\s+-?\d+\s*(!.*)?$', L[chargeAt], re.A):
+    if chargeAt >= len(L) or not re.search(CHARGE_LINE, L[chargeAt], re.A):
         finding('BAD', chargeAt + 1 if chargeAt < len(L) else 0, 'charge',
                 'The line after the title is not a charge and multiplicity '
-                'pair. Gaussian expects two integers there.')
+                'pair. Gaussian expects two integers there (and one more pair '
+                'per fragment for a counterpoise or fragment-guess run).')
         return
     charge, mult = re.search(r'^\s*(-?\d+)\s+(-?\d+)', L[chargeAt], re.A).groups()
     finding('GOOD', chargeAt + 1, 'charge', 'Charge {}, multiplicity {}.'.format(charge, mult))
     electronCount(charge, mult, atomSymbols)
     geomEnd = next((i for i in range(chargeAt + 1, len(L)) if re.search(r'^\s*$', L[i], re.A)), len(L))
+    gaussianFragments(route, routeAt + 1, chargeAt, geomEnd, L)
     if geomEnd >= len(L):
         finding('BAD', chargeAt + 2, 'sections',
                 'The molecule specification is not followed by a blank '
@@ -317,6 +321,42 @@ def gaussian():
         finding('BAD', len(L), 'sections',
                 'The file does not end with a blank line, which Gaussian requires.')
     gaussianBasis()
+
+
+# Counterpoise=N and Guess=(Fragment=N) take a charge and multiplicity pair
+# for the whole molecule and one per fragment, and a fragment on every atom.
+# Gaussian stops in l607 ("Error in SR CORTBL") when it runs NBO on the
+# ghost-atom fragments of a counterpoise run (#1574).
+def gaussianFragments(route, routeLine, chargeAt, geomEnd, L):
+    cp = re.search(r'\bcounterpoise\s*=\s*\(?\s*(\d+)', route, re.I | re.A)
+    guess = re.search(r'\bfragment\s*=\s*(\d+)', route, re.I | re.A)
+    wanted = int(cp.group(1)) if cp else int(guess.group(1)) if guess else 0
+    pairs = len(re.findall(r'-?\d+', L[chargeAt].split('!')[0], re.A)) // 2
+    if cp and re.search(r'\bpop\s*=\s*\(?[^)\s]*nbo', route, re.I | re.A):
+        finding('UNSURE', routeLine, 'counterpoise',
+                'The route asks for NBO in a counterpoise calculation. Gaussian '
+                'runs the population analysis on every fragment too, and NBO '
+                'stops with "Error in SR CORTBL" (l607) on the first one with '
+                'ghost atoms. Leave NBO to a separate calculation.')
+    if pairs > 1 and pairs != wanted + 1:
+        finding('UNSURE', chargeAt + 1, 'charge',
+                'The charge line holds {} charge and multiplicity pairs; {}.'.format(
+                    pairs, 'the route asks for {} fragments, which take {}'.format(wanted, wanted + 1)
+                    if wanted else 'nothing on the route card asks for fragments'))
+    if not wanted:
+        return
+    tags = [re.search(r'^\s*[A-Za-z]+\d*\([^)]*\bfragment\s*=\s*(\d+)', L[i], re.I | re.A)
+            for i in range(chargeAt + 1, geomEnd) if re.search(r'\S', L[i], re.A)]
+    missing = sum(t is None for t in tags)
+    beyond = sorted({int(t.group(1)) for t in tags if t and not 1 <= int(t.group(1)) <= wanted})
+    if missing or beyond:
+        finding('UNSURE', chargeAt + 2, 'fragments',
+                'The route asks for {} fragments, but {}.'.format(
+                    wanted, '{} atom(s) carry no (Fragment=n)'.format(missing) if missing else
+                    'fragment {} is beyond them'.format(', '.join(str(b) for b in beyond))))
+    else:
+        finding('GOOD', chargeAt + 2, 'fragments',
+                'Every atom belongs to one of the {} fragments.'.format(wanted))
 
 
 def gaussianBasis():
@@ -2043,7 +2083,8 @@ def main(argv):
                 inside = False
     atoms = firstAtom = lastAtom = prevAtom = 0
     runs = []
-    atomPattern = r'^\s*([A-Z][a-z]?|x)\d*(?:_\w+)?\s+' + NUM + r'\s+' + NUM + r'\s+' + NUM + r'(\s|$)'
+    # Gaussian takes atom attributes in parentheses, e.g. O(Fragment=1).
+    atomPattern = r'^\s*([A-Z][a-z]?|x)\d*(?:_\w+)?(?:\([^()\s]*\))?\s+' + NUM + r'\s+' + NUM + r'\s+' + NUM + r'(\s|$)'
     # ai.qe appends the band and density of states runs, and a path lists its other
     # images; their atoms are the same ones
     for i, line in enumerate(lines):
