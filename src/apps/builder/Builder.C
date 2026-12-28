@@ -633,6 +633,7 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
 
   p_mgr.SetManagedWindow(this);
   p_mgr.setFloatParent(this);
+  p_mgr.setAfterUpdate([this]() { hideFoldedWindows(); });
   //  wxAUI caps a dock at a share of the window (a fraction well under
   //  half by default); a dragged side column may take most of it, the
   //  viewer keeping its own minimum width.
@@ -810,6 +811,7 @@ Builder::~Builder()
   InProcessTools::setClosing(this, false);   // a Quit waiting must not wait for it
   destroyOwnPropertyPanels();
   ToolTabs::release(this, false);
+  p_mgr.setAfterUpdate(nullptr);   // p_folded goes before p_mgr
   unsubscribe();
   //  Not PopEventHandler: after a tab's release the AUI manager (a member,
   //  pushed again by SetManagedWindow) is on top of the stack, not this.

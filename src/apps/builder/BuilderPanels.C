@@ -751,15 +751,21 @@ void Builder::updatePanes(bool allowSwitch)
     updatePanes(sw);
     return;
   }
+  syncMenuChecks();
+  initShownPanels();
+}
+
+
+//  Run after every p_mgr.Update() (setAfterUpdate in Create()).
+void Builder::hideFoldedWindows()
+{
   for (map<wxWindow*, FoldState>::iterator it = p_folded.begin();
        it != p_folded.end(); ++it) {
     wxAuiPaneInfo &pane = p_mgr.GetPane(it->first);
-    if (pane.IsOk() && pane.IsShown()) {
+    if (pane.IsOk() && pane.IsShown() && it->first->IsShown()) {
       it->first->Hide();
     }
   }
-  syncMenuChecks();
-  initShownPanels();
 }
 
 

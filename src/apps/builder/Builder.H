@@ -167,10 +167,17 @@ public:
         pw->Reparent(w);
     }
     wxAuiManager::Update();
+    if (p_afterUpdate) p_afterUpdate();
   }
+
+  //  wxAUI shows the window of every docked pane in Update(), a folded one
+  //  too; left shown at its one-pixel height, GTK draws it where it last
+  //  had room or at the frame's corner (#1576).  Every Update() hides those.
+  void setAfterUpdate(std::function<void()> f) { p_afterUpdate = f; }
 
 private:
   wxWindow *p_floatParent = 0;
+  std::function<void()> p_afterUpdate;
   int p_ctrlOverride = -1;   // simulated Ctrl state in the test hook
   bool ctrlHeld() const
   { return p_ctrlOverride >= 0 ? p_ctrlOverride != 0 : wxGetKeyState(WXK_CONTROL); }
@@ -808,6 +815,7 @@ class Builder: public BuilderGUI,
       void updatePanes(bool allowSwitch=false);
       void keepIndexOnTop() { BuilderAuiManager::keepIndexOnTop(p_mgr); }
       void initShownPanels();
+      void hideFoldedWindows();
       void makeRoomFor(const wxString& name);
       bool fitToolColumn();
       int columnMinWidth();
