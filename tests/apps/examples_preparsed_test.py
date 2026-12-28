@@ -133,8 +133,10 @@ def compare(parsed, copied, skipFiles=None, skipProps=()):
         if os.path.basename(rel) == ".ecce-meta":
             ra, rb = records(pa), records(pb)
             for key in sorted(set(ra) | set(rb)):
-                # Only a copy records which stored example it came from (#1434).
-                if key[1].rsplit(":", 1)[-1] == "exampleStamp":
+                # Only a copy records which stored example it came from
+                # (#1434) and what it held then, for the next top-up.
+                if key[1].rsplit(":", 1)[-1] in ("exampleStamp",
+                                                 "exampleFingerprint"):
                     continue
                 if rel == ".ecce-meta" and key[1].rsplit(":", 1)[-1] in skipProps:
                     continue
