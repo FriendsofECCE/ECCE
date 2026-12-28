@@ -2056,6 +2056,13 @@ def main():
     data = os.path.join(work, "data")
     os.makedirs(os.path.join(data, "users", "local"))
     os.environ["ECCE_LOCAL_DATA"] = data
+    # A new user is offered only ECCE's own programs, and the recipe panel
+    # greys the variants of the others: tick every code the recipes use.
+    prefs = os.path.join(os.environ["ECCE_REALUSERHOME"], ".ECCE")
+    os.makedirs(prefs, exist_ok=True)
+    with open(os.path.join(prefs, "EcceGlobal"), "a") as handle:
+        handle.write("Codes.Shown:\t\\ chosen ECCE-QM ECCE-SE Gaussian-16 ORCA "
+                     "NWChem MOPAC xTB CREST Psi4 CP2K\n")
     with xdisplay.Display() as display:
         gateway = os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")
         subprocess.run([gateway], env=display.env(), timeout=180)
