@@ -52,6 +52,14 @@ def main():
     rc, obj, out = sb.run('install', str(built))
     check(rc == 0, 'it installs', out)
 
+    # A dialog named in the .edml without its .dlg would open as nothing (#1571).
+    shutil.copytree(str(FOO), str(sb.root / 'nodlg'))
+    edml = next((sb.root / 'nodlg/cap').glob('*.edml'))
+    edml.write_text(edml.read_text().replace('theorydialog="footheory.dlg"', 'theorydialog="foobar.py"'))
+    rc, out = run(sys.executable, REPO / 'tools/packs/build_pack.py', sb.root / 'nodlg/pack.txt', sb.root / 'zip2')
+    check(rc != 0 and 'has no codereg/foobar.dlg' in out and not (sb.root / 'zip2/Foo-1.0.0.zip').exists(),
+          'a pack without the .dlg of its dialog is refused', out[-300:])
+
     (work / 'foo.param').write_text('title: water\nCharge: 0\nTheory: Foo\nRunType: Energy\n'
                                     'ES.Theory.SCF.Accuracy: 1e-8\n')
     (work / 'foo.frag').write_text('title: water\nnum_atoms: 3\natom_info: symbol cart\natom_list:\n'

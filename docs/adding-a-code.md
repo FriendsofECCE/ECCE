@@ -64,11 +64,10 @@ of `ai.foo`. The method must return at least one character: after an empty answe
 `##Name##` stays in the input. `self.atoms` holds the atoms as (symbol, (x, y, z)), in angstrom.
 All that can stand in a `.dlg` file: `docs/claude/codereg/dlg-grammar.md`.
 
-A pack may still bring a window written in Python (`footheory.py`, based on
-`templates.py`), but it needs wxPython. ECCE for Windows and macOS does not include it, and
-on Linux the user has to install it (`python3-wxgtk4.0` on Debian,
-`python3-wxpython4` on Fedora). Without it the user gets a message that says so instead of the
-window. A `.dlg` file with the same name beside the `.py` is used first, everywhere. So write a `.dlg`.
+Every dialog that `theorydialog=` or `runtypedialog=` names needs its `.dlg` in the pack's
+`codereg/`: `build_pack.py` refuses a pack without it. A dialog named `footheory.py` is drawn
+from `footheory.dlg`, and the window written in Python (based on `templates.py`) is used only
+for one release, on Linux, where the user has installed wxPython. ECCE no longer ships wxPython.
 Ask for memory in GB, and convert in `ai.foo` to what the program wants.
 
 ## Basis sets, run types and fragments

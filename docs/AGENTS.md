@@ -3798,6 +3798,13 @@ The `<ResourceType>` of **CP2K and Quantum ESPRESSO** is `resource.xml` in
 `data/client/config/codes/<name>.xml`. Tests: `packs_cp2k`, `packs_qe`,
 `packs_g16`.
 
+**Dialogs of a pack (#1571).** `tools/packs/build_pack.py` refuses a pack
+whose `.edml` names a Theory or Run Type dialog without its `.dlg` in the pack's
+`codereg/` (`foo.py` needs `codereg/foo.dlg`), with the sentence `<pack>:
+cap/X.edml names the Theory dialog foo.py, and the pack has no codereg/foo.dlg`.
+The test fixture `packs_install_built` then loads every installed pack's `.dlg`
+with `ecce-dialog --inventory` for each theory and run type of its `.edml`.
+
 **The index.** A flag-ON build writes `<build>/packs/packs-index.json` beside
 the zips (`{"format":1,"packs":[{name, version, min_ecce, codes, size,
 sha256, url}]}`, `url` relative to the index; `tools/packs/build_pack.py
