@@ -2114,6 +2114,53 @@ class ComputeProgress : public ProgressMonitor
 }
 
 
+//  The |psi| whose surface encloses `share` of the integral of psi^2 over
+//  the grid, from a histogram over log10|psi| weighted by psi^2 (2 million
+//  points sort too slowly for a click).  `inBox` gets that integral in
+//  bohr^-3: about 1 when the box holds the whole orbital.  0 for an empty
+//  field.
+static double enclosingIsovalue(SingleGrid *grid, double share, double &inBox)
+{
+   inBox = 0;
+   const int *dim = grid->dimensions();
+   const float *f = grid->fieldData();
+   if (!f) return 0;
+   const size_t n = (size_t)dim[0] * dim[1] * dim[2];
+   double top = 0;
+   for (size_t i = 0; i < n; i++) top = std::max(top, (double)fabs(f[i]));
+   if (!(top > 0)) return 0;
+   //  12 decades in 6000 bins: a bin is 0.5 % wide, below the 1 % at which
+   //  a surface visibly moves; what lies under the floor weighs nothing.
+   const int s_bins = 6000;
+   const double s_decades = 12.0, lt = log10(top);
+   std::vector<double> w(s_bins, 0.0);
+   double total = 0;
+   for (size_t i = 0; i < n; i++) {
+      const double v = fabs(f[i]);
+      if (v <= 0) continue;
+      int b = (int)((lt - log10(v)) / s_decades * s_bins);
+      if (b >= s_bins) continue;
+      w[std::max(0, b)] += v * v;
+      total += v * v;
+   }
+   double dv = 1.0;
+   for (int k = 0; k < 3; k++)
+      dv *= fabs(grid->corner()[k] - grid->origin()[k]) /
+            std::max(1, dim[k] - 1) / 0.52917724924;
+   inBox = total * dv;
+   double acc = 0;
+   for (int b = 0; b < s_bins; b++) {
+      if (acc + w[b] >= share * total) {
+         //  Interpolate inside the bin, linearly in log|psi|.
+         const double t = w[b] > 0 ? (share * total - acc) / w[b] : 0.0;
+         return pow(10.0, lt - (b + t) * s_decades / s_bins);
+      }
+      acc += w[b];
+   }
+   return pow(10.0, lt - s_decades);
+}
+
+
 //  Points per axis and the box (x0 x1 y0 y1 z0 z1) of the next compute.
 //  The points follow a spacing in Angstrom, not a fixed count per axis: 30
 //  points over a padded box left a Li2 core density about three cells
@@ -2352,6 +2399,18 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       Fukui::Kind fukuiKind;
       if (fieldtype == DEFORMATION_FIELD_TYPE) isovalue = log10(DEFORMATION_ISOVALUE);
       if (Fukui::kindOf(fieldtype, fukuiKind)) isovalue = log10(Fukui::ISOVALUE);
+      //  An orbital starts at the surface enclosing 90 % of its probability:
+      //  a share of the orbital, unlike a share of max|psi|, which follows how
+      //  close the grid comes to the peak (0.1 A moved it 40 %).
+      if (fieldtype == "MO" || fieldtype == "Localised MO") {
+         double inBox = 0;
+         const double iso90 = enclosingIsovalue(grid, 0.90, inBox);
+         if (iso90 > 0) isovalue = log10(iso90);
+         if (inBox > 0 && inBox < 0.95)
+            fprintf(stderr, "MOPANEL: the grid box holds only %.0f %% of the "
+                    "orbital; the surface encloses 90 %% of that part\n",
+                    100.0 * inBox);
+      }
       //  ELF and LOL run 0..1, s of an NCI surface about 0..2: the slider
       //  is a log10 one, and these views are driven from the row's boxes.
       bool nciView = false;

@@ -19,3 +19,10 @@ factor (cap 160^3) and logs `MOPANEL: fine grid NXxNYxNZ (screen ...)`.
 `gridfaces` writes `dim` and `ms`; `surface_smooth_test.py` judges spacing,
 longest facet edge and area fractions of rough / flipped facets from
 `exportiso`, and prints compute times for benzene and a 57-atom complex.
+
+The MO starting isovalue was 25 % of max|psi| on the grid, so the spacing
+moved it (O2 MO 5: 0.104 at 30 points, 0.143 at 0.1 A): a finer grid comes
+closer to the peak. It is now the |psi| whose surface encloses 90 % of the
+grid's integral of psi^2 (`enclosingIsovalue`, a psi^2-weighted histogram
+over log10|psi|), which hardly depends on the spacing. `mogridspacing <A>`
+and `gridfaces`' `enclosed`/`norm` lines let the test compare 0.1 and 0.2 A.
