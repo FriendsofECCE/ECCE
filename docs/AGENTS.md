@@ -944,8 +944,14 @@ replaces the view's background; the corner texts are left out and atom
 labels grow with the factor. It works under `ECCE_BUILDER_SCRIPT` too, where
 `saveimagemenu <factor> <white|keep> <path>` runs File > Save Image... with
 its dialogs answered. At factor 2 or 4 the shown orbital/density is recomputed
-on a grid of 30 x factor points per axis (cap 160) for the render only, then
-redrawn as before (log line `MOPANEL: fine grid N`). Use it for documentation figures. The image is drawn from the viewer the
+on a grid `factor` times finer in spacing (at most 160^3 points) for the render
+only, then redrawn as before (log line `MOPANEL: fine grid NXxNYxNZ (screen
+...)`). The MOs panel's own grid (orbitals, densities, ELF/LOL/NCI) is spaced
+0.1 A, widened only to stay under 2 million points; the Define Grid dialog's
+points per axis are a minimum (#1557). `gridfaces <name>` also writes `dim`
+(points per axis) and `ms` (grid compute time of the last Compute, face-check
+rounds included); `tests/apps/surface_smooth_test.py` judges spacing and facets
+from it and `exportiso`. Use it for documentation figures. The image is drawn from the viewer the
 scene script itself drives, so `viewall`, `zoom` and `rotate` before it show
 in the PNG with or without `ECCE_VIEWER_SCENE_HOLD` (#1090). `depthcue on|off` runs the Depth cueing toggle's handler (#1214); `ortho on|off`
 switches the camera between orthographic and perspective (then frames the

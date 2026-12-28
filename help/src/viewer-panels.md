@@ -82,7 +82,11 @@ lowest empty one, for each spin by itself; a partly filled orbital counts as
 occupied.) **Isovalue** is the value of the orbital or density on the
 drawn surface, in atomic units: a smaller number gives a larger surface. Type a
 number and press Enter, or use the slider. **Show surface** hides the surface without
-discarding it.
+discarding it. The orbital or density is computed on a grid of points 0.1 Å
+apart around the molecule, fine enough that a small molecule's surface is
+smooth. For a large molecule the spacing widens so that the grid stays under
+2 million points; a long computation shows a progress bar with **Cancel**.
+**Define Grid...** sets a larger number of points per axis than that.
 
 - **Density**: total electron density ρ(r). The surface encloses the region
   where ρ exceeds the isovalue, in atomic units.
