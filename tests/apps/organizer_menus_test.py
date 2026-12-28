@@ -124,12 +124,18 @@ def run(display):
         if not check(len(tree) == 2, "the tree menu hooks answered", log[-1500:]):
             return
         calc_tree = tree[0].replace("&", "")
-        calc_table = "|".join(ans("tablecontextmenu")[:1]).replace("&", "")
+        # Pick the table answers by how many rows were asked about: the
+        # log does not keep the order the commands were written in.
+        rows = re.findall(r"ECCE_TEST_ORGANIZER: tablecontextmenu (.*?): (ok.*)$", log, re.M)
+        one = [a for q, a in rows if len(q.split()) == 1]
+        two = [a for q, a in rows if len(q.split()) == 2]
+        calc_table = "|".join(one[:1]).replace("&", "")
         check(menu_shape.paths(calc_tree) == menu_shape.CALC,
               "calculation menu has exactly the agreed paths, in order",
               menu_shape.paths(calc_tree))
-        check(len(menu_shape.top(calc_tree)) == 7,
-              "calculation menu has 7 top-level entries",
+        want_top = [x for x in menu_shape.CALC if ">" not in x]
+        check(menu_shape.top(calc_tree) == want_top,
+              "calculation menu has the %d agreed top-level entries" % len(want_top),
               menu_shape.top(calc_tree))
         check("|" + calc_tree == "|" + calc_table,
               "tree and table build the same menu for a calculation",
@@ -148,7 +154,7 @@ def run(display):
         for gone, was in (("Cut", "Move or Copy>Cut"), ("Paste", "Move or Copy>Paste")):
             check(gone not in menu_shape.top(calc_tree),
                   gone + " is inside Move or Copy, not at the top", was)
-        several = "|".join(ans("tablecontextmenu")[1:2]).replace("&", "")
+        several = "|".join(two[:1]).replace("&", "")
         check(menu_shape.paths(several) == menu_shape.SEVERAL,
               "two calculations: exactly the agreed paths, in order",
               menu_shape.paths(several))

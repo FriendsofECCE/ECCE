@@ -112,7 +112,10 @@ def run(display):
         log = result.log or ""
         check(not result.crashed, "the Organizer ran", result.signalName)
         menu = re.search(r"tablecontextmenu \S+/water: (ok.*)", log)
-        check(menu is not None and menu_shape.paths(menu.group(1)) == menu_shape.CALC,
+        # The project holds a workflow, so Workflow also lists "Move into" it.
+        got = [x for x in menu_shape.paths(menu.group(1))
+               if not x.startswith("Workflow>Move into ")] if menu else None
+        check(menu is not None and got == menu_shape.CALC,
               "a table row has exactly the agreed calculation menu",
               menu.group(1) if menu else log[-600:])
         folder = re.search(r"tablecontextmenu \S+/sites: (ok.*)", log)
