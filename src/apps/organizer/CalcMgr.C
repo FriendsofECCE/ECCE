@@ -13185,9 +13185,11 @@ void CalcMgr::getContextMenu(wxMenu & menu)
     WxResourceTreeItemData *row = findNode(p_currentSelection[0], false, true);
     ResourceType *rowType = 0;
     ResourceDescriptor::RUNSTATE rowState = ResourceDescriptor::STATE_ILLEGAL;
+    // A standalone GROMACS run is a calculation here too, as in the tree.
     if (row && row->getResource() &&
-        row->getResource()->getContentType() ==
-            ResourceDescriptor::CT_CALCULATION &&
+        (row->getResource()->getContentType() ==
+             ResourceDescriptor::CT_CALCULATION ||
+         GromacsCalc::isRun(row->getResource())) &&
         getTypeAndState(row, rowType, rowState)) {
       itemData = row;
       resType = rowType;
