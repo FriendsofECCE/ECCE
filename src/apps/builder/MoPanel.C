@@ -2125,7 +2125,6 @@ void MoPanel::requestedGrid(int dim[3], double box[6], int factor)
    //  0.1 A puts ~10 points across a 1 A lobe; 2 million points is a few
    //  seconds of density for a 50-atom molecule on a laptop.  A saved image
    //  (factor > 1) is finer by the factor, up to 160^3.
-   const double s_spacing = 0.1;
    const double s_maxPoints = 2.0e6, s_maxFinePoints = 160.0 * 160.0 * 160.0;
    // Could not do this at create time becaus fragment is not yet set
    updateGridDlg();
@@ -2137,7 +2136,7 @@ void MoPanel::requestedGrid(int dim[3], double box[6], int factor)
    std::copy(b, b + 6, box);
    factor = std::max(1, factor);
    const double cap = factor > 1 ? s_maxFinePoints : s_maxPoints;
-   double h = s_spacing / factor;
+   double h = p_gridSpacing / factor;
    for (int tries = 0; tries < 400; tries++, h *= 1.02) {
       double total = 1.0;
       for (int k = 0; k < 3; k++) {

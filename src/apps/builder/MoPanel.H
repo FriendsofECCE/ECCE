@@ -169,6 +169,8 @@ class MoPanel : public MoGUI,
      double facesCheckedIso() const { return p_facesCheckedIso; }
      /** Milliseconds the grid computes of the last Compute took, face-check rounds included. */
      double computeMs() const { return p_computeMs; }
+     /** Grid spacing (Angstrom) of the next compute; tests compare grids. */
+     void setGridSpacing(double a) { p_gridSpacing = a > 0 ? a : 0.1; }
      /** Set the slider to log10(isovalue) and re-check the grid faces. */
      void setIsoLog(double isoLog);
      /** Run `render` with the drawn orbital/density recomputed on a grid
@@ -450,6 +452,7 @@ class MoPanel : public MoGUI,
       double p_keepIsoLog = 0;
       double p_shownIsoLog = 0;   // log10 of the isovalue last drawn, unrounded
       int p_gridFactor = 1;       // >1: the grid of a saved image, that much finer
+      double p_gridSpacing = 0.1; // Angstrom, before the point cap widens it
 
       /* The first plot; all symmetries are on same x value. */
       XYPlotCanvas *p_plotReg;

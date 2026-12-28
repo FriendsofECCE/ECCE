@@ -10,6 +10,10 @@ At the default isovalue, through the panel's own Compute:
     most MAX_FLIPPED is wound against its normals (drawn dark).
   - benzene and a 57-atom complex (ORCA): the grid stays within
     MAX_POINTS points; the compute time is printed, not judged.
+  - the two O2 MOs again on a grid of COARSE A: the starting isovalue
+    (the surface enclosing 90 % of the orbital's psi^2 on the grid) agrees
+    with the default grid's within ISO_AGREE, and on both grids the
+    surface encloses ENCLOSED +- ENCLOSED_TOL of the integral.
 
 Scene commands: "gridfaces" (points per axis, box, compute ms) and
 "exportiso" (the drawn triangles with their normals).  --shot DIR saves
@@ -60,10 +64,16 @@ MAX_EDGE = 0.30
 MAX_ROUGH = 0.02
 MAX_FLIPPED = 0.001
 MAX_POINTS = 2.2e6
+COARSE = 0.2
+ISO_AGREE = 0.05
+ENCLOSED = 0.90
+ENCLOSED_TOL = 0.02
 
 
-def scene(field, mo, shot):
+def scene(field, mo, shot, spacing=None):
     lines = ["mofield " + field]
+    if spacing:
+        lines.append("mogridspacing %g" % spacing)
     if mo:
         lines.append("moselect %d" % mo)
     lines += ["mopanel run", "gridfaces faces", "exportiso lobes"]
@@ -161,6 +171,7 @@ def main():
     os.environ["ECCE_LOCAL_DATA"] = data
     xdisplay.SCREEN = "1366x768x24"
     failures = []
+    isos = {}
     try:
         with xdisplay.Display() as display:
             subprocess.run([os.path.join(apps.INSTALL, "bin",
@@ -209,6 +220,44 @@ def main():
                           (": " + ", ".join(why)) if why else ""))
                 if why:
                     failures.append(name)
+                if field == "MO":
+                    isos[name] = got
+            for name, source, field, mo, judged, env in CASES:
+                if field != "MO":
+                    continue
+                cname = name + "-coarse"
+                url = base.makeCalc(data, cname, source=source)
+                out = os.path.join(work, cname)
+                res = base.runBuilder(display, url, out,
+                                      scene(field, mo, None, COARSE))
+                got = readFaces(out)
+                fine = isos.get(name)
+                if res.crashed or got is None or fine is None or \
+                        "enclosed" not in got or "enclosed" not in fine:
+                    print("FAIL  %s: no result" % cname)
+                    failures.append(cname)
+                    print((res.log or "")[-1500:])
+                    continue
+                spacing = max(e / (d - 1) for e, d in
+                              zip(got["edge"], got["dim"]))
+                a, b = fine["iso"][0], got["iso"][0]
+                why = []
+                if abs(b - a) > ISO_AGREE * a:
+                    why.append("starting isovalue depends on the grid")
+                for grid, g in (("default", fine), ("coarse", got)):
+                    if abs(g["enclosed"][0] - ENCLOSED) > ENCLOSED_TOL:
+                        why.append("%s grid encloses %.3f" %
+                                   (grid, g["enclosed"][0]))
+                print("%s %s: starting isovalue %.4f (default grid) vs "
+                      "%.4f (%.3f A), %+.1f%%; encloses %.3f / %.3f of "
+                      "psi^2 in the box (box holds %.3f / %.3f)%s" % (
+                          "FAIL " if why else "ok   ", name, a, b, spacing,
+                          100 * (b - a) / a, fine["enclosed"][0],
+                          got["enclosed"][0], fine["norm"][0],
+                          got["norm"][0],
+                          (": " + ", ".join(why)) if why else ""))
+                if why:
+                    failures.append(cname)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + "; ".join(failures) if failures else "PASSED")
