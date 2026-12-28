@@ -156,9 +156,6 @@ bool Description::parseFrom(std::istream& in, const string& where,
   };
   while (std::getline(in, raw)) {
     n++;
-    string missing;
-    if (!fillParams(raw, params, missing))
-      return fail("%" + missing + "% is not given by the include");
     string s = stripComment(raw);
     if (s.empty()) continue;
     // if NAME (given, not empty, not 0) / if NAME=VALUE / if !NAME ... else ... endif
@@ -185,6 +182,11 @@ bool Description::parseFrom(std::istream& in, const string& where,
       continue;
     }
     if (!keeping()) continue;
+    // Only kept lines are filled: a part may name what only its includes give.
+    string missing;
+    if (!fillParams(raw, params, missing))
+      return fail("%" + missing + "% is not given by the include");
+    s = stripComment(raw);
     if (s.compare(0, 5, "list ") == 0 || s.compare(0, 5, "list\t") == 0) {
       size_t eq = s.find('=');
       string name = eq == string::npos ? "" : trim(s.substr(4, eq - 4));

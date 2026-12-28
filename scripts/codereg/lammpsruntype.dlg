@@ -38,25 +38,9 @@ float name=ES.Runtype.LAMMPS.ReactiveTimeStep label="Time step:" unit=fs default
 box label="Time" when="runtype in @MD && theory!=KremerGrest && theory!=ReaxFF"
 float name=ES.Runtype.LAMMPS.TimeStep label="Time step:" unit=fs default=1.0 hard="(0..)" soft="[0.1..5]" export=1
 
-box label="Stages before production" when="runtype in @MD && theory!=KremerGrest"
-check name=ES.Runtype.LAMMPS.StageMinimise label=" Minimisation" default=0 export=1
-int name=ES.Runtype.LAMMPS.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Runtype.LAMMPS.StageMinimise" show_if="ES.Runtype.LAMMPS.StageMinimise"
-check name=ES.Runtype.LAMMPS.StageHeating label=" Heating (NVT, to the temperature below)" default=0 export=1
-float name=ES.Runtype.LAMMPS.HeatingFrom label="From the temperature:" unit=K default=10.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating" show_if="ES.Runtype.LAMMPS.StageHeating"
-int name=ES.Runtype.LAMMPS.HeatingSteps label="Heating steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageHeating" show_if="ES.Runtype.LAMMPS.StageHeating"
-check name=ES.Runtype.LAMMPS.StageEquilibrate label=" Equilibration" default=0 export=1
-combo name=ES.Runtype.LAMMPS.EquilibrationEnsemble label="Equilibration ensemble:" choices="NVT|NPT" default=NVT export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate" show_if="ES.Runtype.LAMMPS.StageEquilibrate"
-int name=ES.Runtype.LAMMPS.EquilibrationSteps label="Equilibration steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="ES.Runtype.LAMMPS.StageEquilibrate" show_if="ES.Runtype.LAMMPS.StageEquilibrate"
+include file=md_runcontrol.dlgi part=stages P=ES.Runtype.LAMMPS WHEN="runtype in @MD && theory!=KremerGrest" MINIMISE=0 EQUILIBRATE=0 HEATING=1
 
-box label="Molecular Dynamics" when="runtype in @MD && theory!=KremerGrest"
-combo name=ES.Runtype.LAMMPS.Ensemble label="Ensemble:" choices="NVE|NVT|NPT" default=NVT export=1
-float name=ES.Runtype.LAMMPS.Temperature label="Temperature (NVE: at the start):" unit=K default=300.0 hard="[0..)" soft="[1..3000]" export=1
-int name=ES.Runtype.LAMMPS.Steps label="Steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1
-float name=ES.Runtype.LAMMPS.TempDamp label="Thermostat time:" unit=fs default=100.0 hard="(0..)" soft="[10..10000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE || ES.Runtype.LAMMPS.StageHeating || ES.Runtype.LAMMPS.StageEquilibrate"
-float name=ES.Runtype.LAMMPS.Pressure label="Pressure:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
-float name=ES.Runtype.LAMMPS.PressDamp label="Barostat time:" unit=fs default=1000.0 hard="(0..)" soft="[100..100000]" export=1 enable_if="(ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchSides==free) || ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
-combo name=ES.Runtype.LAMMPS.CellShape label="Cell changes:" choices="isotropic|anisotropic|triclinic" default=isotropic export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
-int name=ES.Runtype.LAMMPS.Seed label="Random seed for the velocities:" default=12345 hard="[1..)" soft="[1..1000000]" export=1
+include file=md_runcontrol.dlgi part=md P=ES.Runtype.LAMMPS WHEN="runtype in @MD && theory!=KremerGrest" STEPS=10000 HEATING=1 STAGES=1 PRESSDAMP="(ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchSides==free) || ES.Runtype.LAMMPS.Ensemble==NPT || (ES.Runtype.LAMMPS.StageEquilibrate && ES.Runtype.LAMMPS.EquilibrationEnsemble==NPT)"
 
 # Keys of their own: 1 fs or isotropic pressure would make a poor run of a bilayer of beads.
 box label="If the prepared system is of Martini beads, used instead" when="runtype in @MD && theory==Molecular"
@@ -65,17 +49,10 @@ float name=ES.Runtype.LAMMPS.BeadTempDamp label="Thermostat time:" unit=fs defau
 float name=ES.Runtype.LAMMPS.BeadPressDamp label="Barostat time:" unit=fs default=4000.0 hard="(0..)" soft="[1000..100000]" export=1
 combo name=ES.Runtype.LAMMPS.BeadCellShape label="Cell changes:" choices="semi-isotropic|isotropic|anisotropic" default=semi-isotropic export=1
 
-box label="Output"
-int name=ES.Runtype.LAMMPS.ThermoEvery label="Energies every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
-int name=ES.Runtype.LAMMPS.FrameEvery label="Trajectory frame every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
+include file=md_runcontrol.dlgi part=output P=ES.Runtype.LAMMPS FRAMES=100
 
 # The rest is for few runs: one row each until it is switched on.
-box label="Change the temperature or the pressure during production" when="runtype in @MD && theory!=KremerGrest"
-check name=ES.Runtype.LAMMPS.TemperatureRamp label=" Change the temperature during production" default=0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE"
-float name=ES.Runtype.LAMMPS.FinalTemperature label="Temperature at the end:" unit=K default=300.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp" show_if="ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp"
-check name=ES.Runtype.LAMMPS.PressureRamp label=" Change the pressure during production" default=0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT"
-float name=ES.Runtype.LAMMPS.FinalPressure label="Pressure at the end:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp" show_if="ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp"
-int name=ES.Runtype.LAMMPS.HoldSteps label="Steps to hold after the change (0: none):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="(ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp) || (ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp)" show_if="(ES.Runtype.LAMMPS.Ensemble!=NVE && ES.Runtype.LAMMPS.TemperatureRamp) || (ES.Runtype.LAMMPS.Ensemble==NPT && ES.Runtype.LAMMPS.PressureRamp)"
+include file=md_runcontrol.dlgi part=ramps P=ES.Runtype.LAMMPS WHEN="runtype in @MD && theory!=KremerGrest"
 
 box label="Position restraints" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.Restrain label=" Hold atoms near their start with springs" default=0 export=1
@@ -109,11 +86,7 @@ int name=ES.Runtype.LAMMPS.HeatExchangeEvery label="Steps between exchanges:" de
 note label="From the heat flux at equilibrium (Green-Kubo), in NVE or NVT. For atoms and\nmolecules without long-range charges. A good value needs 100 000 heat fluxes\nor more." show_if="ES.Runtype.LAMMPS.Heat==fluctuations"
 note label="Heat is carried from one layer to another (Müller-Plathe) and the temperature\nbetween them is measured, in NVE or NVT. For cells with right angles, without\nconstrained bonds." show_if="ES.Runtype.LAMMPS.Heat==gradient"
 
-box label="Restart" when="runtype in @MD && theory!=KremerGrest"
-check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0 export=1
-int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1 show_if="ES.Runtype.LAMMPS.WriteRestart"
-text name=ES.Runtype.LAMMPS.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
+include file=md_runcontrol.dlgi part=restart P=ES.Runtype.LAMMPS WHEN="runtype in @MD && theory!=KremerGrest"
 
 # Kept with the settings, where an edit of the finished input would be lost.
-box label="Own input lines" when="theory!=KremerGrest"
-text name=ES.Runtype.LAMMPS.OwnLines label="LAMMPS commands, with ; between them:" default="" export=1
+include file=md_runcontrol.dlgi part=ownlines P=ES.Runtype.LAMMPS OWNWHEN="theory!=KremerGrest" OWNLABEL="LAMMPS commands, with ; between them:"

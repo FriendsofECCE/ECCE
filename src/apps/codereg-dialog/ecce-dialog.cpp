@@ -23,6 +23,21 @@ using std::vector;
 
 namespace {
 
+// A shared fragment (include file=) is looked for in $ECCE_HOME/scripts/codereg;
+// run by hand or by a test, the dialog takes it from its own <ECCE_HOME>/bin.
+void setHome(const char *argv0)
+{
+  const char *home = getenv("ECCE_HOME");
+  if ((home && *home) || !argv0) return;
+  string bin(argv0);
+  size_t cut = bin.find_last_of("/\\");
+  if (cut == string::npos) return;
+  bin.erase(cut);
+  cut = bin.find_last_of("/\\");
+  if (cut == string::npos || bin.substr(cut + 1) != "bin") return;
+  wxSetEnv("ECCE_HOME", wxString::FromUTF8(bin.substr(0, cut)));
+}
+
 int inventory(const vector<string>& a)
 {
   Params p;
@@ -46,6 +61,7 @@ public:
   {
     vector<string> a;
     for (int i = 1; i < argc; i++) a.push_back(string(argv[i].ToUTF8()));
+    setHome(argv[0].ToUTF8());
 #ifdef __WXMSW__
     if (!a.empty() && a[0] == "--inventory") {
       inventory(vector<string>(a.begin() + 1, a.end()));
@@ -131,6 +147,7 @@ wxIMPLEMENT_APP_NO_MAIN(DialogApp);
 // --inventory needs no display, so it is answered before wx starts GTK.
 int main(int argc, char **argv)
 {
+  setHome(argv[0]);
   if (argc > 2 && string(argv[1]) == "--inventory")
     return inventory(vector<string>(argv + 2, argv + argc));
   return wxEntry(argc, argv);

@@ -296,11 +296,17 @@ class EcceMdRunTypePanel(EccePanel):
             EccePanel.OnChanges(self, e)
 
     def CheckDependency(self):
+        """Greys and folds the stage rows as md_runcontrol.dlgi does."""
         if EcceGlobals.Theory not in BEADS and EcceGlobals.RunType == "Molecular Dynamics":
             settling = self.stageEquilibrate.GetValue()
-            self.maxSteps.Enable(self.stageMinimise.GetValue())
-            self.equilibrationEnsemble.Enable(settling)
-            self.equilibrationSteps.Enable(settling)
+
+            def rows(on, *widgets):
+                for widget in widgets:
+                    widget.Enable(on)
+                    self.panelSizer.Show(widget, on, recursive=True)
+
+            rows(self.stageMinimise.GetValue(), self.maxSteps)
+            rows(settling, self.equilibrationEnsemble, self.equilibrationSteps)
             self.pressure.Enable(self.ensemble.GetValue() == "NPT" or
                                  (settling and self.equilibrationEnsemble.GetValue() == "NPT"))
 
