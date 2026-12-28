@@ -185,8 +185,14 @@ if len(sys.argv) > 1 and sys.argv[1] in ('--runcontrol-values', '--apply'):
     if sys.argv[1] == '--runcontrol-values':
         write(b''.join((k + '=' + t + '\n').encode('utf-8') for k, t in runcontrol_values(_model(model_lines)).items()))
     else:
+        from decimal import InvalidOperation
+        try:
+            lines = apply_values(model_lines, _values(sys.argv[3]))
+        except (InvalidOperation, ValueError):
+            sys.stderr.buffer.write(b'md.gmxtask: a run-control value is not a number.\n')
+            sys.exit(2)
         with open(sys.argv[4], 'wb') as f:
-            f.write(b''.join(apply_values(model_lines, _values(sys.argv[3]))))
+            f.write(b''.join(lines))
     sys.exit(0)
 
 # Section -> key -> value; Top holds keys outside a section.
