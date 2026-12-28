@@ -5736,6 +5736,7 @@ bool Builder::doSave()
     return doSaveAs();
   }
   wxBusyCursor busy;
+  if (p_saveProbe) p_saveProbe("busy");
 
    // Move 'em out prior to save since they cannot be properly handled
    // by our scripts or codes
@@ -5773,6 +5774,7 @@ bool Builder::doSave()
   }
   if (!abortFlag) {
     if (p_calculation->fragment(frag)) {
+      if (p_saveProbe) p_saveProbe("stored");
       bool& defined = p_fragmentsDefined[p_calculation->getURL().toString()];
       string why;
       if (defined && !Counterpoise::validate(*frag, why))
@@ -5793,6 +5795,7 @@ bool Builder::doSave()
       updateSave();
       updateResource();
       doSaveThumb();
+      if (p_saveProbe) p_saveProbe("thumb");
       notifySubject();
       return true;
     }
@@ -8340,6 +8343,26 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
         }
         if (w[0] == "savecalc" && w.size() == 1) {
           doSave();
+          return true;
+        }
+        //  "savewatch <name>": Ctrl+S on an edited structure; <name>.txt lists
+        //  every window that is on screen in the middle of the save but was
+        //  not before it (#1576), then "<stage> checked" per stage reached.
+        if (w[0] == "savewatch" && w.size() == 2) {
+          const vector<string> before = ewxShownWindows(this);
+          const set<string> base(before.begin(), before.end());
+          std::ofstream out(outdir + "/" + w[1] + ".txt");
+          p_saveProbe = [&](const char *stage) {
+            for (const string& line : ewxShownWindows(this))
+              if (!base.count(line)) out << stage << " new " << line << "\n";
+            out << stage << " checked\n";
+          };
+          setDirty(true);
+          updateSave();
+          wxCommandEvent ev(wxEVT_MENU, ID_ACCEL_SAVE);
+          ProcessWindowEvent(ev);
+          p_saveProbe = nullptr;
+          out << "dirty " << (isDirty() ? 1 : 0) << "\n";
           return true;
         }
         //  "savethumb": the calculation thumbnail, as File > Save writes it.

@@ -867,6 +867,8 @@ class Builder: public BuilderGUI,
 
       void setUnsavedState(bool changed);
       bool doSave();
+      /// Test hook "savewatch" (#1576): called at each stage of doSave().
+      std::function<void(const char*)> p_saveProbe;
       /// Test hook: ECCE_BUILDER_SCRIPT (BuilderScript.C).
       void runBuilderScript(const std::string& file);
       void prepareScript(ScriptState *st, wxTimer *timer);

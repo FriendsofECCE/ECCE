@@ -110,6 +110,71 @@ struct PopupHold {
 };
 }
 
+namespace {
+void shownWx(wxWindow *win, std::vector<std::string>& out)
+{
+  for (wxWindow *c : win->GetChildren()) {
+    if (c->IsTopLevel() || !c->IsShownOnScreen()) continue;
+    const wxRect r = c->GetScreenRect();
+    char buf[200];
+    snprintf(buf, sizeof buf, "wx %s %d,%d %dx%d",
+             (const char*)wxString(c->GetClassInfo()->GetClassName()).utf8_str(),
+             r.x, r.y, r.width, r.height);
+    out.push_back(buf);
+    shownWx(c, out);
+  }
+}
+
+#if defined(__WXGTK__)
+void nativeChildren(GdkWindow *win, std::vector<std::string>& out)
+{
+  GList *kids = gdk_window_get_children(win);
+  for (GList *l = kids; l; l = l->next) {
+    GdkWindow *c = GDK_WINDOW(l->data);
+    if (!gdk_window_is_viewable(c)) continue;
+    if (gdk_window_has_native(c)) {
+      int x = 0, y = 0;
+      gdk_window_get_origin(c, &x, &y);
+      char buf[160];
+      snprintf(buf, sizeof buf, "native %d,%d %dx%d", x, y,
+               gdk_window_get_width(c), gdk_window_get_height(c));
+      out.push_back(buf);
+    }
+    nativeChildren(c, out);
+  }
+  g_list_free(kids);
+}
+#endif
+}
+
+
+std::vector<std::string> ewxShownWindows(wxWindow *top)
+{
+  std::vector<std::string> out;
+#if defined(__WXGTK__)
+  GList *tops = gtk_window_list_toplevels();
+  for (GList *l = tops; l; l = l->next) {
+    GtkWidget *w = GTK_WIDGET(l->data);
+    GdkWindow *g = gtk_widget_get_mapped(w) ? gtk_widget_get_window(w) : NULL;
+    if (!g) continue;
+    int x = 0, y = 0;
+    gdk_window_get_origin(g, &x, &y);
+    const char *title = gtk_window_get_title(GTK_WINDOW(w));
+    char buf[300];
+    snprintf(buf, sizeof buf, "toplevel %s \"%s\" %d,%d %dx%d",
+             G_OBJECT_TYPE_NAME(w), title ? title : "", x, y,
+             gdk_window_get_width(g), gdk_window_get_height(g));
+    out.push_back(buf);
+  }
+  g_list_free(tops);
+  GtkWidget *tw = top ? (GtkWidget*)top->GetHandle() : NULL;
+  if (GdkWindow *g = tw ? gtk_widget_get_window(tw) : NULL) nativeChildren(g, out);
+#endif
+  if (top) shownWx(top, out);
+  return out;
+}
+
+
 bool ewxPopupMenuOpen() { return s_popupsOpen > 0; }
 
 

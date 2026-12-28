@@ -55,6 +55,12 @@ class wxToolBar;
 // item's own allocation is read.
 wxRect ewxToolRect(wxToolBar *bar, int toolId);
 
+/** Test hook (#1576): one line per window on screen -- the program's mapped
+    GTK top-level windows (tooltips and popups included), the native child
+    windows of `top` and its shown wx descendants -- so a caller can compare
+    the lists before and in the middle of synchronous work. */
+std::vector<std::string> ewxShownWindows(wxWindow *top);
+
 
 /**
  * This class contains a set of static utility functions that can be

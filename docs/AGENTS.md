@@ -79,8 +79,8 @@ Both scripts:
 
 `background` `gtencalc` `gtencsv` `gtendistinct` `gtenfit` `gtenpng`
 `gtenrows` `gtenselect` `gtensort` `gtenthumbs` `gtenviewer` `list` `moshow`
-`pbc` `property` `redo` `resetview` `savegro` `saveimage` `savepdb`
-`selectoverlay` `style` `undo` `viewall`
+`pbc` `property` `redo` `resetview` `residuelabels` `savegro` `saveimage`
+`savepdb` `selectoverlay` `style` `undo` `viewall`
 
 Both scripts, but not the same thing (each script keeps its own meaning):
 
@@ -114,19 +114,19 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
 `libatom` `library` `libsearch` `ligand` `ligands` `manipulator` `markclean`
 `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
-`menu` `menuenabled` `menustate` `method` `minsizes` `modal` `mode` `molsurface`
-`mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel` `paneloverlaps`
-`paneltoggle` `paneoptions` `panesize` `pertab` `pickatom` `plane` `plist`
-`plotheights` `pockets` `pointnotes` `polyhedra` `polymer` `popup` `poses`
-`progress` `propchange` `pullcsv` `quit` `receptor` `replacegroup`
-`replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
-`rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
-`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
-`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
-`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
-`select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
-`selectbonds` `selectelem` `selection` `selectnub` `sethome` `showh`
-`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
+`menu` `menuenabled` `menustate` `method` `minsizes` `modal` `mode`
+`molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel`
+`paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom`
+`plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra` `polymer`
+`popup` `poses` `progress` `propchange` `propertyitem` `pullcsv` `quit`
+`receptor` `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms`
+`residues` `rotamers` `rotationfields` `rows` `rxnenergies` `save`
+`saveimagemenu` `savemenu` `savestate` `savexyz` `scan` `scancalc` `scanclick`
+`scancompare` `scancsv` `scanjoin` `scanlayout` `scanmorse` `scanplayopt`
+`scanpng` `scanrow` `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero`
+`scfstep` `select_hetero` `select_ligand` `select_protein` `select_within`
+`selectatoms` `selectbonds` `selectelem` `selection` `selectnub` `sethome`
+`showh` `showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
 `spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
 `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
 `umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
@@ -166,14 +166,14 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `opdoswinshot` `ortho` `paneclose` `panefold` `panelfloat` `panelmode`
 `panelpaints` `panelsize` `paneorder` `panestate` `pbclayer` `pbcopen`
 `pbcpress` `pbcset` `pbcsites` `perpixel` `pick` `plotshot` `povray`
-`propswitch` `ptree` `redraws` `residuelabels` `sashdrag` `savecalc`
-`savethumb` `scale` `screen` `setcontext` `snap` `stickradius` `storedthumb`
-`stylecs` `stylerq` `surfmesh` `thumb` `timeframes` `toolclip` `tooldock`
-`toolfloat` `toolmenu` `transparency` `vibanim` `vibbandclick` `vibbandshift`
-`vibdirs` `vibdisplace` `vibfocus` `vibframe` `vibmode` `vibplay` `vibscale`
-`vibspace` `vibspectrum` `vibstarts` `vibstate` `vibstep` `vibunfocus`
-`vibvector` `vizfile` `vizthumb` `water` `wheelburst` `windowsize` `wxpick`
-`xshot` `zoomburst`
+`propswitch` `ptree` `redraws` `sashdrag` `savecalc` `savethumb` `savewatch`
+`scale` `screen` `setcontext` `snap` `stickradius` `storedthumb` `stylecs`
+`stylerq` `surfmesh` `thumb` `timeframes` `toolclip` `tooldock` `toolfloat`
+`toolmenu` `transparency` `vibanim` `vibbandclick` `vibbandshift` `vibdirs`
+`vibdisplace` `vibfocus` `vibframe` `vibmode` `vibplay` `vibscale` `vibspace`
+`vibspectrum` `vibstarts` `vibstate` `vibstep` `vibunfocus` `vibvector`
+`vizfile` `vizthumb` `water` `wheelburst` `windowsize` `wxpick` `xshot`
+`zoomburst`
 <!-- end of script commands -->
 
 `hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
