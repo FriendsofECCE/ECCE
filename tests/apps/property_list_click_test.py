@@ -122,9 +122,16 @@ def main():
             state = waitFor(os.path.join(out, "p0.txt"), time.time() + 180)
             if state is None:
                 return
+            ownWindow = set()
             for line in open(os.path.join(out, "p0.txt")):
                 if line.startswith("entry "):
                     panels.add(line.split("/", 1)[1].strip())
+                elif line.startswith("ownwindow "):
+                    ownWindow.add(line.split(None, 1)[1].strip())
+            #  A panel in a window of its own (MO Diagram, 1400x950) covers
+            #  this short screen, list included, so no later click reaches
+            #  the list: its row is not one to click.
+            panels -= ownWindow
             #  Half the steps after a wheel scroll in the list, which is
             #  how a user reaches a row the list does not show.
             for n in range(1, STEPS + 1):
@@ -173,6 +180,8 @@ def main():
                                         "not inside the tree: " + state["win"]))
                         break
                 name, x, y, w, h = rows[(n - 1) % len(rows)]
+                print("      step %d: click %r at %d %d in %s"
+                      % (n, name, x + 10, y + h // 2, state["win"]))
                 ready = os.path.join(out, "s%d.ready" % n)
                 end = time.time() + 120
                 while not os.path.exists(ready) and time.time() < end:
@@ -203,6 +212,7 @@ def main():
                     clicked.append((name, "?"))
                     break
                 clicked.append((name, state["sel"]))
+                print("      step %d: selected %r, %s" % (n, state["sel"], state["win"]))
                 if SEQUENCE:
                     modes.append((name, state.get("mo", "")))
 
