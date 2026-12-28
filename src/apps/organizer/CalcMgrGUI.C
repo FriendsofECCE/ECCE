@@ -285,8 +285,8 @@ void CalcMgrGUI::CreateControls()
     //  Same names as the right-click New from This submenu.
     wxMenu* itemMenuNew = new wxMenu;
     itemMenuNew->Append(wxID_DUPLICATE, _("Duplicate"), _T(""), wxITEM_NORMAL);
-    itemMenuNew->Append(wxID_DUPLICATE2, _("Continue from Last Geometry"), _T(""), wxITEM_NORMAL);
-    itemMenuNew->Append(wxID_DUPLICATE3, _("Continue from Final Orbitals"), _T(""), wxITEM_NORMAL);
+    itemMenuNew->Append(wxID_DUPLICATE2, _("Duplicate with Final Geometry"), _T(""), wxITEM_NORMAL);
+    itemMenuNew->Append(wxID_DUPLICATE3, _("Start from Final Orbitals"), _T(""), wxITEM_NORMAL);
     itemMenu8->AppendSubMenu(itemMenuNew, _("New from This"));
     itemMenu8->AppendSeparator();
     itemMenu8->Append(wxID_CUT, _("&Cut\tCtrl+X"), _T(""), wxITEM_NORMAL);
