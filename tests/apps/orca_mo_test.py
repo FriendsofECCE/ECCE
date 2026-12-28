@@ -294,10 +294,12 @@ def checkTree(display, data, work, mode):
         scene += "list MOs\nhold 3\nptree list\n"
     result = runBuilder(display, url, out, scene, mode=mode)
     what = "Properties list follows the shown panel, %s layout" % mode
-    steps = [("opened", "MOs"), ("menu", "Mulliken Charges")]
+    #  (step, panel shown, row highlighted): Mulliken Charges is one method
+    #  of the shared Charges row (#1554), so the list highlights "Charges".
+    steps = [("opened", "MOs", "MOs"), ("menu", "Mulliken Charges", "Charges")]
     if mode == "detail":
-        steps.append(("list", "MOs"))
-    for name, want in steps:
+        steps.append(("list", "MOs", "MOs"))
+    for name, want, row in steps:
         st = readState(out, name)
         if st is None:
             fail(what, "no state after the %s step" % name, result.log)
@@ -305,7 +307,7 @@ def checkTree(display, data, work, mode):
         shown = [s for s in st.get("shown", "").split(",") if s]
         #  The list is only filled in the list + detail layout; elsewhere
         #  it must not keep a highlight of its own.
-        wantTree = want if mode == "detail" else ""
+        wantTree = row if mode == "detail" else ""
         if st.get("tree", "") != wantTree:
             fail(what, "after %s the list highlights '%s', want '%s' "
                  "(shown: %s)" % (name, st.get("tree"), wantTree, shown))
