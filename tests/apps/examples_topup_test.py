@@ -59,15 +59,16 @@ def folder(path, mark=None):
 
 def snapshot(calcDir):
     """{relative file: (mtime_ns, size)} of one calculation folder; its own
-    sidecar by content without exampleKept, which a kept copy gains."""
+    sidecar by its sorted lines without exampleKept, which a kept copy
+    gains (FileEDSI writes the sidecar anew, sorted)."""
     out = {}
     for base, _dirs, files in os.walk(calcDir):
         for name in files:
             path = os.path.join(base, name)
             rel = os.path.relpath(path, calcDir)
             if rel == ".ecce-meta":
-                out[rel] = [l for l in open(path, errors="replace")
-                            if ":exampleKept\t" not in l]
+                out[rel] = sorted(l for l in open(path, errors="replace")
+                                  if ":exampleKept\t" not in l)
                 continue
             st = os.stat(path)
             out[rel] = (st.st_mtime_ns, st.st_size)
