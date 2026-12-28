@@ -83,6 +83,12 @@ def run(display):
         add("qst", QST)
         for name in ("water", "gone", "cut", "again", "wf"):
             add(name, WATER)
+        # A site-screen folder inside the project: its host is there, not in
+        # the project, so its row must offer the results of itself.
+        sites = os.path.join(project, "sites")
+        os.makedirs(sites)
+        shutil.copy(META, os.path.join(sites, ".ecce-meta"))
+        shutil.copytree(WATER, os.path.join(sites, "host"), symlinks=True)
         items = [("endhigh", LAST), ("noimages", LAST), ("good", LAST), ("qst", LAST),
                  ("water", "Duplicate"), ("water", LAST),
                  ("water", "Follow-up Calculations>" + menu_shape.FUKUI),
@@ -96,6 +102,7 @@ def run(display):
         cmds = os.path.join(work, "commands")
         with open(cmds, "w", encoding="utf-8") as h:
             h.write("tablecontextmenu file://%s/water\n" % project)
+            h.write("tablecontextmenu file://%s/sites\n" % project)
             for name, item in items:
                 h.write("tablecontextclick file://%s/%s %s\n" % (project, name, item))
         result = apps.run(display, "organizer", windowTimeout=60, settle=200,
@@ -108,6 +115,11 @@ def run(display):
         check(menu is not None and menu_shape.paths(menu.group(1)) == menu_shape.CALC,
               "a table row has exactly the agreed calculation menu",
               menu.group(1) if menu else log[-600:])
+        folder = re.search(r"tablecontextmenu \S+/sites: (ok.*)", log)
+        check(folder is not None and
+              "Site Screening Results" in menu_shape.paths(folder.group(1)),
+              "a nested site-screen folder's row offers its Site Screening Results",
+              folder.group(1) if folder else log[-600:])
         if os.environ.get("ECCE_ROWMENU_LOG"):
             shutil.copy(cmds, os.environ["ECCE_ROWMENU_LOG"] + ".cmds")
             with open(os.environ["ECCE_ROWMENU_LOG"], "w") as h:

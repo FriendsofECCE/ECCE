@@ -13286,8 +13286,10 @@ void CalcMgr::getContextMenu(wxMenu & menu)
   };
   //  The host calculation of a site screen (#728) is in this folder.
   auto addSiteResults = [&]() {
-    if (!itemData || !itemData->getResource()) return;
-    const EcceURL here = itemData->getResource()->getURL();
+    // A folder row of the table is the folder, not the tree's selection.
+    WxResourceTreeItemData *base = isFolder && picked ? picked : itemData;
+    if (!base || !base->getResource()) return;
+    const EcceURL here = base->getResource()->getURL();
     const EcceURL folder = isCalculationNode ? here.getParent() : here;
     // Off this machine a lookup is a round trip on the GUI thread, so an
     // SSH or server folder answers from what the tree has listed (#1273).
