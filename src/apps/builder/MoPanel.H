@@ -34,6 +34,8 @@ class WxColorSchemeButton;
 class wxGauge;
 class wxStaticText;
 class wxTextCtrl;
+class wxChoice;
+class SingleGrid;
 
 namespace DensityPlane { class Evaluator; }
 
@@ -173,6 +175,9 @@ class MoPanel : public MoGUI,
      void setGridSpacing(double a) { p_gridSpacing = a > 0 ? a : 0.1; }
      /** Set the slider to log10(isovalue) and re-check the grid faces. */
      void setIsoLog(double isoLog);
+     /** Choose an orbital's starting isovalue, "90" (encloses 90 % of the
+         orbital) or "0.05" (au), as the Start at list does; false if unknown. */
+     bool chooseIsoPreset(const string& which);
      /** Run `render` with the drawn orbital/density recomputed on a grid
          `factor` times finer, then redraw the on-screen one (Save Image). */
      bool renderOnFineGrid(int factor, const std::function<bool()>& render);
@@ -311,6 +316,8 @@ class MoPanel : public MoGUI,
       void onEspRangeFocusLost(wxFocusEvent& event);
       void showEspRangeControls(bool show);
       void onFieldTypeChanged(wxCommandEvent& event);
+      void onIsoPreset(wxCommandEvent& event);
+      double orbitalStartIsoLog(SingleGrid *grid, bool report);
       void chooseMoFieldType();
       string selectedFieldKey() const;
       void updateFieldNote();
@@ -378,6 +385,8 @@ class MoPanel : public MoGUI,
       ewxTextCtrl *p_fieldCut = 0;
       string p_espDrawnType;     // field type of the surface on screen
       string p_drawnType;        // any field type drawn; empty before one
+      wxChoice *p_isoPreset = nullptr; // an orbital's starting isovalue
+      int p_isoPresetIndex = 0;  // 0: encloses 90 % of the orbital, 1: 0.05 au
 
 
       //  The selected MO's atomic-orbital composition (#161), from the

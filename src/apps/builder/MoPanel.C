@@ -637,7 +637,24 @@ bool MoPanel::Create(IPropCalculation *calculation,
    isoRow->Add(isoLabel, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
    isoRow->Add(p_slider, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 3);
    isoRow->Add(isoUnit, 0, wxALIGN_CENTER_VERTICAL);
-   p->SetSizer(isoRow);
+   //  The box's own drop-down holds the slider, so the starting values are
+   //  a list of their own; only orbitals have them (onFieldTypeChanged).
+   p_isoPreset = new ewxChoice(p, wxID_ANY);
+   p_isoPreset->Append(_("90 % of the orbital"));
+   p_isoPreset->Append(_("0.05 au"));
+   p_isoPreset->SetSelection(p_isoPresetIndex);
+   p_isoPreset->SetToolTip(_("Where each orbital's surface starts: the "
+      "surface that encloses 90 % of the orbital's probability, or a fixed "
+      "0.05 au. Typing a number or the slider still sets the drawn one."));
+   p_isoPreset->Bind(wxEVT_CHOICE, &MoPanel::onIsoPreset, this);
+   wxBoxSizer *presetRow = new wxBoxSizer(wxHORIZONTAL);
+   presetRow->Add(new ewxStaticText(p, wxID_STATIC, _("Start at")), 0,
+                  wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
+   presetRow->Add(p_isoPreset, 0, wxALIGN_CENTER_VERTICAL);
+   wxBoxSizer *isoRows = new wxBoxSizer(wxVERTICAL);
+   isoRows->Add(isoRow, 0);
+   isoRows->Add(presetRow, 0, wxTOP, 3);
+   p->SetSizer(isoRows);
 
    buildEspRangeControls();
    buildFieldViewControls();
@@ -2402,15 +2419,8 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       //  An orbital starts at the surface enclosing 90 % of its probability:
       //  a share of the orbital, unlike a share of max|psi|, which follows how
       //  close the grid comes to the peak (0.1 A moved it 40 %).
-      if (fieldtype == "MO" || fieldtype == "Localised MO") {
-         double inBox = 0;
-         const double iso90 = enclosingIsovalue(grid, 0.90, inBox);
-         if (iso90 > 0) isovalue = log10(iso90);
-         if (inBox > 0 && inBox < 0.95)
-            fprintf(stderr, "MOPANEL: the grid box holds only %.0f %% of the "
-                    "orbital; the surface encloses 90 %% of that part\n",
-                    100.0 * inBox);
-      }
+      if (fieldtype == "MO" || fieldtype == "Localised MO")
+         isovalue = orbitalStartIsoLog(grid, true);
       //  ELF and LOL run 0..1, s of an NCI surface about 0..2: the slider
       //  is a log10 one, and these views are driven from the row's boxes.
       bool nciView = false;
@@ -3139,6 +3149,46 @@ bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
 
 
 /** Move the isovalue slider as a drag does (scene command "moiso"). */
+//  log10 of an orbital's starting isovalue on `grid` for the Start at
+//  choice; `report` logs a box that holds too little of the orbital.
+double MoPanel::orbitalStartIsoLog(SingleGrid *grid, bool report)
+{
+   const double s_fixed = 0.05;
+   if (p_isoPresetIndex == 1 || !grid) return log10(s_fixed);
+   double inBox = 0;
+   const double iso90 = enclosingIsovalue(grid, 0.90, inBox);
+   if (report && inBox > 0 && inBox < 0.95)
+      fprintf(stderr, "MOPANEL: the grid box holds only %.0f %% of the "
+              "orbital; the surface encloses 90 %% of that part\n",
+              100.0 * inBox);
+   return iso90 > 0 ? log10(iso90) : log10(s_fixed);
+}
+
+
+//  The next orbital starts at the chosen value, and the drawn one moves to
+//  it now.
+void MoPanel::onIsoPreset(wxCommandEvent& event)
+{
+   p_isoPresetIndex = std::max(0, event.GetSelection());
+   if (p_drawnType != "MO" && p_drawnType != "Localised MO") return;
+   SingleGrid *grid = getFW().getSceneGraph().getCurrentGrid();
+   if (!grid || !grid->fieldData()) return;
+   setIsoLog(orbitalStartIsoLog(grid, false));
+}
+
+
+bool MoPanel::chooseIsoPreset(const string& which)
+{
+   const int k = which == "90" ? 0 : which == "0.05" ? 1 : -1;
+   if (k < 0 || !p_isoPreset) return false;
+   p_isoPreset->SetSelection(k);
+   wxCommandEvent ev(wxEVT_CHOICE, p_isoPreset->GetId());
+   ev.SetInt(k);
+   onIsoPreset(ev);
+   return true;
+}
+
+
 void MoPanel::setIsoLog(double isoLog)
 {
    p_slider->SetValue(isoLog);
@@ -4347,6 +4397,16 @@ void MoPanel::onFieldTypeChanged(wxCommandEvent& event)
    const bool fieldView = fieldViewSelected(&nciSel);
    showEspRangeControls(esp);
    showFieldViewControls(fieldView, nciSel);
+   {
+      const string key = selectedFieldKey();
+      const bool orbital = key == "MO" || key == "Localised MO";
+      if (p_isoPreset && orbital != p_isoPreset->IsShown()) {
+         p_isoPreset->GetContainingSizer()->ShowItems(orbital);
+         p_isoPreset->GetParent()->InvalidateBestSize();
+         p_isoPreset->GetParent()->Layout();
+         Layout();
+      }
+   }
    updateFieldNote();
    if (IsShownOnScreen())
       if (auto *builder = PropertyPanel::builder())

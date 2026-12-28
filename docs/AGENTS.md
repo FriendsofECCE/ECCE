@@ -158,7 +158,7 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `gttitle` `gtunfocusall` `gtupdate` `handturn` `hold` `idleframes`
 `importfile` `isolobe` `isotest` `labels` `layerpasses` `layout` `mo` `mobar`
 `moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid` `mogridspacing` `moiso`
-`mopanel` `moselect` `motable` `mowait` `narrowcolumn` `nmcheck` `nmhide`
+`mopanel` `mopreset` `moselect` `motable` `mowait` `narrowcolumn` `nmcheck` `nmhide`
 `nmstep` `nmtest` `nmvect` `offscreen` `opacity` `opdosatoms` `opdosclick`
 `opdoscsv` `opdosint` `opdoslayout` `opdosmore` `opdosoccupied` `opdosopen`
 `opdospng` `opdosrange` `opdosreset` `opdosselect` `opdosshape` `opdosshow`
@@ -953,13 +953,16 @@ points per axis are a minimum (#1557). `gridfaces <name>` also writes `dim`
 rounds included), `enclosed` (the share of the integral of field² over the grid
 where |field| is at least the isovalue) and `norm` (that integral in bohr⁻³, about
 1 for an orbital the box holds whole); `mogridspacing <A>` sets the spacing of
-the next compute. An orbital (MO or localised MO) starts at the isovalue whose
-surface encloses 90 % of the orbital's probability on the grid, so it does not
-depend on the spacing; a box that holds less than 95 % of the orbital logs
+the next compute. An orbital (MO or localised MO) starts at the value of the
+**Start at** list under the Isovalue box: "90 % of the orbital" (default; the
+isovalue whose surface encloses 90 % of the orbital's probability on the grid,
+recomputed per orbital, so it does not depend on the spacing) or "0.05 au"
+(fixed). Choosing one moves the drawn surface and holds for the next orbital;
+scene command `mopreset 90|0.05`. A box that holds less than 95 % of the orbital logs
 `MOPANEL: the grid box holds only N % of the orbital`. A recompute of the same
 surface (a grown box, Save Image) keeps the slider's value. `tests/apps/surface_smooth_test.py`
 judges spacing and facets from it and `exportiso`, and compares the starting
-isovalue at 0.1 and 0.2 A. Use it for documentation figures. The image is drawn from the viewer the
+isovalue at 0.1 and 0.2 A for both presets. Use it for documentation figures. The image is drawn from the viewer the
 scene script itself drives, so `viewall`, `zoom` and `rotate` before it show
 in the PNG with or without `ECCE_VIEWER_SCENE_HOLD` (#1090). `depthcue on|off` runs the Depth cueing toggle's handler (#1214); `ortho on|off`
 switches the camera between orthographic and perspective (then frames the

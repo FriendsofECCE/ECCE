@@ -13,7 +13,8 @@ At the default isovalue, through the panel's own Compute:
   - the two O2 MOs again on a grid of COARSE A: the starting isovalue
     (the surface enclosing 90 % of the orbital's psi^2 on the grid) agrees
     with the default grid's within ISO_AGREE, and on both grids the
-    surface encloses ENCLOSED +- ENCLOSED_TOL of the integral.
+    surface encloses ENCLOSED +- ENCLOSED_TOL of the integral; with the
+    Start at list on "0.05 au" ("mopreset 0.05") both grids start at 0.05.
 
 Scene commands: "gridfaces" (points per axis, box, compute ms) and
 "exportiso" (the drawn triangles with their normals).  --shot DIR saves
@@ -70,10 +71,12 @@ ENCLOSED = 0.90
 ENCLOSED_TOL = 0.02
 
 
-def scene(field, mo, shot, spacing=None):
+def scene(field, mo, shot, spacing=None, preset=None):
     lines = ["mofield " + field]
     if spacing:
         lines.append("mogridspacing %g" % spacing)
+    if preset:
+        lines.append("mopreset " + preset)
     if mo:
         lines.append("moselect %d" % mo)
     lines += ["mopanel run", "gridfaces faces", "exportiso lobes"]
@@ -258,6 +261,24 @@ def main():
                           (": " + ", ".join(why)) if why else ""))
                 if why:
                     failures.append(cname)
+                #  The 0.05 au preset, chosen before the orbital is drawn,
+                #  gives 0.05 on both grids.
+                for spacing in (None, COARSE):
+                    pname = "%s-005%s" % (name, "-coarse" if spacing else "")
+                    url = base.makeCalc(data, pname, source=source)
+                    out = os.path.join(work, pname)
+                    res = base.runBuilder(display, url, out,
+                                          scene(field, mo, None, spacing,
+                                                "0.05"))
+                    got = readFaces(out)
+                    ok = got is not None and not res.crashed and \
+                        abs(got["iso"][0] - 0.05) < 1e-6
+                    print("%s %s: 0.05 au preset gives %s" % (
+                        "ok   " if ok else "FAIL ", pname,
+                        "%.4f" % got["iso"][0] if got else "no result"))
+                    if not ok:
+                        failures.append(pname)
+                        print((res.log or "")[-1500:])
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + "; ".join(failures) if failures else "PASSED")

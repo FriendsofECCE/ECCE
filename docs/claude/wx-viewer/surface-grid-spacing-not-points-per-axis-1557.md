@@ -26,3 +26,7 @@ closer to the peak. It is now the |psi| whose surface encloses 90 % of the
 grid's integral of psi^2 (`enclosingIsovalue`, a psi^2-weighted histogram
 over log10|psi|), which hardly depends on the spacing. `mogridspacing <A>`
 and `gridfaces`' `enclosed`/`norm` lines let the test compare 0.1 and 0.2 A.
+The Isovalue box's drop-down holds the slider (SliderCombo, shared with
+other panels), so the presets are a separate "Start at" list under it,
+shown only for MO and Localised MO: "90 % of the orbital" or "0.05 au"
+(`p_isoPresetIndex`, scene command `mopreset 90|0.05`).

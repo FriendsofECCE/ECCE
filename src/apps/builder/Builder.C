@@ -8958,9 +8958,9 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
         //  share of the integral of field^2 over the grid where |field| is at
         //  least that isovalue, with the integral itself in bohr^-3
         //  ("enclosed", "norm").  "mogridspacing <A>": the spacing of the
-        //  next compute.
+        //  next compute.  "mopreset 90|0.05": the Start at list.
         if ((w[0] == "moselect" || w[0] == "gridfaces" ||
-             w[0] == "mogridspacing") && w.size() == 2) {
+             w[0] == "mogridspacing" || w[0] == "mopreset") && w.size() == 2) {
           MoPanel *mo = 0;
           set<PropertyPanel*> mp =
               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this);
@@ -8971,6 +8971,9 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
           if (w[0] == "moselect")
             return mo->selectRowForMo(atoi(w[1].c_str())) ||
                    s.fail("moselect: no MO " + w[1]);
+          if (w[0] == "mopreset")
+            return mo->chooseIsoPreset(w[1]) ||
+                   s.fail("mopreset: 90 or 0.05, not " + w[1]);
           if (w[0] == "mogridspacing") {
             mo->setGridSpacing(atof(w[1].c_str()));
             return true;
