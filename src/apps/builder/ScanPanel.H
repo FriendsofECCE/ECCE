@@ -12,7 +12,7 @@ class wxCheckBox;
 class wxChoice;
 class wxTextCtrl;
 class wxGrid;
-class wxRadioBox;
+class wxRadioButton;
 class wxGridEvent;
 class Fragment;
 class TaskJob;
@@ -58,6 +58,8 @@ class ScanPanel : public VizPropertyPanel
 
       /** "table=<0|1> plotShown=<0|1> gridShown=<0|1> plotH=<px> gridH=<px>". For tests. */
       std::string viewState() const;
+      /// The Show switch, the panel and its top row on screen (test hook).
+      std::string switchPlace() const;
 
       /** Number of scan points shown. */
       int points() const { return (int)p_coord.size(); }
@@ -187,7 +189,8 @@ class ScanPanel : public VizPropertyPanel
       EnergyUnitChoice::Unit p_shownUnit = EnergyUnitChoice::DEFAULT_UNIT;  // of the window field
       XYPlotCanvas *p_plot;
       wxGrid *p_grid;
-      wxRadioBox *p_view;
+      wxRadioButton *p_graph;   // the Show switch: Graph or Table
+      wxRadioButton *p_table;
       wxStaticText *p_status;
       PlaybackControl *p_playback;
       PlaybackExtras *p_extras;

@@ -14,7 +14,7 @@
 #include <wx/textctrl.h>
 #include <wx/filename.h>
 #include <wx/grid.h>
-#include <wx/radiobox.h>
+#include <wx/radiobut.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/scrolwin.h>
@@ -122,7 +122,7 @@ BEGIN_EVENT_TABLE(ScanPanel, VizPropertyPanel)
 END_EVENT_TABLE()
 
 ScanPanel::ScanPanel()
-  : VizPropertyPanel(), p_selected(-1), p_unit(NULL), p_plot(NULL), p_grid(NULL), p_view(NULL),
+  : VizPropertyPanel(), p_selected(-1), p_unit(NULL), p_plot(NULL), p_grid(NULL), p_graph(NULL), p_table(NULL),
     p_status(NULL), p_playback(NULL), p_extras(NULL), p_delay(500), p_syncing(false),
     p_morse(NULL), p_window(NULL), p_windowUnit(NULL), p_morseText(NULL)
 {
@@ -131,7 +131,7 @@ ScanPanel::ScanPanel()
 ScanPanel::ScanPanel(IPropCalculation *calculation,
         wxWindow *parent, wxWindowID id, const wxPoint& pos,
         const wxSize& size, long style, const wxString& name)
-  : VizPropertyPanel(), p_selected(-1), p_unit(NULL), p_plot(NULL), p_grid(NULL), p_view(NULL),
+  : VizPropertyPanel(), p_selected(-1), p_unit(NULL), p_plot(NULL), p_grid(NULL), p_graph(NULL), p_table(NULL),
     p_status(NULL), p_playback(NULL), p_extras(NULL), p_delay(500), p_syncing(false),
     p_morse(NULL), p_window(NULL), p_windowUnit(NULL), p_morseText(NULL)
 {
@@ -167,10 +167,17 @@ bool ScanPanel::Create(IPropCalculation *calculation,
 
   //  In view: Show, New calculation and the plot; the rest is folded (#1232).
   wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);   // wraps in a narrow dock
-  wxString views[] = {"Graph", "Table"};
-  p_view = new wxRadioBox(this, ID_VIEW, "Show", wxDefaultPosition,
-                          wxDefaultSize, 2, views, 1, wxRA_SPECIFY_ROWS);
-  bar->Add(p_view, 0, wxRIGHT, 12);
+  //  Two buttons in the row, no framed box: GTK's framed radio box was
+  //  taller than the button beside it and covered the list in a low column.
+  wxBoxSizer *show = new wxBoxSizer(wxHORIZONTAL);
+  show->Add(new wxStaticText(this, wxID_ANY, "Show:"), 0,
+            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  p_graph = new wxRadioButton(this, ID_VIEW, "Graph", wxDefaultPosition,
+                              wxDefaultSize, wxRB_GROUP);
+  p_table = new wxRadioButton(this, ID_VIEW, "Table");
+  show->Add(p_graph, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  show->Add(p_table, 0, wxALIGN_CENTER_VERTICAL);
+  bar->Add(show, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
   bar->Add(new wxButton(this, ID_NEWCALC, "New calculation from this point"), 0,
            wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_options = new OptionsFold(this, "/ScanPanel/OptionsOpen",
@@ -292,7 +299,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   Bind(wxEVT_CHOICE, &ScanPanel::OnUnit, this, ID_UNIT);
   Bind(wxEVT_BUTTON, &ScanPanel::OnExport, this, ID_EXPORT);
   Bind(wxEVT_BUTTON, &ScanPanel::OnNewCalc, this, ID_NEWCALC);
-  Bind(wxEVT_RADIOBOX, &ScanPanel::OnView, this, ID_VIEW);
+  Bind(wxEVT_RADIOBUTTON, &ScanPanel::OnView, this, ID_VIEW);
   Bind(wxEVT_CHECKBOX, &ScanPanel::OnMorse, this, ID_MORSE);
   Bind(wxEVT_TEXT_ENTER, &ScanPanel::OnMorse, this, ID_WINDOW);
   Bind(wxEVT_BUTTON, &ScanPanel::OnCompare, this, ID_COMPARE);
@@ -437,7 +444,7 @@ void ScanPanel::refresh()
 // gets the full height; the choice is remembered for the next panel.
 void ScanPanel::showView(bool table)
 {
-  p_view->SetSelection(table ? 1 : 0);
+  (table ? p_table : p_graph)->SetValue(true);
   p_plotArea->Show(!table);
   p_plot->Show(!table);
   p_grid->Show(table);
@@ -448,14 +455,24 @@ std::string ScanPanel::viewState() const
 {
   char buf[160];
   snprintf(buf, sizeof buf, "table=%d plotShown=%d gridShown=%d plotH=%d gridH=%d",
-           p_view->GetSelection(), p_plot->IsShown(), p_grid->IsShown(),
+           p_table->GetValue() ? 1 : 0, p_plot->IsShown(), p_grid->IsShown(),
            p_plot->GetSize().y, p_grid->GetSize().y);
+  return buf;
+}
+
+std::string ScanPanel::switchPlace() const
+{
+  const wxRect r = p_graph->GetScreenRect().Union(p_table->GetScreenRect());
+  const wxRect p = GetScreenRect();
+  char buf[160];
+  snprintf(buf, sizeof buf, "switch %d %d %d %d panel %d %d %d %d",
+           r.x, r.y, r.width, r.height, p.x, p.y, p.width, p.height);
   return buf;
 }
 
 void ScanPanel::OnView(wxCommandEvent&)
 {
-  setTableView(p_view->GetSelection() == 1);
+  setTableView(p_table->GetValue());
 }
 
 void ScanPanel::setTableView(bool table)
