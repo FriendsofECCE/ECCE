@@ -30,3 +30,6 @@ The Isovalue box's drop-down holds the slider (SliderCombo, shared with
 other panels), so the presets are a separate "Start at" list under it,
 shown only for MO and Localised MO: "90 % of the orbital" or "0.05 au"
 (`p_isoPresetIndex`, scene command `mopreset 90|0.05`).
+The per-atom walk (localised orbitals, no results.h5, ECCE_SURFACE_PROPS=1;
+`MoPanel::computesByWalk` mirrors ComputeMoCmd's condition) took 37 s for
+benzene at 2e6 points and timed out the surface tests: it is capped at 3e5.

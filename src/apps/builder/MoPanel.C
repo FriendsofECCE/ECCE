@@ -2190,6 +2190,9 @@ void MoPanel::requestedGrid(int dim[3], double box[6], int factor)
    //  seconds of density for a 50-atom molecule on a laptop.  A saved image
    //  (factor > 1) is finer by the factor, up to 160^3.
    const double s_maxPoints = 2.0e6, s_maxFinePoints = 160.0 * 160.0 * 160.0;
+   //  The per-atom walk is several times slower per point (37 s for benzene
+   //  at 2 million): it gets a coarser grid instead of a minute's wait.
+   const double s_maxWalkPoints = 3.0e5, s_maxWalkFinePoints = 1.0e6;
    // Could not do this at create time becaus fragment is not yet set
    updateGridDlg();
    bool uniform;
@@ -2199,7 +2202,9 @@ void MoPanel::requestedGrid(int dim[3], double box[6], int factor)
    p_griddlg->getExtent(b[0], b[1], b[2], b[3], b[4], b[5]);
    std::copy(b, b + 6, box);
    factor = std::max(1, factor);
-   const double cap = factor > 1 ? s_maxFinePoints : s_maxPoints;
+   const bool walk = computesByWalk();
+   const double cap = factor > 1 ? (walk ? s_maxWalkFinePoints : s_maxFinePoints)
+                                 : (walk ? s_maxWalkPoints : s_maxPoints);
    double h = p_gridSpacing / factor;
    for (int tries = 0; tries < 400; tries++, h *= 1.02) {
       double total = 1.0;
@@ -2820,6 +2825,34 @@ void MoPanel::drawSelected()
 }
 
 
+//  The orbitals from results.h5 for the shown geometry, built once per
+//  geometry; false without a usable file.
+bool MoPanel::evaluatorFromResults()
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   vector<string> symbols;
+   vector<double> coords;
+   if (!frag || !MoAoBasis::fragmentGeometry(frag, symbols, coords))
+      return false;
+   if (!p_evaluator || p_evaluator->symbols != symbols ||
+       p_evaluator->coordsAng != coords) {
+      p_evaluator = std::make_shared<DensityPlane::Evaluator>();
+      if (!p_evaluator->build(getCalculation(), frag))
+         p_evaluator->fromResults = false;
+   }
+   return p_evaluator->fromResults;
+}
+
+
+//  ComputeMoCmd walks the basis atom by atom for localised orbitals, without
+//  results.h5, or under ECCE_SURFACE_PROPS=1 (its own condition).
+bool MoPanel::computesByWalk()
+{
+   return getenv("ECCE_SURFACE_PROPS") ||
+          selectedFieldKey() == "Localised MO" || !evaluatorFromResults();
+}
+
+
 /**
  * Compute the selected orbital in threads, from results.h5.  False when that
  * cannot be done (no such file, a localised orbital) or is not needed (the
@@ -2844,18 +2877,7 @@ bool MoPanel::startBackground(int round)
    wanted.corner(job->box[1], job->box[3], job->box[5]);
    if (cached && cached->compare(&wanted)) return false;
 
-   SGFragment *frag = sg.getFragment();
-   vector<string> symbols;
-   vector<double> coords;
-   if (!frag || !MoAoBasis::fragmentGeometry(frag, symbols, coords))
-      return false;
-   if (!p_evaluator || p_evaluator->symbols != symbols ||
-       p_evaluator->coordsAng != coords) {
-      p_evaluator = std::make_shared<DensityPlane::Evaluator>();
-      if (!p_evaluator->build(getCalculation(), frag))
-         p_evaluator->fromResults = false;
-   }
-   if (!p_evaluator->fromResults) return false;
+   if (!evaluatorFromResults()) return false;
 
    job->ev = p_evaluator;
    job->mo = getSelectedMo();

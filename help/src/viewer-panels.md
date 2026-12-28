@@ -90,7 +90,8 @@ drawn surface to it, and the choice holds for the next orbital. Type a number an
 discarding it. The orbital or density is computed on a grid of points 0.1 Å
 apart around the molecule, fine enough that a small molecule's surface is
 smooth. For a large molecule the spacing widens so that the grid stays under
-2 million points; a long computation shows a progress bar with **Cancel**.
+2 million points (300 000 for localised orbitals and for calculations without
+stored orbitals in results.h5, which are computed more slowly); a long computation shows a progress bar with **Cancel**.
 **Define Grid...** sets a larger number of points per axis than that.
 
 - **Density**: total electron density ρ(r). The surface encloses the region

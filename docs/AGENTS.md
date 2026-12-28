@@ -947,7 +947,8 @@ its dialogs answered. At factor 2 or 4 the shown orbital/density is recomputed
 on a grid `factor` times finer in spacing (at most 160^3 points) for the render
 only, then redrawn as before (log line `MOPANEL: fine grid NXxNYxNZ (screen
 ...)`). The MOs panel's own grid (orbitals, densities, ELF/LOL/NCI) is spaced
-0.1 A, widened only to stay under 2 million points; the Define Grid dialog's
+0.1 A, widened only to stay under 2 million points (300 000 when it is computed
+by the per-atom walk: localised orbitals, no results.h5, `ECCE_SURFACE_PROPS=1`); the Define Grid dialog's
 points per axis are a minimum (#1557). `gridfaces <name>` also writes `dim`
 (points per axis) and `ms` (grid compute time of the last Compute, face-check
 rounds included), `enclosed` (the share of the integral of field² over the grid
