@@ -66,7 +66,7 @@ their link to it.
 A calculation you have already set up or run can become the first step of a
 workflow.
 
-1. Right-click the calculation in the tree and choose **Make Workflow...**.
+1. Right-click the calculation in the tree and choose **Workflow > Make Workflow...**.
 2. Give the workflow a name (the default is the calculation's name followed
    by `_workflow`) and choose **OK**.
 
@@ -77,7 +77,7 @@ calculation's box selected. A finished calculation's results are carried over
 to the next step as for any finished step, so add the next steps from its box
 or with **Apply Recipe**.
 
-**Move into Workflow** in the same menu lists the workflows already in the
+**Workflow > Move into** *name* in the same menu lists the workflows already in the
 folder and moves the calculation into the chosen one as an unlinked step.
 
 Both items are greyed out, with the reason as their tip, for a calculation
@@ -98,8 +98,8 @@ gathered into one workflow afterwards.
 
 1. Open their folder and select the calculations in the project table (Ctrl-
    or Shift-click). They must all be in that one folder.
-2. Right-click one of them and choose **Make Workflow from Selected...**, or
-   **Move Selected into Workflow** and a workflow of the folder.
+2. Right-click one of them and choose **Workflow > Make Workflow from Selected...**, or
+   **Workflow > Move Selected into** and a workflow of the folder.
 3. The dialog shows the links ECCE proposes between the calculations, for
    example `scan → product (geometry)`. Untick any that is wrong, give a new
    workflow its name and choose **Move**.
@@ -112,7 +112,7 @@ the workflow.
 A link is proposed into a calculation from:
 
 - the calculation whose orbitals or Hessian it started from, when it was made
-  with **New from This > Continue from Final Orbitals** or took a Hessian
+  with **Duplicate with Final Orbitals** or took a Hessian
   from another step;
 - otherwise, a calculation whose final structure is its starting structure:
   the same atoms in the same order, every interatomic distance within

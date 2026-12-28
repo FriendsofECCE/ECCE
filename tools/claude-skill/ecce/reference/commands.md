@@ -26,7 +26,7 @@ Exit codes: 0 all done; 1 something not done (or no answer in time); 2 no runnin
 | `ecce-annotate <calc>... "text"` | Sets the Annotation; `""` clears it. Works without a running ECCE for local data. |
 | `ecce-move <calc or folder>... <folder>` | Moves within the same data store. Refuses Submitted, Running or Waiting jobs, and never overwrites. |
 | `ecce-rename <calc or folder> <new name>` | Renames. |
-| `ecce-rerun [--last-geometry] [cores=N] [wall="D H:M"] [on=MACHINE] [launch] <calc>...` | New from This > Rerun: a copy `<name>_r2`, `_r3`, ... in the same folder, Ready, with its results removed. `--last-geometry` starts from the last geometry in the stored trace (terminating a running original first). `launch` submits the copy. |
+| `ecce-rerun [--last-geometry] [cores=N] [wall="D H:M"] [on=MACHINE] [launch] <calc>...` | Duplicate: a copy `<name>_r2`, `_r3`, ... in the same folder, Ready, with its results removed. `--last-geometry` starts from the last geometry in the stored trace (terminating a running original first). `launch` submits the copy. |
 
 Commands that work on the stored data directly (no running ECCE needed for local data):
 

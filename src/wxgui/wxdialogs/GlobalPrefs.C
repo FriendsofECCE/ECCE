@@ -1174,7 +1174,7 @@ void GlobalPrefs::createDataPage(wxWindow* page)
   fbox->Add(p_discardBinaries, 0, wxLEFT|wxRIGHT|wxTOP, PAD);
   fbox->Add(new ewxStaticText(fs, wxID_ANY,
       _("Applies to jobs that finish afterwards, Gaussian 16 checkpoints only.\n"
-        "Continue from Final Orbitals then reads the orbitals from results.h5\n"
+        "Duplicate with Final Orbitals then reads the orbitals from results.h5\n"
         "(the same basis set and atoms are needed).")),
       0, wxALL, PAD);
   outer->Add(fbox, 0, wxGROW|wxALL, PAD);

@@ -786,8 +786,8 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  * sitescreenresults <url>
  *                 Site Screening Results for the folder of <url>, as above
  * duplicate <url> [last|ask:start|ask:last|ask:cancel]
- *                 right-click <url> > New from This > Duplicate (or Continue
- *                 from Last Geometry; ask: = the menu item with that answer to
+ *                 right-click <url> > Duplicate (or Duplicate with Final
+ *                 Geometry; ask: = the menu item with that answer to
  *                 its question which structure); the tree's selection and
  *                 collapse events during it, then the tree
  * size <w> <h>   resize the Organizer window
@@ -4180,8 +4180,10 @@ void CalcMgr::runTestCommand(const string& line)
         p_treeCtrl->SelectItem(node->GetId());
         for (int i = 0; i < 40; i++) { wxYield(); wxMilliSleep(50); }
       }
+      menuSource(p_treeCtrl);
       wxMenu menu;
       getContextMenu(menu);
+      p_popupOnTree = false;
       outcome = "ok" + testContextMenuLabels(menu);
     } else if (command == "rmtask") {
       // "rmtask URL LABEL": selects URL and runs its Run Mgmt menu item
@@ -6861,7 +6863,7 @@ void CalcMgr::OnDuplicateClick( wxCommandEvent& event )
         if (moved) {
           p_feedback->clearMessage();
           setMessage("The copy has the structure " + name + " started from. "
-                     "Continue from Last Geometry takes the one it ended on.");
+                     "Duplicate with Final Geometry takes the one it ended on.");
         }
       }
     } else {
@@ -7215,7 +7217,7 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
     string why;
     WxResourceTreeItemData *copy = 0;
     if (lastGeom) {
-      // The Continue from Last Geometry copy; its coordinates are the last
+      // The Duplicate with Final Geometry copy; its coordinates are the last
       // trace step, not the input's.
       copy = duplicate(item, false, next);
       if (copy) resetWithLastGeom(copy);
@@ -8157,6 +8159,23 @@ void CalcMgr::newSeries(const EcceURL& templ, const vector<string>& sources,
 
 
 
+vector<string> CalcMgr::anotherCodeSources(const vector<EcceURL>& rows)
+{
+  vector<string> sources;
+  for (size_t i = 0; i < rows.size(); i++) {
+    // The tree's listing first: the menu asks this, and off this machine
+    // a lookup is a round trip (#1273).
+    WxResourceTreeItemData *n = findNode(rows[i], false, true);
+    Resource *r = n && n->getResource() ? n->getResource()
+                                        : EDSIFactory::getResource(rows[i]);
+    if ((dynamic_cast<ICalculation*>(r) && dynamic_cast<PropertyTask*>(r)) ||
+        GromacsCalc::isRun(r))
+      sources.push_back(rows[i].toString());
+  }
+  return sources;
+}
+
+
 /**
  * The codes Continue in Another Code offers: those ticked in Preferences >
  * Codes (#1049), then GROMACS from the user's own files.
@@ -8183,7 +8202,7 @@ static vector<std::pair<string, string> > anotherCodeList()
 
 
 /*!
- * New from This > Continue in Another Code (#1037).  The first calculation is made
+ * Tools > New Calculations in Another Code (#1037).  The first calculation is made
  * from the first selected one and opened in the Calculation Editor, where the
  * user sets the theory, run type, basis set and launch settings once;
  * finishAnotherCode then copies that setup to the others through
@@ -8196,14 +8215,7 @@ void CalcMgr::OnAnotherCodeClick( wxCommandEvent& event )
     p_anotherDialog->Raise();
     return;
   }
-  vector<EcceURL> rows = launchSelection();
-  vector<string> sources;
-  for (size_t i = 0; i < rows.size(); i++) {
-    Resource *r = EDSIFactory::getResource(rows[i]);
-    if ((dynamic_cast<ICalculation*>(r) && dynamic_cast<PropertyTask*>(r)) ||
-        GromacsCalc::isRun(r))
-      sources.push_back(rows[i].toString());
-  }
+  vector<string> sources = anotherCodeSources(launchSelection());
   if (sources.empty()) {
     setMessage("Select one or more calculations first.", WxFeedback::INFO);
     return;
@@ -8740,7 +8752,7 @@ bool CalcMgr::getAuthorization(AuthEvent& event)
 /*!
  * wxEVT_COMMAND_MENU_SELECTED event handler for wxID_DUPLICATE3
  *
- * Like Continue from Last Geometry, and the duplicate also carries
+ * Like Duplicate with Final Geometry, and the duplicate also carries
  * the source's final orbitals, which belong to that geometry.
  */
 void CalcMgr::OnDuplicate3Click( wxCommandEvent& event )
@@ -13140,6 +13152,33 @@ bool CalcMgr::anyReconnectable(const vector<EcceURL>& urls)
 }
 
 
+//  Separators are appended wherever a group ends; this drops the ones that
+//  would stand first, last or twice in a row, so a group left empty by the
+//  selection takes its separators with it.  `from` is the first item the
+//  caller's builder added.
+static void tidySeparators(wxMenu& menu, size_t from)
+{
+  vector<wxMenuItem*> drop;
+  bool previousSeparator = from == 0 ||
+      menu.FindItemByPosition(from - 1)->IsSeparator();
+  wxMenuItem *last = 0;
+  for (size_t i = from; i < menu.GetMenuItemCount(); i++) {
+    wxMenuItem *it = menu.FindItemByPosition(i);
+    if (it->IsSeparator()) {
+      if (previousSeparator) drop.push_back(it);
+      else last = it;
+      previousSeparator = true;
+    } else {
+      previousSeparator = false;
+      last = 0;
+      if (it->GetSubMenu()) tidySeparators(*it->GetSubMenu(), 0);
+    }
+  }
+  if (last) drop.push_back(last);
+  for (wxMenuItem *it : drop) menu.Destroy(it);
+}
+
+
 void CalcMgr::getContextMenu(wxMenu & menu)
 {
   ResourceType * resType = 0;
@@ -13150,6 +13189,7 @@ void CalcMgr::getContextMenu(wxMenu & menu)
   if (!getTypeAndState(itemData, resType, state)) {
     return;
   }
+  const size_t firstItem = menu.GetMenuItemCount();
 
   // One calculation chosen in the table has the menu it has in the tree; the
   // tree's own selection is then its folder.
@@ -13157,9 +13197,11 @@ void CalcMgr::getContextMenu(wxMenu & menu)
     WxResourceTreeItemData *row = findNode(p_currentSelection[0], false, true);
     ResourceType *rowType = 0;
     ResourceDescriptor::RUNSTATE rowState = ResourceDescriptor::STATE_ILLEGAL;
+    // A standalone GROMACS run is a calculation here too, as in the tree.
     if (row && row->getResource() &&
-        row->getResource()->getContentType() ==
-            ResourceDescriptor::CT_CALCULATION &&
+        (row->getResource()->getContentType() ==
+             ResourceDescriptor::CT_CALCULATION ||
+         GromacsCalc::isRun(row->getResource())) &&
         getTypeAndState(row, rowType, rowState)) {
       itemData = row;
       resType = rowType;
@@ -13173,57 +13215,70 @@ void CalcMgr::getContextMenu(wxMenu & menu)
            ResourceDescriptor::CT_CALCULATION ||
        GromacsCalc::isRun(itemData->getResource()));
 
-  // build the "new" part of the context menu first
-  // the variables to iterate through what "can be contained"
-  //  What New offers comes from the nearest container: a calculation holds
-  //  nothing itself, so New beside it creates in its folder or project, as
-  //  OnNewResourceClick does.
-  WxResourceTreeItemData * container = nearestContainer(itemData, 0);
-  Session * containerSession =
-      container ? dynamic_cast<Session *>(container->getResource()) : 0;
-  vector<ResourceType *> resVec;
-  if (container && container->getResource() &&
-      container->getResource()->getDescriptor())
-    resVec = container->getResource()->getDescriptor()->getOfferedContains(
-        containerSession && containerSession->numMembers() == 0);
-  wxMenu *newMenu = new wxMenu();
-
-  // for each "contained", add to menu
-  for (size_t i = 0; i < resVec.size(); i++) {
-    if (newMenuBreak(resVec, i))
-      newMenu->AppendSeparator();
-    // need to remove redundant "New " from each sub menu item
-    string name = resVec[i]->getMenuItem();
-    if (name.size() > 4) name = name.substr(4);
-    wxMenuItem * menuItem = new wxMenuItem(&menu, resVec[i]->getId(),
-            name.c_str(), _T(""), wxITEM_NORMAL);
-    menuItem->SetBitmap(ewxBitmap(resVec[i]->getIcon()));
-    newMenu->Append(menuItem);
+  //  What the popup is about, decided once: several calculations (table
+  //  rows, as Launch Selected would take them), one calculation, a study
+  //  task, a file, a mixed selection, or a container.  The tree and the
+  //  table build the same menu for the same selection.
+  //  A click on the tree is about the tree item, even with rows still
+  //  selected in the table.
+  vector<EcceURL> tableRows;
+  if (p_popupOnTree) {
+    getSelection();
+    tableRows = p_currentSelection;
+  } else {
+    tableRows = launchSelection();
   }
-  if (!resVec.empty()) appendMoreCodes(*newMenu);
-  //  An imported output is a new calculation too; users look for it here,
-  //  not only under File.
-  if (!resVec.empty()) {
-    newMenu->AppendSeparator();
-    newMenu->Append(wxID_IMPORT,
-                    _("Import Calculation from Output File..."));
+  bool rowsAreCalcs = !tableRows.empty();
+  for (size_t i = 0; rowsAreCalcs && i < tableRows.size(); i++) {
+    WxResourceTreeItemData *n = findNode(tableRows[i], false, true);
+    rowsAreCalcs = n && dynamic_cast<TaskJob*>(n->getResource());
   }
-  menu.Append(wxID_NEW, _T("New..."), newMenu);
-  menu.Enable(wxID_NEW, !resVec.empty());
-  menu.AppendSeparator();
+  const bool several = rowsAreCalcs && tableRows.size() >= 2;
+  const bool one = getSelection();
+  WxResourceTreeItemData *picked = one && !isCalculationNode
+      ? findNode(p_currentSelection[0], false, true) : itemData;
+  Resource *pickedRes = picked ? picked->getResource() : 0;
+  const bool isFile = !several && one && pickedRes &&
+      pickedRes->getResourceType() == ResourceDescriptor::RT_DOCUMENT;
+  const bool isRunTask = !several && !isCalculationNode && !isFile &&
+      rowsAreCalcs;
+  const bool isMixed = !one && !several;
+  const bool isFolder = !several && !isCalculationNode && !isFile &&
+      !isRunTask && !isMixed;
+  const bool onSystemFolder = one && p_currentSelection[0].isSystemFolder();
 
-  // build the standard part of the context menu
-  menu.Append(wxID_CUT, wxT("C&ut"));
-  menu.Enable(wxID_CUT, true);
-  menu.Append(wxID_COPY, wxT("&Copy"));
-  menu.Append(wxID_PASTE, wxT("&Paste"));
-  menu.Enable(wxID_PASTE, !p_clipboard.empty());
-  {
+  //  A file the importer recognises as a code's output (#1092).
+  bool importable = !p_currentSelection.empty();
+  for (size_t i = 0; importable && i < p_currentSelection.size(); i++) {
+    string why;
+    importable = isRunFolder(p_currentSelection[i]) ||
+                 !importableCode(p_currentSelection[i], why).empty();
+  }
+  auto addImport = [&]() {
+    if (!importable) return;
+    int id = wxWindow::NewControlId();
+    menu.Append(id, _("Import as Calculation..."),
+                _("A calculation in a project from this output file"));
+    menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
+      CallAfter([this]() { onImportAsCalc(); });
+    }, id);
+  };
+
+  //  Cut, Copy and Paste with Move to... and Copy to..., one level down.
+  //  A folder has Paste on its own line, where it is dropped into.
+  auto addMoveOrCopy = [&](bool pasteInside) {
+    wxMenu *sub = new wxMenu();
+    wxMenuItem *cut = sub->Append(wxID_CUT, wxT("C&ut"));
+    cut->Enable(!onSystemFolder);
+    sub->Append(wxID_COPY, wxT("&Copy"));
+    if (pasteInside)
+      sub->Append(wxID_PASTE, wxT("&Paste"))->Enable(!p_clipboard.empty());
+    sub->AppendSeparator();
     int moveId = wxWindow::NewControlId();
     int copyId = wxWindow::NewControlId();
-    menu.Append(moveId, _("Move to..."),
+    sub->Append(moveId, _("Move to..."),
                 _("Move the selection into a folder you choose"));
-    menu.Append(copyId, _("Copy to..."),
+    sub->Append(copyId, _("Copy to..."),
                 _("Copy the selection into a folder you choose"));
     menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
       CallAfter([this]() { chooseAndTransfer(true); });
@@ -13231,65 +13286,105 @@ void CalcMgr::getContextMenu(wxMenu & menu)
     menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
       CallAfter([this]() { chooseAndTransfer(false); });
     }, copyId);
-  }
-  menu.Append(wxID_RENAME, wxT("&Rename"));
-  menu.Enable(wxID_RENAME, true);
-  menu.Append(wxID_DELETE, wxT("&Delete"));
-  menu.Enable(wxID_DELETE, true);
-  //  A file the importer recognises as a code's output (#1092).
-  {
-    getSelection();
-    bool all = !p_currentSelection.empty();
-    for (size_t i = 0; all && i < p_currentSelection.size(); i++) {
-      string why;
-      all = isRunFolder(p_currentSelection[i]) ||
-            !importableCode(p_currentSelection[i], why).empty();
-    }
-    if (all) {
+    menu.AppendSubMenu(sub, _("Move or Copy"));
+  };
+  auto addRename = [&]() {
+    menu.Append(wxID_RENAME, wxT("&Rename"))->Enable(!onSystemFolder);
+  };
+  auto addDelete = [&]() {
+    menu.Append(wxID_DELETE, wxT("&Delete"))->Enable(!onSystemFolder);
+  };
+  //  The host calculation of a site screen (#728) is in this folder.
+  auto addSiteResults = [&]() {
+    // A folder row of the table is the folder, not the tree's selection.
+    WxResourceTreeItemData *base = isFolder && picked ? picked : itemData;
+    if (!base || !base->getResource()) return;
+    const EcceURL here = base->getResource()->getURL();
+    const EcceURL folder = isCalculationNode ? here.getParent() : here;
+    // Off this machine a lookup is a round trip on the GUI thread, so an
+    // SSH or server folder answers from what the tree has listed (#1273).
+    const EcceURL host = folder.getChild("host");
+    if (here.getProtocol() == "file" ? EDSIFactory::getResource(host) != 0
+                                     : findNode(host, false, false) != 0) {
       int id = wxWindow::NewControlId();
-      menu.Append(id, _("Import as Calculation..."),
-                  _("A calculation in a project from this output file"));
-      menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
-        CallAfter([this]() { onImportAsCalc(); });
+      menu.Append(id, _("Site Screening Results"), _("E - E(host) of the finished site "
+                  "calculations of this folder, as an ensemble to show in the Builder"));
+      menu.Bind(wxEVT_MENU, [this, here](wxCommandEvent&) {
+        CallAfter([this, here]() { siteResults(here, true, 0); });
       }, id);
     }
-  }
-  //  A study task is rerun by a copy that keeps its place in the study.
-  if (!isCalculationNode && itemData && dynamic_cast<MdTask*>(
-          itemData->getResource()))
-    menu.Append(wxID_DUPLICATE, _("Duplicate"));
-  //  A calculation's menu: the clipboard items, what to make from it, and
-  //  what to do with its run. The tools (Builder, Calculation Editor, ...)
-  //  are on the toolbar and the Tools menu.
-  wxMenu *runMenu = 0;
-  if (isCalculationNode) {
+  };
+  //  Run Control for one calculation or study task.
+  auto runControl = [&](Resource *res, bool task) {
+    wxMenu *runMenu = new wxMenu();
+    runMenu->Append(wxID_LAUNCH_SELECTED, _("Launch..."));
+    string noReconnect = reconnectProblem(res);
+    runMenu->Append(wxID_RECONNECT_SELECTED, _("Reconnect..."),
+                    wxString(noReconnect))->Enable(noReconnect.empty());
+    //  Terminate and the run-directory shell are the state-based Run
+    //  Management tasks; a calculation lists them always and the state
+    //  enables them.
+    vector<ResourceRmTask *> rmVec = resType->getRmTasks(state);
+    int terminateId = wxID_ANY, shellId = wxID_ANY, resetId = wxID_ANY;
+    string terminateLabel = "Terminate Calculation...";
+    for (size_t i = 0; i < rmVec.size(); i++) {
+      if (rmVec[i]->getName() == "terminateCalc") {
+        terminateId = rmVec[i]->getId();
+        terminateLabel = rmVec[i]->getMenuItem();
+      }
+      if (rmVec[i]->getName() == "shellInRunDir") {
+        shellId = rmVec[i]->getId();
+      }
+      if (rmVec[i]->getName() == RESETFORRERUN) resetId = rmVec[i]->getId();
+    }
+    if (task) {
+      runMenu->Append(terminateId == wxID_ANY ? wxID_TERMINATE_SELECTED
+                                              : terminateId,
+                      wxString::FromUTF8(terminateLabel.c_str()))
+          ->Enable(terminateId != wxID_ANY);
+    } else {
+      runMenu->Append(terminateId, _("Terminate"))
+          ->Enable(terminateId != wxID_ANY);
+    }
+    runMenu->AppendSeparator();
+    if (!task)
+      runMenu->Append(resetId, _("Reset for Rerun"), _("Return this ended "
+                  "calculation to Ready and remove the outputs of its run"))
+          ->Enable(resetId != wxID_ANY);
+    runMenu->Append(wxID_REPARSE_OUTPUTS, _("Re-Parse Outputs"), _("Run the "
+                "parsers again over the outputs stored with the calculation"))
+        ->Enable(task || state >= ResourceDescriptor::STATE_COMPLETED);
+    runMenu->AppendSeparator();
+    if (!task || shellId != wxID_ANY)
+      runMenu->Append(shellId, task ? _("Shell in Calculation Run Directory...")
+                                    : _("Shell in Run Directory"))
+          ->Enable(shellId != wxID_ANY);
+    menu.AppendSubMenu(runMenu, _("Run Control"));
+  };
+
+  if (isCalculationNode && !several) {
+    menu.Append(wxID_DUPLICATE, _("Duplicate"),
+                _("A copy of this calculation, ready to run; asks which "
+                  "structure when the calculation changed it"));
+    menu.Append(wxID_DUPLICATE2, _("Duplicate with Final Geometry"),
+                _("A copy with the geometry this calculation ended on"));
+    //  Scientific follow-ups of a finished calculation.
     wxMenu *from = new wxMenu();
-    from->Append(wxID_DUPLICATE, _("Duplicate"),
-                 _("A copy of this calculation, ready to run; asks which "
-                   "structure when the calculation changed it"));
-    from->Append(wxID_DUPLICATE2, _("Continue from Last Geometry"),
-                 _("A copy with the geometry this calculation ended on"));
     string why;
     bool can = OrbitalGuess::available(
         dynamic_cast<TaskJob*>(itemData->getResource()), why);
-    wxMenuItem *item = from->Append(wxID_DUPLICATE3,
-        _("Continue from Final Orbitals"),
+    wxMenuItem *item = menu.Append(wxID_DUPLICATE3,
+        _("Duplicate with Final Orbitals"),
         can ? _("A copy with the last geometry that starts from this "
                 "calculation's final orbitals") : wxString(why));
     item->Enable(can);
-    //  A batch action: offered in the table, where several calculations are
-    //  selected, and on Tools; the tree menu stays short.
-    if (!p_popupOnTree)
-      from->Append(wxID_ANOTHER_CODE, _("Continue in Another Code..."),
-                   _("One new calculation in another code from each selected "
-                     "calculation, all with the setup you make once"));
     {
       //  Offered for any periodic calculation, so it can say what is
       //  missing when the code is not MLP.
       const EcceURL turl = itemData->getResource()->getURL();
       if (SiteScreen::isPeriodic(turl)) {
         int sid = wxWindow::NewControlId();
-        from->Append(sid, _("Screen Sites with MLP (MACE)..."),
+        from->Append(sid, _("Screen Adsorption Sites (MACE)..."),
                      _("Interstitial sites or vacancy pairs of this periodic host, "
                        "one MLP calculation each"));
         menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {
@@ -13302,7 +13397,7 @@ void CalcMgr::getContextMenu(wxMenu & menu)
             done->getState() == ResourceDescriptor::STATE_COMPLETED &&
             orbitals->getProperty("MO");
         const int fid = wxWindow::NewControlId();
-        from->Append(fid, _("Create Fukui Calculations"),
+        from->Append(fid, wxString::FromUTF8("Fukui Calculations (N\xc2\xb1" "1)"),
             ready ? _("The same molecule with one electron more and with one "
                       "fewer: where it takes up and gives away an electron")
                   : _("Needs a finished calculation with orbitals"))->Enable(ready);
@@ -13311,12 +13406,21 @@ void CalcMgr::getContextMenu(wxMenu & menu)
         }, fid);
       }
     }
-    menu.AppendSubMenu(from, _("New from This"));
+    if (from->GetMenuItemCount() > 0)
+      menu.AppendSubMenu(from, _("Follow-up Calculations"));
+    else
+      delete from;
+    menu.AppendSeparator();
+
+    runControl(itemData->getResource(), false);
+
+    //  Workflow: make one from this calculation, or move it into one of
+    //  this folder's workflows (listed here, not in a submenu of their own).
     {
-      const string refusal =
-          workflowMoveRefusal(itemData->getResource());
+      wxMenu *flow = new wxMenu();
+      const string refusal = workflowMoveRefusal(itemData->getResource());
       int id = wxWindow::NewControlId();
-      wxMenuItem *mk = menu.Append(id, _("Make Workflow..."),
+      wxMenuItem *mk = flow->Append(id, _("Make Workflow..."),
           refusal.empty() ? wxString(_("Move this calculation into a new "
                                        "workflow as its first step"))
                           : wxString(refusal));
@@ -13325,34 +13429,28 @@ void CalcMgr::getContextMenu(wxMenu & menu)
       menu.Bind(wxEVT_MENU, [this, calcUrl](wxCommandEvent&) {
         CallAfter([this, calcUrl]() { makeWorkflowFrom(calcUrl, 0); });
       }, id);
-      wxMenu *into = new wxMenu();
-      vector<Session*> flows;
       if (refusal.empty()) {
+        flow->AppendSeparator();
         Resource *folder = EDSIFactory::getResource(
             itemData->getResource()->getURL().getParent());
         vector<Resource*> *kids = folder ? folder->getChildren() : 0;
         for (size_t i = 0; kids && i < kids->size(); i++) {
           Session *s = dynamic_cast<Session*>((*kids)[i]);
-          if (s && s->getApplicationType() == ResourceDescriptor::AT_WORKFLOW)
-            flows.push_back(s);
+          if (!s || s->getApplicationType() != ResourceDescriptor::AT_WORKFLOW)
+            continue;
+          int fid = wxWindow::NewControlId();
+          flow->Append(fid, _("Move into ") + wxString(s->getName()),
+              _("Move this calculation into a workflow of this folder"));
+          const EcceURL url = s->getURL();
+          menu.Bind(wxEVT_MENU, [this, calcUrl, url](wxCommandEvent&) {
+            CallAfter([this, calcUrl, url]() {
+              makeWorkflowFrom(calcUrl,
+                  dynamic_cast<Session*>(EDSIFactory::getResource(url)));
+            });
+          }, fid);
         }
       }
-      for (Session *s : flows) {
-        int fid = wxWindow::NewControlId();
-        into->Append(fid, wxString(s->getName()));
-        const EcceURL url = s->getURL();
-        menu.Bind(wxEVT_MENU, [this, calcUrl, url](wxCommandEvent&) {
-          CallAfter([this, calcUrl, url]() {
-            makeWorkflowFrom(calcUrl,
-                dynamic_cast<Session*>(EDSIFactory::getResource(url)));
-          });
-        }, fid);
-      }
-      wxMenuItem *sub = menu.AppendSubMenu(into, _("Move into Workflow"),
-          refusal.empty() ? wxString(_("Move this calculation into a "
-                                       "workflow of this folder"))
-                          : wxString(refusal));
-      sub->Enable(refusal.empty() && !flows.empty());
+      menu.AppendSubMenu(flow, _("Workflow"));
     }
     {
       // A run-folder copy (#1083) leads back to the stored calculation.
@@ -13385,58 +13483,44 @@ void CalcMgr::getContextMenu(wxMenu & menu)
         }, oid);
       }
     }
-    runMenu = new wxMenu();
-    runMenu->Append(wxID_LAUNCH_SELECTED, _("Launch..."));
-    string noReconnect = reconnectProblem(itemData->getResource());
-    wxMenuItem *reconnect = runMenu->Append(wxID_RECONNECT_SELECTED,
-        _("Reconnect..."), wxString(noReconnect));
-    reconnect->Enable(noReconnect.empty());
-    //  Terminate and the run-directory shell are the state-based Run
-    //  Management tasks; they are listed always and enabled by the state.
-    vector<ResourceRmTask *> rmVec = resType->getRmTasks(state);
-    int terminateId = wxID_ANY, shellId = wxID_ANY, resetId = wxID_ANY;
-    for (size_t i = 0; i < rmVec.size(); i++) {
-      if (rmVec[i]->getName() == "terminateCalc") terminateId = rmVec[i]->getId();
-      if (rmVec[i]->getName() == "shellInRunDir") shellId = rmVec[i]->getId();
-      if (rmVec[i]->getName() == RESETFORRERUN) resetId = rmVec[i]->getId();
-    }
-    runMenu->Append(terminateId, _("Terminate"))->Enable(terminateId != wxID_ANY);
-    //  The Run Mgmt task itself (same handler, same states).
-    runMenu->Append(resetId, _("Reset for Rerun"), _("Return this ended "
-                "calculation to Ready and remove the outputs of its run"))
-        ->Enable(resetId != wxID_ANY);
-    runMenu->Append(wxID_REPARSE_OUTPUTS, _("Re-Parse Outputs"), _("Run the "
-                "parsers again over the outputs stored with the calculation"))
-        ->Enable(state >= ResourceDescriptor::STATE_COMPLETED);
-    runMenu->Append(shellId, _("Shell in Run Directory"))
-        ->Enable(shellId != wxID_ANY);
+    addSiteResults();
+    menu.AppendSeparator();
+    addMoveOrCopy(true);
+    addRename();
+    addDelete();
   }
-  if (runMenu) menu.AppendSubMenu(runMenu, _("Run"));
-  //  Calculation rows selected in the project table: the tree's own
-  //  selection is then the project, so the batch items come from the same
-  //  rows Launch Selected itself would use (one row too).
-  // Also for a calculation node, when the table has two or more rows selected.
-  vector<EcceURL> tableRows = launchSelection();
-  if (!isCalculationNode || tableRows.size() >= 2) {
-    vector<EcceURL> rows = tableRows;
-    bool allCalcs = !rows.empty();
-    for (size_t i = 0; allCalcs && i < rows.size(); i++) {
-      WxResourceTreeItemData *n = findNode(rows[i], false, true);
-      allCalcs = n && dynamic_cast<TaskJob*>(n->getResource());
-    }
-    if (allCalcs && !isCalculationNode) {
-      wxMenu *batch = new wxMenu();
-      batch->Append(wxID_LAUNCH_SELECTED, _("Launch Selected..."));
-      batch->Append(wxID_RECONNECT_SELECTED, _("Reconnect Selected..."))
-          ->Enable(anyReconnectable(rows));
-      batch->Append(wxID_TERMINATE_SELECTED, _("Terminate Selected..."));
-      batch->Append(wxID_REPARSE_OUTPUTS, _("Re-Parse Outputs"));
-      menu.AppendSubMenu(batch, _("Run"));
-    }
-    if (allCalcs && rows.size() >= 2) {
-      const string refusal = severalWorkflowRefusal(rows, 0);
+  else if (several) {
+    //  Comparing and applying one setup to every structure are what several
+    //  calculations are selected for.
+    {
       int id = wxWindow::NewControlId();
-      wxMenuItem *mk = menu.Append(id, _("Make Workflow from Selected..."),
+      menu.Append(id, _("Compare Energies..."), _("Relative energies of the "
+                  "selected calculations, or of the calculations in this folder"));
+      menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
+        CallAfter([this]() { wxCommandEvent e; OnRank(e); });
+      }, id);
+    }
+    const bool another = !anotherCodeSources(tableRows).empty();
+    menu.Append(wxID_ANOTHER_CODE, _("New Calculations in Another Code..."),
+                another ? _("One new calculation in another code from each "
+                            "selected calculation, all with the setup you make once")
+                        : _("None of the selected items is a calculation another "
+                            "code can start from"))
+        ->Enable(another);
+    menu.AppendSeparator();
+    wxMenu *batch = new wxMenu();
+    batch->Append(wxID_LAUNCH_SELECTED, _("Launch Selected..."));
+    batch->Append(wxID_RECONNECT_SELECTED, _("Reconnect Selected..."))
+        ->Enable(anyReconnectable(tableRows));
+    batch->Append(wxID_TERMINATE_SELECTED, _("Terminate Selected..."));
+    batch->AppendSeparator();
+    batch->Append(wxID_REPARSE_OUTPUTS, _("Re-Parse Outputs"));
+    menu.AppendSubMenu(batch, _("Run Control"));
+    {
+      wxMenu *flow = new wxMenu();
+      const string refusal = severalWorkflowRefusal(tableRows, 0);
+      int id = wxWindow::NewControlId();
+      wxMenuItem *mk = flow->Append(id, _("Make Workflow from Selected..."),
           refusal.empty() ? wxString(_("Move the selected calculations into "
                                        "a new workflow, with links between them"))
                           : wxString::FromUTF8(refusal.c_str()));
@@ -13444,18 +13528,18 @@ void CalcMgr::getContextMenu(wxMenu & menu)
       menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
         CallAfter([this]() { makeWorkflowFromRows(0); });
       }, id);
-      wxMenu *into = new wxMenu();
-      size_t flows = 0;
       Resource *folder = refusal.empty()
-          ? EDSIFactory::getResource(rows[0].getParent()) : 0;
+          ? EDSIFactory::getResource(tableRows[0].getParent()) : 0;
       vector<Resource*> *kids = folder ? folder->getChildren() : 0;
+      bool sep = false;
       for (size_t i = 0; kids && i < kids->size(); i++) {
         Session *s = dynamic_cast<Session*>((*kids)[i]);
         if (!s || s->getApplicationType() != ResourceDescriptor::AT_WORKFLOW)
           continue;
+        if (!sep) { flow->AppendSeparator(); sep = true; }
         int fid = wxWindow::NewControlId();
-        into->Append(fid, wxString(s->getName()));
-        flows++;
+        flow->Append(fid, _("Move Selected into ") + wxString(s->getName()),
+            _("Move the selected calculations into a workflow of this folder"));
         const EcceURL url = s->getURL();
         menu.Bind(wxEVT_MENU, [this, url](wxCommandEvent&) {
           CallAfter([this, url]() {
@@ -13464,95 +13548,102 @@ void CalcMgr::getContextMenu(wxMenu & menu)
           });
         }, fid);
       }
-      menu.AppendSubMenu(into, _("Move Selected into Workflow"),
-          refusal.empty() ? wxString(_("Move the selected calculations into "
-                                       "a workflow of this folder"))
-                          : wxString::FromUTF8(refusal.c_str()))
-          ->Enable(refusal.empty() && flows > 0);
+      menu.AppendSubMenu(flow, _("Workflow"));
     }
+    addSiteResults();
+    menu.AppendSeparator();
+    addMoveOrCopy(true);
+    addDelete();
   }
-  //  Comparing the energies of the selection: calculations picked in the
-  //  project table (two or more), or a folder.
-  {
-    size_t nCalcs = 0;
-    bool container = false;
-    if (!isCalculationNode) {
-      vector<EcceURL> rows = launchSelection();
-      bool allCalcs = !rows.empty();
-      for (size_t i = 0; allCalcs && i < rows.size(); i++) {
-        WxResourceTreeItemData *n = findNode(rows[i], false, true);
-        allCalcs = n && dynamic_cast<TaskJob*>(n->getResource());
-      }
-      if (allCalcs) nCalcs = rows.size();
-      container = nCalcs == 0 && itemData && itemData->getResource() &&
-          itemData->getResource()->getContentType() !=
-              ResourceDescriptor::CT_CALCULATION &&
-          dynamic_cast<TaskJob*>(itemData->getResource()) == 0;
+  else if (isRunTask) {
+    //  An MD study task is a TaskJob with its own content type, so it is
+    //  not a "calculation node" but runs and is cancelled the same way
+    //  (#731); a study task is rerun by a copy that keeps its place in the
+    //  study.
+    if (picked && dynamic_cast<MdTask*>(picked->getResource()))
+      menu.Append(wxID_DUPLICATE, _("Duplicate"));
+    menu.AppendSeparator();
+    getTypeAndState(picked, resType, state);
+    runControl(pickedRes, true);
+    menu.AppendSeparator();
+    addMoveOrCopy(true);
+    addRename();
+    addDelete();
+  }
+  else if (isFile) {
+    const EcceURL url = picked->getUrl();
+    const int id = wxWindow::NewControlId();
+    menu.Append(id, "View");
+    menu.Bind(wxEVT_MENU, [this, url](wxCommandEvent&) { viewFile(url); }, id);
+    addImport();
+    menu.Append(wxID_DOWNLOAD, _("Download File..."));
+    menu.AppendSeparator();
+    addMoveOrCopy(true);
+    addRename();
+    addDelete();
+  }
+  else if (isMixed) {
+    addImport();
+    menu.AppendSeparator();
+    addMoveOrCopy(true);
+    addDelete();
+  }
+  else if (isFolder) {
+    //  What New offers comes from the nearest container: a calculation holds
+    //  nothing itself, so New beside it creates in its folder or project, as
+    //  OnNewResourceClick does.
+    WxResourceTreeItemData * container = nearestContainer(itemData, 0);
+    Session * containerSession =
+        container ? dynamic_cast<Session *>(container->getResource()) : 0;
+    vector<ResourceType *> resVec;
+    if (container && container->getResource() &&
+        container->getResource()->getDescriptor())
+      resVec = container->getResource()->getDescriptor()->getOfferedContains(
+          containerSession && containerSession->numMembers() == 0);
+    wxMenu *newMenu = new wxMenu();
+    for (size_t i = 0; i < resVec.size(); i++) {
+      if (newMenuBreak(resVec, i))
+        newMenu->AppendSeparator();
+      // need to remove redundant "New " from each sub menu item
+      string name = resVec[i]->getMenuItem();
+      if (name.size() > 4) name = name.substr(4);
+      wxMenuItem * menuItem = new wxMenuItem(&menu, resVec[i]->getId(),
+              name.c_str(), _T(""), wxITEM_NORMAL);
+      menuItem->SetBitmap(ewxBitmap(resVec[i]->getIcon()));
+      newMenu->Append(menuItem);
     }
-    if (nCalcs >= 2 || container) {
+    if (!resVec.empty()) appendMoreCodes(*newMenu);
+    //  An imported output is a new calculation too; users look for it here,
+    //  not only under File.
+    if (!resVec.empty()) {
+      newMenu->AppendSeparator();
+      newMenu->Append(wxID_IMPORT,
+                      _("Import Calculation from Output File..."));
+    }
+    // A container that offers nothing has no New at all.
+    if (resVec.empty()) delete newMenu;
+    else menu.Append(wxID_NEW, _T("New..."), newMenu);
+    addImport();
+    //  Comparing the energies of the calculations in this folder.
+    if (itemData && itemData->getResource() &&
+        itemData->getResource()->getContentType() !=
+            ResourceDescriptor::CT_CALCULATION &&
+        dynamic_cast<TaskJob*>(itemData->getResource()) == 0) {
       int id = wxWindow::NewControlId();
-      menu.AppendSeparator();
       menu.Append(id, _("Compare Energies..."), _("Relative energies of the "
                   "selected calculations, or of the calculations in this folder"));
       menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) {
         CallAfter([this]() { wxCommandEvent e; OnRank(e); });
       }, id);
     }
+    addSiteResults();
+    menu.AppendSeparator();
+    menu.Append(wxID_PASTE, wxT("&Paste"))->Enable(!p_clipboard.empty());
+    addMoveOrCopy(false);
+    addRename();
+    addDelete();
   }
-  //  The folder of a site screen (#728): its host calculation is there.
-  if (itemData && itemData->getResource()) {
-    const EcceURL here = itemData->getResource()->getURL();
-    const EcceURL folder = isCalculationNode ? here.getParent() : here;
-    // Off this machine a lookup is a round trip on the GUI thread, so an
-    // SSH or server folder answers from what the tree has listed (#1273).
-    const EcceURL host = folder.getChild("host");
-    if (here.getProtocol() == "file" ? EDSIFactory::getResource(host) != 0
-                                     : findNode(host, false, false) != 0) {
-      int id = wxWindow::NewControlId();
-      menu.AppendSeparator();
-      menu.Append(id, _("Site Screening Results"), _("E - E(host) of the finished site "
-                  "calculations of this folder, as an ensemble to show in the Builder"));
-      menu.Bind(wxEVT_MENU, [this, here](wxCommandEvent&) {
-        CallAfter([this, here]() { siteResults(here, true, 0); });
-      }, id);
-    }
-  }
-  // get the tools available based on the state of the selection
-  if (getSelection()) {
-    itemData = findNode(p_currentSelection[0], false, true);
-    getTypeAndState(itemData, resType, state);
-    if (itemData && itemData->getResource()->getResourceType() == ResourceDescriptor::RT_DOCUMENT) {
-      const EcceURL url = itemData->getUrl();
-      const int id = wxWindow::NewControlId();
-      menu.Append(id, "View");
-      menu.Bind(wxEVT_MENU, [this, url](wxCommandEvent&) { viewFile(url); }, id);
-    }
-    // An MD study task is a TaskJob with its own content type, so it is
-    // not a "calculation node" but runs and is cancelled the same way (#731).
-    if (!isCalculationNode && itemData && dynamic_cast<MdTask*>(
-            itemData->getResource())) {
-      bool sep = false;
-      vector<ResourceRmTask *> rmVec = resType->getRmTasks(state);
-      for (size_t i = 0; i < rmVec.size(); i++) {
-        const string & rn = rmVec[i]->getName();
-        if (rn != "terminateCalc" && rn != "shellInRunDir") continue;
-        if (!sep) { menu.AppendSeparator(); sep = true; }
-        menu.Append(rmVec[i]->getId(), rmVec[i]->getMenuItem(), "",
-                    wxITEM_NORMAL);
-      }
-    }
-
-    if (p_currentSelection[0].isSystemFolder()) {
-      menu.Enable(wxID_CUT, false);
-      menu.Enable(wxID_RENAME, false);
-      menu.Enable(wxID_DELETE, false);
-    }
-  }
-  else {
-    menu.Enable(wxID_CUT, true);
-    menu.Enable(wxID_RENAME, false);
-    menu.Enable(wxID_DELETE, true);
-  }
+  tidySeparators(menu, firstItem);
 }
 
 
@@ -14695,7 +14786,7 @@ void CalcMgr::resetForRerun()
   if (!skipped.empty()) {
     char buf[64];
     string msg = "Imported results cannot be reset, because that would "
-                 "delete them. Use Edit > New from This > Duplicate (also in "
+                 "delete them. Use Edit > Duplicate (also in "
                  "the right-click menu) to run "
                  "the calculation again.";
     if (!selections.empty()) {

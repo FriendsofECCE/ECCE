@@ -40,21 +40,22 @@ on its run state.
 
 ## Edit
 
-- **New from This**: the same three items as **New from This** in the
-  right-click menu.
-  - **Duplicate**: a copy of the selected calculation with the same structure and
-    settings, ready to launch. When the calculation changed the geometry, it asks
-    whether the copy gets the **Starting Structure** or the **Last Geometry**.
-  - **Continue from Last Geometry**: a copy that starts from the geometry the
-    calculation ended on.
-    After a finished transition-state search from a reactant and a product, the
-    copy is an ordinary calculation of the transition state: reactant and
-    product are not carried over, and the run type is IRC when the frequencies
-    are known, otherwise Vibration. NEB and NEB-CI give the highest
-    image between the ends; if an end is as high, no barrier was found and no
-    copy is made.
-  - **Continue from Final Orbitals**: as the previous item, and the copy also
-    starts from the final orbitals.
+The first three commands are the same as at the top of the right-click menu of a
+calculation.
+
+- **Duplicate**: a copy of the selected calculation with the same structure and
+  settings, ready to launch. When the calculation changed the geometry, it asks
+  whether the copy gets the **Starting Structure** or the **Last Geometry**.
+- **Duplicate with Final Geometry**: a copy that starts from the geometry the
+  calculation ended on.
+  After a finished transition-state search from a reactant and a product, the
+  copy is an ordinary calculation of the transition state: reactant and
+  product are not carried over, and the run type is IRC when the frequencies
+  are known, otherwise Vibration. NEB and NEB-CI give the highest
+  image between the ends; if an end is as high, no barrier was found and no
+  copy is made.
+- **Duplicate with Final Orbitals**: as the previous item, and the copy also
+  starts from the final orbitals.
 - **Cut** (Ctrl+X), **Copy** (Ctrl+C), **Paste** (Ctrl+V): move or copy the
   selection into the selected project or folder.
 - **Rename**: renames the selected item; one item only.
@@ -137,7 +138,7 @@ Selected...** and **Re-Parse Outputs**.
 - **Reset for Rerun** (Alt+R): resets a finished calculation so that it can
   be launched again; the outputs of the previous run are removed. Imported
   calculations are skipped, since the reset would delete the only copy of
-  their results; use **Edit > New from This > Duplicate** for them.
+  their results; use **Edit > Duplicate** for them.
 - **Reset for Restart**: sets the state back to ready; the outputs stay.
 - **Reset State**: changes the state alone, to completed, incomplete,
   imported or killed.
@@ -329,7 +330,7 @@ tab with the hidden codes at the top; tick a code and it is offered at once,
 with no restart.
 
 The tick decides only what is offered for a **new** calculation: **File >
-New**, the right-click **New** menu, **New from This > Continue in Another
+New**, the right-click **New** menu, **Tools > New Calculations in Another
 Code...**, the workflow view's new-step buttons and the Calculation Editor's
 code bar. A calculation of a hidden code still opens, reruns and is analysed
 as before. **Register Machines** also leaves hidden codes out of its list;
@@ -478,7 +479,7 @@ greyed out.
   icon at the left, which opens the calculation's Viewer (the job's progress
   and, when it ends, its results). At the right it has **Terminate...** while
   the job is submitted or running, and, once it has ended, **Duplicate**
-  (with Continue from Last Geometry and Continue from Final Orbitals, as in
+  (with Duplicate with Final Geometry and Duplicate with Final Orbitals, as in
   the Organizer) and **Reset for Rerun...**, which asks before it removes the
   outputs. The area on the right has an **Input file | Output file** switch
   in place of its title. After a launch it opens on **Output file**, at the

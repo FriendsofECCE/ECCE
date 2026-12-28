@@ -48,7 +48,7 @@ out.
 
 | Step | Done with |
 | --- | --- |
-| W1.1 | `examples` (Getting Started), `newproject`, `server paste copy` (Copy and Paste), `duplicate URL` (New from This > Duplicate) |
+| W1.1 | `examples` (Getting Started), `newproject`, `server paste copy` (Copy and Paste), `duplicate URL` (Duplicate) |
 | W1.2, W2.2-4, W3.1-2 | Builder script: `info`, `select_hetero`, `delkey`, `undo`, `redo`, `menu Build\|Add Hydrogen`, `ligands`, `ligand 1`, `pbc ...`, `save` |
 | W1.3-5, W2.5-6, W3.3 | `start CalculationEditor`, `setup info\|runtype\|save\|launch\|launch go`, `state URL` polled |
 | W1.8 | `setup results`, `output`, `input`, `results output`, `rerun cancel`, `duplicate`, `results viewer` (the Results box and Input/Output switch after a launch, #1290); `state URL` |
@@ -64,7 +64,7 @@ out.
 
 - W1.1: a pasted copy of an example keeps its Loaded (imported) state,
   whose Launch is off by design (as Reset for Rerun skips it); the runner
-  then makes New from This > Duplicate of it, the route the help gives for
+  then duplicates it with Duplicate, the route the help gives for
   rerunning, and W1.2-W1.7 use the duplicate.
 - Every Builder and Viewer tab runs the script (`ECCE_BUILDER_SCRIPT_EACH=1`);
   without it only the first tab of the process does.

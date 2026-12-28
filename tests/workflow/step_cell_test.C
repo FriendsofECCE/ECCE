@@ -78,7 +78,7 @@ int main(int argc, char **argv)
         std::fabs(a - 10.8) < 1e-6 && std::fabs(b - 10.8) < 1e-6 && std::fabs(c - 11.5) < 1e-6);
   Fragment molecule;
   check("a molecule has no cell to give", !MdTrace::assignCell(&molecule, last));
-  // "Continue from last geometry": the frame's cell also when fewer were stored
+  // "Duplicate with Final Geometry": the frame's cell also when fewer were stored
   // than frames, and for a molecule the run put in a box.
   std::unique_ptr<TProperty> stored(PropFactory::getProperty("LATTICEVEC"));
   if (PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(stored.get())) {

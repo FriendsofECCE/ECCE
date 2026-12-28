@@ -372,8 +372,8 @@ class Round(object):
             copies = [c for c in calcsUnder(urlPath(self.project))
                       if c[1] == "ECCE-QM"]
             # The pasted copy keeps the example's Loaded state (imported
-            # results), whose Launch is off by design; New from This >
-            # Duplicate makes the launchable copy, as the help says for a rerun.
+            # results), whose Launch is off by design; Duplicate
+            # makes the launchable copy, as the help says for a rerun.
             dup, fresh = "not reached", []
             if copies:
                 dup = org.send("duplicate file://" + copies[0][0], 120) or ""

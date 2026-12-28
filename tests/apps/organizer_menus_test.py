@@ -2,9 +2,11 @@
 """Organizer menus and project table (#805), headless.
 
 The ECCE_TEST_ORGANIZER hook "menulabels URL" lists the right-click menu of
-an item: a calculation has Cut/Copy/Paste/Rename/Delete, "New from This" and
-"Run" submenus and no tool list, Checks, Rank, Exclude or New Series items;
-a folder offers Compare Energies.  "tablecolumns" and "tableenergies" give
+an item: a calculation has Duplicate, Duplicate with Final Geometry, the
+Follow-up Calculations, Run Control, Workflow and Move or Copy entries, Rename
+and Delete (exact paths, at most ten at the top, tree and table alike) and no
+tool list, Checks, Rank, Exclude or New Series items; a folder offers Compare
+Energies.  "tablecolumns" and "tableenergies" give
 the project table's headings (no Viewed, Size or separate Application; one
 Type; a Total energy column) and its Total energy cells.  Exit 77 (skip)
 without an install or Xvfb.
@@ -22,6 +24,7 @@ sys.path.insert(0, HERE)
 
 import apps       # noqa: E402
 import fixture    # noqa: E402
+import menu_shape # noqa: E402
 import run_tests  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -69,6 +72,7 @@ def run(display):
         shots = os.environ.get("ECCE_SHOTS805", "")
         with open(cmds, "w") as h:
             h.write("menulabels %s\n" % u)
+            h.write("treecontextmenu %s\n" % u)
             h.write("menulabels file://%s\n" % project)
             h.write("tablecolumns x\n")
             h.write("tableenergies x\n")
@@ -92,6 +96,9 @@ def run(display):
                 h.write("table file://%s\n" % project)
                 h.write("tableenergies reparsed\n")
                 h.write("tablecontextmenu %s\n" % u)
+                h.write("tablecontextmenu %s file://%s/deep\n" % (u, project))
+                # The two rows are still selected: a tree click is the project.
+                h.write("treecontextmenu file://%s\n" % project)
                 h.write("panelkind %s\n" % u)
                 h.write("panelrows x\n")
                 h.write("newprompt file://%s project\n" % project)
@@ -113,24 +120,50 @@ def run(display):
         if not check(len(menus) == 2, "the hooks answered", log[-1500:]):
             return
         m = [x.strip() for x in menus[0].split(" | ")]
-        for want in ("Cut", "Copy", "Paste", "Rename", "Delete", "New from This",
-                     "New from This/Duplicate", "New from This/Continue from Last Geometry",
-                     "New from This/Continue from Final Orbitals", "Run",
-                     "Run/Launch...", "Run/Reconnect...", "Run/Terminate", "Run/Reset for Rerun",
-                     "Run/Re-Parse Outputs", "Run/Shell in Run Directory"):
-            check(any(x == want or x.startswith(want + " (disabled)") or
-                      x.replace("&", "") == want for x in m),
-                  "calculation menu has " + want, m)
+        tree = ans("treecontextmenu")
+        if not check(len(tree) == 2, "the tree menu hooks answered", log[-1500:]):
+            return
+        calc_tree = tree[0].replace("&", "")
+        # Pick the table answers by how many rows were asked about: the
+        # log does not keep the order the commands were written in.
+        rows = re.findall(r"ECCE_TEST_ORGANIZER: tablecontextmenu (.*?): (ok.*)$", log, re.M)
+        one = [a for q, a in rows if len(q.split()) == 1]
+        two = [a for q, a in rows if len(q.split()) == 2]
+        calc_table = "|".join(one[:1]).replace("&", "")
+        check(menu_shape.paths(calc_tree) == menu_shape.CALC,
+              "calculation menu has exactly the agreed paths, in order",
+              menu_shape.paths(calc_tree))
+        want_top = [x for x in menu_shape.CALC if ">" not in x]
+        check(menu_shape.top(calc_tree) == want_top,
+              "calculation menu has the %d agreed top-level entries" % len(want_top),
+              menu_shape.top(calc_tree))
+        check("|" + calc_tree == "|" + calc_table,
+              "tree and table build the same menu for a calculation",
+              (calc_tree, calc_table))
+        for problem in menu_shape.shape_problems(calc_tree):
+            check(False, "calculation menu shape", problem)
+        for problem in menu_shape.shape_problems(calc_table):
+            check(False, "table menu shape", problem)
+        # The menulabels hook lists the same entries, "/" inside a submenu.
+        check([x.replace("/", ">").replace(" (disabled)", "") for x in m[1:]] ==
+              menu_shape.CALC, "menulabels lists the same paths", m)
         for bad in ("Builder", "Calculation Editor", "Basis Set Tool", "Viewer",
                     "Checks", "Rank", "Exclude", "Include again", "New Series",
-                    "Supporting"):
+                    "Supporting", "New from This", "Continue", "New..."):
             check(not any(bad in x for x in m), "calculation menu has no " + bad, m)
-        # Duplicate is the one New from This item and nothing else.
-        check(sum("Duplicate" in x for x in m) == 1,
-              "calculation menu has exactly one Duplicate", m)
-        row = "|".join(ans("tablecontextmenu")).replace("&", "")
-        check("New from This>Duplicate" in row and "Run>Launch..." in row,
-              "one calculation in the table has its own menu", row[:900])
+        for gone, was in (("Cut", "Move or Copy>Cut"), ("Paste", "Move or Copy>Paste")):
+            check(gone not in menu_shape.top(calc_tree),
+                  gone + " is inside Move or Copy, not at the top", was)
+        several = "|".join(two[:1]).replace("&", "")
+        check(menu_shape.paths(several) == menu_shape.SEVERAL,
+              "two calculations: exactly the agreed paths, in order",
+              menu_shape.paths(several))
+        for problem in menu_shape.shape_problems(several):
+            check(False, "several-calculation menu shape", problem)
+        check(menu_shape.top(tree[1].replace("&", "")) == menu_shape.FOLDER_TOP,
+              "a project's tree menu has exactly the agreed top-level entries, "
+              "with two rows still selected in the table",
+              menu_shape.top(tree[1]))
         rows = "".join(ans("panelrows"))
         m = re.search(r"viewer-end=(\d+) progress=(\d+) height=(\d+)", rows)
         check(m is not None and int(m.group(1)) <= int(m.group(2)),

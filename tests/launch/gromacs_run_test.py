@@ -15,7 +15,7 @@ State changes and Delete (case 1's run, on a copy): created, submitted,
 completed, reset for rerun; Delete is refused while submitted and removes the
 calculation otherwise (#1195).
 
-Hand-offs (case 1's run): New from This > Duplicate and Continue from Last
+Hand-offs (case 1's run): Duplicate and Continue from Last
 Geometry (`duplicate URL [last]`; the copy's .gro is the final frame, and it
 runs), Continue in Another Code from GROMACS to xTB (`anothercode`), and from that xTB
 calculation back to GROMACS (`anothercodegmx`: the coordinates go into the
@@ -144,7 +144,7 @@ def main():
                 if final else ""
             start = open(os.path.join(task, "Inputs", "conf.gro")).read()
 
-            say("hand-off: New from This > Duplicate")
+            say("hand-off: Duplicate")
             ans, new = made_by("duplicate %s" % url.rstrip("/"))
             if check(ans.startswith("ok") and len(new) == 1,
                      "rerun: one copy made: %s %s" % (ans, new)):
@@ -156,7 +156,7 @@ def main():
                 check(open(os.path.join(where(cu), "Inputs", "conf.gro")).read()
                       == start, "rerun: the copy starts from the same .gro")
 
-            say("hand-off: Continue from Last Geometry")
+            say("hand-off: Duplicate with Final Geometry")
             ans, new = made_by("duplicate %s last" % url.rstrip("/"))
             if check(ans.startswith("ok") and len(new) == 1,
                      "last geometry: one copy made: %s %s" % (ans, new)):

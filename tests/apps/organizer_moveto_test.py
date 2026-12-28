@@ -76,8 +76,11 @@ def run(display):
         labels = ans(0)
         if not check(labels is not None, "the hooks answered", log[-1500:]):
             return
-        for want in ("Move to...", "Copy to..."):
-            check(want in labels, "calculation menu has " + want, labels)
+        entries = [x.strip().replace(" (disabled)", "") for x in labels.split(" | ")[1:]]
+        for want in ("Move or Copy/Move to...", "Move or Copy/Copy to..."):
+            check(entries.count(want) == 1, "calculation menu has " + want, labels)
+        check("Move to..." not in entries and "Copy to..." not in entries,
+              "Move to... and Copy to... are inside Move or Copy, not at the top", labels)
         check(ans(1) == "ok", "Copy to answers ok", ans(1))
         check(os.path.isdir(os.path.join(folders["dest"], "water")),
               "Copy to made the copy")
