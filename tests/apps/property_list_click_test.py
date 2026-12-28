@@ -131,7 +131,7 @@ def main():
             #  A panel in a window of its own (MO Diagram, 1400x950) covers
             #  this short screen, list included, so no later click reaches
             #  the list: its row is not one to click.
-            panels -= ownWindow
+            panels.difference_update(ownWindow)
             #  Half the steps after a wheel scroll in the list, which is
             #  how a user reaches a row the list does not show.
             for n in range(1, STEPS + 1):
