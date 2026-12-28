@@ -61,6 +61,12 @@ wxRect ewxToolRect(wxToolBar *bar, int toolId);
     the lists before and in the middle of synchronous work. */
 std::vector<std::string> ewxShownWindows(wxWindow *top);
 
+/** Test hook (#1576): from now on, at every paint of `top`, appends to `path`
+    (once each) a line for every wx window GTK draws while wx has it hidden,
+    or at a place or size other than the one wx gave it.  A window drawn
+    before a layout has placed it shows as a box at its parent's top left. */
+void ewxWatchPaints(wxWindow *top, const std::string& path);
+
 
 /**
  * This class contains a set of static utility functions that can be
