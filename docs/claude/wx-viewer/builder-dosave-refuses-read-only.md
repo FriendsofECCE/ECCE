@@ -6,7 +6,9 @@ paths: ["src/apps/builder/Builder.C", "src/dsm/edsiimpl/ChemistryTask.C", "tests
 issues: [1138]
 ---
 `ChemistryTask::fragment(Fragment*)` ends by setting the state to Created: a
-run calculation saved through it becomes an unrun one, silently. The disabled
+run calculation saved through it becomes an unrun one, silently. (A Ready one
+whose atoms stay the same is made Ready again by `doSave`, #1580: see
+`codereg/builder-save-keeps-ready-1580.md`.) The disabled
 menu does not protect direct callers, so the check is in `doSave()`, which
 returns false when nothing was saved. A new caller must act on that: closing
 keeps the window open, quitting offers Save As.

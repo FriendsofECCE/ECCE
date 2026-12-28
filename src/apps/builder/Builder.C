@@ -79,6 +79,8 @@ using std::vector;
 #include "tdat/GeomRestraint.H"
 #include <wx/radiobut.h>
 #include "dsm/DavCalculation.H"
+#include "dsm/DeckWriter.H"
+#include "dsm/InputMark.H"
 #include "dsm/ICalculation.H"
 #include "EnsemblePropertyPanel.H"
 #include "dsm/JCode.H"
@@ -5771,6 +5773,26 @@ bool Builder::doSave()
                             wxYES_NO|wxNO_DEFAULT|wxICON_QUESTION);
     abortFlag = (dialog.ShowModal() == wxID_NO);
   }
+  //  Storing the structure makes the calculation Created.  A Ready one whose
+  //  atoms, charge and multiplicity stay as they were keeps its settings: its
+  //  deck is written again from them and it stays Ready (#1580).
+  ICalculation *icalc = dynamic_cast<ICalculation*>(p_calculation);
+  TaskJob *job = dynamic_cast<TaskJob*>(p_calculation);
+  const string url = p_calculation->getURL().toString();
+  const bool wasReady = icalc && job &&
+                        job->getState() == ResourceDescriptor::STATE_READY;
+  string changed;
+  bool handEdited = false;
+  if (wasReady && !abortFlag) {
+    std::unique_ptr<Fragment> before(icalc->fragment());
+    changed = before ? DeckWriter::atomsChanged(*before, *frag)
+                     : string("there was no stored structure");
+    if (changed.empty() && p_spinChanged[url])
+      changed = "the multiplicity changed";
+    //  Regenerating would lose a hand edit; the editor asks about it.
+    handEdited = changed.empty() &&
+                 InputMark::state(job) != InputMark::UNTOUCHED;
+  }
   if (!abortFlag) {
     if (p_calculation->fragment(frag)) {
       bool& defined = p_fragmentsDefined[p_calculation->getURL().toString()];
@@ -5780,6 +5802,29 @@ bool Builder::doSave()
                     "correction yet.  " + why, false);
       defined = false;
       saveConstraints();
+      p_spinChanged[url] = false;
+      if (wasReady) {
+        string deckWhy;
+        if (!changed.empty())
+          showMessage("Saved.  The calculation needs the Calculation Editor "
+                      "again because " + changed + ": there the runtype "
+                      "details, which can number atoms (scan coordinates, "
+                      "frozen atoms), go back to their defaults, and the "
+                      "geometry constraints and fragment definitions, which "
+                      "number atoms too, need checking.", false);
+        else if (handEdited)
+          showMessage("Saved.  The input file was edited by hand, so it was "
+                      "not written again: the Calculation Editor asks whether "
+                      "to keep it.", false);
+        else if (DeckWriter::makeReadyIfComplete(icalc, deckWhy))
+          showMessage("Saved.  Only coordinates changed, so the calculation "
+                      "stays Ready with its settings; the input file was "
+                      "written again with the new coordinates.", false);
+        else
+          showMessage("Saved, but the input file could not be written again: " +
+                      deckWhy + "  Open the Calculation Editor and save there.",
+                      true);
+      }
       setDirty(false);
       // Add a check to make warn them if they are saving with nubs
       // Do after save so empirical formula is regenerated

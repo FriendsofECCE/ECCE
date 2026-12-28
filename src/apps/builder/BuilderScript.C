@@ -468,7 +468,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           const bool charge = w[0] == "charge";
           const int oldCharge = frag->charge();
           if (charge) frag->charge(value);
-          int mult = charge ? (int)calc->spinMultiplicity() : value;
+          const int oldMult = (int)calc->spinMultiplicity();
+          int mult = charge ? oldMult : value;
           const int electrons = frag->numElectrons();
           const bool allowed = mult > 0 && mult - 1 <= electrons &&
                                electrons % 2 == (mult - 1) % 2;
@@ -482,6 +483,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             frag->charge(oldCharge);
             outcome = "FAIL: unable to store spin";
           } else {
+            if (mult != oldMult) p_spinChanged[p_calculation->getURL().toString()] = true;
             setDirty(true);
             updateSave();
             if (p_fragmentsPanel->IsShown()) p_fragmentsPanel->refresh();

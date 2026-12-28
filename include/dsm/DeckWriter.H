@@ -129,6 +129,12 @@ namespace DeckWriter {
                      const JCode *code, const TTheory *theory,
                      const GUIValues *gui);
 
+  /// Why `now` is a different chemical system from `stored` for the
+  /// settings that number atoms (runtype details, constraints, fragments):
+  /// a changed atom count, element or charge.  "" when only coordinates
+  /// differ, so a Ready calculation keeps its settings (#1580).
+  std::string atomsChanged(const Fragment& stored, const Fragment& now);
+
   /// When the stored settings pass setupComplete, writes the deck and makes
   /// the calculation ready; otherwise leaves it as it is, with why set.
   bool makeReadyIfComplete(ICalculation *calc, std::string& why);

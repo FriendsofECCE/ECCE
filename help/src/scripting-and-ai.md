@@ -45,7 +45,10 @@ spin as the GUI does. Builder rejects an incompatible multiplicity unchanged.
 
 In CalcEd, follow these commands with `button save` to store the fields and
 regenerate input. In Builder, spin is stored immediately; follow with `save`
-to store the structure's charge. Open CalcEd and save to regenerate input.
+to store the structure's charge. A changed charge or spin makes the
+calculation Created; open CalcEd and save to regenerate input. A Builder
+`save` that only moves atoms keeps a Ready calculation Ready and writes the
+input file again itself.
 These commands set the total state, separately from individual fragment states.
 
 ## Builder shortcut checks

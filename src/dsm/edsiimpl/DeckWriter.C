@@ -789,6 +789,24 @@ bool DeckWriter::setupComplete(Fragment *frag, TGBSConfig *basis,
 }
 
 
+string DeckWriter::atomsChanged(const Fragment& stored, const Fragment& now)
+{
+  if (stored.numAtoms() != now.numAtoms())
+    return "the number of atoms changed (" + std::to_string(stored.numAtoms()) +
+           " to " + std::to_string(now.numAtoms()) + ")";
+  for (size_t i = 0; i < now.numAtoms(); i++) {
+    const string was = stored.atomRef((int)i)->atomicSymbol();
+    const string is = now.atomRef((int)i)->atomicSymbol();
+    if (was != is)
+      return "atom " + std::to_string(i + 1) + " changed from " + was + " to " + is;
+  }
+  if (stored.charge() != now.charge())
+    return "the charge changed (" + std::to_string(stored.charge()) + " to " +
+           std::to_string(now.charge()) + ")";
+  return "";
+}
+
+
 bool DeckWriter::makeReadyIfComplete(ICalculation *calc, string& why)
 {
   TaskJob *job = dynamic_cast<TaskJob*>(calc);
