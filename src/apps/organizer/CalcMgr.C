@@ -13620,8 +13620,9 @@ void CalcMgr::getContextMenu(wxMenu & menu)
       newMenu->Append(wxID_IMPORT,
                       _("Import Calculation from Output File..."));
     }
-    menu.Append(wxID_NEW, _T("New..."), newMenu);
-    menu.Enable(wxID_NEW, !resVec.empty());
+    // A container that offers nothing has no New at all.
+    if (resVec.empty()) delete newMenu;
+    else menu.Append(wxID_NEW, _T("New..."), newMenu);
     addImport();
     //  Comparing the energies of the calculations in this folder.
     if (itemData && itemData->getResource() &&
