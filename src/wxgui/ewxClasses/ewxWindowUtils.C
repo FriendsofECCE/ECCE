@@ -46,6 +46,7 @@ extern "C" {
 #include "wx/statline.h"
 #include "wx/glcanvas.h"
 #include "wx/aui/framemanager.h"
+#include <set>
 #include <vector>
 #include <map>
 #include <algorithm>
@@ -172,6 +173,77 @@ std::vector<std::string> ewxShownWindows(wxWindow *top)
 #endif
   if (top) shownWx(top, out);
   return out;
+}
+
+
+#if defined(__WXGTK__)
+namespace {
+struct PaintWatch {
+  wxWindow *top;
+  FILE *file;
+  std::set<std::string> seen;
+};
+
+//  wx keeps a child's place in parent client coordinates; GTK allocates it
+//  in the parent's own window, which on a frame includes the tool bar.
+void misplacedPaints(wxWindow *win, GtkWidget *topw, std::vector<std::string>& out)
+{
+  for (wxWindow *c : win->GetChildren()) {
+    if (c->IsTopLevel()) continue;
+    GtkWidget *cw = (GtkWidget*)c->GetHandle();
+    if (!cw || !gtk_widget_is_drawable(cw)) continue;
+    GtkAllocation a;
+    gtk_widget_get_allocation(cw, &a);
+    const wxPoint p = c->GetPosition() + win->GetClientAreaOrigin();
+    const wxSize s = c->GetSize();
+    const bool hidden = !c->IsShown();
+    const bool moved = std::abs(a.x - p.x) > 1 || std::abs(a.y - p.y) > 1 ||
+                       std::abs(a.width - s.x) > 1 || std::abs(a.height - s.y) > 1;
+    if (hidden || moved) {
+      int tx = 0, ty = 0;
+      gtk_widget_translate_coordinates(cw, topw, 0, 0, &tx, &ty);
+      char buf[400];
+      snprintf(buf, sizeof buf, "%s %s \"%s\" in %s gtk %d,%d %dx%d top %d,%d wx %d,%d %dx%d",
+               hidden ? "hidden" : "moved",
+               (const char*)wxString(c->GetClassInfo()->GetClassName()).utf8_str(),
+               (const char*)c->GetName().utf8_str(),
+               (const char*)wxString(win->GetClassInfo()->GetClassName()).utf8_str(),
+               a.x, a.y, a.width, a.height, tx, ty, p.x, p.y, s.x, s.y);
+      out.push_back(buf);
+    }
+    misplacedPaints(c, topw, out);
+  }
+}
+
+gboolean onWatchedDraw(GtkWidget *topw, cairo_t *, gpointer data)
+{
+  PaintWatch *pw = static_cast<PaintWatch*>(data);
+  if (pw->top->IsBeingDeleted()) return FALSE;
+  std::vector<std::string> found;
+  misplacedPaints(pw->top, topw, found);
+  for (const std::string& line : found) {
+    if (pw->seen.insert(line).second) {
+      fprintf(pw->file, "%lld %s\n", (long long)wxGetLocalTimeMillis().GetValue(),
+              line.c_str());
+    }
+  }
+  fflush(pw->file);
+  return FALSE;
+}
+}
+#endif
+
+
+void ewxWatchPaints(wxWindow *top, const std::string& path)
+{
+#if defined(__WXGTK__)
+  GtkWidget *tw = top ? (GtkWidget*)top->GetHandle() : NULL;
+  FILE *f = tw ? fopen(path.c_str(), "a") : NULL;
+  if (!f) return;
+  //  Lives as long as the process: the hook is for one test run.
+  PaintWatch *pw = new PaintWatch{top, f, {}};
+  g_signal_connect_after(tw, "draw", G_CALLBACK(onWatchedDraw), pw);
+#endif
 }
 
 

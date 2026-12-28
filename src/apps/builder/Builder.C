@@ -625,6 +625,8 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
   }
 
   p_standalone = standalone;
+  //  Test hook (#1576): windows drawn where no layout has put them yet.
+  if (const char *watch = getenv("ECCE_PAINT_WATCH")) ewxWatchPaints(this, watch);
 
   connectToolKitFW(this);
   setSaveHandler(this);
@@ -8362,6 +8364,16 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
               if (!base.count(line)) out << stage << " new " << line << "\n";
             out << stage << " checked " << (long long)wxGetLocalTimeMillis().GetValue() << "\n";
             out.flush();
+            {
+              //  What the X server shows at this stage, before any repaint.
+              wxScreenDC sdc;
+              const wxRect r = GetScreenRect();
+              wxBitmap bmp(r.width, r.height);
+              wxMemoryDC mdc(bmp);
+              mdc.Blit(0, 0, r.width, r.height, &sdc, r.x, r.y);
+              mdc.SelectObject(wxNullBitmap);
+              bmp.SaveFile(outdir + "/" + w[1] + "-" + stage + ".png", wxBITMAP_TYPE_PNG);
+            }
             if (stall > 0) wxMilliSleep(stall);
           };
           setDirty(true);
