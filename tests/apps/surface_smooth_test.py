@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""MOs panel surfaces of small molecules are smooth at the defaults (#1557).
+
+At the default isovalue, through the panel's own Compute:
+  - Li2 density (General Chemistry diatomics, ECCE-QM) and two O2 MOs
+    (O2_paired_orbitals): grid spacing at most MAX_SPACING A, no triangle
+    edge over MAX_EDGE A, and the per-vertex normals (from the field
+    gradient) close to the facet normals: at most MAX_ROUGH of the
+    triangles have a vertex normal more than 30 degrees off their facet,
+    and at most MAX_FLIPPED are wound against their normals (drawn dark).
+  - benzene and a 57-atom complex (ORCA): the grid stays within
+    MAX_POINTS points; the compute time is printed, not judged.
+
+Scene commands: "gridfaces" (points per axis, box, compute ms) and
+"exportiso" (the drawn triangles with their normals).  --shot DIR saves
+each small-molecule case on a white background.
+
+Same installed tree and isolation as run_tests.py (ECCE_TEST_HOME,
+ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
+"""
+import argparse
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+import apps                  # noqa: E402
+import isolate               # noqa: E402
+import orca_mo_test as base  # noqa: E402
+import xdisplay              # noqa: E402
+
+EX = os.path.join(REPO, "data", "client", "examples")
+DIATOMICS = os.path.join(EX, "genchem", "molecular-orbitals-of-diatomics")
+LI2 = os.path.join(DIATOMICS, "ecceqm-Li2", "stored", "Li2")
+O2 = os.path.join(DIATOMICS, "ecceqm-O2_paired_orbitals", "stored",
+                  "O2_paired_orbitals")
+BENZENE = os.path.join(EX, "getting-started", "orca-benzene", "stored",
+                       "benzene")
+COMPLEX = os.path.join(EX, "spectroscopy", "sulfate-coordination",
+                       "orca-co2_en4_oh_so4_bridged", "stored",
+                       "co2_en4_oh_so4_bridged")
+#  (name, calculation, field, MO number or 0, judged for smoothness)
+CASES = (("li2-rho", LI2, "Density", 0, True),
+         ("o2-mo5", O2, "MO", 5, True),
+         ("o2-mo8", O2, "MO", 8, True),
+         ("benzene-rho", BENZENE, "Density", 0, False),
+         ("co2-57-rho", COMPLEX, "Density", 0, False))
+MAX_SPACING = 0.15
+MAX_EDGE = 0.30
+MAX_ROUGH = 0.02
+MAX_FLIPPED = 0.002
+MAX_POINTS = 2.2e6
+
+
+def scene(field, mo, shot):
+    lines = ["mofield " + field]
+    if mo:
+        lines.append("moselect %d" % mo)
+    lines += ["mopanel run", "gridfaces faces", "exportiso lobes"]
+    if shot:
+        lines.append("background 1 1 1")
+    return "\n".join(lines) + "\n"
+
+
+def readFaces(out):
+    path = os.path.join(out, "faces.txt")
+    if not os.path.exists(path):
+        return None
+    got = {}
+    for line in open(path):
+        f = line.split()
+        if f:
+            got[f[0]] = list(map(float, f[1:]))
+    return got if {"edge", "dim"} <= set(got) else None
+
+
+def sub(a, b):
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def unit(v):
+    n = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    return (v[0] / n, v[1] / n, v[2] / n) if n > 0 else None
+
+
+def dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def triangles(out):
+    """Facet measures over every exported lobe, or None without triangles."""
+    path = os.path.join(out, "lobes-iso.txt")
+    if not os.path.exists(path):
+        return None
+    tris = edge = rough = flipped = 0
+    edge = 0.0
+    for line in open(path):
+        f = line.split()
+        if not f or f[0] != "tri":
+            continue
+        v = list(map(float, f[1:]))
+        p = [v[6 * i:6 * i + 3] for i in range(3)]
+        n = [unit(v[6 * i + 3:6 * i + 6]) for i in range(3)]
+        for i in range(3):
+            e = sub(p[i], p[(i + 1) % 3])
+            edge = max(edge, math.sqrt(dot(e, e)))
+        face = unit(cross(sub(p[1], p[0]), sub(p[2], p[0])))
+        if face is None or None in n:
+            continue
+        tris += 1
+        mean = unit(tuple(sum(c) for c in zip(*n)))
+        if mean is None or dot(face, mean) < 0.0:
+            flipped += 1
+            continue
+        if min(dot(face, k) for k in n) < math.cos(math.radians(30.0)):
+            rough += 1
+    if tris == 0:
+        return None
+    return {"tris": tris, "edge": edge, "rough": rough / tris,
+            "flipped": flipped / tris}
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--shot", help="save PNGs here")
+    opts = ap.parse_args()
+    if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-builder")):
+        print("SKIP: no ecce-builder under %s" % apps.WRAPPERS)
+        return 77
+    if not shutil.which("Xvfb"):
+        print("SKIP: no Xvfb")
+        return 77
+    isolate.apply(apps.INSTALL)
+    os.environ["ECCE_NO_REAP"] = "1"
+    os.environ["GTK_THEME"] = "Adwaita"
+    work = tempfile.mkdtemp(prefix="surface-smooth-",
+                            dir=os.environ.get("ECCE_REALUSERHOME"))
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "users", "local"))
+    os.environ["ECCE_LOCAL_DATA"] = data
+    xdisplay.SCREEN = "1366x768x24"
+    failures = []
+    try:
+        with xdisplay.Display() as display:
+            subprocess.run([os.path.join(apps.INSTALL, "bin",
+                                         "ecce-gateway-start")],
+                           env=display.env(), timeout=180)
+            for name, source, field, mo, judged in CASES:
+                url = base.makeCalc(data, name, source=source)
+                shot = None
+                if opts.shot and judged:
+                    os.makedirs(opts.shot, exist_ok=True)
+                    shot = os.path.join(opts.shot, name + ".png")
+                out = os.path.join(work, name)
+                res = base.runBuilder(display, url, out,
+                                      scene(field, mo, shot), shot=shot)
+                got = readFaces(out)
+                tri = triangles(out)
+                if res.crashed or got is None or tri is None:
+                    print("FAIL  %s: no result" % name)
+                    failures.append(name)
+                    print((res.log or "")[-1500:])
+                    continue
+                dim = [int(d) for d in got["dim"]]
+                spacing = max(e / (d - 1) for e, d in zip(got["edge"], dim))
+                points = dim[0] * dim[1] * dim[2]
+                why = []
+                if judged:
+                    if spacing > MAX_SPACING:
+                        why.append("spacing")
+                    if tri["edge"] > MAX_EDGE:
+                        why.append("facet size")
+                    if tri["rough"] > MAX_ROUGH:
+                        why.append("normals off the facets")
+                    if tri["flipped"] > MAX_FLIPPED:
+                        why.append("triangles wound against their normals")
+                if points > MAX_POINTS:
+                    why.append("too many points")
+                print("%s %s: grid %s (%.3f A, %d points) in %.0f ms; %d "
+                      "triangles, longest edge %.3f A, %.2f%% rough, %.3f%% "
+                      "flipped%s" % (
+                          "FAIL " if why else "ok   ", name,
+                          "x".join(map(str, dim)), spacing, points,
+                          got.get("ms", [0])[0], tri["tris"], tri["edge"],
+                          100 * tri["rough"], 100 * tri["flipped"],
+                          (": " + ", ".join(why)) if why else ""))
+                if why:
+                    failures.append(name)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print("FAILED: " + "; ".join(failures) if failures else "PASSED")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

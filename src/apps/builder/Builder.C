@@ -8953,7 +8953,8 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
         //  "moselect <number>" picks that row of the MOs table (of the
         //  localised table after "mofield Localised MO"); "gridfaces <name>"
         //  -> <name>.txt: the isovalue the faces were checked at, the grid
-        //  edge lengths and the largest |field| on each of the six faces (#892).
+        //  edge lengths and the largest |field| on each of the six faces (#892),
+        //  the points per axis and the compute time in ms (#1557).
         if ((w[0] == "moselect" || w[0] == "gridfaces") && w.size() == 2) {
           MoPanel *mo = 0;
           set<PropertyPanel*> mp =
@@ -8992,7 +8993,8 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
             out << " " << fabs(grid->corner()[k] - grid->origin()[k]);
           out << "\nfaces";
           for (int k = 0; k < 6; k++) out << " " << face[k];
-          out << "\n";
+          out << "\ndim " << dim[0] << " " << dim[1] << " " << dim[2];
+          out << "\nms " << mo->computeMs() << "\n";
           return true;
         }
         //  "moclick <number>...": the cursor put on those rows of the MOs

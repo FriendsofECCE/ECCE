@@ -167,6 +167,8 @@ class MoPanel : public MoGUI,
 
      /** The isovalue (linear) the grid's outer faces were last checked at; 0 before a surface. */
      double facesCheckedIso() const { return p_facesCheckedIso; }
+     /** Milliseconds the grid computes of the last Compute took, face-check rounds included. */
+     double computeMs() const { return p_computeMs; }
      /** Set the slider to log10(isovalue) and re-check the grid faces. */
      void setIsoLog(double isoLog);
      /** Run `render` with the drawn orbital/density recomputed on a grid
@@ -443,6 +445,7 @@ class MoPanel : public MoGUI,
       float p_gridGrow[6] = {0, 0, 0, 0, 0, 0};
       int p_gridRound = 0;
       double p_facesCheckedIso = 0;
+      double p_computeMs = 0;
       bool p_keepIso = false;     // a recompute keeps the slider's value
       double p_keepIsoLog = 0;
       double p_shownIsoLog = 0;   // log10 of the isovalue last drawn, unrounded

@@ -2188,6 +2188,7 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    //  check (p_gridRound > 0) keep the growth.
    if (p_gridRound == 0) {
       for (int k = 0; k < 6; k++) p_gridGrow[k] = 0;
+      p_computeMs = 0;
    }
 
    int dim[3];
@@ -2206,7 +2207,9 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    cmd->getParameter("toY")->setDouble(box[3]);
    cmd->getParameter("fromZ")->setDouble(box[4]);
    cmd->getParameter("toZ")->setDouble(box[5]);
+   wxStopWatch computeWatch;
    fw.execute(cmd);
+   p_computeMs += computeWatch.Time();
 
    if (signedView(fieldtype)) {
       const string why = cmd->getParameter("FieldComplaint")->getString(),
