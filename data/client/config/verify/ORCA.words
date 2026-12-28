@@ -177,6 +177,7 @@ calculate
 calculation
 cam-b3lyp
 cannot
+cartesian
 category
 cc
 cc-pcvdz
@@ -277,6 +278,7 @@ es.runtype.conformers.energywindowkj
 es.runtype.conformers.entropy
 es.runtype.counterpoise
 es.runtype.geomopt.convergencegradient
+es.runtype.geomopt.coordinates
 es.runtype.geomopt.hessianfile
 es.runtype.geomopt.initialhessian
 es.runtype.geomopt.maximumstepsvalue
