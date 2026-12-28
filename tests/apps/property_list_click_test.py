@@ -67,6 +67,25 @@ def readTree(path):
     return out
 
 
+def glide(env, x, y):
+    """Move the pointer to x, y in small steps, as a hand does.  A jump
+    skips the motion over the list that makes GTK take down the tooltip of
+    the row clicked last; that tooltip (two lines for Surfaces) lies over
+    the rows below it, so a press there went to the tooltip, not the list."""
+    loc = subprocess.run(["xdotool", "getmouselocation"], env=env,
+                         capture_output=True, text=True).stdout.split()
+    try:
+        px, py = int(loc[0].split(":")[1]), int(loc[1].split(":")[1])
+    except (IndexError, ValueError):
+        px, py = x, y
+    for k in range(1, 21):
+        subprocess.run(["xdotool", "mousemove", str(px + (x - px) * k // 20),
+                        str(py + (y - py) * k // 20)], env=env,
+                       stderr=subprocess.DEVNULL)
+        time.sleep(0.02)
+    time.sleep(0.2)
+
+
 def waitFor(path, deadline):
     while time.time() < deadline:
         if os.path.exists(path) and os.path.getsize(path) > 0:
@@ -198,6 +217,7 @@ def main():
                     time.sleep(0.3)
                 #  Press and release apart, as a hand does: the panel the
                 #  press opens relays the column out in between.
+                glide(env, x + 10, y + h // 2)
                 subprocess.run(["xdotool", "mousemove", str(x + 10),
                                 str(y + h // 2), "mousedown", "1"], env=env,
                                stderr=subprocess.DEVNULL)
@@ -234,7 +254,8 @@ def main():
                              "ECCE_VIEWER_SCENE": script,
                              "ECCE_VIEWER_SCENE_OUT": out,
                              "ECCE_TEST_DIALOG_CLOSE": "1",
-                             "ECCE_TRANSPARENCY_FALLBACK_MS": "0"})
+                             "ECCE_TRANSPARENCY_FALLBACK_MS": "0",
+                             "ECCE_DEBUG_PANELS": "1"})
                 finally:
                     restore()
             finally:
@@ -254,6 +275,11 @@ def main():
         for name, got in clicked:
             check(got == name, "a click on %r selects %r" % (name, name),
                   "selected %r" % got)
+        #  Each press the list received: a missing one went to another window.
+        if failures:
+            for line in (result.log or "").splitlines():
+                if "[PANELS] list click" in line:
+                    print("      " + line.strip())
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
