@@ -292,14 +292,36 @@ def installedVersion():
         return ""
 
 
-def showCodes(codes):
-    """Tick CODES in Preferences > Codes (Codes.Shown in EcceGlobal).
+def allCodes():
+    """Every code with a row in Preferences > Codes (a <CodeEntry>), read
+    from the source tree the install under test was built from."""
+    import glob
+    import re
+    top = os.path.dirname(os.path.dirname(HERE))
+    files = [os.path.join(top, "data", "client", "config", "ResourceDescriptor.xml")]
+    files += sorted(glob.glob(os.path.join(top, "packs", "*", "resource.xml")))
+    out = []
+    for path in files:
+        code = None
+        for line in open(path, encoding="utf-8"):
+            m = re.search(r'applicationType="([^"]*)"', line)
+            if m:
+                code = m.group(1)
+            if "<CodeEntry" in line and code and code not in out:
+                out.append(code)
+    return out
 
-    Unasked, only ECCE's own programs have a button in the Calculation
-    Editor's code bar, also when the others are registered; a test that
-    clicks another code ticks it first. Returns a callable that puts the
-    file back.
+
+def showCodes(codes=None):
+    """Tick CODES (default: all) in Preferences > Codes (Codes.Shown in
+    EcceGlobal).
+
+    Unasked, only ECCE's own programs are offered (Editor code bar, recipe
+    variants, New), also when the others are registered; a test that uses
+    another code ticks it first. Returns a callable that puts the file back.
     """
+    if codes is None:
+        codes = allCodes()
     path = os.path.join(stateHome(), ".ECCE", "EcceGlobal")
     original = open(path).read() if os.path.exists(path) else None
     os.makedirs(os.path.dirname(path), exist_ok=True)

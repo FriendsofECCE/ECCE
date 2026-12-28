@@ -16,7 +16,8 @@ without restart. Register Machines saves tick a code on when it gets a path.
 
 **Tests** (#1581): unasked, only `RefMachine::bundledCode` codes are shown
 (9211a57fa), registered or not, so in a fresh test home the CalcEd script step
-`code ORCA` answers `FAIL: no such code`: the button does not exist. A test
-that clicks a code bar button ticks the code first with
-`fixture.showCodes([...])` (tests/apps/fixture.py) and calls the returned
-restore. The pack install is not the cause of that message.
+`code ORCA` answers `FAIL: no such code` (the button does not exist) and the
+recipe panel `error: no such recipe or variant` (the variant button is
+disabled). A test that uses such a code ticks it first with
+`fixture.showCodes([...])`, or all with `fixture.showCodes()`
+(tests/apps/fixture.py), and calls the returned restore. The pack install is not the cause of that message.
