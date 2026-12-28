@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<tsvector name="FRAMETIME" rowLabel="Trajectory Frame" rows="1" units="ps">
+
+  <step number="1">0.000000</step>
+  <step number="2">25.000000</step>
+  <step number="3">50.000000</step>
+  <step number="4">75.000000</step>
+  <step number="5">100.000000</step>
+  <step number="6">125.000000</step>
+  <step number="7">150.000000</step>
+  <step number="8">175.000000</step>
+  <step number="9">200.000000</step>
+  <step number="10">225.000000</step>
+  <step number="11">250.000000</step>
+  <step number="12">275.000000</step>
+  <step number="13">300.000000</step>
+  <step number="14">325.000000</step>
+  <step number="15">350.000000</step>
+  <step number="16">375.000000</step>
+  <step number="17">400.000000</step>
+  <step number="18">425.000000</step>
+  <step number="19">450.000000</step>
+  <step number="20">475.000000</step>
+  <step number="21">500.000000</step>
+
+</tsvector>
