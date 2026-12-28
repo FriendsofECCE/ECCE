@@ -12,6 +12,7 @@ before it: mapped GTK top-level windows (popups, tooltips), native child
 windows of the Builder and its shown wx windows.
 """
 import os
+import re
 import shutil
 import sys
 
@@ -33,6 +34,17 @@ def ready(calc):
     db = os.path.join(calc, ".DAV", ".state_for_dir")
     data = open(db, "rb").read()
     open(db, "wb").write(data.replace(b"Created ", b"Ready   "))
+
+
+def slight(line):
+    """A paint a few pixels off what wx asked: GTK keeping a panel at its
+    minimum height, not a window drawn somewhere else."""
+    m = re.search(r" moved .* gtk (-?\d+),(-?\d+) (\d+)x(\d+) top .* "
+                  r"wx (-?\d+),(-?\d+) (\d+)x(\d+)$", line)
+    if not m:
+        return False
+    v = [int(x) for x in m.groups()]
+    return all(abs(v[i] - v[i + 4]) <= 4 for i in range(4))
 
 
 def keep(work, tag):
@@ -83,7 +95,8 @@ def check(display, results):
             drawn = lines(work, "paints")
             for line in drawn:
                 print("  %s %s paint: %s" % (state, mode, line))
-                results.fail(tag, "drawn out of place: " + line.split(" ", 1)[1])
+                if not slight(line):
+                    results.fail(tag, "drawn out of place: " + line.split(" ", 1)[1])
 
 
 def main():

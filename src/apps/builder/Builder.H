@@ -166,13 +166,18 @@ public:
               CLASSINFO(wxAuiFloatingFrame)))
         pw->Reparent(w);
     }
+    //  Update() shows the window of every docked pane, a folded one too,
+    //  and draws the panes it moved at once (wxWindow::Update), before GTK
+    //  has placed anything: a folded panel was drawn over the viewer where
+    //  it last had room and the folded Log at the frame's corner (#1576).
+    //  Nothing is drawn until the folded windows are hidden again.
+#ifndef __WXMSW__
+    std::unique_ptr<wxWindowUpdateLocker> hold(w ? new wxWindowUpdateLocker(w) : 0);
+#endif
     wxAuiManager::Update();
     if (p_afterUpdate) p_afterUpdate();
   }
 
-  //  wxAUI shows the window of every docked pane in Update(), a folded one
-  //  too; left shown at its one-pixel height, GTK draws it where it last
-  //  had room or at the frame's corner (#1576).  Every Update() hides those.
   void setAfterUpdate(std::function<void()> f) { p_afterUpdate = f; }
 
 private:

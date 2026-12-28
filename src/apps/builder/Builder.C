@@ -8385,13 +8385,9 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
           wxCommandEvent ev(wxEVT_MENU, ID_ACCEL_SAVE);
           ProcessWindowEvent(ev);
           p_saveProbe = nullptr;
-          //  What GTK does once the save has returned, for comparison.
+          //  The trace goes on (until the next savewatch): the state message
+          //  of a saved Ready calculation is handled after the save.
           ewxTraceGtkMark("saved");
-          for (wxStopWatch after; after.Time() < 500;) {
-            wxTheApp->Yield(true);
-            wxMilliSleep(10);
-          }
-          ewxTraceGtk(this, "");
           out << "dirty " << (isDirty() ? 1 : 0) << "\n";
           return true;
         }

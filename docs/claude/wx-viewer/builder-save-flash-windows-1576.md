@@ -1,34 +1,40 @@
 ---
 type: pitfall
-title: "Builder Ctrl+S: two unpainted boxes stay on screen for the length of the save; the cause is still open, savewatch lists the windows (#1576)"
+title: "wxAuiManager::Update() shows folded panes' windows and draws at once, before GTK has placed them: stale boxes over the viewer (the Builder save flash, #1576)"
 area: wx-viewer
-paths: ["src/apps/builder/Builder.C", "src/wxgui/ewxClasses/ewxWindowUtils.C", "include/wxgui/ewxWindowUtils.H", "tests/apps/builder_save_flash_test.py"]
+paths: ["src/apps/builder/Builder.H", "src/apps/builder/BuilderPanels.C", "src/apps/builder/Builder.C", "src/wxgui/ewxClasses/ewxWindowUtils.C", "tests/apps/builder_save_flash_test.py"]
 issues: [1576]
 ---
-Seen on GNOME (Debian 13, one program, the Builder in its own window, 17
-atoms): for about 0.9 s after Ctrl+S, a plain grey box of 313x103 px over the
-3-D view and a 103x39 px box at the frame's client origin (0,0), holding the
-status bar's last log line wrapped to two lines ("11:02:43 AM:" / "Warning:
-Added"). Both appear at the start of `doSave()` and go when it returns.
-During that time nothing else in the window is drawn again, so they are
-windows of their own (popups or native children) mapped by the X server
-before GTK could paint or move them, not something drawn into the frame.
+`wxAuiManager::Update()` calls `Show()` on the window of every shown docked
+pane, folded ones too. A folded pane is one AUI gives a 1 px high slot,
+and the Builder hides its window again after each layout. Inside the same
+call, AUI then calls `Refresh()` + `Update()` on each pane it moved. On
+GTK, `wxWindow::Update()` draws straight away, before GTK has run its
+layout, so the folded windows were drawn at their last GTK allocation, or
+at the frame's corner if they had never been allocated. The hide came
+about 100 ms later. On GNOME a compositor frame caught the result: a grey
+box over the viewer (the folded Symmetry panel, 324x105 at an old place;
+GTK3 cuts it out of the native GL window) and a box at the top left
+holding the folded Log's last line. A floating Log is in another window,
+so it never flashed.
 
-Ruled out by reading the code: `doSave()` and `doSaveThumb()` open no
-dialog, progress or busy window (only `wxBusyCursor`); the data layer
-(`src/tdat`, `src/dsm`) has no wx call and no yield; the offscreen
-thumbnail uses a surfaceless EGL context with an FBO, no window;
-`ToolLog`'s box is a decorated dialog. The log line is the text the
-status bar's tooltip holds (`ewxLogTextCtrl` sets it with every warning),
-wrapped at a width too small for it, which fits a GTK tooltip window
-mapped with an older tooltip's size; unconfirmed.
+Seen on save and open of a Ready calculation: the save turns it Created,
+and the state message (`urlStateMCB` → `updateUI` → `updateReadOnly` →
+`updatePanes`) runs an Update() just after the save. In Xvfb the Created
+saves draw the same boxes. Found with the `-gtk.txt` trace (call stacks;
+resolve the `builder(+0x...)` frames with `addr2line -f -C -e
+build/<sha>/bi/builder`).
 
-`savewatch <name>` (scene script) marks the structure edited, sends
-`ID_ACCEL_SAVE` as Ctrl+S does and, at the stages busy / stored / thumb of
-`doSave()` (`p_saveProbe`), writes each window on screen that was not there
-before: `toplevel <GTK type> "<title>" x,y wxh` for mapped GTK top-level
-windows (tooltips and menus included), `native x,y wxh` for native child
-windows, `wx <class> x,y wxh` for shown wx windows (`ewxShownWindows`).
-Test: `apps_builder_save_flash` (classic and detail layouts); a "new" line
-fails it and names the window. Xvfb has no compositor, so a pass there does
-not show the flash is gone on GNOME.
+Fix: `BuilderAuiManager::Update()` freezes the managed window (except on
+MSW, where `BuilderRedrawHold` handles it), runs wxAUI's Update(), then
+hides the folded windows (`setAfterUpdate` → `hideFoldedWindows()`)
+before the thaw. wxAUI's own internal Update() calls are not covered,
+because the method is not virtual.
+
+Probes: `ECCE_PAINT_WATCH=<file>` logs each child that GTK draws while wx
+has it hidden, or at a place or size that wx did not give it.
+`savewatch <name> [ms]` saves through Ctrl+S, takes a picture at each
+stage and writes `<name>-gtk.txt`: every GTK allocate, map, show and draw
+during the save and for 0.5 s after, with the call stack for the first
+emission of each kind; the trace runs until the next savewatch. Test: `apps_builder_save_flash`. It ignores offsets
+of 4 px or less (GTK keeps a panel at its minimum height).
