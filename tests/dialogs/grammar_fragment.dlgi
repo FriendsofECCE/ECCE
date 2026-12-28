@@ -1,0 +1,15 @@
+# A fragment for details_unit's include test: %P% and the if blocks.
+list FRAG = a|b
+box label="Fragment"
+int name=%P%.Steps label="Steps:" default=%STEPS%
+if HEAT
+check name=%P%.Heat label=" Heat" default=0
+else
+note label="No heating"
+endif
+if CODE=lammps
+float name=%P%.Strain label="Strain:" unit=% default=1.0
+endif
+if !CODE
+text name=%P%.Plain label="Plain:"
+endif

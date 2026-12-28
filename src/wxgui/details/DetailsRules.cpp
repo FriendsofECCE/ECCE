@@ -1,6 +1,7 @@
 #include "DetailsRules.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -114,36 +115,125 @@ bool parseLine(const string& raw, Line& out)
   return true;
 }
 
-bool Description::parse(std::istream& in)
+// %NAME% of an included fragment -> the value the include gives; a name in
+// capitals that the include does not give is an error, so a typo cannot
+// reach the dialog as text.  "unit=%" and the like are left alone.
+static bool fillParams(string& s, const std::map<string, string>& params,
+                       string& missing)
+{
+  string out;
+  size_t i = 0;
+  while (i < s.size()) {
+    size_t j = s[i] == '%' ? s.find('%', i + 1) : string::npos;
+    string name = j == string::npos ? "" : s.substr(i + 1, j - i - 1);
+    bool ident = !name.empty() && isupper((unsigned char)name[0]);
+    for (char c : name)
+      ident = ident && (isupper((unsigned char)c) || isdigit((unsigned char)c) || c == '_');
+    if (!ident) { out += s[i++]; continue; }
+    std::map<string, string>::const_iterator it = params.find(name);
+    if (it == params.end()) { missing = name; return false; }
+    out += it->second;
+    i = j + 1;
+  }
+  s = out;
+  return true;
+}
+
+bool Description::parseFrom(std::istream& in, const string& where,
+                            const std::map<string, string>& params, int depth)
 {
   string raw;
   int n = 0;
+  // One entry per open "if": is this block kept, and was the "if" part kept.
+  std::vector<std::pair<bool, bool>> conds;
+  auto keeping = [&conds]() {
+    for (const auto& c : conds) if (!c.first) return false;
+    return true;
+  };
+  auto fail = [&](const string& why) {
+    error = where + "line " + std::to_string(n) + ": " + why;
+    return false;
+  };
   while (std::getline(in, raw)) {
     n++;
+    string missing;
+    if (!fillParams(raw, params, missing))
+      return fail("%" + missing + "% is not given by the include");
     string s = stripComment(raw);
     if (s.empty()) continue;
+    // if NAME (given, not empty, not 0) / if NAME=VALUE / if !NAME ... else ... endif
+    if (s.compare(0, 3, "if ") == 0) {
+      string c = trim(s.substr(3));
+      bool neg = !c.empty() && c[0] == '!';
+      if (neg) c = trim(c.substr(1));
+      size_t eq = c.find('=');
+      string name = trim(c.substr(0, eq)), v;
+      std::map<string, string>::const_iterator it = params.find(name);
+      if (it != params.end()) v = it->second;
+      bool on = eq == string::npos ? !v.empty() && v != "0" : v == trim(c.substr(eq + 1));
+      conds.push_back(std::make_pair(on != neg, on != neg));
+      continue;
+    }
+    if (s == "else") {
+      if (conds.empty()) return fail("else without if");
+      conds.back().first = !conds.back().second;
+      continue;
+    }
+    if (s == "endif") {
+      if (conds.empty()) return fail("endif without if");
+      conds.pop_back();
+      continue;
+    }
+    if (!keeping()) continue;
     if (s.compare(0, 5, "list ") == 0 || s.compare(0, 5, "list\t") == 0) {
       size_t eq = s.find('=');
       string name = eq == string::npos ? "" : trim(s.substr(4, eq - 4));
-      if (name.empty()) {
-        error = "line " + std::to_string(n) + ": list needs NAME = a|b|c";
-        return false;
-      }
+      if (name.empty()) return fail("list needs NAME = a|b|c");
       Strings items = split(s.substr(eq + 1), '|');
       for (string& i : items) i = trim(i);
       lists[name] = items;
       continue;
     }
     Line L;
-    if (parseLine(raw, L)) lines.push_back(L);
+    if (!parseLine(raw, L)) continue;
+    if (L.cmd == "include") {
+      // The fragment's lines stand here, with the include's other
+      // attributes as its %NAME%s; the file is found next to this one.
+      string file = L.get("file");
+      if (file.empty()) return fail("include needs file=");
+      if (depth >= 8) return fail("includes nested too deep");
+      // Next to this file, else the install's scripts/codereg: a code pack's
+      // dialog is in the pack, the fragments it shares are in the core.
+      string path = file[0] == '/' || base.empty() ? file : base + "/" + file;
+      std::ifstream f(path);
+      const char *home = getenv("ECCE_HOME");
+      if (!f && file[0] != '/' && home && *home) {
+        f.clear();
+        f.open(string(home) + "/scripts/codereg/" + file);
+      }
+      if (!f) return fail("cannot read " + path);
+      std::map<string, string> given(L.kv);
+      given.erase("file");
+      if (!parseFrom(f, file + ", ", given, depth + 1)) return false;
+      continue;
+    }
+    lines.push_back(L);
   }
+  if (!conds.empty()) return fail("if without endif");
   return true;
+}
+
+bool Description::parse(std::istream& in)
+{
+  return parseFrom(in, "", std::map<string, string>(), 0);
 }
 
 bool Description::load(const string& path)
 {
   std::ifstream in(path);
   if (!in) { error = "cannot read " + path; return false; }
+  size_t slash = path.find_last_of("/\\");
+  base = slash == string::npos ? "" : path.substr(0, slash);
   return parse(in);
 }
 

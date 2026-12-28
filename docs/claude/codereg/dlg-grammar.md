@@ -2,8 +2,8 @@
 type: map
 title: ".dlg grammar and the engine behind it: what each line means and which Python behaviour it reproduces"
 area: codereg
-paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "scripts/codereg/nedtheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
-issues: [411, 1277, 1340]
+paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "scripts/codereg/nedtheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/grammar_fragment.dlgi", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
+issues: [411, 1277, 1340, 1483]
 ---
 Engine: `src/wxgui/details/` = `DetailsRules` (line parser, expressions, ranges,
 Python float formatting; no wx), `DetailsModel` (values, enabled/shown, the
@@ -20,6 +20,17 @@ argv and the frame. Tests: `details_unit` (ctest, headless, every construct on
 `force`, `status`, and the side-file kinds `ligandpick` and `filenote`
 (below). Items before the first box, or in a box whose `when` is false,
 are not built.
+
+**Shared fragments** (#1483): `include file=X.dlgi NAME=value ...` puts the
+fragment's lines in place. In the fragment, `%NAME%` (capitals, digits, `_`)
+becomes the value the include gives, and a capital name the include does not
+give stops the load. `unit=%` and other lone `%` are left alone. `if NAME`
+(given, not empty, not `0`), `if NAME=value` and `if !NAME`, with `else` and
+`endif`, keep a block only for the includes that ask for it; they may also be
+used outside a fragment, where nothing is given. The file is looked for next
+to the including file, then in `$ECCE_HOME/scripts/codereg`: a code pack's
+dialog is installed in the pack, and the fragments it shares are in the core.
+Lists defined in a fragment are global. Includes nest at most 8 deep.
 
 **Expressions** (`when`, `enable_if`, `show_if`, `export_if`, `default_if`, `force`/`status when`):
 `== != < <= > >=` (numbers compare as numbers), `x in @LIST`, `x not in @LIST`,

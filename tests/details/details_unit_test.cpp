@@ -144,6 +144,39 @@ static void parser()
   CHECK(!e.parse(bad));
 }
 
+// include: the fragment's lines stand in place, %NAME% filled, if blocks kept
+// for the values given.
+static void include()
+{
+  Description d;
+  d.base = "../dialogs";
+  std::istringstream in("dialog title=T\n"
+                        "include file=grammar_fragment.dlgi P=X.Y STEPS=5 HEAT=1 CODE=lammps\n"
+                        "include file=grammar_fragment.dlgi P=Z STEPS=7 HEAT=0 CODE=\n");
+  CHECK(d.parse(in));
+  CHECK(d.lists.count("FRAG") == 1);
+  Strings got;
+  for (const Line& L : d.lines) got.push_back(L.cmd + " " + L.get("name", L.get("label", L.get("title"))));
+  const char *want[] = {"dialog T", "box Fragment", "int X.Y.Steps", "check X.Y.Heat",
+                        "float X.Y.Strain", "box Fragment", "int Z.Steps",
+                        "note No heating", "text Z.Plain"};
+  CHECK(got.size() == 9);
+  for (size_t i = 0; i < got.size() && i < 9; i++) CHECK_EQ(got[i], want[i]);
+  CHECK_EQ(d.lines[2].get("default"), "5");
+  CHECK_EQ(d.lines[4].get("unit"), "%");
+  std::istringstream missing("include file=grammar_fragment.dlgi P=X HEAT=1\n");
+  Description e;
+  e.base = "../dialogs";
+  CHECK(!e.parse(missing));
+  CHECK(e.error.find("%STEPS%") != std::string::npos);
+  std::istringstream open("if A\nbox label=x\n");
+  Description f;
+  CHECK(!f.parse(open));
+  std::istringstream nofile("include file=no_such.dlgi\n");
+  Description g;
+  CHECK(!g.parse(nofile));
+}
+
 static void build()
 {
   Description d = load();
@@ -748,6 +781,7 @@ int main()
   sums();
   numbers();
   parser();
+  include();
   build();
   live();
   floats();

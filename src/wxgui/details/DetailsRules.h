@@ -40,8 +40,12 @@ struct Description {
   std::vector<Line> lines;   // file order, "list" lines removed
   Lists lists;
   std::string error;
+  std::string base;          // where "include file=" looks; load() sets it
   bool load(const std::string& path);
   bool parse(std::istream& in);
+private:
+  bool parseFrom(std::istream& in, const std::string& where,
+                 const std::map<std::string, std::string>& params, int depth);
 };
 
 // Resolves a variable (argv field or control value); false if unknown.
