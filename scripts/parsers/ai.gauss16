@@ -100,6 +100,8 @@ class Gaussian16(Generator):
     # while savenbos belongs to the external program. Only one ESP fit runs.
     # Scans need Pop=Always to print every point's MOs, except with NBO,
     # which would otherwise run at every optimisation step too.
+    # Counterpoise runs the population analysis on each fragment too, and NBO
+    # stops in l607 on the ghost atoms, so a counterpoise run leaves NBO out.
     # MPW1K and BB1K need MPWPW91/BB95 plus their explicit IOp fractions.
     # Additional Route Options is expert, unchecked text, appended LAST on
     # its own continuation line after those IOp lines. Wrapping a long IOp at
@@ -144,7 +146,8 @@ class Gaussian16(Generator):
         elif truth(self.value('ES.Theory.DFT.UseGD3BJ')):
             route += b' empiricaldispersion=GD3BJ'
         pop = []
-        if truth(self.value('UseNBO')):
+        nbo = truth(self.value('UseNBO')) and not self.cp_fragments
+        if nbo:
             version = self.value('NBOVersion')
             pop += [b'NBO'] if b'Built-in' in version else [b'NBO7' if b'7' in version else b'NBO6', b'savenbos']
         if truth(self.value('UseHirshfeld')):
@@ -154,7 +157,7 @@ class Gaussian16(Generator):
         if b'CHelpG' in self.value('ESPCharges'):
             pop.append(b'CHelpG')
         pop.append(b'full')
-        if self.isRelaxedScan() and not truth(self.value('UseNBO')):
+        if self.isRelaxedScan() and not nbo:
             pop.append(b'Always')
         theory = self.value('Theory')
         density = not ((re.search(rb'MP4|MP5', theory) and b'SDQ' not in theory) or re.search(rb'CCSD|QCISD.T.|ROMP|HF|DFT', theory))
@@ -1098,6 +1101,8 @@ class Gaussian16(Generator):
             for i, mode in enumerate(fragment[3]):
                 if mode == 0:
                     self.cp_tags[i] = f
+        if self.cp_fragments and truth(self.value('UseNBO')):
+            sys.stderr.buffer.write(b'ai.gauss16 note [Counterpoise=]: NBO is left out of a counterpoise calculation: Gaussian stops with "Error in SR CORTBL" (l607) when it runs NBO on the ghost-atom fragments. Ask for NBO in a separate calculation.\n')
         self.planFragmentGuess()
         self.readCnstrntFile()
         try:

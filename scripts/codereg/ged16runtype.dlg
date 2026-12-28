@@ -26,6 +26,7 @@ dialog title="ECCE Gaussian-16 Editor: Runtype Details" minwidth=380
 
 box label="Counterpoise Correction" cols=1 when="runtype==Energy"
 check name=ES.Runtype.Counterpoise label=" Counterpoise correction (structure with 2 or more fragments)" default=0 export=1
+note label="NBO in the Theory Details is left out: Gaussian cannot run it on the ghost-atom fragments." show_if="ES.Runtype.Counterpoise"
 
 box label="Gradient" cols=2 when="runtype==Gradient"
 combo name=ES.Runtype.Gradient.Method label="Method:" choices="Analytic|Finite Difference" default=Analytic when="category==SCF || category==DFT || category==CI || category==MP && theory in @MPGRAD || category==CC && theory in @CCGRAD"

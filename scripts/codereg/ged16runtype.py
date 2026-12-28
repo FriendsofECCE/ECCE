@@ -23,6 +23,9 @@ class Ged16RunTypePanel(EccePanel):
                                      name="ES.Runtype.Counterpoise",
                                      default=False, export=1)
             cpSizer.AddWidget(self.useCp)
+            self.cpNote = wx.StaticText(self, label="NBO in the Theory Details is left out: Gaussian cannot run it on the ghost-atom fragments.")
+            self.cpNote.Wrap(360)
+            cpSizer.AddWidget(self.cpNote)
             self.panelSizer.Add(cpSizer)
 
         if (EcceGlobals.RunType == "Gradient"):
@@ -445,6 +448,8 @@ class Ged16RunTypePanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
+        if EcceGlobals.RunType == "Energy":
+            self.cpNote.Show(self.useCp.GetValue())
         if EcceGlobals.RunType == "Gradient":
             self.gradStep.Enable(self.gradMethod.GetValue() != "Analytic")
         if EcceGlobals.RunType in OPT_RUNTYPES:

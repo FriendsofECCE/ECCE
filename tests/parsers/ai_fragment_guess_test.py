@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Starting guess from fragments (#252): the ORCA and Gaussian 16 inputs of a
 Cu(II) dimer model and an O2 pair against stored ones, sums that do not match,
-and inputs that must not change. --update rewrites the stored inputs."""
+and inputs that must not change. --update rewrites the stored inputs.
+Also: a Gaussian 16 counterpoise input leaves NBO out and says so (#1574)."""
 import os
 from pathlib import Path
 import subprocess
@@ -19,6 +20,8 @@ XC = {'orca': 'B3LYP', 'gauss16': 'B3LYP (hybrid)'}
 CU = ([('Cu', 0, 0, 0), ('Cl', 2.2, 0, 0), ('Cl', -2.2, 0, 0),
        ('Cu', 0, 0, 3.4), ('Cl', 2.2, 0, 3.4), ('Cl', -2.2, 0, 3.4)], [1, 1, 1, 2, 2, 2])
 O2 = ([('O', 0, 0, 0), ('O', 1.21, 0, 0), ('O', 0, 0, 3.2), ('O', 1.21, 0, 3.2)], [1, 1, 2, 2])
+WATER_DIMER = ([('O', -1.55, 0.0, 0.0), ('H', -1.93, 0.76, -0.45), ('H', -1.93, -0.76, -0.45),
+                ('O', 1.35, 0.0, 0.0), ('H', 0.40, 0.0, 0.0), ('H', 1.68, 0.0, 0.90)], [1, 1, 1, 2, 2, 2])
 
 
 def generate(code, system, states, charge, mult, tick=True, extra=''):
@@ -88,6 +91,20 @@ def main():
         a = generate(code, CU, [(1, 1), (0, -2)], 1, 2)
         b = generate(code, CU, [(1, 1), (0, 2)], 1, 2)
         check(a == b and not a[1], code + ' a net spin down is turned over')
+
+    # Gaussian stops in l607 when it runs NBO on the ghost-atom fragments (#1574).
+    cp = 'ES.Runtype.Counterpoise: 1\n'
+    nbo = 'UseNBO: 1\nNBOVersion: Built-in (NBO 3.1)\n'
+    deck, err = generate('gauss16', WATER_DIMER, [(0, 1), (0, 1)], 0, 1, tick=False, extra=cp + nbo)
+    route = deck.split('\n\n')[0]
+    check('Counterpoise=2' in route and 'NBO' not in route and 'Pop=(full)' in route,
+          'gauss16 counterpoise: NBO is left out of the route')
+    check(err.startswith('ai.gauss16 note [Counterpoise=]: ') and 'NBO' in err and err.count('\n') == 1,
+          'gauss16 counterpoise: one note says NBO is left out (%s)' % err.strip())
+    deck, err = generate('gauss16', WATER_DIMER, [(0, 1), (0, 1)], 0, 1, tick=False, extra=cp)
+    check('Counterpoise=2' in deck and not err, 'gauss16 counterpoise without NBO: no note')
+    deck, err = generate('gauss16', WATER_DIMER, [(0, 1), (0, 1)], 0, 1, tick=False, extra=nbo)
+    check('Pop=(NBO,full)' in deck and not err, 'gauss16 NBO without counterpoise: kept')
 
     scan = generate('orca', CU, [(0, 2), (0, -2)], 0, 1, extra='ES.Theory.SCF.BrokenSymmetryGuess: 1\n')[0]
     check('GuessMix' not in scan, 'orca: the fragments replace the HOMO/LUMO mix')

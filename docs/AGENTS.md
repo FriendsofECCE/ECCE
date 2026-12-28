@@ -2346,7 +2346,12 @@ then fragment charge/multiplicity pairs. Stored fragment IDs are mapped in
 first-atom order. `ES.Runtype.CounterpoiseOwn` is unused for Gaussian 16;
 `EINTCP`, `EINTRAW`, `EBSSE` and `CPTABLE` are always read from its native
 counterpoise summary in the one job. `EINTCP` is the corrected interaction
-energy, not the corrected total energy. See
+energy, not the corrected total energy. NBO (`UseNBO`) is left out of a
+counterpoise input with an `ai.gauss16 note [Counterpoise=]` in Verify, since
+Gaussian stops in l607 on the ghost-atom fragments (#1574); `verifyinput -c
+Gaussian-16` accepts the per-fragment charge pairs and `(Fragment=n)` tags,
+reports GOOD/UNSURE `fragments` and UNSURE `counterpoise` for NBO on such a
+route. See
 `docs/claude/codereg/counterpoise-job-and-properties-1091.md`.
 
 Property views (which panel shows what) depend on what is stored in `Props/`;

@@ -275,3 +275,8 @@ and BSSE in one job; all three appear in the Energies panel, together with the
 summary. There is no separate own-basis checkbox for Gaussian 16. The corrected
 total energy printed in its log is distinct from the corrected interaction
 energy displayed by ECCE.
+A Gaussian 16 counterpoise calculation leaves out NBO, also when *Do NBO
+calculation* is ticked in the Theory Details: Gaussian runs the population
+analysis on every fragment, and NBO stops on the ghost atoms ("Error in SR
+CORTBL"). The Runtype Details say so under the tick, and Verify shows a note.
+Run NBO in a separate calculation of the complex.
