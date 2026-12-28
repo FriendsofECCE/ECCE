@@ -292,6 +292,34 @@ def installedVersion():
         return ""
 
 
+def showCodes(codes):
+    """Tick CODES in Preferences > Codes (Codes.Shown in EcceGlobal).
+
+    Unasked, only ECCE's own programs have a button in the Calculation
+    Editor's code bar, also when the others are registered; a test that
+    clicks another code ticks it first. Returns a callable that puts the
+    file back.
+    """
+    path = os.path.join(stateHome(), ".ECCE", "EcceGlobal")
+    original = open(path).read() if os.path.exists(path) else None
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as handle:
+        handle.write("".join(l for l in (original or "").splitlines(True)
+                             if not l.startswith("Codes.Shown")))
+        handle.write("Codes.Shown:\t\\ chosen %s\n" % " ".join(codes))
+
+    def restore():
+        try:
+            if original is None:
+                os.remove(path)
+            else:
+                with open(path, "w") as handle:
+                    handle.write(original)
+        except OSError:
+            pass
+    return restore
+
+
 def settleUpgradeNotices():
     """Record the running version in wxbuilder.ini before a Builder starts.
 

@@ -103,6 +103,7 @@ def main():
         watcher = threading.Thread(target=photographer, daemon=True)
         watcher.start()
         restorePrefs = fixture.settleUpgradeNotices()
+        restoreCodes = fixture.showCodes(["ECCE-QM", "NWChem"])
         # The question names itself on stderr and closes (No) after 15 s.
         os.environ["ECCE_TEST_DIALOG_CLOSE"] = "15"
         try:
@@ -125,6 +126,7 @@ def main():
                       "pixels; %s)" % (black, png))
         finally:
             restorePrefs()
+            restoreCodes()
             os.environ.pop("ECCE_LOCAL_DATA", None)
             os.environ.pop("ECCE_TEST_DIALOG_CLOSE", None)
         if sym.failures:
