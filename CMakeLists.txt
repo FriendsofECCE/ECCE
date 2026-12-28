@@ -9917,6 +9917,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/builder_nub_shape
     apps/builder_o2
     apps/builder_panes
+    apps/builder_save_flash
     apps/builder_scan_script
     apps/builder_select_style
     apps/calced_basis_box
