@@ -214,15 +214,20 @@ def main():
         #  The tree's right-click menu: on a waiting job, enabled; on the
         #  calculation that was never launched, offered but disabled.
         ans = send("treecontextmenu %s" % urls[0])
-        check("Run>Reconnect..." in ans.split("|"), "tree menu: Reconnect on a waiting job (%s)" % ans)
+        check("Run Control>Reconnect..." in ans.split("|"), "tree menu: Reconnect on a waiting job (%s)" % ans)
         ans = send("treecontextmenu %s" % never)
-        check("~Run>Reconnect..." in ans.split("|"), "tree menu: Reconnect disabled when not launched (%s)" % ans)
+        check("~Run Control>Reconnect..." in ans.split("|"), "tree menu: Reconnect disabled when not launched (%s)" % ans)
 
         #  The project table's right-click menu, one row: the same rule (#689).
         ans = send("tablecontextmenu %s" % urls[0])
-        check("Run>Reconnect..." in ans.split("|"), "table menu: Reconnect on a waiting job (%s)" % ans)
+        check("Run Control>Reconnect..." in ans.split("|"), "table menu: Reconnect on a waiting job (%s)" % ans)
+        check(ans == send("treecontextmenu %s" % urls[0]),
+              "the tree and the table build the same menu for a calculation (%s)" % ans)
+        check("Run>Reconnect..." not in ans.split("|") and
+              len([x for x in ans.split("|")[1:] if x and ">" not in x]) <= 10,
+              "the menu has no old Run submenu and at most ten top-level entries (%s)" % ans)
         ans = send("tablecontextmenu %s" % never)
-        check("~Run>Reconnect..." in ans.split("|"), "table menu: Reconnect disabled when not launched (%s)" % ans)
+        check("~Run Control>Reconnect..." in ans.split("|"), "table menu: Reconnect disabled when not launched (%s)" % ans)
 
         #  Finished and cancelled jobs must not have their outputs cleared.
         for state in ("completed", "killed"):
@@ -231,16 +236,16 @@ def main():
             for view, label in (("tree", "Reconnect..."),
                                 ("table", "Reconnect...")):
                 ans = send("%scontextmenu %s" % (view, urls[1]))
-                check("~Run>" + label in ans.split("|"),
+                check("~Run Control>" + label in ans.split("|"),
                       "%s menu: Reconnect disabled when %s (%s)" % (view, state, ans))
 
         #  An incomplete job with its job record is reconnectable everywhere.
         ans = send("setstate %s incomplete" % urls[1])
         check(ans == "ok", "second job set incomplete (%s)" % ans)
         ans = send("treecontextmenu %s" % urls[1])
-        check("Run>Reconnect..." in ans.split("|"), "tree menu: Reconnect on an incomplete job (%s)" % ans)
+        check("Run Control>Reconnect..." in ans.split("|"), "tree menu: Reconnect on an incomplete job (%s)" % ans)
         ans = send("tablecontextmenu %s" % urls[1])
-        check("Run>Reconnect..." in ans.split("|"), "table menu: Reconnect on an incomplete job (%s)" % ans)
+        check("Run Control>Reconnect..." in ans.split("|"), "table menu: Reconnect on an incomplete job (%s)" % ans)
         ans = send("reconnectselectedlist %s" % urls[1])
         check(("%s|localhost|Incomplete|ok" % names[1]) in ans, "incomplete job listed as reconnectable (%s)" % ans)
 

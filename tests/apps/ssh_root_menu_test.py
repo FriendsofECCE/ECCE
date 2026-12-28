@@ -139,7 +139,7 @@ def run(display):
         check(int(m.group(2)) < 1000,
               "the root's menu is built within 1 s while each remote command takes %d s" % DELAY,
               "%s ms" % m.group(2))
-        for want in ("Disconnect", "Remove from list", "Paste", "Delete"):
+        for want in ("Disconnect", "Remove from list", "Paste", "Move or Copy", "Rename", "Delete"):
             check(re.search(r"\| %s( \(disabled\))?( \||$)" % re.escape(want), out["menu"]) is not None,
                   "the root's menu offers " + want, out["menu"][:400])
     finally:

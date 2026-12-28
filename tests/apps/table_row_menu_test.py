@@ -2,7 +2,7 @@
 """The right-click menu of a row of the Organizer's table, headless.
 
 The folder is selected in the tree; every item must act on the row's
-calculation.  Continue from Last Geometry is tried on finished bands as well:
+calculation.  Duplicate with Final Geometry is tried on finished bands as well:
 one whose highest point is an end, or whose images are not stored, is not
 copied; a good one goes on from its highest interior image.
 Exit 77 (skip) without an install or Xvfb.
@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import apps       # noqa: E402
+import menu_shape # noqa: E402
 import run_tests  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -27,7 +28,7 @@ IRC = os.path.join(SN2, "g16-irc", "stored", "sn2_irc")
 QST = os.path.join(SN2, "g16-qst3", "stored", "sn2_qst3")
 GOOD = os.path.join(EXAMPLES, "organic", "reactions", "orca-sn2_irc", "stored", "sn2_irc")
 WATER = os.path.join(HERE, "fixtures", "calc-water-opt")
-LAST = "New from This>Continue from Last Geometry"
+LAST = "Duplicate with Final Geometry"
 failures = []
 
 
@@ -83,15 +84,17 @@ def run(display):
         for name in ("water", "gone", "cut", "again", "wf"):
             add(name, WATER)
         items = [("endhigh", LAST), ("noimages", LAST), ("good", LAST), ("qst", LAST),
-                 ("water", "New from This>Duplicate"), ("water", LAST),
-                 ("water", "New from This>Continue in Another Code..."),
-                 ("water", "New from This>Create Fukui Calculations"),
-                 ("water", "Rename"), ("water", "Copy"), ("water", "Paste"),
-                 ("cut", "Cut"), ("gone", "Delete"), ("wf", "Make Workflow..."),
-                 ("again", "Run>Re-Parse Outputs"), ("again", "Run>Reset for Rerun"),
-                 ("water", "Run>Launch...")]
+                 ("water", "Duplicate"), ("water", LAST),
+                 ("water", "Follow-up Calculations>" + menu_shape.FUKUI),
+                 ("water", "Rename"), ("water", "Move or Copy>Copy"),
+                 ("water", "Move or Copy>Paste"),
+                 ("cut", "Move or Copy>Cut"), ("gone", "Delete"),
+                 ("wf", "Workflow>Make Workflow..."),
+                 ("again", "Run Control>Re-Parse Outputs"),
+                 ("again", "Run Control>Reset for Rerun"),
+                 ("water", "Run Control>Launch...")]
         cmds = os.path.join(work, "commands")
-        with open(cmds, "w") as h:
+        with open(cmds, "w", encoding="utf-8") as h:
             h.write("tablecontextmenu file://%s/water\n" % project)
             for name, item in items:
                 h.write("tablecontextclick file://%s/%s %s\n" % (project, name, item))
@@ -101,6 +104,10 @@ def run(display):
                                "ECCE_LOCAL_DATA": data})
         log = result.log or ""
         check(not result.crashed, "the Organizer ran", result.signalName)
+        menu = re.search(r"tablecontextmenu \S+/water: (ok.*)", log)
+        check(menu is not None and menu_shape.paths(menu.group(1)) == menu_shape.CALC,
+              "a table row has exactly the agreed calculation menu",
+              menu.group(1) if menu else log[-600:])
         if os.environ.get("ECCE_ROWMENU_LOG"):
             shutil.copy(cmds, os.environ["ECCE_ROWMENU_LOG"] + ".cmds")
             with open(os.environ["ECCE_ROWMENU_LOG"], "w") as h:

@@ -80,7 +80,13 @@ def run(display):
             command("view-follow off")
             command("view-close")
             menu = command("menulabels " + url)
-            check(re.search(r"(?:\| |: )View(?: \||$)", menu) is not None, "file right-click menu offers View", menu)
+            entries = [x.strip().replace(" (disabled)", "") for x in menu.split(" | ")[1:]]
+            entries = [x for x in entries if x != "Import as Calculation..."]
+            check(entries == ["View", "Download File...", "Move or Copy", "Move or Copy/Cut",
+                              "Move or Copy/Copy", "Move or Copy/Paste",
+                              "Move or Copy/Move to...", "Move or Copy/Copy to...",
+                              "Rename", "Delete"],
+                  "file right-click menu is exactly View, Download File..., Move or Copy, Rename, Delete", menu)
             info = command("view " + binary.as_uri())
             check("binary=1" in info and "bytes=0" in info and "read=8192" in info,
                   "binary shows metadata after only the probe", info)

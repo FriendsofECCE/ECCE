@@ -186,11 +186,12 @@ def main():
         rsp = " ".join(U(calcs[k]) for k in ("reactant", "scan", "product"))
         menu = send("tablecontextmenu " + rsp)
         labels = [x.lstrip("~") for x in menu.split("|")]
-        check("Make Workflow from Selected..." in labels and
-              "~Make Workflow from Selected..." not in menu,
-              "the table menu offers Make Workflow from Selected...", menu)
-        check("Move Selected into Workflow" in labels,
-              "and Move Selected into Workflow", menu)
+        check("Workflow>Make Workflow from Selected..." in labels and
+              "~Workflow>Make Workflow from Selected..." not in menu,
+              "the table menu offers Workflow > Make Workflow from Selected...", menu)
+        check("Workflow" in labels and "Make Workflow from Selected..." not in labels and
+              "Move Selected into Workflow" not in labels,
+              "the workflow entries are inside the Workflow submenu", menu)
 
         dialog_png = os.path.join(shots, "link-dialog.png")
         got = send("workflowcreatedialog %s new %s" % (dialog_png, rsp))

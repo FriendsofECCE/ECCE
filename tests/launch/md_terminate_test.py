@@ -4,8 +4,8 @@ right-click menu, and Terminate ends it (#731).
 
 The study's Equilibrate task runs a stand-in gmx that sleeps.  While it
 runs, the tree's context menu for that task (the Organizer hook
-`treecontextmenu`) must list "Terminate Calculation..."; before the launch
-it must not.  ecce-terminate goes through the same terminateCalc and must
+`treecontextmenu`) must list "Run Control>Terminate Calculation..." (once);
+before the launch the item is there but disabled.  ecce-terminate goes through the same terminateCalc and must
 end the task as Killed.
 
     tests/launch/md_terminate_test.py [--build DIR] [--keep]
@@ -30,7 +30,7 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 
 FIXTURES = os.path.join(REPO, "tests", "gromacs_md", "fixtures")
-LABEL = "Terminate Calculation..."
+LABEL = "Run Control>Terminate Calculation..."
 failures = []
 
 
@@ -139,13 +139,16 @@ def main():
             return "no answer"
 
         ans = send("treecontextmenu %s" % eq)
-        check(ans.startswith("ok") and LABEL not in ans,
-              "not running: no Terminate in the menu (%s)" % ans)
+        check(ans.startswith("ok") and "~" + LABEL in ans.split("|") and
+              LABEL not in ans.split("|"),
+              "not running: Terminate Calculation... is in Run Control, disabled (%s)" % ans)
 
         rc, out = s.launch(eq)
         check(rc == 0 and monitoring(s, name), "the task runs under its monitor")
         ans = send("treecontextmenu %s" % eq)
-        check("|" + LABEL in ans, "running: the menu offers Terminate (%s)" % ans)
+        check(LABEL in ans.split("|") and
+              len([x for x in ans.split("|") if "Terminate" in x]) == 1,
+              "running: Run Control offers Terminate, once (%s)" % ans)
 
         r = subprocess.run([os.path.join(build, "ecce-terminate"), eq],
                            env=s.env(), stdout=subprocess.PIPE,
