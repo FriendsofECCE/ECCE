@@ -12,8 +12,8 @@ FUKUI = "Fukui Calculations (N±1)"
 CALC = [
     "Duplicate",
     "Duplicate with Final Geometry",
+    "Duplicate with Final Orbitals",
     "Follow-up Calculations",
-    "Follow-up Calculations>Start from Final Orbitals",
     "Follow-up Calculations>" + FUKUI,
     "Run Control",
     "Run Control>Launch...",

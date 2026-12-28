@@ -40,9 +40,8 @@ on its run state.
 
 ## Edit
 
-The first three commands are the same as in the right-click menu, where the
-first two are at the top of the calculation's menu and the third is in
-**Follow-up Calculations**.
+The first three commands are the same as at the top of the right-click menu of a
+calculation.
 
 - **Duplicate**: a copy of the selected calculation with the same structure and
   settings, ready to launch. When the calculation changed the geometry, it asks
@@ -55,7 +54,7 @@ first two are at the top of the calculation's menu and the third is in
   are known, otherwise Vibration. NEB and NEB-CI give the highest
   image between the ends; if an end is as high, no barrier was found and no
   copy is made.
-- **Start from Final Orbitals**: as the previous item, and the copy also
+- **Duplicate with Final Orbitals**: as the previous item, and the copy also
   starts from the final orbitals.
 - **Cut** (Ctrl+X), **Copy** (Ctrl+C), **Paste** (Ctrl+V): move or copy the
   selection into the selected project or folder.
@@ -480,7 +479,7 @@ greyed out.
   icon at the left, which opens the calculation's Viewer (the job's progress
   and, when it ends, its results). At the right it has **Terminate...** while
   the job is submitted or running, and, once it has ended, **Duplicate**
-  (with Duplicate with Final Geometry and Start from Final Orbitals, as in
+  (with Duplicate with Final Geometry and Duplicate with Final Orbitals, as in
   the Organizer) and **Reset for Rerun...**, which asks before it removes the
   outputs. The area on the right has an **Input file | Output file** switch
   in place of its title. After a launch it opens on **Output file**, at the

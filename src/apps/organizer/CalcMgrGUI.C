@@ -285,7 +285,7 @@ void CalcMgrGUI::CreateControls()
     //  Same names as the right-click menu.
     itemMenu8->Append(wxID_DUPLICATE, _("Duplicate"), _T(""), wxITEM_NORMAL);
     itemMenu8->Append(wxID_DUPLICATE2, _("Duplicate with Final Geometry"), _T(""), wxITEM_NORMAL);
-    itemMenu8->Append(wxID_DUPLICATE3, _("Start from Final Orbitals"), _T(""), wxITEM_NORMAL);
+    itemMenu8->Append(wxID_DUPLICATE3, _("Duplicate with Final Orbitals"), _T(""), wxITEM_NORMAL);
     itemMenu8->AppendSeparator();
     itemMenu8->Append(wxID_CUT, _("&Cut\tCtrl+X"), _T(""), wxITEM_NORMAL);
     itemMenu8->Append(wxID_COPY, _("C&opy\tCtrl+C"), _T(""), wxITEM_NORMAL);

@@ -3703,7 +3703,7 @@ void CalcEd::CreateControls()
               o = wxWindow::NewControlId();
     menu.Append(d, _("Duplicate (Starting Structure)"));
     menu.Append(g, _("Duplicate with Final Geometry"));
-    menu.Append(o, _("Start from Final Orbitals"));
+    menu.Append(o, _("Duplicate with Final Orbitals"));
     menu.Bind(wxEVT_MENU, [this, d, g](wxCommandEvent& e) {
       const string a = e.GetId() == d ? "duplicate"
                      : e.GetId() == g ? "duplicate-last"

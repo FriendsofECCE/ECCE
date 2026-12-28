@@ -112,7 +112,7 @@ the workflow.
 A link is proposed into a calculation from:
 
 - the calculation whose orbitals or Hessian it started from, when it was made
-  with **Start from Final Orbitals** or took a Hessian
+  with **Duplicate with Final Orbitals** or took a Hessian
   from another step;
 - otherwise, a calculation whose final structure is its starting structure:
   the same atoms in the same order, every interatomic distance within

@@ -62,14 +62,14 @@ as a downloaded editor copy.
   are known, otherwise Vibration. NEB and NEB-CI give the highest
   image between the ends; if an end is as high, no barrier was found and no
   copy is made.
+- **Duplicate with Final Orbitals**: as **Duplicate with Final Geometry**, and
+  the new calculation also starts from the final orbitals. It is grey when the
+  code or the stored results cannot give a starting guess; the tooltip says
+  why. Supported codes are ORCA, Gaussian 16, NWChem, ECCE-QM, MOPAC, CP2K and
+  Quantum ESPRESSO. See
+  [Starting from earlier orbitals](calculation-steps.md#starting-from-the-orbitals-of-an-earlier-calculation)
+  for basis and atom compatibility.
 - **Follow-up Calculations** holds what is made from a finished calculation:
-  - **Start from Final Orbitals**: as **Duplicate with Final Geometry**, and
-    the new calculation also starts from the final orbitals. It is grey when the
-    code or the stored results cannot give a starting guess; the tooltip says
-    why. Supported codes are ORCA, Gaussian 16, NWChem, ECCE-QM, MOPAC, CP2K and
-    Quantum ESPRESSO. See
-    [Starting from earlier orbitals](calculation-steps.md#starting-from-the-orbitals-of-an-earlier-calculation)
-    for basis and atom compatibility.
   - **Fukui Calculations (N±1)**, for a calculation that is not periodic: two
     calculations of the same molecule with one electron more and one fewer. It
     is grey, with the reason, until the calculation is finished and has

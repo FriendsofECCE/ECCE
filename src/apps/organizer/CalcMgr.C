@@ -13349,8 +13349,8 @@ void CalcMgr::getContextMenu(wxMenu & menu)
     string why;
     bool can = OrbitalGuess::available(
         dynamic_cast<TaskJob*>(itemData->getResource()), why);
-    wxMenuItem *item = from->Append(wxID_DUPLICATE3,
-        _("Start from Final Orbitals"),
+    wxMenuItem *item = menu.Append(wxID_DUPLICATE3,
+        _("Duplicate with Final Orbitals"),
         can ? _("A copy with the last geometry that starts from this "
                 "calculation's final orbitals") : wxString(why));
     item->Enable(can);
@@ -13382,7 +13382,10 @@ void CalcMgr::getContextMenu(wxMenu & menu)
         }, fid);
       }
     }
-    menu.AppendSubMenu(from, _("Follow-up Calculations"));
+    if (from->GetMenuItemCount() > 0)
+      menu.AppendSubMenu(from, _("Follow-up Calculations"));
+    else
+      delete from;
     menu.AppendSeparator();
 
     runControl(itemData->getResource(), false);

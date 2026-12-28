@@ -218,7 +218,7 @@ public:
   /// wxEVT_COMMAND_MENU_SELECTED event handler for wxID_DUPLICATE2
   void OnDuplicate2Click( wxCommandEvent& event );
 
-  /// "Start from Final Orbitals": the last geometry and the orbitals
+  /// "Duplicate with Final Orbitals": the last geometry and the orbitals
   void OnDuplicate3Click( wxCommandEvent& event );
   void OnLaunchSelectedClick( wxCommandEvent& event );
   void OnReconnectSelectedClick( wxCommandEvent& event );
