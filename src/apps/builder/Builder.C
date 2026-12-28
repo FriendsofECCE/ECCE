@@ -5735,6 +5735,7 @@ bool Builder::doSave()
     }
     return doSaveAs();
   }
+  if (p_saveProbe) p_saveProbe("start");
   wxBusyCursor busy;
   if (p_saveProbe) p_saveProbe("busy");
 
@@ -8345,17 +8346,23 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
           doSave();
           return true;
         }
-        //  "savewatch <name>": Ctrl+S on an edited structure; <name>.txt lists
-        //  every window that is on screen in the middle of the save but was
-        //  not before it (#1576), then "<stage> checked" per stage reached.
-        if (w[0] == "savewatch" && w.size() == 2) {
+        //  "savewatch <name> [ms]": Ctrl+S on an edited structure; <name>.txt
+        //  lists every window that is on screen in the middle of the save but
+        //  was not before it (#1576), then "<stage> checked" per stage
+        //  reached.  With ms, each stage also stalls that long without
+        //  running the event loop, as a slow save does, so a compositor's
+        //  frames can show what is on screen at each stage.
+        if (w[0] == "savewatch" && (w.size() == 2 || w.size() == 3)) {
           const vector<string> before = ewxShownWindows(this);
           const set<string> base(before.begin(), before.end());
           std::ofstream out(outdir + "/" + w[1] + ".txt");
+          const int stall = w.size() == 3 ? atoi(w[2].c_str()) : 0;
           p_saveProbe = [&](const char *stage) {
             for (const string& line : ewxShownWindows(this))
               if (!base.count(line)) out << stage << " new " << line << "\n";
-            out << stage << " checked\n";
+            out << stage << " checked " << (long long)wxGetLocalTimeMillis().GetValue() << "\n";
+            out.flush();
+            if (stall > 0) wxMilliSleep(stall);
           };
           setDirty(true);
           updateSave();

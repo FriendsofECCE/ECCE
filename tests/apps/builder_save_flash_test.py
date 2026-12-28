@@ -22,7 +22,7 @@ import fixture              # noqa: E402
 import pbc_ux_test          # noqa: E402
 from builder_panes_test import run, lines, _Results   # noqa: E402
 
-STAGES = ("busy", "stored", "thumb")
+STAGES = ("start", "busy", "stored", "thumb")
 
 
 def check(display, results):
@@ -41,7 +41,7 @@ def check(display, results):
             continue
         for line in got:
             print("  %s: %s" % (mode, line))
-        reached = [l.split()[0] for l in got if l.endswith(" checked")]
+        reached = [l.split()[0] for l in got if l.split()[1:2] == ["checked"]]
         if list(reached) != list(STAGES):
             results.fail(tag, "save stages reached %s, expected %s"
                          % (reached, list(STAGES)))
