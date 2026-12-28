@@ -59,7 +59,7 @@ def check(display, results):
             auth = fixture.authFile(os.path.join(fixture.stateHome(), ".ECCE",
                                                  "auth.pipe"), user=fixture.USER)
             work, problems, log = pbc_ux_test.runScene(
-                display, name, ["hold 2", "savewatch s 300", "hold 2"], url,
+                display, name, ["hold 2", "savewatch s 300", "hold 2", "savewatch s2 300", "hold 2"], url,
                 ("-pipe", auth, "-context", url),
                 env={"ECCE_PANEL_MODE": mode, "ECCE_PAINT_WATCH": paints})
             for p in problems:

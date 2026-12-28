@@ -50,6 +50,9 @@ extern "C" {
 #include <vector>
 #include <map>
 #include <algorithm>
+#if defined(__WXGTK__) && defined(__GLIBC__)
+#include <execinfo.h>
+#endif
 #include "wxgui/ewxTextCtrl.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxUnitHelper.H"
@@ -232,6 +235,100 @@ gboolean onWatchedDraw(GtkWidget *topw, cairo_t *, gpointer data)
 }
 }
 #endif
+
+
+#if defined(__WXGTK__)
+namespace {
+struct GtkTrace {
+  FILE *file = 0;
+  std::map<GtkWidget*, wxWindow*> wx;
+  std::vector<std::pair<guint, gulong>> hooks;
+  std::set<std::string> stacks;
+};
+GtkTrace *s_trace = 0;
+
+void mapWx(wxWindow *w, std::map<GtkWidget*, wxWindow*>& m)
+{
+  if (GtkWidget *h = (GtkWidget*)w->GetHandle()) m[h] = w;
+  for (wxWindow *c : w->GetChildren()) mapWx(c, m);
+}
+
+gboolean onTraced(GSignalInvocationHint *hint, guint n, const GValue *params, gpointer)
+{
+  if (!s_trace || n < 1) return TRUE;
+  GObject *obj = (GObject*)g_value_get_object(&params[0]);
+  if (!obj || !GTK_IS_WIDGET(obj)) return TRUE;
+  GtkWidget *w = GTK_WIDGET(obj);
+  GtkAllocation a;
+  gtk_widget_get_allocation(w, &a);
+  wxWindow *owner = 0;
+  for (GtkWidget *p = w; p && !owner; p = gtk_widget_get_parent(p)) {
+    auto it = s_trace->wx.find(p);
+    if (it != s_trace->wx.end()) owner = it->second;
+  }
+  int tx = 0, ty = 0;
+  if (GtkWidget *top = gtk_widget_get_toplevel(w))
+    gtk_widget_translate_coordinates(w, top, 0, 0, &tx, &ty);
+  fprintf(s_trace->file, "%lld %s %s wx=%s \"%s\" alloc %d,%d %dx%d top %d,%d\n",
+          (long long)wxGetLocalTimeMillis().GetValue(),
+          g_signal_name(hint->signal_id), G_OBJECT_TYPE_NAME(w),
+          owner ? (const char*)wxString(owner->GetClassInfo()->GetClassName()).utf8_str() : "-",
+          owner ? (const char*)owner->GetName().utf8_str() : "",
+          a.x, a.y, a.width, a.height, tx, ty);
+#ifdef __GLIBC__
+  //  Who asked for it: once per signal and widget type.
+  std::string key = std::string(g_signal_name(hint->signal_id)) + G_OBJECT_TYPE_NAME(w);
+  if (s_trace->stacks.insert(key).second) {
+    void *frames[40];
+    const int k = backtrace(frames, 40);
+    char **names = backtrace_symbols(frames, k);
+    for (int i = 1; names && i < k; i++)
+      fprintf(s_trace->file, "    %s\n", names[i]);
+    free(names);
+  }
+#endif
+  fflush(s_trace->file);
+  return TRUE;
+}
+}
+#endif
+
+
+void ewxTraceGtk(wxWindow *top, const std::string& path)
+{
+#if defined(__WXGTK__)
+  if (s_trace) {
+    for (auto& h : s_trace->hooks) g_signal_remove_emission_hook(h.first, h.second);
+    fclose(s_trace->file);
+    delete s_trace;
+    s_trace = 0;
+  }
+  if (path.empty() || !top) return;
+  FILE *f = fopen(path.c_str(), "a");
+  if (!f) return;
+  s_trace = new GtkTrace;
+  s_trace->file = f;
+  mapWx(top, s_trace->wx);
+  g_type_class_ref(GTK_TYPE_WIDGET);
+  for (const char *sig : {"size-allocate", "map", "unmap", "draw", "show", "hide",
+                          "realize"}) {
+    const guint id = g_signal_lookup(sig, GTK_TYPE_WIDGET);
+    if (id) s_trace->hooks.push_back({id, g_signal_add_emission_hook(id, 0, onTraced, 0, 0)});
+  }
+#endif
+}
+
+
+void ewxTraceGtkMark(const std::string& text)
+{
+#if defined(__WXGTK__)
+  if (s_trace) {
+    fprintf(s_trace->file, "%lld == %s\n",
+            (long long)wxGetLocalTimeMillis().GetValue(), text.c_str());
+    fflush(s_trace->file);
+  }
+#endif
+}
 
 
 void ewxWatchPaints(wxWindow *top, const std::string& path)

@@ -8359,7 +8359,9 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
           const set<string> base(before.begin(), before.end());
           std::ofstream out(outdir + "/" + w[1] + ".txt");
           const int stall = w.size() == 3 ? atoi(w[2].c_str()) : 0;
+          ewxTraceGtk(this, outdir + "/" + w[1] + "-gtk.txt");
           p_saveProbe = [&](const char *stage) {
+            ewxTraceGtkMark(stage);
             for (const string& line : ewxShownWindows(this))
               if (!base.count(line)) out << stage << " new " << line << "\n";
             out << stage << " checked " << (long long)wxGetLocalTimeMillis().GetValue() << "\n";
@@ -8381,6 +8383,13 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
           wxCommandEvent ev(wxEVT_MENU, ID_ACCEL_SAVE);
           ProcessWindowEvent(ev);
           p_saveProbe = nullptr;
+          //  What GTK does once the save has returned, for comparison.
+          ewxTraceGtkMark("saved");
+          for (wxStopWatch after; after.Time() < 500;) {
+            wxTheApp->Yield(true);
+            wxMilliSleep(10);
+          }
+          ewxTraceGtk(this, "");
           out << "dirty " << (isDirty() ? 1 : 0) << "\n";
           return true;
         }

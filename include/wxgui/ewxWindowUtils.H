@@ -67,6 +67,13 @@ std::vector<std::string> ewxShownWindows(wxWindow *top);
     before a layout has placed it shows as a box at its parent's top left. */
 void ewxWatchPaints(wxWindow *top, const std::string& path);
 
+/** Test hook (#1576): from now until called with an empty path, appends to
+    `path` every GTK size-allocate, map, unmap, show, hide, realize and draw
+    of any widget, with the wx window it belongs to and, once per signal and
+    widget type, the call stack.  ewxTraceGtkMark() writes a marker line. */
+void ewxTraceGtk(wxWindow *top, const std::string& path);
+void ewxTraceGtkMark(const std::string& text);
+
 
 /**
  * This class contains a set of static utility functions that can be
