@@ -2205,18 +2205,27 @@ void MoPanel::requestedGrid(int dim[3], double box[6], int factor)
    const bool walk = computesByWalk();
    const double cap = factor > 1 ? (walk ? s_maxWalkFinePoints : s_maxFinePoints)
                                  : (walk ? s_maxWalkPoints : s_maxPoints);
-   double h = p_gridSpacing / factor;
-   for (int tries = 0; tries < 400; tries++, h *= 1.02) {
+   //  The minimum takes part in the cap: raised afterwards, a long chain's
+   //  short axes would multiply a grid that had just met it.
+   int least[3];
+   for (int k = 0; k < 3; k++)
+      least[k] = std::max(2, std::min(factor > 1 ? 160 : asked[k],
+                                      asked[k] * factor));
+   double h = std::max(1.0e-4, p_gridSpacing / factor);
+   for (int tries = 0; tries < 2000; tries++, h *= 1.02) {
       double total = 1.0;
+      bool atLeast = true;
       for (int k = 0; k < 3; k++) {
-         dim[k] = std::max(2, (int)ceil(fabs(box[2*k+1] - box[2*k]) / h) + 1);
+         //  Counted in double: a huge box or a tiny spacing overflows an int.
+         const double n =
+            std::min(1.0e6, ceil(fabs(box[2*k+1] - box[2*k]) / h) + 1);
+         dim[k] = std::max(least[k], (int)n);
+         atLeast = atLeast && dim[k] == least[k];
          total *= dim[k];
       }
-      if (total <= cap) break;
+      //  Only an explicit request above the cap is drawn above it.
+      if (total <= cap || atLeast) break;
    }
-   for (int k = 0; k < 3; k++)
-      dim[k] = std::max(dim[k], std::min(factor > 1 ? 160 : asked[k],
-                                         asked[k] * factor));
 }
 
 
