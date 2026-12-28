@@ -3278,7 +3278,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         }
       } else if (w[0] == "scanview") {
         //  scanview [graph|table]: the Relaxed Scan panel's Show choice (#584);
-        //  logs which of plot and table is shown, and their heights
+        //  logs which of plot and table is shown, and their heights, and
+        //  ("scanplace") the switch, the panel and the list on screen
         ScanPanel *sp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
@@ -3288,6 +3289,11 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         else {
           if (w.size() >= 2) sp->setTableView(w[1] == "table");
           fprintf(stderr, "BUILDER: scanview %s\n", sp->viewState().c_str());
+          //  Where the switch is drawn against the Properties list (#1573).
+          const std::vector<std::string> list =
+              p_index ? p_index->rowRects() : std::vector<std::string>();
+          fprintf(stderr, "BUILDER: scanplace %s %s\n", sp->switchPlace().c_str(),
+                  list.empty() ? "treewin 0 0 0 0" : list[0].c_str());
         }
       } else if ((w[0] == "scanrow" || w[0] == "scanstep") && w.size() >= 2) {
         //  scanrow <i>: a click on table row i; scanstep first|prev|next|last:

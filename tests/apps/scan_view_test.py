@@ -5,7 +5,9 @@
 
 Opens the stored butane scan example.  Graph is the default (table hidden, plot
 tall), Table shows the table, a table row click selects that point, and the
-choice is remembered by the next panel.  Exit status 77 (skip) without Xvfb.
+choice is remembered by the next panel.  In a 1000 x 636 window (the
+Organizer's default) and a lower one, the switch lies inside the panel, below
+the Properties list (#1573).  Exit status 77 (skip) without Xvfb.
 """
 import argparse
 import os
@@ -30,6 +32,27 @@ STORED = os.path.join(REPO, "data", "client", "examples", "organic",
 def views(text):
     return re.findall(r"BUILDER: scanview table=(\d) plotShown=(\d) gridShown=(\d) "
                       r"plotH=(\d+) gridH=(\d+)", text)
+
+
+def places(text):
+    """(switch, panel, list) rectangles on screen, as (x, y, w, h), per scanplace."""
+    out = []
+    for m in re.finditer(r"BUILDER: scanplace switch (-?\d+) (-?\d+) (\d+) (\d+) "
+                         r"panel (-?\d+) (-?\d+) (\d+) (\d+) treewin (-?\d+) (-?\d+) "
+                         r"(\d+) (\d+)", text):
+        v = [int(g) for g in m.groups()]
+        out.append((tuple(v[0:4]), tuple(v[4:8]), tuple(v[8:12])))
+    return out
+
+
+def clear_of_list(switch, panel, tree):
+    """The switch is inside the panel and below the list's last pixel row."""
+    sx, sy, sw, sh = switch
+    px, py, pw, ph = panel
+    tx, ty, tw, th = tree
+    inside = sy >= py and sy + sh <= py + ph and sw > 0 and sh > 0
+    covers = sx < tx + tw and tx < sx + sw and sy < ty + th and ty < sy + sh
+    return inside and not covers and py >= ty + th
 
 
 def main():
@@ -93,6 +116,24 @@ def main():
         v = views(text)
         check(len(v) == 1 and v[0][:3] == ("1", "0", "1"),
               "the Table choice is remembered on reopening")
+        # #1573: in the Organizer's default 1000 x 636 window, and in the
+        # height a Viewer tab of that window has, the switch was drawn on the
+        # list's last rows.
+        text, _ = bo.runScript(s, display, env, wrappers, argv,
+                               ["wait 6000", "scanview graph", "framesize 1000 636", "wait 3000",
+                                "scanview", "paneloverlaps", "shot small636",
+                                "framesize 1000 590", "wait 3000", "scanview", "paneloverlaps",
+                                "shot small590", "quit"], png, "scanview3", extra)
+        p = places(text)
+        check(len(p) == 3, "scanview reported where the switch is (%d)" % len(p))
+        for size, place in zip(("1000x636", "1000x590"), p[1:]):
+            check(clear_of_list(*place),
+                  "%s: the Show switch is inside the panel, under the list: "
+                  "switch %s panel %s list %s" % ((size,) + place))
+        low = re.findall(r"BUILDER: paneloverlaps (\d+)", text)
+        check(len(low) == 2 and all(n == "0" for n in low),
+              "small windows: no control of the panel covers another (%s; %s)"
+              % (low, re.findall(r"BUILDER: overlap (.*)", text)))
     finally:
         if display:
             display.__exit__(None, None, None)
