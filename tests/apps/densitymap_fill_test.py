@@ -97,8 +97,11 @@ def check(out, t, log):
     on = counts(os.path.join(out, t + "-pi-on.png"))
     if on[0] < 3000 or on[1] < 3000:
         p.append("orbital with Fill: blue %d orange %d pixels" % on[:2])
-    if off[0] > 1500 or off[1] > 1500:
-        p.append("orbital without Fill: blue %d orange %d pixels" % off[:2])
+    #  Without Fill only the coloured contour lines are left: some 1500
+    #  pixels for six levels a sign, against some 20 000 for the filled lobes.
+    if off[0] > on[0] / 4 or off[1] > on[1] / 4:
+        p.append("orbital without Fill: blue %d orange %d pixels (with Fill %d %d)"
+                 % (off[0], off[1], on[0], on[1]))
     if on[3] != (255, 255, 255):
         p.append("far from the molecule is %s, not white" % (on[3],))
     tot_on = counts(os.path.join(out, t + "-tot-on.png"))
