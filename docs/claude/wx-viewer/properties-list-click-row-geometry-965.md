@@ -32,7 +32,13 @@ Two traps when reading those numbers:
   the headings, which are the rows whose text is not one of the `entry`
   lines' panel names.
 
-With both honoured, the hit test agrees with the reported geometry under
+- A panel that opens in a window of its own (MO Diagram,
+  `prefersFloating()`, 1400x950) covers a small Xvfb screen, list included,
+  once its row is clicked: the next presses go to that window and the
+  selection does not change, although the row geometry is right.  `ptree`
+  names such panels (`ownwindow <name>`) and the test leaves their rows out.
+
+With all three honoured, the hit test agrees with the reported geometry under
 Xvfb: on a list scrolled by `EnsureVisible` and on one scrolled with the
 mouse wheel, the row clicked is the row selected
 (`tests/apps/property_list_click_test.py`).
