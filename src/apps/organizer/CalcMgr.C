@@ -4180,8 +4180,10 @@ void CalcMgr::runTestCommand(const string& line)
         p_treeCtrl->SelectItem(node->GetId());
         for (int i = 0; i < 40; i++) { wxYield(); wxMilliSleep(50); }
       }
+      menuSource(p_treeCtrl);
       wxMenu menu;
       getContextMenu(menu);
+      p_popupOnTree = false;
       outcome = "ok" + testContextMenuLabels(menu);
     } else if (command == "rmtask") {
       // "rmtask URL LABEL": selects URL and runs its Run Mgmt menu item
@@ -13207,7 +13209,15 @@ void CalcMgr::getContextMenu(wxMenu & menu)
   //  rows, as Launch Selected would take them), one calculation, a study
   //  task, a file, a mixed selection, or a container.  The tree and the
   //  table build the same menu for the same selection.
-  vector<EcceURL> tableRows = launchSelection();
+  //  A click on the tree is about the tree item, even with rows still
+  //  selected in the table.
+  vector<EcceURL> tableRows;
+  if (p_popupOnTree) {
+    getSelection();
+    tableRows = p_currentSelection;
+  } else {
+    tableRows = launchSelection();
+  }
   bool rowsAreCalcs = !tableRows.empty();
   for (size_t i = 0; rowsAreCalcs && i < tableRows.size(); i++) {
     WxResourceTreeItemData *n = findNode(tableRows[i], false, true);

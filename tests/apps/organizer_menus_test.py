@@ -97,6 +97,7 @@ def run(display):
                 h.write("tableenergies reparsed\n")
                 h.write("tablecontextmenu %s\n" % u)
                 h.write("tablecontextmenu %s file://%s/deep\n" % (u, project))
+                # The two rows are still selected: a tree click is the project.
                 h.write("treecontextmenu file://%s\n" % project)
                 h.write("panelkind %s\n" % u)
                 h.write("panelrows x\n")
@@ -154,7 +155,8 @@ def run(display):
         for problem in menu_shape.shape_problems(several):
             check(False, "several-calculation menu shape", problem)
         check(menu_shape.top(tree[1].replace("&", "")) == menu_shape.FOLDER_TOP,
-              "a project's menu has exactly the agreed top-level entries",
+              "a project's tree menu has exactly the agreed top-level entries, "
+              "with two rows still selected in the table",
               menu_shape.top(tree[1]))
         rows = "".join(ans("panelrows"))
         m = re.search(r"viewer-end=(\d+) progress=(\d+) height=(\d+)", rows)
