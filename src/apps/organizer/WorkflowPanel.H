@@ -108,6 +108,8 @@ public:
 
   /// Geometry of the drawing, for the screenshot test.
   std::string layoutReport();
+  /// Height given to the instructions, 0 when they are hidden (test hook).
+  int helpHeight() const;
   /// The Launch Ready Steps button: its label and whether it is on screen.
   std::string launchButtonReport();
 

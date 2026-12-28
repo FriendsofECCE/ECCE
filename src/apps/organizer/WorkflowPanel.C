@@ -258,6 +258,16 @@ public:
     layoutRate(keySteps, dc, maxX, maxY);
     layoutFragOrb(dc, maxX, maxY);
     SetVirtualSize(maxX + kMargin, maxY + kMargin);
+    p_drawing = wxSize(maxX + kMargin, maxY + kMargin);
+  }
+
+  /// Height that shows the whole drawing, with the horizontal scroll bar
+  /// when the drawing is wider than the canvas.
+  int drawingHeight() const
+  {
+    const int bar = p_drawing.x > GetClientSize().x
+        ? wxSystemSettings::GetMetric(wxSYS_HSCROLL_Y, this) : 0;
+    return p_drawing.y + std::max(bar, 0) + 2;
   }
 
   /// The Fragment orbitals box (#201) under the Rate or key-data box.
@@ -866,6 +876,7 @@ private:
   string p_keyGSig;          ///< steps and treatment p_keyG was computed for
   vector<double> p_keyG;
   wxRect p_keyRect;
+  wxSize p_drawing;          ///< the drawing's extent, from relayout
   bool p_hasKey = false;
   int p_keyNote = 0;
   vector<std::pair<wxString, wxString> > p_keyLines;
@@ -991,11 +1002,12 @@ void WorkflowPanel::createControls()
   // wxStaticText kept its first, too-narrow line breaks under GTK3.
   p_help = new wxTextCtrl(notes, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
                           wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP |
-                          wxTE_NO_VSCROLL | wxBORDER_NONE);
+                          wxBORDER_NONE);
   p_help->SetBackgroundColour(notes->GetBackgroundColour());
   p_help->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
   p_help->SetMinSize(wxSize(1, p_help->GetCharHeight() * 4 + 8));
   p_status = new wxStaticText(notes, wxID_ANY, "");
+  p_status->Hide();   // an empty line until there is something to say
   wxBoxSizer *texts = new wxBoxSizer(wxVERTICAL);
   texts->Add(p_help, 0, wxALL | wxEXPAND, 6);
   texts->Add(p_status, 0, wxLEFT | wxRIGHT | wxBOTTOM, 6);
@@ -1044,6 +1056,11 @@ void WorkflowPanel::createControls()
   });
   left->Add(notes, 0, wxEXPAND | wxTOP, 4);
   top->Add(left, 1, wxEXPAND);
+  // The divider moving changes only this panel's height, not the notes'.
+  Bind(wxEVT_SIZE, [this](wxSizeEvent &e) {
+    e.Skip();
+    CallAfter([this]() { rewrapHelp(); });
+  });
 
   p_codeBar = new wxBoxSizer(wxVERTICAL);
   rebuildCodeBar();
@@ -1061,7 +1078,13 @@ int WorkflowPanel::smallestHeight()
 {
   // Asked again at each use: GTK settles the controls' heights only when they
   // are shown, and the code bar changes with the codes ticked in Preferences.
-  if (!p_recipe) SetMinSize(wxSize(1, p_top->CalcMin().y));
+  // The instructions give way to the canvas (rewrapHelp), so they do not count.
+  if (!p_recipe) {
+    p_help->GetParent()->InvalidateBestSize();
+    const int help = p_help->IsShown() ? p_help->GetMinSize().y + 12 : 0;
+    SetMinSize(wxSize(1, std::max(p_left->CalcMin().y - help,
+                                  p_codeBar->CalcMin().y + 8)));
+  }
   return GetMinSize().y;
 }
 
@@ -1076,6 +1099,7 @@ void WorkflowPanel::setVertical(bool vertical)
   prefs.saveFile();
   p_canvas->Scroll(0, 0);
   p_canvas->relayout();
+  rewrapHelp();   // the other orientation is drawn at another height
   p_canvas->Refresh();
 }
 
@@ -1157,17 +1181,75 @@ void WorkflowPanel::updateTexts()
 }
 
 
+// Lines the text takes when wrapped at that width, as the text control does.
+static int wrappedLines(const wxWindow *w, const wxString &text, int width)
+{
+  int lines = 0;
+  const wxArrayString paras = wxSplit(text, '\n', 0);
+  for (size_t p = 0; p < paras.size(); p++) {
+    const wxArrayString words = wxSplit(paras[p], ' ', 0);
+    wxString line;
+    lines++;
+    for (size_t i = 0; i < words.size(); i++) {
+      const wxString next = line.empty() ? words[i] : line + " " + words[i];
+      if (!line.empty() && w->GetTextExtent(next).x > width) {
+        lines++;
+        line = words[i];
+      } else {
+        line = next;
+      }
+    }
+  }
+  return std::max(lines, 1);
+}
+
+
+// The boxes come first (#1572): the canvas keeps what its drawing needs, at
+// least its floor, and the instructions get what is left of the column, down
+// to two lines; below that they are hidden. They are also never given more
+// height than their text takes.
 void WorkflowPanel::rewrapHelp()
 {
-  // The text control wraps by itself; only the panel's layout follows.
-  if (p_help && p_help->GetParent()) p_help->GetParent()->Layout();
+  if (!p_help || !p_help->GetParent()) return;
+  wxWindow *notes = p_help->GetParent();
+  notes->InvalidateBestSize();   // the status line may have come or gone
+  if (p_recipe || !p_left) {
+    notes->Layout();
+    return;
+  }
+  const int line = p_help->GetCharHeight();
+  // 6 px border on each side, and the text view's own margins.
+  const int width = notes->GetClientSize().x - 12 - 8;
+  const int full = (width > 20 ? wrappedLines(p_help, p_helpRaw, width) : 4) * line + 8;
+  const bool boxes = p_canvas->IsShown();
+  const int least = boxes ? p_canvas->GetMinSize().y : p_empty->GetEffectiveMinSize().y;
+  const int want = boxes ? std::max(least, p_canvas->drawingHeight()) : least;
+  const int help = p_help->IsShown() ? p_help->GetMinSize().y + 12 : 0;
+  const int others = p_left->CalcMin().y - help - least;
+  int h = std::min(full, GetClientSize().y - others - want - 12);
+  const bool show = h >= 2 * line + 8;
+  if (show == p_help->IsShown() && (!show || h == p_help->GetMinSize().y)) return;
+  if (show) p_help->SetMinSize(wxSize(1, h));
+  p_help->Show(show);
+  notes->InvalidateBestSize();
+  notes->Layout();
+  Layout();
+}
+
+int WorkflowPanel::helpHeight() const
+{
+  return p_help && p_help->IsShown() ? p_help->GetSize().y : 0;
 }
 
 
 void WorkflowPanel::say(const string &text)
 {
-  if (p_status) p_status->SetLabel(wxString::FromUTF8(text.c_str()));
+  if (p_status) {
+    p_status->SetLabel(wxString::FromUTF8(text.c_str()));
+    p_status->Show(!text.empty());
+  }
   Layout();
+  rewrapHelp();
 }
 
 
