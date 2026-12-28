@@ -1,4 +1,5 @@
 cap/GROMACS.edml
+codereg/gromacsruntype.dlg
 config/GROMACS.xml
 manifest.json
 parsers/ai.gromacs

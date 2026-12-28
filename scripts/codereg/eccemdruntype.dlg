@@ -10,12 +10,7 @@ box label="Minimisation" when="runtype==Geometry && theory!=KremerGrest && theor
 float name=ES.Runtype.ECCEMD.ForceTolerance label="Largest force allowed:" unit=kJ/mol/nm default=10.0 hard="(0..)" soft="[0.001..1000]" export=1
 int name=ES.Runtype.ECCEMD.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1
 
-box label="Stages before production" when="runtype in @MD && theory!=KremerGrest && theory!=CookeLipid"
-check name=ES.Runtype.ECCEMD.StageMinimise label=" Minimisation" default=1 export=1
-int name=ES.Runtype.ECCEMD.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Runtype.ECCEMD.StageMinimise"
-check name=ES.Runtype.ECCEMD.StageEquilibrate label=" Equilibration" default=1 export=1
-combo name=ES.Runtype.ECCEMD.EquilibrationEnsemble label="Equilibration ensemble:" choices="NVT|NPT" default=NVT export=1 enable_if="ES.Runtype.ECCEMD.StageEquilibrate"
-int name=ES.Runtype.ECCEMD.EquilibrationSteps label="Equilibration steps (0: a fifth of the run):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="ES.Runtype.ECCEMD.StageEquilibrate"
+include file=md_runcontrol.dlgi part=stages P=ES.Runtype.ECCEMD WHEN="runtype in @MD && theory!=KremerGrest && theory!=CookeLipid" MINIMISE=1 EQUILIBRATE=1 EQAUTO=1
 note label="The averages are of the production only."
 
 box label="Molecular Dynamics" when="runtype in @MD && theory!=KremerGrest && theory!=CookeLipid"
@@ -28,9 +23,7 @@ int name=ES.Runtype.ECCEMD.Steps label="Steps:" default=50000 hard="[1..)" soft=
 onedit name=ES.Runtype.ECCEMD.Ensemble set=ES.Runtype.ECCEMD.EquilibrationEnsemble value=NPT when="ES.Runtype.ECCEMD.Ensemble==NPT && ES.Runtype.ECCEMD.EquilibrationEnsemble!=NPT"
 onedit name=ES.Runtype.ECCEMD.Ensemble set=ES.Runtype.ECCEMD.EquilibrationEnsemble value=NVT when="ES.Runtype.ECCEMD.Ensemble!=NPT && ES.Runtype.ECCEMD.EquilibrationEnsemble==NPT"
 
-box label="Output" when="runtype in @MD && theory!=KremerGrest && theory!=CookeLipid"
-int name=ES.Runtype.ECCEMD.ThermoEvery label="Energies every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
-int name=ES.Runtype.ECCEMD.FrameEvery label="Trajectory frame every (steps):" default=500 hard="[1..)" soft="[1..100000]" export=1
+include file=md_runcontrol.dlgi part=output P=ES.Runtype.ECCEMD OUTWHEN="runtype in @MD && theory!=KremerGrest && theory!=CookeLipid" FRAMES=500
 
 box label="Random Numbers" when="theory!=KremerGrest && theory!=CookeLipid"
 int name=ES.Runtype.ECCEMD.Seed label="Random seed:" default=1 hard="[1..)" soft="[1..1000000]" export=1

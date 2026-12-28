@@ -72,6 +72,8 @@
 #include "wxgui/GromacsRunPanel.H"
 #include "wxgui/WindowShot.H"
 #include "wxgui/MDEdBase.H"
+#include "GromacsRunControl.H"
+#include <algorithm>
 #include "wxgui/RemoteCheckRow.H"
 #include "wxgui/InProcessTools.H"
 #include "util/MqttLink.H"
@@ -150,6 +152,14 @@ void MDEdBase::constructor()
    p_gmxRun = new GromacsRunPanel(this, scrollPage());
    PageEntry runSettings = { putInScrollPage(p_gmxRun), _("Run settings"), false };
    p_pages.insert(p_pages.begin() + 1, runSettings);
+   //  GROMACS shows the run control it shares with LAMMPS and ECCE-MD in place
+   //  of the Optimize/Dynamics and Files pages, which stay NWChem's (#1483).
+   const bool opt = std::find(p_panelSet.begin(), p_panelSet.end(), MDCompositeModel::OPTIMIZE) != p_panelSet.end();
+   if (opt || std::find(p_panelSet.begin(), p_panelSet.end(), MDCompositeModel::DYNAMICS) != p_panelSet.end()) {
+      p_gmxControl = new GromacsRunControl(this, scrollPage(), opt);
+      PageEntry control = { putInScrollPage(p_gmxControl), _("Run control"), false };
+      p_pages.insert(p_pages.begin() + 2, control);
+   }
 
    Fit();
 
@@ -236,6 +246,8 @@ void MDEdBase::startTestHook()
  * inputs-warning       "shown" while the missing-inputs warning is in the message area
  * run                  what the Run settings page holds
  * run-set <field> <v>  set a field of that page as the user would (\n = newline)
+ * runcontrol           the GROMACS Run control page: name=value|name=value...
+ * runcontrol-set <name> <v>  set one of its settings as the user would
  * bonds [none|h-bonds|all-bonds]   the Constraints page of a GROMACS task: shown or chosen
  * launch               whether the Launch button is enabled
  * resume               "on" or "off": the continue-from-previous-task setting
@@ -288,6 +300,17 @@ string MDEdBase::runTestCommand(const string& line)
       MdTask *task = dynamic_cast<MdTask*>(EDSIFactory::getResource(p_model->getUrl()));
       saveModelAndInputFile(task);
       return "ok";
+   } else if (cmd == "runcontrol") {
+      if (p_gmxControl == 0 || !p_isGromacs) return "no run control";
+      string v = p_gmxControl->values();
+      std::replace(v.begin(), v.end(), '\n', '|');
+      return v;
+   } else if (cmd == "runcontrol-set") {
+      //  runcontrol-set NAME VALUE, as the user would.
+      if (p_gmxControl == 0 || !p_isGromacs) return "no run control";
+      const size_t sp = arg.find(' ');
+      const string why = p_gmxControl->set(arg.substr(0, sp), sp == string::npos ? "" : arg.substr(sp + 1));
+      return why.empty() ? "ok" : why;
    } else if (cmd == "tab") {
       for (size_t i = 0; i < p_notebook->GetPageCount(); i++) {
          if (p_notebook->GetPageText(i) == wxString::FromUTF8(arg.c_str())) {
@@ -407,6 +430,9 @@ void MDEdBase::updateDisabledState(ResourceDescriptor::RUNSTATE state, bool forc
    }
    if (p_gmxRun != 0) {
       p_gmxRun->setEditable(state < ResourceDescriptor::STATE_SUBMITTED);
+   }
+   if (p_gmxControl != 0) {
+      p_gmxControl->setEditable(state < ResourceDescriptor::STATE_SUBMITTED);
    }
 
    if (state >= ResourceDescriptor::STATE_SUBMITTED) {
@@ -1211,6 +1237,12 @@ void MDEdBase::bindModels()
 }
 
 
+void MDEdBase::refreshRunControl()
+{
+   if (p_gmxControl != 0 && p_isGromacs) p_gmxControl->refresh();
+}
+
+
 void MDEdBase::applyCodeProfile(bool gromacs)
 {
 }
@@ -1237,6 +1269,7 @@ void MDEdBase::selectCode(bool gromacs)
       if (gromacs) p_notebook->SetSelection(0);
    }
    if (p_gmxRun != 0) setPageShown(p_gmxRun->GetParent(), gromacs);
+   if (p_gmxControl != 0) setPageShown(p_gmxControl->GetParent(), gromacs);
    if (p_verify != 0) {
       p_verify->Show(gromacs);
       p_verify->GetParent()->Layout();

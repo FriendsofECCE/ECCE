@@ -1,0 +1,110 @@
+# The run control GROMACS, LAMMPS and ECCE-MD share (#1483), one part per
+# include: part=stages|md|ramps|output|restart|ownlines.  Given by the
+# include: P (the key prefix, as ES.Runtype.LAMMPS), WHEN (the dialog's
+# condition for an MD run) and the defaults and flags named in each part.  The including file defines
+# "list MD".  Grammar: docs/claude/codereg/dlg-grammar.md.
+
+if part=stages
+# MINIMISE: the stage's default; HEATING=1: a heating stage; EQAUTO=1: 0
+# equilibration steps means a fifth of the run.
+box label="Stages before production" when="%WHEN%"
+check name=%P%.StageMinimise label=" Minimisation" default=%MINIMISE% export=1
+int name=%P%.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1 enable_if="%P%.StageMinimise" show_if="%P%.StageMinimise"
+if HEATING
+check name=%P%.StageHeating label=" Heating (NVT, to the temperature below)" default=0 export=1
+float name=%P%.HeatingFrom label="From the temperature:" unit=K default=10.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="%P%.StageHeating" show_if="%P%.StageHeating"
+int name=%P%.HeatingSteps label="Heating steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="%P%.StageHeating" show_if="%P%.StageHeating"
+endif
+check name=%P%.StageEquilibrate label=" Equilibration" default=%EQUILIBRATE% export=1
+combo name=%P%.EquilibrationEnsemble label="Equilibration ensemble:" choices="NVT|NPT" default=NVT export=1 enable_if="%P%.StageEquilibrate" show_if="%P%.StageEquilibrate"
+if EQAUTO
+int name=%P%.EquilibrationSteps label="Equilibration steps (0: a fifth of the run):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="%P%.StageEquilibrate" show_if="%P%.StageEquilibrate"
+else
+int name=%P%.EquilibrationSteps label="Equilibration steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1 enable_if="%P%.StageEquilibrate" show_if="%P%.StageEquilibrate"
+endif
+endif
+
+if part=md
+# TIMESTEP: the time step's default, when it is in this box; STEPS: the
+# steps' default; HEATING/STAGES=1: the stages part is in the dialog too;
+# PRESSDAMP: when the barostat time applies; CELLS: the cell changes
+# offered without stages; NOCELL/NOSEED=1: a code that sets those elsewhere
+# or not at all.
+box label="Molecular Dynamics" when="%WHEN%"
+combo name=%P%.Ensemble label="Ensemble:" choices="NVE|NVT|NPT" default=NVT export=1
+float name=%P%.Temperature label="Temperature (NVE: at the start):" unit=K default=300.0 hard="[0..)" soft="[1..3000]" export=1
+if TIMESTEP
+float name=%P%.TimeStep label="Time step:" unit=fs default=%TIMESTEP% hard="(0..)" soft="[0.1..5]" export=1
+endif
+int name=%P%.Steps label="Steps:" default=%STEPS% hard="[1..)" soft="[100..10000000]" export=1
+if HEATING
+float name=%P%.TempDamp label="Thermostat time:" unit=fs default=100.0 hard="(0..)" soft="[10..10000]" export=1 enable_if="%P%.Ensemble!=NVE || %P%.StageHeating || %P%.StageEquilibrate"
+else
+float name=%P%.TempDamp label="Thermostat time:" unit=fs default=100.0 hard="(0..)" soft="[10..10000]" export=1 enable_if="%P%.Ensemble!=NVE"
+endif
+if STAGES
+float name=%P%.Pressure label="Pressure:" unit=bar default=1.0 export=1 enable_if="%P%.Ensemble==NPT || (%P%.StageEquilibrate && %P%.EquilibrationEnsemble==NPT)"
+else
+float name=%P%.Pressure label="Pressure:" unit=bar default=1.0 export=1 enable_if="%P%.Ensemble==NPT"
+endif
+float name=%P%.PressDamp label="Barostat time:" unit=fs default=1000.0 hard="(0..)" soft="[100..100000]" export=1 enable_if="%PRESSDAMP%"
+if !NOCELL
+if STAGES
+combo name=%P%.CellShape label="Cell changes:" choices="isotropic|anisotropic|triclinic" default=isotropic export=1 enable_if="%P%.Ensemble==NPT || (%P%.StageEquilibrate && %P%.EquilibrationEnsemble==NPT)"
+else
+combo name=%P%.CellShape label="Cell changes:" choices="%CELLS%" default=isotropic export=1 enable_if="%P%.Ensemble==NPT"
+endif
+endif
+if !NOSEED
+int name=%P%.Seed label="Random seed for the velocities:" default=12345 hard="[1..)" soft="[1..1000000]" export=1
+endif
+endif
+
+if part=output
+# FRAMES: steps between trajectory frames by default; OUTWHEN: the box's
+# condition, if it has one; ZEROAUTO=1: 0 energies means about a hundred
+# over the run, 0 frames none.
+if OUTWHEN
+box label="Output" when="%OUTWHEN%"
+else
+box label="Output"
+endif
+if ZEROAUTO
+int name=%P%.ThermoEvery label="Energies every (steps; 0: about 100 over the run):" default=0 hard="[0..)" soft="[0..100000]" export=1
+int name=%P%.FrameEvery label="Trajectory frame every (steps; 0: none):" default=%FRAMES% hard="[0..)" soft="[0..100000]" export=1
+else
+int name=%P%.ThermoEvery label="Energies every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
+int name=%P%.FrameEvery label="Trajectory frame every (steps):" default=%FRAMES% hard="[1..)" soft="[1..100000]" export=1
+endif
+endif
+
+if part=ramps
+# NOPRESSRAMP=1: the temperature only.
+if NOPRESSRAMP
+box label="Change the temperature during production" when="%WHEN%"
+else
+box label="Change the temperature or the pressure during production" when="%WHEN%"
+endif
+check name=%P%.TemperatureRamp label=" Change the temperature during production" default=0 export=1 enable_if="%P%.Ensemble!=NVE"
+float name=%P%.FinalTemperature label="Temperature at the end:" unit=K default=300.0 hard="(0..)" soft="[1..3000]" export=1 enable_if="%P%.Ensemble!=NVE && %P%.TemperatureRamp" show_if="%P%.Ensemble!=NVE && %P%.TemperatureRamp"
+if NOPRESSRAMP
+int name=%P%.HoldSteps label="Steps to hold after the change (0: none):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="%P%.Ensemble!=NVE && %P%.TemperatureRamp" show_if="%P%.Ensemble!=NVE && %P%.TemperatureRamp"
+else
+check name=%P%.PressureRamp label=" Change the pressure during production" default=0 export=1 enable_if="%P%.Ensemble==NPT"
+float name=%P%.FinalPressure label="Pressure at the end:" unit=bar default=1.0 export=1 enable_if="%P%.Ensemble==NPT && %P%.PressureRamp" show_if="%P%.Ensemble==NPT && %P%.PressureRamp"
+int name=%P%.HoldSteps label="Steps to hold after the change (0: none):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="(%P%.Ensemble!=NVE && %P%.TemperatureRamp) || (%P%.Ensemble==NPT && %P%.PressureRamp)" show_if="(%P%.Ensemble!=NVE && %P%.TemperatureRamp) || (%P%.Ensemble==NPT && %P%.PressureRamp)"
+endif
+endif
+
+if part=restart
+box label="Restart" when="%WHEN%"
+check name=%P%.WriteRestart label=" Write restart files" default=0 export=1
+int name=%P%.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1 show_if="%P%.WriteRestart"
+text name=%P%.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
+endif
+
+if part=ownlines
+# OWNWHEN: the box's condition; OWNLABEL: the label of the field.
+box label="Own input lines" when="%OWNWHEN%"
+text name=%P%.OwnLines label="%OWNLABEL%" default="" export=1
+endif

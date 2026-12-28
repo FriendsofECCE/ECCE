@@ -36,6 +36,7 @@ class InteractionPanel;
 class ConstraintPanel;
 class ControlPanel;
 class FilesPanel;
+class GromacsRunControl;
 
 
 /**
@@ -53,6 +54,9 @@ class MDEdBase: public MDEdBaseGUI,
                 public MDPanelHelper,
                 public FeedbackSaveHandler
 {    
+
+   // The page reads and writes the model as the other pages do.
+   friend class GromacsRunControl;
 
    public:
       /// Constructors
@@ -199,6 +203,9 @@ class MDEdBase: public MDEdBaseGUI,
       /** The test hook's commands (see startTestHook); editors add their own. */
       virtual string runTestCommand(const string& line);
 
+      /** Fill the GROMACS run-control page from the model, where there is one. */
+      void refreshRunControl();
+
       /** Point every panel at the sub-models of the current model. */
       virtual void bindModels();
 
@@ -227,6 +234,7 @@ class MDEdBase: public MDEdBaseGUI,
       vector<PageEntry> p_pages;
       GromacsInputsPanel *p_gmxInputs;
       GromacsRunPanel *p_gmxRun;
+      GromacsRunControl *p_gmxControl = 0;   // GROMACS Optimize/Dynamics: the shared run control
       wxWindow *p_verify;   // shown for a code with checks
       bool p_launchWanted;
       bool p_inputsWarned = false;  // the message area shows the missing-inputs warning

@@ -13,4 +13,6 @@ radios are re-read in `showEnsemble` whenever the panel loads. `ai.gromacs`
 writes `tcoupl` only with UseNVT and `pcoupl` only with UseNPT, so NVE has
 neither and NPT without a thermostat is made impossible in the UI.
 Test hook of the Dynamics editor: `ensemble`, `ensemble-set nve|nvt|npt`.
-Barostat and coupling type are still `GromacsRunPanel` fields.
+Barostat and coupling type are still `GromacsRunPanel` fields. Since #1483 the
+Dynamics page is hidden for GROMACS and the Run control page sets the same
+flags through `md.gmxtask --apply`; the hooks still work on the hidden page.

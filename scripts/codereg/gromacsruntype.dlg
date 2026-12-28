@@ -1,0 +1,30 @@
+# GROMACS run control, drawn in the MD Optimize/Equilibrate/Dynamics window
+# for a GROMACS task (#1483): the parts it shares with LAMMPS and ECCE-MD from
+# md_runcontrol.dlgi, then GROMACS's own keys.  Shown in fs and bar like the
+# others; md.gmxtask --runcontrol-values/--apply turn the task model's ps and
+# Pa into these and back.  runtype is Geometry (Optimize) or Dynamics.
+# Barostat type, cell changes, groups and pulling are on the Run settings page.
+
+dialog title="ECCE GROMACS Editor: Run Control"
+
+list MD = Dynamics
+
+box label="Minimisation (steepest descent)" when="runtype==Geometry"
+int name=ES.Runtype.GROMACS.MaxSteps label="Maximum steps:" default=100 hard="[1..)" soft="[1..1000000]" export=1
+float name=ES.Runtype.GROMACS.MinimizerStep label="First step:" unit=nm default=0.001 hard="(0..)" soft="[0.0001..0.1]" export=1
+float name=ES.Runtype.GROMACS.ForceTolerance label="Stop when the largest force is below:" unit=kJ/mol/nm default=0.0001 hard="(0..)" export=1
+
+include file=md_runcontrol.dlgi part=md P=ES.Runtype.GROMACS WHEN="runtype in @MD" TIMESTEP=1.0 STEPS=1000 PRESSDAMP="ES.Runtype.GROMACS.Ensemble==NPT" NOCELL=1 NOSEED=1
+text name=ES.Runtype.GROMACS.Compressibility label="Compressibility in 1/bar (empty: chosen for the system):" default="" export=1 enable_if="ES.Runtype.GROMACS.Ensemble==NPT"
+
+include file=md_runcontrol.dlgi part=ramps P=ES.Runtype.GROMACS WHEN="runtype in @MD" NOPRESSRAMP=1
+# GROMACS's annealing may start later than the run; the shared ramp ends HoldSteps before the end.
+float name=ES.Runtype.GROMACS.AnnealStart label="The change starts at:" unit=fs default=0.0 hard="[0..)" export=1 enable_if="ES.Runtype.GROMACS.Ensemble!=NVE && ES.Runtype.GROMACS.TemperatureRamp" show_if="ES.Runtype.GROMACS.Ensemble!=NVE && ES.Runtype.GROMACS.TemperatureRamp"
+
+box label="Start" when="runtype in @MD"
+check name=ES.Runtype.GROMACS.Resume label=" Go on with the velocities of the task before" default=0 export=1
+text name=ES.Runtype.GROMACS.InitialTime label="Start time in fs (empty: where the task before ended):" default="" export=1
+check name=ES.Runtype.GROMACS.RemoveCM label=" Remove the motion of the centre of mass" default=1 export=1
+int name=ES.Runtype.GROMACS.RemoveCMEvery label="Every (steps):" default=10 hard="[1..)" soft="[1..10000]" export=1 enable_if="ES.Runtype.GROMACS.RemoveCM" show_if="ES.Runtype.GROMACS.RemoveCM"
+
+include file=md_runcontrol.dlgi part=output P=ES.Runtype.GROMACS FRAMES=0 ZEROAUTO=1

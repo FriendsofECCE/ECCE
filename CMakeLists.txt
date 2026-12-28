@@ -3972,6 +3972,11 @@ set_tests_properties(progress-gromacs PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77
 add_test(NAME gromacs_ensemble
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/ensemble_test.py)
+# #1483: the run-control dialog's view of a model (fs, bar) gives the same .mdp.
+add_test(NAME gromacs_runcontrol_identity
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/runcontrol_identity_test.py)
+set_tests_properties(gromacs_runcontrol_identity PROPERTIES TIMEOUT 600)
 add_executable(gromacs_includes tests/gromacs_md/includes.C
                src/dsm/chemistry/GromacsIncludes.C)
 add_test(NAME gromacs_md
@@ -5004,6 +5009,13 @@ if(PYTHON3_EXECUTABLE)
     set_tests_properties(dialogs_native_${_d} PROPERTIES SKIP_RETURN_CODE 77
                          TIMEOUT ${_timeout} RUN_SERIAL TRUE)
   endforeach()
+
+  # GROMACS's run control (#1483) has no wxPython twin: what the engine builds
+  # from it, against md.gmxtask's keys.
+  add_test(NAME dialogs_native_gromacsruntype
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs/gromacsruntype_test.py
+                   --dialog $<TARGET_FILE:ecce-dialog>)
 
   # tests/verify -- the input-deck checker (#148).  Runs the real
   # scripts/parsers/verifyinput over decks captured from real runs and

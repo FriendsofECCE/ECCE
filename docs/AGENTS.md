@@ -908,6 +908,17 @@ when `rvdw` is off by more than 0.05 nm or CHARMM36 has no switch. In the model 
 `constraints = none`, `<UseSHAKE>1` `h-bonds`, with `<AllBonds>1` `all-bonds`; by script (`ECCE_TEST_MDED`)
 `bonds [none|h-bonds|all-bonds]` in the Optimize, Equilibrate and Dynamics editors. A `constraints` line in `GmxExtraMdp` wins.
 Tests: `gromacs_run_lines`, `gromacs_force_field_settings`, `run_settings_at_launch`.
+GROMACS run control (#1483): the Optimize, Equilibrate and Dynamics editors of a GROMACS task show a
+**Run control** page (`scripts/codereg/gromacsruntype.dlg`, built from `md_runcontrol.dlgi` like LAMMPS's
+and ECCE-MD's run types) instead of the Optimize/Dynamics and Files pages; NWChem's editors keep those.
+Keys `ES.Runtype.GROMACS.*` in fs and bar (`Ensemble Temperature TimeStep Steps TempDamp Pressure PressDamp
+Compressibility TemperatureRamp FinalTemperature HoldSteps AnnealStart Resume InitialTime RemoveCM
+RemoveCMEvery ThermoEvery FrameEvery`; Optimize: `MaxSteps MinimizerStep ForceTolerance`). The page is a
+view of the task model: `md.gmxtask --runcontrol-values MODEL.xml` prints a model's values in those keys,
+`md.gmxtask --apply MODEL.xml VALUES OUT.xml` writes the `name=value` lines given into the model (ps, Pa);
+the `.mdp` path itself is unchanged (test `gromacs_runcontrol_identity`). By script (`ECCE_TEST_MDED`):
+`runcontrol` (`name=value|...`), `runcontrol-set NAME VALUE`. `gmx_check.py` refuses pressure coupling
+without temperature coupling and an annealing that ends before it starts.
 Prepare's editor by script (`ECCE_TEST_MDED`): `set source martini`, `set pack:Lipid2 CHOL`
 (the first word is enough), `set pack:Share2 30`, `set pbuild go`, `save`, `frame 1366 768` (window size);
 `fields` has `pack=`, `packvalues=`, `packtext=`. In the Dynamics editor `pairlist-set 20` types the pair list interval. A tool that replaces a task's structure sends
@@ -1646,7 +1657,7 @@ separate Details windows, the native dialog is used wherever a `.dlg` exists, an
 `python3-wxgtk4.0`, only suggested by the packages); without it, and always on
 Windows and macOS, the `.dlg` window opens all the same. A code pack whose
 window exists in Python only says so in a message there. They use the same
-settings keys and units as the Python dialogs. The window
+settings keys and units as the Python dialogs. A `.dlg` may `include file=X.dlgi` a shared fragment, looked for next to it and then in `$ECCE_HOME/scripts/codereg` (a pack's dialog finds the core's fragments there): `md_runcontrol.dlgi` is the MD run control LAMMPS and ECCE-MD share (stages, production, ramps, output, restart, own lines; #1483). In ECCE-MD's Runtype Details the stage rows now fold away while their stage is off, as in LAMMPS. The window
 is widened to 1100 px within the work area. Hook `setup info|theory|runtype|basis|launch|launch info|launch go|launch button|launch get WHAT|launch notify machreg|launch notify state STATE|results|results viewer|input|output|output editor|duplicate [geometry|orbitals]|rerun [yes|cancel]|terminate [yes|cancel]|fold|unfold|save|preview|text|width N|set KEY VALUE|find TEXT` on the
 active Set-up tab (`area=input|theory|runtype title=... folded=0|1
 controls=N ligandpick=N marked=<button> chargespin=shown|hidden symmetry=shown|hidden overlaps=N more="none|+N hidden"`, where `folded=1` means the Set-up area's content is folded away to its ◀/▶ button (`fold`/`unfold`; the editor column never folds and keeps its width; opening any set-up view unfolds it), `chargespin` says whether the editor shows Charge, Spin Mult. and Open Shells (hidden for a code whose .edml has `<ChargeAndSpin>false</ChargeAndSpin>`, Vina), `symmetry` the same for Symmetry and Use symmetry (`<Symmetry>false</Symmetry>`, Vina), `overlaps` counts shown controls of the editor's column whose rectangles intersect (0 is right) and `more` is the code bar's hidden-codes button; `width N` resizes the Organizer's window to N px; `preview` prints `shown=<len:fnv> file=<len:fnv>`; `text` prints the note above the preview, ` || `, and the preview itself with newlines as `|`

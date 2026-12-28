@@ -145,6 +145,13 @@ def main():
         pair('a coupling value too few', '1 group but 2 temperatures', {'gromacs.mdp': mdp(ref_t='300 300')})
         pair('a short Nosé-Hoover time', 'at least 0.04 ps', {'gromacs.mdp': mdp(tcoupl='nose-hoover', tau_t='0.01')},
              {'gromacs.mdp': mdp(tcoupl='nose-hoover', tau_t='0.5')})
+        # #1483: the run control has no barostat alone, and a ramp ends after it starts.
+        pair('a barostat without a thermostat', 'Pressure coupling needs temperature coupling',
+             {'gromacs.mdp': mdp(tcoupl='no', **NPT)}, {'gromacs.mdp': mdp(**NPT)})
+        anneal = dict(annealing='single', annealing_npoints='2', annealing_temp='300 350')
+        pair('an annealing that starts after it ends', 'The annealing starts after it ends',
+             {'gromacs.mdp': mdp(annealing_time='50 20', **anneal)},
+             {'gromacs.mdp': mdp(annealing_time='20 50', **anneal)})
         pair('pressures per direction', 'needs 2 pressures', {'gromacs.mdp': mdp(pcoupltype='semiisotropic', **NPT)},
              {'gromacs.mdp': mdp(pcoupltype='semiisotropic', **dict(NPT, ref_p='1 1', compressibility='4e-5 4e-5'))})
         pair('a short pressure time', 'every 100 steps: use at least 4 ps', {'gromacs.mdp': mdp(nstpcouple='100', **NPT)},
