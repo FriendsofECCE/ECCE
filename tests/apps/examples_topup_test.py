@@ -60,10 +60,14 @@ def folder(path, mark=None):
 def snapshot(calcDir):
     """{relative file: (mtime_ns, size)} of one calculation folder; its own
     sidecar by its sorted lines without exampleKept, which a kept copy
-    gains (FileEDSI writes the sidecar anew, sorted)."""
+    gains (FileEDSI writes the sidecar anew, sorted).  Without the empty
+    .ecce-meta.lock that write leaves: FileEDSI's flock file, which the
+    top-up itself does not count as the user's (hiddenFiles)."""
     out = {}
     for base, _dirs, files in os.walk(calcDir):
         for name in files:
+            if name == ".ecce-meta.lock":
+                continue
             path = os.path.join(base, name)
             rel = os.path.relpath(path, calcDir)
             if rel == ".ecce-meta":
@@ -76,10 +80,13 @@ def snapshot(calcDir):
 
 
 def asCopied(calcDir, *extra):
-    """The sidecar as an import leaves it: no launch data, then the extra lines."""
+    """The sidecar as an import leaves it: no launch data, then the extra lines.
+    An extra line replaces the shipped one of its key (an annotation): two
+    lines of one key are one property, and the next write keeps only one."""
     path = os.path.join(calcDir, ".ecce-meta")
+    drop = VOLATILE | {e[0] for e in extra}
     lines = [l for l in open(path, errors="replace")
-             if l.split("\t")[1].rsplit(":", 1)[-1] not in VOLATILE]
+             if l.split("\t")[1].rsplit(":", 1)[-1] not in drop]
     with open(path, "w") as f:
         f.writelines(lines + [META % e for e in extra])
 
@@ -135,8 +142,19 @@ def run(display, data, work, problems):
 
     def untouched(stage):
         for calc, path in kept:
-            if snapshot(path) != before[calc]:
-                problems.append("%s: %s was changed" % (stage, calc))
+            now = snapshot(path)
+            if now != before[calc]:
+                #  Name the files, so a failure says what was rewritten.
+                diff = sorted(k for k in set(now) | set(before[calc])
+                              if now.get(k) != before[calc].get(k))
+                problems.append("%s: %s was changed (%s)"
+                                % (stage, calc, ", ".join(diff[:6])))
+                for k in diff[:6]:
+                    was, got = before[calc].get(k), now.get(k)
+                    if isinstance(was, list) and isinstance(got, list):
+                        was = [l for l in was if l not in got]
+                        got = [l for l in now[k] if l not in before[calc][k]]
+                    print("      %s %s %s: %r -> %r" % (stage, calc, k, was, got))
 
     def refreshed(stage):
         ethene = os.path.join(topic, "ethene")
