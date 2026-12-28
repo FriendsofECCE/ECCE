@@ -791,9 +791,19 @@ bool DeckWriter::setupComplete(Fragment *frag, TGBSConfig *basis,
 
 string DeckWriter::atomsChanged(const Fragment& stored, const Fragment& now)
 {
-  if (stored.numAtoms() != now.numAtoms())
-    return "the number of atoms changed (" + std::to_string(stored.numAtoms()) +
-           " to " + std::to_string(now.numAtoms()) + ")";
+  if (stored.numAtoms() != now.numAtoms()) {
+    // Open bonds are stored as Nub atoms; the user counts only real ones.
+    auto real = [](const Fragment& f) {
+      size_t n = 0;
+      for (size_t i = 0; i < f.numAtoms(); i++)
+        if (f.atomRef((int)i)->atomicSymbol() != "Nub") n++;
+      return n;
+    };
+    const size_t was = real(stored), is = real(now);
+    if (was == is) return "open bonds were added or removed";
+    return "the number of atoms changed (" + std::to_string(was) + " to " +
+           std::to_string(is) + ")";
+  }
   for (size_t i = 0; i < now.numAtoms(); i++) {
     const string was = stored.atomRef((int)i)->atomicSymbol();
     const string is = now.atomRef((int)i)->atomicSymbol();

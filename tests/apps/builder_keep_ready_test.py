@@ -8,8 +8,8 @@ was lost.  Checked: after moving H2 by 0.1 A the state is still Ready, the
 stored settings (Parameters/SetupParams) are unchanged, the input file has
 the moved H and still asks for Raman, and the editor shows the tick
 without the "structure has changed" warning.  Second case: adding an atom
-still makes the calculation Created, and both the Builder and the editor say
-which settings that touches.
+still makes the calculation Created and the Builder says why; a changed
+charge does too, and the editor then names the settings it reset.
 Exit 77 (skip) without an install or Xvfb.
 """
 
@@ -67,6 +67,29 @@ def oh2(text, shift=(0.0, 0.0, 0.0)):
     return math.dist(a[0][1:], [h + s for h, s in zip(a[1][1:], shift)])
 
 
+def prepare(display, project, name):
+    """A Ready copy whose editor has ticked Raman and written the deck."""
+    calc = base.makeCalc(project, name, SOURCE)
+    log = base.runScript(display, calc, [
+        "details runtype", "ready", "wait 3000",
+        "guiw " + RAMAN + " 1", "close-details", "ready",
+        "button save", "wait 8000"])
+    before = deck(calc)
+    tail = run_tests._tail(log, 40)
+    sym.check("FAIL" not in log, name + ": editor: every step worked", tail)
+    sym.check(state(calc) == "Ready", name + ": editor: the calculation is "
+              "Ready (%s)" % state(calc), tail)
+    sym.check("Raman" in before, name + ": editor: the deck asks for Raman",
+              before[:600] + "\n" + tail)
+    want = oh2(before, (0.1, 0.0, 0.0))
+    sym.check(want is not None, name + ": editor: the deck has O, H, H",
+              before[:600])
+    settings = setup(calc)
+    sym.check(RAMAN + "|1|" in settings,
+              name + ": editor: the Raman tick is stored", settings[:800])
+    return calc, before, want, settings
+
+
 def main():
     def checkApp(display, name, results, verbose=False):
         folder = os.path.join(fixture.stateDir(), "keep-ready-localdata")
@@ -77,26 +100,8 @@ def main():
         os.environ["ECCE_LOCAL_DATA"] = folder
         restorePrefs = fixture.settleUpgradeNotices()
         try:
-            calc = base.makeCalc(project, "water", SOURCE)
+            calc, before, want, settings = prepare(display, project, "water")
             url = "file://" + calc + "/"
-            # The editor ticks Raman Activities and writes the deck.
-            log = base.runScript(display, calc, [
-                "details runtype", "ready", "wait 3000",
-                "guiw " + RAMAN + " 1", "close-details", "ready",
-                "button save", "wait 8000"])
-            before = deck(calc)
-            tail = run_tests._tail(log, 40)
-            sym.check("FAIL" not in log, "editor: every step worked", tail)
-            sym.check(state(calc) == "Ready", "editor: the calculation is Ready "
-                      "(%s)" % state(calc), tail)
-            sym.check("Raman" in before, "editor: the deck asks for Raman",
-                      before[:600] + "\n" + tail)
-            want = oh2(before, (0.1, 0.0, 0.0))
-            sym.check(want is not None, "editor: the deck has O, H, H",
-                      before[:600])
-            settings = setup(calc)
-            sym.check(RAMAN + "|1|" in settings,
-                      "editor: the Raman tick is stored", settings[:800])
 
             # Case 1: move H2 by 0.1 A along x; only the geometry changes.
             log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
@@ -139,11 +144,26 @@ def main():
                       "add: the Builder says the atoms changed and the runtype "
                       "details are affected (%s)" % (m.group(1) if m else None),
                       tail)
-            log = base.runScript(display, calc, ["guivalue " + RAMAN])
+
+            # Case 3: a changed charge (no open bonds, so the editor is ready
+            # and reaches its reset branch).
+            calc2, _b, _w, _s = prepare(display, project, "water2")
+            log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
+                               ["wait 4000", "charge 2", "save",
+                                "wait 4000", "quit"], "file://" + calc2 + "/")
+            tail = run_tests._tail(log, 30)
+            sym.check(state(calc2) == "Created", "charge: the calculation is "
+                      "Created (%s)" % state(calc2), tail)
+            m = re.search(r"BUILDER: message: (.*Calculation Editor.*)", log)
+            sym.check(m is not None and "charge changed" in m.group(1),
+                      "charge: the Builder names the change (%s)"
+                      % (m.group(1) if m else None), tail)
+            log = base.runScript(display, calc2, ["guivalue " + RAMAN])
             tail = run_tests._tail(log, 30)
             sym.check(re.search(r"runtype details.*defaults", log) is not None
                       and "constraints" in log,
-                      "add: the editor names the settings that were reset", tail)
+                      "charge: the editor names the settings that were reset",
+                      tail)
         finally:
             restorePrefs()
             os.environ.pop("ECCE_LOCAL_DATA", None)
