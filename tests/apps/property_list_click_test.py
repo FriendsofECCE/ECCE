@@ -86,6 +86,35 @@ def glide(env, x, y):
     time.sleep(0.2)
 
 
+def stuck(out):
+    """A step with no answer: say whether the Builder still runs and where its
+    threads are, since "selected '?'" alone cannot tell a hang from a crash."""
+    key = ("ECCE_VIEWER_SCENE_OUT=" + out).encode()
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open("/proc/%s/environ" % pid, "rb") as f:
+                if key not in f.read().split(b"\0"):
+                    continue
+            exe = os.path.basename(os.readlink("/proc/%s/exe" % pid))
+            with open("/proc/%s/stat" % pid) as f:
+                state = f.read().rsplit(")", 1)[1].split()[0]
+        except OSError:
+            continue
+        print("      no answer: pid %s %s state %s" % (pid, exe, state))
+        if exe.startswith(("python", "bash", "sh", "dash")) or not shutil.which("gdb"):
+            continue
+        try:
+            bt = subprocess.run(["gdb", "-batch", "-p", pid, "-ex", "set pagination off",
+                                 "-ex", "thread apply all bt 40"],
+                                capture_output=True, text=True, timeout=120).stdout
+        except subprocess.TimeoutExpired:
+            bt = "gdb timed out"
+        for line in bt.splitlines()[:400]:
+            print("      | " + line)
+
+
 def waitFor(path, deadline):
     while time.time() < deadline:
         if os.path.exists(path) and os.path.getsize(path) > 0:
@@ -183,6 +212,7 @@ def main():
                     state = waitFor(os.path.join(out, "p%d.txt" % n),
                                     time.time() + 60)
                     if state is None:
+                        stuck(out)
                         break
                     print("      after the wheel: %s" % state["win"])
                     for r in state["rows"]:
@@ -229,6 +259,7 @@ def main():
                 state = waitFor(os.path.join(out, "p%d.txt" % n),
                                 time.time() + 60)
                 if state is None:
+                    stuck(out)
                     clicked.append((name, "?"))
                     break
                 clicked.append((name, state["sel"]))
@@ -280,6 +311,10 @@ def main():
             for line in (result.log or "").splitlines():
                 if "[PANELS] list click" in line:
                     print("      " + line.strip())
+            print("      Builder exit %s%s; its last output:"
+                  % (result.returncode, " (crashed)" if result.crashed else ""))
+            for line in (result.log or "").splitlines()[-60:]:
+                print("      > " + line)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
