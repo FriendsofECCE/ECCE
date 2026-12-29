@@ -47,6 +47,7 @@ def main():
         open(meta, "w").write(text)
         os.environ["ECCE_LOCAL_DATA"] = folder
         restorePrefs = fixture.settleUpgradeNotices()
+        restoreCodes = fixture.showCodes(["ECCE-QM", "ORCA", "Gaussian-16"])
         os.environ["ECCE_TEST_DIALOG_CLOSE"] = "1"
         os.environ["ECCE_TEST_DIALOG_ANSWER"] = "yes"
         try:
@@ -73,6 +74,7 @@ def main():
                           tail)
         finally:
             restorePrefs()
+            restoreCodes()
             for key in ("ECCE_LOCAL_DATA", "ECCE_TEST_DIALOG_CLOSE",
                         "ECCE_TEST_DIALOG_ANSWER"):
                 os.environ.pop(key, None)

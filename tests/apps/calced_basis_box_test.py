@@ -78,6 +78,7 @@ def main():
             return
         os.environ["ECCE_LOCAL_DATA"] = folder
         restore = fixture.settleUpgradeNotices()
+        restoreCodes = fixture.showCodes(["Gaussian-16", "QuantumESPRESSO"])
         try:
             def url(calc):
                 return "file://" + os.path.join(folder, "users", "local", calc) + "/"
@@ -109,6 +110,7 @@ def main():
                       if "SCRIPT" in l or "DIALOG" in l or "FAIL" in l))
         finally:
             restore()
+            restoreCodes()
             for var in ("ECCE_LOCAL_DATA", "ECCE_TEST_DIALOG_CLOSE",
                         "ECCE_TEST_DIALOG_ANSWER"):
                 os.environ.pop(var, None)

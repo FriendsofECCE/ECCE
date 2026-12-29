@@ -38,6 +38,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import apps       # noqa: E402
+import fixture    # noqa: E402
 import isolate    # noqa: E402
 import xdisplay   # noqa: E402
 
@@ -2052,6 +2053,9 @@ def main():
         print("refusing to run: %s" % exc)
         return 1
     print(isolate.describe(settings))
+    # The recipes offer a variant only for a ticked code; a fresh home ticks
+    # ECCE's own programs alone.
+    fixture.showCodes()
     os.environ["ECCE_NO_REAP"] = "1"
     os.environ["GTK_THEME"] = "Adwaita"
     work = tempfile.mkdtemp(prefix="workflow-",
