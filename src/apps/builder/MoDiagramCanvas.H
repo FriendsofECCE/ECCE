@@ -2302,8 +2302,8 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
   public:
 
     /**
-     * Write the model diagram alone (no "Your calculation" column, no hint
-     * or description lines) as SVG, text kept as text, or as a PNG on
+     * Write the diagram as the window draws it, calculation column included
+     * (#1600), but without the hint and description lines, as SVG, text kept as text, or as a PNG on
      * white, scale times the window size.  False when there is no model diagram or the file fails.
      */
     bool exportModel(const wxString& path, bool svg, const wxSize& size, int scale = 1)
@@ -2691,7 +2691,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
 
       vector<CalcItem> calcItems;
       int calcAxisX = 0;
-      const int calcWidth = (model && !p_modelOnly) ? layoutCalc(dc, plot, size.x, calcItems, calcAxisX) : 0;
+      const int calcWidth = model ? layoutCalc(dc, plot, size.x, calcItems, calcAxisX) : 0;
       const int usable  = size.x - calcWidth;
       const int xLeft   = usable/6 - (leftWidth - levelWidth)/2;
       int xRight  = (5*usable)/6 - levelWidth
@@ -2831,7 +2831,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         if (haveR) dc.DrawText(tr, xr, top - 38);
         //  Not over the banner of a diagram that could not be drawn.
         if (p_headline.empty() || p_haveFragments) dc.DrawText(tc, xCentre, top - 38);
-        if (model && !p_modelOnly) {
+        if (model) {
           dc.DrawText(wxString::FromUTF8(p_calcHeader.c_str()), xCalc, top - 38);
           dc.SetPen(wxPen(wxColour(210, 210, 210), 1));
           dc.DrawLine(xCalc - 12, top - 40, xCalc - 12, plot.y + plot.height);
@@ -2980,7 +2980,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
                       -1, true);
 
       //  THE CALCULATION: its own column, axis and scale (see layoutCalc).
-      if (model && !p_modelOnly) drawCalc(dc, plot, calcItems, calcAxisX);
+      if (model) drawCalc(dc, plot, calcItems, calcAxisX);
       drawCoreBand(dc, plot, xLeft, leftWidth, xCentre, centreWidth, xRight,
                    rightWidth, xCalc, calcWidth, model);
 
@@ -3392,7 +3392,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     string p_summary, p_about;
     string p_verdict;
     bool p_verdictOk = true;
-    bool p_modelOnly = false;   // set only while exporting
+    bool p_modelOnly = false;   // set only while exporting: no hint or description lines
     vector<string> p_warnings;
     mutable double p_lo, p_hi;
     mutable double p_stripLo, p_stripHi;   // the levels above the axis break
