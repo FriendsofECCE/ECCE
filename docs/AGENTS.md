@@ -1133,6 +1133,21 @@ attachments and job creation code selection. Group changes regenerate Apache's g
 rules. Never return or log submitted passwords, expose profile bodies,
 password hashes, or TLS private keys there.
 
+Calling the dashboard API from a script (`ecce_server_tui/web.py`): send
+`Authorization: Bearer <token>` (the fragment of the printed link) and
+`Host: 127.0.0.1:<port>`; `localhost` is refused with 403. On Linux the
+connection must come from the dashboard's own Unix user (checked through
+`/proc/net/tcp` on accept); others are closed without an answer. POST bodies
+are `application/json` objects of at most 32 KiB. Every `/api` error,
+401/403/404/405/413/415/400/500, has a JSON body `{"error": "..."}`; a 500
+names the operation and the cause, with the traceback on the dashboard's
+stderr. `/api/status` answers 200 with `ok: false` when
+`ecce-dataserver-status` fails, and a profile that cannot be read is listed
+with a non-empty `error`. A request must arrive within 15 s; at most 16 are
+handled at once. For a headless server: `ssh -L <port>:127.0.0.1:<port>`,
+the same port on both sides, logged in as the data server account (help:
+server-administration).
+
 Server commands added with the TUI:
 
 - `ecce-dataserver-cert-generate [--force]` creates a self-signed certificate
