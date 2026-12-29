@@ -100,6 +100,8 @@ ECCE's library do not contain them). Spin-orbit coupling is not included.
 | Transition State (Opt-TS) | searches for a first-order saddle point from one starting structure (eigenvector following on an exact starting Hessian), then computes the frequencies there: a transition state has exactly one imaginary frequency |
 | Transition State (Two Ends) | searches for the transition state between a reactant and a product, then computes the frequencies there; see [Transition state from reactant and product](#transition-state-from-reactant-and-product) |
 | IRC | follows the reaction path down from a transition state in both directions; **Properties > IRC Path** plots the energy against the reaction coordinate, and a click on a point shows its structure |
+| Refine Ensemble (Energy) | computes the energy of every structure of an ensemble (from a conformer search, protonation sites or tautomers) and ranks them anew; the structures are those of the file `ensemble.xyz` among the calculation's inputs. **Runtype Details...** has an **Energy window** that leaves out structures far above the lowest one (empty: all) |
+| Refine Ensemble (Geometry) | optimises every structure of the ensemble and ranks the results, with the same energy window |
 
 If the SCF stops before it has converged, raise **Max. SCF iterations** in
 **Theory Details** (150 unless you change it). If a geometry optimisation or a
