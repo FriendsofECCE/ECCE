@@ -241,9 +241,14 @@ def case(display, results):
     prop = sorted(n for n in os.listdir(onDisk(first, PROJECT + "/" + STALE +
                                                "/Props")) if n != ".DAV")[0]
     dav(first, "DELETE", "%s/%s/Props/%s" % (PROJECT, STALE, prop))
-    setProps(first, PROJECT + "/" + STALE, exampleStamp="1 0 0")
+    # An older copy has no fingerprint; with this one's, the removed file
+    # would be the user's change and the copy kept.
+    setProps(first, PROJECT + "/" + STALE, exampleStamp="1 0 0",
+             exampleFingerprint="")
+    # Already named to the user as kept, so the snapshot sees only the copy.
     setProps(first, PROJECT + "/" + RERUN, exampleStamp="1 0 0",
-             job_jobid="4711", launch_machine="cluster")
+             job_jobid="4711", launch_machine="cluster",
+             exampleKept=shippedStamp(RERUN))
     setProps(first, PROJECT, exampleSet="unfinished")
     before = {"the calculation that was run again":
               (onDisk(first, PROJECT + "/" + RERUN), None),

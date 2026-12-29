@@ -31,7 +31,7 @@ SETS = {"getting-started": ("Examples/Getting_Started", 6),
         "computational": ("Examples/Computational", 4),
         "organic": ("Examples/Organic_Chemistry", 52),
         "spectroscopy": ("Examples/Spectroscopy", 21),
-        "genchem": ("Examples/General_Chemistry", 147),
+        "genchem": ("Examples/General_Chemistry", 149),
         "workflows": ("Examples/Workflows", 9),
         "test": ("Examples/Test", 22),
         "docking": ("Examples/Docking", 3)}
@@ -133,8 +133,10 @@ def compare(parsed, copied, skipFiles=None, skipProps=()):
         if os.path.basename(rel) == ".ecce-meta":
             ra, rb = records(pa), records(pb)
             for key in sorted(set(ra) | set(rb)):
-                # Only a copy records which stored example it came from (#1434).
-                if key[1].rsplit(":", 1)[-1] == "exampleStamp":
+                # Only a copy records which stored example it came from
+                # (#1434) and what it held then, for the next top-up.
+                if key[1].rsplit(":", 1)[-1] in ("exampleStamp",
+                                                 "exampleFingerprint"):
                     continue
                 if rel == ".ecce-meta" and key[1].rsplit(":", 1)[-1] in skipProps:
                     continue

@@ -1378,6 +1378,7 @@ void Builder::sizeIndexPane()
   //  At three rows the other entries could not be reached by a click.
   PropertyPanel *open = p_panelMode == PANELS_DETAIL
       ? dynamic_cast<PropertyPanel*>(p_detail) : 0;
+  int fits = -1;   // the list's most, so that the open panel's floor fits under it
   wxAuiPaneInfo &detail = open ? p_mgr.GetPane(p_detail) : wxAuiNullPaneInfo;
   if (open && detail.IsOk() && detail.IsShown() && !detail.IsFloating() &&
       !p_folded.count(p_detail)) {
@@ -1430,10 +1431,16 @@ void Builder::sizeIndexPane()
         detail.MinSize(wxSize(detail.min_size.x, floor));
         open->setPaneMinHeight(floor);
       }
+      //  The list's least height and that floor must both fit in the column:
+      //  in a 1000x636 window they did not, and the panel's top row was
+      //  drawn over the list's last rows (#1573).
+      const int sash = p_mgr.GetArtProvider()->GetMetric(wxAUI_DOCKART_SASH_SIZE);
+      fits = std::max(p_index->preferredHeight(3), room - 2 * caption - sash - floor);
     }
   }
-  const int height = p_indexWish > 0 && open ? cap
+  int height = p_indexWish > 0 && open ? cap
       : std::min(p_index->preferredHeight(1000), cap);
+  if (fits > 0) height = std::min(height, fits);
   p_indexSized = true;
   const int share = indexProportion();
   if (pane.min_size.y == height && pane.dock_proportion == share) return;

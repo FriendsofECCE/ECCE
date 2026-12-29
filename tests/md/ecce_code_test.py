@@ -8,6 +8,7 @@ With ECCE_TEST_HOME, an install, that has all of the files or none.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,31 @@ exit $(sed -n 's/^exit //p' "$1")
 '''
 
 
+def dialog_lines(path, params=None):
+    """The .dlg's lines with its includes expanded, as DetailsRules.cpp
+    reads them: if/else/endif on the include's attributes, %NAME% filled."""
+    params, out, conds = params or {}, [], []
+    for raw in path.read_text().splitlines():
+        s = re.sub(r'#.*', '', re.sub(r'"[^"]*"', lambda m: m.group(0).replace('#', ' '), raw)).strip()
+        m = re.match(r'if\s+(!?)\s*(\w+)(?:=(\S+))?$', s)
+        if m:
+            v = params.get(m.group(2), '')
+            on = (v == m.group(3)) if m.group(3) is not None else v not in ('', '0')
+            conds.append([on != bool(m.group(1))] * 2)
+        elif s == 'else':
+            conds[-1][0] = not conds[-1][1]
+        elif s == 'endif':
+            conds.pop()
+        elif s and all(c[0] for c in conds):
+            line = re.sub(r'%([A-Z][A-Z0-9_]*)%', lambda m: params[m.group(1)], raw)
+            if line.split()[0] == 'include':
+                given = dict(t.split('=', 1) for t in shlex.split(line)[1:] if '=' in t)
+                out += dialog_lines(path.parent / given.pop('file'), given)
+            else:
+                out.append(line)
+    return out
+
+
 def files():
     check(all((REPO / f).is_file() for f in FILES), 'every file is there', [f for f in FILES if not (REPO / f).is_file()])
     for f in (REPO / 'scripts').glob('*/*eccemd*'):
@@ -46,7 +72,7 @@ def files():
     summary = {i.get('key') for i in edml.iter('item')}
     offered = set()
     for part in ('theory', 'runtype'):
-        text = (REPO / ('scripts/codereg/eccemd%s.dlg' % part)).read_text()
+        text = '\n'.join(dialog_lines(REPO / ('scripts/codereg/eccemd%s.dlg' % part)))
         keys = re.findall(r'^\w+ name=(\S+)', text, re.M)
         offered |= set(keys)
         check(sorted(set(keys)) == sorted(set(re.findall(r'name="(ES\.\S+)"', (REPO / ('scripts/codereg/eccemd%s.py' % part)).read_text()))),

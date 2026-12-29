@@ -32,7 +32,20 @@ Two traps when reading those numbers:
   the headings, which are the rows whose text is not one of the `entry`
   lines' panel names.
 
-With both honoured, the hit test agrees with the reported geometry under
+- A panel that opens in a window of its own (MO Diagram,
+  `prefersFloating()`, 1400x950) covers a small Xvfb screen, list included,
+  once its row is clicked: the next presses go to that window and the
+  selection does not change, although the row geometry is right.  `ptree`
+  names such panels (`ownwindow <name>`) and the test leaves their rows out.
+
+- A row's tooltip stays up while the pointer rests on it, and GTK takes it
+  down only on pointer motion over the list.  `xdotool mousemove` jumps,
+  so after a click on Surfaces (a two-line tooltip, drawn over the next
+  four rows) the press on Density Map went to the tooltip window: no
+  `[PANELS] list click` line, selection unchanged, geometry right and no
+  scroll.  A hand's motion clears it; the test glides the pointer in steps.
+
+With all four honoured, the hit test agrees with the reported geometry under
 Xvfb: on a list scrolled by `EnsureVisible` and on one scrolled with the
 mouse wheel, the row clicked is the row selected
 (`tests/apps/property_list_click_test.py`).

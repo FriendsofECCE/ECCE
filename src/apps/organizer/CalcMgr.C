@@ -1690,8 +1690,9 @@ void CalcMgr::runTestCommand(const string& line)
           up.SetEventObject(split);
           up.SetPosition(move.GetPosition());
           split->GetEventHandler()->ProcessEvent(up);
-          for (int i = 0; i < 5; i++) wxYield();
         }
+        // The panel shares its height out after the size event (CallAfter).
+        for (int i = 0; i < 5; i++) wxYield();
         Preferences prefs("Organizer");
         int saved = -1;
         prefs.getInt("Organizer.Workflow.Sash", saved);
@@ -1699,6 +1700,7 @@ void CalcMgr::runTestCommand(const string& line)
                   " saved=" + std::to_string(ewxBitmap::scaled(saved)) +
                   " top=" + std::to_string(wp->GetSize().y) +
                   " table=" + std::to_string(split->GetWindow2()->GetSize().y) +
+                  " help-height=" + std::to_string(wp->helpHeight()) +
                   " " + wp->layoutReport();
       }
     } else if (command == "workfloworient") {

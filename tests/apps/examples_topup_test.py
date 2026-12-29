@@ -8,7 +8,8 @@ Bonding in hydrocarbons with ethane only, a calculation of the user's own
 beside it, and the marker of an older exampleSet; ethene as an older
 copy (another stamp, a property missing) is replaced, ethyne with an annotation
 of the user's is kept (#1434), and so are a rerun example and one
-without ECCE's stamp (#569).  1. "examples organic"
+without ECCE's stamp that the user changed (#569); a kept one gains only
+ECCE's exampleKept.  1. "examples organic"
 (File > Open Example Calculations) adds the other topics and calculations
 and leaves ethane and the user's calculation alone.  2. The first start
 after an upgrade (older Organizer.ExampleSet preference) restores a
@@ -57,21 +58,35 @@ def folder(path, mark=None):
 
 
 def snapshot(calcDir):
-    """{relative file: (mtime_ns, size)} of one calculation folder."""
+    """{relative file: (mtime_ns, size)} of one calculation folder; its own
+    sidecar by its sorted lines without exampleKept, which a kept copy
+    gains (FileEDSI writes the sidecar anew, sorted).  Without the empty
+    .ecce-meta.lock that write leaves: FileEDSI's flock file, which the
+    top-up itself does not count as the user's (hiddenFiles)."""
     out = {}
     for base, _dirs, files in os.walk(calcDir):
         for name in files:
+            if name == ".ecce-meta.lock":
+                continue
             path = os.path.join(base, name)
+            rel = os.path.relpath(path, calcDir)
+            if rel == ".ecce-meta":
+                out[rel] = sorted(l for l in open(path, errors="replace")
+                                  if ":exampleKept\t" not in l)
+                continue
             st = os.stat(path)
-            out[os.path.relpath(path, calcDir)] = (st.st_mtime_ns, st.st_size)
+            out[rel] = (st.st_mtime_ns, st.st_size)
     return out
 
 
 def asCopied(calcDir, *extra):
-    """The sidecar as an import leaves it: no launch data, then the extra lines."""
+    """The sidecar as an import leaves it: no launch data, then the extra lines.
+    An extra line replaces the shipped one of its key (an annotation): two
+    lines of one key are one property, and the next write keeps only one."""
     path = os.path.join(calcDir, ".ecce-meta")
+    drop = VOLATILE | {e[0] for e in extra}
     lines = [l for l in open(path, errors="replace")
-             if l.split("\t")[1].rsplit(":", 1)[-1] not in VOLATILE]
+             if l.split("\t")[1].rsplit(":", 1)[-1] not in drop]
     with open(path, "w") as f:
         f.writelines(lines + [META % e for e in extra])
 
@@ -109,7 +124,9 @@ def run(display, data, work, problems):
     asCopied(os.path.join(topic, "ethyne"), older, ("annotation", "my own note"))
     asCopied(os.path.join(chirality, RERUN), older, ("job_jobid", "4711"),
              ("launch_machine", "cluster"))
-    asCopied(os.path.join(chirality, OWN))
+    # Unstamped but as shipped it is ECCE's copy (earlier-copies.txt), and
+    # replaced: the user's own differs.
+    asCopied(os.path.join(chirality, OWN), ("annotation", "mine now"))
     staleProp = sorted(p for p in os.listdir(os.path.join(topic, "ethene",
                                                           "Props"))
                        if not p.startswith("."))[0]
@@ -125,8 +142,19 @@ def run(display, data, work, problems):
 
     def untouched(stage):
         for calc, path in kept:
-            if snapshot(path) != before[calc]:
-                problems.append("%s: %s was changed" % (stage, calc))
+            now = snapshot(path)
+            if now != before[calc]:
+                #  Name the files, so a failure says what was rewritten.
+                diff = sorted(k for k in set(now) | set(before[calc])
+                              if now.get(k) != before[calc].get(k))
+                problems.append("%s: %s was changed (%s)"
+                                % (stage, calc, ", ".join(diff[:6])))
+                for k in diff[:6]:
+                    was, got = before[calc].get(k), now.get(k)
+                    if isinstance(was, list) and isinstance(got, list):
+                        was = [l for l in was if l not in got]
+                        got = [l for l in now[k] if l not in before[calc][k]]
+                    print("      %s %s %s: %r -> %r" % (stage, calc, k, was, got))
 
     def refreshed(stage):
         ethene = os.path.join(topic, "ethene")

@@ -256,7 +256,10 @@ def earlier(path):
     with open(path, errors="replace") as handle:
         text = handle.read()
     print(text)
-    return 1 if MARK in text else 0 if "every window opens" in text else 77
+    # The verdict read is this run's check: without one the guard (#1309)
+    # fails a run that started nothing.
+    broken = MARK in text
+    return 1 if broken else 0 if "every window opens" in text else 77
 
 
 def main():
