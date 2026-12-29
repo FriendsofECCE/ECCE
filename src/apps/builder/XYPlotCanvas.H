@@ -203,6 +203,9 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
     int vLineCount() const { return (int)p_vlines.size(); }
     /** The line labels the last paint had room for (tests). */
     const std::vector<wxString>& vLinesShown() const { return p_vlinesShown; }
+    /** One line of text after the key's entries (what dots and lines mean). */
+    void setKeyNote(const wxString& note) { p_keyNote = note; Refresh(); }
+    wxString keyNote() const { return p_keyNote; }
     bool curveDashed(int curve) const { return curveOk(curve) && p_curves[curve].dash; }
     /** Cut the y axis at `top` (0: show everything), for tall peaks that
      *  would flatten the rest of the curve. */
@@ -654,6 +657,7 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
 
     std::vector< std::pair<double, wxString> > p_vlines;
     std::vector<wxString> p_vlinesShown;   // labels the last paint drew
+    wxString p_keyNote;
     static const int kMaxVRows = 6;
     bool p_zeroLine = false;
     bool p_shadeOn = false;
