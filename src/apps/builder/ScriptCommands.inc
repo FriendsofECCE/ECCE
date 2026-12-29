@@ -208,6 +208,7 @@
 {"gttake", SCENE_SCRIPT},
 {"gttitle", SCENE_SCRIPT},
 {"gtunfocusall", SCENE_SCRIPT},
+{"gtunwrapped", SCENE_SCRIPT},
 {"gtupdate", SCENE_SCRIPT},
 {"handturn", SCENE_SCRIPT},
 {"hbonds", TAB_SCRIPT},

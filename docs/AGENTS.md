@@ -155,9 +155,9 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
 `gtmark` `gtpatterns` `gtpick` `gtplay` `gtremovepanels` `gtrepeat` `gtselect`
 `gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
-`gttitle` `gtunfocusall` `gtunwrapped` `gtupdate` `handturn` `hold` `idleframes`
-`importfile` `isolobe` `isotest` `labels` `layerpasses` `layout` `mo` `mobar`
-`moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid`
+`gttitle` `gtunfocusall` `gtunwrapped` `gtupdate` `handturn` `hold`
+`idleframes` `importfile` `isolobe` `isotest` `labels` `layerpasses` `layout`
+`mo` `mobar` `moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid`
 `mogridspacing` `moiso` `mopanel` `mopreset` `moselect` `motable` `mowait`
 `narrowcolumn` `nmcheck` `nmhide` `nmstep` `nmtest` `nmvect` `offscreen`
 `opacity` `opdosatoms` `opdosclick` `opdoscsv` `opdosint` `opdoslayout`
