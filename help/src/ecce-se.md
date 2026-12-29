@@ -53,9 +53,10 @@ the same run type, which then requires fewer steps.
 
 | **Runtype Details...** | **Energy window:** | 25 kJ/mol, for a conformer search. Conformers above it are not kept |
 | **Runtype Details...** | **Maximum number of start structures:** | 200, for a conformer search |
+| **Runtype Details...** | **Energy window:** | 120 kJ/mol, for Protonation Sites. Structures above it are not kept |
 
 The run types are `Energy`, `Geometry`, `Vibration`, `GeoVib`,
-`Conformer Search`, `Transition State (Two Ends)` and `IRC`.
+`Conformer Search`, `Protonation Sites`, `Transition State (Two Ends)` and `IRC`.
 
 ## Transition states and reaction paths
 
@@ -184,6 +185,43 @@ rings, complexes and long chains, [CREST](crest.md) or the run type
 `Conformer Search (GOAT)` of ORCA is the appropriate method.
 
 
+## Protonation sites
+
+The run type `Protonation Sites` finds where a molecule takes up a proton and
+ranks the sites by the energy of the protonated molecule, as `--protonate` of
+[CREST](crest.md) does. It is suited to the question of which atom of a molecule
+is the most basic one.
+
+1. Build the neutral molecule, or open it in the Builder. Set the **Charge** of
+   the calculation to the charge of the molecule before protonation.
+2. Create an ECCE-SE calculation and select the run type **Protonation Sites**.
+   Under **Runtype Details...**, **Energy window** is the largest energy above the
+   lowest site that is kept (120 kJ/mol). Under **Theory Details...**, choose
+   a **Solvent** for the protonation in solution (the energy order of the
+   sites can differ from that in the gas phase).
+3. Launch the calculation and open **Properties > Protonation Sites** when it has
+   finished. The structures are listed with the lowest first, and each one has
+   the added proton as its last atom. The structures carry the charge plus one.
+   The final structure and the results of the calculation (energy, charges) are
+   those of the lowest site.
+
+A proton is placed 1.0 Å from each nitrogen, oxygen, sulfur and phosphorus atom
+that has a lone pair, in the direction of the pair, and from each carbon atom of
+a pi system or aromatic ring, perpendicular to its plane. Each placement is
+optimised with the charge plus one. A structure is dropped if its bonds changed
+other than by the new X-H bond (for example when the proton moved to another atom
+or a bond broke), if it is above the energy window, or if it is the same
+structure as a lower one: sites that the symmetry of the molecule makes equal
+count once. The output lists the atom that took the proton for each
+structure under `protonation_sites`.
+
+For 4-aminopyridine, the ring nitrogen is the lowest site, in the gas phase and
+in water, and the amine nitrogen is higher; a window of 120 kJ/mol may not reach
+the amine, so widen it to see that site. The sites are those of the
+structure given; the conformers of a flexible molecule are not searched (see
+**Conformer search**), and a molecule that has to rearrange to take the proton
+gives fewer structures.
+
 ## How long it takes
 
 Measured with two processor cores of a desktop computer:
@@ -253,7 +291,7 @@ H -0.240  0.930  0.000
 end
 ```
 
-`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `ts` or
+`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `protonate`, `ts` or
 `irc`; coordinates are in Å. The keywords and blocks of the transition-state search,
 the IRC, held coordinates and scans are those of ECCE-QM: `reactant`, `product`,
 `constraints` and `scan` blocks, `ts_mode`, `ts_follow`, `ts_images`,

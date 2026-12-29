@@ -405,6 +405,32 @@ double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirr
   return least;
 }
 
+namespace {
+// The table and the structures, lowest first, for the Conformers panel.
+void writeConformers(std::ostream& os, const std::vector<Conformer>& out) {
+  os << std::fixed;
+  os << "# Two mirror images count as one conformer; mirror_images 2 marks such a pair.\n"
+        "# Populations: Boltzmann weights of the energies at 298.15 K, with both mirror images.\n"
+        "begin conformer_table  # rank energy(hartree) relative(kJ/mol) relative(kcal/mol) mirror_images population\n";
+  for (std::size_t k = 0; k < out.size(); ++k) {
+    const double rel = out[k].energy - out[0].energy;
+    os << k + 1 << std::setprecision(10) << " " << out[k].energy << std::setprecision(3) << " " << rel * kKjPerHartree
+       << " " << rel * kKcalPerHartree << " " << out[k].mirrorImages << " " << std::setprecision(4) << out[k].population << "\n";
+  }
+  os << "end conformer_table\n";
+  for (std::size_t k = 0; k < out.size(); ++k) {
+    os << "begin conformer " << k + 1 << " relative_kcal " << std::setprecision(4)
+       << (out[k].energy - out[0].energy) * kKcalPerHartree << "  # index symbol x y z (angstrom)\n" << std::setprecision(10);
+    for (int i = 0; i < out[k].mol.size(); ++i) {
+      os << i + 1 << " " << qm::element_symbol(out[k].mol.z[i]);
+      for (int c = 0; c < 3; ++c) os << " " << out[k].mol.xyz(c, i) * kBohrInAngstrom;
+      os << "\n";
+    }
+    os << "end conformer\n";
+  }
+}
+}  // namespace
+
 std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptions& opt, const Optimiser& optimise,
                                         std::ostream& os) {
   const auto loop = [&](const char* stage, int n, const std::function<void(int)>& body) {
@@ -578,25 +604,177 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
   for (Conformer& c : out) c.population /= sum;
   os << "conformer_duplicates " << twice << "\nconformer_above_window " << high << "\nconformer_bonds_changed "
      << changed << "\nconformer_not_converged " << failed << "\nconformers_found " << out.size() << "\n";
-  os << "# Two mirror images count as one conformer; mirror_images 2 marks such a pair.\n"
-        "# Populations: Boltzmann weights of the energies at 298.15 K, with both mirror images.\n"
-        "begin conformer_table  # rank energy(hartree) relative(kJ/mol) relative(kcal/mol) mirror_images population\n";
-  for (std::size_t k = 0; k < out.size(); ++k) {
-    const double rel = out[k].energy - out[0].energy;
-    os << k + 1 << std::setprecision(10) << " " << out[k].energy << std::setprecision(3) << " " << rel * kKjPerHartree
-       << " " << rel * kKcalPerHartree << " " << out[k].mirrorImages << " " << std::setprecision(4) << out[k].population << "\n";
-  }
-  os << "end conformer_table\n";
-  for (std::size_t k = 0; k < out.size(); ++k) {
-    os << "begin conformer " << k + 1 << " relative_kcal " << std::setprecision(4)
-       << (out[k].energy - out[0].energy) * kKcalPerHartree << "  # index symbol x y z (angstrom)\n" << std::setprecision(10);
-    for (int i = 0; i < out[k].mol.size(); ++i) {
-      os << i + 1 << " " << qm::element_symbol(out[k].mol.z[i]);
-      for (int c = 0; c < 3; ++c) os << " " << out[k].mol.xyz(c, i) * kBohrInAngstrom;
-      os << "\n";
+  writeConformers(os, out);
+  return out;
+}
+namespace {
+struct Site {
+  int atom;
+  Eigen::Vector3d direction;
+};
+
+// Where a proton can go: along the lone pair (N, O, S, P) or perpendicular to
+// the plane of a pi system (C, and a planar N whose pair is part of it). A
+// full valence, or no neighbour to point away from, gives no site.
+std::vector<Site> findSites(const Molecule& m, const Graph& g) {
+  std::vector<Site> sites;
+  for (int a = 0; a < m.size(); ++a) {
+    const int z = m.z[a], n = int(g.bonds[a].size());
+    Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+    for (int b : g.bonds[a]) sum += (m.xyz.col(b) - m.xyz.col(a)).normalized();
+    const double lean = n ? sum.norm() : 0;
+    // A direction at right angles to the neighbours' plane, or to the one bond.
+    const auto across = [&]() {
+      Eigen::Vector3d v = Eigen::Vector3d::Zero();
+      if (n >= 2) {
+        const Eigen::Vector3d p = m.xyz.col(g.bonds[a][0]) - m.xyz.col(a), q = m.xyz.col(g.bonds[a][1]) - m.xyz.col(a);
+        v = p.cross(q);
+      }
+      if (v.norm() < 1e-3) {
+        const Eigen::Vector3d u = n ? Eigen::Vector3d(sum).normalized() : Eigen::Vector3d::UnitZ();
+        v = u.cross(std::fabs(u.z()) < 0.9 ? Eigen::Vector3d::UnitZ() : Eigen::Vector3d::UnitX());
+      }
+      return Eigen::Vector3d(v.normalized());
+    };
+    if (z == 6) {
+      if ((n == 3 && lean < 0.5) || (n == 2 && lean < 0.2)) sites.push_back({a, across()});
+    } else if (z == 7 || z == 15) {
+      if (n == 3) sites.push_back({a, lean > 0.5 ? Eigen::Vector3d(-sum.normalized()) : across()});
+      else if (n == 2) sites.push_back({a, lean > 0.2 ? Eigen::Vector3d(-sum.normalized()) : across()});
+    } else if (z == 8 || z == 16) {
+      if (n == 3 && z == 16) sites.push_back({a, Eigen::Vector3d(-sum.normalized())});
+      else if (n == 2) sites.push_back({a, lean > 0.2 ? Eigen::Vector3d(-sum.normalized()) : across()});
     }
-    os << "end conformer\n";
+    if ((z == 7 || z == 8 || z == 16 || z == 15) && n == 1) {
+      // X-H at 125 degrees from the one bond, in no particular plane.
+      const Eigen::Vector3d u = -sum.normalized();
+      sites.push_back({a, Eigen::Vector3d(std::cos(55 * kDegree) * u + std::sin(55 * kDegree) * across())});
+    }
   }
+  return sites;
+}
+}  // namespace
+
+std::vector<Conformer> protonationSites(const Molecule& given, double window, const Optimiser& optimise,
+                                        std::ostream& os) {
+  const auto loop = [&](const char* stage, int n, const std::function<void(int)>& body) {
+    int done = 0;
+    std::exception_ptr error;
+#pragma omp parallel for schedule(dynamic)
+    for (int i = 0; i < n; ++i) {
+      std::exception_ptr mine;
+      try { body(i); } catch (...) { mine = std::current_exception(); }
+#pragma omp critical(ecce_conformer_progress)
+      {
+        ++done;
+        if (mine) error = mine;
+        os << "progress conformers stage=" << stage << " start=" << done << "/" << n << "\n";
+        os.flush();
+      }
+    }
+    if (error) std::rethrow_exception(error);
+  };
+#ifdef _OPENMP
+  omp_set_max_active_levels(1);  // one thread per optimisation, as in the conformer search
+#endif
+  os << std::fixed;
+  Optimised first;
+  loop("structure", 1, [&](int) { first = optimise(given, true); });
+  if (!std::isfinite(first.energy) || first.energy == 0) throw std::runtime_error("the optimisation of the molecule did not converge");
+  const Graph g = bondGraph(first.mol);
+  if (!(g == bondGraph(given)))
+    os << "# The bonds changed when the given structure was optimised. The search uses the new ones.\n";
+  const int n = first.mol.size();
+
+  // The proton starts at 1.0 angstrom, on the side that has room for it.
+  std::vector<Site> sites = findSites(first.mol, g);
+  std::vector<Molecule> starts;
+  std::vector<int> atoms;
+  for (const Site& s : sites) {
+    Molecule m = first.mol;
+    m.charge += 1;
+    m.z.push_back(1);
+    m.xyz.conservativeResize(Eigen::NoChange, n + 1);
+    for (double side : {1.0, -1.0}) {
+      m.xyz.col(n) = first.mol.xyz.col(s.atom) + side * s.direction / kBohrInAngstrom;
+      double least = 99;
+      for (int i = 0; i < n; ++i) if (i != s.atom) least = std::min(least, (m.xyz.col(i) - m.xyz.col(n)).norm() * kBohrInAngstrom);
+      if (least > 1.2) break;
+    }
+    // A symmetric start would stay on a saddle point.
+    for (Eigen::Index v = 0; v < m.xyz.size(); ++v) m.xyz.data()[v] += 0.01 * (((v * 7919) % 17) / 17.0 - 0.5);
+    starts.push_back(m);
+    atoms.push_back(s.atom);
+  }
+  if (starts.empty()) throw std::runtime_error("no site for a proton: no nitrogen, oxygen, sulfur, phosphorus or pi system found");
+  os << "protonation_candidates " << starts.size() << "\n";
+
+  std::vector<Optimised> found(starts.size());
+  loop("coarse", int(starts.size()), [&](int i) { found[i] = optimise(starts[i], true); });
+  int failed = 0, changed = 0, high = 0, twice = 0;
+  std::string change;
+  const auto usable = [&](const Optimised& o, int atom) {
+    if (!std::isfinite(o.energy) || o.energy == 0) { ++failed; return false; }
+    // The bonds of the molecule and the one new X-H, nothing else.
+    Graph want = g;
+    want.bonds.push_back({atom});
+    want.bonds[atom].push_back(n);
+    const Graph now = bondGraph(o.mol);
+    if (!(now == want)) {
+      if (++changed == 1) change = bondChanges(o.mol, want, now);
+      return false;
+    }
+    return true;
+  };
+  // The final optimisation of what the rough one kept (any window: the
+  // rough energies are only good to a few kJ/mol).
+  std::vector<int> keep;
+  for (std::size_t i = 0; i < found.size(); ++i) if (usable(found[i], atoms[i])) keep.push_back(int(i));
+  std::vector<Optimised> fine(keep.size());
+  loop("tight", int(keep.size()), [&](int k) { fine[k] = optimise(found[keep[k]].mol, false); });
+  changed = 0;
+  failed = 0;
+  std::vector<std::pair<Optimised, int>> good;
+  for (std::size_t k = 0; k < fine.size(); ++k) if (usable(fine[k], atoms[keep[k]])) good.emplace_back(fine[k], atoms[keep[k]]);
+  if (good.empty()) throw std::runtime_error("no protonated structure kept the bonds of the molecule" +
+                                             (change.empty() ? std::string(": none of the optimisations converged") : ": " + change));
+  std::stable_sort(good.begin(), good.end(), [](const auto& x, const auto& y) { return x.first.energy < y.first.energy; });
+
+  std::vector<Conformer> out;
+  std::vector<Eigen::Vector3d> constants;
+  for (const auto& [o, atom] : good) {
+    if ((o.energy - good[0].first.energy) * kKjPerHartree > window) { ++high; continue; }
+    const Eigen::Vector3d b = rotationalConstants(o.mol);
+    const Graph gi = bondGraph(o.mol);
+    bool known = false;
+    for (std::size_t k = 0; k < out.size() && !known; ++k) {
+      if ((o.energy - out[k].energy) * kKjPerHartree > 2 * kSameEnergy) continue;
+      if (((b - constants[k]).array().abs() > 0.03 * constants[k].array()).any()) continue;
+      if (!(gi == bondGraph(out[k].mol))) continue;
+      const double same = matchRmsd(out[k].mol, o.mol, gi, false);
+      known = same >= 0 && same < kSameRmsd;
+    }
+    if (known) { ++twice; continue; }  // a site that the symmetry makes equal to another
+    Conformer c;
+    c.mol = o.mol;
+    c.energy = o.energy;
+    c.site = atom;
+    out.push_back(c);
+    constants.push_back(b);
+  }
+  double sum = 0;
+  for (Conformer& c : out) {
+    c.population = std::exp(-(c.energy - out[0].energy) * kKcalPerHartree / (0.0019872043 * 298.15));
+    sum += c.population;
+  }
+  for (Conformer& c : out) c.population /= sum;
+  os << "conformer_duplicates " << twice << "\nconformer_above_window " << high << "\nconformer_bonds_changed "
+     << changed << "\nconformer_not_converged " << failed << "\nconformers_found " << out.size() << "\n";
+  os << "begin protonation_sites  # rank atom symbol (the atom that took the proton)\n";
+  for (std::size_t k = 0; k < out.size(); ++k)
+    os << k + 1 << " " << out[k].site + 1 << " " << qm::element_symbol(out[k].mol.z[out[k].site]) << "\n";
+  os << "end protonation_sites\n";
+  writeConformers(os, out);
   return out;
 }
 }  // namespace eccextb

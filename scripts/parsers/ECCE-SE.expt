@@ -6,7 +6,8 @@ import sys
 
 from xtb_parse import configure_streams, options
 
-RUNTYPES = {'optimize': 'Geometry', 'frequency': 'Vibration', 'optfreq': 'GeoVib', 'conformers': 'Conformer Search'}
+RUNTYPES = {'optimize': 'Geometry', 'frequency': 'Vibration', 'optfreq': 'GeoVib', 'conformers': 'Conformer Search',
+            'protonate': 'Protonation Sites'}
 
 configure_streams()
 opts, args = options(':hv', sys.argv[1:])
@@ -36,7 +37,7 @@ settings = []
 # The output does not name these; the input beside it does.
 if os.path.isfile(root + '.sein'):
     with open(root + '.sein', encoding='utf-8', errors='replace') as deck:
-        said = dict(re.findall(r'^\s*(opt_conv|maxsteps|electronic_temperature|conf_window|conf_starts|solvent|epsilon)\s+(\S+)', deck.read(), re.M))
+        said = dict(re.findall(r'^\s*(opt_conv|maxsteps|electronic_temperature|conf_window|conf_starts|prot_window|solvent|epsilon)\s+(\S+)', deck.read(), re.M))
     if said.get('opt_conv', '').lower() == 'tight':
         settings.append(('ES.Runtype.ECCESE.Convergence', 'Tight'))
     if 'maxsteps' in said:
@@ -45,6 +46,8 @@ if os.path.isfile(root + '.sein'):
         settings.append(('ES.Runtype.ECCESE.ConformerWindow', said['conf_window']))
     if 'conf_starts' in said:
         settings.append(('ES.Runtype.ECCESE.ConformerStarts', said['conf_starts']))
+    if 'prot_window' in said:
+        settings.append(('ES.Runtype.ECCESE.ProtonationWindow', said['prot_window']))
     if 'electronic_temperature' in said:
         settings.append(('ES.Theory.SCF.ElectronicTemperature', said['electronic_temperature']))
     if 'epsilon' in said:
@@ -53,6 +56,8 @@ if os.path.isfile(root + '.sein'):
         solvent = said['solvent'].lower()
         settings.append(('ES.Theory.ECCESE.Solvent', 'DMSO' if solvent == 'dmso' else solvent.capitalize()))
 charge = found.get('charge', '0')
+if found.get('runtype') == 'protonate':  # the output says the charge before; the structure has the proton
+    charge = str(int(charge) + 1)
 with open(root + '.param', 'w', encoding='utf-8', newline='\n') as out:
     for key, value in [('title', root), ('Category', 'SE'), ('Theory', 'GFN2-xTB'),
                        ('RunType', RUNTYPES.get(found.get('runtype'), 'Energy')), ('Charge', charge),
