@@ -855,44 +855,131 @@ void ModelDiagram::mergeNearDegenerate(vector<MoLevel>& real)
           (l.occupancyBeta < 0.0) == (merged.back().occupancyBeta < 0.0)) {
          MoLevel& m = merged.back();
          const int nm = (int)m.orbitals.size(), nl = (int)l.orbitals.size();
+         //  One energy per orbital, so a part split off again keeps its own.
+         if ((int)m.energies.size() != nm) m.energies.assign(nm, m.energy);
          m.energy = (m.energy*nm + l.energy*nl)/(nm + nl);
          m.occupancy += l.occupancy;
          if (m.occupancyBeta >= 0.0) m.occupancyBeta += l.occupancyBeta;
          m.orbitals.insert(m.orbitals.end(), l.orbitals.begin(), l.orbitals.end());
-         m.energies.insert(m.energies.end(), l.energies.begin(), l.energies.end());
+         if ((int)l.energies.size() == nl) m.energies.insert(m.energies.end(), l.energies.begin(), l.energies.end());
+         else m.energies.insert(m.energies.end(), nl, l.energy);
          m.degeneracy = (int)m.orbitals.size();
          m.nearMerged = true;
       } else {
          merged.push_back(l);
       }
    }
-   if (merged.size() != real.size()) {
-      for (size_t k = 0; k < merged.size(); k++) merged[k].label = std::to_string(k + 1);
-      real = merged;
-   }
+   //  A merged level keeps its first MO's number: renumbering the merged
+   //  list made every later label disagree with the calculation's MO numbers.
+   real = merged;
 }
 
 void ModelDiagram::matchCalculated(const vector< vector<int> >& mos, const vector<int>& degeneracy,
                                    const vector< vector<double> >& O, vector<MoLevel>& real,
                                    vector<CalcMatch>& out)
 {
-   const size_t nMO = O.empty() ? 0 : O[0].size();
-   out.assign(mos.size(), CalcMatch());
-   for (size_t c = 0; c < mos.size(); c++) {
+   const size_t nC = mos.size(), nMO = O.empty() ? 0 : O[0].size();
+   out.assign(nC, CalcMatch());
+   //  W[c][r]: the share of model level c on calculated MO r.
+   vector< vector<double> > W(nC, vector<double>(nMO, 0.0));
+   for (size_t c = 0; c < nC; c++)
+      for (size_t k = 0; k < mos[c].size(); k++)
+         if (mos[c][k] >= 0 && mos[c][k] < (int)O.size())
+            for (size_t r = 0; r < nMO; r++) W[c][r] += O[mos[c][k]][r]*O[mos[c][k]][r];
+   //  An assignment, best overlap first, no calculated MO used twice: matched
+   //  one by one, two close model levels both took the same calculated level.
+   //  A level takes as many of a calculated level's MOs as it has orbitals,
+   //  so two model levels can share a merged pair one MO each.
+   vector<bool> used(nMO, false), done(nC, false);
+   vector< vector<int> > took(nC);
+   for (;;) {
       double best = -1.0;
-      for (size_t R = 0; R < real.size(); R++) {
-         double w = 0.0;
-         for (size_t k = 0; k < mos[c].size(); k++)
+      int bc = -1, bR = -1;
+      vector<int> bTake;
+      for (size_t c = 0; c < nC; c++) {
+         if (done[c]) continue;
+         for (size_t R = 0; R < real.size(); R++) {
+            vector<int> freeMos;
             for (size_t q = 0; q < real[R].orbitals.size(); q++) {
                const int r = real[R].orbitals[q];
-               if (r >= 0 && r < (int)nMO) w += O[mos[c][k]][r]*O[mos[c][k]][r];
+               if (r >= 0 && r < (int)nMO && !used[r]) freeMos.push_back(r);
             }
-         double v = sqrt(std::min(1.0, w/degeneracy[c]));
-         //  The same number of orbitals wins a tie.
-         if ((int)real[R].orbitals.size() == degeneracy[c]) v += 1e-6;
-         if (v > best) { best = v; out[c].level = (int)R; out[c].overlap = std::min(1.0, v); }
+            if (freeMos.empty()) continue;
+            std::stable_sort(freeMos.begin(), freeMos.end(),
+                             [&](int x, int y) { return W[c][x] > W[c][y]; });
+            if ((int)freeMos.size() > degeneracy[c]) freeMos.resize(std::max(1, degeneracy[c]));
+            double w = 0.0;
+            for (size_t q = 0; q < freeMos.size(); q++) w += W[c][freeMos[q]];
+            double v = sqrt(std::min(1.0, w/std::max(1, degeneracy[c])));
+            //  The same number of orbitals wins a tie.
+            if ((int)real[R].orbitals.size() == degeneracy[c]) v += 1e-6;
+            if (v > best) { best = v; bc = (int)c; bR = (int)R; bTake = freeMos; }
+         }
+      }
+      if (bc < 0) break;
+      done[bc] = true;
+      std::sort(bTake.begin(), bTake.end());
+      for (size_t q = 0; q < bTake.size(); q++) used[bTake[q]] = true;
+      took[bc] = bTake;
+      out[bc].level = bR;
+      out[bc].overlap = std::min(1.0, best);
+   }
+   //  A calculated level shared out between model levels is split into the
+   //  parts they took, and what is left; each part numbered by its first MO.
+   vector<MoLevel> split;
+   vector<int> newIndex(nC, -1);
+   for (size_t R = 0; R < real.size(); R++) {
+      const MoLevel& L = real[R];
+      vector<size_t> takers;
+      size_t taken = 0;
+      for (size_t c = 0; c < nC; c++)
+         if (out[c].level == (int)R) { takers.push_back(c); taken += took[c].size(); }
+      if (takers.empty() || (takers.size() == 1 && taken == L.orbitals.size())) {
+         for (size_t t = 0; t < takers.size(); t++) newIndex[takers[t]] = (int)split.size();
+         split.push_back(L);
+         continue;
+      }
+      vector< vector<int> > parts;
+      vector<int> rest;
+      for (size_t t = 0; t < takers.size(); t++) parts.push_back(took[takers[t]]);
+      for (size_t q = 0; q < L.orbitals.size(); q++) {
+         const int r = L.orbitals[q];
+         bool in = false;
+         for (size_t t = 0; t < parts.size(); t++)
+            if (std::find(parts[t].begin(), parts[t].end(), r) != parts[t].end()) in = true;
+         if (!in) rest.push_back(r);
+      }
+      const bool numbered = !L.label.empty() && L.label.find_first_not_of("0123456789") == string::npos;
+      vector<std::pair<int, size_t> > byFirst;       // parts in MO order, the rest last
+      for (size_t t = 0; t < parts.size(); t++) byFirst.push_back(std::make_pair(parts[t][0], t));
+      std::sort(byFirst.begin(), byFirst.end());
+      if (!rest.empty()) { parts.push_back(rest); byFirst.push_back(std::make_pair(rest[0], parts.size() - 1)); }
+      for (size_t i = 0; i < byFirst.size(); i++) {
+         const vector<int>& P = parts[byFirst[i].second];
+         MoLevel l = L;
+         l.orbitals = P;
+         l.energies.clear();
+         double e = 0.0;
+         for (size_t q = 0; q < P.size(); q++) {
+            size_t at = 0;
+            while (at < L.orbitals.size() && L.orbitals[at] != P[q]) at++;
+            const double eq = at < L.energies.size() ? L.energies[at] : L.energy;
+            if (!L.energies.empty()) l.energies.push_back(eq);
+            e += eq;
+         }
+         const double f = L.orbitals.empty() ? 1.0 : (double)P.size()/L.orbitals.size();
+         l.energy = e/P.size();
+         l.occupancy = L.occupancy*f;
+         if (L.occupancyBeta >= 0.0) l.occupancyBeta = L.occupancyBeta*f;
+         l.degeneracy = (int)P.size();
+         l.nearMerged = L.nearMerged && P.size() > 1;
+         if (numbered) l.label = std::to_string(P[0] + 1);
+         if (byFirst[i].second < takers.size()) newIndex[takers[byFirst[i].second]] = (int)split.size();
+         split.push_back(l);
       }
    }
+   real = split;
+   for (size_t c = 0; c < nC; c++) out[c].level = newIndex[c];
 }
 
 bool ModelDiagram::applicable(const vector<string>& symbols, string& why)
