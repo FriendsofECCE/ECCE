@@ -1527,6 +1527,8 @@ hook `refreshtimes` answers the last such line plus `formula=[<pane text>]`
 
 A hook argument is split on white space, so write a space in a file URL as `%20` (#1596): `launchselected file://~L/ML/Calculation%20sites/host`. `%20` is decoded only in `file:` URLs given to a hook; a file name that really holds the characters `%20` is written `%2520`.
 
+The hook `launchselected` answers `ok ` and then one `name: result` per row joined by `|` (`submitted`, `failed: ...`, `skipped: reason`). When every row was skipped (nothing was started) it answers `none launched: ` and the same rows, never `ok` (#1599). Site-screening calculations (`ecce-site-screen make`, Screen Adsorption Sites) store the parent's launch settings, so `launchselected <folder URLs>` starts them without `on=`.
+
 Isolated `ECCE_TEST_ORGANIZER` hooks: `view <url>` opens a window;
 `view-status`, `view-more`, `view-follow on|off`, `view-find <text>`,
 `view-text <output path>` (displayed text in UTF-8), and `view-close` operate on that
