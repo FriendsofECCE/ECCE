@@ -1255,9 +1255,7 @@ static bool spectrumOf(IPropCalculation *expt, VibSpectrum& spectrum,
   if (ivec != 0) spectrum.setIntensities(VIB_IR, ir, ivec->units());
   if (rvec != 0) spectrum.setIntensities(VIB_RAMAN, raman, rvec->units());
   if (cvec != 0) spectrum.setIntensities(VIB_CD, cd, cvec->units());
-  //  All-zero intensities count as not computed (see setIntensities).
-  if (hasIntensities != 0)
-    *hasIntensities = spectrum.has(VIB_IR) || spectrum.has(VIB_RAMAN);
+  if (hasIntensities != 0) *hasIntensities = ivec != 0 || rvec != 0;
   return true;
 }
 
