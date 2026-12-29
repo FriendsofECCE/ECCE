@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -25,6 +26,9 @@ sys.path.insert(0, HERE)
 import fixture    # noqa: E402
 import run_tests  # noqa: E402
 import symmetry_find_test as sym  # noqa: E402
+import apps  # noqa: E402
+import progress_box_test as pb  # noqa: E402
+import one_process_test as op  # noqa: E402
 
 QM_CALC = os.path.join(REPO, "tests", "ecceqm", "fixtures", "o2-roks")
 PROJECT_META = os.path.join(REPO, "tools", "screenshots", "data", "project.ecce-meta")
@@ -40,6 +44,7 @@ def main():
         shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
         shutil.copytree(QM_CALC, os.path.join(project, "o2"), symlinks=True)
         os.environ["ECCE_LOCAL_DATA"] = folder
+        calc = os.path.join(project, "o2")
         restorePrefs = fixture.settleUpgradeNotices()
         try:
             steps = ["wait 9000", "rects"]
@@ -62,13 +67,27 @@ def main():
                 sym.check(got[2][2] != "0,0",
                           "the HF frame has a size", str(got[1]))
             # #1601: at the default size nothing of Theory Details is cut off
-            steps = ["wait 9000", "setup theory", "wait 4000", "setup fits", "quit"]
-            log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT", steps,
-                               "file://" + os.path.join(project, "o2") + "/")
-            m = re.search(r"ECCE_CALCED_SCRIPT: setup fits: (.*)", log)
-            sym.check(m is not None and m.group(1).strip() == "clipped=-",
-                      "Theory Details needs no horizontal scrolling (%s)"
-                      % (m.group(1).strip() if m else None),
+            # (the set-up area exists in the one-process Normal layout only)
+            cmds = os.path.join(folder, "commands")
+            open(cmds, "w").close()
+
+            def inspect(_display):
+                for line, wait in (("start CalculationEditor file://" + calc, 30),
+                                   ("setup theory", 8), ("setup fits", 3)):
+                    with open(cmds, "a") as handle:
+                        handle.write(line + "\n")
+                    time.sleep(wait)
+
+            op.setLayout(display, "normal")
+            result = apps.run(display, "organizer", windowTimeout=60, settle=20,
+                              env={"ECCE_ONE_PROCESS": "1",
+                                   "ECCE_TEST_ORGANIZER": cmds,
+                                   "ECCE_LOCAL_DATA": folder},
+                              inspect=inspect)
+            log = result.log or ""
+            got = pb.answers(log, "setup fits")
+            sym.check(len(got) == 1 and got[0].strip() == "clipped=-",
+                      "Theory Details needs no horizontal scrolling (%s)" % got,
                       run_tests._tail(log, 30))
         finally:
             restorePrefs()
