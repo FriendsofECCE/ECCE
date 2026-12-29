@@ -133,7 +133,8 @@ difference between its total energies with and without solvent.
 ## Conformer search
 
 The run type `Conformer Search` finds the stable shapes of a flexible molecule
-that differ by rotations about single bonds. It is suited to molecules with up
+that differ by rotations about single bonds and by the shape of saturated rings.
+It is suited to molecules with up
 to about six such bonds, and its result can be used as the starting point of a
 more accurate calculation.
 
@@ -148,6 +149,13 @@ The search consists of four steps:
 
 - The rotatable bonds are identified. Bonds in rings, double bonds and groups
   such as methyl, for which a rotation gives the same structure, are excluded.
+- Saturated rings of five to eight atoms are puckered: the ring is inverted (a
+  chair becomes the other chair, so that axial and equatorial substituents
+  exchange) and atoms are lifted out of the mean plane to give envelope, twist and
+  boat starts. Each of these shapes is combined with the torsion starts below.
+  Methylcyclohexane, for example, gives the equatorial chair and the axial chair,
+  which lies about 6 kJ/mol higher. Planar rings (aromatic or with a double bond
+  in the ring) and fused or bridged rings are not puckered.
 - Start structures are formed from the typical values of each torsion: −60°, 60°
   and 180° between tetrahedral atoms, and values near 0° and 180° for amides and
   other conjugated bonds. All combinations are used up to the maximum number of
@@ -179,9 +187,9 @@ structures. If it contains `conformer_sampling random`, not all combinations wer
 used, and a larger maximum number of start structures can give further
 conformers.
 
-The shape of a ring is kept as it was drawn, and so is the arrangement of
-several molecules. The output contains a remark in both cases. For flexible
-rings, complexes and long chains, [CREST](crest.md) or the run type
+The shape of a fused or bridged ring is kept as it was drawn, and so is the
+arrangement of several molecules. The output contains a remark in both cases. For
+such rings, complexes and long chains, [CREST](crest.md) or the run type
 `Conformer Search (GOAT)` of ORCA is the appropriate method.
 
 

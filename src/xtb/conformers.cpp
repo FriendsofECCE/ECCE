@@ -148,6 +148,123 @@ double closest(const Molecule& m, const std::vector<std::vector<int>>& apart) {
         least = std::min(least, distance(m, i, j) / covalentSum(m.z[i], m.z[j]));
   return least;
 }
+
+// Saturated rings of five to eight atoms and how to pucker them. Planar
+// (conjugated) rings and rings with a bridge or a fused ring are left as given.
+struct Ring {
+  std::vector<int> atoms;                 // in order around the ring
+  std::vector<std::vector<int>> hanging;  // per ring atom, the atoms beyond it
+};
+struct RingOp {
+  int ring;
+  bool invert;
+  std::vector<std::pair<int, double>> lift;  // ring position, angstrom along the normal
+};
+using Variant = std::vector<RingOp>;
+
+std::vector<Ring> findRings(const Molecule& m, const Graph& g) {
+  const Shapes shape(m, g);
+  std::set<std::vector<int>> seen;
+  std::vector<Ring> out;
+  for (int i = 0; i < m.size(); ++i)
+    for (int j : g.bonds[i]) {
+      if (j < i) continue;
+      // The shortest way round that uses the bond i-j.
+      std::vector<int> from(m.size(), -2);
+      std::queue<int> todo;
+      from[i] = -1;
+      todo.push(i);
+      while (!todo.empty() && from[j] == -2) {
+        const int a = todo.front();
+        todo.pop();
+        for (int b : g.bonds[a])
+          if (from[b] == -2 && !(a == i && b == j)) { from[b] = a; todo.push(b); }
+      }
+      if (from[j] == -2) continue;
+      Ring r;
+      for (int a = j; a >= 0; a = from[a]) r.atoms.push_back(a);
+      const int n = int(r.atoms.size());
+      if (n < 5 || n > 8) continue;
+      std::vector<int> key = r.atoms;
+      std::sort(key.begin(), key.end());
+      if (!seen.insert(key).second) continue;
+      bool ok = true;
+      for (int k = 0; k < n && ok; ++k) {
+        const int a = r.atoms[k], b = r.atoms[(k + 1) % n];
+        ok = shape[a] != Rod && shape[a] != Other && !(shape[a] == Flat && shape[b] == Flat);
+        std::vector<int> beyond;
+        for (int x : g.bonds[a]) {
+          if (std::find(r.atoms.begin(), r.atoms.end(), x) != r.atoms.end()) continue;
+          const std::vector<int> d = steps(g, x, a, x);
+          for (int y = 0; y < m.size(); ++y) {
+            if (d[y] < 0) continue;
+            if (std::find(r.atoms.begin(), r.atoms.end(), y) != r.atoms.end()) ok = false;  // a bridge or fused ring
+            beyond.push_back(y);
+          }
+        }
+        r.hanging.push_back(beyond);
+      }
+      if (ok) out.push_back(r);
+    }
+  return out;
+}
+
+// A few shapes of each ring: inverted (a chair into the other chair, which
+// turns axial into equatorial), and atoms lifted out of the mean plane.
+std::vector<Variant> ringVariants(const std::vector<Ring>& rings) {
+  std::vector<Variant> out;
+  const int count = std::min<int>(rings.size(), 4);
+  for (int k = 1; k < (1 << count); ++k)
+  {
+    Variant v;
+    for (int r = 0; r < count; ++r)
+      if (k >> r & 1) v.push_back({r, true, {}});
+    out.push_back(v);
+  }
+  for (int r = 0; r < count; ++r) {
+    const int n = int(rings[r].atoms.size());
+    for (int k = 0; k < std::min(n, 3); ++k)
+      for (double up : {0.5, -0.5}) out.push_back({{r, false, {{k, up}}}});
+    out.push_back({{r, false, {{0, 0.4}, {1, -0.4}}}});  // a twist
+    if (n >= 6)
+      for (double up : {0.6, -0.6}) out.push_back({{r, false, {{0, up}, {n / 2, up}}}});  // a boat
+  }
+  if (out.size() > 24) out.resize(24);
+  return out;
+}
+
+void pucker(Molecule& m, const std::vector<Ring>& rings, const Variant& variant) {
+  for (const RingOp& op : variant) {
+    const Ring& r = rings[op.ring];
+    const int n = int(r.atoms.size());
+    Eigen::Matrix3Xd x(3, n);
+    for (int k = 0; k < n; ++k) x.col(k) = m.xyz.col(r.atoms[k]);
+    const Eigen::Vector3d centre = x.rowwise().mean();
+    x.colwise() -= centre;
+    const Eigen::Vector3d normal = Eigen::JacobiSVD<Eigen::Matrix3Xd>(x, Eigen::ComputeFullU).matrixU().col(2);
+    const auto carry = [&](int k, const Eigen::Vector3d& to, const Eigen::Matrix3d& turn) {
+      const Eigen::Vector3d at = m.xyz.col(r.atoms[k]);
+      for (int i : r.hanging[k]) m.xyz.col(i) = to + turn * (m.xyz.col(i) - at);
+      m.xyz.col(r.atoms[k]) = to;
+    };
+    if (op.invert) {
+      std::vector<Eigen::Vector3d> to(n);
+      std::vector<Eigen::Matrix3d> turn(n);
+      for (int k = 0; k < n; ++k) {
+        const double z = x.col(k).dot(normal);
+        Eigen::Vector3d out = x.col(k) - z * normal;
+        out = out.norm() > 1e-6 ? Eigen::Vector3d(out.normalized()) : Eigen::Vector3d(normal.unitOrthogonal());
+        // An axial bond turns to equatorial and back: 70.5 degrees towards the ring's rim.
+        const double by = 70.5 * kDegree * std::clamp(z * kBohrInAngstrom / 0.25, -1.0, 1.0);
+        turn[k] = Eigen::AngleAxisd(by, normal.cross(out)).toRotationMatrix();
+        to[k] = centre + x.col(k) - 2 * z * normal;
+      }
+      for (int k = 0; k < n; ++k) carry(k, to[k], turn[k]);
+    } else {
+      for (const auto& [k, by] : op.lift) carry(k, Eigen::Vector3d(m.xyz.col(r.atoms[k]) + by / kBohrInAngstrom * normal), Eigen::Matrix3d::Identity());
+    }
+  }
+}
 }  // namespace
 
 Graph bondGraph(const Molecule& m) {
@@ -464,8 +581,10 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
     os << "# The bonds changed when the given structure was optimised. The search uses the new ones.\n";
   if (const int parts = fragments(g); parts > 1)
     os << "# The structure consists of " << parts << " molecules. Their places are not searched, only the shape of each.\n";
-  if (flexibleRing(g))
-    os << "# A ring of this molecule can have more than one shape. The search keeps the shape of the given structure.\n";
+  const std::vector<Ring> rings = findRings(first.mol, g);
+  const std::vector<Variant> variants = ringVariants(rings);
+  if (flexibleRing(g) && rings.empty())
+    os << "# A ring of this molecule can have more than one shape, and is not searched. The search keeps the shape of the given structure.\n";
 
   const std::vector<Rotor> rotors = findRotors(first.mol, g);
   double all = 1;
@@ -481,14 +600,16 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
 
   std::vector<std::vector<int>> apart;
   for (int i = 0; i < first.mol.size(); ++i) apart.push_back(steps(g, i));
-  const bool systematic = all <= opt.starts;
+  // Torsion starts share the limit with the ring shapes, each of which is applied to them.
+  const int limit = variants.empty() ? opt.starts : std::max<int>(1, opt.starts / int(variants.size() + 1));
+  const bool systematic = all <= limit;
   std::mt19937_64 random(static_cast<unsigned long long>(opt.seed));  // its numbers are the same everywhere
   const auto fraction = [&] { return double(random() >> 11) / 9007199254740992.0; };
   std::vector<Molecule> starts, second;
   std::set<std::vector<int>> tried;
   int clashing = 0;
-  const long long most = systematic ? (long long)(all) : 20LL * opt.starts;
-  for (long long c = 0; c < most && int(starts.size()) < opt.starts && !rotors.empty(); ++c) {
+  const long long most = systematic ? (long long)(all) : 20LL * limit;
+  for (long long c = 0; c < most && int(starts.size()) < limit && !rotors.empty(); ++c) {
     std::vector<int> pick;
     long long rest = c;
     for (const Rotor& r : rotors) {
@@ -526,7 +647,21 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
   }
   // The second way out of a clash only where the limit leaves room.
   for (const Molecule& m : second)
-    if (int(starts.size()) < opt.starts) starts.push_back(m);
+    if (int(starts.size()) < limit) starts.push_back(m);
+  if (!variants.empty()) {
+    std::vector<Molecule> bases = {first.mol};
+    bases.insert(bases.end(), starts.begin(), starts.end());
+    for (const Variant& v : variants)
+      for (const Molecule& b : bases) {
+        if (int(starts.size()) >= opt.starts) break;
+        Molecule m = b;
+        pucker(m, rings, v);
+        if (closest(m, apart) < kClash) continue;
+        for (Eigen::Index k = 0; k < m.xyz.size(); ++k) m.xyz.data()[k] += 0.04 * (fraction() - 0.5);
+        starts.push_back(m);
+      }
+    os << "conformer_ring_shapes " << variants.size() + 1 << "\n";
+  }
   os << "conformer_combinations " << std::setprecision(0) << all << "\nconformer_sampling "
      << (systematic ? "systematic" : "random") << "\n";
   if (!systematic) os << "conformer_seed " << opt.seed << "\n";
