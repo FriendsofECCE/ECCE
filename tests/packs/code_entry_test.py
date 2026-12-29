@@ -60,7 +60,7 @@ CATEGORY = {'ecceqm_es': Q, 'gaussian16_es': Q, 'orca_es': Q, 'nwchem_es': Q, 'p
             'gromacs_md_study': MD, 'gromacs_md_run': MD, 'lammps_es': MD, 'eccemd_es': MD,
             'mlp_es': 'Machine-learned potentials', 'crest_es': 'Conformer search',
             'vina_es': 'Docking'}
-KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences', 'mdTrajectory'}
+KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences', 'mdTrajectory', 'refinesEnsemble'}
 failures = []
 
 

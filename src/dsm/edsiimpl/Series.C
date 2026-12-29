@@ -568,13 +568,14 @@ Series::Outcome Series::refineEnsemble(const EcceURL& source, const EcceURL& tem
     o = fromTemplate(templ, folder.getChild(source.getFilePathTail() + suffix), frag.get(),
                      mult > 0 ? mult : 1, false);
   } else {
-    o.note = "no ECCE-QM template";
+    o.note = "no installed code refines an ensemble";
     for (ResourceType *rt : ResourceDescriptor::getResourceDescriptor().getResourceTypes()) {
-      if (!rt || rt->getName() != "ecceqm_es") continue;
+      if (!rt || !rt->getCodeEntry().refinesEnsemble) continue;
       o = first(rt->getName(), folder, source.toString(), suffix);
       if (o.ok) {
         ChemistryTask *ct = dynamic_cast<ChemistryTask*>(EDSIFactory::getResource(EcceURL(o.url)));
         if (ct) ct->fragment(frag.get());
+        break;
       }
     }
   }
