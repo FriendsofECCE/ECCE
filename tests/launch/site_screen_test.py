@@ -320,6 +320,14 @@ def main():
     except ImportError:
         harness.skip("ASE is not importable")
     harness.prerequisites(build, ())
+    #  ctest gives every test the pack folder; run by hand (apptest) the MLP
+    #  code is missing and the first calculation fails ("resource types not found").
+    if not os.environ.get("ECCE_PACK_DIRS"):
+        packs = os.path.join(os.path.abspath(build), "test-packs")
+        if not os.path.isdir(packs):
+            subprocess.run([sys.executable, os.path.join(REPO, "tests", "packs", "install_built_packs.py"),
+                            packs, os.path.join(os.path.abspath(build), "packs")], check=False)
+        os.environ["ECCE_PACK_DIRS"] = packs
     if args.mace:
         os.environ.pop("ECCE_MLP_MOCK", None)
     else:
