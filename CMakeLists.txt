@@ -10014,6 +10014,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/md_plots
     apps/md_summary
     apps/md_trace_click
+    apps/md_trace_wrapped
     apps/nwchem_md_plots
     apps/orca_epr
     apps/orca_irc_orbitals
