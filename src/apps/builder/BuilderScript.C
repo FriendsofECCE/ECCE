@@ -2752,7 +2752,10 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                 if (!a->IsShown() || !b->IsShown() || a->IsTopLevel() ||
                     b->IsTopLevel() || wxDynamicCast(a, wxStaticBox) ||
                     wxDynamicCast(b, wxStaticBox)) continue;
-                const wxRect both = a->GetRect().Intersect(b->GetRect());
+                //  Where they are drawn: a control squeezed to no height
+                //  is still drawn at its old place on GTK (#1598).
+                const wxRect both = ewxWindowUtils::drawnRect(a).Intersect(
+                                    ewxWindowUtils::drawnRect(b));
                 if (both.width < 2 || both.height < 2) continue;
                 n++;
                 fprintf(stderr, "BUILDER: overlap %s '%s' and %s '%s' by %dx%d\n",
@@ -2762,6 +2765,15 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                         (const char*)b->GetLabel().BeforeFirst('\n').utf8_str(),
                         both.width, both.height);
               }
+            for (wxWindow *k : kids) {
+              if (!k->IsShown() || k->IsTopLevel()) continue;
+              const wxRect r = k->GetRect(), d = ewxWindowUtils::drawnRect(k);
+              if (r != d)
+                fprintf(stderr, "BUILDER: drawn %s '%s' at %d,%d %dx%d, laid out %d,%d %dx%d\n",
+                        (const char*)k->GetName().utf8_str(),
+                        (const char*)k->GetLabel().BeforeFirst('\n').utf8_str(),
+                        d.x, d.y, d.width, d.height, r.x, r.y, r.width, r.height);
+            }
             fprintf(stderr, "BUILDER: paneloverlaps %d pane %dx%d content %d in %s\n",
                     n, p->GetSize().x, p->GetSize().y,
                     p->GetSizer() ? p->GetSizer()->GetMinSize().y : 0,

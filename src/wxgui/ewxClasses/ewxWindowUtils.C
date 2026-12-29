@@ -1690,6 +1690,28 @@ std::vector<std::string> ewxWindowUtils::clipFindings(wxWindow *top)
 }
 
 
+wxRect ewxWindowUtils::drawnRect(wxWindow *win)
+{
+#if defined(__WXGTK__)
+  GtkWidget *w = win ? (GtkWidget*)win->GetHandle() : NULL;
+  GtkWidget *parent = win && win->GetParent() ?
+                      (GtkWidget*)win->GetParent()->GetHandle() : NULL;
+  if (w && parent && gtk_widget_get_realized(w) && gtk_widget_get_visible(w)) {
+    GtkAllocation a;
+    gtk_widget_get_allocation(w, &a);
+    //  The allocation is relative to the parent's GdkWindow; the parent's
+    //  own (0,0) is where its first child sits when nothing is scrolled.
+    int x = 0, y = 0;
+    if (gtk_widget_translate_coordinates(w, parent, 0, 0, &x, &y)) {
+      const wxPoint origin = win->GetParent()->GetClientAreaOrigin();
+      return wxRect(x - origin.x, y - origin.y, a.width, a.height);
+    }
+    return wxRect(a.x, a.y, a.width, a.height);
+  }
+#endif
+  return win ? win->GetRect() : wxRect();
+}
+
 void ewxWindowUtils::clipAuditReport(wxWindow *top, const std::string& tag)
 {
   const char *path = getenv("ECCE_CLIP_AUDIT");
