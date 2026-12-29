@@ -369,7 +369,19 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
         # a backtrace when it stops on a signal.
         text = open(command[0]).read().replace(
             '"$ECCE_HOME/bin/%s"' % name,
-            'gdb -batch -return-child-result -iex "set debuginfod enabled on" -ex run -ex "bt 150" --args "$ECCE_HOME/bin/%s"' % name)
+            'gdb -batch -return-child-result'
+            ' -iex "set debuginfod enabled ${ECCE_GDB_DEBUGINFOD:-on}"'
+            ' -iex "set pagination off"'
+            # With ECCE_GDB_LOG the stacks also go to that file, whole,
+            # where a log tail would cut them.
+            ' ${ECCE_GDB_LOG:+-iex "set logging file $ECCE_GDB_LOG"'
+            ' -iex "set logging overwrite on" -iex "set logging enabled on"}'
+            # Signals GLib and threads use in normal running: not a stop.
+            ' -ex "handle SIGPIPE SIGUSR1 SIGUSR2 SIG32 SIG33 SIG34 SIG35'
+            ' nostop noprint pass"'
+            ' -ex run -ex "bt 150" -ex "info threads"'
+            ' -ex "thread apply all bt 60"'
+            ' --args "$ECCE_HOME/bin/%s"' % name)
         patched = os.path.join(tempfile.mkdtemp(prefix="ecce-gdb-"),
                                "ecce-" + name)
         open(patched, "w").write(text)

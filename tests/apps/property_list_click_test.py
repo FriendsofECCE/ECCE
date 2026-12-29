@@ -286,7 +286,13 @@ def main():
                              "ECCE_VIEWER_SCENE_OUT": out,
                              "ECCE_TEST_DIALOG_CLOSE": "1",
                              "ECCE_TRANSPARENCY_FALLBACK_MS": "0",
-                             "ECCE_DEBUG_PANELS": "1"})
+                             "ECCE_DEBUG_PANELS": "1",
+                             # #1594: the crash's own stack, from gdb, with
+                             # a GTK critical stopping where it is raised.
+                             "ECCE_TEST_GDB": os.environ.get("ECCE_TEST_GDB", "1"),
+                             "ECCE_GDB_DEBUGINFOD": "off",
+                             "ECCE_GDB_LOG": os.path.join(out, "gdb.txt"),
+                             "G_DEBUG": "fatal-criticals"})
                 finally:
                     restore()
             finally:
@@ -315,6 +321,11 @@ def main():
                   % (result.returncode, " (crashed)" if result.crashed else ""))
             for line in (result.log or "").splitlines()[-60:]:
                 print("      > " + line)
+        gdbLog = os.path.join(out, "gdb.txt")
+        if failures and os.path.exists(gdbLog):
+            print("      gdb (%s):" % gdbLog)
+            for line in open(gdbLog, errors="replace").read().splitlines()[:1500]:
+                print("      | " + line)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
