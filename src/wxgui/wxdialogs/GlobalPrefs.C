@@ -1566,9 +1566,6 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     JsonConfigurationProfile::ComputeResource resource;
     resource.name = machine->refname();
     resource.host = machine->fullname();
-    resource.vendor = machine->vendor();
-    resource.model = machine->model();
-    resource.processor = machine->proctype();
     resource.processors = machine->proccount();
     resource.nodes = machine->nodes();
     resource.allocationAccounts =
@@ -1725,7 +1722,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
 
   // Version 1 profiles contain code settings only and can be used with an
   // existing registration. Version 2 adds machine definitions; version 3
-  // also carries data-server usernames.
+  // adds data-server usernames; version 4 removes machine descriptors.
   for (size_t i = 0; i < profile.computeResources.size(); ++i) {
     if (profile.version == 1) {
       RefMachine* machine = RefMachine::refLookup(profile.computeResources[i].name);
@@ -1813,12 +1810,6 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
       form += ProcessMachine::field("config", "external");
       form += ProcessMachine::field("machine", resource.host);
       form += ProcessMachine::field("name", resource.name);
-      form += ProcessMachine::field(
-          "vendor", resource.vendor.empty() ? "Unspecified" : resource.vendor);
-      form += ProcessMachine::field(
-          "model", resource.model.empty() ? "Unspecified" : resource.model);
-      form += ProcessMachine::field(
-          "processor", resource.processor.empty() ? "Unspecified" : resource.processor);
       form += ProcessMachine::field("procs", std::to_string(resource.processors));
       form += ProcessMachine::field("nodes", std::to_string(resource.nodes));
       form += ProcessMachine::field("ssh", "true");

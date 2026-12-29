@@ -37,8 +37,8 @@ def main():
                 'modules': ['nwchem/7'], 'setup': 'module load nwchem/7',
                 'command': 'nwchem $infile', 'environment': 'OMP_NUM_THREADS 2'}
         profile['computeResources'] = [{
-            'name': 'cluster', 'host': 'cluster.example.edu', 'vendor': '',
-            'model': '', 'processor': '', 'processors': 64, 'nodes': 2,
+            'name': 'cluster', 'host': 'cluster.example.edu',
+            'processors': 64, 'nodes': 2,
             'allocationAccounts': 0, 'queueManager': 'None',
             'queues': [],
             'settings': [{'name': 'pythonPath', 'value': '/usr/bin/python3'},
@@ -46,7 +46,7 @@ def main():
             'codes': [code],
         }]
         profile['jobCreationCodes'] = ['NWChem']
-        for version in (2, 3):
+        for version in (2, 3, 4):
             source = copy.deepcopy(profile)
             source['version'] = version
             py_file = root / f'tui-v{version}.json'
@@ -54,13 +54,15 @@ def main():
             save_profile(py_file, source)
             subprocess.run([str(binary), '--rewrite', str(py_file), str(cpp_file)], check=True)
             assert load_profile(cpp_file) == load_profile(py_file)
-            assert json.loads(cpp_file.read_text())['version'] == 3
+            assert json.loads(cpp_file.read_text())['version'] == 4
             # Feed the literal old format too; save_profile upgrades full definitions.
             py_file.write_text(json.dumps(source))
             subprocess.run([str(binary), '--rewrite', str(py_file), str(cpp_file)], check=True)
             assert load_profile(cpp_file) == normalize_profile(source)
-            print(f'PASS TUI -> C++ -> TUI version {version}: username, TLS, code fields, Unspecified')
-        for version in (1, 2, 3):
+            assert not {'vendor', 'model', 'processor'} & set(
+                json.loads(cpp_file.read_text())['computeResources'][0])
+            print(f'PASS TUI -> C++ -> TUI version {version}: username, TLS, code fields, no machine descriptors')
+        for version in (1, 2, 3, 4):
             legacy = copy.deepcopy(profile)
             legacy['version'] = version
             if version == 1:

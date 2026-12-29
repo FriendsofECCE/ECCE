@@ -40,14 +40,18 @@ int main(int argc, char** argv)
 
   bool ok = true;
   ok &= check(JsonConfigurationProfile::save(path, source, error),
-              "write version 3 profile");
+              "write version 4 profile");
   std::ifstream saved(path.c_str(), std::ios::binary);
   std::ostringstream contents;
   contents << saved.rdbuf();
   const std::string json = contents.str();
-  ok &= check(json.find("\"version\": 3") != std::string::npos &&
+  ok &= check(json.find("\"version\": 4") != std::string::npos &&
               json.find("\"username\":\"courseuser\"") != std::string::npos,
               "export contains server username");
+  ok &= check(json.find("\"vendor\"") == std::string::npos &&
+              json.find("\"model\"") == std::string::npos &&
+              json.find("\"processor\"") == std::string::npos,
+              "export omits machine descriptors");
   ok &= check(json.find("password") == std::string::npos,
               "export contains no password field");
 
@@ -80,10 +84,8 @@ int main(int argc, char** argv)
               old.version == 2 && old.dataServers.size() == 1 &&
               old.dataServers[0].username.empty() &&
               old.computeResources.size() == 1 &&
-              old.computeResources[0].vendor == "Unspecified" &&
-              old.computeResources[0].model == "Unspecified" &&
-              old.computeResources[0].processor == "Unspecified",
-              "version 2 profiles load with blank machine descriptors");
+              old.computeResources[0].processors == 64,
+              "version 2 profiles load and ignore machine descriptors");
   {
     std::ofstream legacy(oldPath.c_str(), std::ios::binary);
     legacy << "{\"format\":\"ecce-configuration\",\"version\":1,"

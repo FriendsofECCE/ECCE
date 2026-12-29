@@ -50,9 +50,6 @@ struct Setting {
 struct ComputeResource {
   std::string name;
   std::string host;
-  std::string vendor;
-  std::string model;
-  std::string processor;
   unsigned int processors;
   unsigned int nodes;
   bool allocationAccounts;
@@ -70,7 +67,7 @@ struct Profile {
   std::vector<ComputeResource> computeResources;
   std::vector<std::string> jobCreationCodes;
 
-  Profile() : version(3) {}
+  Profile() : version(4) {}
 };
 
 // Save atomically. Only data-server usernames are included; passwords and

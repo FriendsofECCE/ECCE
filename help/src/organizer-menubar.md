@@ -281,8 +281,8 @@ over these settings, and the tab says so.
   **Load Configuration...** previews an imported JSON profile and asks before
   replacing existing definitions. Imported servers start disconnected.
   Passwords and compute account credentials are excluded. Both the client and
-  [server administration tool](server-administration.md) read versions 1–3;
-  full configurations are saved as version 3. Version 1 supplies code overrides
+  [server administration tool](server-administration.md) read versions 1–4;
+  full configurations are saved as version 4. Version 1 supplies code overrides
   for machines that are already registered.
 - **Discard the programs' own binary files once results.h5 is written**:
   for jobs that finish afterwards, and for Gaussian 16 checkpoint files only;
