@@ -54,9 +54,10 @@ the same run type, which then requires fewer steps.
 | **Runtype Details...** | **Energy window:** | 25 kJ/mol, for a conformer search. Conformers above it are not kept |
 | **Runtype Details...** | **Maximum number of start structures:** | 200, for a conformer search |
 | **Runtype Details...** | **Energy window:** | 120 kJ/mol, for Protonation Sites. Structures above it are not kept |
+| **Runtype Details...** | **Energy window:** | 120 kJ/mol, for Tautomers. Structures above it are not kept |
 
 The run types are `Energy`, `Geometry`, `Vibration`, `GeoVib`,
-`Conformer Search`, `Protonation Sites`, `Transition State (Two Ends)` and `IRC`.
+`Conformer Search`, `Protonation Sites`, `Tautomers`, `Transition State (Two Ends)` and `IRC`.
 
 ## Transition states and reaction paths
 
@@ -222,6 +223,38 @@ structure given; the conformers of a flexible molecule are not searched (see
 **Conformer search**), and a molecule that has to rearrange to take the proton
 gives fewer structures.
 
+## Tautomers
+
+The run type `Tautomers` finds the forms of a molecule that differ in the place
+of a hydrogen atom and ranks them by energy, as `--tautomerize` of
+[CREST](crest.md) does. It is suited to the question of which form of a molecule,
+such as a hydroxypyridine or a keto-enol pair, is the most stable.
+
+1. Build the molecule, or open it in the Builder, and set the **Charge** of the
+   calculation.
+2. Create an ECCE-SE calculation and select the run type **Tautomers**. Under
+   **Runtype Details...**, **Energy window** is the largest energy above the
+   lowest form that is kept (120 kJ/mol). Under **Theory Details...**, choose a
+   **Solvent** for the tautomers in solution (the order of the forms can differ
+   from that in the gas phase).
+3. Launch the calculation and open **Properties > Tautomers** when it has
+   finished. The forms are listed with the lowest first, with the atoms in the
+   order of the molecule that was given. The final structure and the results of
+   the calculation are those of the lowest form.
+
+A proton is placed on each site as for **Protonation Sites**, and then each
+hydrogen atom on a nitrogen, oxygen or sulfur atom of that cation is taken off,
+the added proton included. A structure is kept if its heavy atoms have the same
+bonds as in the molecule, if a hydrogen atom sits on another atom than in the
+molecule, and if it is within the energy window; the molecule itself is listed
+too. Equal structures count once. The output lists, under `tautomers`, the atom
+that gave up a hydrogen atom and the atom that took it for each structure.
+
+For 2-hydroxypyridine the run finds the hydroxy form and 2-pyridone (the
+hydrogen atom on the nitrogen). A hydrogen atom can move to a carbon atom
+(keto-enol), but not away from one, and a molecule without a nitrogen, oxygen or sulfur atom
+with a hydrogen atom has only the form that was given.
+
 ## How long it takes
 
 Measured with two processor cores of a desktop computer:
@@ -291,7 +324,7 @@ H -0.240  0.930  0.000
 end
 ```
 
-`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `protonate`, `ts` or
+`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `protonate`, `tautomerize`, `ts` or
 `irc`; coordinates are in Å. The keywords and blocks of the transition-state search,
 the IRC, held coordinates and scans are those of ECCE-QM: `reactant`, `product`,
 `constraints` and `scan` blocks, `ts_mode`, `ts_follow`, `ts_images`,

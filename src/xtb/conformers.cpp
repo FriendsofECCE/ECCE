@@ -653,27 +653,53 @@ std::vector<Site> findSites(const Molecule& m, const Graph& g) {
   }
   return sites;
 }
+
+// The molecule with one more proton at each site (charge + 1, the proton last).
+void protonStarts(const Molecule& base, const Graph& g, std::vector<Molecule>& starts, std::vector<int>& atoms) {
+  const int n = base.size();
+  // The proton starts at 1.0 angstrom, on the side that has room for it.
+  for (const Site& s : findSites(base, g)) {
+    Molecule m = base;
+    m.charge += 1;
+    m.z.push_back(1);
+    m.xyz.conservativeResize(Eigen::NoChange, n + 1);
+    for (double side : {1.0, -1.0}) {
+      m.xyz.col(n) = base.xyz.col(s.atom) + side * s.direction / kBohrInAngstrom;
+      double least = 99;
+      for (int i = 0; i < n; ++i) if (i != s.atom) least = std::min(least, (m.xyz.col(i) - m.xyz.col(n)).norm() * kBohrInAngstrom);
+      if (least > 1.2) break;
+    }
+    // A symmetric start would stay on a saddle point.
+    for (Eigen::Index v = 0; v < m.xyz.size(); ++v) m.xyz.data()[v] += 0.01 * (((v * 7919) % 17) / 17.0 - 0.5);
+    starts.push_back(m);
+    atoms.push_back(s.atom);
+  }
+}
+
+// Runs body(0..n-1) on the threads, reporting progress; the last error is rethrown.
+void parallelLoop(std::ostream& os, const char* stage, int n, const std::function<void(int)>& body) {
+  int done = 0;
+  std::exception_ptr error;
+#pragma omp parallel for schedule(dynamic)
+  for (int i = 0; i < n; ++i) {
+    std::exception_ptr mine;
+    try { body(i); } catch (...) { mine = std::current_exception(); }
+#pragma omp critical(ecce_conformer_progress)
+    {
+      ++done;
+      if (mine) error = mine;
+      os << "progress conformers stage=" << stage << " start=" << done << "/" << n << "\n";
+      os.flush();
+    }
+  }
+  if (error) std::rethrow_exception(error);
+}
+
 }  // namespace
 
 std::vector<Conformer> protonationSites(const Molecule& given, double window, const Optimiser& optimise,
                                         std::ostream& os) {
-  const auto loop = [&](const char* stage, int n, const std::function<void(int)>& body) {
-    int done = 0;
-    std::exception_ptr error;
-#pragma omp parallel for schedule(dynamic)
-    for (int i = 0; i < n; ++i) {
-      std::exception_ptr mine;
-      try { body(i); } catch (...) { mine = std::current_exception(); }
-#pragma omp critical(ecce_conformer_progress)
-      {
-        ++done;
-        if (mine) error = mine;
-        os << "progress conformers stage=" << stage << " start=" << done << "/" << n << "\n";
-        os.flush();
-      }
-    }
-    if (error) std::rethrow_exception(error);
-  };
+  const auto loop = [&](const char* stage, int n, const std::function<void(int)>& body) { parallelLoop(os, stage, n, body); };
 #ifdef _OPENMP
   omp_set_max_active_levels(1);  // one thread per optimisation, as in the conformer search
 #endif
@@ -686,26 +712,9 @@ std::vector<Conformer> protonationSites(const Molecule& given, double window, co
     os << "# The bonds changed when the given structure was optimised. The search uses the new ones.\n";
   const int n = first.mol.size();
 
-  // The proton starts at 1.0 angstrom, on the side that has room for it.
-  std::vector<Site> sites = findSites(first.mol, g);
   std::vector<Molecule> starts;
   std::vector<int> atoms;
-  for (const Site& s : sites) {
-    Molecule m = first.mol;
-    m.charge += 1;
-    m.z.push_back(1);
-    m.xyz.conservativeResize(Eigen::NoChange, n + 1);
-    for (double side : {1.0, -1.0}) {
-      m.xyz.col(n) = first.mol.xyz.col(s.atom) + side * s.direction / kBohrInAngstrom;
-      double least = 99;
-      for (int i = 0; i < n; ++i) if (i != s.atom) least = std::min(least, (m.xyz.col(i) - m.xyz.col(n)).norm() * kBohrInAngstrom);
-      if (least > 1.2) break;
-    }
-    // A symmetric start would stay on a saddle point.
-    for (Eigen::Index v = 0; v < m.xyz.size(); ++v) m.xyz.data()[v] += 0.01 * (((v * 7919) % 17) / 17.0 - 0.5);
-    starts.push_back(m);
-    atoms.push_back(s.atom);
-  }
+  protonStarts(first.mol, g, starts, atoms);
   if (starts.empty()) throw std::runtime_error("no site for a proton: no nitrogen, oxygen, sulfur, phosphorus or pi system found");
   os << "protonation_candidates " << starts.size() << "\n";
 
@@ -774,6 +783,154 @@ std::vector<Conformer> protonationSites(const Molecule& given, double window, co
   for (std::size_t k = 0; k < out.size(); ++k)
     os << k + 1 << " " << out[k].site + 1 << " " << qm::element_symbol(out[k].mol.z[out[k].site]) << "\n";
   os << "end protonation_sites\n";
+  writeConformers(os, out);
+  return out;
+}
+namespace {
+// The bonds between the heavy atoms, and how many hydrogen atoms each carries
+// (-1 if a hydrogen atom has not exactly one neighbour, which is no tautomer).
+bool heavyFrame(const Molecule& m, const Graph& g, std::vector<std::vector<int>>& heavy, std::vector<int>& hydrogens) {
+  const int n = m.size();
+  heavy.assign(n, {});
+  hydrogens.assign(n, 0);
+  bool ok = true;
+  for (int i = 0; i < n; ++i) {
+    if (m.z[i] == 1) {
+      if (g.bonds[i].size() != 1 || m.z[g.bonds[i][0]] == 1) ok = false;
+      else ++hydrogens[g.bonds[i][0]];
+    } else {
+      for (int j : g.bonds[i]) if (m.z[j] != 1) heavy[i].push_back(j);
+    }
+  }
+  return ok;
+}
+}  // namespace
+
+std::vector<Conformer> tautomers(const Molecule& given, double window, const Optimiser& optimise, std::ostream& os) {
+  const auto loop = [&](const char* stage, int n, const std::function<void(int)>& body) { parallelLoop(os, stage, n, body); };
+#ifdef _OPENMP
+  omp_set_max_active_levels(1);  // one thread per optimisation, as in the conformer search
+#endif
+  os << std::fixed;
+  Optimised first;
+  loop("structure", 1, [&](int) { first = optimise(given, true); });
+  if (!std::isfinite(first.energy) || first.energy == 0) throw std::runtime_error("the optimisation of the molecule did not converge");
+  const Graph g = bondGraph(first.mol);
+  if (!(g == bondGraph(given)))
+    os << "# The bonds changed when the given structure was optimised. The search uses the new ones.\n";
+  const int n = first.mol.size();
+  std::vector<std::vector<int>> heavy0;
+  std::vector<int> hydrogens0;
+  heavyFrame(first.mol, g, heavy0, hydrogens0);
+
+  // Step 1: a proton on every site, as in the protonation search.
+  std::vector<Molecule> starts;
+  std::vector<int> atoms;
+  protonStarts(first.mol, g, starts, atoms);
+  os << "tautomer_protonations " << starts.size() << "\n";
+  std::vector<Optimised> cation(starts.size());
+  loop("protonate", int(starts.size()), [&](int i) { cation[i] = optimise(starts[i], true); });
+
+  // Step 2: take a hydrogen atom off an N, O or S of each cation, the proton
+  // that was added or one that was there. The one that goes leaves its place
+  // to the new proton, so the atoms keep their order.
+  std::vector<Molecule> candidates{first.mol};
+  for (std::size_t i = 0; i < cation.size(); ++i) {
+    if (!std::isfinite(cation[i].energy) || cation[i].energy == 0) continue;
+    const Molecule& p = cation[i].mol;
+    Graph want = g;
+    want.bonds.push_back({atoms[i]});
+    want.bonds[atoms[i]].push_back(n);
+    if (!(bondGraph(p) == want)) continue;
+    for (int h = 0; h < n; ++h) {
+      if (p.z[h] != 1) continue;
+      if (want.bonds[h].size() != 1) continue;
+      const int host = want.bonds[h][0];
+      if (p.z[host] != 7 && p.z[host] != 8 && p.z[host] != 16) continue;
+      Molecule m = p;
+      m.charge -= 1;
+      m.xyz.col(h) = p.xyz.col(n);
+      m.z.pop_back();
+      m.xyz.conservativeResize(Eigen::NoChange, n);
+      for (Eigen::Index v = 0; v < m.xyz.size(); ++v) m.xyz.data()[v] += 0.01 * (((v * 7919) % 17) / 17.0 - 0.5);
+      candidates.push_back(m);
+    }
+  }
+  os << "tautomer_candidates " << candidates.size() << "\n";
+
+  int failed = 0, changed = 0, same = 0, high = 0, twice = 0;
+  std::string change;
+  const auto usable = [&](const Optimised& o, bool parent) {
+    if (!std::isfinite(o.energy) || o.energy == 0) { ++failed; return false; }
+    std::vector<std::vector<int>> heavy;
+    std::vector<int> hydrogens;
+    const Graph now = bondGraph(o.mol);
+    if (!heavyFrame(o.mol, now, heavy, hydrogens) || heavy != heavy0) {
+      if (++changed == 1) change = "the heavy atoms or a hydrogen atom changed their bonds";
+      return false;
+    }
+    if (!parent && hydrogens == hydrogens0) { ++same; return false; }  // no hydrogen atom has moved
+    return true;
+  };
+  std::vector<Optimised> coarse(candidates.size());
+  loop("coarse", int(candidates.size()), [&](int i) { coarse[i] = candidates[i].size() ? optimise(candidates[i], true) : Optimised(); });
+  std::vector<int> keep;
+  for (std::size_t i = 0; i < coarse.size(); ++i) if (usable(coarse[i], i == 0)) keep.push_back(int(i));
+  std::vector<Optimised> fine(keep.size());
+  loop("tight", int(keep.size()), [&](int k) { fine[k] = optimise(coarse[keep[k]].mol, false); });
+  failed = changed = same = 0;
+  std::vector<std::pair<Optimised, bool>> good;
+  for (std::size_t k = 0; k < fine.size(); ++k) if (usable(fine[k], keep[k] == 0)) good.emplace_back(fine[k], keep[k] == 0);
+  if (good.empty()) throw std::runtime_error("no tautomer kept the heavy-atom bonds of the molecule" +
+                                             (change.empty() ? std::string(": none of the optimisations converged") : ": " + change));
+  std::stable_sort(good.begin(), good.end(), [](const auto& x, const auto& y) { return x.first.energy < y.first.energy; });
+
+  std::vector<Conformer> out;
+  std::vector<Eigen::Vector3d> constants;
+  for (const auto& [o, parent] : good) {
+    if ((o.energy - good[0].first.energy) * kKjPerHartree > window) { ++high; continue; }
+    const Eigen::Vector3d b = rotationalConstants(o.mol);
+    const Graph gi = bondGraph(o.mol);
+    bool known = false;
+    for (std::size_t k = 0; k < out.size() && !known; ++k) {
+      if ((o.energy - out[k].energy) * kKjPerHartree > 2 * kSameEnergy) continue;
+      if (((b - constants[k]).array().abs() > 0.03 * constants[k].array()).any()) continue;
+      if (!(gi == bondGraph(out[k].mol))) continue;
+      const double close = matchRmsd(out[k].mol, o.mol, gi, false);
+      known = close >= 0 && close < kSameRmsd;
+    }
+    if (known) { ++twice; continue; }
+    Conformer c;
+    c.mol = o.mol;
+    c.energy = o.energy;
+    if (!parent) {
+      std::vector<std::vector<int>> heavy;
+      std::vector<int> hydrogens;
+      heavyFrame(o.mol, gi, heavy, hydrogens);
+      for (int a = 0; a < n; ++a) {
+        if (hydrogens[a] < hydrogens0[a] && c.source < 0) c.source = a;
+        if (hydrogens[a] > hydrogens0[a] && c.site < 0) c.site = a;
+      }
+    }
+    out.push_back(c);
+    constants.push_back(b);
+  }
+  double sum = 0;
+  for (Conformer& c : out) {
+    c.population = std::exp(-(c.energy - out[0].energy) * kKcalPerHartree / (0.0019872043 * 298.15));
+    sum += c.population;
+  }
+  for (Conformer& c : out) c.population /= sum;
+  os << "conformer_duplicates " << twice << "\nconformer_above_window " << high << "\nconformer_bonds_changed "
+     << changed << "\nconformer_not_converged " << failed << "\nconformers_found " << out.size() << "\n";
+  os << "begin tautomers  # rank from_atom to_atom from_symbol to_symbol (the hydrogen atom that moved; 0 for the given form)\n";
+  for (std::size_t k = 0; k < out.size(); ++k) {
+    const Conformer& c = out[k];
+    if (c.site < 0 || c.source < 0) os << k + 1 << " 0 0 - -\n";
+    else os << k + 1 << " " << c.source + 1 << " " << c.site + 1 << " " << qm::element_symbol(c.mol.z[c.source]) << " "
+            << qm::element_symbol(c.mol.z[c.site]) << "\n";
+  }
+  os << "end tautomers\n";
   writeConformers(os, out);
   return out;
 }

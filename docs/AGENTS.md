@@ -2033,7 +2033,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF, MP2 (energies only) and DFT (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Protonation Sites, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Protonation Sites, Tautomers, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -2125,6 +2125,18 @@ charge + 1, and the import gives the new charge. Results as for the conformer
 search: `Props/GEOMTRACE` and `Props/CONFREL` (kcal/mol), lowest first; the
 output's `protonation_sites` block names the atom that took the proton for each
 rank. Test: `eccese_protonation`.
+
+ECCE-SE tautomers (#1586): `runtype="Tautomers"` (input `runtype tautomerize`, or
+`ecce-se FILE.xyz --tautomerize [KJ/MOL]`), key `ES.Runtype.ECCESE.TautomerWindow`
+(kJ/mol, 120; input word `taut_window`), as `--tautomerize` of CREST. A proton goes
+on each site as for protonation sites, then a hydrogen atom comes off each N, O or
+S of those cations; a structure is kept if it has the heavy-atom bonds and the
+charge of the molecule and a hydrogen atom on another atom than in the input
+(the input form is listed too), and lies within the window. The atoms keep the
+order of the input. Results as for the conformer search (`Props/GEOMTRACE`,
+`Props/CONFREL`), lowest first; the output's `tautomers` block gives, for each
+rank, the atom that lost the hydrogen atom and the atom that took it (`0 0`: the
+form that was given). Test: `eccese_tautomers`.
 
 ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
 tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,

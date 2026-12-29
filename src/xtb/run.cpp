@@ -131,7 +131,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
         "# Method: GFN2-xTB. Reference: C. Bannwarth, S. Ehlert, S. Grimme,\n"
         "# J. Chem. Theory Comput. 2019, 15, 1652-1671, doi:10.1021/acs.jctc.8b01176\n"
         "format_version 1\nprogram ecce-se 0.1\n";
-  os << "runtype " << (run.conformers ? "conformers" : run.protonate ? "protonate" : run.ts ? "ts" : run.irc ? "irc" : run.optimize
+  os << "runtype " << (run.conformers ? "conformers" : run.protonate ? "protonate" : run.tautomerize ? "tautomerize" : run.ts ? "ts" : run.irc ? "irc" : run.optimize
                                     ? run.frequencies ? "optfreq" : "optimize" : run.frequencies ? "frequency" : "energy") << "\n";
   os << "method GFN2-xTB\ncharge " << mol.charge << "\nmultiplicity " << mol.unpaired + 1 << "\n";
 
@@ -288,6 +288,11 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
   } else if (run.protonate) {
     // The result is a cation: the lowest structure carries charge + 1.
     conformers = protonationSites(mol, run.protonationWindow, [&](const Molecule& m, bool coarse) {
+      return relax(m, opt, coarse, run.maxSteps);
+    }, os);
+    mol = conformers[0].mol;
+  } else if (run.tautomerize) {
+    conformers = tautomers(mol, run.tautomerWindow, [&](const Molecule& m, bool coarse) {
       return relax(m, opt, coarse, run.maxSteps);
     }, os);
     mol = conformers[0].mol;

@@ -12,7 +12,7 @@ from ai_common import Generator, WS, main, numeric, scalar
 
 TWO_ENDS = b'Transition State (Two Ends)'
 RUNTYPES = {b'Energy': b'energy', b'Geometry': b'optimize', b'Vibration': b'frequency', b'GeoVib': b'optfreq',
-            b'Conformer Search': b'conformers', b'Protonation Sites': b'protonate', TWO_ENDS: b'ts', b'IRC': b'irc'}
+            b'Conformer Search': b'conformers', b'Protonation Sites': b'protonate', b'Tautomers': b'tautomerize', TWO_ENDS: b'ts', b'IRC': b'irc'}
 
 
 class EcceSe(Generator):
@@ -31,7 +31,7 @@ class EcceSe(Generator):
     def RunType(self, *args):
         run = self.value('RunType')
         if run not in RUNTYPES:
-            self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration, GeoVib, Conformer Search, Protonation Sites, "
+            self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration, GeoVib, Conformer Search, Protonation Sites, Tautomers, "
                        b"Transition State (Two Ends) and IRC only)")
         return b'ts' if self.findsTs() else RUNTYPES[run]
 
@@ -75,6 +75,10 @@ class EcceSe(Generator):
             said = self.value('ES.Runtype.ECCESE.ProtonationWindow').strip()
             if re.match(rb'^\d*\.?\d+$', said) and numeric(said) > 0:
                 lines.append(b'prot_window ' + said)
+        if self.value('RunType') == b'Tautomers':
+            said = self.value('ES.Runtype.ECCESE.TautomerWindow').strip()
+            if re.match(rb'^\d*\.?\d+$', said) and numeric(said) > 0:
+                lines.append(b'taut_window ' + said)
         temperature = self.value('ES.Theory.SCF.ElectronicTemperature')
         if re.match(rb'^\s*\d*\.?\d+\s*$', temperature) and numeric(temperature) not in (0, 300):
             lines.append(b'electronic_temperature ' + temperature.strip())
