@@ -187,6 +187,27 @@ def main():
         check(bool(bar) and "Nothing was added" not in bar[0],
               "a refused SMILES leaves its reason in the status bar (%s)" % bar[:1])
 
+        # Expanded valence (#1583): explicit single bonds to S, P and Xe, S=O
+        # and a charged sulfate are settled; a radical still warns.
+        hyper = ["FS(F)(F)(F)(F)F", "FP(F)(F)(F)F", "FS(F)(F)F", "F[Xe]F",
+                 "[O-]S(=O)(=O)[O-]", "CS(C)=O", "[CH3]"]
+        text = eb.runBuilder(s, env, wrappers, "hypervalent",
+                             ["wait 3000"] + ["smiles " + x for x in hyper] +
+                             ["quit"], args.shots, structure=None)
+        parts = re.split(r"BUILDER: smiles: .*", text)
+        if check(len(parts) == len(hyper) + 1,
+                 "every hypervalent SMILES was added (%d)" % (len(parts) - 1)):
+            for smi, part in zip(hyper, parts):
+                # The log line comes before the "smiles:" line of its own
+                # SMILES, the status bar echo after it, so only the former.
+                warned = [l for l in part.splitlines()
+                          if "BUILDER: message:" in l and "Not resolved" in l]
+                if smi == "[CH3]":
+                    check(warned, "%s: still reported as unresolved" % smi)
+                else:
+                    check(not warned, "%s: no unresolved warning (%s)"
+                          % (smi, warned))
+
         # A flat molecule in an empty Builder is seen from its face (#564);
         # only the camera turns.  Not one with depth, nor beside other atoms.
         for name, smi, start, turns in (
