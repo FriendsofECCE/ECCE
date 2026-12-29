@@ -55,5 +55,5 @@ check name=ES.Theory.ECCEQM.DensityFitting label=" Density fitting (faster; slig
 # Implicit solvent (CPCM).  Every run type but Raman works; the Calculation
 # Editor and the Launcher warn about Raman.
 box label="Solvent"
-combo name=ES.Theory.ECCEQM.Solvent label="Solvent:" choices="None|Water|Methanol|Ethanol|Acetonitrile|DMSO|Chloroform|Toluene|Hexane|Custom" default=None export=1 enable_if="category!=MP2"
+combo name=ES.Theory.ECCEQM.Solvent dep_before=ES.Theory.TDDFT.Use label="Solvent:" choices="None|Water|Methanol|Ethanol|Acetonitrile|DMSO|Chloroform|Toluene|Hexane|Custom" default=None export=1 enable_if="category!=MP2"
 float name=ES.Theory.ECCEQM.Epsilon label="Dielectric constant (Custom):" default=78.4 hard="[1..)" soft="[1.5..110]" export=1 enable_if="category!=MP2 && ES.Theory.ECCEQM.Solvent==Custom"
