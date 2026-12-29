@@ -58,6 +58,7 @@ struct Conformer {
   double energy = 0;    // hartree
   int mirrorImages = 1;  // 2: its mirror image is another shape of the same molecule
   double population = 0;
+  int site = -1;        // protonation: the atom that took the proton
 };
 // Called from several threads at once; coarse asks for a rough structure.
 using Optimiser = std::function<Optimised(const Molecule&, bool coarse)>;
@@ -65,4 +66,11 @@ using Optimiser = std::function<Optimised(const Molecule&, bool coarse)>;
 // not depend on the number of threads.
 std::vector<Conformer> searchConformers(const Molecule& start, const SearchOptions& opt,
                                         const Optimiser& optimise, std::ostream& os);
+
+// Protonation sites: a proton at each N, O, S, P with a lone pair and each C of
+// a pi system, every structure optimised with charge + 1; those whose bonds
+// changed beyond the new X-H, duplicates and those above window (kJ/mol) are
+// dropped. The proton is the last atom. Writes like searchConformers.
+std::vector<Conformer> protonationSites(const Molecule& start, double window, const Optimiser& optimise,
+                                        std::ostream& os);
 }  // namespace eccextb

@@ -2033,7 +2033,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF, MP2 (energies only) and DFT (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Protonation Sites, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -2112,6 +2112,19 @@ charges and `TE` belong to the lowest. The output's `conformer_table` has kJ/mol
 `mirror_images` (2: a pair counted as one) and populations. Read
 `conformer_sampling` before calling a list complete: `random` means that not all
 combinations were tried. `--xyz` writes all conformers.
+
+ECCE-SE protonation sites (#1585): `runtype="Protonation Sites"` (input
+`runtype protonate`, or `ecce-se FILE.xyz --protonate [KJ/MOL]`), key
+`ES.Runtype.ECCESE.ProtonationWindow` (kJ/mol, 120; input word `prot_window`).
+A proton goes on each N, O, S, P with a lone pair and each C of a pi system (one
+per atom; equal sites by symmetry count once), every structure is optimised with
+charge + 1, and those whose bonds changed beyond the new X-H or that lie above
+the window are dropped. The calculation's charge is the one before protonation;
+the structures (proton = last atom) and the results (`TE`, `MULLIKEN`) carry
+charge + 1, and the import gives the new charge. Results as for the conformer
+search: `Props/GEOMTRACE` and `Props/CONFREL` (kcal/mol), lowest first; the
+output's `protonation_sites` block names the atom that took the proton for each
+rank. Test: `eccese_protonation`.
 
 ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
 tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,

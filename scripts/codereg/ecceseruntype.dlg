@@ -5,6 +5,7 @@
 dialog title="ECCE-SE Editor: Runtype Details"
 
 list CONF = Conformer Search
+list PROT = Protonation Sites
 list OPT = Geometry|GeoVib
 list ENDS = Transition State (Two Ends)
 list TSFIND = Transition State
@@ -29,3 +30,6 @@ combo name=ES.Runtype.IRC.Direction label="Direction:" choices="Both|Forward|Bac
 box label="Conformer Search" when="runtype in @CONF"
 float name=ES.Runtype.ECCESE.ConformerWindow label="Energy window:" unit=kJ/mol default=25.0 hard="(0..)" soft="[5..100]" export=1
 int name=ES.Runtype.ECCESE.ConformerStarts label="Maximum number of start structures:" default=200 hard="[1..)" soft="[10..2000]" export=1
+
+box label="Protonation Sites" when="runtype in @PROT"
+float name=ES.Runtype.ECCESE.ProtonationWindow label="Energy window:" unit=kJ/mol default=120.0 hard="(0..)" soft="[10..400]" export=1

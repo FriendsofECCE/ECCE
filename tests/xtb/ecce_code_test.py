@@ -59,7 +59,7 @@ def keys(output):
 
 with tempfile.TemporaryDirectory(prefix='eccese_') as work:
     for runtype, word in (('Energy', 'energy'), ('Geometry', 'optimize'), ('Vibration', 'frequency'),
-                          ('Conformer Search', 'conformers')):
+                          ('Conformer Search', 'conformers'), ('Protonation Sites', 'protonate')):
         text, said = deck(work, runtype)
         check('\nruntype %s\n' % word in text, runtype + ' in the input', text + said)
     text, said = deck(work, 'GeoVib', 1, 'ES.Runtype.ECCESE.Convergence:\tTight\nES.Runtype.ECCESE.MaxSteps:\t50\n')

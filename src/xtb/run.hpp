@@ -16,6 +16,8 @@ struct RunOptions {
   std::string convergence = "normal";  // or "tight": the limits of ecce-qm
   int maxSteps = 0;                    // of the optimiser; 0: 200 or 3 per atom
   bool conformers = false;
+  bool protonate = false;               // protonation sites; its window is in kJ/mol
+  double protonationWindow = 120;
   // The run types of ecce-qm, with its keywords: ts (from a guess, or between
   // a reactant and a product), irc, held coordinates and a scan.
   bool ts = false, irc = false;
