@@ -424,9 +424,7 @@ should be large enough that an inserted atom or a vacancy pair does not see
 its own periodic images: use a supercell.
 
 The calculations go into a new folder named after the host, and are launched
-like any series (select the folder, Launch Selected). They take the machine,
-queue, cores, threads and memory of the calculation you started from when it has
-them, so Launch Selected starts all of them without opening a Launcher.
+like any series (select the folder, Launch Selected).
 
 **Site Screening Results** (right-click the folder) lists the finished sites
 sorted by energy: E(host+X) − E(host) for an inserted atom, or E(host without
