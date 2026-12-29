@@ -1,0 +1,262 @@
+"""Loopback-only web dashboard for ECCE server administration."""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from .services import AdminService
+
+
+_STATIC = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
+
+
+def _service_from_environment() -> AdminService:
+    if os.geteuid() == 0:
+        raise RuntimeError("Run ecce-server-web as the account that owns this data server, not as root.")
+    home = Path(os.environ.get("ECCE_REALUSERHOME", str(Path.home()))).expanduser().resolve()
+    try:
+        if home.stat().st_uid != os.geteuid():
+            raise RuntimeError("ECCE_REALUSERHOME must be owned by the account running the web dashboard.")
+    except OSError as exc:
+        raise RuntimeError(f"Cannot access ECCE_REALUSERHOME: {exc}") from exc
+    ecce_home = Path(os.environ.get("ECCE_HOME", "/opt/ecce")).expanduser().resolve()
+    return AdminService(home, ecce_home)
+
+
+def _routes(service: AdminService) -> dict[str, Any]:
+    return {
+        "/api/status": service.get_status,
+        "/api/users": service.list_users,
+        "/api/groups": service.list_groups,
+        "/api/profiles": service.list_profiles,
+        "/api/job-creation-codes": service.list_job_creation_codes,
+        "/api/catalog/data-servers": lambda: service.list_catalog("dataServers"),
+        "/api/catalog/compute-resources": lambda: service.list_catalog("computeResources"),
+    }
+
+
+def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandler]:
+    routes = _routes(service)
+    static_root = Path(__file__).with_name("web")
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "ECCE-Server-Web/0.1"
+
+        def _is_local_request(self) -> bool:
+            try:
+                remote = ipaddress.ip_address(self.client_address[0])
+            except ValueError:
+                return False
+            return remote.is_loopback and self._host_is_local()
+
+        def _authorized(self) -> bool:
+            supplied = self.headers.get("Authorization", "")
+            return secrets.compare_digest(supplied, f"Bearer {token}")
+
+        def _host_is_local(self) -> bool:
+            host = self.headers.get("Host", "").lower()
+            port = str(self.server.server_address[1])
+            return host in {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+        def _send(self, body: bytes, content_type: str, status: int = 200) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+            self.end_headers()
+            if not getattr(self, "_head_only", False):
+                self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            if not self._is_local_request():
+                self.send_error(403)
+                return
+            path = urlsplit(self.path).path
+            if path in _STATIC:
+                filename, content_type = _STATIC[path]
+                try:
+                    body = (static_root / filename).read_bytes()
+                except OSError:
+                    self.send_error(404)
+                    return
+                self._send(body, content_type)
+                return
+            route = routes.get(path)
+            resource_prefix = "/api/catalog/compute-resources/"
+            item_id = path[len(resource_prefix):] if path.startswith(resource_prefix) else ""
+            if route is None and item_id and "/" not in item_id:
+                route = lambda selected_id=item_id: service.get_compute_resource(selected_id)
+            server_prefix = "/api/catalog/data-servers/"
+            item_id = path[len(server_prefix):] if path.startswith(server_prefix) else ""
+            if route is None and item_id and "/" not in item_id:
+                route = lambda selected_id=item_id: service.get_data_server(selected_id)
+            profile_prefix = "/api/profiles/"
+            profile_name = path[len(profile_prefix):] if path.startswith(profile_prefix) else ""
+            if route is None and profile_name and "/" not in profile_name:
+                route = lambda selected_name=profile_name: service.get_profile(selected_name)
+            if route is None:
+                self.send_error(404)
+                return
+            if not self._authorized():
+                self.send_error(401, "Open the dashboard link printed when the server started.")
+                return
+            try:
+                body = json.dumps(route(), ensure_ascii=False).encode("utf-8")
+            except (OSError, ValueError) as exc:
+                body = json.dumps({"error": str(exc)}).encode("utf-8")
+                self._send(body, "application/json; charset=utf-8", 500)
+                return
+            self._send(body, "application/json; charset=utf-8")
+
+        def do_HEAD(self) -> None:
+            self._head_only = True
+            self.do_GET()
+
+        def do_POST(self) -> None:
+            if not self._is_local_request():
+                self.send_error(403)
+                return
+            path = urlsplit(self.path).path
+            is_create_user = path == "/api/users"
+            user_name = path[len("/api/users/"):] if path.startswith("/api/users/") else ""
+            is_update_user = bool(user_name) and "/" not in user_name
+            is_create_group = path == "/api/groups"
+            group_name = path[len("/api/groups/"):] if path.startswith("/api/groups/") else ""
+            is_update_group = bool(group_name) and "/" not in group_name
+            resource_prefix = "/api/catalog/compute-resources"
+            is_create_resource = path == resource_prefix
+            item_id = path[len(resource_prefix) + 1:] if path.startswith(resource_prefix + "/") else ""
+            is_update_resource = bool(item_id) and "/" not in item_id
+            server_prefix = "/api/catalog/data-servers"
+            is_create_server = path == server_prefix
+            server_id = path[len(server_prefix) + 1:] if path.startswith(server_prefix + "/") else ""
+            is_update_server = bool(server_id) and "/" not in server_id
+            is_create_profile = path == "/api/profiles"
+            profile_prefix = "/api/profiles/"
+            profile_path = path[len(profile_prefix):] if path.startswith(profile_prefix) else ""
+            profile_parts = profile_path.split("/")
+            is_profile_catalog = len(profile_parts) == 2 and profile_parts[1] == "catalog"
+            is_profile_codes = len(profile_parts) == 2 and profile_parts[1] == "codes"
+            profile_name = profile_parts[0] if is_profile_catalog else ""
+            if is_profile_codes:
+                profile_name = profile_parts[0]
+            if not any((is_create_user, is_update_user, is_create_group, is_update_group,
+                        is_create_resource, is_update_resource, is_create_server, is_update_server,
+                        is_create_profile, is_profile_catalog, is_profile_codes)):
+                self.send_error(405, "This dashboard does not support this operation.")
+                return
+            if not self._authorized():
+                self.send_error(401, "Open the dashboard link printed when the server started.")
+                return
+            if self.headers.get_content_type() != "application/json":
+                self.send_error(415, "Send a JSON request.")
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self.send_error(400, "Invalid content length.")
+                return
+            if not 1 <= length <= 32768:
+                self.send_error(413, "Request must contain at most 32 KiB of JSON.")
+                return
+            try:
+                values = json.loads(self.rfile.read(length))
+                if not isinstance(values, dict):
+                    raise ValueError("The request body must be a JSON object.")
+                if is_create_user:
+                    result = service.create_user(values)
+                    status = 201
+                elif is_update_user:
+                    result = service.update_user(user_name, values)
+                    status = 200
+                elif is_create_group:
+                    result = service.create_group(values)
+                    status = 201
+                elif is_create_profile:
+                    result = service.create_profile(str(values.get("name", "")))
+                    status = 201
+                elif is_profile_catalog:
+                    result = service.set_profile_catalog_item(
+                        profile_name, str(values.get("section", "")),
+                        str(values.get("itemId", "")), bool(values.get("attached")))
+                    status = 200
+                elif is_profile_codes:
+                    result = service.save_profile_job_creation_codes(
+                        profile_name, values.get("codes"))
+                    status = 200
+                else:
+                    if is_update_group:
+                        result = service.update_group(group_name, values)
+                        status = 200
+                    else:
+                        if is_create_resource or is_update_resource:
+                            resource_id = "" if is_create_resource else item_id
+                            result = service.save_compute_resource(values, resource_id)
+                            status = 201 if is_create_resource else 200
+                        else:
+                            data_server_id = "" if is_create_server else server_id
+                            result = service.save_data_server(values, data_server_id)
+                            status = 201 if is_create_server else 200
+            except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+                body = json.dumps({"error": str(exc)}).encode("utf-8")
+                self._send(body, "application/json; charset=utf-8", 400)
+                return
+            except OSError:
+                body = json.dumps({"error": "Could not save the new user."}).encode("utf-8")
+                self._send(body, "application/json; charset=utf-8", 500)
+                return
+            body = json.dumps(result, ensure_ascii=False).encode("utf-8")
+            self._send(body, "application/json; charset=utf-8", status)
+
+        def do_PUT(self) -> None:
+            self.send_error(405, "This dashboard does not support this operation.")
+
+        def do_DELETE(self) -> None:
+            self.send_error(405, "This dashboard does not support this operation.")
+
+    return Handler
+
+
+def serve(service: AdminService, *, port: int = 8765) -> None:
+    token = secrets.token_urlsafe(32)
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(service, token))
+    server.daemon_threads = True
+    print(f"ECCE server dashboard: http://127.0.0.1:{server.server_address[1]}/#{token}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run the loopback-only ECCE server dashboard.")
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("--port must be from 1 to 65535")
+    try:
+        serve(_service_from_environment(), port=args.port)
+    except (OSError, RuntimeError) as exc:
+        parser.exit(1, f"ecce-server-web: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

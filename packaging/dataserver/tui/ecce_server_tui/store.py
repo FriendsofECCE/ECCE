@@ -15,15 +15,16 @@ class StoreError(ValueError):
 
 
 class Store:
-    def __init__(self, real_home: Path):
+    def __init__(self, real_home: Path, *, create: bool = True):
         self.root = real_home / ".ECCE" / "dataserver" / "admin"
         self.profiles_dir = self.root / "profiles"
         self.database = self.root / "accounts.json"
         self.catalog_file = self.root / "resource-catalog.json"
-        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.profiles_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.root, 0o700)
-        os.chmod(self.profiles_dir, 0o700)
+        if create:
+            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            self.profiles_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(self.root, 0o700)
+            os.chmod(self.profiles_dir, 0o700)
 
     def load(self) -> dict[str, Any]:
         if not self.database.exists():
@@ -110,7 +111,11 @@ class Store:
             for item_id in refs:
                 if not isinstance(item_id, str) or item_id not in catalog[section]:
                     raise StoreError(f"Profile '{name}' refers to a missing {section} catalog entry.")
-                entry = catalog[section][item_id]
+                entry = dict(catalog[section][item_id])
+                # Older shared catalog records predate the profile username field.
+                # Profiles written in version 3 require it even when it is blank.
+                if section == "dataServers":
+                    entry.setdefault("username", "")
                 profile[section].append(entry)
                 if section == "computeResources":
                     profile["jobCreationCodes"] = sorted(

@@ -830,6 +830,14 @@ rows below an SSH-folder or ECCE-server root have no background colour, and
 their folder icons are drawn in the root's ink (green or maroon);
 `tests/apps/server_roots_test.py` checks the server case.
 
+Remote DAV server roots: right-click offers **My Projects**, checkable
+server-managed group choices, and **See All Users**. The authenticated
+`ecce-user-groups` CGI returns the current user's group names, access policy,
+and member usernames from the data server TUI's private account database.
+`My Projects` and checked groups add only those users' home folders directly;
+`See All Users` restores the normal server root listing. The DAV server still
+authorizes each folder request, so a membership does not grant file access.
+
 Server and SSH-folder roots (`ECCE_TEST_ORGANIZER`): `server rootpos NAME`
 answers the screen position `x y` of that root's label, for a real
 right-click with xdotool; `ECCE_TEST_POPUP_LOG=<file>` appends the labels of
@@ -1094,12 +1102,36 @@ ask whether to replace existing definitions; servers start disconnected.
 owning the data server. It opens the Textual interface, or a numbered menu
 when Textual is unavailable. It controls server status/start/stop and TLS,
 manages users/password resets, groups/user types, shared resource catalogs,
-and client profiles, including profile delivery. Its private metadata is in
+and client profiles, including profile delivery. Server control offers TLS
+certificate generation, which enables TLS automatically and restarts a
+running data server, and loading a certificate/key pair to enable TLS; the
+data-server catalog editor can attach a public certificate pin to a client
+profile. Its private metadata is in
 `$ECCE_REALUSERHOME/.ECCE/dataserver/admin`; use a temporary home for tests.
+Apache file sharing is generated from this metadata into the private
+`$ECCE_REALUSERHOME/.ECCE/dataserver/groups` AuthGroupFile and each managed
+user's `.htaccess`; group membership stays in `accounts.json` as the source
+of truth. Direct user shares remain explicit `Require user` rules.
 The TUI reads profile versions 1–3 and writes version 3 for full definitions;
 legacy version-1 overrides retain their version and cannot be combined with
 full machine definitions. Profiles can carry public TLS certificates and
 alphanumeric data-server usernames, never passwords or private keys.
+
+The TUI delegates packaged data-server command execution to
+`packaging/dataserver/tui/ecce_server_tui/services.py` (`ServerCommands`).
+The Textual and numbered interfaces use the same `ServerTUI.commands` adapter;
+new interfaces should call service adapters rather than launch commands from
+presentation code. CMake installs this Python package as a directory, so a
+new module ships with the server package without a compiled ECCE target.
+The `AdminService` in the same module backs Textual summaries and the
+loopback-bound `ecce-server-web`, protected by a per-launch bearer token. The
+web API supports user creation with group/profile assignments, user
+email/group/direct-profile updates,
+group creation/profile/file-access updates, data-server/compute-resource
+catalog create/edit, and client profile creation with shared catalog
+attachments and job creation code selection. Group changes regenerate Apache's group file and managed `.htaccess`
+rules. Never return or log submitted passwords, expose profile bodies,
+password hashes, or TLS private keys there.
 
 Server commands added with the TUI:
 

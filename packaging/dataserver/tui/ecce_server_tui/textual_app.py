@@ -18,6 +18,7 @@ from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, 
 from . import app as backend
 from .codes import available_codes as _available_codes
 from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
+from .services import AdminService
 from .store import Store, StoreError
 
 
@@ -343,7 +344,7 @@ class DataServerDefinitionDialog(ModalScreen[Optional[dict[str, str]]]):
                 ("path", "Certificate PEM file", "~/server.pem")]), self.load_certificate)
         elif action == "generate-certificate":
             self.app.push_screen(ConfirmDialog(
-                "Generate a TLS certificate and private key for this data server? Existing files are preserved. TLS will not be enabled."),
+                "Generate a TLS certificate and private key for this data-server definition? Existing files are preserved. TLS will not be enabled."),
                 self.generate_certificate)
         elif action == "enable-tls":
             self.app.push_screen(EntryDialog("Load a certificate/key pair and enable local TLS", [
@@ -515,14 +516,13 @@ class ProfilesScreen(Screen):
     def refresh_profiles(self) -> None:
         table = self.query_one("#profiles-table", DataTable)
         table.clear()
-        for path in sorted(self.app.store.profiles_dir.glob("*.json")):
-            try:
-                profile = self.app.store.load_profile(path.stem)
-                table.add_row(path.stem, str(len(profile["dataServers"])),
-                              str(len(profile["computeResources"])),
-                              str(len(profile["jobCreationCodes"])), key=path.stem)
-            except (ProfileError, StoreError) as exc:
-                table.add_row(path.stem, "Invalid", "—", str(exc), key=path.stem)
+        for profile in self.app.service.list_profiles():
+            if profile["error"]:
+                table.add_row(profile["name"], "Invalid", "—", profile["error"], key=profile["name"])
+            else:
+                table.add_row(profile["name"], str(profile["dataServers"]),
+                              str(profile["computeResources"]), str(profile["codes"]),
+                              key=profile["name"])
 
     def selected_name(self) -> str | None:
         table = self.query_one("#profiles-table", DataTable)
@@ -828,20 +828,13 @@ class CatalogScreen(Screen):
         self.refresh_catalog()
 
     def refresh_catalog(self) -> None:
-        catalog = self.app.store.load_catalog()
         section = self.section
         table = self.query_one("#catalog-table", DataTable)
         table.clear()
         self.item_ids = []
-        for item_id, entry in sorted(catalog[section].items(), key=lambda pair: pair[1]["name"].casefold()):
-            if section == "dataServers":
-                address = entry["url"]
-                detail = "TLS certificate pinned" if entry.get("tlsCertificatePem") else "System certificate store"
-            else:
-                address = entry["host"]
-                detail = f"{len(entry['codes'])} codes · {len(entry['queues'])} queues"
-            table.add_row(entry["name"], address, detail, key=item_id)
-            self.item_ids.append(item_id)
+        for entry in self.app.service.list_catalog(section):
+            table.add_row(entry["name"], entry["address"], entry["details"], key=entry["id"])
+            self.item_ids.append(entry["id"])
         for button_id in ("catalog-servers", "catalog-resources"):
             self.query_one(f"#{button_id}", Button).variant = (
                 "primary" if button_id.endswith("servers") == (section == "dataServers") else "default")
@@ -1015,12 +1008,15 @@ class ServerScreen(Screen):
             yield Static("SERVER  /  SERVICE CONTROL", classes="eyebrow")
             yield Label("Data server", classes="page-title")
             yield Static("Commands run as the account that owns this data server.", classes="subtitle")
-            yield Static("Generate, load, or install TLS certificates from a data-server definition in the shared catalog.", classes="hint")
+            yield Static("Generate a certificate here, or load a certificate/key pair to enable TLS for the data server and broker.", classes="hint")
             yield Static("Loading status…", id="status", classes="status-panel")
             with Horizontal(classes="toolbar"):
                 yield Button("Refresh status", id="status-button")
                 yield Button("Start", variant="primary", id="start")
                 yield Button("Stop", variant="error", id="stop")
+            with Horizontal(classes="toolbar"):
+                yield Button("Generate TLS certificate", id="generate-certificate")
+                yield Button("Load certificate/key and enable TLS", id="enable-tls")
                 yield Button("Back", id="back")
         yield Footer()
 
@@ -1031,8 +1027,8 @@ class ServerScreen(Screen):
         return self.app.backend._command(name, *args)
 
     def refresh_status(self) -> None:
-        code, output = self.run_command("ecce-dataserver-status")
-        self.query_one("#status", Static).update(output or ("Status check completed." if code == 0 else "Status check failed."))
+        status = self.app.service.get_status()
+        self.query_one("#status", Static).update(status["message"])
 
     @on(Button.Pressed)
     def action(self, event: Button.Pressed) -> None:
@@ -1047,6 +1043,61 @@ class ServerScreen(Screen):
                                      lambda confirmed: self.execute("ecce-dataserver-stop", (), confirmed))
             else:
                 self.execute("ecce-dataserver-start", (), True)
+        elif action == "generate-certificate":
+            self.app.push_screen(ConfirmDialog(
+                "Generate a TLS certificate and private key, enable TLS, and restart the data server if it is running? Existing files are preserved."),
+                self.generate_certificate)
+        elif action == "enable-tls":
+            self.app.push_screen(EntryDialog("Load a certificate/key pair and enable TLS", [
+                ("cert", "Certificate PEM file", "~/server.pem"),
+                ("key", "Matching private key file", "~/server.key")]), self.confirm_tls)
+
+    def confirm_tls(self, values: dict[str, str] | None) -> None:
+        if not values:
+            return
+        cert = str(Path(values["cert"]).expanduser())
+        key = str(Path(values["key"]).expanduser())
+        try:
+            check = subprocess.run(
+                ["openssl", "x509", "-in", cert, "-noout", "-checkend", "0"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=15, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self.app.notify(f"Could not validate certificate with openssl: {exc}", severity="error")
+            return
+        if check.returncode:
+            detail = check.stderr.decode("utf-8", errors="replace").strip()
+            self.app.notify("Certificate is invalid or expired. " + detail, severity="error")
+            return
+        self.app.push_screen(ConfirmDialog(
+            "Install this certificate/key pair and enable TLS for the data server and broker?"),
+            lambda confirmed: self.install_tls(cert, key, confirmed))
+
+    def install_tls(self, cert: str, key: str, confirmed: bool) -> None:
+        if confirmed:
+            self.execute("ecce-remote-setup", ("--server", "--tls", "--cert", cert, "--key", key), True)
+
+    def generate_certificate(self, confirmed: bool) -> None:
+        if not confirmed:
+            return
+        code, output = self.app.backend.commands.generate_tls()
+        if code and "--force to replace" in output:
+            self.app.push_screen(ConfirmDialog(
+                "A certificate or key already exists. Replace it, enable TLS, and restart the data server if it is running?"),
+                self.replace_certificate)
+            return
+        self.app.notify(output or ("TLS enabled." if code == 0
+                                   else "Certificate generation failed."),
+                        severity="information" if code == 0 else "error", timeout=8)
+        self.refresh_status()
+
+    def replace_certificate(self, confirmed: bool) -> None:
+        if confirmed:
+            code, output = self.app.backend.commands.generate_tls(force=True)
+            self.app.notify(output or ("TLS enabled." if code == 0 else "TLS setup failed."),
+                            severity="information" if code == 0 else "error", timeout=8)
+            self.refresh_status()
 
     def execute(self, command: str, args: tuple[str, ...], confirmed: bool) -> None:
         if not confirmed:
@@ -1120,19 +1171,12 @@ class UsersScreen(Screen):
         self.refresh_users()
 
     def refresh_users(self) -> None:
-        db = self.app.store.load()
         table = self.query_one("#users-table", DataTable)
         table.clear()
-        for username in sorted(self.app.backend._server_accounts()):
-            record = db["users"].get(username, {})
-            profile = record.get("profile", "")
-            if not profile:
-                profiles = sorted({db["groups"].get(group, {}).get("profile", "")
-                                   for group in record.get("groups", [])} - {""})
-                profile = ", ".join(profiles) if profiles else "—"
-            table.add_row(username, record.get("email") or "—",
-                          ", ".join(record.get("groups", [])) or "—", profile,
-                          key=username)
+        for user in self.app.service.list_users():
+            table.add_row(user["username"], user["email"] or "—",
+                          ", ".join(user["groups"]) or "—", user["profile"] or "—",
+                          key=user["username"])
 
     def selected_user(self) -> str | None:
         table = self.query_one("#users-table", DataTable)
@@ -1407,14 +1451,13 @@ class GroupsScreen(Screen):
         self.refresh_groups()
 
     def refresh_groups(self) -> None:
-        db = self.app.store.load()
         table = self.query_one("#groups-table", DataTable)
         table.clear()
-        for name, details in sorted(db["groups"].items()):
-            members = [user for user, record in db["users"].items() if name in record.get("groups", [])]
-            policy = {"none": "None", "read": "Read", "readwrite": "Read/write"}.get(
-                details.get("fileAccess", "none"), "None")
-            table.add_row(name, details.get("profile") or "Unassigned", str(len(members)), policy, key=name)
+        policies = {"none": "None", "read": "Read", "readwrite": "Read/write"}
+        for group in self.app.service.list_groups():
+            policy = policies.get(group["fileAccess"], "None")
+            table.add_row(group["name"], group["profile"] or "Unassigned",
+                          str(group["members"]), policy, key=group["name"])
 
     def selected_group(self) -> str | None:
         table = self.query_one("#groups-table", DataTable)
@@ -1634,6 +1677,7 @@ class ServerAdminApp(App):
         super().__init__()
         self.backend = backend.ServerTUI()
         self.store: Store = self.backend.store
+        self.service = AdminService(self.backend.home, self.backend.ecce_home)
 
     def on_mount(self) -> None:
         self.push_screen(HomeScreen())

@@ -1404,10 +1404,15 @@ install(PROGRAMS
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-server-tui
         DESTINATION bin
         COMPONENT server)
+install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-server-web
+        DESTINATION bin
+        COMPONENT server)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/packaging/dataserver/tui/ecce_server_tui
         DESTINATION lib
         COMPONENT server)
-install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-change-password
+install(PROGRAMS
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-change-password
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-user-groups
         DESTINATION server/cgi-bin
         COMPONENT server)
 install(FILES ${CMAKE_SOURCE_DIR}/packaging/dataserver/httpd.conf.ecce
@@ -1478,6 +1483,15 @@ export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
 exec \"$ECCE_HOME/bin/ecce-server-tui\" \"$@\"
 ")
 install(PROGRAMS ${_server_tui_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
+
+set(_server_web_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-server-web)
+file(WRITE ${_server_web_wrapper}
+"#!/bin/bash
+${ECCE_HOME_SH}
+export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
+exec \"$ECCE_HOME/bin/ecce-server-web\" \"$@\"
+")
+install(PROGRAMS ${_server_web_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
 
 # The same wrapper for the central-server setup helper, so an
 # administrator can type "ecce-remote-setup <host>" without knowing
@@ -2336,6 +2350,7 @@ endif()
 
 set(CPACK_PACKAGE_NAME "ecce")
 set(CPACK_PACKAGE_VERSION "${_ecce_deb_version}")
+set(CPACK_DEBIAN_PACKAGE_RELEASE "2")
 set(CPACK_PACKAGE_VENDOR "FriendsofECCE")
 set(CPACK_PACKAGE_CONTACT "Andy <caohlin.umu@gmail.com>")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
@@ -2358,7 +2373,7 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
 # xterm: editing an input file with the default editor (vi) opens it in
 # an xterm (UserEditor.C).
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, python3, mosquitto, libaprutil1, xterm, openssl")
 # NWChem is a real Debian package (confirmed working: /usr/bin/nwchem,
 # symlinked to nwchem.openmpi by the package itself) and the auto-register-
 # this-machine flow (RunMgmt::registerLocalMachine()) defaults new machine
@@ -2413,7 +2428,7 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_LICENSE "ECL-2.0")
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
   set(CPACK_RPM_PACKAGE_URL "https://github.com/FriendsofECCE/ECCE")
-  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-wxpython4, python3-numpy, python3-tqdm, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
+  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-wxpython4, python3-numpy, python3-tqdm, python3, xterm, mosquitto, apr-util${_coin_rpm}")
   set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox")
   set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
   #  /opt/ecce is ours, but /opt itself is owned by filesystem(5).  Without
@@ -2575,7 +2590,7 @@ if(ECCE_SPLIT_PACKAGES)
   # (launchjob, eccejobmaster, eccejobstore) ship in ecce-client, and a server
   # needs them, so the server brings the client -- GUI libraries included,
   # unused on a headless box. A separate worker package is not warranted.
-  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, python3-textual, ecce-client (= ${_ecce_deb_version})")
+  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, python3, ecce-client (= ${_ecce_deb_version})")
   # ecce-server-tui (9.6.x and older) is part of ecce-server now; Replaces +
   # Breaks make apt remove the old package when ecce-server is upgraded.
   set(CPACK_DEBIAN_SERVER_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION}), ecce-server-tui (<< ${_ecce_deb_version})")
@@ -2606,14 +2621,18 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_SERVER_PACKAGE_NAME "ecce-server")
     set(CPACK_RPM_SERVER_FILE_NAME RPM-DEFAULT)
-    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, python3-textual, ecce-client = ${_ecce_deb_version}")
+    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, python3, ecce-client = ${_ecce_deb_version}")
+    set(CPACK_RPM_PACKAGE_RELEASE "2")
     set(CPACK_RPM_SERVER_PACKAGE_OBSOLETES "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}, ecce-server-tui < ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_PROVIDES "ecce-server-tui = ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/opt")
     set(CPACK_RPM_CLIENT_PACKAGE_AUTOREQ ON)
     set(CPACK_RPM_CLIENT_PACKAGE_PROVIDES "config(ecce-client) = %{version}-%{release}")
-    set(CPACK_RPM_SERVER_PACKAGE_AUTOREQ ON)
+    # The Textual interface is optional and is not available in all RPM
+    # repositories. Keep the server package's runtime dependencies explicit
+    # above instead of auto-generating a hard python3dist(textual) requirement.
+    set(CPACK_RPM_SERVER_PACKAGE_AUTOREQ OFF)
     set(CPACK_RPM_PACKAGE_AUTOPROV OFF)
   endif()
 endif()

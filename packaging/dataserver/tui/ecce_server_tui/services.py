@@ -1,0 +1,654 @@
+"""Service adapters used by the ECCE server administration interfaces."""
+
+from __future__ import annotations
+
+import os
+import re
+import stat
+import subprocess
+import tempfile
+import threading
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
+from .codes import available_codes
+from .store import Store, StoreError
+
+
+_USERNAME = re.compile(r"^[A-Za-z0-9]+$")
+_EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+def sync_group_file_access(real_home: Path, db: dict[str, Any]) -> None:
+    """Apply group memberships to Apache while preserving direct shares."""
+    members_by_group: dict[str, list[str]] = {
+        group: [username for username, record in db["users"].items()
+                if _USERNAME.fullmatch(username) and group in record.get("groups", [])]
+        for group in db["groups"]
+    }
+    statedir = real_home / ".ECCE" / "dataserver"
+    group_file = statedir / "groups"
+    statedir.mkdir(parents=True, exist_ok=True)
+    if group_file.is_symlink():
+        raise ValueError("Cannot update Apache groups: the groups file is a symbolic link.")
+
+    def apache_group(kind: str, group: str) -> str:
+        return f"ecce_{kind}_{group.encode('utf-8').hex()}"
+
+    group_lines: list[str] = []
+    for group, members in sorted(members_by_group.items()):
+        policy = db["groups"].get(group, {}).get("fileAccess", "none")
+        if policy in {"read", "readwrite"}:
+            group_lines.append(f"{apache_group('read', group)}: {' '.join(sorted(members))}")
+        if policy == "readwrite":
+            group_lines.append(f"{apache_group('write', group)}: {' '.join(sorted(members))}")
+    group_contents = "\n".join(group_lines) + ("\n" if group_lines else "")
+    fd, temporary = tempfile.mkstemp(prefix=".groups.", dir=statedir)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            output.write(group_contents)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, group_file)
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+    users_root = statedir / "htdocs" / "Ecce" / "users"
+    group_file_value = str(group_file).replace("\\", "\\\\").replace('"', '\\"')
+    for username, record in db["users"].items():
+        if not _USERNAME.fullmatch(username):
+            continue
+        directory = users_root / username
+        access_file = directory / ".htaccess"
+        if not directory.is_dir():
+            continue
+        if directory.is_symlink() or access_file.is_symlink():
+            raise ValueError(f"Cannot apply group file access for '{username}': account directory is a symbolic link.")
+        current = access_file.read_text(encoding="utf-8") if access_file.exists() else ""
+        read_line = re.search(r"(?m)^#R#(.*?)#R#\s*$", current)
+        write_line = re.search(r"(?m)^#RW#(.*?)#RW#\s*$", current)
+        readers = ({user for user in read_line.group(1).split()
+                    if _USERNAME.fullmatch(user)} if read_line else set())
+        writers = ({user for user in write_line.group(1).split()
+                    if _USERNAME.fullmatch(user)} if write_line else {username})
+        previous = record.get("groupFileAccess", {})
+        if isinstance(previous, dict):
+            readers.difference_update(previous.get("read", []))
+            writers.difference_update(previous.get("write", []))
+
+        group_readers: set[str] = set()
+        group_writers: set[str] = set()
+        apache_read_groups: set[str] = set()
+        apache_write_groups: set[str] = set()
+        for group in record.get("groups", []):
+            details = db["groups"].get(group, {})
+            policy = details.get("fileAccess", "none")
+            peers = set(members_by_group.get(group, [])) - {username}
+            if policy in {"read", "readwrite"}:
+                group_readers.update(peers)
+                apache_read_groups.add(apache_group("read", group))
+            if policy == "readwrite":
+                group_writers.update(peers)
+                apache_write_groups.add(apache_group("write", group))
+        group_readers.difference_update(group_writers)
+        direct_readers = set(readers)
+        direct_writers = set(writers)
+        readers.update(group_readers)
+        writers.update(group_writers)
+        readers.discard(username)
+        writers.add(username)
+        readers.difference_update(writers)
+
+        read_users = sorted(direct_readers | direct_writers | {"ecceadm"})
+        write_users = sorted(direct_writers | {"ecceadm"})
+        auth_name = re.search(r"(?m)^AuthName\s+.*$", current)
+        realm = auth_name.group(0) if auth_name else f"AuthName Ecce-{username}"
+        contents = "\n".join([
+            "# ECCE .htaccess File #\n#\n## DO NOT EDIT ## - file automatically generated\n#",
+            f"#R#{' '.join(sorted(readers))}#R#",
+            f"#RW#{' '.join(sorted(writers))}#RW#",
+            realm,
+            f'AuthGroupFile "{group_file_value}"',
+            "<Limit OPTIONS HEAD GET PROPFIND>",
+            "Allow from all",
+            f"Require user {' '.join(read_users)}",
+            *[f"Require group {name}" for name in sorted(apache_read_groups)],
+            "</Limit>",
+            "<Limit PUT DELETE PROPPATCH MKCOL COPY MOVE LOCK UNLOCK POST>",
+            "Allow from all",
+            f"Require user {' '.join(write_users)}",
+            *[f"Require group {name}" for name in sorted(apache_write_groups)],
+            "</Limit>",
+        ]) + "\n"
+        mode = stat.S_IMODE(access_file.stat().st_mode) if access_file.exists() else 0o644
+        fd, temporary = tempfile.mkstemp(prefix=".htaccess.", dir=directory)
+        try:
+            os.fchmod(fd, mode)
+            with os.fdopen(fd, "w", encoding="utf-8") as output:
+                output.write(contents)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, access_file)
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+        record["groupFileAccess"] = {
+            "read": sorted(group_readers),
+            "write": sorted(group_writers),
+        }
+
+
+class ServerCommands:
+    """Run the packaged data-server administration commands."""
+
+    def __init__(self, ecce_home: Path):
+        self.bin_dir = ecce_home / "bin"
+
+    def run(self, script: str, *args: str,
+            input_text: str | None = None) -> tuple[int, str]:
+        path = self.bin_dir / script
+        if not path.is_file() or not os.access(path, os.X_OK):
+            return 127, f"Required ECCE command is missing or not executable: {path}"
+        try:
+            result = subprocess.run(
+                [str(path), *args], input=input_text, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=180, check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return 124, f"{script} did not finish within three minutes."
+        return result.returncode, result.stdout[-12000:].strip()
+
+    def generate_tls(self, *, force: bool = False) -> tuple[int, str]:
+        """Generate a certificate, enable TLS, and restart a running server."""
+        args = ("--force",) if force else ()
+        rc, output = self.run("ecce-dataserver-cert-generate", *args)
+        if rc:
+            return rc, output
+
+        rc, enabled = self.run("ecce-remote-setup", "--server", "--tls")
+        if rc:
+            return rc, "Certificate generated, but TLS could not be enabled.\n" + enabled
+
+        rc, status = self.run("ecce-dataserver-status")
+        if rc:
+            return rc, "TLS is enabled, but server status could not be checked.\n" + status
+        if "Data server:  running" not in status:
+            return 0, output + "\nTLS is enabled; the server will use it when next started."
+
+        rc, stopped = self.run("ecce-dataserver-stop")
+        if rc:
+            return rc, "TLS is enabled, but the running server could not be stopped for restart.\n" + stopped
+        rc, started = self.run("ecce-dataserver-start")
+        if rc:
+            return rc, "TLS is enabled, but the server did not restart successfully.\n" + started
+        return 0, output + "\n" + enabled + "\n" + started
+
+
+class AdminService:
+    """Administration operations and safe summaries shared by both interfaces."""
+
+    def __init__(self, real_home: Path, ecce_home: Path):
+        self.home = real_home
+        self.ecce_home = ecce_home
+        self.store = Store(real_home, create=False)
+        self.commands = ServerCommands(ecce_home)
+        self._write_lock = threading.Lock()
+
+    def get_status(self) -> dict[str, Any]:
+        code, output = self.commands.run("ecce-dataserver-status")
+        listening = []
+        for line in output.splitlines():
+            if line.startswith("Listening:"):
+                listening.extend(line.partition(":")[2].split())
+        return {
+            "ok": code == 0,
+            "running": "Data server:  running" in output,
+            "tlsEnabled": (self.home / ".ECCE" / "tls" / "enabled").is_file(),
+            "listening": listening,
+            "message": output or ("Status check completed." if code == 0 else "Status check failed."),
+        }
+
+    def list_users(self) -> list[dict[str, Any]]:
+        db = self.store.load()
+        accounts = self.home / ".ECCE" / "dataserver" / "users"
+        names: set[str] = set()
+        try:
+            for line in accounts.read_text(encoding="utf-8").splitlines():
+                username, separator, _password_hash = line.partition(":")
+                if separator and username.isascii() and username.isalnum():
+                    names.add(username)
+        except FileNotFoundError:
+            pass
+        result = []
+        for username in sorted(names):
+            record = db["users"].get(username, {})
+            groups = sorted(record.get("groups", []))
+            profile = record.get("profile", "") or ", ".join(sorted({
+                db["groups"].get(group, {}).get("profile", "") for group in groups
+            } - {""}))
+            result.append({
+                "username": username,
+                "email": record.get("email", ""),
+                "groups": groups,
+                "profile": profile,
+            })
+        return result
+
+    def create_user(self, values: dict[str, Any]) -> dict[str, Any]:
+        """Create a data-server account without retaining its password."""
+        username = values.get("username", "")
+        first = values.get("first", "")
+        last = values.get("last", "")
+        email = values.get("email", "")
+        groups = values.get("groups", [])
+        profile = values.get("profile", "")
+        password = values.get("password", "")
+        password_again = values.get("passwordAgain", "")
+        if not isinstance(username, str) or not _USERNAME.fullmatch(username):
+            raise ValueError("ECCE usernames must contain letters and numbers only.")
+        if not all(isinstance(value, str) for value in (first, last, email, profile, password, password_again)):
+            raise ValueError("User fields must be text.")
+        if not isinstance(groups, list) or any(not isinstance(group, str) for group in groups):
+            raise ValueError("Groups must be a list of names.")
+        groups = list(dict.fromkeys(group.strip() for group in groups if group.strip()))
+        profile = profile.strip()
+        first = first.strip() or username
+        last = last.strip() or username
+        email = email.strip()
+        if len(username) > 64 or len(first) > 128 or len(last) > 128 or len(email) > 254:
+            raise ValueError("A user field is too long.")
+        if any("\x00" in value or "\n" in value or "\r" in value for value in (first, last)):
+            raise ValueError("Names cannot contain line breaks or NUL bytes.")
+        if not isinstance(email, str) or (email and not _EMAIL.fullmatch(email)):
+            raise ValueError("Enter a valid email address, or leave it blank.")
+        if not isinstance(password, str) or not password or password != password_again:
+            raise ValueError("Enter the same non-empty password twice.")
+        if len(password) > 4096:
+            raise ValueError("The password is too long.")
+
+        with self._write_lock:
+            db = self.store.load()
+            if username in db["users"] or username in {user["username"] for user in self.list_users()}:
+                raise ValueError(f"Data-server account '{username}' already exists.")
+            missing = sorted(set(groups) - set(db["groups"]))
+            if missing:
+                raise ValueError("Choose existing groups only: " + ", ".join(missing))
+            self._validate_group_settings(profile, "none")
+            rc, output = self.commands.run(
+                "ecce-dataserver-adduser", "--stdin", username, first, last,
+                input_text=password + "\n",
+            )
+            if rc:
+                raise ValueError(output or "Account creation failed.")
+            db["users"][username] = {"email": email, "groups": groups, "profile": profile}
+            sync_group_file_access(self.home, db)
+            self.store.save(db)
+        return {"username": username, "email": email, "groups": groups, "profile": profile}
+
+    def update_user(self, username: str, values: dict[str, Any]) -> dict[str, Any]:
+        """Update a user's email, group memberships, and direct profile."""
+        if not isinstance(username, str) or not _USERNAME.fullmatch(username):
+            raise ValueError("ECCE usernames must contain letters and numbers only.")
+        email = values.get("email", "")
+        groups = values.get("groups", [])
+        profile = values.get("profile", "")
+        if not all(isinstance(value, str) for value in (email, profile)):
+            raise ValueError("Email and profile names must be text.")
+        if not isinstance(groups, list) or any(not isinstance(group, str) for group in groups):
+            raise ValueError("Groups must be a list of names.")
+        email = email.strip()
+        profile = profile.strip()
+        groups = list(dict.fromkeys(group.strip() for group in groups if group.strip()))
+        if email and not _EMAIL.fullmatch(email):
+            raise ValueError("Enter a valid email address, or leave it blank.")
+        if len(email) > 254:
+            raise ValueError("The email address is too long.")
+
+        with self._write_lock:
+            db = self.store.load()
+            if username not in {user["username"] for user in self.list_users()}:
+                raise ValueError(f"No data-server account named '{username}'.")
+            missing = sorted(set(groups) - set(db["groups"]))
+            if missing:
+                raise ValueError("Create these groups first: " + ", ".join(missing))
+            if profile:
+                path = self.store.profile_path(profile)
+                if not path.is_file():
+                    raise ValueError(f"No profile named '{profile}'.")
+                self.store.load_profile(profile)
+            record = db["users"].setdefault(username, {"email": "", "groups": [], "profile": ""})
+            record["email"] = email
+            record["groups"] = groups
+            record["profile"] = profile
+            sync_group_file_access(self.home, db)
+            self.store.save(db)
+        return {"username": username, "email": email, "groups": groups, "profile": profile}
+
+    def list_groups(self) -> list[dict[str, Any]]:
+        db = self.store.load()
+        result = []
+        for name, details in sorted(db["groups"].items()):
+            members = [username for username, record in db["users"].items()
+                       if name in record.get("groups", [])]
+            result.append({
+                "name": name,
+                "profile": details.get("profile", ""),
+                "members": len(members),
+                "fileAccess": details.get("fileAccess", "none"),
+            })
+        return result
+
+    def create_group(self, values: dict[str, Any]) -> dict[str, Any]:
+        name = values.get("name", "")
+        profile = values.get("profile", "")
+        policy = values.get("fileAccess", "none")
+        if not all(isinstance(value, str) for value in (name, profile, policy)):
+            raise ValueError("Group fields must be text.")
+        name = self.store.safe_name(name.strip())
+        profile = profile.strip()
+        self._validate_group_settings(profile, policy)
+        with self._write_lock:
+            db = self.store.load()
+            if name in db["groups"]:
+                raise ValueError(f"Group '{name}' already exists.")
+            db["groups"][name] = {"profile": profile, "fileAccess": policy}
+            sync_group_file_access(self.home, db)
+            self.store.save(db)
+        return {"name": name, "profile": profile, "members": 0, "fileAccess": policy}
+
+    def update_group(self, name: str, values: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(name, str):
+            raise ValueError("Group name must be text.")
+        name = self.store.safe_name(name)
+        profile = values.get("profile", "")
+        policy = values.get("fileAccess", "none")
+        if not isinstance(profile, str) or not isinstance(policy, str):
+            raise ValueError("Group fields must be text.")
+        profile = profile.strip()
+        self._validate_group_settings(profile, policy)
+        with self._write_lock:
+            db = self.store.load()
+            if name not in db["groups"]:
+                raise ValueError(f"No group named '{name}'.")
+            db["groups"][name]["profile"] = profile
+            db["groups"][name]["fileAccess"] = policy
+            sync_group_file_access(self.home, db)
+            self.store.save(db)
+        return next(group for group in self.list_groups() if group["name"] == name)
+
+    def _validate_group_settings(self, profile: str, policy: str) -> None:
+        if policy not in {"none", "read", "readwrite"}:
+            raise ValueError("Choose no access, read access, or read/write access.")
+        if profile:
+            path = self.store.profile_path(profile)
+            if not path.is_file():
+                raise ValueError(f"No profile named '{profile}'.")
+            self.store.load_profile(profile)
+
+    def list_profiles(self) -> list[dict[str, Any]]:
+        result = []
+        for path in sorted(self.store.profiles_dir.glob("*.json")):
+            try:
+                profile = self.store.load_profile(path.stem)
+                result.append({
+                    "name": path.stem,
+                    "dataServers": len(profile["dataServers"]),
+                    "computeResources": len(profile["computeResources"]),
+                    "codes": len(profile["jobCreationCodes"]),
+                    "error": "",
+                })
+            except (ProfileError, StoreError) as exc:
+                result.append({"name": path.stem, "dataServers": 0,
+                               "computeResources": 0, "codes": 0, "error": str(exc)})
+        return result
+
+    def create_profile(self, name: str) -> dict[str, Any]:
+        """Create an empty client profile using the same file format as the TUI."""
+        with self._write_lock:
+            name = self.store.safe_name(name)
+            destination = self.store.profile_path(name)
+            if destination.exists():
+                raise ValueError(f"Profile '{name}' already exists.")
+            save_profile(destination, empty_profile())
+        return next(profile for profile in self.list_profiles() if profile["name"] == name)
+
+    def set_profile_catalog_item(self, name: str, section: str, item_id: str,
+                                 attached: bool) -> dict[str, Any]:
+        """Attach or detach a shared catalog entry from a profile."""
+        if section not in {"dataServers", "computeResources"}:
+            raise ValueError("Choose dataServers or computeResources.")
+        with self._write_lock:
+            name = self.store.safe_name(name)
+            if not self.store.profile_path(name).is_file():
+                raise ValueError(f"No profile named '{name}'.")
+            catalog = self.store.load_catalog()
+            item = catalog[section].get(item_id)
+            if item is None:
+                raise ValueError("No catalog entry with that ID.")
+            db = self.store.load()
+            assignments = db["profileCatalogs"].setdefault(
+                name, {"dataServers": [], "computeResources": []})
+            refs = assignments.setdefault(section, [])
+            if attached:
+                effective = self.store.load_profile(name)
+                if any(entry["name"].casefold() == item["name"].casefold()
+                       for entry in effective[section]):
+                    raise ValueError("This profile already contains a resource with that name.")
+                refs.append(item_id)
+            else:
+                if item_id not in refs:
+                    raise ValueError("That catalog item is not attached to this profile.")
+                refs.remove(item_id)
+            self.store.save(db)
+        return self.get_profile(name)
+
+    def get_profile(self, name: str) -> dict[str, Any]:
+        name = self.store.safe_name(name)
+        if not self.store.profile_path(name).is_file():
+            raise ValueError(f"No profile named '{name}'.")
+        db = self.store.load()
+        catalog = self.store.load_catalog()
+        assigned = db["profileCatalogs"].get(name, {})
+        profile = load_profile(self.store.profile_path(name))
+        attached = {}
+        for section in ("dataServers", "computeResources"):
+            attached[section] = [
+                {"id": item_id, "name": catalog[section][item_id]["name"]}
+                for item_id in assigned.get(section, [])
+                if item_id in catalog[section]
+            ]
+        return {"name": name, "dataServers": [entry["name"] for entry in profile["dataServers"]],
+                "computeResources": [entry["name"] for entry in profile["computeResources"]],
+                "codes": profile["jobCreationCodes"], "attached": attached}
+
+    def list_job_creation_codes(self) -> list[str]:
+        return available_codes(self.ecce_home)
+
+    def save_profile_job_creation_codes(self, name: str, selected: Any) -> dict[str, Any]:
+        if not isinstance(selected, list) or any(not isinstance(code, str) for code in selected):
+            raise ValueError("Job creation codes must be a list of names.")
+        with self._write_lock:
+            name = self.store.safe_name(name)
+            path = self.store.profile_path(name)
+            if not path.is_file():
+                raise ValueError(f"No profile named '{name}'.")
+            profile = load_profile(path)
+            available = set(self.list_job_creation_codes())
+            unavailable = set(profile["jobCreationCodes"]) - available
+            unknown = set(selected) - available - unavailable
+            if unknown:
+                raise ValueError("Choose only job creation codes available in ECCE.")
+            profile["jobCreationCodes"] = sorted(set(selected), key=str.casefold)
+            save_profile(path, profile)
+        return self.get_profile(name)
+
+    def list_catalog(self, section: str) -> list[dict[str, Any]]:
+        if section not in {"dataServers", "computeResources"}:
+            raise ValueError("Unknown catalog section.")
+        catalog = self.store.load_catalog()
+        result = []
+        for item_id, entry in sorted(
+                catalog[section].items(), key=lambda pair: pair[1]["name"].casefold()):
+            if section == "dataServers":
+                address = entry["url"]
+                if "@" in urlsplit(address).netloc:
+                    address = "[server URL with user information redacted]"
+                details = "TLS certificate pinned" if entry.get("tlsCertificatePem") else "System certificate store"
+            else:
+                address = entry["host"]
+                details = f"{len(entry['codes'])} codes, {len(entry['queues'])} queues"
+            result.append({"id": item_id, "name": entry["name"],
+                           "address": address, "details": details})
+        return result
+
+    def get_compute_resource(self, item_id: str) -> dict[str, Any]:
+        catalog = self.store.load_catalog()
+        entry = catalog["computeResources"].get(item_id)
+        if entry is None:
+            raise ValueError("No compute resource with that ID.")
+        candidate = {
+            "format": "ecce-configuration", "version": 2,
+            "dataServers": [], "computeResources": [entry], "jobCreationCodes": [],
+        }
+        return normalize_profile(candidate)["computeResources"][0]
+
+    def get_data_server(self, item_id: str) -> dict[str, Any]:
+        catalog = self.store.load_catalog()
+        entry = catalog["dataServers"].get(item_id)
+        if entry is None:
+            raise ValueError("No data server with that ID.")
+        candidate = {
+            "format": "ecce-configuration", "version": 2,
+            "dataServers": [entry], "computeResources": [], "jobCreationCodes": [],
+        }
+        return normalize_profile(candidate)["dataServers"][0]
+
+    def save_data_server(self, values: dict[str, Any], item_id: str = "") -> dict[str, Any]:
+        with self._write_lock:
+            return self._save_data_server(values, item_id)
+
+    def _save_data_server(self, values: dict[str, Any], item_id: str) -> dict[str, Any]:
+        name = values.get("name", "")
+        url = values.get("url", "")
+        pem = values.get("tlsCertificatePem", "")
+        if not all(isinstance(value, str) for value in (name, url, pem)):
+            raise ValueError("Data-server fields must be text.")
+        if "PRIVATE KEY" in pem:
+            raise ValueError("A data-server definition can contain only the public TLS certificate.")
+        if pem:
+            try:
+                checked = subprocess.run(
+                    ["openssl", "x509", "-noout", "-checkend", "0"], input=pem, text=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise ValueError(f"Could not validate the TLS certificate with openssl: {exc}") from exc
+            if checked.returncode:
+                detail = checked.stderr.decode("utf-8", errors="replace") if isinstance(checked.stderr, bytes) else checked.stderr
+                raise ValueError("The public TLS certificate is invalid or expired. " + detail.strip())
+        candidate = {
+            "format": "ecce-configuration", "version": 2,
+            "dataServers": [{"name": name, "url": url, "tlsCertificatePem": pem,
+                             "username": values.get("username", "")}],
+            "computeResources": [], "jobCreationCodes": [],
+        }
+        entry = normalize_profile(candidate)["dataServers"][0]
+        catalog = self.store.load_catalog()
+        if item_id and item_id not in catalog["dataServers"]:
+            raise ValueError("The data server no longer exists.")
+        for other_id, other in catalog["dataServers"].items():
+            if other_id != item_id and other["name"].casefold() == entry["name"].casefold():
+                raise ValueError(f"A data server named '{entry['name']}' already exists.")
+        if item_id:
+            db = self.store.load()
+            for profile_name, refs in db["profileCatalogs"].items():
+                if item_id not in refs.get("dataServers", []):
+                    continue
+                embedded = load_profile(self.store.profile_path(profile_name))["dataServers"]
+                other_names = {server["name"].casefold() for server in embedded}
+                other_names.update(
+                    catalog["dataServers"][other_ref]["name"].casefold()
+                    for other_ref in refs.get("dataServers", []) if other_ref != item_id
+                )
+                if entry["name"].casefold() in other_names:
+                    raise ValueError(
+                        f"'{entry['name']}' would duplicate a server in profile '{profile_name}'.")
+        item_id = item_id or self.store.new_catalog_id()
+        catalog["dataServers"][item_id] = entry
+        self.store.save_catalog(catalog)
+        return {"id": item_id, "name": entry["name"], "url": entry["url"],
+                "tlsCertificatePinned": bool(entry["tlsCertificatePem"])}
+
+    def save_compute_resource(self, values: dict[str, Any], item_id: str = "") -> dict[str, Any]:
+        with self._write_lock:
+            return self._save_compute_resource(values, item_id)
+
+    def _save_compute_resource(self, values: dict[str, Any], item_id: str) -> dict[str, Any]:
+        text_fields = ("name", "host", "vendor", "model", "processor", "queueManager")
+        if any(not isinstance(values.get(field, ""), str) for field in text_fields):
+            raise ValueError("Compute resource text fields must be strings.")
+        entry = {field: values.get(field, "") for field in text_fields}
+        for field in ("processors", "nodes"):
+            value = values.get(field)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{field} must be an integer.")
+            entry[field] = value
+        allocation = values.get("allocationAccounts", False)
+        if not isinstance(allocation, bool):
+            raise ValueError("Allocation accounts must be true or false.")
+        entry["allocationAccounts"] = allocation
+        for field in ("codes", "queues", "settings"):
+            if not isinstance(values.get(field, []), list):
+                raise ValueError(f"{field} must be a JSON list.")
+            entry[field] = values.get(field, [])
+
+        candidate = {
+            "format": "ecce-configuration", "version": 2,
+            "dataServers": [], "computeResources": [entry], "jobCreationCodes": [],
+        }
+        entry = normalize_profile(candidate)["computeResources"][0]
+        catalog = self.store.load_catalog()
+        if item_id and item_id not in catalog["computeResources"]:
+            raise ValueError("The compute resource no longer exists.")
+        for other_id, other in catalog["computeResources"].items():
+            if other_id != item_id and other["name"].casefold() == entry["name"].casefold():
+                raise ValueError(f"A compute resource named '{entry['name']}' already exists.")
+        if item_id:
+            db = self.store.load()
+            for profile_name, refs in db["profileCatalogs"].items():
+                if item_id not in refs.get("computeResources", []):
+                    continue
+                embedded = load_profile(self.store.profile_path(profile_name))["computeResources"]
+                other_names = {resource["name"].casefold() for resource in embedded}
+                other_names.update(
+                    catalog["computeResources"][other_ref]["name"].casefold()
+                    for other_ref in refs.get("computeResources", [])
+                    if other_ref != item_id
+                )
+                if entry["name"].casefold() in other_names:
+                    raise ValueError(
+                        f"'{entry['name']}' would duplicate a resource in profile '{profile_name}'.")
+        item_id = item_id or self.store.new_catalog_id()
+        catalog["computeResources"][item_id] = entry
+        self.store.save_catalog(catalog)
+        return {"id": item_id, "name": entry["name"], "host": entry["host"],
+                "codes": len(entry["codes"]), "queues": len(entry["queues"])}

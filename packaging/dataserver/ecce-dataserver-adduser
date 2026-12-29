@@ -75,9 +75,10 @@ create_account() {
 #R##R#
 #RW#${userid}#RW#
 AuthName Ecce-${firstname}.${lastname}
+AuthGroupFile "$STATEDIR/groups"
 <Limit OPTIONS HEAD GET PUT DELETE PROPFIND PROPPATCH MKCOL COPY MOVE LOCK UNLOCK POST>
 Allow from all
-require user ${userid} ecceadm
+Require user ${userid} ecceadm
 </Limit>
 EOF
   return 0

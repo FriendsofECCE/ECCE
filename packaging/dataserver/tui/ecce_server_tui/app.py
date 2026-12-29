@@ -11,10 +11,8 @@ import re
 import secrets
 import shutil
 import socket
-import stat
 import string
 import subprocess
-import tempfile
 import sys
 from email.message import EmailMessage
 from pathlib import Path
@@ -30,6 +28,7 @@ from .profiles import (
     save_profile,
 )
 from .store import Store, StoreError
+from .services import ServerCommands, sync_group_file_access
 
 
 _USER = re.compile(r"^[A-Za-z0-9]+$")
@@ -58,6 +57,12 @@ class ServerTUI:
             raise RuntimeError(f"Cannot access ECCE_REALUSERHOME: {exc}") from exc
         self.ecce_home = Path(os.environ.get("ECCE_HOME", "/opt/ecce")).expanduser().resolve()
         self.store = Store(self.home)
+        self.commands = ServerCommands(self.ecce_home)
+        # Reconcile existing managed accounts when the TUI starts so a server
+        # upgrade migrates old per-user username lists to Apache groups.
+        db = self.store.load()
+        self._sync_group_file_access(db)
+        self.store.save(db)
 
     def run(self) -> None:
         while True:
@@ -86,19 +91,7 @@ class ServerTUI:
             input("Press Enter to continue...")
 
     def _command(self, script: str, *args: str, input_text: str | None = None) -> tuple[int, str]:
-        path = self.ecce_home / "bin" / script
-        if not path.is_file() or not os.access(path, os.X_OK):
-            return 127, f"Required ECCE command is missing or not executable: {path}"
-        try:
-            result = subprocess.run(
-                [str(path), *args], input=input_text, text=True,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                timeout=180, check=False,
-            )
-        except subprocess.TimeoutExpired:
-            return 124, f"{script} did not finish within three minutes."
-        output = result.stdout[-12000:]
-        return result.returncode, output.strip()
+        return self.commands.run(script, *args, input_text=input_text)
 
     def server_menu(self) -> None:
         rc, output = self._command("ecce-dataserver-status")
@@ -118,10 +111,11 @@ class ServerTUI:
             if choice == "3" and input("Stop the data server? [y/N] ").strip().lower() != "y":
                 continue
             if choice == "4":
-                force = input("Replace an existing certificate/key? [y/N] ").strip().lower() == "y"
-                rc, output = self._command(
-                    "ecce-dataserver-cert-generate", *( ["--force"] if force else [] )
-                )
+                rc, output = self.commands.generate_tls()
+                if rc and "--force to replace" in output:
+                    if input("Replace the existing certificate/key and enable TLS? [y/N] ").strip().lower() != "y":
+                        continue
+                    rc, output = self.commands.generate_tls(force=True)
             elif choice == "5":
                 cert = input("Path to certificate PEM: ").strip()
                 key = input("Path to matching private key: ").strip()
@@ -620,94 +614,7 @@ class ServerTUI:
         print(f"Updated file access policy for '{group}'.")
 
     def _sync_group_file_access(self, db: dict[str, Any]) -> None:
-        """Apply group membership ACLs while retaining non-group shares."""
-        members_by_group: dict[str, list[str]] = {
-            group: [username for username, record in db["users"].items()
-                    if _USER.fullmatch(username) and group in record.get("groups", [])]
-            for group in db["groups"]
-        }
-        users_root = self.home / ".ECCE" / "dataserver" / "htdocs" / "Ecce" / "users"
-        for username, record in db["users"].items():
-            if not _USER.fullmatch(username):
-                continue
-            directory = users_root / username
-            access_file = directory / ".htaccess"
-            if not directory.is_dir():
-                continue
-            if directory.is_symlink() or access_file.is_symlink():
-                raise ValueError(f"Cannot apply group file access for '{username}': account directory is a symbolic link.")
-            current = access_file.read_text(encoding="utf-8") if access_file.exists() else ""
-            read_line = re.search(r"(?m)^#R#(.*?)#R#\s*$", current)
-            write_line = re.search(r"(?m)^#RW#(.*?)#RW#\s*$", current)
-            readers = ({user for user in read_line.group(1).split()
-                        if _USER.fullmatch(user)} if read_line else set())
-            writers = ({user for user in write_line.group(1).split()
-                        if _USER.fullmatch(user)} if write_line else {username})
-            previous = record.get("groupFileAccess", {})
-            if isinstance(previous, dict):
-                readers.difference_update(previous.get("read", []))
-                writers.difference_update(previous.get("write", []))
-
-            group_readers: set[str] = set()
-            group_writers: set[str] = set()
-            for group in record.get("groups", []):
-                details = db["groups"].get(group, {})
-                policy = details.get("fileAccess", "none")
-                peers = set(members_by_group.get(group, [])) - {username}
-                if policy in {"read", "readwrite"}:
-                    group_readers.update(peers)
-                if policy == "readwrite":
-                    group_writers.update(peers)
-            group_readers.difference_update(group_writers)
-            readers.update(group_readers)
-            writers.update(group_writers)
-            readers.discard(username)
-            writers.add(username)
-            readers.difference_update(writers)
-
-            # The markers are also read by ECCE's Access Control dialog. Keep
-            # Apache's method-level authorization in sync with those lists.
-            read_users = sorted(readers | writers | {"ecceadm"})
-            write_users = sorted(writers | {"ecceadm"})
-            auth_name = re.search(r"(?m)^AuthName\s+.*$", current)
-            realm = auth_name.group(0) if auth_name else f"AuthName Ecce-{username}"
-            contents = (
-                "# ECCE .htaccess File #\n#\n## DO NOT EDIT ## - file automatically generated\n#\n"
-                f"#R#{' '.join(sorted(readers))}#R#\n"
-                f"#RW#{' '.join(sorted(writers))}#RW#\n"
-                f"{realm}\n"
-                "<Limit OPTIONS HEAD GET PROPFIND>\n"
-                "Allow from all\n"
-                f"require user {' '.join(read_users)}\n"
-                "</Limit>\n"
-                "<Limit PUT DELETE PROPPATCH MKCOL COPY MOVE LOCK UNLOCK POST>\n"
-                "Allow from all\n"
-                f"require user {' '.join(write_users)}\n"
-                "</Limit>\n"
-            )
-            mode = stat.S_IMODE(access_file.stat().st_mode) if access_file.exists() else 0o644
-            fd, temporary = tempfile.mkstemp(prefix=".htaccess.", dir=directory)
-            try:
-                os.fchmod(fd, mode)
-                with os.fdopen(fd, "w", encoding="utf-8") as output:
-                    output.write(contents)
-                    output.flush()
-                    os.fsync(output.fileno())
-                os.replace(temporary, access_file)
-            except Exception:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-                try:
-                    os.unlink(temporary)
-                except OSError:
-                    pass
-                raise
-            record["groupFileAccess"] = {
-                "read": sorted(group_readers),
-                "write": sorted(group_writers),
-            }
+        sync_group_file_access(self.home, db)
 
     def profiles_menu(self) -> None:
         while True:
@@ -945,8 +852,14 @@ def main() -> int:
         try:
             from .textual_app import run_textual
         except (ImportError, AttributeError, TypeError) as exc:
-            print(f"ecce-server-tui: Textual is unavailable or too old ({exc}); using the basic terminal menu.",
-                  file=sys.stderr)
+            print(
+                "ecce-server-tui: Textual is unavailable or incompatible; using the numbered terminal menu.\n"
+                "For the full-screen interface, install it with: python3 -m pip install --user textual",
+                file=sys.stderr,
+            )
+            choice = input("Exit to install Textual, or continue with the numbered menu? [e/C]: ").strip().lower()
+            if choice in {"e", "exit"}:
+                return 0
             ServerTUI().run()
             return 0
         return run_textual()

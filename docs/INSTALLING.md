@@ -28,7 +28,7 @@ The `./` matters: it tells apt these are local files, and apt then pulls
 in the dependencies itself. `ecce-client` depends on `xterm`,
 `curl`, `libmosquitto1`, wxPython (`python3-wxgtk4.0`) and Coin3D;
 `ecce-server` on Apache (`apache2`, `apache2-utils`), `mosquitto`,
-`libaprutil1` and `python3-textual`. A machine that only connects to someone else's central
+`libaprutil1` and `python3`. A machine that only connects to someone else's central
 server needs only `ecce-client`, and so does a computer that keeps its
 data in a local folder (a local session runs ECCE's own message broker);
 apt recommends `ecce-server` with it, and `--no-install-recommends` leaves
@@ -111,16 +111,18 @@ Use your Linux username — that's what the login dialog defaults to.
 administrator creates your account; see [Deployment modes](#deployment-modes).
 
 The server administrator can run `ecce-server-tui` as the account that owns
-the data server. Its Textual interface has separate screens for service
-controls, users and groups, and profile setup. Within a profile, navigate among
-data servers, compute resources, and job-creation codes; profiles can be
-assigned to user groups and emailed to new or existing accounts. Profiles
-include data-server URLs and public TLS pins, compute resource registrations,
-queues, code paths and modules. They contain no passwords, SSH credentials or
-private keys. Users enter their own data-server and compute-resource
-credentials after loading the file in Preferences → Load Configuration. The
-`ecce-server` package depends on Textual. When running from a source
-checkout, install Textual for the Python interpreter used to launch the TUI.
+the data server. With Textual installed, it has separate screens for service
+controls, users and groups, and profile setup. Without Textual, it opens a
+numbered terminal menu with the same administration functions. Within a
+profile, configure data servers, compute resources and job-creation codes;
+profiles can be assigned to user groups and emailed to users. Profiles include
+data-server URLs and public TLS pins, compute resource registrations, queues,
+code paths and modules. They contain no passwords, SSH credentials or private
+keys. Users enter their own credentials after loading the file in Preferences
+→ Load Configuration. The `ecce-server` package requires Python 3; Textual is
+optional. If it is missing or incompatible, the TUI prints an install command.
+You can install it for your account with
+`python3 -m pip install --user textual` to enable the full-screen interface.
 
 TLS certificate actions are in the shared data-server definition form: load a
 public certificate pin, generate a certificate/key pair, or load a pair and
