@@ -10,6 +10,7 @@ import secrets
 import socket
 import struct
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -52,6 +53,11 @@ def _routes(service: AdminService) -> dict[str, Any]:
 
 
 _PROC_NET_TCP = Path("/proc/net/tcp")
+# Seconds a client may take per request, and requests handled at once: one
+# administrator's browser needs a handful, and a stalled client must not
+# hold a thread for ever.
+HANDLER_TIMEOUT = 15
+MAX_THREADS = 16
 
 
 def _hex_endpoint(text: str) -> tuple[str, int]:
@@ -90,7 +96,25 @@ class DashboardServer(ThreadingHTTPServer):
                  allowed_uid: int) -> None:
         self.allowed_uid = allowed_uid
         self.check_peer = _PROC_NET_TCP.exists()
+        self.max_threads = MAX_THREADS
+        self._slots = threading.BoundedSemaphore(MAX_THREADS)
         super().__init__(address, handler)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._slots.acquire(timeout=HANDLER_TIMEOUT):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
     def verify_request(self, request: Any, client_address: Any) -> bool:
         # Checked on accept, before a thread is started: another account on a
@@ -111,6 +135,7 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "ECCE-Server-Web/0.1"
+        timeout = HANDLER_TIMEOUT
 
         def _is_local_request(self) -> bool:
             try:
@@ -233,7 +258,12 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
                 self.send_error(413, "Request must contain at most 32 KiB of JSON.")
                 return
             try:
-                values = json.loads(self.rfile.read(length))
+                raw = self.rfile.read(length)
+            except socket.timeout:
+                self.close_connection = True
+                return
+            try:
+                values = json.loads(raw)
                 if not isinstance(values, dict):
                     raise ValueError("The request body must be a JSON object.")
                 if is_create_user:
