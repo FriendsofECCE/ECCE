@@ -992,15 +992,20 @@ static wxDialog *openModalDialog()
 
 // A hook argument is one white-space-free word, so a space in a file path
 // comes as %20 (#1596); EcceURL decodes only %3F %23 %25 itself.
-static EcceURL hookURL(const string& s)
+// Same for a word that holds URLs inside (a source, "url,url", a side).
+static string hookText(const string& s)
 {
-  if (s.compare(0, 5, "file:") != 0) return EcceURL(s);
+  if (s.find("file:") == string::npos) return s;
   string t;
   for (size_t i = 0; i < s.size(); i++) {
     if (s.compare(i, 3, "%20") == 0) { t += ' '; i += 2; }
     else t += s[i];
   }
-  return EcceURL(t);
+  return t;
+}
+static EcceURL hookURL(const string& s)
+{
+  return s.compare(0, 5, "file:") != 0 ? EcceURL(s) : EcceURL(hookText(s));
 }
 static EcceURL hookURL(const EcceURL& u) { return u; }
 
@@ -3202,6 +3207,7 @@ void CalcMgr::runTestCommand(const string& line)
       string out, table, urls;
       string flag;
       args >> out >> table >> urls >> flag;
+      urls = hookText(urls);
       vector<EcceURL> sel;
       for (size_t at = 0; at < urls.size(); ) {
         size_t end = urls.find(',', at);
@@ -3219,6 +3225,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string out, urls, ref, rejected;
       args >> out >> urls >> ref >> rejected;
+      urls = hookText(urls);
       vector<EcceURL> roots;
       for (size_t at = 0; at < urls.size(); ) {
         size_t end = urls.find(',', at);
@@ -3313,6 +3320,7 @@ void CalcMgr::runTestCommand(const string& line)
       if (command != "qsartable") args >> scaling >> comps;
       if (command == "qsarpls") args >> testPct >> perms;
       args >> png;
+      urls = hookText(urls);
       int width = 1000, height = 650;
       if (!png.empty()) args >> width >> height;
       vector<EcceURL> roots;
@@ -3399,6 +3407,8 @@ void CalcMgr::runTestCommand(const string& line)
       string ua, ub, png, kelvin, shared;
       int electrons = 0, units = 1;
       args >> ua >> ub >> png >> kelvin >> shared >> electrons >> units;
+      ua = hookText(ua);
+      ub = hookText(ub);
       if (units < 1) units = 1;
       if (command == "compareenergies") {
         // The optional third word is an ecce-thermo treatment for the G row
@@ -3890,7 +3900,7 @@ void CalcMgr::runTestCommand(const string& line)
       string mdp, gro, top, suffix, folder, s;
       args >> mdp >> gro >> top >> suffix >> folder;
       vector<string> sources;
-      while (args >> s) sources.push_back(s);
+      while (args >> s) sources.push_back(hookText(s));  // %20, #1596
       outcome = gromacsFromSources(mdp, gro, top, suffix == "-" ? "" : suffix,
                                    folder == "-" ? EcceURL() : hookURL(folder),
                                    sources);
@@ -3908,7 +3918,7 @@ void CalcMgr::runTestCommand(const string& line)
         string type, suffix, folder, s;
         args >> type >> suffix >> folder;
         vector<string> sources;
-        while (args >> s) sources.push_back(s);
+        while (args >> s) sources.push_back(hookText(s));  // %20, #1596
         startAnotherCode(type, suffix == "-" ? "" : suffix,
                          folder == "-" ? EcceURL() : hookURL(folder), sources,
                          false, &outcome);
@@ -3927,7 +3937,7 @@ void CalcMgr::runTestCommand(const string& line)
       string t, s;
       args >> t;
       vector<string> sources;
-      while (args >> s) sources.push_back(s);
+      while (args >> s) sources.push_back(hookText(s));  // %20, #1596
       newSeries(hookURL(t), sources, &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");

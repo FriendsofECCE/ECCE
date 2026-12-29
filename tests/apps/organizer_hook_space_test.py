@@ -50,12 +50,14 @@ def run(display, data, work):
     url = "file://" + root
     commands = ["state %s/plain/water" % url,
                 "state %s/host%%20sites/water" % url,
-                "select %s/host%%20sites/water" % url]
+                "select %s/host%%20sites/water" % url,
+                "anothercode orca_es _orca - %s/host%%20sites/water" % url]
     script = os.path.join(work, "commands")
     with open(script, "w") as handle:
         handle.write("\n".join(commands) + "\n")
     result = apps.run(display, "organizer", windowTimeout=60, settle=40,
                       env={"ECCE_TEST_ORGANIZER": script,
+                           "ECCE_TEST_ORGANIZER_NOLAUNCH": "1",
                            "ECCE_ORGANIZER_OPEN": "%s/plain/water" % url})
     log = result.log or ""
     if result.crashed:
@@ -76,6 +78,14 @@ def run(display, data, work):
         fail("select with %20", "got %r, want 'ok'" % chosen, log)
     else:
         print("ok    select with %20")
+    # A SOURCE list is words too: its %20 must be decoded as well.
+    another = re.search(r"ECCE_TEST_ORGANIZER: anothercode [^\n]*?: (.*)$",
+                        log, re.M)
+    if not another or ": made" not in another.group(1):
+        fail("anothercode with %20", "got %r, want 'made'" %
+             (another.group(1) if another else None), log)
+    else:
+        print("ok    anothercode with %20")
 
 
 def main():
