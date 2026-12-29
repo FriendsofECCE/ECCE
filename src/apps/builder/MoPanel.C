@@ -519,6 +519,10 @@ bool MoPanel::Create(IPropCalculation *calculation,
    p_spinView = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition,
                                      minSize, wxVSCROLL);
    p_spinView->SetScrollRate(0, 10);
+   //  A fixed floor: with none, the content's height is the view's minimum,
+   //  the panel is laid out for a stale one and its controls land on the
+   //  tables of a short pane (#1598); the view scrolls instead.
+   p_spinView->SetMinSize(wxSize(1, 120));
    wxBoxSizer *spinSizer = new wxBoxSizer(wxVERTICAL);
    p_spinNote = new wxStaticText(p_spinView, wxID_ANY, wxEmptyString);
    p_spinPopHead = new wxStaticText(p_spinView, wxID_ANY, wxEmptyString);
@@ -4052,7 +4056,8 @@ void MoPanel::showMainView()
    p_plotReg->Show(orbitals && which == PLOT);
    p_plotSym->Show(orbitals && which == PLOTSYM);
    p_spinView->Show(p_spinShown);
-   p_mogrid->GetContainingSizer()->Layout();
+   if (p_spinShown) reflow();   // asks the pane for the height too
+   else p_mogrid->GetContainingSizer()->Layout();
    //  A graph needs more height than the table's three rows; the
    //  Properties list above gives it up.
    if (IsShownOnScreen())
