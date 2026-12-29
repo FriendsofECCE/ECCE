@@ -131,13 +131,13 @@ def main():
         vlines = (re.findall(r"mdplot vlines=(.*)", text) or [""])[0].split("|")
         lines = (re.findall(r"mdplot text=(.*)", text) or [""])[0].split("|")
         say("legend: %s; line labels: %s; text: %s" % (curves, vlines, lines))
-        check("Ar (ar-gas-300K) simulation" in curves and "He (he-gas) simulation" in curves,
+        check("Ar (ar-gas-300K)" in curves and "He (he-gas)" in curves,
               "each run's legend reads 'element (run)'")
         check(not any("_" in c for c in curves), "no CSV column name in the legend")
-        check("~He (he-gas) Maxwell\u2013Boltzmann, 300 K" in curves,
-              "the Maxwell-Boltzmann curve is dashed")
-        check(len(vlines) == 6 and "rms Ar 300 K" in vlines and "rms He 300 K" in vlines,
-              "all six line labels are drawn, with the temperature")
+        check(curves.count("~") == 2, "the Maxwell-Boltzmann curves are dashed, with no entry of their own")
+        ticks = re.search(r"mdplot layout .* ticks=(\d+)", text)
+        check(ticks and ticks.group(1) == "6" and vlines == [""],
+              "v_p, mean and rms of both gases are ticks on the axis, with no label row")
         check(len(lines) >= 2 and not any(re.match(r"\s*(\d|m/s)", l) for l in lines)
               and not any(l.rstrip().endswith("\u209a") for l in lines),
               "the text wraps between items, not inside one")
@@ -171,6 +171,8 @@ def main():
               "the speed axis ends where the distributions have died away, below 1200 m/s")
         nv = (re.findall(r"mdplot vlines=(.*)", text) or ["x"])[0]
         check(nv == "", "no line labels below the axis")
+        ov = re.findall(r"BUILDER: paneloverlaps (\d+)", text)
+        check(ov and all(o == "0" for o in ov), "no controls of the panel cover each other")
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             ["wait 6000", "shot panel", "mdfit 263 1000", "mdcsv msd %s" % ms1,

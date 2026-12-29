@@ -3134,10 +3134,10 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           if (pc) pc->shownX(&x0, &x1);
           fprintf(stderr, "BUILDER: mdplot curves=%s\nBUILDER: mdplot vlines=%s\n"
                   "BUILDER: mdplot text=%s\nBUILDER: mdplot legend=%s\n"
-                  "BUILDER: mdplot layout panel=%dx%d plot=%dx%d xhi=%.0f\n",
+                  "BUILDER: mdplot layout panel=%dx%d plot=%dx%d xhi=%.0f ticks=%d\n",
                   curves.c_str(), lines.c_str(), (const char *)text.utf8_str(),
                   legend.c_str(), mp->GetSize().x, mp->GetSize().y,
-                  pc ? pc->GetSize().x : 0, pc ? pc->GetSize().y : 0, x1);
+                  pc ? pc->GetSize().x : 0, pc ? pc->GetSize().y : 0, x1, pc ? pc->vLineCount() : 0);
         } else if (w[0] == "mdcsv" && w.size() >= 3) {
           fprintf(stderr, "BUILDER: mdcsv curves=%d %s\n", mp->curves(),
                   mp->exportCsv(wxString::FromUTF8(w[2].c_str())) ? "ok" : "failed");
