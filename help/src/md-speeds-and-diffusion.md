@@ -20,16 +20,20 @@ analysis already.
 
 The panel draws a histogram of the speeds of the atoms, averaged over every
 frame of the trajectory, for each kind of atom in the run (atoms of equal mass
-are one kind). The dashed curve of the same colour is the Maxwell-Boltzmann
+are one kind); the plot takes at least half of the panel, and the legend has one
+entry per gas. The dashed curve of the same colour is the Maxwell-Boltzmann
 distribution,
 
 f(v) = 4π (m / 2πk<sub>B</sub>T)<sup>3/2</sup> v² exp(−mv² / 2k<sub>B</sub>T),
 
 for the run's reference temperature T (the `ref-t` of its parameter file) and
-the atom mass m from its topology. Three vertical lines mark the speeds of that
-curve: the most probable speed (√(2k<sub>B</sub>T/m)), the mean speed
+the atom mass m from its topology. Three short ticks on the speed axis, in the gas's colour, mark the speeds of that
+curve (hold the pointer over one for its name): the most probable speed (√(2k<sub>B</sub>T/m)), the mean speed
 (√(8k<sub>B</sub>T/πm)) and the root-mean-square speed (√(3k<sub>B</sub>T/m)).
-The text above the plot gives the measured mean and rms speeds beside them.
+The table above the plot gives, for each gas, the measured mean and rms speeds
+with the Maxwell-Boltzmann value in brackets, and the most probable speed. The
+speed axis ends where the curves have fallen to 2 % of the tallest peak; the
+tail is still in the data and in the exported .csv.
 
 The speeds need the velocities of the run, saved with `nstvout`; a run without
 them has no speed distribution. **Compare...** draws selected calculations of the
@@ -39,7 +43,7 @@ ECCE-MD runs argon_gas_120K, argon_gas (300 K) and argon_gas_1000K are one box a
 three temperatures: as T rises the peak moves to higher speeds and the curve
 broadens, and the mean speed grows as √T (252, 399 and 728 m/s). Each
 run is named by its study (for a GROMACS run) or calculation, as in
-"Ar (ar-gas-300K) simulation"; with runs compared, the labels of the vertical lines
+"Ar (ar-gas-300K)" in the legend once runs are compared; the tick names
 also give the temperature ("rms Ar 300 K"). **Remove**
 takes all compared runs off again; **Export .csv...** writes the histograms and the curves.
 

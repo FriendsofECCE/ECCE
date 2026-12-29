@@ -192,17 +192,25 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
     }
     /** A dashed vertical line at x, labelled in its own row under the
      *  tick labels (an atom's position along a line profile). */
-    void addVLine(double x, const wxString& label)
+    void addVLine(double x, const wxString& label, const wxColour& colour = wxNullColour)
     {
       p_vlines.push_back(std::make_pair(x, label));
+      p_vlineColours.push_back(colour);
       Refresh();
     }
-    void clearVLines() { p_vlines.clear(); Refresh(); }
+    void clearVLines() { p_vlines.clear(); p_vlineColours.clear(); Refresh(); }
+    /** Draw the lines as short ticks on the x axis in their own colour, named
+     *  by the tooltip, instead of dashed lines with a row of labels. */
+    void setVLineTicks(bool on) { p_vlineTicks = on; Refresh(); }
     /** A tinted band over x in [from, to] behind the curves (occupied levels). */
     void setShadeX(double from, double to, bool on = true) { p_shadeOn = on; p_shadeLo = from; p_shadeHi = to; Refresh(); }
     int vLineCount() const { return (int)p_vlines.size(); }
-    /** The line labels the last paint had room for (tests). */
+    /** The line labels the last paint drew as a row; none in tick mode, where
+     *  the names live in the tooltip (tests). */
     const std::vector<wxString>& vLinesShown() const { return p_vlinesShown; }
+    /** One line of text after the key's entries (what dots and lines mean). */
+    void setKeyNote(const wxString& note) { p_keyNote = note; Refresh(); }
+    wxString keyNote() const { return p_keyNote; }
     bool curveDashed(int curve) const { return curveOk(curve) && p_curves[curve].dash; }
     /** Cut the y axis at `top` (0: show everything), for tall peaks that
      *  would flatten the rest of the curve. */
@@ -463,7 +471,7 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
       //  The axis title sits on the bottom edge of the canvas and the plot
       //  leaves room above it, so a font taller than GetCharHeight() says
       //  (GTK scaling, descenders) cannot push it out of view.
-      const bool haveV = p_showXAxis && !p_vlines.empty();
+      const bool haveV = p_showXAxis && !p_vlines.empty() && !p_vlineTicks;
       //  As many rows of line labels as placing them left to right needs,
       //  the way they are drawn below: closely spaced lines (v_p, mean and
       //  rms of two gases) otherwise lose labels.
@@ -556,10 +564,17 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
         dc.DrawLine(p_plot.x, yOf(0.0), p_plot.GetRight(), yOf(0.0));
       }
       dc.SetPen(wxPen(p_palette.axis, 1, wxPENSTYLE_SHORT_DASH));
+      if (p_vlineTicks) p_vlinesShown.clear();
       for (size_t i = 0; i < p_vlines.size(); i++) {
         const int x = xOf(p_vlines[i].first);
-        if (x >= p_plot.x && x <= p_plot.GetRight())
+        if (x < p_plot.x || x > p_plot.GetRight()) continue;
+        if (p_vlineTicks) {
+          const wxColour c = p_vlineColours[i].IsOk() ? p_vlineColours[i] : p_palette.axis;
+          dc.SetPen(wxPen(c, 3));
+          dc.DrawLine(x, p_plot.GetBottom() - kTickLen, x, p_plot.GetBottom());
+        } else {
           dc.DrawLine(x, p_plot.y, x, p_plot.GetBottom());
+        }
       }
       for (size_t c = 0; c < p_curves.size(); c++) paintCurve(dc, (int)c);
       if (pointOk(p_refCurve, p_refIndex)) {
@@ -654,6 +669,10 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
 
     std::vector< std::pair<double, wxString> > p_vlines;
     std::vector<wxString> p_vlinesShown;   // labels the last paint drew
+    wxString p_keyNote;
+    std::vector<wxColour> p_vlineColours;
+    bool p_vlineTicks = false;
+    static const int kTickLen = 10;
     static const int kMaxVRows = 6;
     bool p_zeroLine = false;
     bool p_shadeOn = false;
@@ -1046,6 +1065,16 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
         placed.push_back({ i, at, row });
         x = at + w + 16;
       }
+      //  The note comes last, after the entries, and goes on the next row if it does not fit.
+      int noteAt = -1, noteRow = 0;
+      if (!p_keyNote.empty() && hidden == 0) {
+        const int w = dc.GetTextExtent(p_keyNote).x;
+        noteRow = rows - 1;
+        noteAt = x;
+        if (x > x0 && x + w > maxX) { noteAt = x0; noteRow++; }
+        if (maxRows > 0 && noteRow >= maxRows) noteAt = -1;
+        else { rows = noteRow + 1; x = noteAt + w + 16; }
+      }
       wxString more;
       if (hidden > 0) {
         more = wxString::Format("+%d more (hover)", hidden);
@@ -1077,6 +1106,10 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
           else dc.DrawLine(xx, mid, xx + 14, mid);
           dc.SetTextForeground(p_palette.text);
           dc.DrawText(cv.name, xx + 19, yy);
+        }
+        if (noteAt >= 0) {
+          dc.SetTextForeground(p_palette.text);
+          dc.DrawText(p_keyNote, noteAt, y + noteRow * rowH);
         }
         if (!more.empty()) {
           dc.SetTextForeground(p_palette.text);
@@ -1217,6 +1250,13 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
         Refresh();
       }
       SetCursor(hit ? wxCursor(wxCURSOR_HAND) : wxNullCursor);
+      if (p_vlineTicks) {
+        wxString tip;
+        if (p.y >= p_plot.GetBottom() - kTickLen - 3 && p.y <= p_plot.GetBottom() + 3)
+          for (size_t k = 0; k < p_vlines.size(); k++)
+            if (std::abs(xOf(p_vlines[k].first) - p.x) <= 3) { tip = p_vlines[k].second; break; }
+        if (tip != GetToolTipText()) { if (tip.empty()) UnsetToolTip(); else SetToolTip(tip); }
+      }
     }
 
     void onLeftUp(wxMouseEvent& e)

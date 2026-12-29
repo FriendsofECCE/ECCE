@@ -9,6 +9,7 @@
 
 class wxButton;
 class wxCheckBox;
+class wxGrid;
 class wxStaticText;
 class wxTextCtrl;
 class XYPlotCanvas;
@@ -101,8 +102,11 @@ class SpeedPanel : public MdAnalysisPanel
       virtual std::string csvText();
 
    private:
+      void fillTable(const std::vector<std::vector<wxString>>& rows);
+      void fitTable();
       std::vector<SpeedCurve> p_own;
       std::vector<std::vector<SpeedCurve>> p_other;
+      wxGrid *p_table = NULL;
 };
 
 /** MSD of the molecules against lag time, with the Einstein fit for D. */

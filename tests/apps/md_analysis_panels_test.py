@@ -36,9 +36,9 @@ EXAMPLES = os.path.join(REPO, "data", "client", "examples", "genchem",
 PARSER = os.path.join(REPO, "scripts", "parsers", "gromacs.md")
 
 
-def records(name):
+def records(name, path=None):
     """{key: [record, ...]} from the real parser over a shipped parse file."""
-    path = os.path.join(EXAMPLES, "gromacs-" + name, "1-dynamics", "ecce-parse-md.txt")
+    path = path or os.path.join(EXAMPLES, "gromacs-" + name, "1-dynamics", "ecce-parse-md.txt")
     out = subprocess.run([sys.executable, PARSER], stdin=open(path), capture_output=True,
                          text=True, check=True).stdout
     found = {}
@@ -78,6 +78,7 @@ def main():
     import xdisplay
 
     ar, he = records("ar-gas-300K"), records("he-gas")
+    noble = records("", os.path.join(EXAMPLES, "eccemd-noble_gas_speeds", "ecce-parse-md.txt"))
     s = harness.Session(build, "mdpanels", {}, local=True, keep=args.keep)
     png = args.png or os.path.join(s.state, "png")
     os.makedirs(png, exist_ok=True)
@@ -100,7 +101,7 @@ def main():
         project = os.path.join(s.localData(), "users", "local", "qm")
         os.makedirs(project, exist_ok=True)
         shutil.copy(bo.PROJECT_META, os.path.join(project, ".ecce-meta"))
-        for name, recs in (("ar-gas-300K", ar), ("he-gas", he)):
+        for name, recs in (("ar-gas-300K", ar), ("he-gas", he), ("noble", noble)):
             calc = os.path.join(project, name)
             shutil.rmtree(calc, ignore_errors=True)
             shutil.copytree(irc.BASE, calc, symlinks=True)
@@ -130,13 +131,13 @@ def main():
         vlines = (re.findall(r"mdplot vlines=(.*)", text) or [""])[0].split("|")
         lines = (re.findall(r"mdplot text=(.*)", text) or [""])[0].split("|")
         say("legend: %s; line labels: %s; text: %s" % (curves, vlines, lines))
-        check("Ar (ar-gas-300K) simulation" in curves and "He (he-gas) simulation" in curves,
+        check("Ar (ar-gas-300K)" in curves and "He (he-gas)" in curves,
               "each run's legend reads 'element (run)'")
         check(not any("_" in c for c in curves), "no CSV column name in the legend")
-        check("~He (he-gas) Maxwell\u2013Boltzmann, 300 K" in curves,
-              "the Maxwell-Boltzmann curve is dashed")
-        check(len(vlines) == 6 and "rms Ar 300 K" in vlines and "rms He 300 K" in vlines,
-              "all six line labels are drawn, with the temperature")
+        check(curves.count("~") == 2, "the Maxwell-Boltzmann curves are dashed, with no entry of their own")
+        ticks = re.search(r"mdplot layout .* ticks=(\d+)", text)
+        check(ticks and ticks.group(1) == "6" and vlines == [""],
+              "v_p, mean and rms of both gases are ticks on the axis, with no label row")
         check(len(lines) >= 2 and not any(re.match(r"\s*(\d|m/s)", l) for l in lines)
               and not any(l.rstrip().endswith("\u209a") for l in lines),
               "the text wraps between items, not inside one")
@@ -150,6 +151,28 @@ def main():
             check(abs(mean - 398.7) < 3, "measured mean argon speed %.1f m/s, theory 398.7" % mean)
         else:
             check(False, "the CSVs exist")
+        #  #1564: noble_gas_speeds at the default panel size.
+        text, shots = bo.runScript(
+            s, display, env, wrappers,
+            ["-context", "file://" + os.path.join(project, "noble") + "/"],
+            ["wait 6000", "shot noble", "mdplot speed", "paneloverlaps", "quit"], png, "mdnoble",
+            {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Speed Distribution"})
+        legend = (re.findall(r"mdplot legend=(.*)", text) or [""])[0].split("|")
+        lay = re.search(r"mdplot layout panel=(\d+)x(\d+) plot=(\d+)x(\d+) xhi=(\d+)", text)
+        say("noble legend: %s; layout: %s" % (legend, lay and lay.groups()))
+        check(len(legend) == 5 and [l.split(" ")[0] for l in legend[:4]] == ["Ne", "Ar", "Kr", "Xe"]
+              and legend[4].startswith("note:") and "Maxwell" in legend[4],
+              "one legend entry per gas and one note")
+        check(not any("simulation" in l or "Maxwell" in l for l in legend[:4]),
+              "the entries name the gas only")
+        check(lay is not None and int(lay.group(4)) * 2 >= int(lay.group(2)),
+              "the plot is at least half the panel height")
+        check(lay is not None and 900 < int(lay.group(5)) < 1200,
+              "the speed axis ends where the distributions have died away, below 1200 m/s")
+        nv = (re.findall(r"mdplot vlines=(.*)", text) or ["x"])[0]
+        check(nv == "", "no line labels below the axis")
+        ov = re.findall(r"BUILDER: paneloverlaps (\d+)", text)
+        check(ov and all(o == "0" for o in ov), "no controls of the panel cover each other")
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             ["wait 6000", "shot panel", "mdfit 263 1000", "mdcsv msd %s" % ms1,

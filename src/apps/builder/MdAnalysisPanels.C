@@ -6,6 +6,7 @@
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choicdlg.h>
+#include <wx/grid.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
@@ -352,9 +353,31 @@ void SpeedPanel::redraw()
 {
   p_plot->clearCurves();
   p_plot->clearVLines();
+  p_plot->setVLineTicks(true);
   p_curveTotal = 0;
   wxString text;
   int series = 0;
+  std::vector<std::vector<wxString>> rows;   // the summary table
+  //  The speed axis ends where the Maxwell-Boltzmann curves have fallen to
+  //  2 % of the tallest peak; the tail stays in the data and the CSV.
+  double peak = 0, reach = 0;
+  bool temperatures = false;
+  const double refT = p_own.empty() ? 0 : p_own[0].refT;
+  for (size_t pass = 0; pass <= p_other.size(); pass++)
+    for (const SpeedCurve& c : pass ? p_other[pass - 1] : p_own) {
+      const size_t n = c.density.size();
+      for (size_t b = 0; b < n; b++)
+        peak = std::max(peak, mbDensity((b + 0.5) * c.vmax / n, c.mass, c.refT));
+      if (c.refT != refT) temperatures = true;
+    }
+  for (size_t pass = 0; pass <= p_other.size(); pass++)
+    for (const SpeedCurve& c : pass ? p_other[pass - 1] : p_own) {
+      const size_t n = c.density.size();
+      for (size_t b = 0; b < n; b++) {
+        const double v = (b + 0.5) * c.vmax / n;
+        if (mbDensity(v, c.mass, c.refT) >= 0.02 * peak) reach = std::max(reach, v);
+      }
+    }
   for (size_t pass = 0; pass <= p_other.size(); pass++) {
     const std::vector<SpeedCurve>& set = pass ? p_other[pass - 1] : p_own;
     const std::string run = pass ? p_compareRuns[pass - 1] :
@@ -367,11 +390,12 @@ void SpeedPanel::redraw()
         meas[b] = 1000 * c.density[b];
         mb[b] = 1000 * mbDensity(v[b], c.mass, c.refT);
       }
-      const wxString who = utf8(c.label + " (" + run + ")");
-      const int a = p_plot->addCurve(v, meas, who + " simulation", series, XYPlotCanvas::MARKERS);
-      p_plot->setCurveColour(a, p_plot->seriesColour(series));
-      const int b = p_plot->addCurve(v, mb, who + wxString::Format(wxString::FromUTF8(
-          " Maxwell\u2013Boltzmann, %.0f K"), c.refT), series, XYPlotCanvas::LINE);
+      //  One legend entry per gas (the dots); the line has no name of its own.
+      const wxString who = utf8(p_other.empty() ? c.label : c.label + " (" + run + ")");
+      const wxColour col = p_plot->seriesColour(series);
+      const int a = p_plot->addCurve(v, meas, who, series, XYPlotCanvas::MARKERS);
+      p_plot->setCurveColour(a, col);
+      const int b = p_plot->addCurve(v, mb, wxString(), series, XYPlotCanvas::LINE);
       p_plot->setCurveColour(b, p_plot->seriesColour(series));
       //  Dashed, or it hides under the points it agrees with.
       p_plot->setCurveStyle(b, true, 2);
@@ -379,9 +403,13 @@ void SpeedPanel::redraw()
       const wxString what = p_other.empty() ? utf8(c.label) :
           utf8(c.label) + wxString::Format(" %.0f K", c.refT);
       p_plot->addVLine(mbMostProbable(c.mass, c.refT),
-                       wxString::FromUTF8("v\u209a ") + what);
-      p_plot->addVLine(mbMean(c.mass, c.refT), "mean " + what);
-      p_plot->addVLine(mbRms(c.mass, c.refT), "rms " + what);
+                       wxString::FromUTF8("v\u209a ") + what, col);
+      p_plot->addVLine(mbMean(c.mass, c.refT), "mean " + what, col);
+      p_plot->addVLine(mbRms(c.mass, c.refT), "rms " + what, col);
+      rows.push_back({who,
+          wxString::Format("%.0f (%.0f)", c.mean, mbMean(c.mass, c.refT)),
+          wxString::Format("%.0f (%.0f)", c.rms, mbRms(c.mass, c.refT)),
+          wxString::Format("%.0f", mbMostProbable(c.mass, c.refT))});   // v_p is not measured
       series++;
       p_curveTotal += 2;
       //  No-break spaces inside each item, so a wrap falls between items.
@@ -395,6 +423,11 @@ void SpeedPanel::redraw()
       text += line + "\n";
     }
   }
+  p_plot->setXWindow(0, reach);
+  p_plot->setKeyNote(rows.empty() ? wxString() : temperatures ?
+      wxString::FromUTF8("dots: simulation; line: Maxwell\u2013Boltzmann at the run's temperature") :
+      wxString::Format(wxString::FromUTF8("dots: simulation; line: Maxwell\u2013Boltzmann at %.0f K"), refT));
+  fillTable(rows);
   if (text.IsEmpty()) {
     //  Another code than GROMACS says in its own words what saves them.
     MdAnalysisRun::Offer offer;
@@ -406,7 +439,51 @@ void SpeedPanel::redraw()
   }
   p_text->SetLabel(text.Trim());
   p_text->Wrap(GetSize().x > 100 ? GetSize().x - 16 : 360);
-  Layout();
+  //  The table replaces the sentences (kept in summary()); the message stays as text.
+  p_text->Show(rows.empty());
+  if (p_table) p_table->Show(!rows.empty());
+  fitTable();
+}
+
+void SpeedPanel::fillTable(const std::vector<std::vector<wxString>>& rows)
+{
+  if (!p_table) {
+    p_table = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxDefaultSize);
+    p_table->CreateGrid(0, 4);
+    p_table->EnableEditing(false);
+    p_table->HideRowLabels();
+    p_table->DisableDragColSize();
+    p_table->DisableDragRowSize();
+    p_table->SetSelectionMode(wxGrid::wxGridSelectNone);
+    p_table->SetColLabelValue(0, "Gas");
+    p_table->SetColLabelValue(1, "mean, m/s (theory)");
+    p_table->SetColLabelValue(2, "rms, m/s (theory)");
+    p_table->SetColLabelValue(3, wxString::FromUTF8("v\u209a, m/s (theory)"));
+    GetSizer()->Insert(1, p_table, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
+    Bind(wxEVT_SIZE, [this](wxSizeEvent& e) { e.Skip(); fitTable(); });
+  }
+  if (p_table->GetNumberRows()) p_table->DeleteRows(0, p_table->GetNumberRows());
+  p_table->AppendRows((int)rows.size());
+  for (size_t r = 0; r < rows.size(); r++)
+    for (int c = 0; c < 4; c++) {
+      p_table->SetCellValue((int)r, c, rows[r][c]);
+      p_table->SetCellAlignment((int)r, c, c ? wxALIGN_RIGHT : wxALIGN_LEFT, wxALIGN_CENTRE);
+    }
+  p_table->AutoSizeColumns();
+}
+
+//  The table takes its rows, but never more than a quarter of the panel, so
+//  the plot keeps at least half of it.
+void SpeedPanel::fitTable()
+{
+  if (!p_table || !p_table->IsShown()) return;
+  const int rowH = p_table->GetDefaultRowSize();
+  const int natural = p_table->GetColLabelSize() + p_table->GetNumberRows() * rowH + 4;
+  const int h = std::min(natural, std::max(GetSize().y / 4, p_table->GetColLabelSize() + rowH + 4));
+  if (p_table->GetMinSize().y != h) {
+    p_table->SetMinSize(wxSize(-1, h));
+    Layout();
+  }
 }
 
 std::string SpeedPanel::csvText()

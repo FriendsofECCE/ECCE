@@ -2486,13 +2486,18 @@ density of states and OPDOS, dipole moment, Compare Energies, Energy Calculator,
 thermochemistry, spectra and band matching, MD speeds and diffusion, MD
 Analysis. Each has a help page named in `help/src/index.md`.
 
-The Speed Distribution and Displacement panels name each run by its study
-(a GROMACS run) or calculation, as "Ar (ar-gas-300K) simulation"; with runs
-compared, line labels carry the temperature ("rms Ar 300 K"). Builder scene
+The Speed Distribution panel gets at least half the panel's height: a small
+table (gas, mean, rms, v_p, the Maxwell-Boltzmann value in brackets) replaces
+the sentences, the legend has one entry per gas ("Ar", with runs compared
+"Ar (ar-gas-300K)") and one note ("dots: simulation; line: Maxwell-Boltzmann at
+300 K"), v_p, mean and rms are short ticks on the speed axis in the gas's colour
+(named by the tooltip), and the axis ends where the Maxwell-Boltzmann curves
+have fallen to 2 % of the tallest peak (the tail stays in the CSV). Builder scene
 hooks: `mdcsv`, `mdcompare`/`comparewith`, `mdfit`, `mdloglog`, and `mdplot
-speed|msd`, which prints the legend (`~` before a dashed curve), the line
-labels the last paint drew and the text above the plot, `|`-separated
-(`tests/apps/md_analysis_panels_test.py`).
+speed|msd`, which prints the curves (`~` before a dashed one), the line labels
+the last paint drew (none for the ticks), the text above the plot, the legend
+entries with the note (`note:`), and the panel and plot sizes, the axis end and
+the number of ticks, `|`-separated (`tests/apps/md_analysis_panels_test.py`).
 
 The Density Profile panel shows only its mode and atoms, the **Options**
 button, the orbital list and the plot; quantity, orbital set, spin, axes and
