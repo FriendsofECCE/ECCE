@@ -6,6 +6,7 @@ dialog title="ECCE-SE Editor: Runtype Details"
 
 list CONF = Conformer Search
 list PROT = Protonation Sites
+list SHELL = Solvation Shell
 list OPT = Geometry|GeoVib
 list ENDS = Transition State (Two Ends)
 list TSFIND = Transition State
@@ -33,3 +34,7 @@ int name=ES.Runtype.ECCESE.ConformerStarts label="Maximum number of start struct
 
 box label="Protonation Sites" when="runtype in @PROT"
 float name=ES.Runtype.ECCESE.ProtonationWindow label="Energy window:" unit=kJ/mol default=120.0 hard="(0..)" soft="[10..400]" export=1
+
+box label="Solvation Shell" when="runtype in @SHELL"
+combo name=ES.Runtype.ECCESE.ShellSolvent label="Solvent:" choices="Water|Methanol|Acetonitrile" default=Water export=1
+int name=ES.Runtype.ECCESE.ShellCount label="Number of solvent molecules:" default=10 hard="[1..)" soft="[1..50]" export=1

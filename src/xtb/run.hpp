@@ -18,6 +18,9 @@ struct RunOptions {
   bool conformers = false;
   bool protonate = false;               // protonation sites; its window is in kJ/mol
   double protonationWindow = 120;
+  bool solvate = false;                 // solvation shell: shellCount molecules of shellSolvent
+  std::string shellSolvent = "water";
+  int shellCount = 10;
   // The run types of ecce-qm, with its keywords: ts (from a guess, or between
   // a reactant and a product), irc, held coordinates and a scan.
   bool ts = false, irc = false;

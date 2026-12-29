@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: ECL-2.0
 // The input file of ecce-se, one keyword and value per line, # starts a comment:
 //     method GFN2-xTB
-//     runtype energy | optimize | frequency | optfreq | conformers | protonate
+//     runtype energy | optimize | frequency | optfreq | conformers | protonate | solvate
 //     charge 0
 //     multiplicity 1
 //     opt_conv normal | tight
@@ -10,6 +10,8 @@
 //     conf_starts 200                 (most start structures)
 //     conf_seed 1                     (of the random selection)
 //     prot_window 120                 (kJ/mol, protonate)
+//     shell_solvent water             (or methanol, acetonitrile; solvate)
+//     nsolv 10                        (solvent molecules, solvate)
 //     electronic_temperature 300      (K)
 //     solvent water                   (none, or a name that ecce-qm knows)
 //     epsilon 78.4                    (instead of solvent: a dielectric constant)

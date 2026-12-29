@@ -54,9 +54,11 @@ the same run type, which then requires fewer steps.
 | **Runtype Details...** | **Energy window:** | 25 kJ/mol, for a conformer search. Conformers above it are not kept |
 | **Runtype Details...** | **Maximum number of start structures:** | 200, for a conformer search |
 | **Runtype Details...** | **Energy window:** | 120 kJ/mol, for Protonation Sites. Structures above it are not kept |
+| **Runtype Details...** | **Solvent:** | `Water`, `Methanol` or `Acetonitrile`, for Solvation Shell: the molecules that are added |
+| **Runtype Details...** | **Number of solvent molecules:** | 10, for Solvation Shell |
 
 The run types are `Energy`, `Geometry`, `Vibration`, `GeoVib`,
-`Conformer Search`, `Protonation Sites`, `Transition State (Two Ends)` and `IRC`.
+`Conformer Search`, `Protonation Sites`, `Solvation Shell`, `Transition State (Two Ends)` and `IRC`.
 
 ## Transition states and reaction paths
 
@@ -221,6 +223,38 @@ the amine, so widen it to see that site. The sites are those of the
 structure given; the conformers of a flexible molecule are not searched (see
 **Conformer search**), and a molecule that has to rearrange to take the proton
 gives fewer structures.
+
+## Solvation shell
+
+The run type `Solvation Shell` surrounds a molecule with solvent molecules, one
+at a time, as the quantum cluster growth (`--qcg`) of [CREST](crest.md) does. It
+shows how many solvent molecules bind to the solute, how strongly each one binds
+and what the first shell looks like.
+
+1. Build the molecule, or open it in the Builder.
+2. Create an ECCE-SE calculation and select the run type **Solvation Shell**.
+   Under **Runtype Details...**, choose the **Solvent** (water, methanol or
+   acetonitrile) and the **Number of solvent molecules** (10). To have the
+   cluster in a continuum as well, choose a **Solvent** under **Theory Details...**.
+3. Launch the calculation. The final structure and the results (energy, charges)
+   are those of the whole cluster, with the solvent molecules after the solute.
+
+The solute is optimised first. For each solvent molecule, ten placements are
+tried: a random orientation on a random side of the cluster, at a distance where
+the closest contact is 0.8 to 1.0 times the sum of the van der Waals radii. Each
+cluster is optimised roughly, the lowest in which every molecule kept its own
+bonds is optimised tightly and becomes the next cluster. The random numbers are
+seeded, so a run repeats exactly. The output gives a line `shell_step` per
+molecule (the energy in hartree and the **binding energy** in kJ/mol, the
+energy of the new cluster minus that of the previous cluster and of a free
+solvent molecule), the table `solvation_shell` and the mean binding energy per
+solvent molecule, `shell_mean_binding`. A negative value means that the molecule
+binds.
+
+The result is one cluster found by a growth, not the lowest one: a different
+`conf_seed` can give a different arrangement, and the energies of two seeds show
+how much the arrangement matters. There is no ensemble of clusters, and a
+cluster of many molecules takes minutes to hours.
 
 ## How long it takes
 
