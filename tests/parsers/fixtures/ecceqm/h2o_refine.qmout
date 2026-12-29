@@ -1,0 +1,112 @@
+progress refine member=0/3
+progress refine member=1/3
+progress refine member=2/3
+progress refine member=3/3
+progress scf cycle=1 energy=-74.6469279444 grad=6.69e-01/1e-07
+progress scf cycle=2 energy=-74.9244798147 dE=-2.78e-01/1e-10 grad=9.90e-02/1e-07
+progress scf cycle=3 energy=-74.9639540063 dE=-3.95e-02/1e-10 grad=1.07e-02/1e-07
+progress scf cycle=4 energy=-74.9643915682 dE=-4.38e-04/1e-10 grad=2.14e-03/1e-07
+progress scf cycle=5 energy=-74.9644140888 dE=-2.25e-05/1e-10 grad=1.78e-05/1e-07
+progress scf cycle=6 energy=-74.9644140921 dE=-3.27e-09/1e-10 grad=5.79e-06/1e-07
+progress scf cycle=7 energy=-74.9644140925 dE=-4.10e-10/1e-10 grad=2.94e-07/1e-07
+progress scf cycle=8 energy=-74.9644140925 dE=-5.83e-13/1e-10 grad=4.67e-08/1e-07 converged=yes
+# ecce-qm output, format version 1
+format_version 1
+program ecce-qm 0.1
+title h2o_refine
+runtype energy
+method hf
+reference rhf
+basis STO-3G
+spherical true
+charge 0
+multiplicity 1
+nbf 7
+nalpha 5
+nbeta 5
+converged yes
+iterations 8
+energy_total -74.964414092488
+energy_nuclear 9.057746219863
+energy_one_electron -122.129279994902
+energy_coulomb 47.198188737335
+energy_exchange_hf -9.091069054783
+energy_xc 0.000000000000
+energy_exchange_exact -9.091069054783
+dipole_au -0.000000000000 0.000870402370 -0.672071287753
+dipole_debye -0.000000000000 0.002212342154 -1.708234825250 1.708236257857
+dipole_origin independent 0.000000000000 0.000000000000 0.000000000000  # angstrom
+wall_seconds 0.01
+threads 8
+begin atoms  # index symbol Z x y z (angstrom) mulliken_net_charge [ghost]
+0 O 8 0.000000000000 0.000000000000 0.127300000000 -0.352494218893
+1 H 1 0.000000000000 0.777200000000 -0.469200000000 0.173102601550
+2 H 1 0.000000000000 -0.757200000000 -0.469200000000 0.179391617342
+end atoms
+begin bond_orders mayer  # index index symbol symbol distance(angstrom) order, orders above 0.1
+0 1 O H 0.979720414200 0.958087557572
+0 2 O H 0.963931579522 0.955870715863
+end bond_orders
+begin ao_labels  # index label, order of the MO coefficients
+1 0O 1s
+2 0O 2s
+3 0O 1px
+4 0O 1py
+5 0O 1pz
+6 1H 1s
+7 2H 1s
+end ao_labels
+begin orbitals restricted  # index energy(hartree) occupation
+1 -20.243882496819 2.000000000000
+2 -1.261413776775 2.000000000000
+3 -0.609852833123 2.000000000000
+4 -0.451831975986 2.000000000000
+5 -0.390539232197 2.000000000000
+6 0.591184898388 0.000000000000
+7 0.725023224526 0.000000000000
+end orbitals
+begin mo_coefficients restricted  # one line per MO: index then nbf coefficients
+1 -0.9941648457 -0.0262562552 -0.0000000000 0.0000830188 0.0042144680 0.0057056953 0.0059129805
+2 -0.2333414830 0.8387778852 -0.0000000000 -0.0034455893 -0.1248684620 0.1545867276 0.1606492558
+3 0.0025955985 -0.0141243206 0.0000000000 -0.6062377348 -0.0117172344 -0.4456510844 0.4464271429
+4 -0.1025309123 0.5326441098 -0.0000000000 -0.0102908090 0.7726753263 -0.2893457131 -0.2784609094
+5 -0.0000000000 0.0000000000 1.0000000000 0.0000000000 0.0000000000 0.0000000000 -0.0000000000
+6 -0.1298739486 0.8565323782 -0.0000000000 0.0633588429 -0.7408180562 -0.8300439093 -0.7390434422
+7 -0.0092787016 0.0676476908 -0.0000000000 -0.9795187491 -0.0555165065 0.7694167839 -0.8797297419
+end mo_coefficients
+begin localised_orbitals restricted  # index energy(hartree) occupation label
+1 -20.223864244453 2 core O1
+2 -0.730582883771 2 lone pair O1 (sp0.6)
+3 -0.390539232197 2 lone pair O1 (p)
+4 -0.797811432635 2 sigma O1-H2 (sp4.4/s)
+5 -0.814722521844 2 sigma O1-H3 (sp4.1/s)
+end localised_orbitals
+begin localised_mo_coefficients restricted  # one line per localised MO: index then nbf coefficients
+1 -1.0012180435 0.0009966568 -0.0000000000 -0.0002527376 0.0001641787 0.0105538711 0.0112872108
+2 -0.2000370427 0.9205960815 -0.0000000000 0.0007062660 0.5572927755 -0.1381332285 -0.1420728934
+3 -0.0000000000 0.0000000000 1.0000000000 0.0000000000 0.0000000000 0.0000000000 -0.0000000000
+4 0.0730516985 -0.2625107414 0.0000000000 -0.4321665927 0.3865386316 -0.5247910471 0.1087997124
+5 -0.0744471196 0.2678375399 0.0000000000 -0.4252921869 -0.3908797382 -0.1079704860 0.5201262665
+end localised_mo_coefficients
+end_of_output
+# Populations: Boltzmann weights of the energies at 298.15 K. source_rank is the member's number in the input.
+begin conformer_table  # rank energy(hartree) relative(kJ/mol) relative(kcal/mol) mirror_images population source_rank
+1 -74.9644140925 0.000 0.000 1 0.8112 2
+2 -74.9630231385 3.652 0.873 1 0.1859 1
+3 -74.9590872243 13.986 3.343 1 0.0029 3
+end conformer_table
+begin conformer 1 relative_kcal 0.0000  # index symbol x y z (angstrom)
+1 O 0.0000000000 0.0000000000 0.1273000000
+2 H 0.0000000000 0.7772000000 -0.4692000000
+3 H 0.0000000000 -0.7572000000 -0.4692000000
+end conformer
+begin conformer 2 relative_kcal 0.8728  # index symbol x y z (angstrom)
+1 O 0.0000000000 0.0000000000 0.1173000000
+2 H 0.0000000000 0.7572000000 -0.4692000000
+3 H 0.0000000000 -0.7572000000 -0.4692000000
+end conformer
+begin conformer 3 relative_kcal 3.3427  # index symbol x y z (angstrom)
+1 O 0.0000000000 0.0000000000 0.1173000000
+2 H 0.0000000000 0.8572000000 -0.4692000000
+3 H 0.0000000000 -0.7572000000 -0.4692000000
+end conformer

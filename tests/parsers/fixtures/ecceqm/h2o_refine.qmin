@@ -1,0 +1,20 @@
+title h2o_refine
+charge 0
+multiplicity 1
+method hf
+basis STO-3G
+runtype refine_energy
+ensemble
+member 1 source_energy_kcal 0.00
+O 0 0 0.1173
+H 0 0.7572 -0.4692
+H 0 -0.7572 -0.4692
+member 2 source_energy_kcal 0.40
+O 0 0 0.1273
+H 0 0.7772 -0.4692
+H 0 -0.7572 -0.4692
+member 3 source_energy_kcal 1.10
+O 0 0 0.1173
+H 0 0.8572 -0.4692
+H 0 -0.7572 -0.4692
+end

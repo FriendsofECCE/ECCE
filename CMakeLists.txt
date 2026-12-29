@@ -8761,6 +8761,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME ecceqm_two_ends
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ecceqm/two_ends_test.py)
+  # Refining an ensemble: deck, checker, stored run (#1590).
+  add_test(NAME ecceqm_refine_input
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/ecceqm/refine_input_test.py)
   # Launch warns before a large ECCE-QM run, never blocks (#248).
   add_test(NAME apps_ecceqm_size_warning
            COMMAND ${PYTHON3_EXECUTABLE}
