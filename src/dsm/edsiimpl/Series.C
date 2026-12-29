@@ -10,7 +10,10 @@
 #include "dsm/ICalculation.H"
 #include "dsm/JCode.H"
 #include "dsm/ResourceDescriptor.H"
+#include "dsm/PropertyTask.H"
+#include "dsm/QstStructures.H"
 #include "dsm/ResourceType.H"
+#include "dsm/ScanPoint.H"
 #include "dsm/Series.H"
 #include "dsm/SolventCarry.H"
 #include "dsm/TGBSConfig.H"
@@ -510,6 +513,92 @@ Series::Outcome Series::first(const string& typeName, const EcceURL& folder,
   }
   o.ok = true;
   o.url = r->getURL().toString();
+  return o;
+}
+
+
+namespace {
+// The run type "Refine Ensemble (Energy)" of a calculation whose theory offers it;
+// a calculation without a theory gets the first theory that does.
+bool setRefineRunType(JCode *code, ICalculation *calc)
+{
+  if (!code) return false;
+  const string want = "Refine Ensemble (Energy)";
+  std::unique_ptr<TTheory> have(calc->theory());
+  vector<TTheory> theories;
+  if (have && !have->category().empty()) theories.push_back(*have);
+  else if (vector<TTheory> *all = code->theories()) theories = *all;
+  for (TTheory& th : theories) {
+    std::unique_ptr<vector<TRunType> > types(code->runTypes(&th));
+    for (size_t k = 0; types && k < types->size(); k++)
+      if ((*types)[k].name() == want) {
+        if (!have || have->category().empty()) calc->theory(&th);
+        return calc->runtype((*types)[k]);
+      }
+  }
+  return false;
+}
+}  // namespace
+
+
+bool Series::hasEnsemble(const EcceURL& source)
+{
+  return ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(EDSIFactory::getResource(source))) > 0;
+}
+
+
+Series::Outcome Series::refineEnsemble(const EcceURL& source, const EcceURL& templ)
+{
+  Outcome o;
+  PropertyTask *stask = dynamic_cast<PropertyTask*>(EDSIFactory::getResource(source));
+  ICalculation *scalc = dynamic_cast<ICalculation*>(stask);
+  if (!stask || !scalc || ScanPoint::ensembleSize(stask) < 1) {
+    o.note = "the calculation has no ensemble to refine";
+    return o;
+  }
+  string why;
+  std::unique_ptr<Fragment> frag(ScanPoint::fragment(stask, "c1", why));
+  if (!frag) { o.note = why; return o; }
+  const string suffix = "_refine";
+  const EcceURL folder = source.getParent();
+  // The code is the one whose run types include the refinement, found by its
+  // template or, for the editor, by trying the codes in turn.
+  if (!templ.toString().empty()) {
+    const int mult = (int)scalc->spinMultiplicity();
+    o = fromTemplate(templ, folder.getChild(source.getFilePathTail() + suffix), frag.get(),
+                     mult > 0 ? mult : 1, false);
+  } else {
+    o.note = "no ECCE-QM template";
+    for (ResourceType *rt : ResourceDescriptor::getResourceDescriptor().getResourceTypes()) {
+      if (!rt || rt->getName() != "ecceqm_es") continue;
+      o = first(rt->getName(), folder, source.toString(), suffix);
+      if (o.ok) {
+        ChemistryTask *ct = dynamic_cast<ChemistryTask*>(EDSIFactory::getResource(EcceURL(o.url)));
+        if (ct) ct->fragment(frag.get());
+      }
+    }
+  }
+  if (!o.ok) return o;
+  Resource *res = EDSIFactory::getResource(EcceURL(o.url));
+  TaskJob *job = dynamic_cast<TaskJob*>(res);
+  ICalculation *calc = dynamic_cast<ICalculation*>(res);
+  o.ok = false;
+  if (!job || !calc || !setRefineRunType(const_cast<JCode*>(job->application()), calc)) {
+    o.note = "the calculation's code has no run type Refine Ensemble (Energy)";
+    if (res) res->remove();
+    return o;
+  }
+  res->addProp(VDoc::getEcceNamespace() + ":ensemblesource", source.toString());
+  if (!templ.toString().empty()) {
+    DeckWriter::Result r = DeckWriter::generate(calc);
+    if (!r.ok) {
+      o.note = r.message;
+      res->remove();
+      return o;
+    }
+    job->setState(ResourceDescriptor::STATE_READY);
+  }
+  o.ok = true;
   return o;
 }
 

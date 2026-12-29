@@ -70,6 +70,18 @@ namespace Series {
   Outcome first(const std::string& typeName, const EcceURL& folder,
                 const std::string& source, const std::string& nameSuffix);
 
+  /// "Follow-up Calculations > Refine Ensemble": a calculation of the code that offers
+  /// the run type "Refine Ensemble (Energy)", next to `source` (a stored conformer,
+  /// protomer or tautomer ensemble), named source + "_refine", with the lowest
+  /// member's structure and a stored link to `source`; DeckWriter stages the members
+  /// from the link on every Save.  With a template (an ECCE-QM calculation) the setup is
+  /// the template's and the deck is written, Ready; without, the calculation is left
+  /// for the Calculation Editor.
+  Outcome refineEnsemble(const EcceURL& source, const EcceURL& templ);
+
+  /// True when `source` is a stored calculation with an ensemble to refine.
+  bool hasEnsemble(const EcceURL& source);
+
   /// A source's final structure (a calculation, a GROMACS run's final frame
   /// or an .xyz file), named source + suffix; 0 with why when there is none.
   /// The caller deletes it.

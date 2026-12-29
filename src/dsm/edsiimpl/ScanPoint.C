@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <cmath>
 #include "util/Contacts.H"
@@ -284,6 +285,35 @@ bool ScanPoint::structure(PropertyTask *calc, const string& spec,
   }
   delete frag;
   return !el.empty();
+}
+
+
+bool ScanPoint::writeEnsembleXyz(PropertyTask *calc, const string& path, string& why)
+{
+  const int n = ensembleSize(calc);
+  if (n < 1) { why = "The calculation has no conformer ensemble."; return false; }
+  std::ofstream out(path.c_str());
+  if (!out) { why = "Cannot write " + path; return false; }
+  for (int k = 1; k <= n; k++) {
+    vector<string> el;
+    vector<double> xyz;
+    if (!structure(calc, "c" + std::to_string(k), el, xyz, why)) {
+      why = "Member " + std::to_string(k) + ": " + why;
+      return false;
+    }
+    char line[96];
+    snprintf(line, sizeof line, "member %d source_energy_kcal %.3f", k,
+             conformerEnergy(calc, k));
+    out << el.size() << "\n" << line << "\n";
+    for (size_t i = 0; i < el.size(); i++) {
+      snprintf(line, sizeof line, "%-2s %14.8f %14.8f %14.8f", el[i].c_str(),
+               xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]);
+      out << line << "\n";
+    }
+  }
+  out.close();
+  if (!out) { why = "Cannot write " + path; return false; }
+  return true;
 }
 
 

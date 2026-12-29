@@ -21,6 +21,8 @@
 #include "dsm/ICalculation.H"
 #include "dsm/JCode.H"
 #include "dsm/QstStructures.H"
+#include "dsm/PropertyTask.H"
+#include "dsm/ScanPoint.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/TaskJob.H"
 #include "dsm/VDoc.H"
@@ -485,6 +487,22 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
       remove((base + ".qst" + k + ".frag").c_str());
     remove("neb_product.xyz");
     remove("neb_guess.xyz");
+    remove("ensemble.xyz");
+    // A refinement's members come from the ensemble it was made from, read
+    // again on every Save: Save removes the staged inputs (#1590).
+    string refineWhy;
+    {
+      const string rt = calc->runtype().name();
+      Resource *self = dynamic_cast<Resource*>(calc);
+      const string src = self && refinesEnsemble(rt)
+          ? self->getProp(VDoc::getEcceNamespace() + ":ensemblesource") : string();
+      if (!src.empty()) {
+        PropertyTask *from = dynamic_cast<PropertyTask*>(
+            EDSIFactory::getResource(EcceURL(src)));
+        if (!from) refineWhy = "the ensemble " + src + " is not there any more";
+        else ScanPoint::writeEnsembleXyz(from, "ensemble.xyz", refineWhy);
+      }
+    }
     bool qstOk = true;
     {
       GUIValues *g = calc->guiparams();
@@ -509,6 +527,8 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
     if (!writeCS(calc, fragFile))
       message = "Input files could not be generated--failed writing "
                 "chemical system";
+    else if (!refineWhy.empty())
+      message = "Input files could not be generated--the ensemble to refine: " + refineWhy;
     else if (!(timer.lap("write .frag (fetch+dump)"), qstOk))
       message = "Input files could not be generated--failed writing "
                 "the QST structures";
@@ -646,9 +666,10 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                              "copy to DAV failed";
               ifs.close();
 
-              // The product / guess of a two-ended TS search: inputs of the calculation.
-              const char *neb[2] = {"neb_product.xyz", "neb_guess.xyz"};
-              for (int k = 0; k < 2 && r.ok; k++) {
+              // The product / guess of a two-ended TS search and the members of a refinement:
+              // inputs of the calculation.
+              const char *neb[3] = {"neb_product.xyz", "neb_guess.xyz", "ensemble.xyz"};
+              for (int k = 0; k < 3 && r.ok; k++) {
                 std::ifstream in(neb[k]);
                 if (in && !calc->putInputFile(neb[k], &in)) {
                   r.ok = false;
