@@ -7,6 +7,9 @@ import ipaddress
 import json
 import os
 import secrets
+import socket
+import struct
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -46,6 +49,60 @@ def _routes(service: AdminService) -> dict[str, Any]:
         "/api/catalog/data-servers": lambda: service.list_catalog("dataServers"),
         "/api/catalog/compute-resources": lambda: service.list_catalog("computeResources"),
     }
+
+
+_PROC_NET_TCP = Path("/proc/net/tcp")
+
+
+def _hex_endpoint(text: str) -> tuple[str, int]:
+    address, _, port = text.partition(":")
+    return socket.inet_ntoa(struct.pack("=I", int(address, 16))), int(port, 16)
+
+
+def peer_uid(client: tuple[str, int], server: tuple[str, int]) -> int | None:
+    """The Unix user owning the client end of a loopback TCP connection (Linux).
+
+    The client's socket is listed in /proc/net/tcp with our address as its
+    remote end; its uid column says who opened it.
+    """
+    try:
+        lines = _PROC_NET_TCP.read_text(encoding="ascii").splitlines()[1:]
+    except OSError:
+        return None
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 8:
+            continue
+        try:
+            if _hex_endpoint(fields[1]) == client and _hex_endpoint(fields[2]) == server:
+                return int(fields[7])
+        except (ValueError, struct.error, OSError):
+            continue
+    return None
+
+
+class DashboardServer(ThreadingHTTPServer):
+    """Loopback server that refuses connections opened by other Unix users."""
+
+    daemon_threads = True
+
+    def __init__(self, address: tuple[str, int], handler: type[BaseHTTPRequestHandler],
+                 allowed_uid: int) -> None:
+        self.allowed_uid = allowed_uid
+        self.check_peer = _PROC_NET_TCP.exists()
+        super().__init__(address, handler)
+
+    def verify_request(self, request: Any, client_address: Any) -> bool:
+        # Checked on accept, before a thread is started: another account on a
+        # shared server can neither use a leaked token nor tie up the dashboard.
+        if not self.check_peer:
+            return True
+        uid = peer_uid((client_address[0], client_address[1]),
+                       (self.server_address[0], self.server_address[1]))
+        if uid == self.allowed_uid:
+            return True
+        print(f"ecce-server-web: refused a connection from uid {uid}", file=sys.stderr)
+        return False
 
 
 def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandler]:
@@ -233,10 +290,18 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
     return Handler
 
 
+def make_server(service: AdminService, token: str, *, port: int = 8765,
+                allowed_uid: int | None = None) -> DashboardServer:
+    uid = os.geteuid() if allowed_uid is None else allowed_uid
+    return DashboardServer(("127.0.0.1", port), make_handler(service, token), uid)
+
+
 def serve(service: AdminService, *, port: int = 8765) -> None:
     token = secrets.token_urlsafe(32)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(service, token))
-    server.daemon_threads = True
+    server = make_server(service, token, port=port)
+    if not server.check_peer:
+        print("ecce-server-web: /proc/net/tcp is missing, so other local accounts are not "
+              "refused; keep the dashboard link private.", file=sys.stderr)
     print(f"ECCE server dashboard: http://127.0.0.1:{server.server_address[1]}/#{token}")
     try:
         server.serve_forever()

@@ -1,5 +1,15 @@
 const $ = (id) => document.getElementById(id);
 
+// Read the token once and take it out of the address bar, history and
+// session restore; reloading the page therefore needs the printed link again.
+const TOKEN = window.location.hash.slice(1);
+if (TOKEN) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+function dashboardToken() {
+  if (!TOKEN) throw new Error("Open the dashboard link printed by ecce-server-web (the page forgets it when reloaded).");
+  return TOKEN;
+}
+
 function cell(row, value) {
   const td = document.createElement("td");
   td.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
@@ -71,8 +81,7 @@ function fillGroupChecks(container, groups, selected = []) {
 }
 
 async function get(path) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
+  const token = dashboardToken();
   const response = await fetch(path, {
     cache: "no-store",
     headers: { Authorization: `Bearer ${token}` },
@@ -82,8 +91,7 @@ async function get(path) {
 }
 
 async function post(path, values) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
+  const token = dashboardToken();
   const response = await fetch(path, { method: "POST", cache: "no-store",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(values) });
@@ -93,8 +101,7 @@ async function post(path, values) {
 }
 
 async function createUser(values) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
+  const token = dashboardToken();
   const response = await fetch("/api/users", {
     method: "POST",
     cache: "no-store",
@@ -107,8 +114,7 @@ async function createUser(values) {
 }
 
 async function updateUser(username, values) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
+  const token = dashboardToken();
   const response = await fetch(`/api/users/${encodeURIComponent(username)}`, {
     method: "POST",
     cache: "no-store",
@@ -121,8 +127,7 @@ async function updateUser(username, values) {
 }
 
 async function saveGroup(values, existingName = "") {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
+  const token = dashboardToken();
   const path = existingName ? `/api/groups/${encodeURIComponent(existingName)}` : "/api/groups";
   const response = await fetch(path, {
     method: "POST",
@@ -140,8 +145,7 @@ async function getComputeResource(itemId) {
 }
 
 async function saveComputeResource(values, itemId = "") {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
+  const token = dashboardToken();
   const path = itemId
     ? `/api/catalog/compute-resources/${encodeURIComponent(itemId)}`
     : "/api/catalog/compute-resources";
@@ -161,8 +165,7 @@ async function getDataServer(itemId) {
 }
 
 async function saveDataServer(values, itemId = "") {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
+  const token = dashboardToken();
   const path = itemId
     ? `/api/catalog/data-servers/${encodeURIComponent(itemId)}`
     : "/api/catalog/data-servers";
