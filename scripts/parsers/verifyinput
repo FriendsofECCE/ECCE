@@ -1370,7 +1370,7 @@ def mopac():
 
 
 ECCEQM_KEYWORDS = set(('title charge multiplicity method basis spherical grid grid_prune '
-                   'charges localise localize units maxiter conv_energy conv_grad molden runtype maxsteps opt_conv '
+                   'charges localise localize units maxiter conv_energy conv_grad molden runtype refine_window maxsteps opt_conv '
                    'hessian_step temperature pressure symmetry_number '
                    'polarizability polarisability raman field_step parallel_points guess_mix trace '
                    'excited_states excited_spin excited_method '
