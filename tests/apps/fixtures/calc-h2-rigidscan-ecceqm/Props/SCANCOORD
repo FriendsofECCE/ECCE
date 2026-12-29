@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<vector name="SCANCOORD" rowLabel="Scan Point" rows="13" units="Angstrom">0.60000   0.80000   1.00000   1.20000
+1.40000   1.60000   1.80000   2.00000
+2.20000   2.40000   2.60000   2.80000
+3.00000</vector>

@@ -545,7 +545,9 @@
     <name>Relaxed Scan</name>
     <group>Geometry</group>
     <class>ScanPanel</class>
-    <consumer>true</consumer>
+    <!-- Not a consumer: Rigid Scan shares these keys, and ScanPanel::isRelevant
+         picks one of the two by run type. -->
+    <consumer>false</consumer>
     <property name="SCANCOORD"/>
     <property name="SCANENERGY"/>
     <property name="SCANGEOM"/>

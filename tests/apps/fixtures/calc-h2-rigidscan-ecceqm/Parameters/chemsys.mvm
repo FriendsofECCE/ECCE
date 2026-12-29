@@ -1,0 +1,16 @@
+title: 
+type: molecule
+num_atoms: 2
+atom_info: symbol cart
+atom_list: 
+H -0.0340000000 0.0000000000 0.0000000000
+H 0.5660000000 0.0000000000 0.0000000000
+attr_list:
+ 0.000000   1   0   0   0
+ 0.000000   1   0   0   0
+atom_type_list:
+        1   1
+        1   1
+num_bonds: 1
+bond_list: 
+1 2 1.00000 1

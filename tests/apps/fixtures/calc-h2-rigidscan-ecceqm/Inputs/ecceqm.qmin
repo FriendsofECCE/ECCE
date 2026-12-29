@@ -1,0 +1,26 @@
+title ECCE-QM
+runtype energy
+charge 0
+multiplicity 1
+method b3lyp
+spherical true
+write_orbitals ecceqm.qmorb
+
+basis def2-SVP
+basis_data
+shell H S
+  13.010701 0.019682158
+  1.9622572 0.13796524
+  0.44453796 0.47831935
+shell H S
+  0.12194962 1
+shell H P
+  0.8 1
+end
+geometry
+ H     -0.0340000000     0.0000000000     0.0000000000
+ H     0.5660000000     0.0000000000     0.0000000000
+end
+scan
+  bond 1 2 0.6 3 13
+end

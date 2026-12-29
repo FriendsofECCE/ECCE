@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+
+<GeomConstraintModel>
+
+<Constraint type="Bond">
+  <Group>0 1   </Group> 
+  <Value>0.6  </Value>
+  <Scan steps="12" step="0.2"/>
+</Constraint>
+
+
+</GeomConstraintModel>
