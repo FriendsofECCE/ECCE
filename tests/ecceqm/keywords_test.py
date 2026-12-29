@@ -5,7 +5,7 @@ import os, re, runpy, sys
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 cpp = open(os.path.join(root, "src/qm/input.cpp")).read()
 body = cpp[cpp.index('if (k == "title")'):cpp.index("unknown keyword")]
-real = set(re.findall(r'k == "([a-z_]+)"', body))
+real = set(re.findall(r'k == "([a-z0-9_]+)"', body))
 checker = runpy.run_path(os.path.join(root, "scripts/parsers/verifyinput"))["ECCEQM_KEYWORDS"]
 if real != checker:
     print("input.cpp only:", sorted(real - checker))
