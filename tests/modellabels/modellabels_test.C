@@ -242,6 +242,31 @@ int main(int argc, char** argv)
       }
       CHECK(t2g == 1 && eg >= 1, "Cr(CO)6: %d pi t2g, %d sigma eg", t2g, eg);
    }
+   //  SF6 at the optimised S-F of tests/ecceqm/fixtures/sf6 (#1593).  Both bonding
+   //  t1u levels are sigma(S 3p): the S-F overlap population of 4t1u is twice as
+   //  large from F 2p along the bonds as across them.  The isolated F6 cluster mixes
+   //  its sigma and pi t1u sets about 50/50, so the label must come from the level's
+   //  own orbitals, not from the F6 orbitals it is made of.
+   {
+      const double r = 1.5933083963;
+      std::vector<double> x(21, 0.0);
+      const double dir[6][3] = {{0,-1,0},{0,1,0},{1,0,0},{0,0,-1},{-1,0,0},{0,0,1}};
+      std::vector<std::string> sym = {"S"};
+      for (int k = 0; k < 6; k++) {
+         sym.push_back("F");
+         for (int q = 0; q < 3; q++) x[3*(1+k)+q] = r*dir[k][q];
+      }
+      Labels l = run(sym, x, a, std::vector<int>{1, 2, 3, 4, 5, 6}, true);
+      printf("SF6: %s\n", join(l, 0, l.size(), true).c_str());
+      int t1u = 0;
+      for (size_t i = 0; i < l.size(); i++) {
+         if (l[i].nonbonding || l[i].antibonding || l[i].orbitals.size() != 3) continue;
+         t1u++;
+         CHECK(l[i].full == "\xCF\x83(S 3p)", "SF6: bonding t1u level %zu at %.2f eV is %s (%s)",
+               i, l[i].energy*27.2114, l[i].full.c_str(), l[i].split.c_str());
+      }
+      CHECK(t1u == 2, "SF6: %d bonding t1u levels, expected 2 (3t1u, 4t1u)", t1u);
+   }
    //  Two d-metal atoms at a multiple-bond distance: a doubly degenerate delta pair with two
    //  nodal planes containing the axis, named by the d shell.
    for (int mo = 0; mo < 2; mo++) {

@@ -116,7 +116,7 @@ class ModelDiagram
       bool   nonbonding, antibonding;
       double otherShare;        // the smaller fragment's share of the level
       double sigmaShare;        // central-atom levels: share of the ligand density with no nodal plane containing the bond; -1 if not given
-      string split;             // text on a click: that split, or why the level is nb
+      string split;             // text on a click: the overlap population by nodal type (central atom), or why the level is nb
       double overlap;           // overlap population between the two sides, two electrons in the level
       double overlapParts;      // the sum of its |shell-pair contributions|
       int    nodal;             // nodal planes containing the bond axis: 0 sigma, 1 pi, 2 delta; -1 if not given
