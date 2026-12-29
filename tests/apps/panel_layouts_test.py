@@ -143,6 +143,11 @@ def installCalc():
 def check(display, url, label, mode, expected):
     metricsPath = tempfile.mktemp(prefix="ecce-panels-", suffix=".txt")
     env = {"ECCE_OPEN_PANEL": PANEL}
+    #  #1594: the crash's own stack, from gdb (apps.run's hook).
+    gdbLog = metricsPath + ".gdb"
+    env.update({"ECCE_TEST_GDB": os.environ.get("ECCE_TEST_GDB", "1"),
+                "ECCE_GDB_DEBUGINFOD": "off", "ECCE_GDB_LOG": gdbLog,
+                "G_DEBUG": "fatal-criticals"})
     if mode != "default":
         env["ECCE_PANEL_MODE"] = mode
     authPath = fixture.authFile(
@@ -183,6 +188,10 @@ def check(display, url, label, mode, expected):
     print("      panes: %s  rows: %s  client: %s" % (
         {n: p[:4] for n, p in metrics["panes"].items()}, metrics.get("grid"),
         metrics["client"]))
+    if os.path.exists(gdbLog):
+        print("      gdb (%s):" % gdbLog)
+        for line in open(gdbLog, errors="replace").read().splitlines()[:1500]:
+            print("      | " + line)
 
 
 TOOLS = "Build Selection Atom_Table Residue_Table Symmetry"
