@@ -205,7 +205,8 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
     /** A tinted band over x in [from, to] behind the curves (occupied levels). */
     void setShadeX(double from, double to, bool on = true) { p_shadeOn = on; p_shadeLo = from; p_shadeHi = to; Refresh(); }
     int vLineCount() const { return (int)p_vlines.size(); }
-    /** The line labels the last paint had room for (tests). */
+    /** The line labels the last paint drew as a row; none in tick mode, where
+     *  the names live in the tooltip (tests). */
     const std::vector<wxString>& vLinesShown() const { return p_vlinesShown; }
     /** One line of text after the key's entries (what dots and lines mean). */
     void setKeyNote(const wxString& note) { p_keyNote = note; Refresh(); }
@@ -571,7 +572,6 @@ class XYPlotCanvas : public wxPanel, public PlotWindow
           const wxColour c = p_vlineColours[i].IsOk() ? p_vlineColours[i] : p_palette.axis;
           dc.SetPen(wxPen(c, 3));
           dc.DrawLine(x, p_plot.GetBottom() - kTickLen, x, p_plot.GetBottom());
-          p_vlinesShown.push_back(p_vlines[i].second);
         } else {
           dc.DrawLine(x, p_plot.y, x, p_plot.GetBottom());
         }
