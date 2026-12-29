@@ -726,7 +726,7 @@ void DensityProfilePanel::recompute()
       p_plot->clearCurves();
       p_plot->clearVLines();
       clearMarker();
-      p_text->SetValue("Choose two different atoms.");
+      setText("Choose two different atoms.");
       return;
     }
     LineProfile::Line line = LineProfile::throughAtoms(*p_eval, a, b, p_margin->GetValue(),
@@ -877,7 +877,7 @@ void DensityProfilePanel::recompute()
     text += wxString::Format("contributions sum to the total: max deviation %.1e (total peak %.4g)\n",
                              p_sumError, p_sumPeak);
   p_resultText = text;
-  p_text->SetValue(text);
+  setText(text);
   p_plot->Refresh();
   };
   startJob(atom ? "Averaging around the atom..." : "Computing along the line...", work, finish);
@@ -894,7 +894,7 @@ void DensityProfilePanel::startJob(const wxString& message,
   job->finish = std::move(finish);
   job->message = message;
   p_job = job;
-  p_text->SetValue(message);
+  setText(message);
   if (!p_timer) {
     p_timer.reset(new wxTimer(this));
     Bind(wxEVT_TIMER, &DensityProfilePanel::onTimer, this);
@@ -908,6 +908,29 @@ void DensityProfilePanel::startJob(const wxString& message,
     }
     job->done = true;
   });
+}
+
+//  The note's buffer changes only from the event loop's idle turn: build()
+//  runs inside wxAUI's Show() of a pane not yet laid out, a result can
+//  land inside the progress dialog's Yield, and GTK aborts in its text
+//  b-tree when a GtkTextView's buffer changes under its own layout (#1594).
+void DensityProfilePanel::setText(const wxString& text)
+{
+  p_pendingText = text;
+  if (p_textPending || !wxTheApp) return;
+  p_textPending = true;
+  std::shared_ptr<DensityProfilePanel*> alive = p_alive;
+  wxTheApp->CallAfter([alive]() {
+    DensityProfilePanel *panel = *alive;
+    if (panel && !panel->p_inProgressUpdate) panel->flushText();
+  });
+}
+
+void DensityProfilePanel::flushText()
+{
+  if (!p_textPending) return;
+  p_textPending = false;
+  p_text->ChangeValue(p_pendingText);
 }
 
 void DensityProfilePanel::cancelAverage()
@@ -930,7 +953,7 @@ void DensityProfilePanel::finishAverage(const std::shared_ptr<AverageJob>& job)
   } else if (job->userCancelled) {
     p_plot->clearCurves();
     p_plot->clearVLines();
-    p_text->SetValue("Stopped. Fewer curves (Show: Total density only, or "
+    setText("Stopped. Fewer curves (Show: Total density only, or "
                      "selected orbitals) make the average quicker.");
   }
 }
@@ -958,6 +981,7 @@ void DensityProfilePanel::onTimer(wxTimerEvent&)
   const bool go = !p_progress || p_progress->Update((int)(100*fraction));
   if (!self) return;
   p_inProgressUpdate = false;
+  flushText();                                     // held back by the Yield
   if (!go && p_job) {
     p_job->userCancelled = true;
     p_job->cancel = true;
@@ -1322,7 +1346,7 @@ bool DensityProfilePanel::markPoint(int curve, int index)
   sw->addChild(sep);
   sw->whichChild = SO_SWITCH_ALL;
   getFW().getViewer().refreshRenderArea();
-  p_text->SetValue(p_resultText + wxString::Format(
+  setText(p_resultText + wxString::Format(
       p_lastAtomMode ? "Marked in the 3-D view: sphere of radius %.3f A about the atom\n"
                      : "Marked in the 3-D view: %.3f A along the line\n", ang));
   return true;
@@ -1449,7 +1473,7 @@ std::string DensityProfilePanel::state() const
            p_markAt[1], p_markAt[2], p_markRadius);
   s += buf;
   snprintf(buf, sizeof buf, "progress %d\nstopped %d\n", p_progressShown ? 1 : 0,
-           p_text->GetValue().StartsWith("Stopped.") ? 1 : 0);
+           (p_textPending ? p_pendingText : p_text->GetValue()).StartsWith("Stopped.") ? 1 : 0);
   s += buf;
   s += "difference " + std::to_string(p_fragments.size()) + "\n";
   snprintf(buf, sizeof buf, "mode %s\nquantity %d\nshow %d\nunit %s\ncurves %d\nmarks %d\nsumerror %.3e\n",

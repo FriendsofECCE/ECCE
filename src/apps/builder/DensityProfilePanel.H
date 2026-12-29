@@ -132,6 +132,8 @@ class DensityProfilePanel : public VizPropertyPanel, public ecce::Listener
             std::function<void(AverageJob&)> finish);
       void cancelAverage();
       void finishAverage(const std::shared_ptr<AverageJob>& job);
+      void setText(const wxString& text);
+      void flushText();
       void onTimer(wxTimerEvent& event);
       void applySelection();
       bool applyPick(const std::vector<int>& atoms);
@@ -161,6 +163,8 @@ class DensityProfilePanel : public VizPropertyPanel, public ecce::Listener
       double p_lastCentre[3] = {0, 0, 0};
       double p_axisToAng = 1.0;
       wxString p_resultText;
+      wxString p_pendingText;
+      bool p_textPending = false;
       bool p_marked = false;
       double p_markAt[3] = {0, 0, 0}, p_markRadius = 0;   // radius > 0: a shell about the centre
       std::vector<RadialDist::Curve> p_shown;
