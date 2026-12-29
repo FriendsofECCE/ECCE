@@ -68,8 +68,9 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
 
         def _host_is_local(self) -> bool:
             host = self.headers.get("Host", "").lower()
-            port = str(self.server.server_address[1])
-            return host in {f"127.0.0.1:{port}", f"localhost:{port}"}
+            # Only the bound address: "localhost" may resolve to ::1 first, where
+            # another local user can listen on the same port and catch the token.
+            return host == f"127.0.0.1:{self.server.server_address[1]}"
 
         def _send(self, body: bytes, content_type: str, status: int = 200) -> None:
             self.send_response(status)
