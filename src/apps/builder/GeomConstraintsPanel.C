@@ -29,6 +29,13 @@ using std::string;
 using std::vector;
 
 namespace {
+// "an Energy run", "a Geometry run": the run type names are English words.
+std::string articled(const std::string& word)
+{
+  const bool vowel = !word.empty() && std::string("AEIOUaeiou").find(word[0]) != std::string::npos;
+  return (vowel ? "an " : "a ") + word;
+}
+
 
 enum { ID_CONSTRAIN = wxID_HIGHEST + 700, ID_RESTRAIN, ID_FIX, ID_EDIT,
        ID_REMOVE, ID_CLEAR, ID_LIST, ID_SCAN, ID_SAVE };
@@ -231,7 +238,7 @@ string GeomConstraintsPanel::noteText() const
   } else if (runtype.empty()) {
     s += ": they are saved with the calculation.";
   } else if (p_builder->constraintUse().rigidScan(runtype)) {
-    s += ": a scan is a rigid scan in a " + runtype + " run (nothing relaxes); "
+    s += ": a scan is a rigid scan in " + articled(runtype) + " run (nothing relaxes); "
          "held coordinates are not used. They are kept with the structure.";
   } else if (p_builder->constraintUse().usedBy(runtype)) {
     s += ": used by this calculation (run type " + runtype + ").";
