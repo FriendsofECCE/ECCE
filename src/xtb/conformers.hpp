@@ -58,7 +58,8 @@ struct Conformer {
   double energy = 0;    // hartree
   int mirrorImages = 1;  // 2: its mirror image is another shape of the same molecule
   double population = 0;
-  int site = -1;        // protonation: the atom that took the proton
+  int site = -1;        // protonation: the atom that took the proton; tautomers: that took a hydrogen atom
+  int source = -1;      // tautomers: the atom that gave it up
 };
 // Called from several threads at once; coarse asks for a rough structure.
 using Optimiser = std::function<Optimised(const Molecule&, bool coarse)>;
@@ -73,4 +74,11 @@ std::vector<Conformer> searchConformers(const Molecule& start, const SearchOptio
 // dropped. The proton is the last atom. Writes like searchConformers.
 std::vector<Conformer> protonationSites(const Molecule& start, double window, const Optimiser& optimise,
                                         std::ostream& os);
+
+// Tautomers: a proton goes on each site as in protonationSites, then a hydrogen
+// atom comes off an N, O or S; what keeps the heavy-atom bonds of the molecule
+// and its charge, with a hydrogen atom on another atom (or is the molecule
+// itself), is kept; duplicates and those above window (kJ/mol) are dropped.
+// The atoms keep their order. Writes like searchConformers.
+std::vector<Conformer> tautomers(const Molecule& start, double window, const Optimiser& optimise, std::ostream& os);
 }  // namespace eccextb

@@ -133,10 +133,11 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
       if (value != "gfn2-xtb") stop("the only method is GFN2-xTB");
     } else if (key == "runtype") {
       if (value != "energy" && value != "optimize" && value != "frequency" && value != "optfreq" &&
-          value != "conformers" && value != "protonate" && value != "ts" && value != "irc")
-        stop("runtype is energy, optimize, frequency, optfreq, conformers, protonate, ts or irc");
+          value != "conformers" && value != "protonate" && value != "tautomerize" && value != "ts" && value != "irc")
+        stop("runtype is energy, optimize, frequency, optfreq, conformers, protonate, tautomerize, ts or irc");
       run.conformers = value == "conformers";
       run.protonate = value == "protonate";
+      run.tautomerize = value == "tautomerize";
       run.ts = value == "ts";
       run.irc = value == "irc";
       run.optimize = value == "optimize" || value == "optfreq";
@@ -154,6 +155,8 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
       if (!((run.search.window = real(value)) > 0)) stop("conf_window is above 0 kJ/mol");
     } else if (key == "prot_window") {
       if (!((run.protonationWindow = real(value)) > 0)) stop("prot_window is above 0 kJ/mol");
+    } else if (key == "taut_window") {
+      if (!((run.tautomerWindow = real(value)) > 0)) stop("taut_window is above 0 kJ/mol");
     } else if (key == "conf_starts") {
       if ((run.search.starts = whole(value)) < 1) stop("conf_starts is 1 or more");
     } else if (key == "conf_seed") {
@@ -280,12 +283,13 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
     c.has_value = true;
     c.value = run.scan.start;
     run.scan.on = true;
-    if (run.frequencies || run.conformers || run.protonate || run.ts || run.irc)
+    if (run.frequencies || run.conformers || run.protonate || run.tautomerize || run.ts || run.irc)
       fail("a scan needs runtype optimize (relaxed) or energy (rigid)");
   }
   if ((run.ts || run.irc) && !run.constraints.empty()) fail(std::string("runtype ") + (run.ts ? "ts" : "irc") + " takes no constraints");
   if (run.conformers && !run.constraints.empty()) fail("runtype conformers takes no constraints");
   if (run.protonate && !run.constraints.empty()) fail("runtype protonate takes no constraints");
+  if (run.tautomerize && !run.constraints.empty()) fail("runtype tautomerize takes no constraints");
   if (run.frequencies && run.optimize && !run.constraints.empty())
     fail("optfreq with constraints: frequencies at a held geometry are not those of a minimum; run optimize with the "
          "constraints and a separate frequency run without them");

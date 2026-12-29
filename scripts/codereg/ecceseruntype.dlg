@@ -6,6 +6,7 @@ dialog title="ECCE-SE Editor: Runtype Details"
 
 list CONF = Conformer Search
 list PROT = Protonation Sites
+list TAUT = Tautomers
 list OPT = Geometry|GeoVib
 list ENDS = Transition State (Two Ends)
 list TSFIND = Transition State
@@ -33,3 +34,6 @@ int name=ES.Runtype.ECCESE.ConformerStarts label="Maximum number of start struct
 
 box label="Protonation Sites" when="runtype in @PROT"
 float name=ES.Runtype.ECCESE.ProtonationWindow label="Energy window:" unit=kJ/mol default=120.0 hard="(0..)" soft="[10..400]" export=1
+
+box label="Tautomers" when="runtype in @TAUT"
+float name=ES.Runtype.ECCESE.TautomerWindow label="Energy window:" unit=kJ/mol default=120.0 hard="(0..)" soft="[10..400]" export=1

@@ -45,6 +45,9 @@ int main(int argc, char** argv) try {
     else if (a == "--conf") {
       report = run.conformers = true;
       if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) run.search.window = std::stod(argv[++i]);
+    } else if (a == "--tautomerize") {
+      report = run.tautomerize = true;
+      if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) run.tautomerWindow = std::stod(argv[++i]);
     } else if (a == "--protonate") {
       report = run.protonate = true;
       if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) run.protonationWindow = std::stod(argv[++i]);
@@ -56,7 +59,7 @@ int main(int argc, char** argv) try {
     else if (a[0] != '-' && file.empty()) file = a;
     else throw std::runtime_error("unknown option " + a);
   }
-  if (file.empty()) throw std::runtime_error("usage: ecce-se FILE.sein, or ecce-se FILE.xyz [--chrg N] [--uhf N] [--solvent NAME] [--epsilon X] [--grad] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--protonate [KJ/MOL]] [--starts N] [--xyz OUT.xyz]");
+  if (file.empty()) throw std::runtime_error("usage: ecce-se FILE.sein, or ecce-se FILE.xyz [--chrg N] [--uhf N] [--solvent NAME] [--epsilon X] [--grad] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--protonate [KJ/MOL]] [--tautomerize [KJ/MOL]] [--starts N] [--xyz OUT.xyz]");
   Molecule mol;
   if (isInputFile(file)) {
     if (argc != 2) throw std::runtime_error("an input file takes no other options");
