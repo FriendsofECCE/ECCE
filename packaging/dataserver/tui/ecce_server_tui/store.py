@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import hashlib
 import json
 import os
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
@@ -14,9 +18,18 @@ class StoreError(ValueError):
     pass
 
 
+# Key under which load() remembers which version of accounts.json a snapshot
+# came from; save() refuses a stale snapshot instead of overwriting a change
+# made meanwhile by the web dashboard or another TUI.
+REVISION_KEY = "_revision"
+
+
 class Store:
     def __init__(self, real_home: Path, *, create: bool = True):
         self.root = real_home / ".ECCE" / "dataserver" / "admin"
+        self._thread_lock = threading.RLock()
+        self._lock_depth = 0
+        self._lock_fd: int | None = None
         self.profiles_dir = self.root / "profiles"
         self.database = self.root / "accounts.json"
         self.catalog_file = self.root / "resource-catalog.json"
@@ -26,7 +39,41 @@ class Store:
             os.chmod(self.root, 0o700)
             os.chmod(self.profiles_dir, 0o700)
 
+    @contextlib.contextmanager
+    def lock(self):
+        """Hold admin/.lock, shared by every TUI and dashboard process."""
+        with self._thread_lock:
+            if self._lock_depth == 0:
+                self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+                fd = os.open(self.root / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                except BaseException:
+                    os.close(fd)
+                    raise
+                self._lock_fd = fd
+            self._lock_depth += 1
+            try:
+                yield
+            finally:
+                self._lock_depth -= 1
+                if self._lock_depth == 0 and self._lock_fd is not None:
+                    os.close(self._lock_fd)
+                    self._lock_fd = None
+
+    def _revision(self) -> str | None:
+        try:
+            return hashlib.sha256(self.database.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            return None
+
     def load(self) -> dict[str, Any]:
+        with self.lock():
+            value = self._load_unlocked()
+            value[REVISION_KEY] = self._revision()
+            return value
+
+    def _load_unlocked(self) -> dict[str, Any]:
         if not self.database.exists():
             return {"version": 1, "groups": {}, "users": {}, "profileCatalogs": {}}
         try:
@@ -44,6 +91,17 @@ class Store:
         return value
 
     def save(self, value: dict[str, Any]) -> None:
+        with self.lock():
+            if REVISION_KEY in value and value[REVISION_KEY] != self._revision():
+                raise StoreError(
+                    "The account metadata was changed meanwhile by another "
+                    "administrator (the web dashboard or another TUI). Nothing "
+                    "was saved; reload and make the change again.")
+            data = {key: item for key, item in value.items() if key != REVISION_KEY}
+            self._write_unlocked(data)
+            value[REVISION_KEY] = self._revision()
+
+    def _write_unlocked(self, value: dict[str, Any]) -> None:
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.root, 0o700)
         fd, temporary = tempfile.mkstemp(prefix=".accounts.", dir=self.root)
