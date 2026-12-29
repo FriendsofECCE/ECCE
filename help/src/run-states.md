@@ -17,6 +17,15 @@ the bottom of the Organizer.
   delete them, then save.
 - **Ready**: the input file has been made and the calculation can be
   launched. A Ready calculation whose launch failed shows the reason.
+  Moving atoms in the Builder and saving keeps a calculation Ready: all
+  theory and runtype details are kept and the input file is made again with
+  the new coordinates. Adding, deleting or replacing an atom, or changing the
+  charge or multiplicity, makes it Created again: the Builder says what
+  changed, and the Calculation Editor then puts the runtype details back at
+  their defaults, because they can number atoms (scan coordinates, frozen
+  atoms). Check the geometry constraints and fragment definitions too. An
+  input file edited by hand is not made again; the Calculation Editor asks
+  whether to keep it.
 
 ## While the job is on the machine
 

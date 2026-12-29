@@ -451,6 +451,18 @@ On a submitted or finished calculation it is refused and logs
 `BUILDER: save refused, the calculation is read-only`: state, structure and
 results stay as they are (#1138). `savemenu` follows the menu's enabled state.
 
+On a Ready calculation, a save that keeps the same atoms in the same order
+(same elements and count), the same charge and the same multiplicity keeps
+it Ready: theory and runtype details stay as stored and the input file is
+written again with the new coordinates, through the same `DeckWriter` the
+Calculation Editor's Save uses (#1580). The log says `BUILDER: message:
+Saved.  Only coordinates changed, ...`. Any other change (an atom added,
+removed or replaced, the charge, or `mult`) makes it Created as before; the
+message names the change and says the runtype details go back to their
+defaults in the editor and that constraints and fragment definitions number
+atoms. A deck edited by hand is not rewritten: the calculation becomes
+Created and the editor asks. Test: `apps_builder_keep_ready`.
+
 ## Scripted total charge and multiplicity
 
 `ECCE_CALCED_SCRIPT` and `ECCE_BUILDER_SCRIPT` accept `charge INTEGER` and
@@ -465,7 +477,8 @@ the GUI default. Builder rejects invalid spin without changing it.
 
 CalcEd: `button save` persists the fields and regenerates input. Builder:
 spin is stored immediately, `save` persists the structure charge; then save
-in CalcEd to regenerate input. The regression is in
+in CalcEd to regenerate input (a changed charge or spin makes the calculation
+Created). The regression is in
 `tests/apps/calced_script_solvation_test.py` (`apps_calced_script_solvation`).
 See [Scripting and AI assistants](../help/src/scripting-and-ai.md).
 

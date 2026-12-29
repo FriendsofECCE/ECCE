@@ -1114,6 +1114,7 @@ class Builder: public BuilderGUI,
       PointGroupKeeper p_groupKeeper;
       map<string, bool> p_dirty;
       map<string, bool> p_fragmentsDefined;   // counterpoise fragments not yet stored
+      map<string, bool> p_spinChanged;   // multiplicity stored since the last save
       map<string, bool> p_import;
 
       ewxBitmap p_lockBitmap;

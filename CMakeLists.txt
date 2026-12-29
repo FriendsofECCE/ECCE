@@ -5236,6 +5236,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_save_readonly PROPERTIES TIMEOUT 1200
                        SKIP_RETURN_CODE 77)
+  # A save that only moves atoms keeps a Ready calculation Ready (#1580).
+  add_test(NAME apps_builder_keep_ready
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_keep_ready_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_keep_ready PROPERTIES TIMEOUT 1200
+                       SKIP_RETURN_CODE 77)
   # Builder > Tools > Dock Floating Panels returns panels to an emptied dock
   # (#53), through the builder's ECCE_TEST_DOCK hook.
   add_test(NAME apps_dock

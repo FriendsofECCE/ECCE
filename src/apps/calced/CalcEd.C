@@ -1043,9 +1043,12 @@ void CalcEd::doSetContext(const string& codeName)
     // A new calculation has no saved details that could be reset.
     const std::unique_ptr<GUIValues> saved(p_iCalc->guiparams());
     if (saved && saved->containsKeyPrefix("ES.Runtype"))
-      p_feedback->setMessage("The structure has changed since the Calculation "
-              "Editor was last open.  The runtype details are back at their "
-              "defaults; the theory details are kept.", WxFeedback::WARNING);
+      p_feedback->setMessage("The structure has changed since the input file "
+              "was written.  The runtype details, which can number atoms (scan "
+              "coordinates, frozen atoms), are back at their defaults; the "
+              "theory details are kept.  Check the geometry constraints and "
+              "fragment definitions in the Builder: they number atoms too.",
+              WxFeedback::WARNING);
     p_GUIValues = storedTheoryValues(p_iCalc);
     enableSave();
   } else if (isReady() && !p_iCalc->isInputFileNew()) {
