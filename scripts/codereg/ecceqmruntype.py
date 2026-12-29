@@ -17,6 +17,7 @@ class EcceqmRunTypeFrame(EcceFrame):
 
 
 TS_RUNTYPES = ("Transition State (Opt-TS)", "Transition State (Two Ends)")
+REFINE_RUNTYPES = ("Refine Ensemble (Energy)", "Refine Ensemble (Geometry)")
 
 
 class EcceqmRunTypePanel(EccePanel):
@@ -35,7 +36,7 @@ class EcceqmRunTypePanel(EccePanel):
             vibSizer.AddWidget(self.useRaman)
             self.panelSizer.Add(vibSizer)
 
-        if EcceGlobals.RunType in ("Geometry", "GeoVib") + TS_RUNTYPES:
+        if EcceGlobals.RunType in ("Geometry", "GeoVib", "Refine Ensemble (Geometry)") + TS_RUNTYPES:
             optSizer = EcceBoxSizer(self, label="Geometry Steps", cols=1)
             #  In a scan the limit holds for each point.
             optSizer.AddWidget(EcceSpinCtrl(self,
@@ -79,6 +80,17 @@ class EcceqmRunTypePanel(EccePanel):
                                             export=1)
             tsSizer.AddWidget(self.tsHessEvery)
             self.panelSizer.Add(tsSizer)
+
+        if EcceGlobals.RunType in REFINE_RUNTYPES:
+            refineSizer = EcceBoxSizer(self, label="Refine Ensemble", cols=1)
+            #  Empty keeps every member; the window is on the members' source energies.
+            refineSizer.AddWidget(EcceTextInput(self,
+                                                size=(160, -1),
+                                                name="ES.Runtype.ECCEQM.RefineWindow",
+                                                default="",
+                                                label="Energy window (kJ/mol, empty: all members):",
+                                                export=1))
+            self.panelSizer.Add(refineSizer)
 
         if EcceGlobals.RunType == "Transition State (Two Ends)":
             endsSizer = EcceBoxSizer(self, label="Search from Reactant and Product", cols=1)

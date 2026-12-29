@@ -2034,7 +2034,7 @@ marked (experimental) are newer and less tested.
 
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
-| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF, MP2 (energies only) and DFT (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
+| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC, Refine Ensemble (Energy / Geometry); relaxed scans through Geometry Constraints | HF, MP2 (energies only) and DFT (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Protonation Sites, Tautomers, Solvation Shell, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
@@ -2425,7 +2425,7 @@ points on the path (3-51, 9; deck `ts_images`), not used with a guess. The deck 
 joins the ends; an IRC is the proof. Tests: `tests/ecceqm/two_ends_test.py`,
 `tests/qm/ts_two_ends_test.py`.
 
-ECCE-QM engine, ensembles (#1590, engine only so far; the ECCE side follows): `runtype
+ECCE-QM engine, ensembles (#1590): `runtype
 refine_energy` or `refine_opt` with an `ensemble` block (`member K source_energy_kcal X`,
 atom lines, ..., `end`) re-ranks or re-optimises every member in one run, optional
 `refine_window` (kJ/mol on the source energies). Output to read: the lowest member's usual
@@ -2433,6 +2433,15 @@ output, then `begin conformer_table` (rank, Hartree, kJ/mol, kcal/mol, mirror_im
 population, source_rank) and `begin conformer K relative_kcal X` blocks; `refine_failed K
 reason` for a member that was skipped, `progress refine member=k/N`. Test:
 `tests/qm/refine_test.py`.
+In ECCE: `runtype="Refine Ensemble (Energy)"` or `"Refine Ensemble (Geometry)"`,
+optional key `ES.Runtype.ECCEQM.RefineWindow` (kJ/mol; empty keeps every member). The
+members come from the staged input file `ensemble.xyz`, a multi-frame xyz whose comment
+lines may carry `member K source_energy_kcal X`; ai.ecceqm copies it into the
+`ensemble` block and stops with a message when it is missing or the frames differ in
+their atoms. The run stores `Props/GEOMTRACE` and `Props/CONFREL` like a conformer
+search (lowest first), and `TE` of the lowest member. No Organizer item makes
+`ensemble.xyz` yet (#1590 stage 2b): put the file into the calculation's inputs. Test:
+`tests/ecceqm/refine_input_test.py`.
 
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`

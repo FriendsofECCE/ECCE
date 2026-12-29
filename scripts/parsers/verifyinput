@@ -1416,6 +1416,46 @@ def ecceqmEnds(ends, guess, runtype):
     return bad
 
 
+# A refinement: every member must be the same atoms in the same order as the first.
+def ecceqmEnsemble(ens, runtypeLine, refining, windowLine, geomOpen):
+    bad = 0
+    def stop(line, text):
+        nonlocal bad
+        finding('BAD', line, 'ensemble', text)
+        bad += 1
+    if not ens:
+        stop(runtypeLine, 'runtype refine_energy and refine_opt need an ensemble block of members; ecce-qm stops without one.')
+        return bad
+    if not refining:
+        stop(ens[0], 'An ensemble block needs runtype refine_energy or refine_opt; ecce-qm stops on it.')
+    if geomOpen:
+        stop(geomOpen, 'A refinement takes its structures from the ensemble block, not a geometry block; ecce-qm stops on it.')
+    if not ens[1]:
+        stop(ens[0], "The ensemble block is never closed by an 'end'.")
+        return bad
+    members = ens[2]
+    if not members:
+        stop(ens[0], "The ensemble block has no 'member K' line.")
+        return bad
+    first = members[0][1]
+    if not first:
+        stop(members[0][0], 'Member 1 has no atoms.')
+    for line, symbols, _ in members[1:]:
+        if len(symbols) != len(first):
+            stop(line, 'This member has {} atoms and the first {}; they must be the same atoms.'.format(len(symbols), len(first)))
+        else:
+            for i, (a, b) in enumerate(zip(first, symbols), 1):
+                if a != b:
+                    stop(line, 'Atom {} is {} in the first member and {} here; the atoms must be in the same order in every member.'.format(i, a, b))
+                    break
+    if windowLine and any(m[2] is None for m in members):
+        stop(windowLine, "refine_window needs 'source_energy_kcal X' on every member; ecce-qm stops on it.")
+    if not bad:
+        finding('GOOD', '{}-{}'.format(ens[0], ens[1]), 'ensemble',
+                '{} members of {} atoms, the same atoms in the same order.'.format(len(members), len(first)))
+    return bad
+
+
 def ecceqm():
     L = stripped
     keyword = ECCEQM_KEYWORDS
@@ -1439,10 +1479,11 @@ def ecceqm():
     wantsFit = 0
     wantsDisp = 0
     wantsMix = 0
-    runtypeLine = scanLine = polLine = 0
+    runtypeLine = scanLine = polLine = windowLine = 0
     states, solvent, ivo, excitedFull = 0, 0, 0, False
     ends = {}  # reactant and product: [first line, last line or 0, symbols]
     end, guessSymbols = None, []
+    ens = None  # [first line, last line or 0, members: [line, symbols, source energy text or None]]
     kwLines = []
     for i, original in enumerate(L):
         line = re.sub(r'#.*', '', original, flags=re.ASCII)
@@ -1460,6 +1501,26 @@ def ecceqm():
                         'atom (element and three coordinates); ecce-qm stops on it.')
                 bad += 1
             end[2].append(symbol)
+            continue
+        if ens and not ens[1]:
+            if k == 'end':
+                ens[1] = n
+                continue
+            if k == 'member':
+                m = re.search(r'^(\d+)(?:\s+source_energy_kcal\s+(\S+))?\s*$', rest, re.ASCII)
+                if not m or (m[2] is not None and not re.search('^' + NUM + '$', m[2], re.ASCII)):
+                    finding('BAD', n, 'ensemble', "This member line should read 'member K' or 'member K "
+                            "source_energy_kcal X' (a number), and this reads \"{}\"; ecce-qm stops on it.".format(line.strip()))
+                    bad += 1
+                ens[2].append([n, [], m[2] if m else None])
+                continue
+            symbol = key.capitalize()
+            if not ens[2] or symbol not in Z or not re.search('^' + NUM + r'\s+' + NUM + r'\s+' + NUM + r'(\s|$)', rest, re.ASCII):
+                finding('BAD', n, 'ensemble', 'This line is inside the ensemble block but is neither a member line nor an '
+                        'atom (element and three coordinates) after one; ecce-qm stops on it.')
+                bad += 1
+            else:
+                ens[2][-1][1].append(symbol)
             continue
         if inGeom:
             if k == 'end':
@@ -1588,6 +1649,9 @@ def ecceqm():
         if k in ('reactant', 'product'):
             end = ends[k] = [n, 0, []]
             continue
+        if k == 'ensemble':
+            ens = [n, 0, []]
+            continue
         if k == 'scan':
             inScan, scanLine = 1, n
             continue
@@ -1606,10 +1670,10 @@ def ecceqm():
             badKeyword += 1
             continue
         if k in ('runtype', 'opt_conv'):
-            ok = r'(energy|gradient|optimize|opt|frequency|freq|optfreq|ts|irc)' if k == 'runtype' else r'(normal|tight)'
+            ok = r'(energy|gradient|optimize|opt|frequency|freq|optfreq|ts|irc|refine_energy|refine_opt)' if k == 'runtype' else r'(normal|tight)'
             if not re.search('^' + ok + '$', rest, re.I | re.ASCII):
                 finding('BAD', n, 'keywords', "'{}' takes {}, and this reads "
-                        '"{}"; ecce-qm stops on it.'.format(k, 'energy, gradient, optimize, frequency, optfreq, ts or irc'
+                        '"{}"; ecce-qm stops on it.'.format(k, 'energy, gradient, optimize, frequency, optfreq, ts, irc, refine_energy or refine_opt'
                                                          if k == 'runtype' else 'normal or tight', rest))
                 bad += 1
             elif k == 'runtype':
@@ -1709,6 +1773,13 @@ def ecceqm():
                 finding('BAD', n, 'keywords', "'irc_direction' takes both, forward or backward, "
                         'and this reads "{}"; ecce-qm stops on it.'.format(rest))
                 bad += 1
+        elif k == 'refine_window':
+            if not re.search('^' + NUM + r'(\s|$)', rest, re.ASCII) or float(rest.split()[0]) <= 0:
+                finding('BAD', n, 'keywords', "'refine_window' needs a positive number (kJ/mol), and this reads \"{}\"; "
+                        'ecce-qm stops on it.'.format(rest))
+                bad += 1
+            else:
+                windowLine = n
         elif k in ('field_step', 'conv_energy', 'conv_grad', 'irc_step'):
             if not re.search('^' + NUM + r'(\s|$)', rest, re.ASCII):
                 finding('BAD', n, 'keywords', "'{}' needs a number, and this reads \"{}\".".format(k, rest))
@@ -1737,6 +1808,9 @@ def ecceqm():
     if potentials and ecpRows and ecpClose:
         finding('GOOD', '{}-{}'.format(ecpOpen, ecpClose), 'basis',
                 'Effective core potentials for ' + ', '.join(potentials) + '.')
+    refining = re.search(r'^refine_(energy|opt)$', runtypeGiven, re.ASCII)
+    if ens or refining:
+        bad += ecceqmEnsemble(ens, runtypeLine, refining, windowLine, geomOpen)
     if ends:
         bad += ecceqmEnds(ends, guessSymbols if geomOpen else None, runtypeGiven)
     if not badKeyword:
@@ -1804,8 +1878,8 @@ def ecceqm():
         finding('BAD', 0, 'method', '"{}" is not a method ecce-qm has. It takes hf, mp2, '
                 'svwn, pbe, r2scan, tpss, b3lyp, pbe0, tpssh, cam-b3lyp, wb97x or lc-wpbe, optionally with r, u or ro in '
                 'front.'.format(method))
-    if not geomOpen and ends:
-        pass  # the two ends are the structures; a geometry is a guess
+    if not geomOpen and (ends or ens):
+        pass  # the two ends, or the members, are the structures; a geometry is a guess
     elif not geomOpen:
         finding('BAD', 0, 'geometry', "There is no geometry block, so ecce-qm stops with 'no "
                 "geometry given'.")
@@ -2081,6 +2155,19 @@ def main(argv):
                 solventLine[i] = 1
             if inside and re.search(r'^\s*\$end\b', line, re.I | re.ASCII):
                 inside = False
+    # An ECCE-QM ensemble repeats the structure per member: count the first only.
+    if code == 'ECCE-QM':
+        inside, member = False, 0
+        for i, line in enumerate(lines):
+            text = re.sub(r'#.*', '', line)
+            if re.search(r'^\s*ensemble\s*$', text, re.I | re.ASCII):
+                inside, member = True, 0
+            elif inside and re.search(r'^\s*end\s*$', text, re.I | re.ASCII):
+                inside = False
+            elif inside and re.search(r'^\s*member\b', text, re.I | re.ASCII):
+                member += 1
+            if inside and member > 1:
+                solventLine[i] = 1
     atoms = firstAtom = lastAtom = prevAtom = 0
     runs = []
     # Gaussian takes atom attributes in parentheses, e.g. O(Fragment=1).

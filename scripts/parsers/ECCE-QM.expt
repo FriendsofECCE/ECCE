@@ -168,7 +168,8 @@ root = re.sub(r'\.[^.]*$', '', path, flags=re.ASCII)
 title = os.fsencode(root)
 charge = kv.get(b'charge', b'0')
 runtype = {b'gradient': b'Gradient', b'optimize': b'Geometry', b'frequency': b'Vibration', b'optfreq': b'GeoVib',
-           b'ts': b'Transition State (Opt-TS)', b'irc': b'IRC'}
+           b'ts': b'Transition State (Opt-TS)', b'irc': b'IRC',
+           b'refine_energy': b'Refine Ensemble (Energy)', b'refine_opt': b'Refine Ensemble (Geometry)'}
 # Only a search from a reactant and a product says how it started.
 if b'ts_start' in kv or b'ts_no_barrier' in kv:
     runtype[b'ts'] = b'Transition State (Two Ends)'

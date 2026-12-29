@@ -146,6 +146,8 @@
     <runtype>Transition State (Opt-TS)</runtype>
     <runtype>Transition State (Two Ends)</runtype>
     <runtype>IRC</runtype>
+    <runtype>Refine Ensemble (Energy)</runtype>
+    <runtype>Refine Ensemble (Geometry)</runtype>
   </Theory>
   <Theory category="SCF" name="HF">
     <runtype>Energy</runtype>
@@ -156,6 +158,8 @@
     <runtype>Transition State (Opt-TS)</runtype>
     <runtype>Transition State (Two Ends)</runtype>
     <runtype>IRC</runtype>
+    <runtype>Refine Ensemble (Energy)</runtype>
+    <runtype>Refine Ensemble (Geometry)</runtype>
   </Theory>
   <!-- Energy only: the engine has no MP2 gradient and refuses other run types. -->
   <Theory category="MP2" name="MP2">
@@ -185,6 +189,10 @@
        names are listed as for any other stored input. -->
   <Input   type="auxiliary" mimetype="chemical/x-ecceqm-ends">neb_product.xyz</Input>
   <Input   type="auxiliary" mimetype="chemical/x-ecceqm-ends">neb_guess.xyz</Input>
+  <!-- Refine Ensemble: the structures to refine, one xyz frame per member
+       (comment line "member K source_energy_kcal X"); ai.ecceqm copies them
+       into the input's ensemble block. -->
+  <Input   type="auxiliary" mimetype="chemical/x-ecceqm-ensemble">ensemble.xyz</Input>
 </DataFiles>
 
 <IntegrationFiles>

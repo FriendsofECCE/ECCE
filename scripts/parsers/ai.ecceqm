@@ -45,6 +45,9 @@ XCKeyword = {b'SVWN': b'svwn', b'PBE': b'pbe', b'B3LYP': b'b3lyp', b'PBE0': b'pb
 OPT_TS = b'Transition State (Opt-TS)'
 TWO_ENDS = b'Transition State (Two Ends)'
 TS_RUNTYPES = (OPT_TS, TWO_ENDS)
+REFINE_ENERGY = b'Refine Ensemble (Energy)'
+REFINE_OPT = b'Refine Ensemble (Geometry)'
+REFINE_RUNTYPES = (REFINE_ENERGY, REFINE_OPT)
 
 
 class EcceQM(Generator):
@@ -71,11 +74,15 @@ class EcceQM(Generator):
         # The engine's own limits are not written, so old inputs stay as they are.
         for allowed, key, word, usual in (
                 (True, 'ES.Theory.ECCEQM.MaxIterations', b'maxiter ', 150),
-                (rt in (b'Geometry', b'GeoVib') + TS_RUNTYPES,
+                (rt in (b'Geometry', b'GeoVib', REFINE_OPT) + TS_RUNTYPES,
                  'ES.Runtype.ECCEQM.MaxSteps', b'maxsteps ', 100)):
             limit = v(key)
             if allowed and limit and numeric(limit) > 0 and numeric(limit) != usual:
                 lines.append(word + limit)
+        # In kJ/mol on the members' source energies; empty keeps them all.
+        window = v('ES.Runtype.ECCEQM.RefineWindow')
+        if rt in REFINE_RUNTYPES and window and numeric(window) > 0:
+            lines.append(b'refine_window ' + window)
         if rt == b'IRC':
             lines.extend([b'irc_max_points ' + (v('ES.Runtype.IRC.MaximumStepsValue') or b'20'),
                           b'irc_step ' + (v('ES.Runtype.IRC.StepSize') or b'0.1'),
@@ -206,9 +213,10 @@ class EcceQM(Generator):
     def RunType(self, runtype=b''):
         types = {b'Energy': b'energy', b'Gradient': b'gradient', b'Geometry': b'optimize',
                  b'Vibration': b'frequency', b'GeoVib': b'optfreq',
-                 OPT_TS: b'ts', TWO_ENDS: b'ts', b'IRC': b'irc'}
+                 OPT_TS: b'ts', TWO_ENDS: b'ts', b'IRC': b'irc',
+                 REFINE_ENERGY: b'refine_energy', REFINE_OPT: b'refine_opt'}
         if runtype not in types:
-            self.error(b"unsupported runtype '" + runtype + b"' (ECCE-QM does Energy, Gradient, Geometry, Vibration, GeoVib, Transition State (Opt-TS), Transition State (Two Ends) and IRC)")
+            self.error(b"unsupported runtype '" + runtype + b"' (ECCE-QM does Energy, Gradient, Geometry, Vibration, GeoVib, Transition State (Opt-TS), Transition State (Two Ends), IRC and Refine Ensemble)")
         return types[runtype]
 
     # The basis_data block std2ECCEQM wrote, with its "basis <name>" line.
@@ -229,6 +237,10 @@ class EcceQM(Generator):
     # The geometry block or, for a search from two ends, the blocks of the
     # reactant (this calculation's structure), the product and the guess.
     def QMGeometry(self, *args):
+        if self.value('RunType') in REFINE_RUNTYPES:
+            self.ensembleBlock('ensemble.xyz')
+            self.line = b''
+            return b''
         ends = self.value('RunType') == TWO_ENDS
         self.output.write(b'reactant\n' if ends else b'geometry\n')
         self.chemsys()
@@ -238,6 +250,42 @@ class EcceQM(Generator):
             if os.access('neb_guess.xyz', os.R_OK):
                 self.endBlock(b'geometry', 'neb_guess.xyz')
         return b''
+
+    # The members of a refinement: a multi-frame xyz whose comment lines
+    # carry "member K source_energy_kcal X" (K and X optional). Every frame
+    # must be this calculation's atoms in this order, as for the two ends.
+    def ensembleBlock(self, filename):
+        try:
+            rows = Path(filename).read_bytes().splitlines()
+        except OSError:
+            self.error(b'Refine Ensemble needs the structures to refine: choose the source calculation in the Calculation Editor.', errno.ENOENT)
+        out, member, pos = [], 0, 0
+        while pos < len(rows):
+            if not rows[pos].strip():
+                pos += 1
+                continue
+            member += 1
+            try:
+                count = int(rows[pos].split()[0])
+            except (ValueError, IndexError):
+                self.error(b'ensemble.xyz member %d: the first line is not an atom count.' % member)
+            comment = rows[pos + 1] if pos + 1 < len(rows) else b''
+            atoms = [line.split()[:4] for line in rows[pos + 2:pos + 2 + count]]
+            pos += 2 + count
+            if len(atoms) != count or count != len(self.atoms):
+                self.error(b'member %d has %d atoms and this calculation %d: they must be the same atoms.' % (member, len(atoms), len(self.atoms)))
+            for i, (atom, row) in enumerate(zip(self.atoms, atoms), 1):
+                if len(row) < 4 or atom[0].capitalize() != row[0].capitalize():
+                    self.error(b'atom %d of member %d is %s and in this calculation %s: every member needs the same atoms in the same order.' % (
+                        i, member, row[0] if row else b'missing', atom[0]))
+            energy = re.search(rb'source_energy_kcal\s+(\S+)', comment)
+            if energy and not re.fullmatch(rb'[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?', energy[1]):
+                self.error(b'member %d: source_energy_kcal "%s" is not a number.' % (member, energy[1]))
+            out.append(b'member %d' % member + (b' source_energy_kcal ' + energy[1] if energy else b'') + b'\n' +
+                       b''.join(b' ' + b'     '.join(row) + b'\n' for row in atoms))
+        if not out:
+            self.error(b'ensemble.xyz has no structures to refine.')
+        self.output.write(b'ensemble\n' + b''.join(out) + b'end\n')
 
     # CalcEd wrote the file in this calculation's atom order (nebMatch in
     # QstStructures.C); one of another order would describe another reaction.

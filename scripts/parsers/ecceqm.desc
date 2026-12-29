@@ -54,6 +54,16 @@ Skip=0
 End=^end geometry
 [END]
 
+# A refinement (runtype refine_energy, refine_opt): one structure and one
+# relative energy per member, the lowest first, as ECCE-SE stores conformers.
+[GEOMTRACE][CONFREL]
+Script=ecceqm.parse
+Begin=^begin conformer\s
+Frequency=all
+Skip=0
+End=^end conformer
+[END]
+
 [EGRAD][EGRADVEC]
 Script=ecceqm.parse
 Begin=^begin gradient\b

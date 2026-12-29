@@ -10,7 +10,8 @@ list ENDS = Transition State (Two Ends)
 list TS = Transition State (Opt-TS)
 list IRC = IRC
 list PTS = Geometry|IRC
-list OPT = Geometry|GeoVib|Transition State (Opt-TS)|Transition State (Two Ends)
+list OPT = Geometry|GeoVib|Transition State (Opt-TS)|Transition State (Two Ends)|Refine Ensemble (Geometry)
+list REFINE = Refine Ensemble (Energy)|Refine Ensemble (Geometry)
 
 box label="Frequencies" when="runtype in @VIB"
 check name=ES.Runtype.Vibration.UseRaman label=" Raman activities (about 7 times the cost)" default=0 export=1
@@ -26,6 +27,9 @@ int name=ES.Runtype.TS.HessianEvery label="New Hessian every n steps (0: automat
 box label="Search from Reactant and Product" when="runtype in @ENDS"
 int name=ES.Runtype.TS.Images label="Points on the path (no TS guess):" default=9 hard="[3..51]" soft="[3..51]" export=1
 int name=ES.Runtype.TS.HessianEvery label="New Hessian every n steps (0: automatic):" default=0 hard="[0..)" soft="[0..20]" export=1
+
+box label="Refine Ensemble" when="runtype in @REFINE"
+text name=ES.Runtype.ECCEQM.RefineWindow label="Energy window (kJ/mol, empty: all members):" default="" export=1
 
 box label="Reaction Path" when="runtype in @IRC"
 int name=ES.Runtype.IRC.MaximumStepsValue label="Max points per direction:" default=20 hard="[1..)" soft="[1..200]" export=1
