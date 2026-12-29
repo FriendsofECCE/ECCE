@@ -11,6 +11,7 @@ import socket
 import struct
 import sys
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -165,9 +166,32 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
             if not getattr(self, "_head_only", False):
                 self.wfile.write(body)
 
+        def _send_json(self, value: Any, status: int = 200) -> None:
+            body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+            self._send(body, "application/json; charset=utf-8", status)
+
+        def _fail(self, status: int, message: str) -> None:
+            # app.js reads every /api answer as JSON, errors included.
+            if urlsplit(self.path).path.startswith("/api"):
+                self.close_connection = True
+                self._send_json({"error": message}, status)
+            else:
+                self.send_error(status, message)
+
+        def _server_error(self, operation: str, exc: BaseException) -> None:
+            print(f"ecce-server-web: {operation} failed", file=sys.stderr)
+            traceback.print_exception(type(exc), exc, exc.__traceback__, file=sys.stderr)
+            if isinstance(exc, OSError):
+                detail = exc.strerror or str(exc)
+                if exc.filename:
+                    detail += f" ({exc.filename})"
+            else:
+                detail = "unexpected error; the details are in the ecce-server-web output"
+            self._send_json({"error": f"{operation}: {detail}"}, 500)
+
         def do_GET(self) -> None:
             if not self._is_local_request():
-                self.send_error(403)
+                self._fail(403, "Open the dashboard at the http://127.0.0.1:<port>/ address it printed.")
                 return
             path = urlsplit(self.path).path
             if path in _STATIC:
@@ -193,18 +217,20 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
             if route is None and profile_name and "/" not in profile_name:
                 route = lambda selected_name=profile_name: service.get_profile(selected_name)
             if route is None:
-                self.send_error(404)
+                self._fail(404, "No such page.")
                 return
             if not self._authorized():
-                self.send_error(401, "Open the dashboard link printed when the server started.")
+                self._fail(401, "Open the dashboard link printed when ecce-server-web started.")
                 return
             try:
-                body = json.dumps(route(), ensure_ascii=False).encode("utf-8")
-            except (OSError, ValueError) as exc:
-                body = json.dumps({"error": str(exc)}).encode("utf-8")
-                self._send(body, "application/json; charset=utf-8", 500)
+                result = route()
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, 500)
                 return
-            self._send(body, "application/json; charset=utf-8")
+            except Exception as exc:  # noqa: BLE001 - answer JSON, log the rest
+                self._server_error(f"Could not read {path}", exc)
+                return
+            self._send_json(result)
 
         def do_HEAD(self) -> None:
             self._head_only = True
@@ -212,7 +238,7 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
 
         def do_POST(self) -> None:
             if not self._is_local_request():
-                self.send_error(403)
+                self._fail(403, "Open the dashboard at the http://127.0.0.1:<port>/ address it printed.")
                 return
             path = urlsplit(self.path).path
             is_create_user = path == "/api/users"
@@ -241,22 +267,36 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
             if not any((is_create_user, is_update_user, is_create_group, is_update_group,
                         is_create_resource, is_update_resource, is_create_server, is_update_server,
                         is_create_profile, is_profile_catalog, is_profile_codes)):
-                self.send_error(405, "This dashboard does not support this operation.")
+                self._fail(405, "This dashboard does not support this operation.")
                 return
             if not self._authorized():
-                self.send_error(401, "Open the dashboard link printed when the server started.")
+                self._fail(401, "Open the dashboard link printed when ecce-server-web started.")
                 return
             if self.headers.get_content_type() != "application/json":
-                self.send_error(415, "Send a JSON request.")
+                self._fail(415, "Send a JSON request.")
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
-                self.send_error(400, "Invalid content length.")
+                self._fail(400, "Invalid content length.")
                 return
             if not 1 <= length <= 32768:
-                self.send_error(413, "Request must contain at most 32 KiB of JSON.")
+                self._fail(413, "Request must contain at most 32 KiB of JSON.")
                 return
+            if is_create_user:
+                operation = "Could not create the user"
+            elif is_update_user:
+                operation = f"Could not save user {user_name}"
+            elif is_create_group or is_update_group:
+                operation = "Could not save the group"
+            elif is_create_profile:
+                operation = "Could not create the profile"
+            elif is_profile_catalog or is_profile_codes:
+                operation = f"Could not save profile {profile_name}"
+            elif is_create_resource or is_update_resource:
+                operation = "Could not save the compute resource"
+            else:
+                operation = "Could not save the data server"
             try:
                 raw = self.rfile.read(length)
             except socket.timeout:
@@ -301,21 +341,18 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
                             result = service.save_data_server(values, data_server_id)
                             status = 201 if is_create_server else 200
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-                body = json.dumps({"error": str(exc)}).encode("utf-8")
-                self._send(body, "application/json; charset=utf-8", 400)
+                self._send_json({"error": str(exc)}, 400)
                 return
-            except OSError:
-                body = json.dumps({"error": "Could not save the new user."}).encode("utf-8")
-                self._send(body, "application/json; charset=utf-8", 500)
+            except Exception as exc:  # noqa: BLE001 - answer JSON, log the rest
+                self._server_error(operation, exc)
                 return
-            body = json.dumps(result, ensure_ascii=False).encode("utf-8")
-            self._send(body, "application/json; charset=utf-8", status)
+            self._send_json(result, status)
 
         def do_PUT(self) -> None:
-            self.send_error(405, "This dashboard does not support this operation.")
+            self._fail(405, "This dashboard does not support this operation.")
 
         def do_DELETE(self) -> None:
-            self.send_error(405, "This dashboard does not support this operation.")
+            self._fail(405, "This dashboard does not support this operation.")
 
     return Handler
 
