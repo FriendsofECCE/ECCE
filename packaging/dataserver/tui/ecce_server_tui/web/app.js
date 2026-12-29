@@ -91,6 +91,9 @@ async function request(path, options = {}) {
     init.method = "POST";
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(options.body);
+    if (new TextEncoder().encode(init.body).length > 32768) {
+      throw new Error("This change is larger than the dashboard accepts (32 KiB).");
+    }
   }
   let response;
   try {
