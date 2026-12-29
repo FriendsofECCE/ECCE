@@ -835,6 +835,66 @@ string joinNames(const vector<string>& v)
 }  // namespace
 
 
+void ModelDiagram::mergeNearDegenerate(vector<MoLevel>& real)
+{
+   //  Without symmetry labels the levels were grouped at the print precision,
+   //  so a slightly distorted geometry (a relaxed scan point) splits each
+   //  degenerate pair in two: the model's pair then matched one member and
+   //  the other was unreachable from the diagram (#1212).
+   const double kNear = 5.0e-4;   // Hartree; closer levels are one line on the axis
+   bool ordinals = true;
+   for (const MoLevel& l : real)
+      if (!l.irrep.empty() || l.label.empty() ||
+          l.label.find_first_not_of("0123456789") != string::npos) ordinals = false;
+   vector<MoLevel> merged;
+   for (const MoLevel& l : real) {
+      if (ordinals && !merged.empty() &&
+          fabs(l.energy - merged.back().energy) <= kNear &&
+          (l.occupancy > 0.0) == (merged.back().occupancy > 0.0) &&
+          (l.occupancyBeta > 0.0) == (merged.back().occupancyBeta > 0.0) &&
+          (l.occupancyBeta < 0.0) == (merged.back().occupancyBeta < 0.0)) {
+         MoLevel& m = merged.back();
+         const int nm = (int)m.orbitals.size(), nl = (int)l.orbitals.size();
+         m.energy = (m.energy*nm + l.energy*nl)/(nm + nl);
+         m.occupancy += l.occupancy;
+         if (m.occupancyBeta >= 0.0) m.occupancyBeta += l.occupancyBeta;
+         m.orbitals.insert(m.orbitals.end(), l.orbitals.begin(), l.orbitals.end());
+         m.energies.insert(m.energies.end(), l.energies.begin(), l.energies.end());
+         m.degeneracy = (int)m.orbitals.size();
+         m.nearMerged = true;
+      } else {
+         merged.push_back(l);
+      }
+   }
+   if (merged.size() != real.size()) {
+      for (size_t k = 0; k < merged.size(); k++) merged[k].label = std::to_string(k + 1);
+      real = merged;
+   }
+}
+
+void ModelDiagram::matchCalculated(const vector< vector<int> >& mos, const vector<int>& degeneracy,
+                                   const vector< vector<double> >& O, vector<MoLevel>& real,
+                                   vector<CalcMatch>& out)
+{
+   const size_t nMO = O.empty() ? 0 : O[0].size();
+   out.assign(mos.size(), CalcMatch());
+   for (size_t c = 0; c < mos.size(); c++) {
+      double best = -1.0;
+      for (size_t R = 0; R < real.size(); R++) {
+         double w = 0.0;
+         for (size_t k = 0; k < mos[c].size(); k++)
+            for (size_t q = 0; q < real[R].orbitals.size(); q++) {
+               const int r = real[R].orbitals[q];
+               if (r >= 0 && r < (int)nMO) w += O[mos[c][k]][r]*O[mos[c][k]][r];
+            }
+         double v = sqrt(std::min(1.0, w/degeneracy[c]));
+         //  The same number of orbitals wins a tie.
+         if ((int)real[R].orbitals.size() == degeneracy[c]) v += 1e-6;
+         if (v > best) { best = v; out[c].level = (int)R; out[c].overlap = std::min(1.0, v); }
+      }
+   }
+}
+
 bool ModelDiagram::applicable(const vector<string>& symbols, string& why)
 {
    why.clear();
@@ -1187,41 +1247,7 @@ bool ModelDiagram::build(const Input& in,
          real.push_back(l);
       }
    }
-   //  Without symmetry labels the levels were grouped at the print precision,
-   //  so a slightly distorted geometry (a relaxed scan point) splits each
-   //  degenerate pair in two: the model's pair then matched one member and
-   //  the other was unreachable from the diagram (#1212).
-   {
-      const double kNear = 5.0e-4;   // Hartree; closer levels are one line on the axis
-      bool ordinals = true;
-      for (const MoLevel& l : real)
-         if (!l.irrep.empty() || l.label.empty() ||
-             l.label.find_first_not_of("0123456789") != string::npos) ordinals = false;
-      vector<MoLevel> merged;
-      for (const MoLevel& l : real) {
-         if (ordinals && !merged.empty() &&
-             fabs(l.energy - merged.back().energy) <= kNear &&
-             (l.occupancy > 0.0) == (merged.back().occupancy > 0.0) &&
-             (l.occupancyBeta > 0.0) == (merged.back().occupancyBeta > 0.0) &&
-             (l.occupancyBeta < 0.0) == (merged.back().occupancyBeta < 0.0)) {
-            MoLevel& m = merged.back();
-            const int nm = (int)m.orbitals.size(), nl = (int)l.orbitals.size();
-            m.energy = (m.energy*nm + l.energy*nl)/(nm + nl);
-            m.occupancy += l.occupancy;
-            if (m.occupancyBeta >= 0.0) m.occupancyBeta += l.occupancyBeta;
-            m.orbitals.insert(m.orbitals.end(), l.orbitals.begin(), l.orbitals.end());
-            m.energies.insert(m.energies.end(), l.energies.begin(), l.energies.end());
-            m.degeneracy = (int)m.orbitals.size();
-            m.nearMerged = true;
-         } else {
-            merged.push_back(l);
-         }
-      }
-      if (merged.size() != real.size()) {
-         for (size_t k = 0; k < merged.size(); k++) merged[k].label = std::to_string(k + 1);
-         real = merged;
-      }
-   }
+   mergeNearDegenerate(real);
    vector< vector<double> > O(nf, vector<double>(nMO, 0.0));
    {
       vector< vector<double> > X(nf, vector<double>(nP));
@@ -1270,24 +1296,20 @@ bool ModelDiagram::build(const Input& in,
       }
       real = kept;
    }
-   for (size_t c = 0; c < cl.size(); c++) {
-      Cluster& L = cl[c];
-      double best = -1.0;
-      for (size_t R = 0; R < real.size(); R++) {
-         double w = 0.0;
-         for (size_t k = 0; k < L.mos.size(); k++)
-            for (size_t q = 0; q < real[R].orbitals.size(); q++) {
-               const int r = real[R].orbitals[q];
-               if (r >= 0 && r < (int)nMO) w += O[L.mos[k]][r]*O[L.mos[k]][r];
-            }
-         double v = sqrt(std::min(1.0, w/L.degeneracy));
-         //  The same number of orbitals wins a tie.
-         if ((int)real[R].orbitals.size() == L.degeneracy) v += 1e-6;
-         if (v > best) { best = v; L.realLevel = (int)R; L.overlap = std::min(1.0, v); }
-      }
-      if (L.realLevel >= 0) {
-         L.irrep = real[L.realLevel].irrep;
-         L.base = stripMarks(real[L.realLevel].label);
+   {
+      vector< vector<int> > mos(cl.size());
+      vector<int> dg(cl.size());
+      for (size_t c = 0; c < cl.size(); c++) { mos[c] = cl[c].mos; dg[c] = cl[c].degeneracy; }
+      vector<CalcMatch> m;
+      matchCalculated(mos, dg, O, real, m);
+      for (size_t c = 0; c < cl.size(); c++) {
+         Cluster& L = cl[c];
+         L.realLevel = m[c].level;
+         L.overlap = m[c].overlap;
+         if (L.realLevel >= 0) {
+            L.irrep = real[L.realLevel].irrep;
+            L.base = stripMarks(real[L.realLevel].label);
+         }
       }
    }
 
