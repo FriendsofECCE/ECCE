@@ -990,6 +990,20 @@ static wxDialog *openModalDialog()
 }
 
 
+// A hook argument is one white-space-free word, so a space in a file path
+// comes as %20 (#1596); EcceURL decodes only %3F %23 %25 itself.
+static EcceURL hookURL(const string& s)
+{
+  if (s.compare(0, 5, "file:") != 0) return EcceURL(s);
+  string t;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s.compare(i, 3, "%20") == 0) { t += ' '; i += 2; }
+    else t += s[i];
+  }
+  return EcceURL(t);
+}
+static EcceURL hookURL(const EcceURL& u) { return u; }
+
 void CalcMgr::runTestCommand(const string& line)
 {
   string outcome;
@@ -1002,7 +1016,7 @@ void CalcMgr::runTestCommand(const string& line)
     EcceURL home = central.getDefaultUserHome();
     EcceURL project = home.getChild("session-test");
     if (command == "view") {
-      p_testViewer = viewFile(EcceURL(calcName));
+      p_testViewer = viewFile(hookURL(calcName));
       outcome = p_testViewer->report();
     } else if (command.compare(0, 5, "view-") == 0) {
       if (!p_testViewer) outcome = "error: no viewer";
@@ -1037,7 +1051,7 @@ void CalcMgr::runTestCommand(const string& line)
       string sub, arg;
       args >> sub >> arg;
       if (sub == "show") {
-        WxResourceTreeItemData *node = p_dockDlg ? nullptr : findNode(EcceURL(arg), true, true);
+        WxResourceTreeItemData *node = p_dockDlg ? nullptr : findNode(hookURL(arg), true, true);
         if (p_dockDlg) outcome = "already open";
         else if (!node) outcome = "no such folder";
         else {
@@ -1086,7 +1100,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string r, l, name = "docking";
       args >> r >> l >> name;
-      DockSetupCalc::Made m = DockSetupCalc::create(EcceURL(r).getParent(), name, r, l);
+      DockSetupCalc::Made m = DockSetupCalc::create(hookURL(r).getParent(), name, r, l);
       outcome = m.ok ? "ok url=" + m.url + " ligandatoms=" + m.ligandAtoms + " summary=" + m.summary
                      : "FAIL: " + m.why;
     } else if (command == "importfile") {
@@ -1104,9 +1118,9 @@ void CalcMgr::runTestCommand(const string& line)
               ResourceDescriptor::getResourceDescriptor().getResourceType(
                   "collection", "ecceProject", ""));
       }
-      findNode(EcceURL(proj), true, true);
-      outcome = importFilesAsCalcs(vector<EcceURL>(1, EcceURL(f)),
-                                   EcceURL(proj));
+      findNode(hookURL(proj), true, true);
+      outcome = importFilesAsCalcs(vector<EcceURL>(1, hookURL(f)),
+                                   hookURL(proj));
       if (outcome.empty()) outcome = "done";
     } else if (command == "server") {
       // "server roots|sync|connect NAME|connectlater NAME|connectcancel|activate NAME|copycheck SRC DST|launchcheck URL"
@@ -1124,7 +1138,7 @@ void CalcMgr::runTestCommand(const string& line)
             ref = sshHome = list[i].address;
         EDSIServerCentral servers;
         EcceURL shome = sshHome.empty() ? servers.getUserHome(EcceURL(ref + "Ecce/"))
-                                        : EcceURL(sshHome);
+                                        : hookURL(sshHome);
         ResourceDescriptor& srd = ResourceDescriptor::getResourceDescriptor();
         Resource *parentRes = EDSIFactory::getResource(
             sub == "newproject" ? shome : shome.getChild(b));
@@ -1293,7 +1307,7 @@ void CalcMgr::runTestCommand(const string& line)
           }
         }
       } else if (sub == "copycheck") {
-        string r = crossTreeRefusal(vector<EcceURL>(1, EcceURL(a)), EcceURL(b));
+        string r = crossTreeRefusal(vector<EcceURL>(1, hookURL(a)), hookURL(b));
         outcome = r.empty() ? "allowed" : "refused: " + r;
       } else if (sub == "failafter") {
         // Test only: the next copies between trees fail after N files.
@@ -1302,7 +1316,7 @@ void CalcMgr::runTestCommand(const string& line)
       } else if (sub == "xfer") {
         // "server xfer VERB SOURCE-URL FOLDER-URL": ecce-copy / ecce-move.
         vector<string> lines;
-        moveForCommand(a, vector<EcceURL>(1, EcceURL(b)), c, lines);
+        moveForCommand(a, vector<EcceURL>(1, hookURL(b)), c, lines);
         for (size_t i = 0; i < lines.size(); i++)
           outcome += (i ? ";" : "") + lines[i];
       } else if (sub == "paste") {
@@ -1311,10 +1325,10 @@ void CalcMgr::runTestCommand(const string& line)
         // The failure text is taken from paste() instead of its dialog.
         vector<EcceURL> srcs;
         for (string u = c; !u.empty(); u.clear(), args >> u)
-          srcs.push_back(EcceURL(u));
+          srcs.push_back(hookURL(u));
         WxResourceTreeItemData *from = srcs.empty() ? 0
             : findNode(srcs[0], true, true);
-        WxResourceTreeItemData *to = findNode(EcceURL(b), true, true);
+        WxResourceTreeItemData *to = findNode(hookURL(b), true, true);
         if (!from || !to) {
           outcome = "error: no such node";
         } else {
@@ -1330,14 +1344,14 @@ void CalcMgr::runTestCommand(const string& line)
           outcome = p_pasteMessage.empty() ? "ok" : "refused: " + flat;
         }
       } else if (sub == "launchcheck") {
-        outcome = refuseAddedLaunch(vector<EcceURL>(1, EcceURL(a)))
+        outcome = refuseAddedLaunch(vector<EcceURL>(1, hookURL(a)))
                   ? "refused" : "allowed";
       } else if (sub == "moveto") {
         // "server moveto copy|cut SOURCE-URL FOLDER-URL": the Move to... /
         // Copy to... menu items after the folder dialog.
-        if (!findNode(EcceURL(b), true, true)) outcome = "no such source";
+        if (!findNode(hookURL(b), true, true)) outcome = "no such source";
         else {
-          const string why = transferTo(a == "cut", EcceURL(c));
+          const string why = transferTo(a == "cut", hookURL(c));
           outcome = why.empty() ? "ok" : "refused: " + why;
         }
       }
@@ -1399,7 +1413,7 @@ void CalcMgr::runTestCommand(const string& line)
       vector<ResourceType*> types = rd.getResourceTypes();
       for (size_t i = 0; i < types.size() && !rt; i++)
         if (types[i]->getName() == typeName) rt = types[i];
-      WxResourceTreeItemData *parentNode = findNode(EcceURL(parentUrl),
+      WxResourceTreeItemData *parentNode = findNode(hookURL(parentUrl),
                                                     true, true);
       if (!rt || !parentNode) {
         outcome = !rt ? "no resource type " + typeName : "no parent node";
@@ -1479,7 +1493,7 @@ void CalcMgr::runTestCommand(const string& line)
           outcome += all[i].site ? "(site)" : "";
         }
       } else {
-        WxResourceTreeItemData *wfNode = findNode(EcceURL(wfUrl), true, true);
+        WxResourceTreeItemData *wfNode = findNode(hookURL(wfUrl), true, true);
         Session *wf = wfNode ? dynamic_cast<Session*>(wfNode->getResource()) : 0;
         SessionProjectContextPanel *spc = 0;
         WorkflowPanel *wp = 0;
@@ -1494,7 +1508,7 @@ void CalcMgr::runTestCommand(const string& line)
             !src.empty() && src != "-") {
           vector<Resource*> members = wf->getMembers();
           for (size_t i = 0; i < members.size(); i++)
-            if (members[i]->getURL() == EcceURL(src)) source = members[i];
+            if (members[i]->getURL() == hookURL(src)) source = members[i];
         }
         if (!wf || !wp) outcome = "no workflow panel";
         else if (command == "workflowrecipe") {
@@ -1552,7 +1566,7 @@ void CalcMgr::runTestCommand(const string& line)
           }
         } else if (command == "workflowrecipehere") {
           wp->closeRecipe();
-          const string labels = wp->rightClick(EcceURL(rid), false);
+          const string labels = wp->rightClick(hookURL(rid), false);
           RecipePanel *panel = labels.find("Apply Recipe from here") != string::npos
                                    ? wp->recipeFromHere() : 0;
           for (int i = 0; i < 4; i++) wxYield();
@@ -1621,23 +1635,23 @@ void CalcMgr::runTestCommand(const string& line)
           for (size_t i = 0; i < t.size(); i++) if (t[i] == '\n') t[i] = '|';
           outcome = "ok " + t;
         } else if (command == "workflowstructure") {
-          PropertyTask *from = dynamic_cast<PropertyTask*>(EDSIFactory::getResource(EcceURL(vid)));
+          PropertyTask *from = dynamic_cast<PropertyTask*>(EDSIFactory::getResource(hookURL(vid)));
           ChemistryTask *to = 0;
           vector<Resource*> members = wf->getMembers();
           for (size_t i = 0; i < members.size(); i++)
-            if (members[i]->getURL() == EcceURL(rid)) to = dynamic_cast<ChemistryTask*>(members[i]);
+            if (members[i]->getURL() == hookURL(rid)) to = dynamic_cast<ChemistryTask*>(members[i]);
           Fragment *frag = from ? from->fragment() : 0;
           if (!to || !frag) outcome = "error: no such step or structure";
           else {
             to->fragment(frag);
-            outcome = "ok " + structureStored(EcceURL(rid));
+            outcome = "ok " + structureStored(hookURL(rid));
           }
           delete frag;
         } else if (command == "workflowmark") {
           Resource *step = 0;
           vector<Resource*> members = wf->getMembers();
           for (size_t i = 0; i < members.size(); i++)
-            if (members[i]->getURL() == EcceURL(rid)) step = members[i];
+            if (members[i]->getURL() == hookURL(rid)) step = members[i];
           if (!step) outcome = "error: no such step";
           else {
             const string ns = VDoc::getEcceNamespace();
@@ -1654,8 +1668,8 @@ void CalcMgr::runTestCommand(const string& line)
           Resource *from = 0, *to = 0;
           vector<Resource*> members = wf->getMembers();
           for (size_t i = 0; i < members.size(); i++) {
-            if (members[i]->getURL() == EcceURL(rid)) from = members[i];
-            if (members[i]->getURL() == EcceURL(vid)) to = members[i];
+            if (members[i]->getURL() == hookURL(rid)) from = members[i];
+            if (members[i]->getURL() == hookURL(vid)) to = members[i];
           }
           if (!from || !to) outcome = "error: no such step";
           else {
@@ -1736,10 +1750,10 @@ void CalcMgr::runTestCommand(const string& line)
       while (args >> w) {
         if (w.compare(0, 5, "link=") == 0) links.push_back(w.substr(5));
         else if (w == "autolinks") autoLinks = true;
-        else urls.push_back(EcceURL(w));
+        else urls.push_back(hookURL(w));
       }
       Session *into = target.find("://") == string::npos ? 0 :
-          dynamic_cast<Session*>(EDSIFactory::getResource(EcceURL(target)));
+          dynamic_cast<Session*>(EDSIFactory::getResource(hookURL(target)));
       vector<Resource*> calcs;
       if (command == "workflowcreate") {
         outcome = workflowCreateForCommand(target, urls, links, autoLinks);
@@ -1888,7 +1902,7 @@ void CalcMgr::runTestCommand(const string& line)
       } else {
         args >> a;
       }
-      WxResourceTreeItemData *wfNode = findNode(EcceURL(a), true, true);
+      WxResourceTreeItemData *wfNode = findNode(hookURL(a), true, true);
       Session *wf = wfNode ? dynamic_cast<Session*>(wfNode->getResource()) : 0;
       ResourceType *rt = 0;
       if (command == "workflowstep" || command == "workflowdialogshot" ||
@@ -1903,21 +1917,21 @@ void CalcMgr::runTestCommand(const string& line)
         if (!wf || url.empty() || url == "-") return 0;
         vector<Resource*> members = wf->getMembers();
         for (size_t i = 0; i < members.size(); i++)
-          if (members[i]->getURL() == EcceURL(url)) return members[i];
+          if (members[i]->getURL() == hookURL(url)) return members[i];
         return 0;
       };
       if (command == "workflowmake" || command == "workflowmove") {
         // workflowmake CALC [NAME]; workflowmove CALC WF (a is the calc)
-        WxResourceTreeItemData *cn = findNode(EcceURL(a), true, true);
+        WxResourceTreeItemData *cn = findNode(hookURL(a), true, true);
         Resource *calc = cn ? cn->getResource() : 0;
         Session *into = command == "workflowmove"
-            ? dynamic_cast<Session*>(EDSIFactory::getResource(EcceURL(b))) : 0;
+            ? dynamic_cast<Session*>(EDSIFactory::getResource(hookURL(b))) : 0;
         EcceURL wfUrl;
         if (!calc) outcome = "error: no such calculation";
         else if (command == "workflowmove" && !into)
           outcome = "error: no such workflow";
         else {
-          const string leaf = EcceURL(a).getFilePathTail();
+          const string leaf = hookURL(a).getFilePathTail();
           string name = (command == "workflowmake" && !b.empty()) ? b
                         : leaf + "_workflow";
           string why = moveIntoWorkflow(calc, into, name, &wfUrl);
@@ -1952,7 +1966,7 @@ void CalcMgr::runTestCommand(const string& line)
           if (made && (!geomFrom.empty() || setCharge != -99 || setMult)) {
             ChemistryTask *task = dynamic_cast<ChemistryTask*>(made);
             PropertyTask *from = geomFrom.empty() ? dynamic_cast<PropertyTask*>(made)
-                : EDSIFactory::getPropertyTask(EcceURL(geomFrom));
+                : EDSIFactory::getPropertyTask(hookURL(geomFrom));
             Fragment *frag = from ? from->fragment() : 0;
             if (frag && task) {
               if (setCharge != -99) frag->charge(setCharge);
@@ -2013,7 +2027,7 @@ void CalcMgr::runTestCommand(const string& line)
         }
       } else if (command == "workflowcopy") {
         //  Not an ICalculation: a GROMACS or LAMMPS run is an MdTask.
-        Resource *from = EDSIFactory::getResource(EcceURL(b));
+        Resource *from = EDSIFactory::getResource(hookURL(b));
         EcceURL to = wf->getURL().getChild(c);
         if (!from || !from->copy(to)) outcome = "error: copy failed";
         else {
@@ -2171,7 +2185,7 @@ void CalcMgr::runTestCommand(const string& line)
         if (!wp) outcome = "no workflow panel";
         else {
           if (!c.empty()) {      // an optional box to show selected
-            p_contextPanel->selectResource(EcceURL(c));
+            p_contextPanel->selectResource(hookURL(c));
             wxYield();
           }
           ToolTabs::screenWindow(this)->SetSize(1300, 900);     // the whole drawing and the code bar
@@ -2198,10 +2212,10 @@ void CalcMgr::runTestCommand(const string& line)
         if (!rt || !wp || code >= WorkflowSteps::codes().size())
           error = "no resource type, panel or code";
         else if (c == "panel") {
-          if (d != "-") wp->pick(EcceURL(d), false);
+          if (d != "-") wp->pick(hookURL(d), false);
           wp->codeClicked(code);
         } else {
-          if (d != "-") p_contextPanel->selectResource(EcceURL(d));
+          if (d != "-") p_contextPanel->selectResource(hookURL(d));
           p_testCreateError = &error;
           createResource(rt, wfNode, false);
           p_testCreateError = 0;
@@ -2225,7 +2239,7 @@ void CalcMgr::runTestCommand(const string& line)
         WorkflowPanel *wp = spc ? spc->getWorkflowPanel() : 0;
         if (!wp) outcome = "no workflow panel";
         else {
-          string got = wp->rightClick(EcceURL(b), false);
+          string got = wp->rightClick(hookURL(b), false);
           outcome = got.compare(0, 6, "error:") == 0 ? got : "ok " + got;
         }
       } else if (command == "workflowdialogcluster") {
@@ -2278,7 +2292,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string parentUrl, runDir;
       args >> parentUrl >> runDir;
-      WxResourceTreeItemData *parentNode = findNode(EcceURL(parentUrl),
+      WxResourceTreeItemData *parentNode = findNode(hookURL(parentUrl),
                                                     true, true);
       string message, made;
       if (parentNode)
@@ -2298,7 +2312,7 @@ void CalcMgr::runTestCommand(const string& line)
       if (gro == "-") gro.clear();
       if (top == "-") top.clear();
       if (tpr == "-") tpr.clear();
-      WxResourceTreeItemData *parentNode = findNode(EcceURL(parentUrl),
+      WxResourceTreeItemData *parentNode = findNode(hookURL(parentUrl),
                                                     true, true);
       string made;
       if (parentNode)
@@ -2315,7 +2329,7 @@ void CalcMgr::runTestCommand(const string& line)
       string studyUrl, kind, mdp, gro, top, message;
       args >> studyUrl >> kind >> mdp >> gro >> top;
       // Fresh: the study may have been made after the tree read its folder.
-      WxResourceTreeItemData *node = findNodeFresh(EcceURL(studyUrl), true);
+      WxResourceTreeItemData *node = findNodeFresh(hookURL(studyUrl), true);
       WxResourceTreeItemData *study = gromacsStudyNode();
       string made;
       if (study)
@@ -2328,12 +2342,12 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "delete") {
       // "delete URL": Edit > Delete with its question answered Yes; the
       // answer has the question, or why it is not allowed.
-      Resource *res = EDSIFactory::getResource(EcceURL(calcName));
+      Resource *res = EDSIFactory::getResource(hookURL(calcName));
       bool allowed = false;
       string question;
       if (res) res->getDeleteMessage(allowed, question);
       std::replace(question.begin(), question.end(), '\n', ' ');
-      if (allowed) allowed = p_treeCtrl->removeFromTree(EcceURL(calcName), true);
+      if (allowed) allowed = p_treeCtrl->removeFromTree(hookURL(calcName), true);
       outcome = (allowed ? "ok " : "error: ") + question;
     } else if (command == "gmximportsel") {
       // "gmximportsel PROJECT-URL RUN-DIR": File > Import GROMACS Run...
@@ -2341,7 +2355,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string parentUrl, runDir, message;
       args >> parentUrl >> runDir;
-      findNode(EcceURL(parentUrl), true, true);
+      findNode(hookURL(parentUrl), true, true);
       string made = importGromacsFrom(runDir, message);
       outcome = (made.empty() || !message.empty()) ? "error: " + message
               : "ok " + made;
@@ -2352,7 +2366,7 @@ void CalcMgr::runTestCommand(const string& line)
       while (wxGetLocalTimeMillis() < end) { wxYield(); wxMilliSleep(20); }
       outcome = "ok";
     } else if (command == "state") {
-      Resource *res = EDSIFactory::getResource(EcceURL(calcName));
+      Resource *res = EDSIFactory::getResource(hookURL(calcName));
       ICalculation *icalc = dynamic_cast<ICalculation*>(res);
       outcome = icalc ? ResourceUtils::stateToString(icalc->getState())
                       : "no such calculation";
@@ -2362,7 +2376,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string u, n;
       args >> u >> n;
-      TaskJob *job = dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(u)));
+      TaskJob *job = dynamic_cast<TaskJob*>(EDSIFactory::getResource(hookURL(u)));
       int found = -1;
       for (int i = 0; i <= (int)WxState::OUT_OF_CONTACT; i++)
         if (WxState::getName((ResourceDescriptor::RUNSTATE)i, false) == n) found = i;
@@ -2415,7 +2429,7 @@ void CalcMgr::runTestCommand(const string& line)
       }
     } else if (command == "select") {
       // "select URL": select that node as a click does
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       if (!node) outcome = "not in the tree";
       else { p_treeCtrl->SelectItem(node->GetId()); outcome = "ok"; }
     } else if (command == "desk") {
@@ -2460,7 +2474,7 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = n ? n->getUrl().toString() : "none";
     } else if (command == "treechildren") {
       // "treechildren URL": the names of the node's children in the tree
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), false, false);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), false, false);
       if (!node) outcome = "not in the tree";
       else {
         outcome = "ok";
@@ -2481,7 +2495,7 @@ void CalcMgr::runTestCommand(const string& line)
       SessionProjectContextPanel *spc =
           dynamic_cast<SessionProjectContextPanel*>(p_contextPanel);
       WorkflowPanel *wp = spc ? spc->getWorkflowPanel() : 0;
-      outcome = !wp ? "no workflow view" : "ok " + wp->boxPoint(EcceURL(calcName));
+      outcome = !wp ? "no workflow view" : "ok " + wp->boxPoint(hookURL(calcName));
     } else if (command == "tablerow") {
       // "tablerow ROW": "X Y URL", the screen centre of that row of the
       // project or workflow/study folder table, for a real click (#951).
@@ -2503,7 +2517,7 @@ void CalcMgr::runTestCommand(const string& line)
       ProjectContextPanel *t = tableOf(p_contextPanel);
       if (!t) outcome = "no table";
       else {
-        if (command == "tableselect") t->selectResources(vector<EcceURL>(1, EcceURL(calcName)));
+        if (command == "tableselect") t->selectResources(vector<EcceURL>(1, hookURL(calcName)));
         outcome = "ok";
         for (const EcceURL &u : t->getSelections()) outcome += " " + u.toString();
       }
@@ -2530,7 +2544,7 @@ void CalcMgr::runTestCommand(const string& line)
       // tree reload or a move does) and leave the panel shown as it is,
       // the state until the selection moves on (#1431).  Answers the URL
       // the panel names.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       if (!node) outcome = "not in the tree";
       else {
         p_treeCtrl->Delete(node->GetId());
@@ -2600,8 +2614,8 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "panelmessage") {
       // "panelmessage URL": select the node already in the tree and tell
       // the no-access panel's text (newlines shown as |), if that is shown.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, false);
-      if (!node) node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, false);
+      if (!node) node = findNode(hookURL(calcName), true, true);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -2616,8 +2630,8 @@ void CalcMgr::runTestCommand(const string& line)
       }
     } else if (command == "panelkind") {
       // "panelkind URL": select the node and tell which panel class shows.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, false);
-      if (!node) node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, false);
+      if (!node) node = findNode(hookURL(calcName), true, true);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -2634,7 +2648,7 @@ void CalcMgr::runTestCommand(const string& line)
       // "foldertable URL": select that folder, wait until its table is
       // built, and tell the rows shown and the seconds it took (#675).
       wxStopWatch watch;
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -2662,7 +2676,7 @@ void CalcMgr::runTestCommand(const string& line)
           outcome += (outcome.empty() ? "" : ",") + t->getApplicationType();
         }
       } else if (sub == "missing") {
-        TaskJob *task = dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(url)));
+        TaskJob *task = dynamic_cast<TaskJob*>(EDSIFactory::getResource(hookURL(url)));
         const JCode *code = task ? task->application() : 0;
         outcome = !task ? "no calculation" : !code ? "no code"
                 : code->missingPack().empty() ? "none"
@@ -2671,7 +2685,7 @@ void CalcMgr::runTestCommand(const string& line)
         outcome = "usage: packs codes | packs missing URL";
       }
     } else if (command == "summary") {
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -2810,7 +2824,7 @@ void CalcMgr::runTestCommand(const string& line)
       walk(p_treeCtrl->GetRootItem(), 0);
     } else if (command == "toolsmenu") {
       // "toolsmenu <url>": the labels of the Tools menu for <url>.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), false, false);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), false, false);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -2888,7 +2902,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "contextmenu") {
       // "contextmenu <url>": the tree's item-menu event for <url>, as a
       // right click sends it, then the labels of the menu's New submenu.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), false, false);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), false, false);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -2921,7 +2935,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::ifstream in(file.c_str());
       std::stringstream text;
       text << in.rdbuf();
-      progressUpdate(EcceURL(url), in ? text.str() : string());
+      progressUpdate(hookURL(url), in ? text.str() : string());
       outcome = in ? "ok" : "no file " + file;
     } else if (command == "contact") {
       // "contact <url> lost <epoch>" or "contact <url> ok", as the job
@@ -2929,7 +2943,7 @@ void CalcMgr::runTestCommand(const string& line)
       const string url = calcName.substr(0, calcName.find(' '));
       const string value = calcName.size() > url.size() + 1
                            ? calcName.substr(url.size() + 1) : string("ok");
-      contactUpdate(EcceURL(url), value, "");
+      contactUpdate(hookURL(url), value, "");
       outcome = "ok";
     } else if (command == "checklines") {
       // "checklines <url> <line>|<line>": what a machine check said.
@@ -2940,8 +2954,8 @@ void CalcMgr::runTestCommand(const string& line)
       for (size_t at; (at = rest.find('|')) != string::npos; rest.erase(0, at + 1))
         lines.push_back(rest.substr(0, at));
       if (!rest.empty()) lines.push_back(rest);
-      p_machineCheck[progressKey(EcceURL(url))] = lines;
-      contactChanged(EcceURL(url));
+      p_machineCheck[progressKey(hookURL(url))] = lines;
+      contactChanged(hookURL(url));
       outcome = "ok";
     } else if (command == "fold") {
       // "fold open|shut", as a click on the box's heading does.
@@ -2959,7 +2973,7 @@ void CalcMgr::runTestCommand(const string& line)
       string url, reason;
       args >> url;
       std::getline(args >> std::ws, reason);
-      vector<EcceURL> sel(1, EcceURL(url));
+      vector<EcceURL> sel(1, hookURL(url));
       vector<string> lines;
       annotateForCommand(sel, command == "exclude" ? reason : string(), lines,
                          "excluded");
@@ -2967,7 +2981,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "treetip") {
       // "treetip <url>": font strike and text colour of the tree item; an
       // excluded calculation is not marked in the GUI (#805).
-      WxResourceTreeItemData *node = p_treeCtrl->findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = p_treeCtrl->findNode(hookURL(calcName), true, true);
       if (!node) outcome = "no node";
       else {
         wxColour c = p_treeCtrl->GetItemTextColour(node->GetId());
@@ -2978,7 +2992,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "treeimage") {
       // "treeimage <url>": whether the row has a background colour (none
       // should), and which ink its icon is drawn in: none, ssh or server.
-      WxResourceTreeItemData *node = p_treeCtrl->findNode(EcceURL(calcName),
+      WxResourceTreeItemData *node = p_treeCtrl->findNode(hookURL(calcName),
                                                           true, true);
       if (!node || !node->getResource()) outcome = "no node";
       else {
@@ -2993,7 +3007,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "treestate") {
       // "treestate <url>": the tree icon shown, against those of running
       // and of out of contact.
-      WxResourceTreeItemData *node = p_treeCtrl->findNode(EcceURL(calcName),
+      WxResourceTreeItemData *node = p_treeCtrl->findNode(hookURL(calcName),
                                                           true, true);
       if (!node) {
         outcome = "no node";
@@ -3019,7 +3033,7 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = "ok";
     } else if (command == "treeicon") {
       // "treeicon <url>": a checksum of the pixels of the state icon shown.
-      WxResourceTreeItemData *node = p_treeCtrl->findNode(EcceURL(calcName),
+      WxResourceTreeItemData *node = p_treeCtrl->findNode(hookURL(calcName),
                                                           true, true);
       wxImageList *list = p_treeCtrl->GetStateImageList();
       int state = node ? p_treeCtrl->GetItemState(node->GetId()) : -1;
@@ -3252,7 +3266,7 @@ void CalcMgr::runTestCommand(const string& line)
       while (!measured.empty() && (measured[0] == ' ' || measured[0] == '\t'))
         measured.erase(0, 1);
       if (measured == "-") measured.clear();
-      DockCompareWindow *d = new DockCompareWindow(this, EcceURL(url), window);
+      DockCompareWindow *d = new DockCompareWindow(this, hookURL(url), window);
       string why;
       if (!d->ok(why)) outcome = "failed: " + why;
       else {
@@ -3569,7 +3583,7 @@ void CalcMgr::runTestCommand(const string& line)
       // "table [PROJECT-URL]": select the project (when given) and report
       // its table's Progress cells, one "name=text" each.
       if (!calcName.empty()) {
-        WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+        WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
         if (node) p_treeCtrl->SelectItem(node->GetId());
       }
       for (int i = 0; i < 5; i++) wxYield();
@@ -3593,7 +3607,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "menulabels") {
       // "menulabels <url>": the labels of that item's context menu, "/"
       // between a submenu and its items, " | " between entries.
-      WxResourceTreeItemData *node = p_treeCtrl->findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = p_treeCtrl->findNode(hookURL(calcName), true, true);
       if (!node) outcome = "no node";
       else {
         // select= and menu= are milliseconds: the selection's desk and the
@@ -3692,7 +3706,7 @@ void CalcMgr::runTestCommand(const string& line)
       ResourceType *rt = code == "project"
           ? nrd.getResourceType("collection", "ecceProject", "")
           : nrd.getResourceType("virtual_document", "ecceCalculation", code);
-      WxResourceTreeItemData *parentNode = findNode(EcceURL(parentUrl),
+      WxResourceTreeItemData *parentNode = findNode(hookURL(parentUrl),
                                                     true, true);
       if (!rt || !parentNode) {
         outcome = !rt ? "no resource type " + code : "no parent node";
@@ -3777,7 +3791,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "click") {
       // "click URL": selects a row already in the tree as a click does,
       // with no tree loading first (unlike "summary").
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), false, false);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), false, false);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -3788,7 +3802,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string url, how;
       args >> url >> how;
-      WxResourceTreeItemData *node = findNode(EcceURL(url), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(url), true, true);
       if (!node) {
         outcome = "not in the tree";
       } else {
@@ -3836,7 +3850,7 @@ void CalcMgr::runTestCommand(const string& line)
       while (args >> u) {
         if (u.compare(0, 3, "on=") == 0) target.machine = u.substr(3);
         else if (u.compare(0, 8, "profile=") == 0) target.profile = u.substr(8);
-        else urls.push_back(EcceURL(u));
+        else urls.push_back(hookURL(u));
       }
       launchSelected(urls, false, &outcome, png, target);
     } else if (command == "launchselectedasync") {
@@ -3845,7 +3859,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string u;
       vector<EcceURL> urls;
-      while (args >> u) urls.push_back(EcceURL(u));
+      while (args >> u) urls.push_back(hookURL(u));
       launchSelectedAsync(urls, &outcome);
     } else if (command == "launchselectedstatus") {
       outcome = launchBatchStatus();
@@ -3863,7 +3877,7 @@ void CalcMgr::runTestCommand(const string& line)
       string readyId;
       while (args >> u) {
         if (u.compare(0, 6, "jobid=") == 0) readyId = u.substr(6);
-        else urls.push_back(EcceURL(u));
+        else urls.push_back(hookURL(u));
       }
       reconnectSelected(urls, false, &outcome, png, command == "reconnectselectedlist",
                         0, readyId);
@@ -3878,7 +3892,7 @@ void CalcMgr::runTestCommand(const string& line)
       vector<string> sources;
       while (args >> s) sources.push_back(s);
       outcome = gromacsFromSources(mdp, gro, top, suffix == "-" ? "" : suffix,
-                                   folder == "-" ? EcceURL() : EcceURL(folder),
+                                   folder == "-" ? EcceURL() : hookURL(folder),
                                    sources);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
@@ -3896,14 +3910,14 @@ void CalcMgr::runTestCommand(const string& line)
         vector<string> sources;
         while (args >> s) sources.push_back(s);
         startAnotherCode(type, suffix == "-" ? "" : suffix,
-                         folder == "-" ? EcceURL() : EcceURL(folder), sources,
+                         folder == "-" ? EcceURL() : hookURL(folder), sources,
                          false, &outcome);
       }
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
     } else if (command == "fukui") {
       // "fukui URL": Create Fukui Calculations; newlines as " | ".
-      createFukui(EcceURL(calcName), &outcome);
+      createFukui(hookURL(calcName), &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
     } else if (command == "newseries") {
@@ -3914,7 +3928,7 @@ void CalcMgr::runTestCommand(const string& line)
       args >> t;
       vector<string> sources;
       while (args >> s) sources.push_back(s);
-      newSeries(EcceURL(t), sources, &outcome);
+      newSeries(hookURL(t), sources, &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
     } else if (command == "umbrellawindows" || command == "umbrellarunall") {
@@ -3931,7 +3945,7 @@ void CalcMgr::runTestCommand(const string& line)
       args >> u >> spacing >> from >> to >> eq >> prod;
       if (from == "-") from.clear();
       if (to == "-") to.clear();
-      MdTask *pull = dynamic_cast<MdTask*>(EDSIFactory::getResource(EcceURL(u)));
+      MdTask *pull = dynamic_cast<MdTask*>(EDSIFactory::getResource(hookURL(u)));
       string why, said;
       vector<UmbrellaWindows::Window> windows;
       vector<string> names;
@@ -3969,7 +3983,7 @@ void CalcMgr::runTestCommand(const string& line)
         else if (w == "replace") replace = true;
         else png = w;
       }
-      Resource *folder = EDSIFactory::getResource(EcceURL(f));
+      Resource *folder = EDSIFactory::getResource(hookURL(f));
       BatchSmilesDialog *d = new BatchSmilesDialog(winParent(), folder ? folder->getName() : "?",
                                                    folderCalculations(folder)); onHost(d);
       string why;
@@ -3983,7 +3997,7 @@ void CalcMgr::runTestCommand(const string& line)
       } else {
         string report;
         vector<EcceURL> made;
-        batchSmiles(EcceURL(f), templ, d->rows(), replace, false, report, made);
+        batchSmiles(hookURL(f), templ, d->rows(), replace, false, report, made);
         outcome = report;
         if (launch && !made.empty()) {
           string l;
@@ -3999,7 +4013,7 @@ void CalcMgr::runTestCommand(const string& line)
       string t, mode, el;
       double mh = 1.6, ms = 1.0, md = 0;
       args >> t >> mode >> el >> mh >> ms >> md;
-      screenSites(EcceURL(t), false, mode == "vacancy", el, mh, ms, md, &outcome);
+      screenSites(hookURL(t), false, mode == "vacancy", el, mh, ms, md, &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
     } else if (command == "sitescreendialog") {
@@ -4008,7 +4022,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string t, png;
       args >> t >> png;
-      WxResourceTreeItemData *n = findNode(EcceURL(t), true, true);
+      WxResourceTreeItemData *n = findNode(hookURL(t), true, true);
       SiteScreenDialog *d = new SiteScreenDialog(winParent(), wxString::FromUTF8(
           n ? n->getResource()->getName().c_str() : "host"), ""); onHost(d);
       d->Show();
@@ -4020,7 +4034,7 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = b;
       d->Destroy();
     } else if (command == "sitescreenresults") {
-      siteResults(EcceURL(calcName), false, &outcome);
+      siteResults(hookURL(calcName), false, &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
     } else if (command == "reparseoutputs") {
@@ -4028,11 +4042,11 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string u;
       vector<EcceURL> urls;
-      while (args >> u) urls.push_back(EcceURL(u));
+      while (args >> u) urls.push_back(hookURL(u));
       reparseOutputs(urls, false, &outcome);
     } else if (command == "reconnectjob") {
       // "reconnectjob URL": the single Run Mgmt > Reconnect, without dialogs.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       p_reconnectNote = "no such calculation";
       if (node) reconnectJob(node);
       if (!here) return;
@@ -4055,7 +4069,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "cleanrundir") {
       // "cleanrundir URL": Run Mgmt > Clean Run Directory for one
       // calculation; answers its message, or "done" when it has none.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       outcome = node ? cleanRunDir(node) : string("no such calculation");
       if (!here) return;
       if (outcome.empty()) outcome = "done";
@@ -4073,7 +4087,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string u;
       vector<EcceURL> urls;
-      while (args >> u) urls.push_back(EcceURL(u));
+      while (args >> u) urls.push_back(hookURL(u));
       WxResourceTreeItemData *parent = urls.empty() ? 0 :
           findNode(urls[0].getParent(), true, true);
       if (parent) {
@@ -4092,7 +4106,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string u;
       vector<EcceURL> urls;
-      while (args >> u) urls.push_back(EcceURL(u));
+      while (args >> u) urls.push_back(hookURL(u));
       WxResourceTreeItemData *parent = urls.empty() ? 0 :
           findNode(urls[0].getParent(), true, true);
       if (parent) {
@@ -4157,7 +4171,7 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       vector<EcceURL> urls;
       string u;
-      while (args >> u) urls.push_back(EcceURL(u));
+      while (args >> u) urls.push_back(hookURL(u));
       WxResourceTreeItemData *parent = urls.empty() ? 0 :
           findNode(urls[0].getParent(), true, true);
       if (parent) {
@@ -4177,7 +4191,7 @@ void CalcMgr::runTestCommand(const string& line)
       // "treecontextmenu URL": selects URL in the tree and lists the items
       // its right-click menu offers (joined by |), ">" inside submenus,
       // "~" before a disabled path.
-      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       if (node) {
         p_treeCtrl->SelectItem(node->GetId());
         for (int i = 0; i < 40; i++) { wxYield(); wxMilliSleep(50); }
@@ -4195,7 +4209,7 @@ void CalcMgr::runTestCommand(const string& line)
       string url, label;
       args >> url;
       std::getline(args >> std::ws, label);
-      WxResourceTreeItemData *node = findNode(EcceURL(url), true, true);
+      WxResourceTreeItemData *node = findNode(hookURL(url), true, true);
       wxMenuBar *bar = ownMenuBar();
       if (!node) {
         outcome = "not in the tree";
@@ -4247,7 +4261,7 @@ void CalcMgr::runTestCommand(const string& line)
           OnFindClick(none);
           w = p_find;
         } else if (what == "props") {
-          WxResourceTreeItemData *n = findNode(EcceURL(u), true, true);
+          WxResourceTreeItemData *n = findNode(hookURL(u), true, true);
           if (n) { viewProperties(n); w = p_secondary.empty() ? 0 : p_secondary.back().get(); }
         }
         if (!w) {

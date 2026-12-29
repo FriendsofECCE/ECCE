@@ -1518,6 +1518,8 @@ a refresh over 1 s prints it without the variable. The `ECCE_TEST_ORGANIZER`
 hook `refreshtimes` answers the last such line plus `formula=[<pane text>]`
 (`tests/apps/refresh_timing_test.py`).
 
+A hook argument is split on white space, so write a space in a file URL as `%20` (#1596): `launchselected file://~L/ML/Calculation%20sites/host`. `%20` is decoded only in `file:` URLs given to a hook; a file name that really holds the characters `%20` is written `%2520`.
+
 Isolated `ECCE_TEST_ORGANIZER` hooks: `view <url>` opens a window;
 `view-status`, `view-more`, `view-follow on|off`, `view-find <text>`,
 `view-text <output path>` (displayed text in UTF-8), and `view-close` operate on that

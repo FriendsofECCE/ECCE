@@ -9970,6 +9970,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/modiagram_sketch_zoom
     apps/organizer_context_import
     apps/organizer_duplicate
+    apps/organizer_hook_space
     apps/organizer_local_tree
     apps/organizer_thumbnail
     apps/organizer_tree_icons
