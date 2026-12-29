@@ -2105,8 +2105,10 @@ butadiene + ethene: C-C 2.32 A, -394 cm-1 (B3LYP-D3BJ/def2-TZVP 2.24 A, -531 cm-
 ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
 `ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and
 `ES.Runtype.ECCESE.ConformerStarts` (200); input words `conf_window`,
-`conf_starts`, `conf_seed`. Rotations about acyclic single bonds only: ring shapes
-and the places of several molecules stay as given (a `#` line says so). Results:
+`conf_starts`, `conf_seed`. Rotations about acyclic single bonds, and the
+puckering of saturated 5- to 8-membered rings (#1587: chair inverted, envelopes,
+twists, boats; `conformer_ring_shapes N` in the output); planar, fused and
+bridged rings and the places of several molecules stay as given (a `#` line says so). Results:
 `Props/GEOMTRACE` and `Props/CONFREL` (kcal/mol), lowest first, as for CREST; the
 charges and `TE` belong to the lowest. The output's `conformer_table` has kJ/mol,
 `mirror_images` (2: a pair counted as one) and populations. Read
