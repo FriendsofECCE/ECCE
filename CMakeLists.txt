@@ -6304,6 +6304,15 @@ if(PYTHON3_EXECUTABLE)
                          SKIP_RETURN_CODE 77)
   endif()
 
+  # The Rigid Scan panel on a stored ECCE-QM Energy scan (#1592).
+  add_test(NAME apps_ecceqm_rigid_scan_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/ecceqm_rigid_scan_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_ecceqm_rigid_scan_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # CREST ensemble around an ion grouped by coordination pattern (#682).
   add_test(NAME apps_ensemble_patterns
            COMMAND ${PYTHON3_EXECUTABLE}
