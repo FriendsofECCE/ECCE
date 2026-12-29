@@ -58,6 +58,7 @@ MOPAC → spec) is the bridge it would reuse.
 - [A fragment level can hold two irreps: its label names every one (#1582)](a-fragment-level-can-hold-two-irreps.md)
 - [Correlation lines end at the label column's edge; a leader carries them on to the bar (#745)](links-reach-the-bar-through-the-label.md)
 - [Construction labels: * is the sign of the overlap population, not the order of the levels (#828)](construction-labels-follow-the-overlap-population.md)
+- [One calculated MO per model level; a merged C1 level keeps its first MO's number (#1595)](one-calculated-mo-per-model-level.md)
 - [The energy axis has a minimum span; fitted to its levels it magnifies any splitting (#1126)](the-axis-has-a-minimum-span.md)
 - [MOPAC gets the level diagram only: no composition, its own labels, looser degeneracy tolerance (#911)](mopac-gets-the-level-diagram-only.md)
 - [Orbitals read in another code's order of d and f look normal and integrate to the wrong number of electrons (#801)](deformation-density-checks-the-norm-of-the-orbitals.md)

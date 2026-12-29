@@ -182,6 +182,28 @@ class ModelDiagram
      */
     static bool bondSlopes(const Input& in, vector<BondSlope>& out, string& why);
 
+    /**
+     * Levels of an unlabelled spectrum closer than 0.5 mEh become one level
+     * (#1212), so a model pair can own both members of a split calculated pair.
+     */
+    static void mergeNearDegenerate(vector<MoLevel>& real);
+
+    /** A model level's calculated partner: an index into `real`, or -1. */
+    struct CalcMatch
+    {
+      int level;
+      double overlap;
+      CalcMatch() : level(-1), overlap(0) {}
+    };
+    /**
+     * Matches every model level (`mos[c]` its model MOs, `degeneracy[c]` its
+     * orbital count) to a calculated level of `real`, by overlap;
+     * O[m][r] = <model MO m|calculated MO r>, both normalised.
+     */
+    static void matchCalculated(const vector< vector<int> >& mos, const vector<int>& degeneracy,
+                                const vector< vector<double> >& O, vector<MoLevel>& real,
+                                vector<CalcMatch>& out);
+
     /** Can extended Hueckel treat every element?  `why` says what not. */
     static bool applicable(const vector<string>& symbols, string& why);
 

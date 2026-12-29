@@ -27,7 +27,9 @@ refusal text plus "use the MOs panel"), keep the old drawing.
 - Calculation column (layout C): its own energy axis in eV, to scale, ticks
   on the right (header = the method, "BP86/def2-SVP", "Your calculation" if unknown; axis titled "eV"; no common scale with the model), broken like the model's for the high empty levels; no lines to
   the model. Each model level is matched to the calculated level (the panel's
-  `wholeSpectrum`) with the largest subspace overlap, via the mixed STO/Gaussian S;
+  `wholeSpectrum`) with the largest subspace overlap, via the mixed STO/Gaussian S,
+  as an assignment: no calculated MO goes to two model levels (#1595,
+  [entry](one-calculated-mo-per-model-level.md));
   distinct calculated levels are drawn once, at their own energy, in the colour of
   the model partner, labelled like the model (lower-case Mulliken, `*` from the
   partner) with the energy on the same row; each model level shows "overlap 0.71" = |<model MO|calculated MO>| beside
