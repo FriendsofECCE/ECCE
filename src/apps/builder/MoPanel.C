@@ -665,6 +665,10 @@ bool MoPanel::Create(IPropCalculation *calculation,
    p_fieldNote->Hide();
    Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
       e.Skip();
+      //  The children are moved while GTK allocates the panel, and GTK
+      //  drops what they queue then: hosted in the Organizer's tab they
+      //  were drawn at an old layout, over the spin tables (#1598).
+      CallAfter([this]() { ewxWindowUtils::applyChildRects(this); });
       if (p_fieldNote && !p_fieldDescription.IsEmpty()) {
          p_fieldNote->SetLabel(p_fieldDescription);
          p_fieldNote->Wrap(std::max(80, GetClientSize().x - 12));
@@ -3807,6 +3811,7 @@ void MoPanel::refreshEspBar()
 void MoPanel::reflow()
 {
    GetSizer()->Layout();
+   CallAfter([this]() { ewxWindowUtils::applyChildRects(this); });
    //  Resizing the table drops its scroll position; the selected MO has to
    //  be brought back into view once it has its new size.
    p_scrollPending = true;
@@ -4053,6 +4058,7 @@ void MoPanel::showMainView()
    p_plotSym->Show(orbitals && which == PLOTSYM);
    p_spinView->Show(p_spinShown);
    p_mogrid->GetContainingSizer()->Layout();
+   CallAfter([this]() { ewxWindowUtils::applyChildRects(this); });
    //  A graph needs more height than the table's three rows; the
    //  Properties list above gives it up.
    if (IsShownOnScreen())

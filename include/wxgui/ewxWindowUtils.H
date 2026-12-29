@@ -171,6 +171,10 @@ public:
   // drawn there, while GetRect() says it is empty (#1598).  GetRect()
   // elsewhere.
   static wxRect drawnRect(wxWindow *win);
+  // Makes GTK draw `win`'s children (recursively) where the sizer last
+  // put them, when their allocation has fallen behind (#1598).  Returns
+  // how many windows were stale.  Does nothing elsewhere.
+  static int applyChildRects(wxWindow *win);
 
   // Audit a window once, a few seconds after it is shown (inert unless
   // ECCE_CLIP_AUDIT is set).

@@ -1712,6 +1712,35 @@ wxRect ewxWindowUtils::drawnRect(wxWindow *win)
   return win ? win->GetRect() : wxRect();
 }
 
+int ewxWindowUtils::applyChildRects(wxWindow *win)
+{
+  int stale = 0;
+#if defined(__WXGTK__)
+  if (!win || !win->IsShownOnScreen()) return 0;
+  bool here = false;
+  for (wxWindow *k : win->GetChildren()) {
+    if (!k->IsShown() || k->IsTopLevel()) continue;
+    if (k->GetRect() != drawnRect(k)) here = true;
+    stale += applyChildRects(k);
+  }
+  //  wxPizza stores a moved child's place and relies on a queued resize to
+  //  allocate it; a resize queued while GTK is allocating is dropped, and
+  //  the child stays where it was until the pizza is allocated again.
+  //  Re-allocating the pizza at its own size applies the stored places.
+  GtkWidget *pizza = win->m_wxwindow ? win->m_wxwindow : win->m_widget;
+  if (here && pizza && gtk_widget_get_realized(pizza)) {
+    GtkAllocation a;
+    gtk_widget_get_allocation(pizza, &a);
+#if GTK_CHECK_VERSION(3, 20, 0)
+    gtk_widget_queue_allocate(pizza);
+#endif
+    gtk_widget_size_allocate(pizza, &a);
+    stale++;
+  }
+#endif
+  return stale;
+}
+
 void ewxWindowUtils::clipAuditReport(wxWindow *top, const std::string& tag)
 {
   const char *path = getenv("ECCE_CLIP_AUDIT");
