@@ -8,6 +8,7 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -256,9 +257,24 @@ class ServerCommands:
         rc, stopped = self.run("ecce-dataserver-stop")
         if rc:
             return rc, "TLS is enabled, but the running server could not be stopped for restart.\n" + stopped
+        # SIGTERM returns at once; starting while the old Apache still holds
+        # the port reports success, and then the old one exits.
+        deadline = time.monotonic() + 30
+        while True:
+            _rc, status = self.run("ecce-dataserver-status")
+            if ("Data server:  running" not in status and
+                    "httpd:        running" not in status):
+                break
+            if time.monotonic() > deadline:
+                return 1, ("TLS is enabled, but the old server did not stop within 30 s; "
+                           "start it again with ecce-dataserver-start.\n" + status)
+            time.sleep(0.5)
         rc, started = self.run("ecce-dataserver-start")
         if rc:
             return rc, "TLS is enabled, but the server did not restart successfully.\n" + started
+        _rc, status = self.run("ecce-dataserver-status")
+        if "Data server:  running" not in status:
+            return 1, "TLS is enabled, but the restarted server is not listening.\n" + status
         return 0, output + "\n" + enabled + "\n" + started
 
 
