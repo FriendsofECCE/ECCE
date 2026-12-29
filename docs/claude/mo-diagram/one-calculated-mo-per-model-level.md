@@ -11,6 +11,13 @@ levels take the same calculated level, and nothing complained: NH3 without
 symmetry drew two levels both labelled 7*. It is now an assignment, best
 overlap first, and no calculated MO is used twice.
 
+Only for levels named by bare MO numbers (C1, the levels the merge below
+applies to). With symmetry labels a label names an irrep's level, and two
+model levels of one irrep on the same calculated level is the calculation's
+answer: the assignment there pushed benzene's second e2g* onto a split-off
+MO labelled "1e2g*" and Cr(CO)6's a1g* from 11a1g to 10a1g, so symmetric
+spectra keep the per-level best match (benzene case in tests/modellabels).
+
 Without symmetry labels, `mergeNearDegenerate()` joins levels closer than
 0.5 mEh into one (#1212). That makes a calculated level bigger than the model
 level it is matched to: a single model sigma* scored against the merged pair
