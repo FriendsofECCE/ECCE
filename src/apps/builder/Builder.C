@@ -9772,8 +9772,14 @@ void Builder::addPropertyPanel(PropertyPanel *panel, const string& name)
     //  menu entry and leave the panel unreachable once closed.
     const bool floating = panel->prefersFloating();
     if (floating) {
-      info.Float().FloatingSize(panel->preferredFloatingSize())
-          .MinSize(wxSize(400, 300));
+      //  A student laptop is often 1366x768: a window larger than the
+      //  work area opens with its resize corner off-screen (#1578).
+      wxSize want = panel->preferredFloatingSize();
+      int d = wxDisplay::GetFromWindow(this);
+      wxRect area = wxDisplay(d == wxNOT_FOUND ? 0 : d).GetClientArea();
+      want.x = std::max(400, std::min(want.x, area.width * 9 / 10));
+      want.y = std::max(300, std::min(want.y, area.height * 9 / 10));
+      info.Float().FloatingSize(want).MinSize(wxSize(400, 300));
     }
     if (!floating) {
     // Height from the panel's own content, not one number for all of
