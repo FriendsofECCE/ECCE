@@ -3,6 +3,7 @@
 // make water's b1 and BF3's a2' and e'' non-bonding.
 //
 //   modellabels_test <source dir>     (reads data/client/config/EHTParameters)
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -339,6 +340,57 @@ int main(int argc, char** argv)
       std::vector<double> kE, kF;
       MoAxis::knots({-1.0*ev, 0, 0.04*ev, 0.08*ev, 15*ev, 15.04*ev, 15.08*ev, 16*ev}, ev, kE, kF);
       CHECK(kF.size() == 8 && kF[3] - kF[1] < 0.05, "near-degenerate pair drawn over %.3f", kF.size() == 8 ? kF[3] - kF[1] : -1.0);
+   }
+   {
+      //  NH3 without symmetry (#1595), ORCA RHF/def2-SVP: MOs 3,4 and 7,8 are
+      //  pairs split by less than 0.5 mEh.  The model has the 3,4 pair as one
+      //  level but 7,8 as two levels 0.8 mEh apart.
+      const double e[10] = {-15.53647, -1.11880, -0.61891, -0.61873, -0.42151,
+                            0.17680, 0.27015, 0.27023, 0.73600, 0.73617};
+      std::vector<MoLevel> real;
+      for (int r = 0; r < 10; r++) {
+         MoLevel l;
+         l.energy = e[r];
+         l.label = std::to_string(r + 1);
+         l.degeneracy = 1;
+         l.occupancy = r < 5 ? 2.0 : 0.0;
+         l.orbitals.push_back(r);
+         real.push_back(l);
+      }
+      ModelDiagram::mergeNearDegenerate(real);
+      std::string labels;
+      for (size_t k = 0; k < real.size(); k++) labels += (k ? " " : "") + real[k].label;
+      CHECK(labels == "1 2 3 5 6 7 9", "merged levels keep the calculation's MO numbers: %s", labels.c_str());
+
+      //  Model MOs: 0 sigma(2s), 1-2 sigma(2p) pair, 3 lone pair, 4-5 sigma*.
+      //  Each sigma* is mostly one of MOs 7/8; MOs 9,10 together hold more of
+      //  it than the 7,8 pair does, which is what pulled both onto 9,10.
+      std::vector< std::vector<double> > O(6, std::vector<double>(10, 0.02));
+      O[0][1] = 0.97;
+      O[1][2] = 0.70; O[1][3] = 0.70; O[2][2] = 0.70; O[2][3] = -0.70;
+      O[3][4] = 0.97;
+      O[4][6] = 0.61; O[4][7] = 0.35; O[4][8] = 0.50; O[4][9] = 0.50;
+      O[5][6] = 0.35; O[5][7] = 0.61; O[5][8] = 0.50; O[5][9] = 0.50;
+      const std::vector< std::vector<int> > mos = {{0}, {1, 2}, {3}, {4}, {5}};
+      const std::vector<int> dg = {1, 2, 1, 1, 1};
+      std::vector<ModelDiagram::CalcMatch> m;
+      ModelDiagram::matchCalculated(mos, dg, O, real, m);
+      std::string got;
+      std::vector<int> used;
+      bool twice = false;
+      for (size_t c = 0; c < m.size(); c++) {
+         if (m[c].level < 0) { got += " -"; continue; }
+         const MoLevel& R = real[m[c].level];
+         got += " " + R.label + "[";
+         for (size_t q = 0; q < R.orbitals.size(); q++) {
+            got += (q ? "," : "") + std::to_string(R.orbitals[q] + 1);
+            if (std::find(used.begin(), used.end(), R.orbitals[q]) != used.end()) twice = true;
+            used.push_back(R.orbitals[q]);
+         }
+         got += "]";
+      }
+      CHECK(!twice, "a calculated MO matched to two model levels:%s", got.c_str());
+      CHECK(got == " 2[2] 3[3,4] 5[5] 7[7] 8[8]", "NH3 C1 match:%s", got.c_str());
    }
    printf(failures ? "FAILED\n" : "ok\n");
    return failures ? 1 : 0;
