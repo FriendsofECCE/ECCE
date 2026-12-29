@@ -5517,6 +5517,9 @@ projected, mass-weighted matrix gives the printed frequencies within 0.5 cm-1.
 The table of the Vibrational Frequencies panel hides the rows of translations and rotations until **Show
 translations and rotations** is ticked; mode numbers still count them.
 
+A calculation with frequencies but no infrared or Raman intensities (none stored, or all zero) opens the Vibrational
+Frequencies panel on the Table, not the Spectrum; the hook `vibnote` prints `view=table` or `view=spectrum` (#1558).
+
 The Vibrational Frequencies panel uses the Hessian (#486): with `HESSIAN` stored,
 **Composition...**, the Mode column and the amber highlight of selected atoms
 all show the potential energy distribution of `VibPed` (shares are the
