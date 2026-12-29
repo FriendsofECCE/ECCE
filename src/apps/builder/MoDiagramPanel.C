@@ -607,7 +607,7 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
   row->Add(p_about, 0, wxALIGN_CENTER_VERTICAL|wxALL, 4);
 
   p_export = new wxButton(this, wxID_ANY, _("Export..."), wxDefaultPosition, wxDefaultSize);
-  p_export->SetToolTip("Save the model diagram as SVG or PNG, without the calculation column");
+  p_export->SetToolTip("Save the diagram as SVG or PNG, with the calculation column");
   row->Add(p_export, 0, wxALIGN_CENTER_VERTICAL|wxALL, 4);
 
   p_autoFragments = new ewxCheckBox(p_fragPanel, wxID_ANY, _("Choose fragments"));

@@ -61,3 +61,4 @@ MOPAC → spec) is the bridge it would reuse.
 - [The energy axis has a minimum span; fitted to its levels it magnifies any splitting (#1126)](the-axis-has-a-minimum-span.md)
 - [MOPAC gets the level diagram only: no composition, its own labels, looser degeneracy tolerance (#911)](mopac-gets-the-level-diagram-only.md)
 - [Orbitals read in another code's order of d and f look normal and integrate to the wrong number of electrons (#801)](deformation-density-checks-the-norm-of-the-orbitals.md)
+- [The export draws the calculation column the window shows; p_modelOnly drops only the hint lines (#1600)](the-export-draws-the-calculation-column.md)

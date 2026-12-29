@@ -5309,7 +5309,7 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
   helper; it needs no install, display or services.
 
 Builder script: `modiagram <name> exportsvg|exportpng <n>` writes the MO
-diagram's model part alone (no calculation column) to `<name>.svg` or
+diagram as the window draws it, calculation column included (no hint lines), to `<name>.svg` or
 `<name>.png`; for PNG, `n` (1 to 4) is the size as a multiple of the window.
 `modiagram <name> export <path> [scale]` writes to any path (`.svg`, or `.png`
 at `scale` 1 to 4, default 1). The panel's **Export...** button does the same
