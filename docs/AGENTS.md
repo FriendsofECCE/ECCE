@@ -2117,8 +2117,9 @@ ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
 `ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and
 `ES.Runtype.ECCESE.ConformerStarts` (200); input words `conf_window`,
 `conf_starts`, `conf_seed`. Rotations about acyclic single bonds, and the
-puckering of saturated 5- to 8-membered rings (#1587: chair inverted, envelopes,
-twists, boats; `conformer_ring_shapes N` in the output); planar, fused and
+puckering of saturated 5- to 12-membered rings (#1587: chair inverted, envelopes,
+twists, boats; for rings of 8 and more every atom up or down, so cyclooctane gives
+boat-chair, crown and others; `conformer_ring_shapes N` in the output); planar, fused and
 bridged rings and the places of several molecules stay as given (a `#` line says so). Results:
 `Props/GEOMTRACE` and `Props/CONFREL` (kcal/mol), lowest first, as for CREST; the
 charges and `TE` belong to the lowest. The output's `conformer_table` has kJ/mol,
