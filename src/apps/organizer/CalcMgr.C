@@ -13426,9 +13426,16 @@ void CalcMgr::getContextMenu(wxMenu & menu)
           CallAfter([this, turl]() { screenSites(turl, true, false, "", 1.6, 1.0, 0, 0); });
         }, sid);
       } else if (dynamic_cast<ICalculation*>(itemData->getResource())) {
-        if (Series::hasEnsemble(turl)) {
+        // The refining code is the one whose CodeEntry says refinesEnsemble:
+        // its name comes from the registration, never from this file.
+        string refiner;
+        for (ResourceType *rt : ResourceDescriptor::getResourceDescriptor().getResourceTypes()) {
+          if (rt && rt->getCodeEntry().refinesEnsemble) { refiner = rt->getApplicationType(); break; }
+        }
+        if (!refiner.empty() && Series::hasEnsemble(turl)) {
           const int rid = wxWindow::NewControlId();
-          from->Append(rid, _("Refine Ensemble with ECCE-QM..."),
+          from->Append(rid, wxString::Format(_("Refine Ensemble with %s..."),
+                                             wxString::FromUTF8(refiner.c_str())),
                        _("Single-point energies of every member of this stored "
                          "ensemble, in a new calculation you set up"));
           menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {
