@@ -300,6 +300,14 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
     return true;
   }
 
+  //  "gtunwrapped on|off": the toolbar's Show unwrapped.
+  if (c == "gtunwrapped" && w.size() == 2) {
+    if (!gt) return s.fail("gtunwrapped: no Geometry Trace panel");
+    gt->setUnwrapped(w[1] == "on");
+    spin(50);
+    return true;
+  }
+
   //  "gtfocus": give the panel the viewer, as a click into it does.
   if (c == "gtfocus") {
     if (!gt) {

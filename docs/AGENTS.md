@@ -155,7 +155,7 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
 `gtmark` `gtpatterns` `gtpick` `gtplay` `gtremovepanels` `gtrepeat` `gtselect`
 `gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
-`gttitle` `gtunfocusall` `gtupdate` `handturn` `hold` `idleframes`
+`gttitle` `gtunfocusall` `gtunwrapped` `gtupdate` `handturn` `hold` `idleframes`
 `importfile` `isolobe` `isotest` `labels` `layerpasses` `layout` `mo` `mobar`
 `moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid`
 `mogridspacing` `moiso` `mopanel` `mopreset` `moselect` `motable` `mowait`
@@ -1296,6 +1296,13 @@ replicated, folded, wrapped or saved. **Show Lattice** in the Periodic Builder
 (`pbc showlattice on|off`) hides it. Viewer scene: `gtinview` logs
 `GTSTRESS: framebox shown=0|1 <low corner> to <high corner>` when there is one.
 Tests: `tests/md/box_test.py`, `tests/viz/frame_box_test.C`.
+
+Wrapped by default (#1562): the Geometry Trace draws the atoms of a periodic
+MD run (ECCE-MD, GROMACS, LAMMPS) inside the cell, a molecule whole by its
+centre; the stored frames stay unwrapped, as MSD and diffusion need them. The
+toolbar's **Show unwrapped** draws the stored positions. Builder scene:
+`gtunwrapped on|off`; `gtinview` logs `GTSTRESS: outsidecell=<atoms outside the
+cell or box>`. Test: `tests/apps/md_trace_wrapped_test.py`.
 
 ## Checking the Basis Set Tool
 

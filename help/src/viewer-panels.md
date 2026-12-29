@@ -314,6 +314,12 @@ The box is not part of the structure: atoms outside it stay there, and it is
 not saved. A run of a structure with a unit cell shows that cell as before.
 Results without a stored box show none.
 
+**Atoms of a periodic run inside the box**: **Geometry Trace** draws every atom of a
+molecular dynamics run in a unit cell inside that cell, a molecule whole by its
+centre, so the box shows the density of the system. The stored frames are not
+changed: they follow each atom through the box wall, as diffusion and MSD need.
+To see those paths, press **Show unwrapped** on the Geometry Trace toolbar.
+
 **Coordination polyhedra** draws, around each chosen centre atom, the
 polyhedron spanned by its coordinating atoms: semi-transparent faces in the
 centre's element color with thin edges, so octahedral and tetrahedral sites,

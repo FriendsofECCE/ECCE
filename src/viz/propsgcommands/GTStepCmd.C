@@ -11,6 +11,7 @@
   using namespace ecce;
 
 #include "dsm/IPropCalculation.H"
+#include "dsm/ICalculation.H"
 #include "dsm/MdTask.H"
 #include "dsm/MdTrace.H"
 
@@ -43,6 +44,8 @@ void GTStepCmd::init()
   addParameter(new CommandParameter("PropKey", "GEOMTRACE"));
   // The property with the bonds of each frame; empty keeps the bonds there are.
   addParameter(new CommandParameter("BondKey", ""));
+  // 1 keeps the stored positions of a periodic MD run (paths through the box wall).
+  addParameter(new CommandParameter("Unwrapped", 0));
 }
 
 
@@ -169,9 +172,13 @@ bool GTStepCmd::execute()
          sg->setFrameBox(0);
     }
 
-    // Frames of an MD run written without -pbc mol -ur compact (before
-    // 9.3.3) hold the brick; the cell is drawn compact.
-    if (lattice && dynamic_cast<MdTask*>(calc))
+    // MD frames are stored unwrapped (right for diffusion, wrong for a box
+    // drawn as the system) and older GROMACS ones hold the brick: draw them
+    // in the compact cell, molecules whole, unless asked for the stored ones.
+    ICalculation *ic = dynamic_cast<ICalculation*>(calc);
+    const bool mdRun = dynamic_cast<MdTask*>(calc) ||
+                       (ic && ic->runtype().name() == "Molecular Dynamics");
+    if (lattice && mdRun && !getParameter("Unwrapped")->getInteger())
     {
       frametiming::Scope t("wrap");
       sgfrag->wrapIntoCompactCell(false);
