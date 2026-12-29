@@ -258,6 +258,18 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     static void splitLabel(const string& label, vector<Piece>& out)
     {
       out.clear();
+      //  A fragment level holding two irreps ("eg + t1u", #1582): each
+      //  name is set on its own, or the second would be written flat.
+      const string::size_type plus = label.find(" + ");
+      if (plus != string::npos && plus > 0) {
+        splitLabel(label.substr(0, plus), out);
+        vector<Piece> rest;
+        splitLabel(label.substr(plus + 3), rest);
+        Piece p; p.text = wxT(" + "); p.kind = 0;
+        out.push_back(p);
+        out.insert(out.end(), rest.begin(), rest.end());
+        return;
+      }
       size_t i = 0;
 
       //  The orbital number, if there is one.

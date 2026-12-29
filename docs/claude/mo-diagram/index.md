@@ -55,6 +55,7 @@ MOPAC → spec) is the bridge it would reuse.
 - [The model-first MO diagram: EHT for every column, the calculation as its own column (#301)](model-first-diagram.md)
 - ["pi system only" goes through the model diagram, as a subset of it](pi-only-through-the-model-diagram.md)
 - [Labels in a pick's subgroup: a degenerate level is split by projection, and the code's own labels cannot check them](labels-in-a-subgroup-split-degenerate-levels.md)
+- [A fragment level can hold two irreps: its label names every one (#1582)](a-fragment-level-can-hold-two-irreps.md)
 - [Correlation lines end at the label column's edge; a leader carries them on to the bar (#745)](links-reach-the-bar-through-the-label.md)
 - [Construction labels: * is the sign of the overlap population, not the order of the levels (#828)](construction-labels-follow-the-overlap-population.md)
 - [The energy axis has a minimum span; fitted to its levels it magnifies any splitting (#1126)](the-axis-has-a-minimum-span.md)

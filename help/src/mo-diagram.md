@@ -70,6 +70,9 @@ diagram is built around: an orbital with no nodal plane containing the axis is
 - A level with no partner on the other side is drawn without a line. That can
   be correct, for example for a level that is bonding but has no antibonding
   partner in the model.
+- A fragment level can hold orbitals of two symmetries at the same energy. Its
+  label then names both: in SF₆ picked at S, the fluorine combinations eg and
+  t₁ᵤ have one energy, and their level is labelled eg + t₁ᵤ, five orbitals.
 
 The energy axis always covers at least 4 eV, so levels that are almost equal in
 energy are drawn close together. For two helium atoms 3 Å apart, the σ and σ\*

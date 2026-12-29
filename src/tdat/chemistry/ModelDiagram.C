@@ -342,7 +342,8 @@ struct SetD
    int degeneracy;
    string shell;                 // "3d", "2p"
    double occupancy;
-   string irrep;
+   string irrep;                 // the irrep holding most of it
+   string irrepName;             // every irrep it holds, "eg + t1u"
    int drawn;                    // index in its column, -1
    map<string,double> chars;     // orbital character -> fraction (sums to 1)
    double nsShare;               // of it, the ns of a ligand atom that also has np (F 2s, Cl 3s)
@@ -1479,8 +1480,17 @@ bool ModelDiagram::build(const Input& in,
       for (map<string,double>::iterator it = by.begin(); it != by.end(); ++it)
          if (it->second > w) { w = it->second; best = it->first; }
       if (!best.empty() && w >= 0.5*tot &&
-          (frags[sets[s].fragment].kind != FragmentOrbitals::METAL))
+          (frags[sets[s].fragment].kind != FragmentOrbitals::METAL)) {
          sets[s].irrep = best;
+         //  FOs of different irreps can share an EHT energy (F6's e_g and
+         //  t1u) and are then one set; its name must hold every irrep of
+         //  at least half an orbital, or the level's count and label disagree.
+         string name;
+         for (map<string,double>::iterator it = by.begin(); it != by.end(); ++it)
+            if (!it->first.empty() && it->second >= 0.5)
+               name += (name.empty() ? "" : " + ") + lower(it->first);
+         sets[s].irrepName = name.empty() ? lower(best) : name;
+      }
    }
 
    //  --- columns, levels, lines -------------------------------------
@@ -1552,9 +1562,9 @@ bool ModelDiagram::build(const Input& in,
          if (L.share[s] < 0.03) continue;
          const string nm = sets[s].fragment == 0
              ? (frags[0].kind == FragmentOrbitals::METAL ? in.symbols[in.leftAtoms[0]] + " " + sets[s].shell
-                                                         : leftName.formula + " " + (sets[s].irrep.empty() ? string("FO") : lower(sets[s].irrep)))
+                                                         : leftName.formula + " " + (sets[s].irrep.empty() ? string("FO") : sets[s].irrepName))
              : (frags[1].kind == FragmentOrbitals::METAL ? in.symbols[in.rightAtoms[0]] + " " + sets[s].shell
-                                                         : rightName.formula + " " + (sets[s].irrep.empty() ? string("FO") : lower(sets[s].irrep)));
+                                                         : rightName.formula + " " + (sets[s].irrep.empty() ? string("FO") : sets[s].irrepName));
          parts.push_back(std::make_pair(-L.share[s], nm + " " + percent(L.share[s])));
       }
       std::sort(parts.begin(), parts.end());
@@ -1607,7 +1617,7 @@ bool ModelDiagram::build(const Input& in,
       lv.occupancy = sets[s].occupancy;
       lv.irrep = sets[s].irrep;
       if (frags[sets[s].fragment].kind == FragmentOrbitals::METAL) lv.label = sets[s].shell;
-      else if (!sets[s].irrep.empty()) lv.label = lower(sets[s].irrep);
+      else if (!sets[s].irrep.empty()) lv.label = sets[s].irrepName;
       else {
          int i0 = 1 << 30, i1 = 0;
          for (size_t q = 0; q < sets[s].fos.size(); q++) {
