@@ -1,0 +1,21 @@
+ES.Runtype.ECCEQM.MaxSteps|100||1|1|integer_input
+ES.Runtype.PointOrbitals|1||1|1|toggle_input
+ES.Theory.DFT.XCFunctionals|B3LYP||1|1|menu_input
+ES.Theory.ECCEQM.BrokenSymmetry|0||0|1|toggle_input
+ES.Theory.ECCEQM.CHELPG|0||1|1|toggle_input
+ES.Theory.ECCEQM.DensityFitting|0||1|1|toggle_input
+ES.Theory.ECCEQM.Dispersion|0||1|1|toggle_input
+ES.Theory.ECCEQM.Epsilon|78.4||0|1|float_input
+ES.Theory.ECCEQM.ExcitedMethod|Tamm-Dancoff (TDA, CIS)||0|1|menu_input
+ES.Theory.ECCEQM.Localise|1||1|1|toggle_input
+ES.Theory.ECCEQM.Loewdin|0||1|1|toggle_input
+ES.Theory.ECCEQM.MK|0||1|1|toggle_input
+ES.Theory.ECCEQM.MaxIterations|150||1|1|integer_input
+ES.Theory.ECCEQM.Solvent|None||1|1|menu_input
+ES.Theory.ECCEQM.Trace|0||1|1|toggle_input
+ES.Theory.ECCEQM.Unrestricted|1||1|1|toggle_input
+ES.Theory.ECCEQM.Virtuals|Canonical||1|1|menu_input
+ES.Theory.TDDFT.NStates|10||0|1|integer_input
+ES.Theory.TDDFT.Spin|Singlets||0|1|menu_input
+ES.Theory.TDDFT.Use|0||1|1|toggle_input
+ES.Theory.UseSymmetry|1||1|1|toggle_input

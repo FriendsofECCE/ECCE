@@ -166,6 +166,12 @@ public:
   // ECCE_CLIP_SHOTS if that is set.  Inert otherwise.
   static void clipAuditReport(wxWindow *top, const std::string& tag);
 
+  // Where the toolkit draws `win`, in its parent's coordinates.  On GTK a
+  // control a sizer gives no height keeps its old allocation and is still
+  // drawn there, while GetRect() says it is empty (#1598).  GetRect()
+  // elsewhere.
+  static wxRect drawnRect(wxWindow *win);
+
   // Audit a window once, a few seconds after it is shown (inert unless
   // ECCE_CLIP_AUDIT is set).
   static void scheduleClipAudit(wxTopLevelWindow *win);

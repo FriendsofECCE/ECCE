@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<eccejobstore>
+     <event  type="Message"  name="Job log started for calculation"  date="Tue, 29 Dec 2026 16:07:29 CET" >file:///home/user/ecce87-spin/state/data/users/local/Spin-B2/Calculation     </event>
+     <event  type="Message"  name="eccejobstore running on client"  date="Tue, 29 Dec 2026 16:07:29 CET" >nerdegg     </event>
+     <event  type="Message"  name="Cache"  date="Tue, 29 Dec 2026 16:07:29 CET" >Successfully started property parsing cache     </event>
+     <event  type="Message"  name="Job Monitor"  date="Tue, 29 Dec 2026 16:07:30 CET" >Compute host runs the job monitor with python3     </event>
+     <event  type="Message"  name="Local cache directory"  date="Tue, 29 Dec 2026 16:07:30 CET" >/home/user/ecce-offload/tmp/ecce_user/jobs/Calculation__P5UphC     </event>
+     <event  type="Message"  name="Job Monitor"  date="Tue, 29 Dec 2026 16:07:30 CET" >Started job monitor (stdio comms) with command: python3 eccejobmonitor -configFile eccejobmonitor.conf -progress 1 -jobId 219293 -bookmark 0; echo eccejobmonitor_went_bye_bye     </event>
+     <event  type="Message"  name="System"  date="Tue, 29 Dec 2026 16:07:30 CET" >Started local RCommand connection     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Tue, 29 Dec 2026 16:07:30 CET" >Receiving calculation output from eccejobmonitor     </event>
+     <event  type="Message"  name="eccejobstore"  date="Tue, 29 Dec 2026 16:07:30 CET" >out of contact after 60 s of silence, reconnect after 180 s     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Tue, 29 Dec 2026 16:07:30 CET" >Running     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Tue, 29 Dec 2026 16:07:37 CET" >File marked to copy from compute host: ecceqm.qmout     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Tue, 29 Dec 2026 16:07:37 CET" >File marked to copy from compute host: ecceqm.qmout     </event>
+     <event  type="Message"  name="eccejobmonitor"  date="Tue, 29 Dec 2026 16:07:37 CET" >File marked to copy from compute host: ecceqm.qmorb     </event>
+     <event  type="Message"  name="Benchmark"  date="Tue, 29 Dec 2026 16:07:37 CET" >Before file copy of output files     </event>
+     <event  type="Message"  name="Benchmark"  date="Tue, 29 Dec 2026 16:07:37 CET" >After file copy of output files     </event>
+     <event  type="Message"  name="File Copy"  date="Tue, 29 Dec 2026 16:07:37 CET" >Successfully copied files from server
+ecceqm.qmorb: ecceqm.qmorb  
+ecceqm.qmout: ecceqm.qmout  
+no files matched *.cub
+no files matched *.cube
+results.h5: results.h5       </event>
+     <event  type="Message"  name="File Copy"  date="Tue, 29 Dec 2026 16:07:37 CET" >Wildcard output files stored: results.h5     </event>
+     <event  type="Message"  name="results.h5"  date="Tue, 29 Dec 2026 16:07:37 CET" >results.h5 written by ECCE-QM kept; checks passed: alpha tr(PS) 5.000000 of 5.0000; beta tr(PS) 4.000000 of 4.0000, rel err 2.5e-15, max |C'SC-1| 6.4e-15, 29 AOs     </event>
+     <event  type="Message"  name="Calculation State Change"  date="Tue, 29 Dec 2026 16:07:37 CET" >Complete     </event>
+     <event  type="Message"  name="File System"  date="Tue, 29 Dec 2026 16:07:37 CET" >Run folder copy updated     </event>
+     <event  type="Message"  name="eccejobstore exit"  date="Tue, 29 Dec 2026 16:07:37 CET" >eccejobstore terminating normally, exit status 0     </event>
+</eccejobstore>
