@@ -61,6 +61,15 @@ def main():
                 # missing line may move it
                 sym.check(got[2][2] != "0,0",
                           "the HF frame has a size", str(got[1]))
+            # #1601: at the default size nothing of Theory Details is cut off
+            steps = ["wait 9000", "setup theory", "wait 4000", "setup fits", "quit"]
+            log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT", steps,
+                               "file://" + os.path.join(project, "o2") + "/")
+            m = re.search(r"ECCE_CALCED_SCRIPT: setup fits: (.*)", log)
+            sym.check(m is not None and m.group(1).strip() == "clipped=-",
+                      "Theory Details needs no horizontal scrolling (%s)"
+                      % (m.group(1).strip() if m else None),
+                      run_tests._tail(log, 30))
         finally:
             restorePrefs()
             os.environ.pop("ECCE_LOCAL_DATA", None)
