@@ -157,23 +157,23 @@ Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 `gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
 `gttitle` `gtunfocusall` `gtupdate` `handturn` `hold` `idleframes`
 `importfile` `isolobe` `isotest` `labels` `layerpasses` `layout` `mo` `mobar`
-`moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid` `mogridspacing` `moiso`
-`mopanel` `mopreset` `moselect` `motable` `mowait` `narrowcolumn` `nmcheck` `nmhide`
-`nmstep` `nmtest` `nmvect` `offscreen` `opacity` `opdosatoms` `opdosclick`
-`opdoscsv` `opdosint` `opdoslayout` `opdosmore` `opdosoccupied` `opdosopen`
-`opdospng` `opdosrange` `opdosreset` `opdosselect` `opdosshape` `opdosshow`
-`opdosstate` `opdossticks` `opdoswidth` `opdoswinclose` `opdoswindow`
-`opdoswinshot` `ortho` `paneclose` `panefold` `panelfloat` `panelmode`
-`panelpaints` `panelsize` `paneorder` `panestate` `pbclayer` `pbcopen`
-`pbcpress` `pbcset` `pbcsites` `perpixel` `pick` `plotshot` `povray`
-`propswitch` `ptree` `redraws` `sashdrag` `savecalc` `savethumb` `savewatch`
-`scale` `screen` `setcontext` `snap` `stickradius` `storedthumb` `stylecs`
-`stylerq` `surfmesh` `thumb` `timeframes` `toolclip` `tooldock` `toolfloat`
-`toolmenu` `transparency` `vibanim` `vibbandclick` `vibbandshift` `vibdirs`
-`vibdisplace` `vibfocus` `vibframe` `vibmode` `vibplay` `vibscale` `vibspace`
-`vibspectrum` `vibstarts` `vibstate` `vibstep` `vibunfocus` `vibvector`
-`vizfile` `vizthumb` `water` `wheelburst` `windowsize` `wxpick` `xshot`
-`zoomburst`
+`moclick` `modiagram` `modioptions` `modipick` `mofield` `mogrid`
+`mogridspacing` `moiso` `mopanel` `mopreset` `moselect` `motable` `mowait`
+`narrowcolumn` `nmcheck` `nmhide` `nmstep` `nmtest` `nmvect` `offscreen`
+`opacity` `opdosatoms` `opdosclick` `opdoscsv` `opdosint` `opdoslayout`
+`opdosmore` `opdosoccupied` `opdosopen` `opdospng` `opdosrange` `opdosreset`
+`opdosselect` `opdosshape` `opdosshow` `opdosstate` `opdossticks` `opdoswidth`
+`opdoswinclose` `opdoswindow` `opdoswinshot` `ortho` `paneclose` `panefold`
+`panelfloat` `panelmode` `panelpaints` `panelsize` `paneorder` `panestate`
+`pbclayer` `pbcopen` `pbcpress` `pbcset` `pbcsites` `perpixel` `pick`
+`plotshot` `povray` `propswitch` `ptree` `redraws` `sashdrag` `savecalc`
+`savethumb` `savewatch` `scale` `screen` `setcontext` `snap` `stickradius`
+`storedthumb` `stylecs` `stylerq` `surfmesh` `thumb` `timeframes` `toolclip`
+`tooldock` `toolfloat` `toolmenu` `transparency` `vibanim` `vibbandclick`
+`vibbandshift` `vibdirs` `vibdisplace` `vibfocus` `vibframe` `vibmode`
+`vibplay` `vibscale` `vibspace` `vibspectrum` `vibstarts` `vibstate` `vibstep`
+`vibunfocus` `vibvector` `vizfile` `vizthumb` `water` `wheelburst`
+`windowsize` `wxpick` `xshot` `zoomburst`
 <!-- end of script commands -->
 
 `hover N` passes the pointer over the 3-D view in N steps; `openbusy PATH open
@@ -835,7 +835,14 @@ Test: `tests/apps/mo_explore_workflow_test.py` (e).
 script, #1215): the drop of a floating panel on that side with or without Ctrl;
 writes `<name>.txt` as `docked=<0|1> floating=<0|1> dir=<n>`. A floating panel
 docks without Ctrl only on the right; on top, left and bottom only with Ctrl
-(and the drag preview shows only then). Test: `tests/apps/dock_ctrl_test.py`.
+(and the drag preview shows only then); the Log also docks without Ctrl on its
+own side (the bottom in the one-column layouts, #1579). Test: `tests/apps/dock_ctrl_test.py`.
+
+Builder **View > Put Log Back** (#1579): docks a floating Log, or one docked
+elsewhere, back in its place (folded at the bottom in the one-column layouts,
+with the tools in Classic); nothing else moves. Script: `menu View|Put Log
+Back`; `layout <name>` shows where the Log is. Test:
+`tests/apps/builder_log_home_test.py`.
 
 `panelpaints <name> <ms> <property>` (scene script, `ECCE_VIEWER_SCENE`,
 #1263): clicks `<property>` in the Properties list and writes every paint of
