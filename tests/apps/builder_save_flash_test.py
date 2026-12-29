@@ -76,6 +76,9 @@ def check(display, results):
                 env={"ECCE_PANEL_MODE": mode, "ECCE_PAINT_WATCH": paints})
             for p in problems:
                 results.fail(tag, p)
+            #  The Builder's own output (a gdb backtrace under ECCE_TEST_GDB).
+            with open(os.path.join(work, "builder.log"), "w") as handle:
+                handle.write(log)
             keep(work, name)
             got = lines(work, "s")
             if not got:
