@@ -1,0 +1,17 @@
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:chargeFittingName		
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:coordsys		Y
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:ecpName		Def2-ECP
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:exchangeFittingName		
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:gbs-type		simple
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:name		def2-SVP
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:numFunctions		102
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:numPrimitives		180
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:optimize		false
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:useExpCoef		N
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:charge		0
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:empiricalFormula		F6S
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:fragmentName		
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numAtoms		7
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:numElectrons		70
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:symmetrygroup		Oh
+chemsys.mvm	http://www.emsl.pnl.gov/ecce:useSymmetry		true
