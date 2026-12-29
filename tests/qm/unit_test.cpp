@@ -881,6 +881,26 @@ int main(int argc, char** argv) {
     }
   }
 
+  // #1531: the d electrons of a transition metal ion are lone pairs of d
+  // character, not "(s)" or "(p)".
+  {
+    Molecule m;
+    Atom a; a.Z = 30;
+    m.atoms.push_back(a);
+    m.charge = 2;
+    Basis b(m, lib, "6-31G", 1);
+    ScfOptions so;
+    const ScfResult r = run_scf(b, m, so);
+    check(r.converged, "Zn2+ converged");
+    const Localised L = localise_occupied(m, b, r);
+    int nd = 0;
+    for (const auto& o : L.orb) {
+      std::cout << "      " << o.label << "\n";
+      if (o.kind == LocOrbital::LonePair && o.label == "lone pair Zn1 (d)") ++nd;
+    }
+    check(nd == 5, "the five 3d orbitals of Zn2+ are labelled (d)", nd);
+  }
+
   // Open shells: each spin's localised set spans the same occupied space as the
   // canonical one (per-spin density), for ROHF and UHF.
   {
