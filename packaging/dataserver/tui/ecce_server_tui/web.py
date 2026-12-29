@@ -8,6 +8,7 @@ import getpass
 import ipaddress
 import json
 import os
+import pwd
 import secrets
 import socket
 import struct
@@ -96,8 +97,8 @@ class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address: tuple[str, int], handler: type[BaseHTTPRequestHandler],
-                 allowed_uid: int) -> None:
-        self.allowed_uid = allowed_uid
+                 allowed_uids: frozenset[int]) -> None:
+        self.allowed_uids = allowed_uids
         self.check_peer = _PROC_NET_TCP.exists()
         self.max_threads = MAX_THREADS
         self._slots = threading.BoundedSemaphore(MAX_THREADS)
@@ -126,7 +127,7 @@ class DashboardServer(ThreadingHTTPServer):
             return True
         uid = peer_uid((client_address[0], client_address[1]),
                        (self.server_address[0], self.server_address[1]))
-        if uid == self.allowed_uid:
+        if uid in self.allowed_uids:
             return True
         print(f"ecce-server-web: refused a connection from uid {uid}", file=sys.stderr)
         return False
@@ -379,15 +380,34 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
 
 
 def make_server(service: AdminService, token: str, *, port: int = 8765,
-                allowed_uid: int | None = None) -> DashboardServer:
+                allowed_uid: int | None = None,
+                extra_uids: frozenset[int] | set[int] = frozenset()) -> DashboardServer:
     uid = os.geteuid() if allowed_uid is None else allowed_uid
-    return DashboardServer(("127.0.0.1", port), make_handler(service, token), uid)
+    return DashboardServer(("127.0.0.1", port), make_handler(service, token),
+                           frozenset(extra_uids) | {uid})
 
 
-def serve(service: AdminService, *, port: int = 8765) -> None:
+def resolve_users(names: list[str]) -> dict[str, int]:
+    """Account names from --allow-user (repeated or comma-separated) to uids."""
+    found: dict[str, int] = {}
+    for item in names:
+        for name in item.split(","):
+            name = name.strip()
+            if not name:
+                continue
+            try:
+                found[name] = pwd.getpwnam(name).pw_uid
+            except KeyError:
+                raise ValueError(f"--allow-user: no such account: {name}") from None
+    return found
+
+
+def serve(service: AdminService, *, port: int = 8765,
+          allow_users: dict[str, int] | None = None) -> None:
     token = secrets.token_urlsafe(32)
     try:
-        server = make_server(service, token, port=port)
+        server = make_server(service, token, port=port,
+                             extra_uids=set((allow_users or {}).values()))
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
             raise RuntimeError(f"port {port} on 127.0.0.1 is already in use (another "
@@ -400,6 +420,9 @@ def serve(service: AdminService, *, port: int = 8765) -> None:
     print(f"ECCE server dashboard: http://127.0.0.1:{bound}/#{token}")
     print(f"From another computer: ssh -L {bound}:127.0.0.1:{bound} "
           f"{getpass.getuser()}@{socket.getfqdn()}, then open the link there.")
+    accounts = [getpass.getuser(), *(allow_users or {})]
+    print("Accepted accounts: " + ", ".join(dict.fromkeys(accounts))
+          + " (each also needs the token).")
     print("Stop with Ctrl+C.", flush=True)
     try:
         server.serve_forever()
@@ -412,11 +435,19 @@ def serve(service: AdminService, *, port: int = 8765) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the loopback-only ECCE server dashboard.")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--allow-user", action="append", default=[], metavar="NAME",
+                        help="also accept connections opened by this Unix account, e.g. "
+                             "your own login when you tunnel in with ssh -L (repeatable, "
+                             "or comma-separated)")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be from 1 to 65535")
     try:
-        serve(_service_from_environment(), port=args.port)
+        allowed = resolve_users(args.allow_user)
+    except ValueError as exc:
+        parser.error(str(exc))
+    try:
+        serve(_service_from_environment(), port=args.port, allow_users=allowed)
     except (OSError, RuntimeError) as exc:
         parser.exit(1, f"ecce-server-web: {exc}\n")
     return 0

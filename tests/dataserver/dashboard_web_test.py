@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -194,6 +195,41 @@ def main():
         finally:
             server.shutdown()
             server.server_close()
+        # --allow-user: an extra uid is accepted, an unlisted one is not.
+        server = start(svc2, allowed_uid=os.geteuid() + 1, extra_uids={os.geteuid()})
+        port = server.server_address[1]
+        try:
+            st, _, _ = request(port, "GET", "/api/users")
+            check(st == 200, "a uid named by --allow-user is accepted", st)
+        finally:
+            server.shutdown()
+            server.server_close()
+        server = start(svc2, allowed_uid=os.geteuid() + 1, extra_uids={os.geteuid() + 2})
+        port = server.server_address[1]
+        try:
+            try:
+                request(port, "GET", "/api/users")
+                refused = False
+            except (OSError, http.client.HTTPException):
+                refused = True
+            check(refused, "a uid not named by --allow-user is still refused")
+        finally:
+            server.shutdown()
+            server.server_close()
+        check(web.resolve_users(["root, "]) == {"root": 0}, "--allow-user resolves a name")
+        try:
+            web.resolve_users(["no-such-account-xyz"])
+            bad = False
+        except ValueError:
+            bad = True
+        check(bad, "--allow-user with an unknown name is an error")
+        pkg = os.path.join(HERE, "..", "..", "packaging", "dataserver", "tui")
+        proc = subprocess.run(
+            [sys.executable, "-c", "import sys; from ecce_server_tui.web import main; "
+             "sys.argv=['x','--allow-user','no-such-account-xyz']; raise SystemExit(main())"],
+            cwd=pkg, capture_output=True, text=True, timeout=30)
+        check(proc.returncode == 2 and "no such account" in proc.stderr,
+              "ecce-server-web --allow-user <unknown> exits 2", (proc.returncode, proc.stderr))
 
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0

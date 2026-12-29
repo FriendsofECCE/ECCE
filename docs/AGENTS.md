@@ -1145,8 +1145,12 @@ stderr. `/api/status` answers 200 with `ok: false` when
 `ecce-dataserver-status` fails, and a profile that cannot be read is listed
 with a non-empty `error`. A request must arrive within 15 s; at most 16 are
 handled at once. For a headless server: `ssh -L <port>:127.0.0.1:<port>`,
-the same port on both sides, logged in as the data server account (help:
-server-administration).
+the same port on both sides. The forwarded connection belongs to the Unix
+account you log in as, so either log in as the data server account or start
+`ecce-server-web --allow-user NAME` (repeatable or comma-separated; the data
+server account is always accepted; an unknown name exits 2) for the account
+that tunnels, as on a central server. Every allowed account can use the
+dashboard if it gets the token (help: server-administration).
 
 Server commands added with the TUI:
 

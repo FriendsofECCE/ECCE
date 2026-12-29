@@ -71,6 +71,21 @@ on the server by your SSH login and the dashboard refuses other accounts. If
 8765 is taken on either computer, start the dashboard with `--port` and use
 that number on both sides of `-L`.
 
+If you tunnel in with your own account instead (the usual case on a central
+server), start the dashboard with `--allow-user NAME`, where NAME is that
+login:
+
+```
+ecce-server-web --allow-user alice
+```
+
+The option can be repeated or given a comma-separated list. The data server
+account is always accepted, the startup output lists the accepted accounts,
+and the token is still required. Every account you allow can use the
+dashboard, including creating users, if it gets the token, so name only
+administrators. An account name that does not exist stops the dashboard with
+exit status 2.
+
 ## Users and groups
 
 Create users with alphanumeric account names, reset passwords, and assign
