@@ -132,11 +132,28 @@ def softNoteCase(s, display, env, wrappers, png, urls):
                   % (low, re.findall(r"BUILDER: overlap (.*)", text)))
 
 
+def forgetView(s):
+    """Drop the remembered Graph/Table choice (NMode/View), which an earlier
+    scene's toggle leaves in wxbuilder.ini and which decides the next open."""
+    ini = os.path.join(s.state, ".ECCE", "wxbuilder.ini")
+    if not os.path.exists(ini):
+        return
+    out, section = [], ""
+    for line in open(ini).read().splitlines():
+        if line.startswith("["):
+            section = line.strip()
+        if section == "[NMode]" and line.startswith("View="):
+            continue
+        out.append(line)
+    open(ini, "w").write("\n".join(out) + "\n")
+
+
 def noIntensityCase(s, display, env, wrappers, png, urls):
     """#1558: frequencies without intensities open on the Table, with the
     wavenumbers in plain view; with intensities the panel opens on Spectrum."""
     for name, view in (("no-intensities", "table"), ("h2o-vibration", "spectrum")):
         say("opening view, %s" % name)
+        forgetView(s)
         text, _ = bo.runScript(
             s, display, env, wrappers, ["-context", urls[name]],
             ["wait 4000", "vibnote", "quit"], png, "view-" + name,
