@@ -218,13 +218,35 @@ def screen(s, work, rundir, name, atoms, cell, mode, extra, nsites, org=None,
     check(rc != 0, "results before the run: refused (%s)" % out.strip()[:80])
 
     urls = [folder.rstrip("/") + "/" + m for m in made]
-    dirs = []
+    #  #1599: the parent's launch settings come along, so Launch Selected
+    #  needs no Launcher for any of them.
+    def settings(u):
+        keys = ("machine", "queue", "procs", "nodes", "wall", "memory", "rundir")
+        got = dict(l.split("=", 1) for l in s.driver("launchdata", u)[1].splitlines() if "=" in l)
+        return {k: got.get(k) for k in keys}
+    want = settings(url)
+    check(want["machine"] == "localhost", "the parent has a machine (%s)" % want)
     for u in urls:
-        rc, o = s.launch(u)
-        check(rc == 0, "launch %s" % u.rsplit("/", 1)[-1])
-        dirs += [l.split(": ", 1)[1] for l in o.splitlines() if l.startswith("run directory: ")]
-    #  Concurrent jobs in one directory overwrite each other's output.
-    check(len(set(dirs)) == len(urls), "one run directory per calculation")
+        check(settings(u) == want, "%s has the parent's launch settings (%s)" % (u.rsplit("/", 1)[-1], settings(u)))
+    dirs = []
+    if org:
+        #  Spaces in a hook's file URL are written %20.
+        hook = lambda u: u.replace(" ", "%20")
+        got = org.send("launchselected on=nosuchmachine %s" % hook(urls[0]))
+        say("  all skipped: %s" % got)
+        check(not got.startswith("ok") and "skipped" in got,
+              "a Launch Selected with every row skipped does not say ok")
+        got = org.send("launchselected %s" % " ".join(hook(u) for u in urls))
+        say("  Launch Selected: %s" % got)
+        check(got.startswith("ok") and got.count(": submitted") == len(urls) and "skipped" not in got,
+              "Launch Selected starts them all without a Launcher")
+    else:
+        for u in urls:
+            rc, o = s.launch(u)
+            check(rc == 0, "launch %s" % u.rsplit("/", 1)[-1])
+            dirs += [l.split(": ", 1)[1] for l in o.splitlines() if l.startswith("run directory: ")]
+        #  Concurrent jobs in one directory overwrite each other's output.
+        check(len(set(dirs)) == len(urls), "one run directory per calculation")
     for u in urls:
         state = s.waitState(u, seconds=600)
         check(state == "completed", "%s completed (%s)" % (u.rsplit("/", 1)[-1], state))
