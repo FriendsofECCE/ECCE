@@ -176,9 +176,23 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
             # app.js reads every /api answer as JSON, errors included.
             if urlsplit(self.path).path.startswith("/api"):
                 self.close_connection = True
+                self._discard_body()
                 self._send_json({"error": message}, status)
             else:
                 self.send_error(status, message)
+
+        def _discard_body(self) -> None:
+            # Closing with an unread body makes the kernel reset the connection,
+            # and the browser then sees a network error instead of our answer.
+            if self.command != "POST" or getattr(self, "_body_read", False):
+                return
+            self._body_read = True
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if 0 < length <= 32768:
+                    self.rfile.read(length)
+            except (ValueError, OSError):
+                pass
 
         def _server_error(self, operation: str, exc: BaseException) -> None:
             print(f"ecce-server-web: {operation} failed", file=sys.stderr)
@@ -236,9 +250,13 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
 
         def do_HEAD(self) -> None:
             self._head_only = True
-            self.do_GET()
+            try:
+                self.do_GET()
+            finally:
+                self._head_only = False
 
         def do_POST(self) -> None:
+            self._body_read = False
             if not self._is_local_request():
                 self._fail(403, "Open the dashboard at the http://127.0.0.1:<port>/ address it printed.")
                 return
@@ -300,6 +318,7 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
             else:
                 operation = "Could not save the data server"
             try:
+                self._body_read = True
                 raw = self.rfile.read(length)
             except socket.timeout:
                 self.close_connection = True

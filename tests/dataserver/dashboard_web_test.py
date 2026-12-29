@@ -107,8 +107,11 @@ def main():
                                headers={"Content-Type": "text/plain"})
         check(json_error(st, ct, body, 415), "non-JSON POST: 415 with a JSON error", (st, ct, body))
 
-        st, ct, body = request(port, "POST", "/api/groups", body=b"{" + b" " * 40000 + b"}",
-                               headers={"Content-Type": "application/json"})
+        # Headers only: the server refuses before reading, and an unread body
+        # would make the close a reset.
+        st, ct, body = request(port, "POST", "/api/groups",
+                               headers={"Content-Type": "application/json",
+                                        "Content-Length": "40000"})
         check(json_error(st, ct, body, 413), "oversized POST: 413 with a JSON error", (st, ct, body))
 
         before = list(svc.calls)
@@ -117,6 +120,16 @@ def main():
                                headers={"Content-Type": "application/json"})
         check(json_error(st, ct, body, 401), "POST without token: 401 with a JSON error", (st, ct, body))
         check(svc.calls == before, "POST without token changes nothing", svc.calls)
+
+        # Keep-alive: a HEAD must not leave later answers on the connection bodiless.
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        hdrs = {"Authorization": f"Bearer {TOKEN}"}
+        conn.request("HEAD", "/api/users", headers=hdrs)
+        conn.getresponse().read()
+        conn.request("GET", "/api/users", headers=hdrs)
+        data = conn.getresponse().read()
+        conn.close()
+        check(data == b"[]", "a GET after a HEAD on one connection has its body", data)
 
         svc.fail_with = OSError(28, "No space left on device")
         st, ct, body = request(port, "POST", "/api/groups", body=json.dumps({"name": "g"}),
