@@ -265,6 +265,8 @@ void Builder::createViewMenu()
       _("How the side panels are arranged"));
   p_viewMenu->Append(ID_VIEW_RESET_LAYOUT, _("Reset layout"),
       _("Back to the default panel layout and sizes"));
+  p_viewMenu->Append(ID_VIEW_LOG_HOME, _("Put Log Back"),
+      _("Dock the Log in its place: under the viewer, or with the tools in Classic"));
 
   wxMenuBar *bar = GetMenuBar();
   int before = bar->FindMenu(_("Options"));
@@ -273,6 +275,7 @@ void Builder::createViewMenu()
 
   Bind(wxEVT_MENU, &Builder::OnViewToggleColumn, this, ID_VIEW_TOGGLE_COLUMN);
   Bind(wxEVT_MENU, &Builder::OnViewResetLayout, this, ID_VIEW_RESET_LAYOUT);
+  Bind(wxEVT_MENU, &Builder::OnViewLogHome, this, ID_VIEW_LOG_HOME);
   Bind(wxEVT_MENU, &Builder::OnViewPanelMode, this, ID_VIEW_PANELS_CLASSIC,
        ID_VIEW_PANELS_DETAIL);
   syncMenuChecks();
@@ -305,6 +308,48 @@ void Builder::OnViewPanelMode(wxCommandEvent& event)
 void Builder::OnViewResetLayout(wxCommandEvent&)
 {
   setPanelMode(PANELS_DETAIL, true);
+}
+
+
+//  A floating Log, or one docked elsewhere, back where a new Builder has
+//  it; the other panes and their sizes stay as they are.  A drag back
+//  does not work everywhere (Wayland, #53).
+void Builder::OnViewLogHome(wxCommandEvent&)
+{
+  wxAuiPaneInfo &log = p_mgr.GetPane(NAME_TOOL_LOG);
+  if (!log.IsOk() || !log.window) return;
+  BuilderRedrawHold hold(this);
+  unfoldPane(log);
+  if (log.IsFloating()) log.Dock();
+  log.Show(true);
+  placeLog(log, true);
+  collapseLog();
+  updatePanes();
+  syncMenuChecks();
+}
+
+
+//  The Log's place: under the viewer in the one-column layouts, with the
+//  tools in Classic.
+void Builder::placeLog(wxAuiPaneInfo& pane, bool resetSizes)
+{
+  if (isColumnMode()) {
+    pane.Bottom().Layer(0).Row(p_folded.count(pane.window) ? 1 : 0)
+        .Position(0).PinButton(true);
+    if (resetSizes && !p_folded.count(pane.window)) {
+      const int line = pane.window->GetCharHeight();
+      pane.BestSize(wxSize(300, 3 * line + 8))
+          .MinSize(wxSize(100, 2 * line + 8));
+    }
+  } else {
+    const map<string, int>::const_iterator idx =
+        p_toolIndex.find(NAME_TOOL_LOG);
+    pane.Right().Layer(1).Row(0).Position(
+        idx == p_toolIndex.end() ? 0 : idx->second).PinButton(true);
+    if (resetSizes && !p_folded.count(pane.window)) {
+      pane.BestSize(wxDefaultSize).MinSize(wxSize(200, 150));
+    }
+  }
 }
 
 
@@ -354,6 +399,7 @@ void Builder::applyGeometry(bool resetSizes)
 {
   const bool col = isColumnMode();
   const bool detail = p_panelMode == PANELS_DETAIL;
+  p_mgr.setHomeSide(NAME_TOOL_LOG, col ? wxAUI_DOCK_BOTTOM : wxAUI_DOCK_RIGHT);
   wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
   for (size_t i = 0; i < panes.GetCount(); ++i) {
     wxAuiPaneInfo &pane = panes.Item(i);
@@ -393,22 +439,7 @@ void Builder::applyGeometry(bool resetSizes)
       continue;
     }
     if (name == NAME_TOOL_LOG) {
-      if (col) {
-        pane.Bottom().Layer(0).Row(p_folded.count(pane.window) ? 1 : 0)
-            .Position(0).PinButton(true);
-        if (resetSizes && !p_folded.count(pane.window)) {
-          const int line = pane.window->GetCharHeight();
-          pane.BestSize(wxSize(300, 3 * line + 8))
-              .MinSize(wxSize(100, 2 * line + 8));
-        }
-      } else {
-        const map<string, int>::const_iterator idx = p_toolIndex.find(name);
-        pane.Right().Layer(1).Row(0).Position(
-            idx == p_toolIndex.end() ? 0 : idx->second).PinButton(true);
-        if (resetSizes && !p_folded.count(pane.window)) {
-          pane.BestSize(wxDefaultSize).MinSize(wxSize(200, 150));
-        }
-      }
+      placeLog(pane, resetSizes);
       continue;
     }
     if (p_structureNames.count(name)) {

@@ -144,6 +144,11 @@ public:
   //  The preview is hidden where the drop would not dock.
   void ShowHint(const wxRect& rect) override;
 
+  //  A pane's own side (the Log's is the bottom in the one-column
+  //  layouts) also docks without Ctrl, or a pane moved away could not go
+  //  back (#1579).
+  void setHomeSide(const wxString& name, int dir) { p_homeSide[name] = dir; }
+
   //  Test hook: the drop of floating pane <name> on side <dir> (a
   //  wxAUI_DOCK_*) with Ctrl <ctrl>, as a mouse drop would leave it.
   //  Returns true when the pane docked.
@@ -186,7 +191,13 @@ private:
   int p_ctrlOverride = -1;   // simulated Ctrl state in the test hook
   bool ctrlHeld() const
   { return p_ctrlOverride >= 0 ? p_ctrlOverride != 0 : wxGetKeyState(WXK_CONTROL); }
-  int dragSideAtMouse();
+  std::map<wxString, int> p_homeSide;
+  bool docksWithoutCtrl(const wxString& name, int dir) const
+  {
+    std::map<wxString, int>::const_iterator h = p_homeSide.find(name);
+    return dir == wxAUI_DOCK_RIGHT || (h != p_homeSide.end() && h->second == dir);
+  }
+  int dragSideAtMouse(wxString *dragged = 0);
 };
 
 class Builder: public BuilderGUI,
@@ -243,6 +254,7 @@ class Builder: public BuilderGUI,
       ID_SURF_C_ELEMENT, ID_SURF_C_RESIDUE, ID_SURF_C_POCKET, ID_SURF_HILITE,
       ID_VIEW_TOGGLE_COLUMN,
       ID_VIEW_RESET_LAYOUT,
+      ID_VIEW_LOG_HOME,
       ID_VIEW_PANELS_CLASSIC,
       ID_VIEW_PANELS_STACKED,
       ID_VIEW_PANELS_ACCORDION,
@@ -814,6 +826,7 @@ class Builder: public BuilderGUI,
       void initPanelMode();
       void setPanelMode(PanelMode mode, bool reset=false);
       void applyGeometry(bool resetSizes=false);
+      void placeLog(wxAuiPaneInfo& pane, bool resetSizes);
       void refreshColumn();
       void syncColumn(bool allowSwitch);
       void syncMenuChecks();
@@ -848,6 +861,7 @@ class Builder: public BuilderGUI,
       void OnViewToggleColumn(wxCommandEvent& event);
       void OnViewPanelMode(wxCommandEvent& event);
       void OnViewResetLayout(wxCommandEvent& event);
+      void OnViewLogHome(wxCommandEvent& event);
 
       void savePaneLayout(const wxString& layoutName="");
       void loadPaneLayout(const wxString& layoutName, const bool& update=true);

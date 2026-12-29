@@ -5152,14 +5152,17 @@ void BuilderAuiManager::keepIndexOnTop(wxAuiManager& mgr)
 //  The dock side a drop at the mouse would use, following wxAuiManager::
 //  DoDrop: the dock or pane under the pointer, else the nearest window edge.
 //  wxAUI_DOCK_NONE when no floating panel is being dragged or nothing docks.
-int BuilderAuiManager::dragSideAtMouse()
+int BuilderAuiManager::dragSideAtMouse(wxString *dragged)
 {
   wxPoint mouse = wxGetMousePosition();
   bool dragging = false;
   for (size_t i = 0; i < m_panes.GetCount(); ++i) {
     wxAuiPaneInfo &pi = m_panes.Item(i);
     if (pi.IsFloating() && !pi.IsToolbar() && pi.frame &&
-        pi.frame->GetScreenRect().Contains(mouse)) dragging = true;
+        pi.frame->GetScreenRect().Contains(mouse)) {
+      dragging = true;
+      if (dragged) *dragged = pi.name;
+    }
   }
   if (!dragging || !m_frame) return wxAUI_DOCK_NONE;
   wxPoint pt = m_frame->ScreenToClient(mouse);
@@ -5181,8 +5184,9 @@ int BuilderAuiManager::dragSideAtMouse()
 void BuilderAuiManager::ShowHint(const wxRect& rect)
 {
   if (!rect.IsEmpty() && !ctrlHeld()) {
-    int side = dragSideAtMouse();
-    if (side != wxAUI_DOCK_RIGHT) {
+    wxString dragged;
+    int side = dragSideAtMouse(&dragged);
+    if (!docksWithoutCtrl(dragged, side)) {
       HideHint();
       return;
     }
@@ -5211,7 +5215,7 @@ bool BuilderAuiManager::ProcessDockResult(wxAuiPaneInfo& target,
                                           const wxAuiPaneInfo& newPos)
 {
   if (target.IsFloating() && !target.IsToolbar() && newPos.IsDocked() &&
-      newPos.dock_direction != wxAUI_DOCK_RIGHT && !ctrlHeld())
+      !docksWithoutCtrl(target.name, newPos.dock_direction) && !ctrlHeld())
     return false;
   if (!wxAuiManager::ProcessDockResult(target, newPos)) return false;
   wxAuiPaneInfo &idx = GetPane(Builder::NAME_PROPERTY_INDEX);

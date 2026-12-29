@@ -199,10 +199,15 @@ not available.
 - **Dock it on a side:** drag the window back over the right-hand column of
   the Viewer and let go; it docks there, with a blue preview first. Over the
   top, left or bottom the window only moves. Hold **Ctrl** while dragging to
-  dock it there: the preview shows only then.
+  dock it there: the preview shows only then. The Log is the exception: it
+  docks at the bottom without Ctrl, since that is its place.
 - **Put every panel back:** choose **Tools > Dock Floating Panels**. Dragging
   a window back onto the Viewer is unreliable on Linux, so use this menu
   item instead.
+- **Put the Log back under the 3-D view:** choose **View > Put Log Back**,
+  whether the Log floats in a window of its own or is docked on a side. It
+  goes back to its caption line at the bottom (with the tools in the Classic
+  layout); the other panels stay where they are.
 - **Fold a panel:** the triangle at the right of the title bar, beside the
   cross, folds the panel to its title and opens it again, to give the other
   panels room.

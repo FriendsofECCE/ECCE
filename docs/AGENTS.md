@@ -835,7 +835,14 @@ Test: `tests/apps/mo_explore_workflow_test.py` (e).
 script, #1215): the drop of a floating panel on that side with or without Ctrl;
 writes `<name>.txt` as `docked=<0|1> floating=<0|1> dir=<n>`. A floating panel
 docks without Ctrl only on the right; on top, left and bottom only with Ctrl
-(and the drag preview shows only then). Test: `tests/apps/dock_ctrl_test.py`.
+(and the drag preview shows only then); the Log also docks without Ctrl on its
+own side (the bottom in the one-column layouts, #1579). Test: `tests/apps/dock_ctrl_test.py`.
+
+Builder **View > Put Log Back** (#1579): docks a floating Log, or one docked
+elsewhere, back in its place (folded at the bottom in the one-column layouts,
+with the tools in Classic); nothing else moves. Script: `menu View|Put Log
+Back`; `layout <name>` shows where the Log is. Test:
+`tests/apps/builder_log_home_test.py`.
 
 `panelpaints <name> <ms> <property>` (scene script, `ECCE_VIEWER_SCENE`,
 #1263): clicks `<property>` in the Properties list and writes every paint of
