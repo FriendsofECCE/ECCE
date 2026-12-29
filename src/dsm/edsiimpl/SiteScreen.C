@@ -228,11 +228,17 @@ SiteScreen::MadeSites SiteScreen::make(const EcceURL& templ, const Options& opt)
   sources.push_back(sites + "/host.xyz");
   sources.insert(sources.end(), files.begin(), files.end());
   out.outcomes = Series::make(templ, folder->getURL(), sources);
+  // Launch Selected opens a Launcher for every calculation without a machine.
+  Launchdata parentLaunch;
+  if (TaskJob *pj = dynamic_cast<TaskJob*>(tres)) parentLaunch = pj->launchdata();
   int made = 0;
   for (size_t i = 0; i < out.outcomes.size(); i++) {
     Series::Outcome& o = out.outcomes[i];
     if (!o.ok) continue;
     made++;
+    if (!parentLaunch.machine.empty())
+      if (TaskJob *cj = dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(o.url))))
+        cj->launchdata(parentLaunch);
     if (i == 0) continue;
     Resource *c = EDSIFactory::getResource(EcceURL(o.url));
     const string d = description(sources[i]);
