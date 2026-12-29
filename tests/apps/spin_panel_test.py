@@ -134,6 +134,23 @@ def checkApp(display, name, results, verbose=False):
                 results.fail("spin", "off did not restore: %r vs %r" % (b["off"], b["before"]))
             if not all(l.startswith("1 ") for l in b["on"]):
                 results.fail("spin", "atoms not coloured per atom while on: %r" % b["on"])
+        # A short Builder window (#1598): the spin view scrolls, so no
+        # control of the panel covers another.
+        short = os.path.join(folder, "scene-short")
+        with open(short, "w") as h:
+            h.write("framesize 1000 560\nwait 800\n"
+                    "list Surfaces\nmofield Spin Density\nhold 1\n"
+                    "wait 1500\npaneloverlaps\nhold 1\n")
+        text = apps.run(display, "builder", args=("-context", urls["o2"]),
+                        windowTimeout=120, settle=300,
+                        env={"ECCE_PANEL_MODE": "detail", "ECCE_VIEWER_SCENE": short,
+                             "ECCE_VIEWER_SCENE_OUT": out}).log or ""
+        low = re.findall(r"BUILDER: paneloverlaps (\d+) pane (\d+)x(\d+)", text)
+        if not low:
+            results.fail("spin", "short window: paneloverlaps gave no answer")
+        elif any(n != "0" for n, _, _ in low):
+            results.fail("spin", "short window: controls cover each other (%s): %s"
+                         % (low, re.findall(r"BUILDER: overlap (.*)", text)))
         print("  spin: %s, sums %r, colour blocks %s" % (
             m.group(0) if m else None, sums, {k: len(v) for k, v in b.items()}))
     finally:
