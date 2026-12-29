@@ -392,6 +392,36 @@ int main(int argc, char** argv)
       CHECK(!twice, "a calculated MO matched to two model levels:%s", got.c_str());
       CHECK(got == " 2[2] 3[3,4] 5[5] 7[7] 8[8]", "NH3 C1 match:%s", got.c_str());
    }
+   {
+      //  Benzene's two e2g* model levels both rest on the calculation's 5e2g
+      //  (orca-benzene); with symmetry labels neither may be pushed onto
+      //  another level, nor the level split and renamed.
+      std::vector<MoLevel> real;
+      const char* lab[3] = {"5e2g", "1a2u", "6e2g"};
+      const char* irr[3] = {"E2G", "A2U", "E2G"};
+      const int orb[3][2] = {{0, 1}, {2, -1}, {3, 4}};
+      for (int k = 0; k < 3; k++) {
+         MoLevel l;
+         l.energy = 0.1*k;
+         l.label = lab[k];
+         l.irrep = irr[k];
+         l.degeneracy = k == 1 ? 1 : 2;
+         for (int q = 0; q < l.degeneracy; q++) l.orbitals.push_back(orb[k][q]);
+         real.push_back(l);
+      }
+      std::vector< std::vector<double> > O(4, std::vector<double>(5, 0.0));
+      O[0][0] = 0.58; O[1][1] = 0.58;          // model level A: 5e2g
+      O[2][0] = 0.50; O[3][1] = 0.50;          // model level B: 5e2g too
+      O[2][3] = 0.42; O[3][4] = 0.42;          //   and less of 6e2g
+      const std::vector< std::vector<int> > mos = {{0, 1}, {2, 3}};
+      const std::vector<int> dg = {2, 2};
+      std::vector<ModelDiagram::CalcMatch> m;
+      ModelDiagram::matchCalculated(mos, dg, O, real, m);
+      std::string got;
+      for (size_t c = 0; c < m.size(); c++)
+         got += " " + (m[c].level < 0 ? std::string("-") : real[m[c].level].label);
+      CHECK(got == " 5e2g 5e2g" && real.size() == 3, "benzene e2g* match:%s (%d levels)", got.c_str(), (int)real.size());
+   }
    printf(failures ? "FAILED\n" : "ok\n");
    return failures ? 1 : 0;
 }

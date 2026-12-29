@@ -835,6 +835,15 @@ string joinNames(const vector<string>& v)
 }  // namespace
 
 
+//  Levels named by bare MO numbers (no symmetry labels).
+static bool ordinalLabels(const vector<MoLevel>& real)
+{
+   for (const MoLevel& l : real)
+      if (!l.irrep.empty() || l.label.empty() ||
+          l.label.find_first_not_of("0123456789") != string::npos) return false;
+   return true;
+}
+
 void ModelDiagram::mergeNearDegenerate(vector<MoLevel>& real)
 {
    //  Without symmetry labels the levels were grouped at the print precision,
@@ -842,10 +851,7 @@ void ModelDiagram::mergeNearDegenerate(vector<MoLevel>& real)
    //  degenerate pair in two: the model's pair then matched one member and
    //  the other was unreachable from the diagram (#1212).
    const double kNear = 5.0e-4;   // Hartree; closer levels are one line on the axis
-   bool ordinals = true;
-   for (const MoLevel& l : real)
-      if (!l.irrep.empty() || l.label.empty() ||
-          l.label.find_first_not_of("0123456789") != string::npos) ordinals = false;
+   const bool ordinals = ordinalLabels(real);
    vector<MoLevel> merged;
    for (const MoLevel& l : real) {
       if (ordinals && !merged.empty() &&
@@ -880,6 +886,28 @@ void ModelDiagram::matchCalculated(const vector< vector<int> >& mos, const vecto
 {
    const size_t nC = mos.size(), nMO = O.empty() ? 0 : O[0].size();
    out.assign(nC, CalcMatch());
+   //  With symmetry labels a label names a level of an irrep, not one MO:
+   //  two model levels of one irrep resting on the same calculated level is
+   //  the calculation's answer, and taking it from one of them pushed it onto
+   //  a worse level (benzene's e2g*, Cr(CO)6's a1g*).  Each its best match.
+   if (!ordinalLabels(real)) {
+      for (size_t c = 0; c < nC; c++) {
+         double best = -1.0;
+         for (size_t R = 0; R < real.size(); R++) {
+            double w = 0.0;
+            for (size_t k = 0; k < mos[c].size(); k++)
+               for (size_t q = 0; q < real[R].orbitals.size(); q++) {
+                  const int r = real[R].orbitals[q];
+                  if (r >= 0 && r < (int)nMO) w += O[mos[c][k]][r]*O[mos[c][k]][r];
+               }
+            double v = sqrt(std::min(1.0, w/degeneracy[c]));
+            //  The same number of orbitals wins a tie.
+            if ((int)real[R].orbitals.size() == degeneracy[c]) v += 1e-6;
+            if (v > best) { best = v; out[c].level = (int)R; out[c].overlap = std::min(1.0, v); }
+         }
+      }
+      return;
+   }
    //  W[c][r]: the share of model level c on calculated MO r.
    vector< vector<double> > W(nC, vector<double>(nMO, 0.0));
    for (size_t c = 0; c < nC; c++)
