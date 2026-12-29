@@ -2810,8 +2810,10 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           //  Wrap() put line breaks into the label; report it on one line.
           wxString t = nm->softNoteText();
           t.Replace("\n", " ");
-          fprintf(stderr, "BUILDER: vibnote shown=%d text=%s\n",
-                  nm->softNoteShown() ? 1 : 0, (const char*)t.utf8_str());
+          fprintf(stderr, "BUILDER: vibnote shown=%d view=%s text=%s\n",
+                  nm->softNoteShown() ? 1 : 0,
+                  nm->isGraphShown() ? "spectrum" : "table",
+                  (const char*)t.utf8_str());
         }
       } else if (w[0] == "specfactor" && w.size() == 2) {
         //  specfactor <text>: type text into the Freq. factor field (#604).
