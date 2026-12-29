@@ -35,6 +35,6 @@ Probes: `ECCE_PAINT_WATCH=<file>` logs each child that GTK draws while wx
 has it hidden, or at a place or size that wx did not give it.
 `savewatch <name> [ms]` saves through Ctrl+S, takes a picture at each
 stage and writes `<name>-gtk.txt`: every GTK allocate, map, show and draw
-during the save and for 0.5 s after, with the call stack for the first
-emission of each kind; the trace runs until the next savewatch. Test: `apps_builder_save_flash`. It ignores offsets
+from the save until the next savewatch, with the call stack for the first
+emission of each kind. The trace keeps labels, not window pointers: property panels are rebuilt after a save, and a stale pointer crashed it. Test: `apps_builder_save_flash`. It ignores offsets
 of 4 px or less (GTK keeps a panel at its minimum height).

@@ -241,15 +241,27 @@ gboolean onWatchedDraw(GtkWidget *topw, cairo_t *, gpointer data)
 namespace {
 struct GtkTrace {
   FILE *file = 0;
-  std::map<GtkWidget*, wxWindow*> wx;
+  //  Labels, not wxWindow pointers: the trace outlives the save, and a
+  //  window destroyed since (property panels are rebuilt after a save)
+  //  left a dangling pointer that a new widget at the same address found.
+  std::map<GtkWidget*, std::string> wx;
   std::vector<std::pair<guint, gulong>> hooks;
   std::set<std::string> stacks;
 };
 GtkTrace *s_trace = 0;
 
-void mapWx(wxWindow *w, std::map<GtkWidget*, wxWindow*>& m)
+void onTracedDestroy(GtkWidget *w, gpointer)
 {
-  if (GtkWidget *h = (GtkWidget*)w->GetHandle()) m[h] = w;
+  if (s_trace) s_trace->wx.erase(w);
+}
+
+void mapWx(wxWindow *w, std::map<GtkWidget*, std::string>& m)
+{
+  if (GtkWidget *h = (GtkWidget*)w->GetHandle()) {
+    m[h] = std::string(wxString(w->GetClassInfo()->GetClassName()).utf8_str()) +
+           " \"" + std::string(w->GetName().utf8_str()) + "\"";
+    g_signal_connect(h, "destroy", G_CALLBACK(onTracedDestroy), 0);
+  }
   for (wxWindow *c : w->GetChildren()) mapWx(c, m);
 }
 
@@ -261,19 +273,18 @@ gboolean onTraced(GSignalInvocationHint *hint, guint n, const GValue *params, gp
   GtkWidget *w = GTK_WIDGET(obj);
   GtkAllocation a;
   gtk_widget_get_allocation(w, &a);
-  wxWindow *owner = 0;
+  const std::string *owner = 0;
   for (GtkWidget *p = w; p && !owner; p = gtk_widget_get_parent(p)) {
     auto it = s_trace->wx.find(p);
-    if (it != s_trace->wx.end()) owner = it->second;
+    if (it != s_trace->wx.end()) owner = &it->second;
   }
   int tx = 0, ty = 0;
   if (GtkWidget *top = gtk_widget_get_toplevel(w))
     gtk_widget_translate_coordinates(w, top, 0, 0, &tx, &ty);
-  fprintf(s_trace->file, "%lld %s %s wx=%s \"%s\" alloc %d,%d %dx%d top %d,%d\n",
+  fprintf(s_trace->file, "%lld %s %s wx=%s alloc %d,%d %dx%d top %d,%d\n",
           (long long)wxGetLocalTimeMillis().GetValue(),
           g_signal_name(hint->signal_id), G_OBJECT_TYPE_NAME(w),
-          owner ? (const char*)wxString(owner->GetClassInfo()->GetClassName()).utf8_str() : "-",
-          owner ? (const char*)owner->GetName().utf8_str() : "",
+          owner ? owner->c_str() : "- \"\"",
           a.x, a.y, a.width, a.height, tx, ty);
 #ifdef __GLIBC__
   //  Who asked for it: once per signal and widget type.
