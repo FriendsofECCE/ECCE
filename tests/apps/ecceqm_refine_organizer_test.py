@@ -8,7 +8,9 @@ ensemble_patterns_test) offers the item in its right-click menu; the hook
 Ensemble (Energy)", the lowest member's structure, Ready, and a saved input
 whose ensemble block holds the six members with their source energies.  The
 file ensemble.xyz is also stored as an input, and a second Save (a new deck)
-stages it again.
+stages it again.  Without a template (the menu item's own path) the code is
+the one whose registration says refinesEnsemble: the hook with "-" makes an
+ECCE-QM calculation and asks for the Calculation Editor on it.
 
     tests/apps/ecceqm_refine_organizer_test.py     own Xvfb, services, local data
 
@@ -64,22 +66,27 @@ def main():
     project = os.path.join(data, "users", "local", "p")
     os.makedirs(project)
     shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
-    for name, fix in (("conf", "crest-butane-ensemble"), ("tpl", "calc-h2-rigidscan-ecceqm")):
+    for name, fix in (("conf", "crest-butane-ensemble"), ("tpl", "calc-h2-rigidscan-ecceqm"),
+                      ("bare", "crest-butane-ensemble")):
         shutil.copytree(os.path.join(FIX, fix), os.path.join(project, name), symlinks=True)
     os.environ["ECCE_LOCAL_DATA"] = data
     os.environ["ECCE_TEST_ORGANIZER_NOLAUNCH"] = "1"
     cmds = os.path.join(work, "refine.commands")
     conf = "file://" + os.path.join(project, "conf")
     tpl = "file://" + os.path.join(project, "tpl")
+    bare = "file://" + os.path.join(project, "bare")
     with open(cmds, "w") as h:
         h.write("menulabels %s\n" % conf)
         h.write("refineensemble %s %s\n" % (conf, tpl))
+        h.write("refineensemble %s -\n" % bare)
     made = os.path.join(project, "conf_refine")
     deck = os.path.join(made, "Inputs", "ecceqm.qmin")
+    bareMade = os.path.join(project, "bare_refine")
 
     def drive(_display):
         end = time.time() + 120
-        while time.time() < end and not os.path.exists(deck):
+        while time.time() < end and not (os.path.exists(deck) and
+                                          "refineensemble %s -: " % bare in apps.log_so_far()):
             time.sleep(1)
         time.sleep(5)
 
@@ -106,6 +113,16 @@ def main():
     check(bool(members) and abs(float(members[0][1])) < 1e-9 and
           abs(float(members[1][1]) - 0.688) < 1e-3 if len(members) > 1 else False,
           "the lowest member comes first, at 0, the next at 0.688 kcal/mol", str(members))
+    said = re.findall(r"^ECCE_TEST_ORGANIZER: refineensemble \S+ -: (.*)$", log, re.M)
+    check(bool(said) and said[0].startswith("Made bare_refine"),
+          "without a template the registered refining code makes the calculation",
+          said[0] if said else log)
+    meta = os.path.join(bareMade, ".ecce-meta")
+    app = open(meta, encoding="latin-1").read() if os.path.exists(meta) else ""
+    check(re.search(r"ecce:application\s+ECCE-QM$", app, re.M) is not None,
+          "that calculation is an ECCE-QM one", app[:400])
+    check(re.search(r"^ECCE_TEST_ORGANIZER: startApp CalculationEditor .*bare_refine", log, re.M)
+          is not None, "and the Calculation Editor is asked for on it", log)
     kept = os.path.exists(os.path.join(made, "Inputs", "ensemble.xyz"))
     check(kept, "ensemble.xyz is stored among the inputs", log)
     shutil.rmtree(work, ignore_errors=True)

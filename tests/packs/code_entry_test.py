@@ -143,6 +143,16 @@ def main():
                                       if t.get('name') in WANT}, CATEGORY)
     preferencesOrder(program, types)
 
+    # The program reads only the Rxn variant; the other is what the tests and
+    # tools read, so a fact in one alone is a fact the Organizer never sees.
+    entries = [{t.get('name'): dict(t.find('CodeEntry').attrib)
+                for t in ET.parse(str(CONFIG / name)).getroot().iter('ResourceType')
+                if t.find('CodeEntry') is not None}
+               for name in ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml')]
+    check('both descriptors say the same of each code',
+          {k: v for k, v in entries[1].items() if k in entries[0]},
+          {k: v for k, v in entries[0].items() if k in entries[1]})
+
     bare = ET.Element('ResourceType', name='own_es', applicationType='OwnCode',
                       contentType='ecceCalculation')
     check('a code without the element', shown(program, [bare]),
