@@ -45,7 +45,7 @@ names the line.
 | `frozen_core` | `true` or `false`: MP2 leaves the core orbitals out of the correlation | `true` |
 | `mp2_density_fitting` | `auto`, `true` or `false`: MP2 with a correlation-fitting set (RI-MP2); `auto` uses one when the basis has a set made for it | `auto` |
 | `maxiter` | whole number | 150 |
-| `runtype` | `energy`, `gradient`, `optimize` (or `opt`), `frequency` (or `freq`), or `optfreq` (optimise, then frequencies at the optimised geometry) | `energy` |
+| `runtype` | `energy`, `gradient`, `optimize` (or `opt`), `frequency` (or `freq`), `optfreq` (optimise, then frequencies at the optimised geometry), `refine_energy` or `refine_opt` (an `ensemble` block: single points or optimisations of every member, see Refining an ensemble below) | `energy` |
 | `maxsteps` | whole number: geometry optimisation steps (energy and gradient evaluations) | 100 |
 | `opt_conv` | `normal` or `tight`: optimisation convergence criteria | `normal` |
 | `polarizability` | `true` or `false`: also compute the static polarizability tensor at the final geometry, by finite field (six more SCF calculations; see below) | `false` |
@@ -61,6 +61,7 @@ names the line.
 | `symmetry_number` | whole number: rotational symmetry number for the thermochemistry | found from the geometry |
 | `molden` | no value: accepted and ignored; the Molden file is written by the command line option `--molden` | none |
 | `parallel_points` | `true` or `false`: with `frequency` or `optfreq`, run the displaced geometries at the same time (the environment variable `ECCE_QM_SERIAL` also runs them one after another) | `true` |
+| `refine_window` | number, in kJ/mol: with `refine_energy` or `refine_opt`, refine only the members whose `source_energy_kcal` lies within this of the lowest | all members |
 | `conv_energy` | number, in Hartree | `1e-10` |
 | `conv_grad` | number | `1e-7` |
 
@@ -123,6 +124,36 @@ Four blocks follow the same rule, each closed by a line `end`:
   [Effective core potentials](#effective-core-potentials).
 
 A geometry block is required. Everything else has a default.
+
+### Refining an ensemble
+
+`runtype refine_energy` (a single point per member) and `runtype refine_opt`
+(an optimisation per member) take the structures of an ECCE-SE conformer or
+protomer search, or any list of geometries of one molecule, and re-rank them
+with the method, basis set and solvent of the input, in one run. Instead of
+`geometry` the input has one block:
+
+    ensemble
+    member 1 source_energy_kcal 0.00
+    O 0 0 0
+    ...
+    member 2 source_energy_kcal 0.31
+    O 0 0 0
+    ...
+    end
+
+Each `member K` is followed by its atom lines, as in `geometry`; the atoms
+must be the same, in the same order, in every member. `source_energy_kcal` is
+needed only with `refine_window`. The members run one after another; a member
+that fails (no SCF convergence, atoms on one point) is written as
+`refine_failed K reason` and skipped, and the run fails only when every member
+does. The usual output, with its energies, orbitals and optimisation trace, is
+that of the lowest member alone. After it come `begin conformer_table`, one row
+per refined member sorted by the new energy (rank, energy in Hartree, relative
+kJ/mol and kcal/mol, `mirror_images` always 1, Boltzmann population at 298.15
+K, and `source_rank`, the K of the member), and one `begin conformer` block per
+row with the geometry, as ECCE-SE writes them. `progress refine member=k/N`
+lines mark the members done.
 
 ### Methods
 

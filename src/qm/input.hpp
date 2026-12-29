@@ -163,6 +163,14 @@ struct ScanSpec {
   double value(int k) const { return points < 2 ? start : start + (end - start) * k / (points - 1); }
 };
 
+// One structure of an ensemble to refine (runtype refine_energy, refine_opt).
+struct EnsembleMember {
+  int rank = 0;                 // K of "member K": where the structure stood in the source list
+  double source_kcal = 0;       // the energy the source gave it, for refine_window
+  bool has_source = false;
+  Molecule mol;
+};
+
 struct Input {
   std::string title;
   Molecule mol;            // with two ends and no geometry block: the reactant
@@ -179,6 +187,11 @@ struct Input {
   std::string solvent;    // name as given (or "epsilon"), empty: vacuum
   ChargeOptions charges;  // extra charge sets (keyword "charges")
   RunType runtype = RunType::Energy;
+  // refine_energy / refine_opt: runtype is what each member gets (Energy,
+  // Optimize); `mol` is the first member.  window < 0: every member.
+  bool refine = false;
+  std::vector<EnsembleMember> ensemble;
+  double refine_window_kj = -1;
   OptOptions opt;
   IrcOptions irc;
   int irc_direction = 0;   // 0 both, +1 forward, -1 backward
