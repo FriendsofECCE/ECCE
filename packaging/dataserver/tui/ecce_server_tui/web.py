@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import getpass
 import ipaddress
 import json
 import os
@@ -376,7 +377,11 @@ def serve(service: AdminService, *, port: int = 8765) -> None:
     if not server.check_peer:
         print("ecce-server-web: /proc/net/tcp is missing, so other local accounts are not "
               "refused; keep the dashboard link private.", file=sys.stderr)
-    print(f"ECCE server dashboard: http://127.0.0.1:{server.server_address[1]}/#{token}")
+    bound = server.server_address[1]
+    print(f"ECCE server dashboard: http://127.0.0.1:{bound}/#{token}")
+    print(f"From another computer: ssh -L {bound}:127.0.0.1:{bound} "
+          f"{getpass.getuser()}@{socket.getfqdn()}, then open the link there.")
+    print("Stop with Ctrl+C.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
