@@ -1,6 +1,7 @@
 #include "tdat/BondOrderRule.H"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -10,12 +11,22 @@ using namespace std;
 
 namespace {
 
-int valenceOf(const string& e)
+//  Usual valence with formal charge q: C+ and C- are three-valent, while a
+//  charge on N, O, S or P moves the valence with it (N+ 4, O- 1, O+ 3).
+int valenceOf(const string& e, int q = 0)
 {
-  if (e == "C") return 4;
-  if (e == "N") return 3;
-  if (e == "O" || e == "S") return 2;
-  return -1;                    // takes no part in multiple bonds
+  if (e == "C") return 4 - abs(q);
+  int v = e == "N" || e == "P" ? 3 : e == "O" || e == "S" ? 2 : -1;
+  return v < 0 ? -1 : max(0, v + q);   // -1: takes no part in multiple bonds
+}
+
+//  Expanded valence of the third-row atoms (SF6, PF5, DMSO, sulfate); it
+//  goes up in steps of two from the usual one.
+int maxValenceOf(const string& e, int q = 0)
+{
+  if (e == "S") return 6 + q;
+  if (e == "P") return 5 + q;
+  return valenceOf(e, q);
 }
 
 struct Solver {
@@ -68,14 +79,16 @@ string label(const vector<string>& el, int i)
 const char* shape(int neighbours)
 {
   return neighbours == 1 ? "terminal" : neighbours == 2 ? "linear"
-       : neighbours == 3 ? "trigonal" : "";
+       : neighbours == 3 ? "trigonal" : neighbours == 4 ? "tetrahedral"
+       : "hypervalent";
 }
 
 }
 
 namespace BondOrderRule {
 
-Result perceive(const vector<string>& el, const vector<pair<int,int> >& bonds)
+Result perceive(const vector<string>& el, const vector<pair<int,int> >& bonds,
+                const vector<int>& charges)
 {
   Result res;
   const int n = (int)el.size(), nb = (int)bonds.size();
@@ -86,12 +99,28 @@ Result perceive(const vector<string>& el, const vector<pair<int,int> >& bonds)
     deg[bonds[b].first]++;
     deg[bonds[b].second]++;
   }
+  // An atom with more neighbours than its usual valence is hypervalent: its
+  // free valence counts up to the expanded one, may only go into bonds to
+  // O, S or N (S=O, P=O, S=N), and need not all be used, but what is left
+  // must be even (S in SF4 is four-valent, in DMSO S=O four, in SO2Cl2 six).
   vector<int> start(n, 0);
+  vector<char> hyper(n, 0), tooMany(n, 0);
   for (int a = 0; a < n; a++) {
-    int v = valenceOf(el[a]);
+    int q = a < (int)charges.size() ? charges[a] : 0;
+    int v = valenceOf(el[a], q), vmax = maxValenceOf(el[a], q);
+    if (v >= 0 && deg[a] > v && vmax > v) {
+      hyper[a] = 1;
+      tooMany[a] = deg[a] > vmax;
+      v = vmax;
+    }
     start[a] = v < 0 ? 0 : max(0, v - deg[a]);
-    if (el[a] == "S" && deg[a] > 2) start[a] = 0;
   }
+  auto heteroatom = [&](int a) {
+    return el[a] == "O" || el[a] == "S" || el[a] == "N";
+  };
+  auto isOpen = [&](int a, int r) {
+    return hyper[a] ? (r % 2 != 0 || tooMany[a]) : r > 0;
+  };
 
   // Raise bonds until the free valence in `rem0` is used up as far as it
   // goes; returns the increments and leaves the remaining valence in `rem`.
@@ -102,6 +131,8 @@ Result perceive(const vector<string>& el, const vector<pair<int,int> >& bonds)
     s.rem = rem0;
     for (int b = 0; b < nb; b++) {
       int x = bonds[b].first, y = bonds[b].second;
+      if ((hyper[x] && !heteroatom(y)) || (hyper[y] && !heteroatom(x)))
+        continue;
       if (s.rem[x] > 0 && s.rem[y] > 0) {
         s.adj[x].push_back(make_pair(y, b));
         s.adj[y].push_back(make_pair(x, b));
@@ -121,7 +152,7 @@ Result perceive(const vector<string>& el, const vector<pair<int,int> >& bonds)
   };
   auto countOpen = [&](const vector<int>& rem) {
     int c = 0;
-    for (int a = 0; a < n; a++) if (rem[a] > 0) c++;
+    for (int a = 0; a < n; a++) if (isOpen(a, rem[a])) c++;
     return c;
   };
 
@@ -141,6 +172,7 @@ Result perceive(const vector<string>& el, const vector<pair<int,int> >& bonds)
         int x = k ? bonds[b].first : bonds[b].second;
         if (el[d] != "N" && el[d] != "O" && el[d] != "S") continue;
         if (rem[x] <= 0 || start[x] <= 0 || start[d] <= 0) continue;
+        if (hyper[x] || hyper[d]) continue;
         vector<int> r0 = start, r1;
         r0[d]++; r0[x]--;
         vector<int> inc = solve(r0, r1);
@@ -154,8 +186,7 @@ Result perceive(const vector<string>& el, const vector<pair<int,int> >& bonds)
   for (int b = 0; b < nb; b++) res.orders[b] = 1.0 + bestInc[b];
 
   for (int a = 0; a < n; a++)
-    if (rem[a] > 0 || ((el[a] == "S" || el[a] == "P") && deg[a] > 2))
-      res.unresolved.push_back(a);
+    if (isOpen(a, rem[a])) res.unresolved.push_back(a);
 
   // Six-membered rings of alternating double/single bonds with every atom's
   // double bond inside the ring are aromatic: all six bonds become 1.5.

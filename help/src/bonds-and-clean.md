@@ -24,9 +24,10 @@ because tetrahedral carbons have no spare valence to put in one.
 
 Force Field Clean needs a bond order to know a bond's natural length, so it
 works one out from the atoms alone, by this rule. A nub or hydrogen counts as
-a neighbour. Each carbon, nitrogen, oxygen and sulfur atom has as many spare
-valences as its usual valence (4, 3, 2, 2) minus its neighbours, and bonds
-between atoms with spare valence are raised until none is left.
+a neighbour. Each carbon, nitrogen, oxygen, sulfur and phosphorus atom has
+as many spare valences as its usual valence (4, 3, 2, 2, 3) minus its
+neighbours, and bonds between atoms with spare valence are raised until none
+is left.
 
 | Atoms | Result |
 |---|---|
@@ -37,9 +38,15 @@ between atoms with spare valence are raised until none is left.
 | linear C with two terminal O | two double bonds (CO2) |
 | six trigonal C or N in a ring | alternating double bonds, drawn and treated as aromatic (1.5) |
 
+A sulfur or phosphorus atom with more neighbours than its usual valence (2,
+3) has its expanded valence (6, 5): in SF₆, SF₄ and PF₅ every bond is single,
+and in DMSO, a sulfone or a phosphate the spare valence makes S=O or P=O. A
+formal charge from SMILES is taken into account (O⁻ has one valence, N⁺ four),
+so a carboxylate or sulfate is settled.
+
 Anything the rule cannot settle stays single and the atom is selected after
-Clean: a radical, a sulfur or phosphorus atom with more than two neighbours,
-and so on. Metals take no part.
+Clean: a radical, a sulfate written without its charges, and so on. Metals
+take no part.
 
 Clean says what it did in the log: for example *Clean treated as multiple
 bonds: C1=C2 double (both trigonal). Not resolved, treated as single and

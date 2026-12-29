@@ -67,8 +67,14 @@ static string assignBondOrders(SGFragment *frag, vector<int>& unresolved)
 {
    vector<TBond*> *all = frag->bonds();
    vector<string> el(frag->numAtoms());
-   for (size_t i = 0; i < frag->numAtoms(); i++)
+   //  SMILES stores formal charges as whole-number partial charges; a
+   //  fractional one (ESP, Mulliken) is no formal charge.
+   vector<int> charges(frag->numAtoms(), 0);
+   for (size_t i = 0; i < frag->numAtoms(); i++) {
       el[i] = frag->atomRef(i)->atomicSymbol();
+      double q = frag->atomRef(i)->partialCharge();
+      if (fabs(q - std::round(q)) < 1.e-6) charges[i] = (int)std::round(q);
+   }
    vector<pair<int,int> > pairs;
    vector<TBond*> used;
    for (TBond *b : *all) {
@@ -77,7 +83,7 @@ static string assignBondOrders(SGFragment *frag, vector<int>& unresolved)
       used.push_back(b);
    }
    delete all;
-   BondOrderRule::Result r = BondOrderRule::perceive(el, pairs);
+   BondOrderRule::Result r = BondOrderRule::perceive(el, pairs, charges);
    for (size_t i = 0; i < used.size(); i++) used[i]->order(r.orders[i]);
    unresolved = r.unresolved;
 
