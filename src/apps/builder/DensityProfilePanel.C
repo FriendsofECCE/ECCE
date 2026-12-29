@@ -919,9 +919,9 @@ void DensityProfilePanel::setText(const wxString& text)
   p_pendingText = text;
   if (p_textPending || !wxTheApp) return;
   p_textPending = true;
-  std::shared_ptr<DensityProfilePanel*> alive = p_alive;
+  wxWeakRef<DensityProfilePanel> alive(this);   // null once the panel is destroyed
   wxTheApp->CallAfter([alive]() {
-    DensityProfilePanel *panel = *alive;
+    DensityProfilePanel *panel = alive.get();
     if (panel && !panel->p_inProgressUpdate) panel->flushText();
   });
 }
