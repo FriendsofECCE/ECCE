@@ -116,7 +116,7 @@ def softNoteCase(s, display, env, wrappers, png, urls):
               "paneltoggle Table", "wait 800", "paneloverlaps", "shot low"]
              if shown else []) + ["quit"], png, name,
             {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Vibrational Frequencies"})
-        m = re.search(r"BUILDER: vibnote shown=(\d) text=(.*)", text)
+        m = re.search(r"BUILDER: vibnote shown=(\d) view=\S+ text=(.*)", text)
         if not check(m is not None, "%s: the panel answered vibnote" % name):
             say(text[-1500:])
             continue
@@ -130,6 +130,22 @@ def softNoteCase(s, display, env, wrappers, png, urls):
             check(len(low) == 2 and all(n == "0" for n, _, _ in low),
                   "low window, spectrum and table: no control covers another (%s; %s)"
                   % (low, re.findall(r"BUILDER: overlap (.*)", text)))
+
+
+def noIntensityCase(s, display, env, wrappers, png, urls):
+    """#1558: frequencies without intensities open on the Table, with the
+    wavenumbers in plain view; with intensities the panel opens on Spectrum."""
+    for name, view in (("no-intensities", "table"), ("h2o-vibration", "spectrum")):
+        say("opening view, %s" % name)
+        text, _ = bo.runScript(
+            s, display, env, wrappers, ["-context", urls[name]],
+            ["wait 4000", "vibnote", "quit"], png, "view-" + name,
+            {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Vibrational Frequencies"})
+        m = re.search(r"BUILDER: vibnote shown=\d view=(\S+)", text)
+        if not check(m is not None, "%s: the panel answered vibnote" % name):
+            say(text[-1500:])
+            continue
+        check(m.group(1) == view, "%s opens on the %s (got %s)" % (name, view, m.group(1)))
 
 
 def makeSoftVariants(urls, s):
@@ -147,6 +163,16 @@ def makeSoftVariants(urls, s):
             text = re.sub(r">\s*0\.0000(\s)", r">-65.3000\1", text, count=1)
             open(vf, "w").write(text)
         urls[new] = "file://" + calc + "/"
+    # Frequencies whose IR intensities are all zero: a code that did not
+    # compute them (or a homonuclear diatomic).
+    calc = os.path.join(project, "no-intensities")
+    shutil.rmtree(calc, ignore_errors=True)
+    shutil.copytree(os.path.join(FIXTURES, "h2o-vibration"), calc, symlinks=True)
+    ir = os.path.join(calc, "Props", "VIBIR")
+    text = open(ir).read()
+    text = re.sub(r"(?<=[\s>])\d+\.\d+", "0.0000", text)
+    open(ir, "w").write(text)
+    urls["no-intensities"] = "file://" + calc + "/"
 
 
 def factorCase(s, display, env, wrappers, png, urls, name):
@@ -254,6 +280,7 @@ def main():
         factorCase(s, display, env, wrappers, png, urls, "h2o-vibration")
         makeSoftVariants(urls, s)
         softNoteCase(s, display, env, wrappers, png, urls)
+        noIntensityCase(s, display, env, wrappers, png, urls)
         traceCase(s, display, env, wrappers, png, urls, "h2o-geometry")
         traceCase(s, display, env, wrappers, png, urls, "h2o-geovib")
     finally:
