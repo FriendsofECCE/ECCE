@@ -11,3 +11,7 @@ issues: [1596]
 - `hookURL()` in CalcMgr.C decodes %20 to a space in `file:` URLs and is used
   for every URL a hook builds. `EcceURL`'s own decoding is unchanged; other
   code relies on it. A real "%20" in a name is written %2520.
+- Hooks that take a list or a URL inside a word (`anothercode`,
+  `anothercodegmx`, `newseries` sources; `siexport`, `checks`/`rank`, `qsar*`
+  "url,url" lists; `compareenergies`/`comparedialog` sides) decode through
+  `hookText()`; a source left raw gave "not made: not a calculation".
