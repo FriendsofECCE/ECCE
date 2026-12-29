@@ -3168,7 +3168,7 @@ bool Builder::execute(Command *cmd, bool batch)
                if (startNumAtoms == 0 && getSG()->getFragment()->numAtoms() == 1) {
                   // A single atom defines the whole scene bound, so leave room
                   // around it until the molecule has more than one atom.
-                  p_viewer->zoomCamera(-8.0f);
+                  p_viewer->zoomCamera(16.0f);
                }
             } else if (didit && !wasOutside && atomsOutsideView()) {
                center();
