@@ -494,6 +494,29 @@ bool SetupArea::setValue(const string& name, const string& value)
 }
 
 
+std::string SetupArea::clippedControls() const
+{
+  if (!p_emb) return "none open";
+  // Right edges against the visible part of the body: a control that needs
+  // the horizontal scroll bar is clipped.
+  const wxRect view(p_body->GetScreenPosition(), p_body->GetClientSize());
+  std::string out;
+  std::vector<wxWindow*> todo(1, p_emb->panel);
+  while (!todo.empty()) {
+    wxWindow *w = todo.back();
+    todo.pop_back();
+    for (wxWindow *k : w->GetChildren()) todo.push_back(k);
+    if (w == p_emb->panel || !w->IsShownOnScreen() || w->GetSize().x < 2 ||
+        dynamic_cast<wxStaticLine*>(w))
+      continue;
+    if (w->GetScreenRect().GetRight() > view.GetRight())
+      out += (out.empty() ? "" : ",") +
+             std::string((w->GetName() + "/" + w->GetLabel()).utf8_str());
+  }
+  return std::string("clipped=") + (out.empty() ? "-" : out);
+}
+
+
 void SetupArea::closeDetails(Kind kind)
 {
   if (p_kind == kind && p_emb) showDefault();

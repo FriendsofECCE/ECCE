@@ -1445,6 +1445,8 @@ wxString CalcEd::setupCommand(const wxString& arg)
     if (!p_setupArea->setValue(string(rest.BeforeFirst(' ').utf8_str()),
                                string(value.utf8_str())))
       return "no such field";
+  } else if (arg == "fits") {
+    return wxString::FromUTF8(p_setupArea->clippedControls().c_str());
   } else if (arg.StartsWith("find ")) {
     return wxString::Format("found=%d", (int)(p_setupArea->previewShown()
         .find(string(arg.Mid(5).utf8_str())) != string::npos));

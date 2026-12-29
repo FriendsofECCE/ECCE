@@ -62,6 +62,8 @@ public:
   void basisChanged();
   // A user edit of an embedded dialog's field (test hook "setup set").
   bool setValue(const std::string& name, const std::string& value);
+  // Test hook "setup fits": the embedded controls cut off at the right edge.
+  std::string clippedControls() const;
   // The details have no .dlg and opened as the Python dialog's window.
   void external(Kind kind);
   // Those details' window closed: the note no longer says it is open.

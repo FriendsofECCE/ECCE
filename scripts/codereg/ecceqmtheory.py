@@ -159,7 +159,7 @@ class EcceqmTheoryPanel(EccePanel):
                                         export=1))
         self.panelSizer.Add(scfSizer)
         # Mulliken charges are always printed; these add to them.
-        chgSizer = EcceBoxSizer(self, label="Extra atomic charges", cols=2)
+        chgSizer = EcceBoxSizer(self, label="Extra atomic charges", cols=1)
         for label, name in ((" Löwdin", "ES.Theory.ECCEQM.Loewdin"),
                             (" CHELPG (fitted to the electrostatic potential)",
                              "ES.Theory.ECCEQM.CHELPG"),
@@ -187,7 +187,7 @@ class EcceqmTheoryPanel(EccePanel):
         # TDA (CIS with Hartree-Fock) or the full equations.  Greyed where ecce-qm refuses them.
         self.excited = None
         if EcceGlobals.RunType != "IRC":
-            excSizer = EcceBoxSizer(self, label="Excited States", cols=2)
+            excSizer = EcceBoxSizer(self, label="Excited States", cols=1)
             self.excited = EcceCheckBox(self, label=" Calculate excited states",
                                         name="ES.Theory.TDDFT.Use",
                                         default=False, export=1)
