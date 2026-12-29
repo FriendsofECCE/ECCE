@@ -338,7 +338,7 @@ Fragment *SmilesBatch::structure(const string& smiles, int& charge, string& why)
   // atoms as it does for Tools > Add from SMILES.
   vector<std::pair<int, int> > pairs;
   for (const FragGraft::Bond& b : m.bonds) pairs.push_back(std::make_pair(b.a, b.b));
-  BondOrderRule::Result orders = BondOrderRule::perceive(m.el, pairs);
+  BondOrderRule::Result orders = BondOrderRule::perceive(m.el, pairs, m.charge);
   for (size_t i = 0; i < m.bonds.size(); i++)
     new TBond(frag->atomRef(m.bonds[i].a), frag->atomRef(m.bonds[i].b),
               i < orders.orders.size() ? orders.orders[i] : m.bonds[i].order);

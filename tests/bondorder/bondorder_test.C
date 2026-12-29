@@ -11,7 +11,7 @@ static void check(const char* name, const vector<string>& el, const Bonds& b,
                   const vector<double>& want, size_t unresolved = 0,
                   const vector<int>& charges = vector<int>())
 {
-  BondOrderRule::Result r = BondOrderRule::perceive(el, b); (void)charges;
+  BondOrderRule::Result r = BondOrderRule::perceive(el, b, charges);
   bool ok = r.orders == want && r.unresolved.size() == unresolved;
   printf("%s %s", ok ? "ok  " : "FAIL", name);
   for (const string& n : r.notes) printf("  [%s]", n.c_str());
