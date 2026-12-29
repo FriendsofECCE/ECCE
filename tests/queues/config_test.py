@@ -616,6 +616,20 @@ def processmachine(script=None, encoder=None):
               "the GUI values are written")
         check(text.startswith("# my machine\n"), "the header comment stays first")
 
+        # 1b. a machine saved without hardware descriptors (profiles no
+        #     longer carry them) still reads back with every column in place:
+        #     RefMachine's tokenizer skips empty fields, so an empty column
+        #     would shift the processor count and everything after it.
+        bare = {k: v for k, v in BASE.items()
+                if k not in ("vendor", "model", "processor")}
+        bare.update(name="bare", procs="8")
+        post(home, user, bare, script=script)
+        line = [l for l in (read(os.path.join(ue, "MyMachines")) or "").splitlines()
+                if l.startswith("bare\t")]
+        cols = line[0].split("\t") if line else []
+        check(len(cols) > 5 and all(cols[:6]) and cols[5].split(":")[0] == "8",
+              "a machine without vendor/model/processor keeps its columns (%r)" % cols[:6])
+
         # 2. a save with no paths does not delete a file with other keys
         post(home, user, BASE, script=script)
         text = read(cfg)
