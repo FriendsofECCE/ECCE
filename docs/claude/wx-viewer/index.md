@@ -9,6 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [wxGTK: a control a sizer gives 0 px is still drawn at its old place; check overlaps with ewxWindowUtils::drawnRect (#1598)](gtk-zero-height-control-drawn-at-old-place-1598.md)
 - [One treatment of low frequencies for every Gibbs energy shown (#1512)](gibbs-treatment-is-one-shared-setting-1512.md)
 - [One energy unit setting feeds every energy plot; a change redraws all followers (#520)](energy-unit-is-one-shared-setting-520.md)
 - [Coordination polyhedra (#1432): rebuilt with the cell images plus the paths that skip them; test hooks read the attached scene; exact snapped hull; pruned periodic search](coordination-polyhedra-1432.md)

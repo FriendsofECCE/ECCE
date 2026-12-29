@@ -3812,12 +3812,21 @@ void MoPanel::reflow()
    p_scrollPending = true;
    CallAfter(&MoPanel::scrollToSelection);
 
-   //  What the panel needs with the table at four rows (the grid's own
-   //  minimum is more); the pane would otherwise give the table none.
+   //  What the panel needs with the shown table or graph at four rows (its
+   //  own minimum is more); the pane would otherwise give it none.  Only the
+   //  shown view gives up height: a hidden one's minimum is not in `all`, and
+   //  less than the sizer's minimum squeezes rows to 0 px, which GTK draws at
+   //  their old place, over the spin view (#1598).  That view scrolls, so it
+   //  is held at the same floor.
    const int tableFloor = 100;
    const int all = GetSizer()->CalcMin().y;
-   const int need = p_molSurface && p_molSurface->IsShown() ? all :
-                    all - p_mogrid->GetMinSize().y + tableFloor;
+   int need = all;
+   wxWindow *shrinks = p_mogrid->IsShown() ? p_mogrid : shownGraph();
+   if (p_molSurface && p_molSurface->IsShown()) need = all;
+   else if (p_spinView->IsShown())
+      need = all + std::max(0, tableFloor - p_spinView->GetEffectiveMinSize().y);
+   else if (shrinks)
+      need = all - shrinks->GetMinSize().y + tableFloor;
    //  Shown-ness is read when the call runs: the first fill happens while
    //  the pane is still being put on screen.  Queued on the panel, not the
    //  Builder, so a panel destroyed first (a closed tab) drops the call.
@@ -4451,6 +4460,7 @@ void MoPanel::onFieldTypeChanged(wxCommandEvent& event)
          p_spinShown = spin;
          if (spin) fillSpinView();
          showMainView();
+         reflow();   // the pane's room was asked for with the other view
       }
       //  A surface of another kind would otherwise stay drawn under the new
       //  kind's controls until it is computed.
