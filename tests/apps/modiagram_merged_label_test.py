@@ -6,7 +6,10 @@
 SF6 (ECCE-QM B3LYP/def2-SVP, tests/ecceqm/fixtures/sf6) with S2 picked: in
 the "6 F combinations" column the F 2p sets e_g and t1u are one level of
 five orbitals (their extended Hueckel energies are equal), and its label
-must say "eg + t1u", not "t1u".  Checked on every level of both fragment
+must say "eg + t1u", not "t1u".  The fixture's chemsys.mvm holds the optimised
+geometry (S-F 1.593 A, the run's last GEOMTRACE step), the one its MOs belong
+to: at the starting 1.710 A the e_g and t1u sets are 2.6e-4 Eh apart, two
+levels, and nothing is merged.  Checked on every level of both fragment
 columns: the irreps a label names add up to the level's degeneracy.
 
 Same isolation as modiagram_panel_test.py.  Exit 77 (skip) without an
@@ -100,7 +103,8 @@ def main():
             right = cols.get("right", [])
             five = [lab for lab, deg in right if deg == 5]
             check(len(five) == 1 and re.sub(r" \(FO[^)]*\)$", "", five[0]) == "eg + t1u",
-                  "the five-fold F 2p level is labelled \"eg + t1u\" (%s)" % five)
+                  "the five-fold F 2p level is labelled \"eg + t1u\" (five-fold: %s; right column: %s)"
+                  % (five, right))
             for side in ("left", "right"):
                 for lab, deg in cols.get(side, []):
                     d = irrepDimension(lab)
