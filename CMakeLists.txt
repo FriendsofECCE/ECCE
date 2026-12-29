@@ -3796,6 +3796,10 @@ if(UNIX)
   add_test(NAME dataserver_deprecation_notice
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
   set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
+  # The server web dashboard's token, Host and peer checks (#1604).
+  add_test(NAME dataserver_dashboard_web
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/dashboard_web_test.py)
+  set_tests_properties(dataserver_dashboard_web PROPERTIES TIMEOUT 60)
 endif()
 # tests/apps refuses an install built from another commit (#1317).
 add_test(NAME apps_install_guard
