@@ -252,6 +252,65 @@ void axisWeights(const FragmentOrbitals::FoSet& set, const vector<double>& c,
    }
 }
 
+//  One atom's part of an orbital split by nodal planes containing the axis u:
+//  parts[t][i] for t = sigma / pi / delta, summing to c[i] on that atom.  s is
+//  sigma; p is split into along and across u; d (as the tensor of axisWeights) into
+//  its m = 0, 1, 2 parts about u.
+void nodalParts(const FragmentOrbitals::FoSet& set, const vector<double>& c, int atom,
+                const double u[3], vector<double> parts[3])
+{
+   const double r3 = sqrt(3.0);
+   double v[3] = {0, 0, 0}, T[3][3] = {{0,0,0},{0,0,0},{0,0,0}};
+   int pIdx[3] = {-1, -1, -1};
+   map<string, int> dIdx;
+   for (size_t i = 0; i < set.funcs.size(); i++) {
+      const FragmentOrbitals::Function& f = set.funcs[i];
+      if (f.atom != atom) continue;
+      if (f.l == 0) parts[0][i] += c[i];
+      else if (f.l == 1) {
+         const int k = f.component == "x" ? 0 : (f.component == "y" ? 1 : 2);
+         v[k] += c[i];  pIdx[k] = (int)i;
+      } else if (f.l == 2) {
+         const string& n = f.component;
+         dIdx[n] = (int)i;
+         if (n == "z2") { T[0][0] -= 0.5*c[i]; T[1][1] -= 0.5*c[i]; T[2][2] += c[i]; }
+         else if (n == "x2-y2") { T[0][0] += 0.5*r3*c[i]; T[1][1] -= 0.5*r3*c[i]; }
+         else if (n == "xy") { T[0][1] += 0.5*r3*c[i]; T[1][0] += 0.5*r3*c[i]; }
+         else if (n == "xz") { T[0][2] += 0.5*r3*c[i]; T[2][0] += 0.5*r3*c[i]; }
+         else if (n == "yz") { T[1][2] += 0.5*r3*c[i]; T[2][1] += 0.5*r3*c[i]; }
+      }
+   }
+   const double pu = dot(v, u);
+   for (int k = 0; k < 3; k++) if (pIdx[k] >= 0) {
+      parts[0][pIdx[k]] += pu*u[k];
+      parts[1][pIdx[k]] += v[k] - pu*u[k];
+   }
+   if (dIdx.empty()) return;
+   //  T = T_sigma + T_pi + T_delta: T_sigma = t (3uu - 1)/2 with t = u.T.u,
+   //  T_pi = u w + w u with w = T.u - t u, T_delta the rest.
+   double Tu[3] = {0, 0, 0};
+   for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) Tu[a] += T[a][b]*u[b];
+   const double t = dot(u, Tu);
+   double w[3], P[3][3][3];
+   for (int a = 0; a < 3; a++) w[a] = Tu[a] - t*u[a];
+   for (int a = 0; a < 3; a++)
+      for (int b = 0; b < 3; b++) {
+         P[0][a][b] = 0.5*t*(3.0*u[a]*u[b] - (a == b ? 1.0 : 0.0));
+         P[1][a][b] = u[a]*w[b] + w[a]*u[b];
+         P[2][a][b] = T[a][b] - P[0][a][b] - P[1][a][b];
+      }
+   //  Back to the five real d functions (the inverse of the map above).
+   for (int k = 0; k < 3; k++) {
+      const double (&M)[3][3] = P[k];
+      const double val[5] = { M[2][2], (M[0][0] - M[1][1])/r3, 2.0*M[0][1]/r3, 2.0*M[0][2]/r3, 2.0*M[1][2]/r3 };
+      const char* names[5] = {"z2", "x2-y2", "xy", "xz", "yz"};
+      for (int q = 0; q < 5; q++) {
+         map<string, int>::const_iterator it = dIdx.find(names[q]);
+         if (it != dIdx.end()) parts[k][it->second] += val[q];
+      }
+   }
+}
+
 }  // namespace
 
 
@@ -325,7 +384,33 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
 
    if (central) {
       const double* pc = &in.coordsAng[3*in.leftAtoms[0]];
-      //  sigma/pi content of a coefficient vector on the ligand atoms, about each centre-ligand bond.
+      //  A level is sigma, pi or delta by its centre-ligand overlap population,
+      //  split by the nodal planes of the ligand part about each bond: what the
+      //  level is made of does not say which overlap bonds (SF6 4t1u, #1593).
+      const size_t nf = set.funcs.size();
+      auto overlapByNodal = [&](const vector<int>& mos, double op[3]) {
+         op[0] = op[1] = op[2] = 0.0;
+         for (size_t k = 0; k < mos.size(); k++) {
+            const vector<double>& row = rows[mos[k]];
+            vector<double> parts[3] = {vector<double>(nf, 0.0), vector<double>(nf, 0.0), vector<double>(nf, 0.0)};
+            for (size_t a = 0; a < in.rightAtoms.size(); a++) {
+               double u[3], n = 0.0;
+               for (int q = 0; q < 3; q++) { u[q] = in.coordsAng[3*in.rightAtoms[a]+q] - pc[q]; n += u[q]*u[q]; }
+               n = sqrt(n);
+               for (int q = 0; q < 3; q++) u[q] /= (n > 0 ? n : 1.0);
+               nodalParts(set, row, in.rightAtoms[a], u, parts);
+            }
+            for (size_t i = 0; i < nf; i++) {
+               if (find(in.leftAtoms.begin(), in.leftAtoms.end(), set.funcs[i].atom) == in.leftAtoms.end()) continue;
+               for (size_t j = 0; j < nf; j++)
+                  for (int t = 0; t < 3; t++)
+                     op[t] += 2.0*row[i]*parts[t][j]*set.overlap[i*nf+j]/mos.size();
+            }
+         }
+      };
+      //  sigmaShare stays what ModelDiagram.H says, the ligand density with no
+      //  nodal plane containing the bond, from the ligand fragment orbitals the level
+      //  is made of (a degenerate set taken whole); radical ligands are placed by it.
       auto ligandSigmaPi = [&](const vector<double>& row, double& sg, double& pp, double& dl) {
          sg = pp = dl = 0.0;
          for (size_t a = 0; a < in.rightAtoms.size(); a++) {
@@ -339,11 +424,9 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
             sg += par;  pp += perp;  dl += d;
          }
       };
-      //  A level is sigma or pi by the ligand fragment orbitals it is made of
-      //  (a degenerate set of them taken whole, as its members mix freely).
       vector< vector<int> > groups;
       FragmentOrbitals::groupFos(set, groups);
-      vector< vector<double> > groupFrac(groups.size(), vector<double>(3, 0.0));
+      vector<double> groupSigma(groups.size(), 1.0);
       for (size_t g = 0; g < groups.size(); g++) {
          if (set.fos[groups[g][0]].fragment != 1) continue;
          double sg = 0.0, pp = 0.0, dl = 0.0;
@@ -352,13 +435,16 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
             ligandSigmaPi(set.fos[groups[g][q]].coef, a, b, d);
             sg += a;  pp += b;  dl += d;
          }
-         const double tot = sg + pp + dl;
-         if (tot > 1e-12) { groupFrac[g][0] = sg/tot; groupFrac[g][1] = pp/tot; groupFrac[g][2] = dl/tot; }
-         else groupFrac[g][0] = 1.0;
+         if (sg + pp + dl > 1e-12) groupSigma[g] = sg/(sg + pp + dl);
       }
       for (size_t c = 0; c < cl.size(); c++) {
          ConstructLabel& L = out[c];
-         double W3[3] = {0, 0, 0};
+         //  The parts of the level's own sign; one of the other sign does not make it that kind.
+         double op[3], W3[3];
+         overlapByNodal(cl[c].mos, op);
+         const double sign = between[c].total < 0.0 ? -1.0 : 1.0;
+         for (int t = 0; t < 3; t++) W3[t] = max(0.0, sign*op[t]);
+         double ligand = 0.0, ligandSigma = 0.0;
          for (size_t g = 0; g < groups.size(); g++) {
             if (set.fos[groups[g][0]].fragment != 1) continue;
             double share = 0.0;
@@ -367,7 +453,7 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
                   const double a = amp[cl[c].mos[k]][groups[g][q]];
                   share += a*a;
                }
-            for (int t = 0; t < 3; t++) W3[t] += share*groupFrac[g][t];
+            ligand += share;  ligandSigma += share*groupSigma[g];
          }
          const vector<double>& lead = rows[cl[c].mos[0]];
          const bool onCentre = shL[c] >= shR[c];
@@ -392,7 +478,7 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
          const char* names[3] = {SIGMA, PI, DELTA};
          const char* kind = names[dom];
          L.nodal = dom;
-         L.sigmaShare = tot3 > 1e-12 ? W3[0]/tot3 : 0.5;
+         L.sigmaShare = ligand > 1e-12 ? ligandSigma/ligand : 0.5;
          {
             string bond = in.symbols[in.leftAtoms[0]] + "\xE2\x80\x93";
             vector<string> els;
@@ -401,7 +487,7 @@ bool ModelDiagram::constructLabels(const Input& in, vector<ConstructLabel>& out,
             for (size_t e = 0; e < els.size(); e++) bond += (e ? "/" : "") + els[e];
             static const char* planes[3] = {"no nodal plane", "a nodal plane", "two nodal planes"};
             const int pct = (int)lround(100.0*W3[dom]/(tot3 > 1e-12 ? tot3 : 1.0));
-            L.split = string(kind) + ": " + to_string(pct) + " % with " + planes[dom] + " containing the " + bond + " bond";
+            L.split = string(kind) + ": " + to_string(pct) + " % of the overlap population with " + planes[dom] + " containing the " + bond + " bond";
             for (int t = 0; t < 3; t++) {
                const int pt = (int)lround(100.0*W3[t]/(tot3 > 1e-12 ? tot3 : 1.0));
                if (t != dom && pt > 0) L.split += ", " + to_string(pt) + " % " + names[t];
