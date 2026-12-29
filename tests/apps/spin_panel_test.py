@@ -34,8 +34,12 @@ def colourBlocks(log, name):
 
 
 def checkOverlaps(display, results):
-    """#1598: in a short detail-mode pane the Isovalue row, View Coefficients
-    and the field note were drawn on the spin density tables."""
+    """#1598: the manual walk's route to the spin density view (MOs panel
+    first, then the Spin Density field, then Compute) in the default panel
+    mode of a 1100 x 822 Viewer on a 1600 x 1000 screen: the Isovalue row,
+    View Coefficients and the field note were drawn on the spin tables.
+    Measured on a screen of its own, as large as the walk's, so the frame
+    is not held to the 768 px of the other checks."""
     folder = os.path.join(fixture.stateDir(), "spin-ch3-localdata")
     urls = installLocal(folder, {"ch3": os.path.join(
         mt.REPO, "tests", "ecceqm", "fixtures", "ch3-uks")})
@@ -43,28 +47,35 @@ def checkOverlaps(display, results):
     restore = fixture.settleUpgradeNotices()
     try:
         script = os.path.join(folder, "script")
+        #  787 = the walk's 822 px window less its tab row.  The second size
+        #  is a shorter pane still, for a pane of the same kind.
         with open(script, "w") as h:
-            h.write("wait 6000\nframesize 1100 820\nwait 1500\n"
-                    "list Surfaces\nmofield Spin Density\nhold 1\nwait 800\n"
-                    "paneloverlaps\n"
-                    "moshow 1\nmowait done\nwait 1500\npaneloverlaps\n"
-                    "moiso -2.7\nhold 1\nwait 1500\npaneloverlaps\nquit\n")
-        log = apps.run(display, "builder", args=("-context", urls["ch3"]),
-                       windowTimeout=120, settle=300,
-                       env={"ECCE_PANEL_MODE": "detail",
-                            "ECCE_BUILDER_SCRIPT": script}).log or ""
+            h.write("wait 8000\nframesize 1100 787\nwait 1500\n"
+                    "background 1 1 1\ncoords\n"
+                    "panel MOs\nwait 5000\n"
+                    "mofield Spin Density\nwait 1500\npaneloverlaps\n"
+                    "mopanel compute\nwait 5000\npaneloverlaps\n"
+                    "framesize 1100 720\nwait 2500\npaneloverlaps\nquit\n")
+        env = {"ECCE_BUILDER_SCRIPT": script}
+        with xdisplay.Display(screen="1600x1000x24") as big:
+            log = apps.run(big, "builder", args=("-context", urls["ch3"]),
+                           windowTimeout=120, settle=300, env=env).log or ""
         failed = [l for l in log.splitlines()
                   if l.startswith("ECCE_BUILDER_SCRIPT:") and ": FAIL" in l]
         if failed:
             results.fail("overlap", "script steps failed: %r" % failed)
-        counts = re.findall(r"BUILDER: paneloverlaps (\d+) pane (\d+x\d+) content (\d+)", log)
+        counts = re.findall(r"BUILDER: paneloverlaps (\d+) pane (\d+x\d+) content (\d+) in (.*)", log)
         overlaps = re.findall(r"BUILDER: overlap (.*)", log)
-        if len(counts) != 3:
-            results.fail("overlap", "paneloverlaps ran %d times, not 3" % len(counts))
-        elif any(c[0] != "0" for c in counts):
+        drawn = re.findall(r"BUILDER: drawn (.*)", log)
+        mos = counts
+        if len(mos) != 3:
+            results.fail("overlap", "paneloverlaps ran %d times, not 3: %r" % (len(mos), counts))
+        elif any(c[0] != "0" for c in mos):
             results.fail("overlap", "controls drawn over each other (%r): %r; %r" % (
-                counts, overlaps, re.findall(r"BUILDER: drawn (.*)", log)))
+                mos, overlaps, drawn))
         print("  overlap: %r" % (counts,))
+        for line in drawn:
+            print("  drawn: " + line)
     finally:
         restore()
         os.environ.pop("ECCE_LOCAL_DATA", None)
