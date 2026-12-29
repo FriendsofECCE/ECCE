@@ -201,6 +201,9 @@ if(QM_PYTHON3)
   set_tests_properties(qm_state_sweep PROPERTIES TIMEOUT 3600 PROCESSORS 4)
   # A second start at a small gap reaches the lower of two solutions, at the
   # first geometry only.
+  # An ensemble refined in one run: runtypes refine_energy and refine_opt (#1590).
+  add_test(NAME qm_refine COMMAND ${QM_PYTHON3} ${_qm_tests}/refine_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_refine PROPERTIES TIMEOUT 600)
   add_test(NAME qm_second_start COMMAND ${QM_PYTHON3} ${_qm_tests}/second_start_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_second_start PROPERTIES TIMEOUT 1200 PROCESSORS 4)
   # guess_mix: the broken-symmetry singlet where it is lower, also along a run.

@@ -45,6 +45,9 @@ Input parse_input(std::istream& in) {
   int lineno = 0;
   std::vector<std::string> geom_lines, reactant_lines, product_lines;
   std::vector<std::string>* in_geom = nullptr;   // the block being read
+  struct RawMember { int rank; double source; bool has_source; std::vector<std::string> lines; int line; };
+  std::vector<RawMember> raw_members;
+  bool in_ensemble = false;
   bool in_basis = false, in_ecp = false, in_cons = false, in_scan = false;
   struct RawCon { std::string kind; std::vector<std::string> args; int line; };
   std::vector<RawCon> raw_cons, raw_scan;
@@ -63,6 +66,23 @@ Input parse_input(std::istream& in) {
     if (in_geom) {
       if (k == "end") { in_geom = nullptr; continue; }
       in_geom->push_back(line);
+      continue;
+    }
+    if (in_ensemble) {
+      if (k == "end") { in_ensemble = false; continue; }
+      if (k == "member") {
+        RawMember m{0, 0, false, {}, lineno};
+        std::string w;
+        if (!(ss >> m.rank) || m.rank < 1) throw bad("member needs its number (1, 2, ...)");
+        if (ss >> w) {
+          if (lower(w) != "source_energy_kcal" || !(ss >> m.source)) throw bad("member K may be followed by 'source_energy_kcal X' only");
+          m.has_source = true;
+        }
+        raw_members.push_back(m);
+        continue;
+      }
+      if (raw_members.empty()) throw bad("ensemble: an atom line before the first 'member K'");
+      raw_members.back().lines.push_back(line);
       continue;
     }
     if (in_cons || in_scan) {
@@ -130,6 +150,7 @@ Input parse_input(std::istream& in) {
     if (k == "geometry") { in_geom = &geom_lines; continue; }
     if (k == "reactant") { in_geom = &reactant_lines; continue; }
     if (k == "product") { in_geom = &product_lines; continue; }
+    if (k == "ensemble") { in_ensemble = true; continue; }
     if (k == "constraints") { in_cons = true; continue; }
     if (k == "scan") { in_scan = true; continue; }
     std::string rest;
@@ -166,7 +187,13 @@ Input parse_input(std::istream& in) {
       else if (v == "optfreq") r.runtype = RunType::OptFreq;
       else if (v == "ts") r.runtype = RunType::TS;
       else if (v == "irc") r.runtype = RunType::IRC;
-      else throw bad("runtype must be energy, gradient, optimize, frequency, optfreq, ts or irc");
+      else if (v == "refine_energy") { r.runtype = RunType::Energy; r.refine = true; }
+      else if (v == "refine_opt") { r.runtype = RunType::Optimize; r.refine = true; }
+      else throw bad("runtype must be energy, gradient, optimize, frequency, optfreq, ts, irc, refine_energy or refine_opt");
+    }
+    else if (k == "refine_window") {
+      try { r.refine_window_kj = std::stod(rest); } catch (...) { throw bad("refine_window needs a number (kJ/mol)"); }
+      if (!(r.refine_window_kj >= 0)) throw bad("refine_window must not be negative");
     }
     else if (k == "hessian_step") r.hessian_step = std::stod(rest);
     else if (k == "temperature") r.temperature = std::stod(rest);
@@ -334,6 +361,33 @@ Input parse_input(std::istream& in) {
       into.atoms.push_back(a);
     }
   };
+  if (r.refine) {
+    if (!geom_lines.empty()) throw Error("refine_energy and refine_opt take their structures from the ensemble block, not a geometry block");
+    if (raw_members.empty()) throw Error("refine_energy and refine_opt need an ensemble block with at least one 'member K'");
+    if (r.scan.on || !raw_scan.empty()) throw Error("a scan cannot be combined with refine_energy or refine_opt");
+    for (const auto& rm : raw_members) {
+      EnsembleMember m;
+      m.rank = rm.rank;
+      m.source_kcal = rm.source;
+      m.has_source = rm.has_source;
+      m.mol.charge = r.mol.charge;
+      m.mol.multiplicity = r.mol.multiplicity;
+      read_atoms(rm.lines, m.mol);
+      if (m.mol.atoms.empty()) throw Error("input line " + std::to_string(rm.line) + ": member " + std::to_string(rm.rank) + " has no atoms");
+      if (r.refine_window_kj >= 0 && !rm.has_source)
+        throw Error("input line " + std::to_string(rm.line) + ": refine_window needs 'source_energy_kcal X' on every member");
+      r.ensemble.push_back(m);
+    }
+    for (const auto& m : r.ensemble) {
+      bool same = m.mol.atoms.size() == r.ensemble[0].mol.atoms.size();
+      for (size_t i = 0; same && i < m.mol.atoms.size(); ++i) same = m.mol.atoms[i].Z == r.ensemble[0].mol.atoms[i].Z;
+      if (!same) throw Error("member " + std::to_string(m.rank) + " has other atoms than member " + std::to_string(r.ensemble[0].rank) +
+                             ": an ensemble is one molecule in several geometries, atoms in the same order");
+    }
+    r.mol = r.ensemble[0].mol;
+  } else {
+    if (!raw_members.empty()) throw Error("an ensemble block needs runtype refine_energy or refine_opt");
+  }
   read_atoms(geom_lines, r.mol);
   if (!reactant_lines.empty() || !product_lines.empty()) {
     if (r.runtype != RunType::TS) throw Error("reactant and product blocks need runtype ts");

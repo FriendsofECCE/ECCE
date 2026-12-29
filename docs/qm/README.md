@@ -41,7 +41,7 @@ Everything is static, so the same CMake works on Linux, macOS and MSYS2
     basis def2-SVP        # any ECCE library name: 6-31G*, STO-3G, def2-TZVP, ...
     spherical true        # default; false = Cartesian d, f
     grid 99 590           # radial x Lebedev points per atom (DFT)
-    runtype optimize      # energy (default), gradient, optimize, frequency or optfreq
+    runtype optimize      # energy (default), gradient, optimize, frequency, optfreq, refine_energy or refine_opt
     geometry              # angstrom (units bohr to change)
     O 0 0 0.1173
     H 0 0.7572 -0.4692
@@ -510,6 +510,29 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   `neb_product.xyz` and `neb_guess.xyz` as `product` and `geometry`.
 * Tests: `qm_ts_path` (geometry only), `qm_ts_two_ends`; ten starts and the
   Diels-Alder reaction with `tests/qm/ts_two_ends_test.py ecce-qm --full`.
+
+## Refining an ensemble (`refine_energy`, `refine_opt`, #1590)
+
+One run re-ranks (`refine_energy`: a single point each) or re-optimises
+(`refine_opt`) the members of an ensemble of one molecule, for the Conformers
+panel after an ECCE-SE search. The input has an `ensemble` block, not
+`geometry`: `member K [source_energy_kcal X]`, then that member's atom lines
+(as `geometry`), more members, `end`. `refine_window` (kJ/mol) keeps the
+members whose source energy is within it of the lowest. All other keywords
+apply to every member; a runtype's own checks apply as for `energy` or
+`optimize` (so MP2 takes `refine_energy` only).
+
+`main.cpp` runs each member through `run_one` (the single-structure run) into a
+buffer; only the lowest member's buffer, `results.h5`, Molden and orbital file
+are kept, so the parser meets one set of energies and orbitals. A member that
+throws or does not converge is reported as `refine_failed K reason` and
+skipped (`ecce-qm` exits non-zero only if all fail; atoms closer than 0.1 bohr
+count as failed). Output after the lowest member's: `begin conformer_table`
+(`rank energy(hartree) relative(kJ/mol) relative(kcal/mol) mirror_images
+population source_rank`, sorted by energy, Boltzmann at 298.15 K) and the
+`begin conformer K relative_kcal X` blocks ECCE-SE writes (`scripts/parsers/
+ecceqm.parse` reads them). `progress refine member=k/N` follows each member.
+Test: `tests/qm/refine_test.py` (`qm_refine`).
 
 ## Frequencies, IR intensities, thermochemistry (stage 3)
 

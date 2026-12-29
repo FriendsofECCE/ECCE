@@ -2423,6 +2423,15 @@ points on the path (3-51, 9; deck `ts_images`), not used with a guess. The deck 
 joins the ends; an IRC is the proof. Tests: `tests/ecceqm/two_ends_test.py`,
 `tests/qm/ts_two_ends_test.py`.
 
+ECCE-QM engine, ensembles (#1590, engine only so far; the ECCE side follows): `runtype
+refine_energy` or `refine_opt` with an `ensemble` block (`member K source_energy_kcal X`,
+atom lines, ..., `end`) re-ranks or re-optimises every member in one run, optional
+`refine_window` (kJ/mol on the source energies). Output to read: the lowest member's usual
+output, then `begin conformer_table` (rank, Hartree, kJ/mol, kcal/mol, mirror_images,
+population, source_rank) and `begin conformer K relative_kcal X` blocks; `refine_failed K
+reason` for a member that was skipped, `progress refine member=k/N`. Test:
+`tests/qm/refine_test.py`.
+
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`
 to 0 (checkbox "Store orbitals at every point", Geometry and IRC run types):
