@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import ipaddress
 import json
 import os
@@ -365,7 +366,13 @@ def make_server(service: AdminService, token: str, *, port: int = 8765,
 
 def serve(service: AdminService, *, port: int = 8765) -> None:
     token = secrets.token_urlsafe(32)
-    server = make_server(service, token, port=port)
+    try:
+        server = make_server(service, token, port=port)
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE:
+            raise RuntimeError(f"port {port} on 127.0.0.1 is already in use (another "
+                               "ecce-server-web?); choose another with --port.") from exc
+        raise
     if not server.check_peer:
         print("ecce-server-web: /proc/net/tcp is missing, so other local accounts are not "
               "refused; keep the dashboard link private.", file=sys.stderr)
