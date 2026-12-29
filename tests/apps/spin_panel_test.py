@@ -33,7 +33,45 @@ def colourBlocks(log, name):
     return blocks
 
 
+def checkOverlaps(display, results):
+    """#1598: in a short detail-mode pane the Isovalue row, View Coefficients
+    and the field note were drawn on the spin density tables."""
+    folder = os.path.join(fixture.stateDir(), "spin-ch3-localdata")
+    urls = installLocal(folder, {"ch3": os.path.join(
+        mt.REPO, "tests", "ecceqm", "fixtures", "ch3-uks")})
+    os.environ["ECCE_LOCAL_DATA"] = folder
+    restore = fixture.settleUpgradeNotices()
+    try:
+        script = os.path.join(folder, "script")
+        with open(script, "w") as h:
+            h.write("wait 6000\nframesize 1100 820\nwait 1500\n"
+                    "list Surfaces\nmofield Spin Density\nhold 1\nwait 800\n"
+                    "paneloverlaps\n"
+                    "moshow 1\nmowait done\nwait 1500\npaneloverlaps\n"
+                    "moiso -2.7\nhold 1\nwait 1500\npaneloverlaps\nquit\n")
+        log = apps.run(display, "builder", args=("-context", urls["ch3"]),
+                       windowTimeout=120, settle=300,
+                       env={"ECCE_PANEL_MODE": "detail",
+                            "ECCE_BUILDER_SCRIPT": script}).log or ""
+        failed = [l for l in log.splitlines()
+                  if l.startswith("ECCE_BUILDER_SCRIPT:") and ": FAIL" in l]
+        if failed:
+            results.fail("overlap", "script steps failed: %r" % failed)
+        counts = re.findall(r"BUILDER: paneloverlaps (\d+) pane (\d+x\d+) content (\d+)", log)
+        overlaps = re.findall(r"BUILDER: overlap (.*)", log)
+        if len(counts) != 3:
+            results.fail("overlap", "paneloverlaps ran %d times, not 3" % len(counts))
+        elif any(c[0] != "0" for c in counts):
+            results.fail("overlap", "controls drawn over each other (%r): %r; %r" % (
+                counts, overlaps, re.findall(r"BUILDER: drawn (.*)", log)))
+        print("  overlap: %r" % (counts,))
+    finally:
+        restore()
+        os.environ.pop("ECCE_LOCAL_DATA", None)
+
+
 def checkApp(display, name, results, verbose=False):
+    checkOverlaps(display, results)
     folder = os.path.join(fixture.stateDir(), "spin-localdata")
     urls = installLocal(folder, {"o2": mt.CALCS["o2"]})
     os.environ["ECCE_LOCAL_DATA"] = folder
