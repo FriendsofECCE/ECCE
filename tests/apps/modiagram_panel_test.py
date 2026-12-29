@@ -60,8 +60,8 @@ def check_export(out, check):
         root = ET.parse(svgf).getroot()
         texts = [t for t in root.iter() if t.tag.endswith("text")]
         body = "".join("".join(t.itertext()) for t in texts)
-        check(len(texts) > 3 and "Your calculation" not in open(svgf).read(),
-              "export command: SVG well-formed XML, labels as text, no calculation column")
+        check(len(texts) > 3 and "overlap" in body,
+              "export command: SVG well-formed XML, labels as text, with the calculation column")
         check(any(c.isalpha() for c in body), "export command: the SVG text is readable")
     except (ET.ParseError, OSError) as e:
         check(False, "export command: SVG not well-formed: %s" % e)
@@ -175,8 +175,8 @@ def main():
                   "no 'cannot be computed' message")
             svg = open(os.path.join(out, "xsvg.svg")).read() if os.path.exists(
                 os.path.join(out, "xsvg.svg")) else ""
-            check("<svg" in svg and "<text" in svg and "Your calculation" not in svg,
-                  "Export SVG: vector, text kept as text, no calculation column")
+            check("<svg" in svg and "<text" in svg and "overlap" in svg,
+                  "Export SVG: vector, text kept as text, with the calculation column")
             png = os.path.join(out, "xpng.png")
             check(os.path.exists(png) and open(png, "rb").read(8) == b"\x89PNG\r\n\x1a\n",
                   "Export PNG: a PNG file is written")
@@ -223,6 +223,19 @@ def main():
                       for t in pairs),
                   "a degenerate set names its MOs and gives the mean "
                   "composition")
+            #  #1600: the export draws the calculation column the window shows,
+            #  with and without "pi system only".
+            for tag, pionly in (("all", None), ("pi", "1")):
+                if pionly:
+                    os.environ["ECCE_MODIAGRAM_PIONLY"] = pionly
+                out = os.path.join(work, "bzexp-" + tag)
+                base.runBuilder(display, url, out, "hold 3\nmodiagram ex export %s/b.svg\n" % out,
+                                panel="MO Diagram")
+                body = open(os.path.join(out, "b.svg")).read() if os.path.exists(
+                    os.path.join(out, "b.svg")) else ""
+                check("overlap" in body,
+                      "benzene export (%s): the calculation column's overlaps are in the SVG" % tag)
+            os.environ.pop("ECCE_MODIAGRAM_PIONLY", None)
             #  #745: HF's construction labels are long; every correlation
             #  line must still end on its level's bar.
             hfdir = os.path.join(os.path.dirname(HERE), "modiagram", "fixtures", "ecceqm-hf")
