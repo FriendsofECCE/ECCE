@@ -46,9 +46,13 @@ extern "C" {
 #include "wx/statline.h"
 #include "wx/glcanvas.h"
 #include "wx/aui/framemanager.h"
+#include <set>
 #include <vector>
 #include <map>
 #include <algorithm>
+#if defined(__WXGTK__) && defined(__GLIBC__)
+#include <execinfo.h>
+#endif
 #include "wxgui/ewxTextCtrl.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxUnitHelper.H"
@@ -109,6 +113,247 @@ struct PopupHold {
   ~PopupHold() { s_popupsOpen--; WxJMSSubscriber::deferAll(false); }
 };
 }
+
+namespace {
+void shownWx(wxWindow *win, std::vector<std::string>& out)
+{
+  for (wxWindow *c : win->GetChildren()) {
+    if (c->IsTopLevel() || !c->IsShownOnScreen()) continue;
+    const wxRect r = c->GetScreenRect();
+    char buf[200];
+    snprintf(buf, sizeof buf, "wx %s %d,%d %dx%d",
+             (const char*)wxString(c->GetClassInfo()->GetClassName()).utf8_str(),
+             r.x, r.y, r.width, r.height);
+    out.push_back(buf);
+    shownWx(c, out);
+  }
+}
+
+#if defined(__WXGTK__)
+void nativeChildren(GdkWindow *win, std::vector<std::string>& out)
+{
+  GList *kids = gdk_window_get_children(win);
+  for (GList *l = kids; l; l = l->next) {
+    GdkWindow *c = GDK_WINDOW(l->data);
+    if (!gdk_window_is_viewable(c)) continue;
+    if (gdk_window_has_native(c)) {
+      int x = 0, y = 0;
+      gdk_window_get_origin(c, &x, &y);
+      char buf[160];
+      snprintf(buf, sizeof buf, "native %d,%d %dx%d", x, y,
+               gdk_window_get_width(c), gdk_window_get_height(c));
+      out.push_back(buf);
+    }
+    nativeChildren(c, out);
+  }
+  g_list_free(kids);
+}
+#endif
+}
+
+
+std::vector<std::string> ewxShownWindows(wxWindow *top)
+{
+  std::vector<std::string> out;
+#if defined(__WXGTK__)
+  GList *tops = gtk_window_list_toplevels();
+  for (GList *l = tops; l; l = l->next) {
+    GtkWidget *w = GTK_WIDGET(l->data);
+    GdkWindow *g = gtk_widget_get_mapped(w) ? gtk_widget_get_window(w) : NULL;
+    if (!g) continue;
+    int x = 0, y = 0;
+    gdk_window_get_origin(g, &x, &y);
+    const char *title = gtk_window_get_title(GTK_WINDOW(w));
+    char buf[300];
+    snprintf(buf, sizeof buf, "toplevel %s \"%s\" %d,%d %dx%d",
+             G_OBJECT_TYPE_NAME(w), title ? title : "", x, y,
+             gdk_window_get_width(g), gdk_window_get_height(g));
+    out.push_back(buf);
+  }
+  g_list_free(tops);
+  GtkWidget *tw = top ? (GtkWidget*)top->GetHandle() : NULL;
+  if (GdkWindow *g = tw ? gtk_widget_get_window(tw) : NULL) nativeChildren(g, out);
+#endif
+  if (top) shownWx(top, out);
+  return out;
+}
+
+
+#if defined(__WXGTK__)
+namespace {
+struct PaintWatch {
+  wxWindow *top;
+  FILE *file;
+  std::set<std::string> seen;
+};
+
+//  wx keeps a child's place in parent client coordinates; GTK allocates it
+//  in the parent's own window, which on a frame includes the tool bar.
+void misplacedPaints(wxWindow *win, GtkWidget *topw, std::vector<std::string>& out)
+{
+  for (wxWindow *c : win->GetChildren()) {
+    if (c->IsTopLevel()) continue;
+    GtkWidget *cw = (GtkWidget*)c->GetHandle();
+    if (!cw || !gtk_widget_is_drawable(cw)) continue;
+    GtkAllocation a;
+    gtk_widget_get_allocation(cw, &a);
+    const wxPoint p = c->GetPosition() + win->GetClientAreaOrigin();
+    const wxSize s = c->GetSize();
+    const bool hidden = !c->IsShown();
+    const bool moved = std::abs(a.x - p.x) > 1 || std::abs(a.y - p.y) > 1 ||
+                       std::abs(a.width - s.x) > 1 || std::abs(a.height - s.y) > 1;
+    if (hidden || moved) {
+      int tx = 0, ty = 0;
+      gtk_widget_translate_coordinates(cw, topw, 0, 0, &tx, &ty);
+      char buf[400];
+      snprintf(buf, sizeof buf, "%s %s \"%s\" in %s gtk %d,%d %dx%d top %d,%d wx %d,%d %dx%d",
+               hidden ? "hidden" : "moved",
+               (const char*)wxString(c->GetClassInfo()->GetClassName()).utf8_str(),
+               (const char*)c->GetName().utf8_str(),
+               (const char*)wxString(win->GetClassInfo()->GetClassName()).utf8_str(),
+               a.x, a.y, a.width, a.height, tx, ty, p.x, p.y, s.x, s.y);
+      out.push_back(buf);
+    }
+    misplacedPaints(c, topw, out);
+  }
+}
+
+gboolean onWatchedDraw(GtkWidget *topw, cairo_t *, gpointer data)
+{
+  PaintWatch *pw = static_cast<PaintWatch*>(data);
+  if (pw->top->IsBeingDeleted()) return FALSE;
+  std::vector<std::string> found;
+  misplacedPaints(pw->top, topw, found);
+  for (const std::string& line : found) {
+    if (pw->seen.insert(line).second) {
+      fprintf(pw->file, "%lld %s\n", (long long)wxGetLocalTimeMillis().GetValue(),
+              line.c_str());
+    }
+  }
+  fflush(pw->file);
+  return FALSE;
+}
+}
+#endif
+
+
+#if defined(__WXGTK__)
+namespace {
+struct GtkTrace {
+  FILE *file = 0;
+  //  Labels, not wxWindow pointers: the trace outlives the save, and a
+  //  window destroyed since (property panels are rebuilt after a save)
+  //  left a dangling pointer that a new widget at the same address found.
+  std::map<GtkWidget*, std::string> wx;
+  std::vector<std::pair<guint, gulong>> hooks;
+  std::set<std::string> stacks;
+};
+GtkTrace *s_trace = 0;
+
+void onTracedDestroy(GtkWidget *w, gpointer)
+{
+  if (s_trace) s_trace->wx.erase(w);
+}
+
+void mapWx(wxWindow *w, std::map<GtkWidget*, std::string>& m)
+{
+  if (GtkWidget *h = (GtkWidget*)w->GetHandle()) {
+    m[h] = std::string(wxString(w->GetClassInfo()->GetClassName()).utf8_str()) +
+           " \"" + std::string(w->GetName().utf8_str()) + "\"";
+    g_signal_connect(h, "destroy", G_CALLBACK(onTracedDestroy), 0);
+  }
+  for (wxWindow *c : w->GetChildren()) mapWx(c, m);
+}
+
+gboolean onTraced(GSignalInvocationHint *hint, guint n, const GValue *params, gpointer)
+{
+  if (!s_trace || n < 1) return TRUE;
+  GObject *obj = (GObject*)g_value_get_object(&params[0]);
+  if (!obj || !GTK_IS_WIDGET(obj)) return TRUE;
+  GtkWidget *w = GTK_WIDGET(obj);
+  GtkAllocation a;
+  gtk_widget_get_allocation(w, &a);
+  const std::string *owner = 0;
+  for (GtkWidget *p = w; p && !owner; p = gtk_widget_get_parent(p)) {
+    auto it = s_trace->wx.find(p);
+    if (it != s_trace->wx.end()) owner = &it->second;
+  }
+  int tx = 0, ty = 0;
+  if (GtkWidget *top = gtk_widget_get_toplevel(w))
+    gtk_widget_translate_coordinates(w, top, 0, 0, &tx, &ty);
+  fprintf(s_trace->file, "%lld %s %s wx=%s alloc %d,%d %dx%d top %d,%d\n",
+          (long long)wxGetLocalTimeMillis().GetValue(),
+          g_signal_name(hint->signal_id), G_OBJECT_TYPE_NAME(w),
+          owner ? owner->c_str() : "- \"\"",
+          a.x, a.y, a.width, a.height, tx, ty);
+#ifdef __GLIBC__
+  //  Who asked for it: once per signal and widget type.
+  std::string key = std::string(g_signal_name(hint->signal_id)) + G_OBJECT_TYPE_NAME(w);
+  if (s_trace->stacks.insert(key).second) {
+    void *frames[40];
+    const int k = backtrace(frames, 40);
+    char **names = backtrace_symbols(frames, k);
+    for (int i = 1; names && i < k; i++)
+      fprintf(s_trace->file, "    %s\n", names[i]);
+    free(names);
+  }
+#endif
+  fflush(s_trace->file);
+  return TRUE;
+}
+}
+#endif
+
+
+void ewxTraceGtk(wxWindow *top, const std::string& path)
+{
+#if defined(__WXGTK__)
+  if (s_trace) {
+    for (auto& h : s_trace->hooks) g_signal_remove_emission_hook(h.first, h.second);
+    fclose(s_trace->file);
+    delete s_trace;
+    s_trace = 0;
+  }
+  if (path.empty() || !top) return;
+  FILE *f = fopen(path.c_str(), "a");
+  if (!f) return;
+  s_trace = new GtkTrace;
+  s_trace->file = f;
+  mapWx(top, s_trace->wx);
+  g_type_class_ref(GTK_TYPE_WIDGET);
+  for (const char *sig : {"size-allocate", "map", "unmap", "draw", "show", "hide",
+                          "realize"}) {
+    const guint id = g_signal_lookup(sig, GTK_TYPE_WIDGET);
+    if (id) s_trace->hooks.push_back({id, g_signal_add_emission_hook(id, 0, onTraced, 0, 0)});
+  }
+#endif
+}
+
+
+void ewxTraceGtkMark(const std::string& text)
+{
+#if defined(__WXGTK__)
+  if (s_trace) {
+    fprintf(s_trace->file, "%lld == %s\n",
+            (long long)wxGetLocalTimeMillis().GetValue(), text.c_str());
+    fflush(s_trace->file);
+  }
+#endif
+}
+
+
+void ewxWatchPaints(wxWindow *top, const std::string& path)
+{
+#if defined(__WXGTK__)
+  GtkWidget *tw = top ? (GtkWidget*)top->GetHandle() : NULL;
+  FILE *f = tw ? fopen(path.c_str(), "a") : NULL;
+  if (!f) return;
+  //  Lives as long as the process: the hook is for one test run.
+  PaintWatch *pw = new PaintWatch{top, f, {}};
+  g_signal_connect_after(tw, "draw", G_CALLBACK(onWatchedDraw), pw);
+#endif
+}
+
 
 bool ewxPopupMenuOpen() { return s_popupsOpen > 0; }
 

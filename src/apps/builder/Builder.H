@@ -166,11 +166,23 @@ public:
               CLASSINFO(wxAuiFloatingFrame)))
         pw->Reparent(w);
     }
+    //  Update() shows the window of every docked pane, a folded one too,
+    //  and draws the panes it moved at once (wxWindow::Update), before GTK
+    //  has placed anything: a folded panel was drawn over the viewer where
+    //  it last had room and the folded Log at the frame's corner (#1576).
+    //  Nothing is drawn until the folded windows are hidden again.
+#ifndef __WXMSW__
+    std::unique_ptr<wxWindowUpdateLocker> hold(w ? new wxWindowUpdateLocker(w) : 0);
+#endif
     wxAuiManager::Update();
+    if (p_afterUpdate) p_afterUpdate();
   }
+
+  void setAfterUpdate(std::function<void()> f) { p_afterUpdate = f; }
 
 private:
   wxWindow *p_floatParent = 0;
+  std::function<void()> p_afterUpdate;
   int p_ctrlOverride = -1;   // simulated Ctrl state in the test hook
   bool ctrlHeld() const
   { return p_ctrlOverride >= 0 ? p_ctrlOverride != 0 : wxGetKeyState(WXK_CONTROL); }
@@ -808,6 +820,7 @@ class Builder: public BuilderGUI,
       void updatePanes(bool allowSwitch=false);
       void keepIndexOnTop() { BuilderAuiManager::keepIndexOnTop(p_mgr); }
       void initShownPanels();
+      void hideFoldedWindows();
       void makeRoomFor(const wxString& name);
       bool fitToolColumn();
       int columnMinWidth();
@@ -867,6 +880,8 @@ class Builder: public BuilderGUI,
 
       void setUnsavedState(bool changed);
       bool doSave();
+      /// Test hook "savewatch" (#1576): called at each stage of doSave().
+      std::function<void(const char*)> p_saveProbe;
       /// Test hook: ECCE_BUILDER_SCRIPT (BuilderScript.C).
       void runBuilderScript(const std::string& file);
       void prepareScript(ScriptState *st, wxTimer *timer);

@@ -55,6 +55,25 @@ class wxToolBar;
 // item's own allocation is read.
 wxRect ewxToolRect(wxToolBar *bar, int toolId);
 
+/** Test hook (#1576): one line per window on screen -- the program's mapped
+    GTK top-level windows (tooltips and popups included), the native child
+    windows of `top` and its shown wx descendants -- so a caller can compare
+    the lists before and in the middle of synchronous work. */
+std::vector<std::string> ewxShownWindows(wxWindow *top);
+
+/** Test hook (#1576): from now on, at every paint of `top`, appends to `path`
+    (once each) a line for every wx window GTK draws while wx has it hidden,
+    or at a place or size other than the one wx gave it.  A window drawn
+    before a layout has placed it shows as a box at its parent's top left. */
+void ewxWatchPaints(wxWindow *top, const std::string& path);
+
+/** Test hook (#1576): from now until called with an empty path, appends to
+    `path` every GTK size-allocate, map, unmap, show, hide, realize and draw
+    of any widget, with the wx window it belongs to and, once per signal and
+    widget type, the call stack.  ewxTraceGtkMark() writes a marker line. */
+void ewxTraceGtk(wxWindow *top, const std::string& path);
+void ewxTraceGtkMark(const std::string& text);
+
 
 /**
  * This class contains a set of static utility functions that can be

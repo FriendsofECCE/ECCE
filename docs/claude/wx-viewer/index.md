@@ -134,6 +134,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [The MO table vanished and scrolled to the top when the ESP colour bar appeared: propertyPaneRoom (#285)](mo-panel-esp-bar-needs-pane-room.md)
 - [Structure Library ligands: a Nub atom bonded to each donor atom, pointing at the metal site](library-ligands-carry-a-nub-at-each-donor.md)
 - [Builder Save is only refreshed by updateSave(); a wxGrid in a sizer needs its own minimum size; Open structures height](builder-save-follows-dirty-and-grid-needs-its-own-size.md)
+- [AUI Update() shows folded panes and draws at once, before GTK places them: stale boxes on save (Builder save flash, #1576)](builder-save-flash-windows-1576.md)
 - [Saving sets the state to Created: Builder::doSave() refuses a read-only calculation and returns false (#1138)](builder-dosave-refuses-read-only.md)
 - [Read a wxGrid's selection from the grid, not from range events; a pushed mouse handler must pass modifier clicks on (#925)](wxgrid-selection-read-from-grid.md)
 - [Builder mode: setMode() sets mode, viewer and toolbar together; Structure Library insert returns to Select; Esc is a char hook (#321)](builder-mode-is-set-by-setmode-only.md)

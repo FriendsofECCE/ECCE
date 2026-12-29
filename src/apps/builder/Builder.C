@@ -627,12 +627,15 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
   }
 
   p_standalone = standalone;
+  //  Test hook (#1576): windows drawn where no layout has put them yet.
+  if (const char *watch = getenv("ECCE_PAINT_WATCH")) ewxWatchPaints(this, watch);
 
   connectToolKitFW(this);
   setSaveHandler(this);
 
   p_mgr.SetManagedWindow(this);
   p_mgr.setFloatParent(this);
+  p_mgr.setAfterUpdate([this]() { hideFoldedWindows(); });
   //  wxAUI caps a dock at a share of the window (a fraction well under
   //  half by default); a dragged side column may take most of it, the
   //  viewer keeping its own minimum width.
@@ -810,6 +813,7 @@ Builder::~Builder()
   InProcessTools::setClosing(this, false);   // a Quit waiting must not wait for it
   destroyOwnPropertyPanels();
   ToolTabs::release(this, false);
+  p_mgr.setAfterUpdate(nullptr);   // p_folded goes before p_mgr
   unsubscribe();
   //  Not PopEventHandler: after a tab's release the AUI manager (a member,
   //  pushed again by SetManagedWindow) is on top of the stack, not this.
@@ -5737,7 +5741,9 @@ bool Builder::doSave()
     }
     return doSaveAs();
   }
+  if (p_saveProbe) p_saveProbe("start");
   wxBusyCursor busy;
+  if (p_saveProbe) p_saveProbe("busy");
 
    // Move 'em out prior to save since they cannot be properly handled
    // by our scripts or codes
@@ -5795,6 +5801,7 @@ bool Builder::doSave()
   }
   if (!abortFlag) {
     if (p_calculation->fragment(frag)) {
+      if (p_saveProbe) p_saveProbe("stored");
       bool& defined = p_fragmentsDefined[p_calculation->getURL().toString()];
       string why;
       if (defined && !Counterpoise::validate(*frag, why))
@@ -5838,6 +5845,7 @@ bool Builder::doSave()
       updateSave();
       updateResource();
       doSaveThumb();
+      if (p_saveProbe) p_saveProbe("thumb");
       notifySubject();
       return true;
     }
@@ -8385,6 +8393,47 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
         }
         if (w[0] == "savecalc" && w.size() == 1) {
           doSave();
+          return true;
+        }
+        //  "savewatch <name> [ms]": Ctrl+S on an edited structure; <name>.txt
+        //  lists every window that is on screen in the middle of the save but
+        //  was not before it (#1576), then "<stage> checked" per stage
+        //  reached.  With ms, each stage also stalls that long without
+        //  running the event loop, as a slow save does, so a compositor's
+        //  frames can show what is on screen at each stage.
+        if (w[0] == "savewatch" && (w.size() == 2 || w.size() == 3)) {
+          const vector<string> before = ewxShownWindows(this);
+          const set<string> base(before.begin(), before.end());
+          std::ofstream out(outdir + "/" + w[1] + ".txt");
+          const int stall = w.size() == 3 ? atoi(w[2].c_str()) : 0;
+          ewxTraceGtk(this, outdir + "/" + w[1] + "-gtk.txt");
+          p_saveProbe = [&](const char *stage) {
+            ewxTraceGtkMark(stage);
+            for (const string& line : ewxShownWindows(this))
+              if (!base.count(line)) out << stage << " new " << line << "\n";
+            out << stage << " checked " << (long long)wxGetLocalTimeMillis().GetValue() << "\n";
+            out.flush();
+            {
+              //  What the X server shows at this stage, before any repaint.
+              wxScreenDC sdc;
+              const wxRect r = GetScreenRect();
+              wxBitmap bmp(r.width, r.height);
+              wxMemoryDC mdc(bmp);
+              mdc.Blit(0, 0, r.width, r.height, &sdc, r.x, r.y);
+              mdc.SelectObject(wxNullBitmap);
+              bmp.SaveFile(outdir + "/" + w[1] + "-" + stage + ".png", wxBITMAP_TYPE_PNG);
+            }
+            if (stall > 0) wxMilliSleep(stall);
+          };
+          setDirty(true);
+          updateSave();
+          wxCommandEvent ev(wxEVT_MENU, ID_ACCEL_SAVE);
+          ProcessWindowEvent(ev);
+          p_saveProbe = nullptr;
+          //  The trace goes on (until the next savewatch): the state message
+          //  of a saved Ready calculation is handled after the save.
+          ewxTraceGtkMark("saved");
+          out << "dirty " << (isDirty() ? 1 : 0) << "\n";
           return true;
         }
         //  "savethumb": the calculation thumbnail, as File > Save writes it.
