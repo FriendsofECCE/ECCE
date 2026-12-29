@@ -159,6 +159,7 @@ struct RingOp {
   int ring;
   bool invert;
   std::vector<std::pair<int, double>> lift;  // ring position, angstrom along the normal
+  std::vector<double> heights;               // large rings: the whole ring redrawn with these heights (angstrom)
 };
 using Variant = std::vector<RingOp>;
 
@@ -184,7 +185,7 @@ std::vector<Ring> findRings(const Molecule& m, const Graph& g) {
       Ring r;
       for (int a = j; a >= 0; a = from[a]) r.atoms.push_back(a);
       const int n = int(r.atoms.size());
-      if (n < 5 || n > 8) continue;
+      if (n < 5 || n > 12) continue;
       std::vector<int> key = r.atoms;
       std::sort(key.begin(), key.end());
       if (!seen.insert(key).second) continue;
@@ -209,6 +210,27 @@ std::vector<Ring> findRings(const Molecule& m, const Graph& g) {
   return out;
 }
 
+// The up/down patterns of a large ring, one per class under rotation, reflection and
+// swapping up with down; the same-sided patterns are left out.
+std::vector<unsigned> ringPatterns(int n) {
+  const unsigned all = (1u << n) - 1;
+  const auto rotate = [&](unsigned m, int s) { return ((m << s) | (m >> (n - s))) & all; };
+  const auto reverse = [&](unsigned m) {
+    unsigned r = 0;
+    for (int i = 0; i < n; ++i)
+      if (m >> i & 1) r |= 1u << (n - 1 - i);
+    return r;
+  };
+  std::vector<unsigned> out;
+  for (unsigned m = 1; m < all; ++m) {
+    unsigned least = m;
+    for (int s = 0; s < n; ++s)
+      for (unsigned v : {rotate(m, s), rotate(reverse(m), s)}) least = std::min({least, v, all ^ v});
+    if (least == m) out.push_back(m);
+  }
+  return out;
+}
+
 // A few shapes of each ring: inverted (a chair into the other chair, which
 // turns axial into equatorial), and atoms lifted out of the mean plane.
 std::vector<Variant> ringVariants(const std::vector<Ring>& rings) {
@@ -223,6 +245,18 @@ std::vector<Variant> ringVariants(const std::vector<Ring>& rings) {
   }
   for (int r = 0; r < count; ++r) {
     const int n = int(rings[r].atoms.size());
+    if (n >= 8) {
+      // One lifted atom or a boat does not reach the cyclooctane minima: draw the ring as a
+      // polygon with every atom up or down, which covers boat-chair, crown, twist-boat and so on.
+      const std::vector<unsigned> masks = ringPatterns(n);
+      const size_t step = (masks.size() + 15) / 16;
+      for (size_t i = 0; i < masks.size(); i += step) {
+        RingOp op{r, false, {}, {}};
+        for (int k = 0; k < n; ++k) op.heights.push_back(masks[i] >> k & 1 ? 0.5 : -0.5);
+        out.push_back({op});
+      }
+      continue;
+    }
     for (int k = 0; k < std::min(n, 3); ++k)
       for (double up : {0.5, -0.5}) out.push_back({{r, false, {{k, up}}}});
     out.push_back({{r, false, {{0, 0.4}, {1, -0.4}}}});  // a twist
@@ -247,7 +281,37 @@ void pucker(Molecule& m, const std::vector<Ring>& rings, const Variant& variant)
       for (int i : r.hanging[k]) m.xyz.col(i) = to + turn * (m.xyz.col(i) - at);
       m.xyz.col(r.atoms[k]) = to;
     };
-    if (op.invert) {
+    if (!op.heights.empty()) {
+      // The ring as a regular polygon, bond lengths about right, in the order of the given atoms
+      // and turning the same way about the normal. Substituents keep their place in the local frame
+      // of their ring atom (outward, along the ring normal, third), so cis and trans stay.
+      Eigen::Vector3d ring = Eigen::Vector3d::Zero();
+      for (int k = 0; k < n; ++k) ring += x.col(k).cross(x.col((k + 1) % n));
+      const Eigen::Vector3d up = ring.dot(normal) < 0 ? Eigen::Vector3d(-normal) : normal;
+      Eigen::Vector3d e1 = x.col(0) - x.col(0).dot(up) * up;
+      e1 = e1.norm() > 1e-6 ? Eigen::Vector3d(e1.normalized()) : Eigen::Vector3d(up.unitOrthogonal());
+      const Eigen::Vector3d e2 = up.cross(e1);
+      double dz2 = 0;
+      for (int k = 0; k < n; ++k) dz2 += std::pow(op.heights[k] - op.heights[(k + 1) % n], 2) / n;
+      const double edge = std::sqrt(std::max(1.53 * 1.53 - dz2, 0.5));
+      const double radius = edge / (2 * std::sin(M_PI / n)) / kBohrInAngstrom;
+      std::vector<Eigen::Vector3d> to(n), old(n);
+      for (int k = 0; k < n; ++k) {
+        const double a = 2 * M_PI * k / n;
+        to[k] = centre + radius * (std::cos(a) * e1 + std::sin(a) * e2) + op.heights[k] / kBohrInAngstrom * up;
+        old[k] = m.xyz.col(r.atoms[k]);
+      }
+      const auto frame = [&](const std::vector<Eigen::Vector3d>& p, int k) {
+        const Eigen::Vector3d u1 = (p[(k + n - 1) % n] - p[k]).normalized(), u2 = (p[(k + 1) % n] - p[k]).normalized();
+        const Eigen::Vector3d b = -(u1 + u2).normalized(), t = u1.cross(u2).normalized();
+        Eigen::Matrix3d f;
+        f << b, t, b.cross(t);
+        return f;
+      };
+      std::vector<Eigen::Matrix3d> turn(n);
+      for (int k = 0; k < n; ++k) turn[k] = frame(to, k) * frame(old, k).transpose();
+      for (int k = 0; k < n; ++k) carry(k, to[k], turn[k]);
+    } else if (op.invert) {
       std::vector<Eigen::Vector3d> to(n);
       std::vector<Eigen::Matrix3d> turn(n);
       for (int k = 0; k < n; ++k) {

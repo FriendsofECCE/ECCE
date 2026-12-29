@@ -152,12 +152,14 @@ The search consists of four steps:
 
 - The rotatable bonds are identified. Bonds in rings, double bonds and groups
   such as methyl, for which a rotation gives the same structure, are excluded.
-- Saturated rings of five to eight atoms are puckered: the ring is inverted (a
+- Saturated rings of five to twelve atoms are puckered: the ring is inverted (a
   chair becomes the other chair, so that axial and equatorial substituents
   exchange) and atoms are lifted out of the mean plane to give envelope, twist and
   boat starts. Each of these shapes is combined with the torsion starts below.
   Methylcyclohexane, for example, gives the equatorial chair and the axial chair,
-  which lies about 6 kJ/mol higher. Planar rings (aromatic or with a double bond
+  which lies about 6 kJ/mol higher. For rings of eight atoms and more, the ring is
+  also redrawn with each atom up or down in turn, so that cyclooctane gives the
+  boat-chair as the lowest conformer, the crown and others. Planar rings (aromatic or with a double bond
   in the ring) and fused or bridged rings are not puckered.
 - Start structures are formed from the typical values of each torsion: −60°, 60°
   and 180° between tetrahedral atoms, and values near 0° and 180° for amides and
