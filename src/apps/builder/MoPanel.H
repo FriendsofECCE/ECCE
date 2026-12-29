@@ -34,6 +34,8 @@ class WxColorSchemeButton;
 class wxGauge;
 class wxStaticText;
 class wxTextCtrl;
+class wxChoice;
+class SingleGrid;
 
 namespace DensityPlane { class Evaluator; }
 
@@ -167,8 +169,15 @@ class MoPanel : public MoGUI,
 
      /** The isovalue (linear) the grid's outer faces were last checked at; 0 before a surface. */
      double facesCheckedIso() const { return p_facesCheckedIso; }
+     /** Milliseconds the grid computes of the last Compute took, face-check rounds included. */
+     double computeMs() const { return p_computeMs; }
+     /** Grid spacing (Angstrom) of the next compute; tests compare grids. */
+     void setGridSpacing(double a) { p_gridSpacing = a > 0 ? a : 0.1; }
      /** Set the slider to log10(isovalue) and re-check the grid faces. */
      void setIsoLog(double isoLog);
+     /** Choose an orbital's starting isovalue, "90" (encloses 90 % of the
+         orbital) or "0.05" (au), as the Start at list does; false if unknown. */
+     bool chooseIsoPreset(const string& which);
      /** Run `render` with the drawn orbital/density recomputed on a grid
          `factor` times finer, then redraw the on-screen one (Save Image). */
      bool renderOnFineGrid(int factor, const std::function<bool()>& render);
@@ -269,7 +278,7 @@ class MoPanel : public MoGUI,
       void onDrawTimer(wxTimerEvent& event);
       void cancelDraw();
       void showDrawProgress(int percent);   // < 0: hide the bar
-      void requestedGrid(int dim[3], double box[6]);
+      void requestedGrid(int dim[3], double box[6], int factor = 1);
       string orbitalKey() const;
       void placeCursor(int row);
       void rowPicked(int row);
@@ -307,6 +316,10 @@ class MoPanel : public MoGUI,
       void onEspRangeFocusLost(wxFocusEvent& event);
       void showEspRangeControls(bool show);
       void onFieldTypeChanged(wxCommandEvent& event);
+      void onIsoPreset(wxCommandEvent& event);
+      double orbitalStartIsoLog(SingleGrid *grid, bool report);
+      bool evaluatorFromResults();
+      bool computesByWalk();
       void chooseMoFieldType();
       string selectedFieldKey() const;
       void updateFieldNote();
@@ -374,6 +387,8 @@ class MoPanel : public MoGUI,
       ewxTextCtrl *p_fieldCut = 0;
       string p_espDrawnType;     // field type of the surface on screen
       string p_drawnType;        // any field type drawn; empty before one
+      wxChoice *p_isoPreset = nullptr; // an orbital's starting isovalue
+      int p_isoPresetIndex = 0;  // 0: encloses 90 % of the orbital, 1: 0.05 au
 
 
       //  The selected MO's atomic-orbital composition (#161), from the
@@ -443,10 +458,12 @@ class MoPanel : public MoGUI,
       float p_gridGrow[6] = {0, 0, 0, 0, 0, 0};
       int p_gridRound = 0;
       double p_facesCheckedIso = 0;
+      double p_computeMs = 0;
       bool p_keepIso = false;     // a recompute keeps the slider's value
       double p_keepIsoLog = 0;
       double p_shownIsoLog = 0;   // log10 of the isovalue last drawn, unrounded
-      int p_gridPoints = 0;       // per-axis points forcing the compute's grid; 0 = the dialog's
+      int p_gridFactor = 1;       // >1: the grid of a saved image, that much finer
+      double p_gridSpacing = 0.1; // Angstrom, before the point cap widens it
 
       /* The first plot; all symmetries are on same x value. */
       XYPlotCanvas *p_plotReg;

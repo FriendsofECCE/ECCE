@@ -637,7 +637,24 @@ bool MoPanel::Create(IPropCalculation *calculation,
    isoRow->Add(isoLabel, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
    isoRow->Add(p_slider, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 3);
    isoRow->Add(isoUnit, 0, wxALIGN_CENTER_VERTICAL);
-   p->SetSizer(isoRow);
+   //  The box's own drop-down holds the slider, so the starting values are
+   //  a list of their own; only orbitals have them (onFieldTypeChanged).
+   p_isoPreset = new ewxChoice(p, wxID_ANY);
+   p_isoPreset->Append(_("90 % of the orbital"));
+   p_isoPreset->Append(_("0.05 au"));
+   p_isoPreset->SetSelection(p_isoPresetIndex);
+   p_isoPreset->SetToolTip(_("Where each orbital's surface starts: the "
+      "surface that encloses 90 % of the orbital's probability, or a fixed "
+      "0.05 au. Typing a number or the slider still sets the drawn one."));
+   p_isoPreset->Bind(wxEVT_CHOICE, &MoPanel::onIsoPreset, this);
+   wxBoxSizer *presetRow = new wxBoxSizer(wxHORIZONTAL);
+   presetRow->Add(new ewxStaticText(p, wxID_STATIC, _("Start at")), 0,
+                  wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
+   presetRow->Add(p_isoPreset, 0, wxALIGN_CENTER_VERTICAL);
+   wxBoxSizer *isoRows = new wxBoxSizer(wxVERTICAL);
+   isoRows->Add(isoRow, 0);
+   isoRows->Add(presetRow, 0, wxTOP, 3);
+   p->SetSizer(isoRows);
 
    buildEspRangeControls();
    buildFieldViewControls();
@@ -2114,17 +2131,101 @@ class ComputeProgress : public ProgressMonitor
 }
 
 
-//  Points per axis and the box (x0 x1 y0 y1 z0 z1) of the next compute.
-void MoPanel::requestedGrid(int dim[3], double box[6])
+//  The |psi| whose surface encloses `share` of the integral of psi^2 over
+//  the grid, from a histogram over log10|psi| weighted by psi^2 (2 million
+//  points sort too slowly for a click).  `inBox` gets that integral in
+//  bohr^-3: about 1 when the box holds the whole orbital.  0 for an empty
+//  field.
+static double enclosingIsovalue(SingleGrid *grid, double share, double &inBox)
 {
+   inBox = 0;
+   const int *dim = grid->dimensions();
+   const float *f = grid->fieldData();
+   if (!f) return 0;
+   const size_t n = (size_t)dim[0] * dim[1] * dim[2];
+   double top = 0;
+   for (size_t i = 0; i < n; i++) top = std::max(top, (double)fabs(f[i]));
+   if (!(top > 0)) return 0;
+   //  12 decades in 6000 bins: a bin is 0.5 % wide, below the 1 % at which
+   //  a surface visibly moves; what lies under the floor weighs nothing.
+   const int s_bins = 6000;
+   const double s_decades = 12.0, lt = log10(top);
+   std::vector<double> w(s_bins, 0.0);
+   double total = 0;
+   for (size_t i = 0; i < n; i++) {
+      const double v = fabs(f[i]);
+      if (v <= 0) continue;
+      int b = (int)((lt - log10(v)) / s_decades * s_bins);
+      if (b >= s_bins) continue;
+      w[std::max(0, b)] += v * v;
+      total += v * v;
+   }
+   double dv = 1.0;
+   for (int k = 0; k < 3; k++)
+      dv *= fabs(grid->corner()[k] - grid->origin()[k]) /
+            std::max(1, dim[k] - 1) / 0.52917724924;
+   inBox = total * dv;
+   double acc = 0;
+   for (int b = 0; b < s_bins; b++) {
+      if (acc + w[b] >= share * total) {
+         //  Interpolate inside the bin, linearly in log|psi|.
+         const double t = w[b] > 0 ? (share * total - acc) / w[b] : 0.0;
+         return pow(10.0, lt - (b + t) * s_decades / s_bins);
+      }
+      acc += w[b];
+   }
+   return pow(10.0, lt - s_decades);
+}
+
+
+//  Points per axis and the box (x0 x1 y0 y1 z0 z1) of the next compute.
+//  The points follow a spacing in Angstrom, not a fixed count per axis: 30
+//  points over a padded box left a Li2 core density about three cells
+//  across, drawn as a polyhedron (#1557).  The total is capped, so a large
+//  molecule gets a coarser spacing instead of an unbounded compute.  The
+//  Grid dialog's numbers are a minimum.
+void MoPanel::requestedGrid(int dim[3], double box[6], int factor)
+{
+   //  0.1 A puts ~10 points across a 1 A lobe; 2 million points is a few
+   //  seconds of density for a 50-atom molecule on a laptop.  A saved image
+   //  (factor > 1) is finer by the factor, up to 160^3.
+   const double s_maxPoints = 2.0e6, s_maxFinePoints = 160.0 * 160.0 * 160.0;
+   //  The per-atom walk is several times slower per point (37 s for benzene
+   //  at 2 million): it gets a coarser grid instead of a minute's wait.
+   const double s_maxWalkPoints = 3.0e5, s_maxWalkFinePoints = 1.0e6;
    // Could not do this at create time becaus fragment is not yet set
    updateGridDlg();
    bool uniform;
    float b[6];
-   p_griddlg->getResolution(dim[0], dim[1], dim[2], uniform);
-   if (p_gridPoints > 0) dim[0] = dim[1] = dim[2] = p_gridPoints;
+   int asked[3];
+   p_griddlg->getResolution(asked[0], asked[1], asked[2], uniform);
    p_griddlg->getExtent(b[0], b[1], b[2], b[3], b[4], b[5]);
    std::copy(b, b + 6, box);
+   factor = std::max(1, factor);
+   const bool walk = computesByWalk();
+   const double cap = factor > 1 ? (walk ? s_maxWalkFinePoints : s_maxFinePoints)
+                                 : (walk ? s_maxWalkPoints : s_maxPoints);
+   //  The minimum takes part in the cap: raised afterwards, a long chain's
+   //  short axes would multiply a grid that had just met it.
+   int least[3];
+   for (int k = 0; k < 3; k++)
+      least[k] = std::max(2, std::min(factor > 1 ? 160 : asked[k],
+                                      asked[k] * factor));
+   double h = std::max(1.0e-4, p_gridSpacing / factor);
+   for (int tries = 0; tries < 2000; tries++, h *= 1.02) {
+      double total = 1.0;
+      bool atLeast = true;
+      for (int k = 0; k < 3; k++) {
+         //  Counted in double: a huge box or a tiny spacing overflows an int.
+         const double n =
+            std::min(1.0e6, ceil(fabs(box[2*k+1] - box[2*k]) / h) + 1);
+         dim[k] = std::max(least[k], (int)n);
+         atLeast = atLeast && dim[k] == least[k];
+         total *= dim[k];
+      }
+      //  Only an explicit request above the cap is drawn above it.
+      if (total <= cap || atLeast) break;
+   }
 }
 
 
@@ -2188,11 +2289,12 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    //  check (p_gridRound > 0) keep the growth.
    if (p_gridRound == 0) {
       for (int k = 0; k < 6; k++) p_gridGrow[k] = 0;
+      p_computeMs = 0;
    }
 
    int dim[3];
    double box[6];
-   requestedGrid(dim, box);
+   requestedGrid(dim, box, p_gridFactor);
    if (p_finished && p_finished->key == orbitalKey() &&
        std::equal(dim, dim + 3, p_finished->dim) &&
        std::equal(box, box + 6, p_finished->box))
@@ -2206,7 +2308,9 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    cmd->getParameter("toY")->setDouble(box[3]);
    cmd->getParameter("fromZ")->setDouble(box[4]);
    cmd->getParameter("toZ")->setDouble(box[5]);
+   wxStopWatch computeWatch;
    fw.execute(cmd);
+   p_computeMs += computeWatch.Time();
 
    if (signedView(fieldtype)) {
       const string why = cmd->getParameter("FieldComplaint")->getString(),
@@ -2326,6 +2430,11 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       Fukui::Kind fukuiKind;
       if (fieldtype == DEFORMATION_FIELD_TYPE) isovalue = log10(DEFORMATION_ISOVALUE);
       if (Fukui::kindOf(fieldtype, fukuiKind)) isovalue = log10(Fukui::ISOVALUE);
+      //  An orbital starts at the surface enclosing 90 % of its probability:
+      //  a share of the orbital, unlike a share of max|psi|, which follows how
+      //  close the grid comes to the peak (0.1 A moved it 40 %).
+      if (fieldtype == "MO" || fieldtype == "Localised MO")
+         isovalue = orbitalStartIsoLog(grid, true);
       //  ELF and LOL run 0..1, s of an NCI surface about 0..2: the slider
       //  is a log10 one, and these views are driven from the row's boxes.
       bool nciView = false;
@@ -2725,6 +2834,34 @@ void MoPanel::drawSelected()
 }
 
 
+//  The orbitals from results.h5 for the shown geometry, built once per
+//  geometry; false without a usable file.
+bool MoPanel::evaluatorFromResults()
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   vector<string> symbols;
+   vector<double> coords;
+   if (!frag || !MoAoBasis::fragmentGeometry(frag, symbols, coords))
+      return false;
+   if (!p_evaluator || p_evaluator->symbols != symbols ||
+       p_evaluator->coordsAng != coords) {
+      p_evaluator = std::make_shared<DensityPlane::Evaluator>();
+      if (!p_evaluator->build(getCalculation(), frag))
+         p_evaluator->fromResults = false;
+   }
+   return p_evaluator->fromResults;
+}
+
+
+//  ComputeMoCmd walks the basis atom by atom for localised orbitals, without
+//  results.h5, or under ECCE_SURFACE_PROPS=1 (its own condition).
+bool MoPanel::computesByWalk()
+{
+   return getenv("ECCE_SURFACE_PROPS") ||
+          selectedFieldKey() == "Localised MO" || !evaluatorFromResults();
+}
+
+
 /**
  * Compute the selected orbital in threads, from results.h5.  False when that
  * cannot be done (no such file, a localised orbital) or is not needed (the
@@ -2739,7 +2876,7 @@ bool MoPanel::startBackground(int round)
 
    if (round == 0) std::fill(p_gridGrow, p_gridGrow + 6, 0.f);
    std::unique_ptr<DrawJob> job(new DrawJob);
-   requestedGrid(job->dim, job->box);
+   requestedGrid(job->dim, job->box, p_gridFactor);
    for (int k = 0; k < 3; k++) if (job->dim[k] < 2) return false;
    job->key = orbitalKey();
    SingleGrid *cached = sg.getMOGrid(job->key);
@@ -2749,18 +2886,7 @@ bool MoPanel::startBackground(int round)
    wanted.corner(job->box[1], job->box[3], job->box[5]);
    if (cached && cached->compare(&wanted)) return false;
 
-   SGFragment *frag = sg.getFragment();
-   vector<string> symbols;
-   vector<double> coords;
-   if (!frag || !MoAoBasis::fragmentGeometry(frag, symbols, coords))
-      return false;
-   if (!p_evaluator || p_evaluator->symbols != symbols ||
-       p_evaluator->coordsAng != coords) {
-      p_evaluator = std::make_shared<DensityPlane::Evaluator>();
-      if (!p_evaluator->build(getCalculation(), frag))
-         p_evaluator->fromResults = false;
-   }
-   if (!p_evaluator->fromResults) return false;
+   if (!evaluatorFromResults()) return false;
 
    job->ev = p_evaluator;
    job->mo = getSelectedMo();
@@ -3013,21 +3139,22 @@ void MoPanel::recheckGridFaces(double isoLog)
 
 
 /**
- * A larger Save Image needs a finer surface than the on-screen 30 points per
- * axis, or the lobes show facets.  The finer grid is for the render only: the
- * on-screen surface is computed again afterwards at the same isovalue and box.
+ * A larger Save Image needs a finer surface than the on-screen grid, or the
+ * lobes show facets.  The finer grid is for the render only: the on-screen
+ * surface is computed again afterwards at the same isovalue and box.
  */
 bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
 {
-   int base = 0, y, z;
-   bool uniform;
    if (factor <= 1 || p_drawnType.empty() || p_surfaceMode || !p_isValid ||
        p_griddlg == 0)
       return render();
-   p_griddlg->getResolution(base, y, z, uniform);
-   //  The cap keeps memory and time sane (160^3 points) at 4x of a larger grid.
-   const int fine = std::min(160, std::max(base, base * factor));
-   if (fine <= base) return render();
+   int screen[3], fine[3];
+   double box[6];
+   requestedGrid(screen, box, 1);
+   requestedGrid(fine, box, factor);
+   if ((double)fine[0] * fine[1] * fine[2] <=
+       (double)screen[0] * screen[1] * screen[2])
+      return render();
 
    const double isoLog = p_shownIsoLog;
    const int savedRound = p_gridRound;
@@ -3037,10 +3164,12 @@ bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
    p_keepIso = true;
    p_keepIsoLog = isoLog;
    p_gridRound = 1;          // keep the box the face check grew
-   p_gridPoints = fine;
+   p_gridFactor = factor;
    OnButtonMoComputeClick(ev);
-   fprintf(stderr, "MOPANEL: fine grid %d for the saved image\n", fine);
-   p_gridPoints = 0;
+   fprintf(stderr, "MOPANEL: fine grid %dx%dx%d (screen %dx%dx%d) for the "
+           "saved image\n", fine[0], fine[1], fine[2], screen[0], screen[1],
+           screen[2]);
+   p_gridFactor = 1;
    const bool ok = render();
    OnButtonMoComputeClick(ev);
    p_gridRound = savedRound;
@@ -3051,6 +3180,46 @@ bool MoPanel::renderOnFineGrid(int factor, const std::function<bool()>& render)
 
 
 /** Move the isovalue slider as a drag does (scene command "moiso"). */
+//  log10 of an orbital's starting isovalue on `grid` for the Start at
+//  choice; `report` logs a box that holds too little of the orbital.
+double MoPanel::orbitalStartIsoLog(SingleGrid *grid, bool report)
+{
+   const double s_fixed = 0.05;
+   if (p_isoPresetIndex == 1 || !grid) return log10(s_fixed);
+   double inBox = 0;
+   const double iso90 = enclosingIsovalue(grid, 0.90, inBox);
+   if (report && inBox > 0 && inBox < 0.95)
+      fprintf(stderr, "MOPANEL: the grid box holds only %.0f %% of the "
+              "orbital; the surface encloses 90 %% of that part\n",
+              100.0 * inBox);
+   return iso90 > 0 ? log10(iso90) : log10(s_fixed);
+}
+
+
+//  The next orbital starts at the chosen value, and the drawn one moves to
+//  it now.
+void MoPanel::onIsoPreset(wxCommandEvent& event)
+{
+   p_isoPresetIndex = std::max(0, event.GetSelection());
+   if (p_drawnType != "MO" && p_drawnType != "Localised MO") return;
+   SingleGrid *grid = getFW().getSceneGraph().getCurrentGrid();
+   if (!grid || !grid->fieldData()) return;
+   setIsoLog(orbitalStartIsoLog(grid, false));
+}
+
+
+bool MoPanel::chooseIsoPreset(const string& which)
+{
+   const int k = which == "90" ? 0 : which == "0.05" ? 1 : -1;
+   if (k < 0 || !p_isoPreset) return false;
+   p_isoPreset->SetSelection(k);
+   wxCommandEvent ev(wxEVT_CHOICE, p_isoPreset->GetId());
+   ev.SetInt(k);
+   onIsoPreset(ev);
+   return true;
+}
+
+
 void MoPanel::setIsoLog(double isoLog)
 {
    p_slider->SetValue(isoLog);
@@ -4259,6 +4428,16 @@ void MoPanel::onFieldTypeChanged(wxCommandEvent& event)
    const bool fieldView = fieldViewSelected(&nciSel);
    showEspRangeControls(esp);
    showFieldViewControls(fieldView, nciSel);
+   {
+      const string key = selectedFieldKey();
+      const bool orbital = key == "MO" || key == "Localised MO";
+      if (p_isoPreset && orbital != p_isoPreset->IsShown()) {
+         p_isoPreset->GetContainingSizer()->ShowItems(orbital);
+         p_isoPreset->GetParent()->InvalidateBestSize();
+         p_isoPreset->GetParent()->Layout();
+         Layout();
+      }
+   }
    updateFieldNote();
    if (IsShownOnScreen())
       if (auto *builder = PropertyPanel::builder())

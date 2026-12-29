@@ -80,9 +80,19 @@ atom selection. (An orbital in the **MOs** entry needs no Compute: it is drawn
 when its row is clicked. **HOMO** and **LUMO** mark the highest occupied and the
 lowest empty one, for each spin by itself; a partly filled orbital counts as
 occupied.) **Isovalue** is the value of the orbital or density on the
-drawn surface, in atomic units: a smaller number gives a larger surface. Type a
-number and press Enter, or use the slider. **Show surface** hides the surface without
-discarding it.
+drawn surface, in atomic units: a smaller number gives a larger surface. For
+an orbital, **Start at** under the box sets where each orbital's surface
+starts: **90 % of the orbital** (the default) is the surface that encloses 90 %
+of the orbital's probability (90 % of the integral of |ψ|² over the grid),
+computed again for every orbital and nearly independent of the grid spacing;
+**0.05 au** is a fixed value, the same for every orbital. Choosing one moves the
+drawn surface to it, and the choice holds for the next orbital. Type a number and press Enter, or use the slider. **Show surface** hides the surface without
+discarding it. The orbital or density is computed on a grid of points 0.1 Å
+apart around the molecule, fine enough that a small molecule's surface is
+smooth. For a large molecule the spacing widens so that the grid stays under
+2 million points (300 000 for localised orbitals and for calculations without
+stored orbitals in results.h5, which are computed more slowly); a long computation shows a progress bar with **Cancel**.
+**Define Grid...** sets a larger number of points per axis than that.
 
 - **Density**: total electron density ρ(r). The surface encloses the region
   where ρ exceeds the isovalue, in atomic units.

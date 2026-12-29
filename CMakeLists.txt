@@ -9969,6 +9969,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/surface_closed
     apps/surface_faces
     apps/surface_nuclei
+    apps/surface_smooth
     apps/symmetry_find
     apps/vib_frame_builder
     apps/viewer_cell
