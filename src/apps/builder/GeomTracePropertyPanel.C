@@ -78,6 +78,7 @@ IMPLEMENT_DYNAMIC_CLASS(GeomTracePropertyPanel, VizPropertyPanel)
 
 const wxWindowID GeomTracePropertyPanel::ID_CHECKBOX_BONDS = wxNewId();
 const wxWindowID GeomTracePropertyPanel::ID_CHECKBOX_FOLD = wxNewId();
+const wxWindowID GeomTracePropertyPanel::ID_CHECKBOX_UNWRAP = wxNewId();
 const wxWindowID GeomTracePropertyPanel::ID_DELAY = wxNewId();
 const wxWindowID GeomTracePropertyPanel::ID_PLAYBACK = wxNewId();
 
@@ -89,6 +90,7 @@ BEGIN_EVENT_TABLE(GeomTracePropertyPanel, VizPropertyPanel)
               GeomTracePropertyPanel::OnPlaybackLoop)
   EVT_TOOL(ID_CHECKBOX_BONDS, GeomTracePropertyPanel::OnToolClick)
   EVT_TOOL(ID_CHECKBOX_FOLD, GeomTracePropertyPanel::OnToolClick)
+  EVT_TOOL(ID_CHECKBOX_UNWRAP, GeomTracePropertyPanel::OnToolClick)
   EVT_COMMAND(wxID_ANY, wxEVT_VALIDATION_EVENT,
               GeomTracePropertyPanel::OnValidation)
 END_EVENT_TABLE()
@@ -111,6 +113,7 @@ GeomTracePropertyPanel::GeomTracePropertyPanel()
     p_frameBonds(false),
     p_bondsAsked(-1),
     p_fold(true),
+    p_unwrapped(false),
     p_currentProp(""),
     p_propChosen(false),
     p_importantProps(),
@@ -139,6 +142,7 @@ GeomTracePropertyPanel::GeomTracePropertyPanel(IPropCalculation *calculation,
     p_frameBonds(false),
     p_bondsAsked(-1),
     p_fold(false),
+    p_unwrapped(false),
     p_currentProp(""),
     p_propChosen(false),
     p_importantProps(),
@@ -364,6 +368,9 @@ wxWindow * GeomTracePropertyPanel::GetTearableContent()
   tb->AddCheckTool(ID_CHECKBOX_FOLD, "Fold into lattice at each step",
                    wxNullBitmap, wxNullBitmap);
   tb->ToggleTool(ID_CHECKBOX_FOLD, p_fold);
+  tb->AddCheckTool(ID_CHECKBOX_UNWRAP, "Show unwrapped (MD paths through the box wall)",
+                   wxNullBitmap, wxNullBitmap);
+  tb->ToggleTool(ID_CHECKBOX_UNWRAP, p_unwrapped);
 
   tb->Realize();
 
@@ -384,6 +391,7 @@ void GeomTracePropertyPanel::restoreSettings()
   ewxConfig *config = ewxConfig::getConfig(INIFILE);
   config->Read("GeomTrace/Recompute",&p_recompute,false);
   config->Read("GeomTrace/Fold",&p_fold,false);
+  config->Read("GeomTrace/Unwrapped",&p_unwrapped,false);
   config->Read("GeomTrace/Delay",&p_delay,500);
   p_currentProp = config->Read("GeomTrace/Prop","");
   if (p_currentProp.empty() || !getCalculation()->getProperty(p_currentProp)) {
@@ -410,6 +418,7 @@ void GeomTracePropertyPanel::saveSettings()
   ewxConfig *config = ewxConfig::getConfig(INIFILE);
   config->Write("GeomTrace/Recompute", p_recompute);
   config->Write("GeomTrace/Fold", p_fold);
+  config->Write("GeomTrace/Unwrapped", p_unwrapped);
   config->Write("GeomTrace/Delay", p_delay);
   if (p_propChosen)
     config->Write("GeomTrace/Prop", wxString(p_currentProp));
@@ -517,12 +526,21 @@ void GeomTracePropertyPanel::OnToolClick(wxCommandEvent& event)
     p_recompute = !p_recompute;
   } else if (event.GetId() == ID_CHECKBOX_FOLD) {
     p_fold = event.IsChecked();
+  } else if (event.GetId() == ID_CHECKBOX_UNWRAP) {
+    setUnwrapped(event.IsChecked());
   } else {
     selectProp(p_idToKey[event.GetId()]);
     p_propChosen = true;
     fillPlot();
   }
   saveSettings();
+}
+
+
+void GeomTracePropertyPanel::setUnwrapped(bool on)
+{
+  p_unwrapped = on;
+  if (p_playback && numSteps() > 0) processStep(p_playback->GetCurrentStep());
 }
 
 
@@ -752,6 +770,7 @@ void GeomTracePropertyPanel::processStep(int step)
   Command *cmd = new GTStepCmd("Trace Step", &sg, expt);
   cmd->getParameter("Index")->setInteger(step);
   cmd->getParameter("PropKey")->setString(getTracePropKey());
+  cmd->getParameter("Unwrapped")->setInteger(p_unwrapped ? 1 : 0);
   // Asked once for each number of frames: a property that is not stored is
   // looked for on the disk every time.
   if (steps != p_bondsAsked) {

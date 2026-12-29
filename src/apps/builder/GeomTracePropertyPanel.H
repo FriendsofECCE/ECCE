@@ -35,6 +35,7 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
 
   static const wxWindowID ID_CHECKBOX_BONDS;
   static const wxWindowID ID_CHECKBOX_FOLD;
+  static const wxWindowID ID_CHECKBOX_UNWRAP;
   static const wxWindowID ID_DELAY;
   static const wxWindowID ID_PLAYBACK;
 
@@ -68,6 +69,8 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     //  The Repeat choice under the playback buttons (PlaybackLoop.H values).
     void setRepeat(int repeat);
     int repeat() const;
+    /// Show an MD run's stored (unwrapped) positions instead of atoms wrapped into the cell.
+    void setUnwrapped(bool on);
     //  Plot the series `key` (as the Plot choice does); false if unknown.
     bool showSeries(const string& key);
     //  The coordination-pattern table of a CREST ensemble, one string per row
@@ -160,6 +163,7 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     bool p_frameBonds;   // the run has the bonds of each frame
     int p_bondsAsked;    // number of frames when that was looked up
     bool p_fold;
+    bool p_unwrapped;    // draw the stored positions of an MD run, not wrapped into the cell
 
     mutable string p_traceKey;   // once found stored: see traceKeyIn()
 

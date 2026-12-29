@@ -20,6 +20,7 @@
 
 #include "tdat/PropTSVecTable.H"
 #include "tdat/TAtm.H"
+#include "tdat/LatticeDef.H"
 #include "dsm/IPropCalculation.H"
 
 #include "viz/SGContainer.H"
@@ -269,6 +270,26 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
     fprintf(stderr, "GTSTRESS: inview outside=%d atoms=%d lattice=%s\n",
             atomsOutsideView() ? 1 : 0, frag ? (int)frag->numAtoms() : -1,
             frag && frag->getLattice() ? "yes" : "no");
+    //  Atoms outside the cell the structure has, or the box of the frame.
+    {
+      const LatticeDef *cell = frag && frag->getLattice() ? frag->getLattice()
+                                                          : (getSG() ? getSG()->frameBox() : 0);
+      vector<MPoint> *v = cell ? cell->toVectors() : 0;
+      int outside = -1;
+      if (v && v->size() == 3 && (*v)[0].x() > 0 && (*v)[1].y() > 0 && (*v)[2].z() > 0) {
+        outside = 0;
+        for (int i = 0; i < (int)frag->numAtoms(); i++) {
+          const double *r = frag->atomRef(i)->coordinates();
+          const double fc = r[2] / (*v)[2].z();
+          const double fb = (r[1] - fc * (*v)[2].y()) / (*v)[1].y();
+          const double fa = (r[0] - fb * (*v)[1].x() - fc * (*v)[2].x()) / (*v)[0].x();
+          const double e = 1e-6;
+          if (fa < -e || fa > 1 + e || fb < -e || fb > 1 + e || fc < -e || fc > 1 + e) outside++;
+        }
+      }
+      delete v;
+      fprintf(stderr, "GTSTRESS: outsidecell=%d\n", outside);
+    }
     SGLattice *sgl = getSG() ? dynamic_cast<SGLattice*>(getSG()->findNode("lattice")) : 0;
     SoSwitch *sw = getSG() ? dynamic_cast<SoSwitch*>(getSG()->findNode("latticeswitch")) : 0;
     double lo[3], hi[3];
@@ -276,6 +297,14 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
       fprintf(stderr, "GTSTRESS: framebox shown=%d %.3f %.3f %.3f to %.3f %.3f %.3f\n",
               sw && sw->whichChild.getValue() == SO_SWITCH_ALL ? 1 : 0,
               lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
+    return true;
+  }
+
+  //  "gtunwrapped on|off": the toolbar's Show unwrapped.
+  if (c == "gtunwrapped" && w.size() == 2) {
+    if (!gt) return s.fail("gtunwrapped: no Geometry Trace panel");
+    gt->setUnwrapped(w[1] == "on");
+    spin(50);
     return true;
   }
 
