@@ -60,7 +60,7 @@ CATEGORY = {'ecceqm_es': Q, 'gaussian16_es': Q, 'orca_es': Q, 'nwchem_es': Q, 'p
             'gromacs_md_study': MD, 'gromacs_md_run': MD, 'lammps_es': MD, 'eccemd_es': MD,
             'mlp_es': 'Machine-learned potentials', 'crest_es': 'Conformer search',
             'vina_es': 'Docking'}
-KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences', 'mdTrajectory'}
+KEYS = {'label', 'short', 'title', 'colour', 'state', 'text', 'noWorkflow', 'noPreferences', 'mdTrajectory', 'refinesEnsemble'}
 failures = []
 
 
@@ -142,6 +142,16 @@ def main():
         check(name + ': categories', {t.get('name'): t.findtext('Category') for t in types
                                       if t.get('name') in WANT}, CATEGORY)
     preferencesOrder(program, types)
+
+    # The program reads only the Rxn variant; the other is what the tests and
+    # tools read, so a fact in one alone is a fact the Organizer never sees.
+    entries = [{t.get('name'): dict(t.find('CodeEntry').attrib)
+                for t in ET.parse(str(CONFIG / name)).getroot().iter('ResourceType')
+                if t.find('CodeEntry') is not None}
+               for name in ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml')]
+    check('both descriptors say the same of each code',
+          {k: v for k, v in entries[1].items() if k in entries[0]},
+          {k: v for k, v in entries[0].items() if k in entries[1]})
 
     bare = ET.Element('ResourceType', name='own_es', applicationType='OwnCode',
                       contentType='ecceCalculation')

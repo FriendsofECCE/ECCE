@@ -63,6 +63,12 @@ namespace ScanPoint {
   bool ensemblePatterns(PropertyTask *calc, std::vector<Pattern>& out,
                         std::string& why);
 
+  /// The ensemble as a multi-frame xyz file at `path`, lowest member first: the
+  /// comment line of member K reads "member K source_energy_kcal X" (relative
+  /// energy, kcal/mol), the input of ECCE-QM's Refine Ensemble (#1590).  False
+  /// with why set when there is no ensemble or a frame cannot be placed.
+  bool writeEnsembleXyz(PropertyTask *calc, const std::string& path, std::string& why);
+
   /// True if the calculation has an energy and a structure per point.
   bool isScan(PropertyTask *calc);
 

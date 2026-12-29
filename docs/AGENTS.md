@@ -2446,9 +2446,14 @@ members come from the staged input file `ensemble.xyz`, a multi-frame xyz whose 
 lines may carry `member K source_energy_kcal X`; ai.ecceqm copies it into the
 `ensemble` block and stops with a message when it is missing or the frames differ in
 their atoms. The run stores `Props/GEOMTRACE` and `Props/CONFREL` like a conformer
-search (lowest first), and `TE` of the lowest member. No Organizer item makes
-`ensemble.xyz` yet (#1590 stage 2b): put the file into the calculation's inputs. Test:
-`tests/ecceqm/refine_input_test.py`.
+search (lowest first), and `TE` of the lowest member. In the Organizer, a calculation
+with a stored ensemble (GEOMTRACE + CONFREL: a CREST, protomer or tautomer search) has
+Follow-up Calculations > Refine Ensemble with ECCE-QM...: a `<name>_refine` calculation of
+the code whose `<CodeEntry>` has `refinesEnsemble="true"`, run type Refine Ensemble
+(Energy), opened in the Calculation Editor; its property `ecce:ensemblesource` links the
+source and every Save stages `ensemble.xyz` (members, source energies) from it. Test hook
+`refineensemble SOURCE TEMPLATE|-` (a template makes it Ready without the editor). Tests:
+`tests/ecceqm/refine_input_test.py`, `tests/apps/ecceqm_refine_organizer_test.py`.
 
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`

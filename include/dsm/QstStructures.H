@@ -30,6 +30,14 @@ inline TsEnds tsEndsOf(const std::string& runtype)
    return TS_ENDS_NONE;
 }
 
+/** The run types that refine an ensemble: their structures are the staged input
+ *  file ensemble.xyz, written on every Save from the calculation's stored link to the
+ *  source ensemble (ecce:ensemblesource), by run type name, not by code (#1590). */
+inline bool refinesEnsemble(const std::string& runtype)
+{
+   return runtype.compare(0, 15, "Refine Ensemble") == 0;
+}
+
 /** The run type of a calculation that goes on from the transition state the run
  *  type `was` found, out of those its code offers: an IRC when the frequencies
  *  are known, else the frequencies.  "" when nothing is offered. */

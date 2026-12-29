@@ -3930,6 +3930,14 @@ void CalcMgr::runTestCommand(const string& line)
       createFukui(hookURL(calcName), &outcome);
       for (size_t p; (p = outcome.find('\n')) != string::npos;)
         outcome.replace(p, 1, " | ");
+    } else if (command == "refineensemble") {
+      // "refineensemble SOURCE TEMPLATE|-": Refine Ensemble; newlines as " | ".
+      std::istringstream args(calcName);
+      string src, tpl;
+      args >> src >> tpl;
+      refineEnsemble(EcceURL(src), tpl == "-" ? EcceURL() : EcceURL(tpl), &outcome);
+      for (size_t p; (p = outcome.find('\n')) != string::npos;)
+        outcome.replace(p, 1, " | ");
     } else if (command == "newseries") {
       // "newseries TEMPLATE_URL SOURCE...": New Series without dialogs; the
       // answer is the report, newlines as " | ".
@@ -8469,6 +8477,31 @@ void CalcMgr::createFukui(const EcceURL& url, string *outcome)
                   url.getFilePathTail() + " in the Viewer and choose Surfaces."
                 : "No Fukui calculations made:" + notes;
   setMessage(report, made ? WxFeedback::INFO : WxFeedback::WARNING);
+  if (outcome) *outcome = report;
+}
+
+
+void CalcMgr::refineEnsemble(const EcceURL& source, const EcceURL& templ, string *outcome)
+{
+  Series::Outcome o;
+  {
+    wxBusyCursor busy;
+    o = Series::refineEnsemble(source, templ);
+  }
+  string report;
+  if (o.ok) {
+    p_treeCtrl->addToTree(EcceURL(o.url));
+    notifyCreate(o.url);
+    if (WxResourceTreeItemData *container = findNode(source.getParent(), true, true))
+      p_treeCtrl->refresh(container);
+    if (templ.toString().empty()) startApp("CalculationEditor", 0, o.url);
+    report = "Made " + o.name + (templ.toString().empty()
+        ? ": open it and set the method in the Calculation Editor."
+        : ", ready, not launched.");
+  } else {
+    report = "No refinement made: " + o.note;
+  }
+  setMessage(report, o.ok ? WxFeedback::INFO : WxFeedback::WARNING);
   if (outcome) *outcome = report;
 }
 
@@ -13417,6 +13450,22 @@ void CalcMgr::getContextMenu(wxMenu & menu)
           CallAfter([this, turl]() { screenSites(turl, true, false, "", 1.6, 1.0, 0, 0); });
         }, sid);
       } else if (dynamic_cast<ICalculation*>(itemData->getResource())) {
+        // The refining code is the one whose CodeEntry says refinesEnsemble:
+        // its name comes from the registration, never from this file.
+        string refiner;
+        for (ResourceType *rt : ResourceDescriptor::getResourceDescriptor().getResourceTypes()) {
+          if (rt && rt->getCodeEntry().refinesEnsemble) { refiner = rt->getApplicationType(); break; }
+        }
+        if (!refiner.empty() && Series::hasEnsemble(turl)) {
+          const int rid = wxWindow::NewControlId();
+          from->Append(rid, wxString::Format(_("Refine Ensemble with %s..."),
+                                             wxString::FromUTF8(refiner.c_str())),
+                       _("Single-point energies of every member of this stored "
+                         "ensemble, in a new calculation you set up"));
+          menu.Bind(wxEVT_MENU, [this, turl](wxCommandEvent&) {
+            CallAfter([this, turl]() { refineEnsemble(turl, EcceURL(), 0); });
+          }, rid);
+        }
         TaskJob *done = dynamic_cast<TaskJob*>(itemData->getResource());
         IPropCalculation *orbitals = dynamic_cast<IPropCalculation*>(itemData->getResource());
         const bool ready = done && orbitals &&

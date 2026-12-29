@@ -31,6 +31,9 @@ struct CodeEntry
   // The code stores an MD trajectory (GEOMTRACE and LATTICEVEC frames): a
   // workflow step may take its last frame, or a cluster round an atom.
   bool mdTrajectory = false;
+  // The code has a run type that refines a stored conformer ensemble
+  // (Follow-up Calculations > Refine Ensemble).
+  bool refinesEnsemble = false;
   unsigned char r = 0x86, g = 0x8e, b = 0x96;  // a step without a colour
 
   // Not empty: why the code has no workflow button or no row in Preferences.
@@ -56,6 +59,7 @@ struct CodeEntry
     e.text = text("text", "");
     e.experimental = text("state", "") == "experimental";
     e.mdTrajectory = text("mdTrajectory", "") == "true";
+    e.refinesEnsemble = text("refinesEnsemble", "") == "true";
     e.noWorkflow = text("noWorkflow", "");
     e.noPreferences = text("noPreferences", "");
     const std::string c = text("colour", "");

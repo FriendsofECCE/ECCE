@@ -250,7 +250,7 @@
     <ListPlace group="quantum" order="10"/>
     <ListPlace list="workflow" order="50"/>
     <ListPlace list="preferences" order="10"/>
-    <CodeEntry colour="#2b8a3e" state="core"
+    <CodeEntry colour="#2b8a3e" state="core" refinesEnsemble="true"
                text="Built-in quantum chemistry engine; nothing to install."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>

@@ -255,6 +255,7 @@ public:
   /// Follow-up Calculations > Fukui Calculations (#802): the calculation's two
   /// ions, ready beside it.
   void createFukui(const EcceURL& calc, string *outcome);
+  void refineEnsemble(const EcceURL& source, const EcceURL& templ, string *outcome);
   void siteResults(const EcceURL& at, bool interactive, string *outcome);
   void OnTerminateSelectedClick( wxCommandEvent& event );
   // `results`: one "name TAB url TAB started|refused TAB reason" per URL.
