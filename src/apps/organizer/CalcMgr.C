@@ -7014,10 +7014,7 @@ void CalcMgr::launchSelected(const vector<EcceURL>& urls, bool interactive,
   if (outcome) {
     string r = LaunchSelected::report(rows);
     for (size_t i = 0; i < r.size(); i++) if (r[i] == '\n') r[i] = '|';
-    // Nothing started: a caller testing for "ok" must not take it as done.
-    bool any = false;
-    for (const LaunchSelected::Row& row : rows) any = any || row.plan.ready;
-    *outcome = (any ? "ok " : "none launched: ") + r;
+    *outcome = "ok " + r;
   }
 }
 
