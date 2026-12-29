@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The Input Checker's rules for an ecce-se input (verifyinput calls check())."""
-VALUES = {'method': ('gfn2-xtb',), 'runtype': ('energy', 'optimize', 'frequency', 'optfreq', 'conformers', 'protonate', 'tautomerize', 'ts', 'irc'),
+VALUES = {'method': ('gfn2-xtb',), 'runtype': ('energy', 'optimize', 'frequency', 'optfreq', 'conformers', 'protonate', 'tautomerize', 'solvate', 'ts', 'irc'),
           'ts_images': None, 'ts_mode': None, 'ts_hessian_every': None, 'irc_step': None, 'irc_max_points': None,
           'irc_hessian_every': None, 'irc_direction': ('both', 'forward', 'backward'),
           'opt_conv': ('normal', 'tight'), 'charge': None, 'multiplicity': None, 'maxsteps': None, 'scf_maxcycles': None,
           'conf_window': None, 'conf_starts': None, 'conf_seed': None, 'prot_window': None, 'taut_window': None,
+          'shell_solvent': ('water', 'methanol', 'acetonitrile'), 'nsolv': None,
           'electronic_temperature': None, 'cavity_scale': None, 'cavity_points': None, 'epsilon': None,
           'solvent': ('none', 'water', 'methanol', 'ethanol', 'acetonitrile', 'dmso', 'chloroform', 'toluene', 'hexane')}
 SYMBOLS = ('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr '
@@ -93,7 +94,7 @@ def check(lines, told, finding):
         finding('BAD', scans[1][0], 'scan', 'A scan scans one coordinate; ecce-se stops.')
     if scans and run not in ('optimize', 'energy'):
         finding('BAD', scans[0][0], 'scan', 'A scan needs runtype optimize (relaxed) or energy (rigid); ecce-se stops.')
-    if held and run in ('ts', 'irc', 'conformers', 'protonate', 'tautomerize', 'optfreq'):
+    if held and run in ('ts', 'irc', 'conformers', 'protonate', 'tautomerize', 'solvate', 'optfreq'):
         finding('BAD', held[0][0], 'constraints', 'Runtype {} takes no held coordinates; ecce-se stops.'.format(run))
     if not numbers:
         finding('BAD', last, 'geometry', 'The input has no atoms; ecce-se stops.')
@@ -103,7 +104,7 @@ def check(lines, told, finding):
         electrons = sum(numbers) - number(keys.get('charge', (0, '0'))[1])
         if number(value) < 1 or (electrons - number(value)) % 2 != 1:
             finding('BAD', n, 'multiplicity', 'Multiplicity {} does not fit {:g} electrons; ecce-se stops.'.format(value, electrons))
-    for key in ('conf_window', 'conf_starts', 'prot_window', 'taut_window'):
+    for key in ('conf_window', 'conf_starts', 'prot_window', 'taut_window', 'nsolv'):
         if key in keys and number(keys[key][1]) <= 0:
             finding('BAD', keys[key][0], key, key + ' is a number above zero; ecce-se stops on this line.')
     if run in ('frequency', 'optfreq', 'ts', 'irc') and max(numbers) > KRYPTON:

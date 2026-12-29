@@ -37,6 +37,7 @@
     <runtype>Conformer Search</runtype>
     <runtype>Protonation Sites</runtype>
     <runtype>Tautomers</runtype>
+    <runtype>Solvation Shell</runtype>
     <runtype>Transition State (Two Ends)</runtype>
     <runtype>IRC</runtype>
   </Theory>
@@ -48,6 +49,8 @@
     <item key="ES.Runtype.ECCESE.ConformerStarts" label="Start Structures"></item>
     <item key="ES.Runtype.ECCESE.ProtonationWindow" label="Energy Window (kJ/mol)"></item>
     <item key="ES.Runtype.ECCESE.TautomerWindow" label="Energy Window (kJ/mol)"></item>
+    <item key="ES.Runtype.ECCESE.ShellSolvent" label="Shell Solvent"></item>
+    <item key="ES.Runtype.ECCESE.ShellCount" label="Solvent Molecules"></item>
   </RuntypeSummary>
 </Editor>
 

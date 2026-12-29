@@ -290,6 +290,12 @@ Begin=^progress conformers stage=tight start=(\d+)/(\d+)
 Progress=refine point=$1/$2
 [END]
 
+# One solvent molecule added to the shell.
+[PROGRESS]
+Begin=^progress solvation step=(\d+)/(\d+)
+Progress=refine point=$1/$2
+[END]
+
 # IRC: the table is rewritten after every point; the structures come once at
 # the end, in path order with the TS in the middle (as in orca.desc).
 [IRCCOORD][IRCENERGY]

@@ -60,9 +60,11 @@ def keys(output):
 with tempfile.TemporaryDirectory(prefix='eccese_') as work:
     for runtype, word in (('Energy', 'energy'), ('Geometry', 'optimize'), ('Vibration', 'frequency'),
                           ('Conformer Search', 'conformers'), ('Protonation Sites', 'protonate'),
-                          ('Tautomers', 'tautomerize')):
+                          ('Tautomers', 'tautomerize'), ('Solvation Shell', 'solvate')):
         text, said = deck(work, runtype)
         check('\nruntype %s\n' % word in text, runtype + ' in the input', text + said)
+    text, said = deck(work, 'Solvation Shell', 1, 'ES.Runtype.ECCESE.ShellSolvent:\tMethanol\nES.Runtype.ECCESE.ShellCount:\t4\n')
+    check('\nshell_solvent methanol\n' in text and '\nnsolv 4\n' in text, 'the shell settings in the input', text + said)
     text, said = deck(work, 'GeoVib', 1, 'ES.Runtype.ECCESE.Convergence:\tTight\nES.Runtype.ECCESE.MaxSteps:\t50\n')
     check('opt_conv tight\nmaxsteps 50\n' in text, 'the settings are in the input', text + said)
     report = script('verifyinput', '-f', 'a.sein', '-c', 'ECCE-SE', cwd=work)

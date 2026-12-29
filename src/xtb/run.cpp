@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: ECL-2.0
 #include "run.hpp"
 
+#include "cluster.hpp"
 #include "../qm/geomout.hpp"
 #include "../qm/tscheck.hpp"
 #include "../qm/tspath.hpp"
@@ -131,7 +132,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
         "# Method: GFN2-xTB. Reference: C. Bannwarth, S. Ehlert, S. Grimme,\n"
         "# J. Chem. Theory Comput. 2019, 15, 1652-1671, doi:10.1021/acs.jctc.8b01176\n"
         "format_version 1\nprogram ecce-se 0.1\n";
-  os << "runtype " << (run.conformers ? "conformers" : run.protonate ? "protonate" : run.tautomerize ? "tautomerize" : run.ts ? "ts" : run.irc ? "irc" : run.optimize
+  os << "runtype " << (run.conformers ? "conformers" : run.protonate ? "protonate" : run.tautomerize ? "tautomerize" : run.solvate ? "solvate" : run.ts ? "ts" : run.irc ? "irc" : run.optimize
                                     ? run.frequencies ? "optfreq" : "optimize" : run.frequencies ? "frequency" : "energy") << "\n";
   os << "method GFN2-xTB\ncharge " << mol.charge << "\nmultiplicity " << mol.unpaired + 1 << "\n";
 
@@ -296,6 +297,10 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
       return relax(m, opt, coarse, run.maxSteps);
     }, os);
     mol = conformers[0].mol;
+  } else if (run.solvate) {
+    mol = growShell(mol, run.shellSolvent, run.shellCount, run.search.seed, [&](const Molecule& m, bool coarse) {
+      return relax(m, opt, coarse, run.maxSteps);
+    }, os).cluster;
   } else if (run.ts) {
     // A Hessian at every step is what makes the walk to a saddle point
     // reliable; it costs 6N gradients, so large molecules update it instead.

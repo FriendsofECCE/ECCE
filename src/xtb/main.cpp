@@ -51,7 +51,11 @@ int main(int argc, char** argv) try {
     } else if (a == "--protonate") {
       report = run.protonate = true;
       if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) run.protonationWindow = std::stod(argv[++i]);
-    } else if (a == "--starts") run.search.starts = std::stoi(value());
+    } else if (a == "--solvate") {
+      report = run.solvate = true;
+      if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) run.shellCount = std::stoi(argv[++i]);
+    } else if (a == "--shell-solvent") run.shellSolvent = value();
+    else if (a == "--starts") run.search.starts = std::stoi(value());
     else if (a == "--ecce") report = true;  // a single point in the form of --opt and --hess
     else if (a == "--xyz") run.xyzFile = value();
     else if (a == "--no-multipoles") opt.multipoles = false;
@@ -59,7 +63,7 @@ int main(int argc, char** argv) try {
     else if (a[0] != '-' && file.empty()) file = a;
     else throw std::runtime_error("unknown option " + a);
   }
-  if (file.empty()) throw std::runtime_error("usage: ecce-se FILE.sein, or ecce-se FILE.xyz [--chrg N] [--uhf N] [--solvent NAME] [--epsilon X] [--grad] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--protonate [KJ/MOL]] [--tautomerize [KJ/MOL]] [--starts N] [--xyz OUT.xyz]");
+  if (file.empty()) throw std::runtime_error("usage: ecce-se FILE.sein, or ecce-se FILE.xyz [--chrg N] [--uhf N] [--solvent NAME] [--epsilon X] [--grad] [--opt [tight]] [--hess] [--conf [KJ/MOL]] [--protonate [KJ/MOL]] [--tautomerize [KJ/MOL]] [--solvate [N] [--shell-solvent NAME]] [--starts N] [--xyz OUT.xyz]");
   Molecule mol;
   if (isInputFile(file)) {
     if (argc != 2) throw std::runtime_error("an input file takes no other options");

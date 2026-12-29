@@ -2033,7 +2033,7 @@ marked (experimental) are newer and less tested.
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
 | ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF, MP2 (energies only) and DFT (SVWN, PBE, r2SCAN, TPSS, B3LYP, PBE0, TPSSh, CAM-B3LYP, wB97X, LC-wPBE) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
-| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Protonation Sites, Tautomers, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
+| ECCE-SE (built in, `localhost`, no setup) | Energy, Geometry, Vibration (H to Kr), GeoVib, Conformer Search, Protonation Sites, Tautomers, Solvation Shell, Transition State (Two Ends), IRC | GFN2-xTB, H to Rn: pre-optimisation, conformers, quick TS searches before a DFT refinement, 50 to 200 atoms; implicit solvent (electrostatics only, no d or f block); held coordinates and scans; no orbital pictures | `ecce-se` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC, Conformer Search (GOAT) | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient (`ES.Runtype.Gradient.Method` = `Finite Difference`, `.FiniteStepSize` in Å, 0.01 if absent), Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `calculation-steps`, `other-first-calculations` |
@@ -2137,6 +2137,19 @@ order of the input. Results as for the conformer search (`Props/GEOMTRACE`,
 `Props/CONFREL`), lowest first; the output's `tautomers` block gives, for each
 rank, the atom that lost the hydrogen atom and the atom that took it (`0 0`: the
 form that was given). Test: `eccese_tautomers`.
+
+ECCE-SE solvation shell (#1588): `runtype="Solvation Shell"` (input `runtype
+solvate`, or `ecce-se FILE.xyz --solvate [N] [--shell-solvent NAME]`), keys
+`ES.Runtype.ECCESE.ShellSolvent` (Water, Methanol, Acetonitrile; input word
+`shell_solvent`, not `solvent`, which is the implicit model) and
+`ES.Runtype.ECCESE.ShellCount` (10; `nsolv`). The solute is optimised, then each
+solvent molecule goes on the best of ten seeded random placements (`conf_seed`),
+rough then tight optimisation of the whole cluster; a placement in which a
+molecule's bonds changed is dropped. The final structure (solute first, then the
+solvent molecules), `TE` and `MULLIKEN` are those of the cluster. Output:
+`shell_step k energy binding` (kJ/mol against the previous cluster and a free
+solvent molecule), the `solvation_shell` table and `shell_mean_binding`; no
+Conformers panel. Test: `eccese_solvation_shell`.
 
 ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
 tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,
