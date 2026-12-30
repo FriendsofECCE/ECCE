@@ -68,6 +68,8 @@ MDTaskPanel::MDTaskPanel( Resource *task,
 MDTaskPanel::~MDTaskPanel()
 {
   LiveCount::add("MDTaskPanel", -1);
+  // wx deletes neither pushed handlers nor ones set with SetEventHandler.
+  for (wxWindow *w : p_forwarded) w->PopEventHandler(true);
   p_task = 0;
 }
 
@@ -143,10 +145,9 @@ void MDTaskPanel::connectEventHandlers()
           wxMouseEventHandler(MDTaskPanel::OnLeftDClick));
   Connect(wxEVT_RIGHT_DOWN,
           wxMouseEventHandler(MDTaskPanel::OnRightClick));
-  p_state->SetEventHandler(new ForwardMouseEventHandler(this));
-  p_name->SetEventHandler(new ForwardMouseEventHandler(this));
-  p_codeBitmap->SetEventHandler(new ForwardMouseEventHandler(this));
-  p_code->SetEventHandler(new ForwardMouseEventHandler(this));
+  p_forwarded = {p_state, p_name, p_codeBitmap, p_code};
+  for (wxWindow *w : p_forwarded)
+    w->PushEventHandler(new ForwardMouseEventHandler(this));
 }
 
 
