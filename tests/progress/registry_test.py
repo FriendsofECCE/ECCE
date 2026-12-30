@@ -23,9 +23,8 @@ CAP = os.path.join(ROOT, "data", "client", "cap")
 PARSERS = os.path.join(ROOT, "scripts", "parsers")
 
 # Registered codes still without entries, each with the reason; empty this
-# as they get them.  NWChemMD: no real NWChem MD output to write them from
-# yet (#970).
-PENDING = {"NWChemMD.edml": "no real NWChem MD output yet (#970)"}
+# as they get them.
+PENDING = {}
 
 
 def registered():

@@ -380,6 +380,11 @@ case("cp2k energy, diagonalisation", "cp2k.desc", fx("cp2k", "si_diag.cp2kout"),
 
 case("gromacs md (2025.2)", "gromacs.desc", fx("gromacs", "water_md.log"),
      {"md": {"point": "500/500"}})
+# NWChem MD writes its frames to the .prp; the step and time head each frame.
+case("nwchem md dynamics (7.2.3)", "nwchemmd.desc", fx("nwchem", "md_dynamics.prp"),
+     {"md": {"step": lambda v: float(v) == 500, "time": lambda v: float(v) == 0.5}})
+running("nwchem md dynamics", "nwchemmd.desc", fx("nwchem", "md_dynamics.prp"),
+        r"^frame", {"md": {"step": lambda v: float(v) == 200}}, nth=3)
 case("gromacs minimisation", "gromacs.desc", fx("gromacs", "water_em.log"),
      {"steep": {"point": "4/200", "converged": "yes"}})
 case("gromacs prepare (Trp-cage, 2025.2)", "gromacs.desc",
