@@ -1362,6 +1362,13 @@ bool ModelDiagram::build(const Input& in,
          real.push_back(l);
       }
    }
+   //  Ordinals count levels, but a merged level and a part split off by
+   //  matchCalculated are named by their first MO; once degenerate sets are
+   //  grouped the two schemes collide ("46" for MO 46 and for level 46, #1606).
+   if (ordinalLabels(real))
+      for (MoLevel& l : real)
+         if (!l.orbitals.empty())
+            l.label = std::to_string(*std::min_element(l.orbitals.begin(), l.orbitals.end()) + 1);
    mergeNearDegenerate(real);
    vector< vector<double> > O(nf, vector<double>(nMO, 0.0));
    {
