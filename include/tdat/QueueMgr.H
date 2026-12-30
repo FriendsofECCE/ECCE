@@ -99,6 +99,9 @@ public:
   // Extent Requirements and Overrides
     virtual string key(void) const;
     static const QueueManager* lookup(const string& name);
+    // Why a machine has no QueueManager although it is in the queue files
+    // (missing or unknown manager, missing queue file); empty otherwise.
+    static string problem(const string& name);
 
     // Path of a queue configuration file, preferring the user's own copy in
     // $ECCE_REALUSERHOME/.ECCE over the root-owned site one -- the same

@@ -2310,6 +2310,15 @@ const Queue * LaunchPanel::refreshQueues(RefMachine *machRgstn)
 
         slctQueue = this->getQueueSelection();
     }
+    else if (!QueueManager::problem(machRgstn->refname()).empty())
+    {
+        // A broken queue registration: say what is missing (#1577).
+        this->showFeedbackMessage(
+            "Cannot launch on " + machRgstn->fullname() + ": " +
+            QueueManager::problem(machRgstn->refname()) +
+            " Fix it in Machine Registration.",
+            WxFeedback::ERROR);
+    }
     else
     {
         this->showFeedbackMessage(

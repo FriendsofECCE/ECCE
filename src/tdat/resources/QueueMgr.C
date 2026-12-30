@@ -92,6 +92,10 @@ static bool queuesReadable(const string& path)
          prefs.getStringList(REGISTRY, queues);
 }
 
+// Machines left without a QueueManager because their entry is broken, with
+// what is wrong: the Launch panel says it instead of the session ending (#1577).
+static std::map<string, string> s_problems;
+
 // -----------------------
 // Public Member Functions
 // -----------------------
@@ -176,6 +180,14 @@ const QueueManager* QueueManager::lookup(const string& refname)
     }
   }
   return ret;
+}
+
+string QueueManager::problem(const string& refname)
+{
+  std::lock_guard<std::recursive_mutex> guard(s_lock);
+  initialize();
+  auto it = s_problems.find(refname);
+  return it == s_problems.end() ? string() : it->second;
 }
 
 // ---------- Queues Access  ----------
@@ -394,6 +406,7 @@ void QueueManager::initialize(void)
       ~Loading() { s_loading = false; }
     } loading;
     p_extent = new vector<QueueManager*>();
+    s_problems.clear();
 
     vector<string> machines;
     for (int i = (int)normal.layers.size() - 1; i >= 0; i--) {
@@ -420,28 +433,41 @@ void QueueManager::initialize(void)
         for (const Ecce::SiteLayer& layer : q.layers)
           watchFile(layer.dir + prefFile);
       }
-      if (before) {
-        const bool listed = find(known->begin(), known->end(), name) != known->end();
-        if (!listed || !found || !RefQueueManager::lookup(queueMgrName) ||
-            (queueMgrName != "Shell" &&
-             (!gotPref || !queuesReadable(queueConfigFile(prefFile, name))))) {
-          if (listed)
-            fprintf(stderr, "ecce: the queue settings of %s could not be read\n",
-                    name.c_str());
+      string problem;
+      if (!found)
+        problem = name + " has no queue manager in its queue registration"
+                  " (" + name + "|queueMgrName in the Queues file).";
+      else if (!RefQueueManager::lookup(queueMgrName))
+        problem = name + " names the queue manager \"" + queueMgrName +
+                  "\", which is not registered (QueueManagers).";
+      else if (queueMgrName != "Shell" && !gotPref)
+        problem = name + " names no queue file (" + name +
+                  "|prefFile in the Queues file).";
+      else if (queueMgrName != "Shell" &&
+               !queuesReadable(queueConfigFile(prefFile, name)))
+        problem = name + ": its queue file " + prefFile + " could not be read.";
+      const bool listed = before
+          ? find(known->begin(), known->end(), name) != known->end()
+          : RefMachine::refLookup(name) != 0;
+      if (!listed || !problem.empty()) {
+        // A machine only in the queue files is not offered anywhere.
+        if (!listed) continue;
+        fprintf(stderr, "ecce: %s\n", problem.c_str());
+        bool kept = false;
+        if (before)       // a reload keeps the last good reading (#1492)
           for (QueueManager *old : *before)
-            if (listed && old->p_machineRefName == name) p_extent->push_back(old);
-          continue;
-        }
+            if (old->p_machineRefName == name) {
+              p_extent->push_back(old);
+              kept = true;
+            }
+        if (!kept) s_problems[name] = problem;
+        continue;
       }
-      EE_RT_ASSERT(found, EE_FATAL, name + "|queueMgrName: not found!");
 #ifdef DEBUG
       cout << name << ", " << queueMgrName << endl;
 #endif
       newObject = new QueueManager(queueMgrName,  name);
       if (queueMgrName != "Shell") {
-        // Fetch and Fill Attributes
-        EE_RT_ASSERT(gotPref, EE_FATAL,
-                     "No Queue Preferences File Specified!");
         newObject->fillQueuesFrom(
             QueueManager::queueConfigFile(prefFile, name));
       }
