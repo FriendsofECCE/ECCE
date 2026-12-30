@@ -149,9 +149,6 @@ bool GTStepCmd::execute()
          for (int k = 0; k < 3; k++)
             v[k].xyz(cell[3*k], cell[3*k+1], cell[3*k+2]);
          if (lattice) {
-            v[0].print("a1");
-            v[1].print("a2");
-            v[2].print("a3");
             lattice->assign(v[0],v[1],v[2]);
             sg->touchLattice() ;
          } else {

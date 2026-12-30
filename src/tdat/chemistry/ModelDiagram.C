@@ -1426,6 +1426,48 @@ bool ModelDiagram::build(const Input& in,
             L.base = stripMarks(real[L.realLevel].label);
          }
       }
+      //  After a bond pick a level keeps the parent group's degeneracy, so
+      //  one subgroup irrep names only part of it (t2g matched to "9e" in
+      //  C4v, #1607).  Name every calculated level it covers, "9e + 2b2",
+      //  as the fragment columns do (#1582); no label beats a wrong one.
+      bool degenerateLabels = false;
+      for (size_t R = 0; R < real.size(); R++)
+         if (!real[R].irrep.empty() && MoDiagram::dimensionFromName(real[R].irrep) > 1) degenerateLabels = true;
+      for (size_t c = 0; degenerateLabels && c < cl.size(); c++) {
+         Cluster& L = cl[c];
+         if (L.realLevel < 0 || L.irrep.empty() ||
+             MoDiagram::dimensionFromName(L.irrep) == L.degeneracy) continue;
+         vector< pair<double,int> > by;   // (share per orbital, level)
+         for (size_t R = 0; R < real.size(); R++) {
+            const int dim = real[R].irrep.empty() ? 0 : MoDiagram::dimensionFromName(real[R].irrep);
+            if (dim < 1 || (int)R == L.realLevel) continue;
+            double w = 0.0;
+            for (size_t k = 0; k < L.mos.size(); k++) {
+               const int mo = L.mos[k];
+               if (mo < 0 || mo >= (int)O.size()) continue;
+               for (size_t q = 0; q < real[R].orbitals.size(); q++) {
+                  const int r = real[R].orbitals[q];
+                  if (r >= 0 && r < (int)O[mo].size()) w += O[mo][r]*O[mo][r];
+               }
+            }
+            by.push_back(make_pair(w/dim, (int)R));
+         }
+         std::sort(by.begin(), by.end(),
+                   [](const pair<double,int>& a, const pair<double,int>& b) { return a.first > b.first; });
+         //  The matched level first, then the best others until the orbitals add up.
+         vector<int> parts(1, L.realLevel);
+         int dims = MoDiagram::dimensionFromName(L.irrep);
+         for (size_t i = 0; i < by.size() && dims < L.degeneracy; i++) {
+            const int dim = MoDiagram::dimensionFromName(real[by[i].second].irrep);
+            if (by[i].first < 0.25 || dims + dim > L.degeneracy) continue;
+            parts.push_back(by[i].second);
+            dims += dim;
+         }
+         if (dims != L.degeneracy) { L.base.clear(); continue; }
+         string name = stripMarks(real[parts[0]].label);
+         for (size_t i = 1; i < parts.size(); i++) name += " + " + stripMarks(real[parts[i]].label);
+         L.base = name;
+      }
    }
 
    //  --- bonding, antibonding, pairs --------------------------------
