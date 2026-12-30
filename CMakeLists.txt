@@ -10165,6 +10165,11 @@ if(UNIX AND PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/monolith_campaign_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_monolith_campaign PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+  # An MD study's task panels shown and destroyed: no handlers left behind.
+  add_test(NAME apps_mdtask_handlers
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/mdtask_handlers_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_mdtask_handlers PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
   foreach(_t
     parsers/ecceqm_point_orbitals
     parsers/excited_oracle

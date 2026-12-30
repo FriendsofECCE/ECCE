@@ -13,6 +13,7 @@
 
 #include "util/ResourceUtils.H"
 #include "util/NullPointerException.H"
+#include "util/LiveCount.H"
 
 #include "dsm/CodeFactory.H"
 #include "dsm/TaskJob.H"
@@ -34,6 +35,7 @@
  */
 MDTaskPanel::MDTaskPanel( )
 {
+  LiveCount::add("MDTaskPanel", 1);
 }
 
 
@@ -49,6 +51,7 @@ MDTaskPanel::MDTaskPanel( Resource *task,
                           long style ):
   MDTaskPanelGUI(parent, id, pos, size, style)
 {
+  LiveCount::add("MDTaskPanel", 1);
   p_task = task;
   p_parent = sessionPanel;
 
@@ -64,6 +67,7 @@ MDTaskPanel::MDTaskPanel( Resource *task,
  */
 MDTaskPanel::~MDTaskPanel()
 {
+  LiveCount::add("MDTaskPanel", -1);
   p_task = 0;
 }
 
