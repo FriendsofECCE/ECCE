@@ -2412,6 +2412,12 @@ to the output. Properties (Hartree, Energies panel group Counterpoise):
 `EINTCP` = E_AB(AB) - sum E_X(AB), `EINTRAW` = E_AB(AB) - sum E_X(X),
 `EBSSE` = EINTCP - EINTRAW (positive), and the string `CPTABLE` with kJ/mol and
 kcal/mol. The raw energy and BSSE exist only with the own-basis runs.
+NWChem (#178): the same `ES.Runtype.Counterpoise` key makes `ai.nwchem` write a
+native `bsse` block before the `task` line (`mon fragN <atoms>`, `charge`,
+`mult` per fragment; atom lists continue with `\`), one deck, no `# ecce-run`
+split; NWChem runs both bases itself, so `CounterpoiseOwn` is ignored. The
+geometry is written `noautosym`; NWPW is refused. No counterpoise properties are
+parsed from NWChem output yet. Test: `tests/launch/nwchem_counterpoise_test.py`.
 **ORCA conformer search.** Run type `Conformer Search (GOAT)`: HF, DFT, the
 composites, and category SE with `GFN2-xTB` or `GFN-FF` (offered for this run type
 only; no basis set; needs `xtb` on the compute machine).

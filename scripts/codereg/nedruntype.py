@@ -10,6 +10,17 @@ class NedRunTypePanel(EccePanel):
     def __init__(self, parent, helpURL):
         EccePanel.__init__(self, parent, helpURL)
 
+        # NWChem's bsse block runs each monomer in its own basis too, so
+        # there is no second tick as for ECCE-QM and ORCA.
+        if EcceGlobals.RunType == "Energy" and EcceGlobals.Category != "NWPW":
+            cpSizer = EcceBoxSizer(self, label="Counterpoise Correction", cols=1)
+            self.useCp = EcceCheckBox(self,
+                                      label=" Counterpoise correction (structure with 2 or more fragments)",
+                                      name="ES.Runtype.Counterpoise",
+                                      default=False, export=1)
+            cpSizer.AddWidget(self.useCp)
+            self.panelSizer.Add(cpSizer)
+
         # GEOMETRY OPTIMIZATION
         if (EcceGlobals.RunType == "Geometry" or
             EcceGlobals.RunType == "GeoVib"):

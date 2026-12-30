@@ -29,6 +29,7 @@
 -1
 -pcv[5-8]
 .encode
+.frag
 .join
 1.e-7
 1/rpa
@@ -50,6 +51,7 @@
 [a-z][a-z]?
 [b
 [cds]
+\\\n
 \d+
 \n
 \nend\ntask
@@ -122,6 +124,7 @@ boundary_conditions
 bp86
 bq
 bqx
+bsse\n
 c1
 c2
 c2h
@@ -187,6 +190,7 @@ correction
 cosmo\n
 could
 couldn't
+cp_options
 cpbe96
 cpkzb99
 cpmd.
@@ -257,6 +261,8 @@ energy\n
 enumerate
 equal
 error:
+es.runtype.counterpoise
+es.runtype.counterpoiseown
 es.runtype.cpmd.restart
 es.runtype.esp.
 es.runtype.esp.hydrogenfree
@@ -314,6 +320,7 @@ forceconstant
 format
 frag
 fragment
+fragment-
 freeze
 freq
 freq\n
@@ -376,6 +383,7 @@ hybrid
 hyperbolic
 hyperfine
 i
+i:
 if
 ih
 in
@@ -391,6 +399,7 @@ iterative
 key
 kind
 label
+lambda
 large!!
 lattice
 lattice_vectors:
@@ -431,6 +440,7 @@ moddir
 model
 modified
 molecule
+mon
 mp
 mp2
 mp_usetightconvergence
@@ -561,6 +571,7 @@ scflevel
 scftheory
 screen
 searchfor
+self.atoms[i][0].decode
 self.d[key]
 self.geo_zcoords
 self.mass
@@ -586,6 +597,7 @@ stepsizerms
 suffix
 suffix_list:
 symbol
+symbol_to_number.get
 symmetry
 system
 t
