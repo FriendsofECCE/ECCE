@@ -461,12 +461,18 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       values: 1.25000000000000e+02
       units: a.u.
 
-[TGRADCPVEC]  Script=nwchem.egradvec  Freq=all  Skip=-  Lines=-
+[TGRADCPVEC][EGRADVEC]  Script=nwchem.egradvec  Freq=all  Skip=-  Lines=-
   Begin=task_car-parrinello%begin%total gradient
   End=task
   begins=5 delivered=5 buffered_away=0
   block 1: begin-line=264 fed=5 rc=0 first-fed='task_Car-Parrinello task_car-parrinello%begin%total gradient%3 3%double'
     key: TGRADCPVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: -6.280723037886390e-06 1.536368992890000e-09 -6.538597690532640e-02 -4.986616598495630e-06 2.769533667145190e-02 3.908028264024810e-02 -4.986547874566600e-06 -2.769532894427210e-02 3.908028049991460e-02
+      units: Hartree/Bohr
+    key: EGRADVEC
       size: 3 3
       rowlabels: 1 2 3
       columnlabels: X Y Z
@@ -479,8 +485,20 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       columnlabels: X Y Z
       values: -4.276341147778840e-06 2.165216778848190e-09 -6.147439031868010e-02 -3.853403367343010e-06 2.117451543601920e-02 3.375460475535360e-02 -3.853366432356260e-06 -2.117451460781240e-02 3.375460497657420e-02
       units: Hartree/Bohr
+    key: EGRADVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: -4.276341147778840e-06 2.165216778848190e-09 -6.147439031868010e-02 -3.853403367343010e-06 2.117451543601920e-02 3.375460475535360e-02 -3.853366432356260e-06 -2.117451460781240e-02 3.375460497657420e-02
+      units: Hartree/Bohr
   block 3: begin-line=378 fed=5 rc=0 first-fed='task_Car-Parrinello task_car-parrinello%begin%total gradient%3 3%double'
     key: TGRADCPVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: -1.713785535773970e-06 1.334221517288340e-09 -6.057346228818660e-02 -2.168307129692500e-06 1.575386010766320e-02 2.883799770399700e-02 -2.168209768360640e-06 -1.575386629705840e-02 2.883800014651560e-02
+      units: Hartree/Bohr
+    key: EGRADVEC
       size: 3 3
       rowlabels: 1 2 3
       columnlabels: X Y Z
@@ -493,6 +511,12 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       columnlabels: X Y Z
       values: 3.136150857210190e-07 9.643242799722271e-10 -4.317294172063520e-02 -5.380449625434830e-08 8.735706501016519e-03 2.279558208094120e-02 -5.384536902282160e-08 -8.735717334336760e-03 2.279558620531390e-02
       units: Hartree/Bohr
+    key: EGRADVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: 3.136150857210190e-07 9.643242799722271e-10 -4.317294172063520e-02 -5.380449625434830e-08 8.735706501016519e-03 2.279558208094120e-02 -5.384536902282160e-08 -8.735717334336760e-03 2.279558620531390e-02
+      units: Hartree/Bohr
   block 5: begin-line=492 fed=5 rc=0 first-fed='task_Car-Parrinello task_car-parrinello%begin%total gradient%3 3%double'
     key: TGRADCPVEC
       size: 3 3
@@ -500,12 +524,6 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       columnlabels: X Y Z
       values: 2.522533832749400e-06 -7.874625291956650e-10 -3.031608035957030e-02 2.217697885273960e-06 1.943352407062000e-03 1.645925552763130e-02 2.217270510541480e-06 -1.943363445606750e-03 1.645925972647750e-02
       units: Hartree/Bohr
-
-[EGRADVEC2]  Script=nwchem.egradveclast  Freq=last  Skip=-  Lines=-
-  Begin=task_car-parrinello%begin%total gradient
-  End=task
-  begins=5 delivered=1 buffered_away=4
-  block 1: begin-line=492 fed=5 rc=0 first-fed='task_Car-Parrinello task_car-parrinello%begin%total gradient%3 3%double'
     key: EGRADVEC
       size: 3 3
       rowlabels: 1 2 3

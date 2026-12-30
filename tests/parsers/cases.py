@@ -627,11 +627,10 @@ CASES = [
         # Regression guard for issue #84: this block used to emit the key
         # EGRADVEC instead of the declared TGRADCPVEC.
         expect={
-            'TGRADCPVEC': dict(min_blocks=5,
-                               keys={'TGRADCPVEC': {}}),
-            # #1530: the last step's forces also reach the Energy Gradient
-            # panel, whose property is EGRADVEC.
-            'EGRADVEC2': dict(min_blocks=1, keys={'EGRADVEC': {}}),
+            # #1530: each step's forces also go to EGRADVEC, so the Energy
+            # Gradient panel shows the last step.
+            'TGRADCPVEC][EGRADVEC': dict(min_blocks=5,
+                               keys={'TGRADCPVEC': {}, 'EGRADVEC': {}}),
             # Regression guard: Car-Parrinello's per-step lattice vectors
             # were matched by no .desc entry at all, so LATTICEVEC never
             # appeared for a CP run and nwchem.latvec's CP branch was dead
