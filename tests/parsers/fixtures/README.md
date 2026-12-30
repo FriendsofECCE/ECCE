@@ -818,3 +818,21 @@ image (z -> -z). Run with G16 Rev. C.01 on 2026-12-30, about 50 s for both.
 Scratch paths, host and user name in the logs were made neutral. Exercises
 OPTROT: [alpha] = 32.30 deg (589.3 nm) and 40.88 deg (355 nm) for (R),
 -32.30 and -40.88 deg for (S).
+
+## chiroptical/psi4_methyloxirane_optrot_{r,s}.{in,out} (#878)
+
+(R)- and (S)-methyloxirane (the geometry of
+`gaussian-16/methyloxirane_optrot_r.gjf`, and its mirror image z -> -z), Psi4
+1.11 (conda-forge), `properties('cc2', properties=['rotation'])`, cc-pVDZ,
+frozen core, `gauge both`, `omega [589.3, 355, nm]`, 4 threads, about 9.5 min
+each. Host and home directory made neutral. Exercises OPTROT of
+`packs/Psi4/parsers/psi4.desc`: length gauge and modified velocity gauge per
+wavelength, sign flipped for (S).
+
+## chiroptical/nwchem_methyloxirane_optrot_{r,s}_{len,giao,mvg}.{nw,nwout} (#878)
+
+The same two molecules, NWChem 7.2.3, B3LYP/6-31G*, `property; response 1
+0.0773183` with `orbeta` (len), `orbeta` + `giao` (giao) or `velocity` (mvg),
+4 MPI processes, about one minute each. Host name made neutral. Exercises the
+OPTROT part of `nwchem.thermo`: beta = 0.02036, 0.04190 and -0.00308 au for
+(R), sign flipped for (S).
