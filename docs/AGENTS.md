@@ -2416,8 +2416,14 @@ NWChem (#178): the same `ES.Runtype.Counterpoise` key makes `ai.nwchem` write a
 native `bsse` block before the `task` line (`mon fragN <atoms>`, `charge`,
 `mult` per fragment; atom lists continue with `\`), one deck, no `# ecce-run`
 split; NWChem runs both bases itself, so `CounterpoiseOwn` is ignored. The
-geometry is written `noautosym`; NWPW is refused. No counterpoise properties are
-parsed from NWChem output yet. Test: `tests/launch/nwchem_counterpoise_test.py`.
+geometry is written `noautosym`; NWPW is refused. Every basis block (not ECP)
+gets a `bq<tag>` copy of each entry (`atom_basis.ghostBasis`); without it NWChem
+stops with "gridrtunc: no basis on ghost atom?". Confirmed by a real NWChem 7.2.3
+run (water dimer, B3LYP/def2-SVP). `nwchem.thermo` (File=nwch.nwout) emits
+EINTCP/EINTRAW/EBSSE/CPTABLE from the complex and per-monomer own/ghost
+energies, not from NWChem's "BSSE error" line, which holds only the first
+monomer's term. Tests: `tests/launch/nwchem_counterpoise_test.py`,
+`tests/parsers/nwchem_bsse_parse_test.py`.
 **ORCA conformer search.** Run type `Conformer Search (GOAT)`: HF, DFT, the
 composites, and category SE with `GFN2-xTB` or `GFN-FF` (offered for this run type
 only; no basis set; needs `xtb` on the compute machine).

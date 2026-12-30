@@ -116,3 +116,43 @@ def gaussianAtomBasis(data, symbols):
                        b' 0\n' + body)
         out.append(tail)
     return b''.join(out)
+
+
+def ghostBasis(data):
+    """Every tag of each basis block again as bq<tag>, for NWChem's bsse
+    ghosts, which stop with "no basis on ghost atom" otherwise. ECP blocks are
+    left alone: a ghost has no core electrons."""
+    out, copies, tags, inside, current = [], [], set(), False, None
+    for line in data.splitlines(True):
+        if not inside:
+            inside = bool(re.match(rb'^\s*basis\b', line, re.I))
+            copies, tags, current = [], set(), None
+            out.append(line)
+            continue
+        if re.match(rb'^\s*end\s*$', line, re.I):
+            # An entry the structure's own Bq atoms already have stays single.
+            out += [row for name, body in copies if name not in tags for row in body]
+            out.append(line)
+            inside = False
+            continue
+        out.append(line)
+        library = re.match(rb'^(\s*)(\S+)(\s+library\s+)(.*\n?)', line, re.I)
+        head = re.match(rb'^(\s*)([A-Za-z][A-Za-z]?\d*)(\s+(?:sp|[spdfghikl])\s*\n?)$', line, re.I)
+        tag = (library or head)[2] if library or head else None
+        if tag is not None:
+            tags.add(tag.lower())
+            if tag.lower().startswith(b'bq'):
+                current = None
+                continue
+        if library:
+            gap, _, word, rest = library.groups()
+            if rest.startswith(b'"'):
+                rest = re.match(rb'[A-Za-z]+', tag)[0] + b' ' + rest
+            copies.append((b'bq' + tag.lower(), [gap + b'bq' + tag + word + rest]))
+            current = None
+        elif head:
+            current = (b'bq' + tag.lower(), [head[1] + b'bq' + tag + head[3]])
+            copies.append(current)
+        elif current is not None:
+            current[1].append(line)
+    return b''.join(out)

@@ -292,7 +292,12 @@ charge. NWChem runs each monomer in the complex basis and in its own basis in
 the same job, so there is no separate own-basis checkbox. Symmetry is switched
 off for these calculations, since a fragment among ghost atoms has less
 symmetry than the complex. Plane-wave (NWPW) calculations have no
-counterpoise correction. The NWChem output ends with the BSSE error and the
-supermolecular and corrected total energies; the Energies panel does not yet
-show the counterpoise properties for NWChem, and the scan's *Counterpoise
-single points* remain for ECCE-QM and ORCA.
+counterpoise correction. Every element gets a ghost basis entry (`bqO library
+O "def2-svp"`, or the explicit shells again under `bqO`); NWChem stops at the
+first ghost step without it. The Energies panel shows the corrected and raw
+interaction energies, the BSSE and the summary, as for the other codes. ECCE
+takes them from the energies of the complex and of each monomer in both bases:
+the "BSSE error" and "Corrected energy" lines at the end of the NWChem 7.2.3
+output count only the first monomer's term. On the water dimer
+(B3LYP/def2-SVP) ECCE gives ΔE_CP = −3.65 kcal/mol and a BSSE of 14.3 kJ/mol.
+The scan's *Counterpoise single points* remain for ECCE-QM and ORCA.
