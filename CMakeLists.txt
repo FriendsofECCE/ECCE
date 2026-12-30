@@ -5365,6 +5365,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME apps_examples_orca_mos
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_orca_mos_test.py)
+  # A stored results.h5 keeps the orbitals its Props/MO holds (#1282).
+  add_test(NAME apps_examples_stored_orbitals
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_stored_orbitals_test.py)
   # Every stored geometry trace fits its structure's atoms (#920).
   add_test(NAME apps_examples_geomtrace
            COMMAND ${PYTHON3_EXECUTABLE}
