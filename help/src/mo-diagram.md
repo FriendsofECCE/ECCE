@@ -97,11 +97,17 @@ Make the panel higher or wider to see every label.
 ## Larger molecules: the frontier levels
 
 The correlation diagram, with its fragment columns and lines, is drawn for
-molecules of up to six atoms other than hydrogen (benzene still has one). For a
-larger molecule it would be a tangle of levels and lines, so the panel draws the
-frontier levels instead: from five below the HOMO to five above the LUMO, each with
-its energy, occupation and symmetry label, without fragment columns or lines.
+molecules of up to six atoms other than hydrogen (benzene still has one), and for
+larger molecules with a point group other than C1, Cs, Ci and C2, such as Cr(CO)₆
+or SF₆, where symmetry keeps the diagram readable. For a larger molecule with
+little or no symmetry it would be a tangle of levels and lines, so the panel draws
+the frontier levels instead: from five below the HOMO to five above the LUMO, each
+with its energy, occupation and symmetry label, without fragment columns or lines.
 Click a level to draw the orbital, as in the full diagram.
+
+Click an atom or a bond in the 3-D view to get the full diagram for that part of
+any molecule, whatever its size: pick the metal of a large complex to see its
+d orbitals with the ligand orbitals.
 
 ## Core orbitals
 
@@ -112,7 +118,8 @@ the atom it belongs to. An orbital counts as core when it is at least 90 % the
 orbitals of one element with the same angular momentum and lies among the
 deepest of them. The option is on by default for molecules of up to five atoms
 and off for larger ones; your choice is remembered, separately for molecules of
-up to five atoms and for larger ones. A one-atom calculation has
+up to five atoms and for larger ones. The frontier levels never include the
+core. A one-atom calculation has
 its own view and does not offer it.
 
 ## Shell names

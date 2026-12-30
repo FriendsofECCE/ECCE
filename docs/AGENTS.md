@@ -5383,9 +5383,12 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
   helper; it needs no install, display or services.
 
 MO Diagram size rule (#1561, `frontierOnly()` in MoDiagramPanel.C): the
-correlation diagram for at most six atoms other than H; beyond that the
-frontier levels HOMO-5..LUMO+5 only (no fragment columns, no lines, no core),
-said in the text under the diagram. **Show core orbitals** is off by default.
+correlation diagram for at most six atoms other than H, or for a point group
+other than C1/Cs/Ci/C2 (the group the panel finds, the skeleton's for a
+complex); otherwise the frontier levels HOMO-5..LUMO+5 only (no fragment
+columns, no lines, no core), said in the text under the diagram. An atom or
+bond pick (`ECCE_MODIAGRAM_PICK`) always gets the full diagram. **Show core
+orbitals** is on by default for up to five atoms (the stored choice, kept per size class, wins).
 Builder script: `modiagram <name> frontier 0` writes `frontier=0|1 levels=N
 fragments=N links=N core=N`. Test: `tests/apps/modiagram_frontier_test.py`.
 
