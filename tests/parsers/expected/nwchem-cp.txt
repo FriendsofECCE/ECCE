@@ -501,6 +501,18 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       values: 2.522533832749400e-06 -7.874625291956650e-10 -3.031608035957030e-02 2.217697885273960e-06 1.943352407062000e-03 1.645925552763130e-02 2.217270510541480e-06 -1.943363445606750e-03 1.645925972647750e-02
       units: Hartree/Bohr
 
+[EGRADVEC2]  Script=nwchem.egradveclast  Freq=last  Skip=-  Lines=-
+  Begin=task_car-parrinello%begin%total gradient
+  End=task
+  begins=5 delivered=1 buffered_away=4
+  block 1: begin-line=492 fed=5 rc=0 first-fed='task_Car-Parrinello task_car-parrinello%begin%total gradient%3 3%double'
+    key: EGRADVEC
+      size: 3 3
+      rowlabels: 1 2 3
+      columnlabels: X Y Z
+      values: 2.522533832749400e-06 -7.874625291956650e-10 -3.031608035957030e-02 2.217697885273960e-06 1.943352407062000e-03 1.645925552763130e-02 2.217270510541480e-06 -1.943363445606750e-03 1.645925972647750e-02
+      units: Hartree/Bohr
+
 [GRADNORMCPVEC]  Script=nwchem.cp  Freq=all  Skip=-  Lines=-
   Begin=task_car-parrinello%begin%gradient norm
   End=task

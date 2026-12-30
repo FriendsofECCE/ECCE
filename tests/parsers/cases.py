@@ -629,6 +629,9 @@ CASES = [
         expect={
             'TGRADCPVEC': dict(min_blocks=5,
                                keys={'TGRADCPVEC': {}}),
+            # #1530: the last step's forces also reach the Energy Gradient
+            # panel, whose property is EGRADVEC.
+            'EGRADVEC2': dict(min_blocks=1, keys={'EGRADVEC': {}}),
             # Regression guard: Car-Parrinello's per-step lattice vectors
             # were matched by no .desc entry at all, so LATTICEVEC never
             # appeared for a CP run and nwchem.latvec's CP branch was dead
