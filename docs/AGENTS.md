@@ -981,7 +981,12 @@ isovalue whose surface encloses 90 % of the orbital's probability on the grid,
 recomputed per orbital, so it does not depend on the spacing) or "0.05 au"
 (fixed). Choosing one moves the drawn surface and holds for the next orbital;
 scene command `mopreset 90|0.05`. A box that holds less than 95 % of the orbital logs
-`MOPANEL: the grid box holds only N % of the orbital`. A recompute of the same
+`MOPANEL: the grid box holds only N % of the orbital`. The total **Density**
+starts at 0.9 x the smallest density at the midpoints of the drawn bonds (#1559;
+from results.h5's orbitals when present, else the grid), so every bonded pair is
+joined; with no bond drawn (one atom, He2 at 3 A) it starts at 0.05 au. Spin,
+deformation and Fukui densities and ESP keep their fixed starts; read the value
+with `gridfaces` (`iso`). A recompute of the same
 surface (a grown box, Save Image) keeps the slider's value. `tests/apps/surface_smooth_test.py`
 judges spacing and facets from it and `exportiso`, and compares the starting
 isovalue at 0.1 and 0.2 A for both presets. Use it for documentation figures. The image is drawn from the viewer the
