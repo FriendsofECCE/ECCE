@@ -157,11 +157,16 @@ void FlatBitmapButton::OnMenuClick( wxCommandEvent& event)
 
 void FlatBitmapButton::SetBitmap(wxBitmap bitmap)
 {
-  p_buttonSizer->Detach(p_bitmap);
-  if (p_bitmap) delete p_bitmap;
+  if (p_bitmap) {
+    // Deleting the window leaves its pushed handler behind; Set (not Push)
+    // on the new one would also make the destructor's Pop fail.
+    p_buttonSizer->Detach(p_bitmap);
+    p_bitmap->PopEventHandler(true);
+    delete p_bitmap;
+  }
   p_bitmap = new wxStaticBitmap( this, wxID_STATIC, bitmap,
                                  wxDefaultPosition, wxDefaultSize, 0 );
-  p_bitmap->SetEventHandler(new ForwardMouseEventHandler(this));
+  p_bitmap->PushEventHandler(new ForwardMouseEventHandler(this));
   p_buttonSizer->Add(p_bitmap, 0, wxGROW|wxALL, 2);
   Layout();
 }
