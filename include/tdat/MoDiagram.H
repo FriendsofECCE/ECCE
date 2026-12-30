@@ -13,6 +13,7 @@
 #ifndef MODIAGRAM_HH
 #define MODIAGRAM_HH
 
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -215,6 +216,11 @@ struct MoLevel
    string         calcLabel;
    double         calcOccupancy, calcOccupancyBeta;
    int            calcDegeneracy;
+   /** Unrestricted calculations: the matched beta orbitals' mean energy
+       (Hartree), for the level itself and for its calculation-column
+       partner; NaN when there is one list of orbitals.  The two spins'
+       energies differ by eV in O2, so beta is drawn at its own (#1563). */
+   double         energyBeta, calcEnergyBeta;
    /** Orbitals grouped by energy alone (within 0.5 mEh), not by symmetry:
        the hover text says so, since nothing proves they are degenerate. */
    bool           nearMerged;
@@ -226,7 +232,9 @@ struct MoLevel
                shell(-1), slot(-1), tabulated(0.0), character(UNKNOWN),
                pairing(-1), occupancy(0.0), degeneracy(0), occupancyBeta(-1.0),
                model(false), clipped(false), hasCalc(false), calcEnergy(0.0), calcOverlap(0.0),
-               calcOccupancy(0.0), calcOccupancyBeta(-1.0), calcDegeneracy(0), nearMerged(false),
+               calcOccupancy(0.0), calcOccupancyBeta(-1.0), calcDegeneracy(0),
+               energyBeta(std::numeric_limits<double>::quiet_NaN()),
+               calcEnergyBeta(std::numeric_limits<double>::quiet_NaN()), nearMerged(false),
                coreAtom(-1), coreSide(0) {}
 };
 
