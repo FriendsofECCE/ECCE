@@ -27,6 +27,7 @@ def main():
         if value is None:
             return
         put('ESCF' if 'Total SCF' in head else 'ECAS' if 'RASSCF' in head else 'ECASPT2', 1, value, 'Hartree')
+        put('TE', 1, value, 'Hartree')
     elif 'Final state energy' in head or 'CASPT2 energies' in head:
         values = [energy(l) for l in lines if l.startswith('::')]
         if values:
