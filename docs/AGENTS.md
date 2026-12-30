@@ -1207,6 +1207,12 @@ Builder script: `uvvis form velocity|length`, `uvvis compare NAME|none`, `uvvis 
 compared calculation without the chosen form is left out of the ECD spectrum, with a note.
 Two mirror-image molecules give opposite curves.
 
+Vibration-rotation constants (#1530): `VIBALPHA` holds the alpha matrix of a
+Gaussian 16 anharmonic frequency run, one row per normal mode (Q1, Q2, ...),
+one column per rotational axis, in cm-1; the "Vibration-Rotation Constants"
+panel (Vibrational spectra) shows it. `ES.Runtype.Vibration.VibRot`
+(`Freq=VibRot`, with Anharmonic) asks for the full analysis.
+
 On a relaxed scan or an IRC, a panel with the data of one structure (charges,
 moments, Energies, ⟨S²⟩, vibrations, thermochemistry, UV/Vis, NMR/EPR, density
 of states) starts with a line such as `Point 5 of 5 (last point); not stored

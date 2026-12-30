@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+###############################################################################
+#
+# Purpose:
+#   The vibration-rotation constants alpha of a Gaussian 16 Freq=Anharmonic
+#   (or Freq=(Anharmonic,VibRot)) job, the table
+#
+#      Vibro-Rot alpha Matrix (in cm^-1)
+#      ---------------------------------
+#                      A(y)           B(z)           C(x)
+#      Q(     1)        0.16758        0.21026        0.10976
+#
+#   emitted as VIBALPHA: one row per normal mode Q, one column per axis.
+#
+# Command line parameters:
+#   . <runtype> <category> <theory> <open shells>   (unused)
+#
+###############################################################################
+
+import re
+import sys
+from xtb_parse import configure_streams
+
+configure_streams()
+
+axes, rows, values = [], [], []
+for line in sys.stdin.buffer:
+    if not axes:
+        found = re.findall(rb"\b([ABC]\([xyz]\))", line, re.ASCII)
+        if found:
+            axes = found
+        continue
+    m = re.match(rb"^\s*Q\(\s*(\d+)\)\s+(.*)$", line, re.ASCII)
+    if m:
+        cells = m[2].split()
+        if len(cells) != len(axes):
+            break
+        rows.append(b"Q" + m[1])
+        values.extend(cells)
+    elif rows:
+        break
+if rows:
+    sys.stdout.buffer.write(
+        b"key: VIBALPHA\nsize:\n%d %d\nrowlabels:\n" % (len(rows), len(axes))
+        + b" ".join(rows) + b"\ncolumnlabels:\n" + b" ".join(axes)
+        + b"\nvalues:\n" + b" ".join(values) + b"\nunits:\ncm-1\nEND\n")

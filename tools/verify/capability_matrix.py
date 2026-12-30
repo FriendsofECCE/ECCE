@@ -73,7 +73,7 @@ WANTS = [
     (r'Vibration\.(Use|Compute)Raman$', 'VIBRAM'),
     (r'Vibration\.ComputeVCD$', 'VIBROT'),
     (r'Vibration\.Anharmonic$', 'ANHARMFREQ'),
-    (r'Vibration\.VibRot$', ''),
+    (r'Vibration\.VibRot$', 'VIBALPHA'),
     (r'Vibration\.UseThermochemistry$', 'EGIBBS'),
     (r'Vibration\.Thermo$', 'ENTHALPY'),
     (r'Runtype\.Counterpoise$', 'EINTCP'),

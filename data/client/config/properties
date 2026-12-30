@@ -280,6 +280,7 @@ Vibration	Raman Depolarization			VIBRAMDEPOL	NA		PropVector<Normal Mode>
 #  orientation of the run's geometry.  Read by analyses; it has no panel.
 Vibration	Hessian				HESSIAN		NA		PropVector<Hessian Element>
 Vibration	VCD Rotatory Strengths			VIBROT		NA		PropVector<Normal Mode>
+Vibration	Vibration-Rotation Constants (cm-1)	VIBALPHA	NA	PropTable<Normal Mode,Component>
 Vibration	Vib Mode Symmetries			VIBSYM		NA		PropVecString<Normal Mode>
 #
 #  TD-DFT/CIS excited states (#383), one row per root.  Energies are in eV,

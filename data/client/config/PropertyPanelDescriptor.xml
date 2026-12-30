@@ -796,6 +796,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Vibration-Rotation Constants</name>
+    <group>Vibrational spectra</group>
+    <class>TablePanel</class>
+    <consumer>true</consumer>
+    <property name="VIBALPHA"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Anharmonic IR Intensities</name>
     <group>Vibrational spectra</group>
     <class>DefaultVecPanel</class>
