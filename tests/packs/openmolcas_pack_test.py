@@ -14,6 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from packs_lib import Checker, REPO         # noqa: E402
+sys.path.insert(0, str(REPO / 'tests/parsers'))
+from eccejobmonitor_sim import read_desc, replay, run_parser, parse_parser_output   # noqa: E402
 
 PACK = REPO / 'packs/OpenMolcas'
 DATA = REPO / 'tests/packs/openmolcas'
@@ -83,6 +85,19 @@ def parse(name):
             for key, values, unit in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:\n(\S+)\nEND', out, re.M | re.S):
                 found.setdefault(key, []).append([float(v) for v in values.split()])
     return found
+
+
+def stored(name):
+    """(the last value of each key the job monitor stores, lines that start more than one block).
+    Unlike parse(), this lets one output line start only one block, as eccejobmonitor does."""
+    result = replay(read_desc(str(PACK / 'parsers/openmolcas.desc')), str(DATA / (name + '.molcasout')))
+    found = {}
+    for block in result.blocks:
+        if block.delivered:
+            out = run_parser(str(PACK / 'parsers'), block.entry, block)[0]
+            for key, values in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:', out, re.M | re.S):
+                found[key] = [float(v) for v in values.split()]
+    return found, result.ambiguous
 
 
 def printed(name, pattern):
@@ -197,6 +212,16 @@ def main():
     gap = [a['TE'][-1][0] - b['TE'][-1][0] for a, b in zip(rhf, cas)]
     check(0 < gap[0] < 0.03 < gap[1] < gap[2], 'H2: the CASSCF energy falls below RHF as the bond breaks', gap)
     check(abs(cas[2]['TE'][-1][0] - 2 * -0.49928) < 0.002, 'H2 at 3 A is two H atoms', cas[2]['TE'])
+    # What the job monitor really stores: every energy, and the best one as the total energy.
+    for r in H2_BONDS:
+        for theory, keys in (('rhf', ('TE', 'ESCF')), ('casscf', ('TE', 'ESCF', 'ECAS', 'NOOCC', 'MCSTATES'))):
+            name = 'h2_%s_%s' % (theory, r)
+            got, ambiguous = stored(name)
+            best = printed(name, r'^::\s+Total SCF' if theory == 'rhf' else r'^::\s+RASSCF root')[-1]
+            check(all(k in got for k in keys) and not ambiguous and abs(got['TE'][0] - best) < 1e-7
+                  and abs(got['ESCF'][0] - printed(name, r'^::\s+Total SCF')[-1]) < 1e-7
+                  and (theory == 'rhf' or abs(got['ECAS'][0] - best) < 1e-7),
+                  'job monitor stores ' + ' '.join(keys) + ' of ' + name, (sorted(got), ambiguous[:2]))
     second = [b['NOOCC'][0][1] for b in cas]
     check(second[0] < 0.05 < second[1] < second[2], 'H2: the antibonding orbital fills as the bond breaks', second)
     with tempfile.TemporaryDirectory() as folder:
