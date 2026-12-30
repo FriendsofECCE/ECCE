@@ -8,8 +8,9 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
@@ -21,8 +22,79 @@ _USERNAME = re.compile(r"^[A-Za-z0-9]+$")
 _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
-def sync_group_file_access(real_home: Path, db: dict[str, Any]) -> None:
-    """Apply group memberships to Apache while preserving direct shares."""
+RESERVED_USERNAMES = frozenset({"ecceadm"})
+_GROUPFILE_MODULE = re.compile(r"(?m)^\s*LoadModule\s+authz_groupfile_module\s")
+
+
+def check_username_allowed(username: str) -> None:
+    """Refuse names a student must never get; every .htaccess grants ecceadm."""
+    if username in RESERVED_USERNAMES:
+        raise ValueError(f"'{username}' is reserved for the server administrator.")
+
+
+def check_person_name(value: str) -> None:
+    """Names go into AuthName; anything else there can break the user's tree."""
+    if not value or not all(c.isalnum() or c in " .'-" for c in value):
+        raise ValueError("First and last names may contain letters, digits, spaces, "
+                         "hyphens, apostrophes and periods only.")
+
+
+def _server_running(statedir: Path) -> bool:
+    try:
+        pid = int((statedir / "logs" / "httpd.pid").read_text().strip())
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def require_group_file_support(real_home: Path) -> None:
+    """Refuse AuthGroupFile while a running Apache lacks mod_authz_groupfile.
+
+    A data server started before an upgrade keeps its old httpd.conf, and
+    every .htaccess naming AuthGroupFile would answer 500 until a restart.
+    """
+    statedir = real_home / ".ECCE" / "dataserver"
+    try:
+        config = (statedir / "httpd.conf").read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return
+    if _GROUPFILE_MODULE.search(config) or not _server_running(statedir):
+        return
+    raise ValueError(
+        "The running data server was started before this ECCE version and cannot "
+        "read group access yet. Restart the data server first "
+        "(ecce-dataserver-stop, then ecce-dataserver-start); nothing was changed.")
+
+
+def _atomic_write(path: Path, contents: str, mode: int) -> None:
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            output.write(contents)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def sync_group_file_access(real_home: Path, db: dict[str, Any],
+                           save: Callable[[dict[str, Any]], None] | None = None) -> None:
+    """Apply group memberships to Apache while preserving direct shares.
+
+    Everything is computed and checked first; then the database is saved
+    (when save is given) and only after that the groups file and the
+    .htaccess files are replaced, so a failed save leaves Apache unchanged.
+    """
+    require_group_file_support(real_home)
     members_by_group: dict[str, list[str]] = {
         group: [username for username, record in db["users"].items()
                 if _USERNAME.fullmatch(username) and group in record.get("groups", [])]
@@ -45,27 +117,10 @@ def sync_group_file_access(real_home: Path, db: dict[str, Any]) -> None:
         if policy == "readwrite":
             group_lines.append(f"{apache_group('write', group)}: {' '.join(sorted(members))}")
     group_contents = "\n".join(group_lines) + ("\n" if group_lines else "")
-    fd, temporary = tempfile.mkstemp(prefix=".groups.", dir=statedir)
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as output:
-            output.write(group_contents)
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary, group_file)
-    except Exception:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
 
     users_root = statedir / "htdocs" / "Ecce" / "users"
     group_file_value = str(group_file).replace("\\", "\\\\").replace('"', '\\"')
+    writes: list[tuple[Path, str, int]] = []
     for username, record in db["users"].items():
         if not _USERNAME.fullmatch(username):
             continue
@@ -82,10 +137,24 @@ def sync_group_file_access(real_home: Path, db: dict[str, Any]) -> None:
                     if _USERNAME.fullmatch(user)} if read_line else set())
         writers = ({user for user in write_line.group(1).split()
                     if _USERNAME.fullmatch(user)} if write_line else {username})
+        # The markers hold direct and group grants together (the client's
+        # access dialog edits them), so take the previous group grants out,
+        # but keep anyone recorded as a direct grant who is still listed.
         previous = record.get("groupFileAccess", {})
-        if isinstance(previous, dict):
-            readers.difference_update(previous.get("read", []))
-            writers.difference_update(previous.get("write", []))
+        direct = record.get("directFileAccess", {})
+        if not isinstance(previous, dict):
+            previous = {}
+        if not isinstance(direct, dict):
+            direct = {}
+        kept_readers = readers & set(direct.get("read", []))
+        kept_writers = writers & set(direct.get("write", []))
+        readers.difference_update(previous.get("read", []))
+        writers.difference_update(previous.get("write", []))
+        readers |= kept_readers
+        writers |= kept_writers
+        writers.add(username)
+        readers.discard(username)
+        readers.difference_update(writers)
 
         group_readers: set[str] = set()
         group_writers: set[str] = set()
@@ -106,14 +175,12 @@ def sync_group_file_access(real_home: Path, db: dict[str, Any]) -> None:
         direct_writers = set(writers)
         readers.update(group_readers)
         writers.update(group_writers)
-        readers.discard(username)
-        writers.add(username)
         readers.difference_update(writers)
 
         read_users = sorted(direct_readers | direct_writers | {"ecceadm"})
         write_users = sorted(direct_writers | {"ecceadm"})
         auth_name = re.search(r"(?m)^AuthName\s+.*$", current)
-        realm = auth_name.group(0) if auth_name else f"AuthName Ecce-{username}"
+        realm = auth_name.group(0) if auth_name else f'AuthName "Ecce-{username}"'
         contents = "\n".join([
             "# ECCE .htaccess File #\n#\n## DO NOT EDIT ## - file automatically generated\n#",
             f"#R#{' '.join(sorted(readers))}#R#",
@@ -132,28 +199,21 @@ def sync_group_file_access(real_home: Path, db: dict[str, Any]) -> None:
             "</Limit>",
         ]) + "\n"
         mode = stat.S_IMODE(access_file.stat().st_mode) if access_file.exists() else 0o644
-        fd, temporary = tempfile.mkstemp(prefix=".htaccess.", dir=directory)
-        try:
-            os.fchmod(fd, mode)
-            with os.fdopen(fd, "w", encoding="utf-8") as output:
-                output.write(contents)
-                output.flush()
-                os.fsync(output.fileno())
-            os.replace(temporary, access_file)
-        except Exception:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
-            raise
+        writes.append((access_file, contents, mode))
         record["groupFileAccess"] = {
             "read": sorted(group_readers),
             "write": sorted(group_writers),
         }
+        record["directFileAccess"] = {
+            "read": sorted(direct_readers),
+            "write": sorted(direct_writers - {username}),
+        }
+
+    if save is not None:
+        save(db)
+    _atomic_write(group_file, group_contents, 0o600)
+    for access_file, contents, mode in writes:
+        _atomic_write(access_file, contents, mode)
 
 
 class ServerCommands:
@@ -197,9 +257,24 @@ class ServerCommands:
         rc, stopped = self.run("ecce-dataserver-stop")
         if rc:
             return rc, "TLS is enabled, but the running server could not be stopped for restart.\n" + stopped
+        # SIGTERM returns at once; starting while the old Apache still holds
+        # the port reports success, and then the old one exits.
+        deadline = time.monotonic() + 30
+        while True:
+            _rc, status = self.run("ecce-dataserver-status")
+            if ("Data server:  running" not in status and
+                    "httpd:        running" not in status):
+                break
+            if time.monotonic() > deadline:
+                return 1, ("TLS is enabled, but the old server did not stop within 30 s; "
+                           "start it again with ecce-dataserver-start.\n" + status)
+            time.sleep(0.5)
         rc, started = self.run("ecce-dataserver-start")
         if rc:
             return rc, "TLS is enabled, but the server did not restart successfully.\n" + started
+        _rc, status = self.run("ecce-dataserver-status")
+        if "Data server:  running" not in status:
+            return 1, "TLS is enabled, but the restarted server is not listening.\n" + status
         return 0, output + "\n" + enabled + "\n" + started
 
 
@@ -276,16 +351,19 @@ class AdminService:
         email = email.strip()
         if len(username) > 64 or len(first) > 128 or len(last) > 128 or len(email) > 254:
             raise ValueError("A user field is too long.")
-        if any("\x00" in value or "\n" in value or "\r" in value for value in (first, last)):
-            raise ValueError("Names cannot contain line breaks or NUL bytes.")
+        check_username_allowed(username)
+        check_person_name(first)
+        check_person_name(last)
         if not isinstance(email, str) or (email and not _EMAIL.fullmatch(email)):
             raise ValueError("Enter a valid email address, or leave it blank.")
         if not isinstance(password, str) or not password or password != password_again:
             raise ValueError("Enter the same non-empty password twice.")
         if len(password) > 4096:
             raise ValueError("The password is too long.")
+        if any(c in password for c in "\r\n\x00"):
+            raise ValueError("Passwords cannot contain line breaks or NUL bytes.")
 
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             db = self.store.load()
             if username in db["users"] or username in {user["username"] for user in self.list_users()}:
                 raise ValueError(f"Data-server account '{username}' already exists.")
@@ -293,6 +371,7 @@ class AdminService:
             if missing:
                 raise ValueError("Choose existing groups only: " + ", ".join(missing))
             self._validate_group_settings(profile, "none")
+            require_group_file_support(self.home)
             rc, output = self.commands.run(
                 "ecce-dataserver-adduser", "--stdin", username, first, last,
                 input_text=password + "\n",
@@ -300,8 +379,7 @@ class AdminService:
             if rc:
                 raise ValueError(output or "Account creation failed.")
             db["users"][username] = {"email": email, "groups": groups, "profile": profile}
-            sync_group_file_access(self.home, db)
-            self.store.save(db)
+            sync_group_file_access(self.home, db, self.store.save)
         return {"username": username, "email": email, "groups": groups, "profile": profile}
 
     def update_user(self, username: str, values: dict[str, Any]) -> dict[str, Any]:
@@ -323,7 +401,7 @@ class AdminService:
         if len(email) > 254:
             raise ValueError("The email address is too long.")
 
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             db = self.store.load()
             if username not in {user["username"] for user in self.list_users()}:
                 raise ValueError(f"No data-server account named '{username}'.")
@@ -339,8 +417,7 @@ class AdminService:
             record["email"] = email
             record["groups"] = groups
             record["profile"] = profile
-            sync_group_file_access(self.home, db)
-            self.store.save(db)
+            sync_group_file_access(self.home, db, self.store.save)
         return {"username": username, "email": email, "groups": groups, "profile": profile}
 
     def list_groups(self) -> list[dict[str, Any]]:
@@ -366,13 +443,12 @@ class AdminService:
         name = self.store.safe_name(name.strip())
         profile = profile.strip()
         self._validate_group_settings(profile, policy)
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             db = self.store.load()
             if name in db["groups"]:
                 raise ValueError(f"Group '{name}' already exists.")
             db["groups"][name] = {"profile": profile, "fileAccess": policy}
-            sync_group_file_access(self.home, db)
-            self.store.save(db)
+            sync_group_file_access(self.home, db, self.store.save)
         return {"name": name, "profile": profile, "members": 0, "fileAccess": policy}
 
     def update_group(self, name: str, values: dict[str, Any]) -> dict[str, Any]:
@@ -385,14 +461,13 @@ class AdminService:
             raise ValueError("Group fields must be text.")
         profile = profile.strip()
         self._validate_group_settings(profile, policy)
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             db = self.store.load()
             if name not in db["groups"]:
                 raise ValueError(f"No group named '{name}'.")
             db["groups"][name]["profile"] = profile
             db["groups"][name]["fileAccess"] = policy
-            sync_group_file_access(self.home, db)
-            self.store.save(db)
+            sync_group_file_access(self.home, db, self.store.save)
         return next(group for group in self.list_groups() if group["name"] == name)
 
     def _validate_group_settings(self, profile: str, policy: str) -> None:
@@ -423,7 +498,7 @@ class AdminService:
 
     def create_profile(self, name: str) -> dict[str, Any]:
         """Create an empty client profile using the same file format as the TUI."""
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             name = self.store.safe_name(name)
             destination = self.store.profile_path(name)
             if destination.exists():
@@ -436,7 +511,7 @@ class AdminService:
         """Attach or detach a shared catalog entry from a profile."""
         if section not in {"dataServers", "computeResources"}:
             raise ValueError("Choose dataServers or computeResources.")
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             name = self.store.safe_name(name)
             if not self.store.profile_path(name).is_file():
                 raise ValueError(f"No profile named '{name}'.")
@@ -486,7 +561,7 @@ class AdminService:
     def save_profile_job_creation_codes(self, name: str, selected: Any) -> dict[str, Any]:
         if not isinstance(selected, list) or any(not isinstance(code, str) for code in selected):
             raise ValueError("Job creation codes must be a list of names.")
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             name = self.store.safe_name(name)
             path = self.store.profile_path(name)
             if not path.is_file():
@@ -543,7 +618,7 @@ class AdminService:
         return normalize_profile(candidate)["dataServers"][0]
 
     def save_data_server(self, values: dict[str, Any], item_id: str = "") -> dict[str, Any]:
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             return self._save_data_server(values, item_id)
 
     def _save_data_server(self, values: dict[str, Any], item_id: str) -> dict[str, Any]:
@@ -599,7 +674,7 @@ class AdminService:
                 "tlsCertificatePinned": bool(entry["tlsCertificatePem"])}
 
     def save_compute_resource(self, values: dict[str, Any], item_id: str = "") -> dict[str, Any]:
-        with self._write_lock:
+        with self._write_lock, self.store.lock():
             return self._save_compute_resource(values, item_id)
 
     def _save_compute_resource(self, values: dict[str, Any], item_id: str) -> dict[str, Any]:

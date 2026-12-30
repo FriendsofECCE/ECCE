@@ -2350,7 +2350,6 @@ endif()
 
 set(CPACK_PACKAGE_NAME "ecce")
 set(CPACK_PACKAGE_VERSION "${_ecce_deb_version}")
-set(CPACK_DEBIAN_PACKAGE_RELEASE "2")
 set(CPACK_PACKAGE_VENDOR "FriendsofECCE")
 set(CPACK_PACKAGE_CONTACT "Andy <caohlin.umu@gmail.com>")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
@@ -2385,7 +2384,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, pyth
 # openssh-client: RCommand drives ssh/scp/sftp for remote machines;
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel, python3-textual")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
@@ -2591,6 +2590,8 @@ if(ECCE_SPLIT_PACKAGES)
   # needs them, so the server brings the client -- GUI libraries included,
   # unused on a headless box. A separate worker package is not warranted.
   set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, python3, ecce-client (= ${_ecce_deb_version})")
+  # The full-screen server TUI; without it ecce-server-tui falls back to menus.
+  set(CPACK_DEBIAN_SERVER_PACKAGE_RECOMMENDS "python3-textual")
   # ecce-server-tui (9.6.x and older) is part of ecce-server now; Replaces +
   # Breaks make apt remove the old package when ecce-server is upgraded.
   set(CPACK_DEBIAN_SERVER_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION}), ecce-server-tui (<< ${_ecce_deb_version})")
@@ -2622,7 +2623,7 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_SERVER_PACKAGE_NAME "ecce-server")
     set(CPACK_RPM_SERVER_FILE_NAME RPM-DEFAULT)
     set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, python3, ecce-client = ${_ecce_deb_version}")
-    set(CPACK_RPM_PACKAGE_RELEASE "2")
+    set(CPACK_RPM_SERVER_PACKAGE_RECOMMENDS "python3-textual")
     set(CPACK_RPM_SERVER_PACKAGE_OBSOLETES "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}, ecce-server-tui < ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_PROVIDES "ecce-server-tui = ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
@@ -3796,6 +3797,12 @@ if(UNIX)
   add_test(NAME dataserver_deprecation_notice
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
   set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
+  # Server administration access rules (#1604): reserved names, shares, lock.
+  foreach(_case reserved shares lock adduser module)
+    add_test(NAME dataserver_admin_${_case}
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/admin_access_test.py ${_case})
+    set_tests_properties(dataserver_admin_${_case} PROPERTIES TIMEOUT 120)
+  endforeach()
 endif()
 # tests/apps refuses an install built from another commit (#1317).
 add_test(NAME apps_install_guard
