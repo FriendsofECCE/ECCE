@@ -53,6 +53,10 @@ combo name=ES.Runtype.Polar.Method label="Method:" choices="Analytic Polariz. + 
 combo name=ES.Runtype.Polar.Method label="Method:" choices="Numerical Polariz.|Numerical Polariz. + Hyperpol." default="Numerical Polariz." when="theory not in @POLANA && category!=DFT && (theory==ROHF || category==MP && theory in @POLNUM || category==CI || category==CC && theory in @CCGRAD)"
 combo name=ES.Runtype.Polar.Method label="Method:" choices="Numerical Polariz." default="Numerical Polariz." when="theory not in @POLANA && category!=DFT && !(theory==ROHF || category==MP && theory in @POLNUM || category==CI || category==CC && theory in @CCGRAD)"
 float name=ES.Runtype.Polar.EFieldStepSize label="Electric Field Step Size:" default=0.0019 hard="[0..)" soft="[1e-5..1e-2]" unit=AU enable_if="ES.Runtype.Polar.Method not in @ANALPOL"
+# Optical rotation needs the analytic (CPHF) polarizability: Polar=OptRot
+# with CPHF=RdFreq at the sodium D line.
+check name=ES.Runtype.Polar.OptRot label=" Optical rotation ([alpha]D, 589.3 nm)" default=0 enable_if="ES.Runtype.Polar.Method in @ANALPOL"
+force name=ES.Runtype.Polar.OptRot value=0 when="ES.Runtype.Polar.Method not in @ANALPOL" silent=1
 
 # Freq=(Raman,Numerical) and Freq=(Anharmonic,Projected) are fatal in Gaussian
 # 16, so they are made unaskable (forced off) rather than warned about.
