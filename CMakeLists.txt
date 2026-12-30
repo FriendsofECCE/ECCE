@@ -76,6 +76,12 @@ add_compile_options(
 
 find_package(XercesC REQUIRED)
 find_package(OpenGL REQUIRED)
+# Windows: MSYS2's static wx (wx-config --static) brings its own png/jpeg/tiff/
+# zlib/regex and uses WinINet, not curl, so its 24 third-party DLLs leave the
+# package, where nothing of theirs could be signed (#1165).
+if(WIN32)
+  set(wxWidgets_USE_STATIC ON)
+endif()
 find_package(wxWidgets 3.2 REQUIRED COMPONENTS core base gl aui net html)
 include(${wxWidgets_USE_FILE})
 find_package(PkgConfig)
