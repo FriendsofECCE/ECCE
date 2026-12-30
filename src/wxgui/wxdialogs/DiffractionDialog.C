@@ -1982,8 +1982,7 @@ static long startTool(const vector<string>& args, wxProcess *process)
 {
   wxArrayString argv;
 #ifdef _WIN32
-  fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  argv.Add(wxString::FromUTF8((fs::exists(py) ? py.string() : string("python.exe")).c_str()));
+  argv.Add(wxString::FromUTF8(Ecce::pythonProgram().c_str()));
 #endif
   argv.Add(wxString::FromUTF8(tool().c_str()));
   for (const auto& a : args) argv.Add(wxString::FromUTF8(a.c_str()));

@@ -669,12 +669,8 @@ vector<TRunType> *JCode::runTypes(const TTheory* theory) const
 // brings the Python dialog back, which also stays for every dialog without a .dlg.
 static vector<string> dialogCommand(const string& pyfile)
 {
-  string python = "python3";
-#ifdef _WIN32
-  // The package's own, and the one without a console window.
-  python = string(Ecce::ecceHome()) + "/python/pythonw.exe";
-  if (!SFile(python).exists()) python = "pythonw.exe";
-#endif
+  // On Windows the one without a console window.
+  const string python = Ecce::pythonProgram(true);
   const vector<string> pythonCmd = {python, pyfile};
   // A dialog named x.dlg in the .edml has no Python form to fall back to.
   const bool only = pyfile.size() > 4 && pyfile.compare(pyfile.size() - 4, 4, ".dlg") == 0;

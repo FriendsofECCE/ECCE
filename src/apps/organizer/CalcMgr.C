@@ -17569,7 +17569,7 @@ void CalcMgr::backfillProgress(const EcceURL & url)
     return;
   }
 
-  vector<string> argv = {"python3", monitor, "-commType", "stdio",
+  vector<string> argv = {Ecce::pythonProgram(), monitor, "-commType", "stdio",
       "-monitoringMode", "post", "-jobOutputFile", haveParse ? parse : out2};
   if (haveParse && haveOut) argv.insert(argv.end(), {"-jobOutputFile2", out2});
   argv.insert(argv.end(), {"-parseDescriptorFile", desc, "-parseTypes", "NONE",

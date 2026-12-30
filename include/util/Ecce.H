@@ -200,6 +200,28 @@ class Ecce
 #endif
       }
 
+      // The Python that runs ECCE's own scripts on this machine.  On Windows
+      // the package's own by path: PATH may hold another Python when ECCE is
+      // not started by ecce.cmd.  Without it "python.exe", not "python3":
+      // python.org installs no python3.exe, and the python3.exe on PATH is
+      // usually the Microsoft Store stub, which exits 9009.  'windowed' asks
+      // for pythonw.exe, which opens no console window.
+      static string pythonProgram(bool windowed = false)
+      {
+#ifdef _WIN32
+        const string exe = windowed ? "pythonw.exe" : "python.exe";
+        const string own = string(ecceHome()) + "/python/" + exe;
+        if (FILE* f = fopen(own.c_str(), "rb")) {
+          fclose(f);
+          return own;
+        }
+        return exe;
+#else
+        (void)windowed;
+        return "python3";
+#endif
+      }
+
       // A script to run by path in a command line.  cmd.exe cannot run an
       // extensionless script, so on Windows its #! line names the
       // interpreter (perl or python3) and the path is quoted.
@@ -215,19 +237,8 @@ class Ecce
         string quoted = "\"" + path + "\"";
         if (first.compare(0, 2, "#!") == 0) {
           if (first.find("perl") != string::npos) return "perl " + quoted;
-          if (first.find("python") != string::npos) {
-            // The bundled interpreter by path, as SiExport does: PATH may
-            // hold another python3 when ECCE is not started by ecce.cmd.
-            string py = string(ecceHome()) + "/python/python.exe";
-            if (FILE* f = fopen(py.c_str(), "rb")) {
-              fclose(f);
-              return "\"" + py + "\" " + quoted;
-            }
-            // "python", not "python3": python.org installs only python.exe,
-            // and python3.exe on PATH is usually the Microsoft Store stub,
-            // which prints "Python was not found" and exits 9009.
-            return "python " + quoted;
-          }
+          if (first.find("python") != string::npos)
+            return "\"" + pythonProgram() + "\" " + quoted;
         }
         return quoted;
 #else

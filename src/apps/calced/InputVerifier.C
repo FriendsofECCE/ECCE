@@ -61,9 +61,7 @@ bool InputVerifier::run(const string& text,
   string command = RCommand::quotePath(checker) + " -f " +
                     RCommand::quotePath(deck->path());
 #ifdef _WIN32
-  fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  string pyExe = fs::exists(py) ? py.string() : string("python.exe");
-  command = RCommand::quotePath(pyExe) + " " + command;
+  command = RCommand::quotePath(Ecce::pythonProgram()) + " " + command;
 #endif
   if (!codeName.empty())
     command += " -c \"" + codeName + "\"";

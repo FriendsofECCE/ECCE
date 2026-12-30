@@ -222,12 +222,7 @@ void StructureFetchDialog::run(std::vector<std::string> args)
 {
   const std::string home = Ecce::ecceHome();
   std::vector<std::string> all;
-#ifdef _WIN32
-  const std::string own = home + "/python/python.exe";
-  all.push_back(wxFileExists(utf8(own)) ? own : std::string("python.exe"));
-#else
-  all.push_back("python3");
-#endif
+  all.push_back(Ecce::pythonProgram());
   all.push_back(home + "/bin/ecce-fetch-structure");
   all.insert(all.end(), args.begin(), args.end());
 
