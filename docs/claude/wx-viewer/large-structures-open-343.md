@@ -2,7 +2,7 @@
 type: pitfall
 title: "What made a large structure slow to open: per-row grid attributes, measuring every cell, and drawings nobody asked for"
 area: wx-viewer
-paths: [src/wxgui/wxtools/WxGridView.C, src/wxgui/ewxClasses/ewxGrid.C, src/inv/wxinv/SoWxRenderArea.C, src/wxviz/viewer/SGViewer.C, src/apps/builder/Builder.C]
+paths: [src/wxgui/wxtools/GridModel.C, src/apps/builder/UnitCellPanel.C, tests/apps/builder_large_open_stalls_test.py, src/wxgui/wxtools/WxGridView.C, src/wxgui/ewxClasses/ewxGrid.C, src/inv/wxinv/SoWxRenderArea.C, src/wxviz/viewer/SGViewer.C, src/apps/builder/Builder.C]
 issues: [343, 570]
 ---
 Tables. `wxGrid::SetRowAttr()` searches a list of all rows that have an
@@ -28,3 +28,11 @@ second Open, a delete or a close waits until the structure is complete
 single drawings, which no progress bar could divide.
 
 `ECCE_DEBUG_DRAW=1` prints one line per drawing with its time.
+
+Pauses (`apps_builder_large_open_stalls`, `ECCE_STALL_LOG`, 50,001 atoms):
+`GridModel::sortGrid()` skips a table already in order (each comparison
+parses two strings); `Builder::atomsOutsideView()` takes one view matrix,
+not one `projectToScreen()` per atom; `UnitCellPanel::hasCell(calc, frag)`
+answers from the Builder's structure, so neither the menu nor
+`isRelevant()` reads the file again. Anything asking a calculation for
+its fragment during an open re-reads the whole file.

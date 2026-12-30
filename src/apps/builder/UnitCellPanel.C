@@ -99,10 +99,43 @@ std::string stressText(IPropCalculation *calc)
 }
 
 
+namespace {
+IPropCalculation *s_answered = 0;
+std::string s_answeredUrl;
+}
+
 bool UnitCellPanel::hasCell(IPropCalculation *calc)
 {
+  if (calc && calc == s_answered && calc->getURL().toString() == s_answeredUrl) {
+    s_answered = 0;
+    return true;
+  }
   Side s;
   return finalSide(calc, s);
+}
+
+
+bool UnitCellPanel::hasCell(IPropCalculation *calc, const Fragment& loaded)
+{
+  s_answered = 0;
+  if (!calc) return false;
+  // As finalSide(): the last cell of the steps, else the structure's lattice.
+  const std::vector<CellCompare::Cell> cells = CellStepSeries::cells(calc);
+  bool yes = false;
+  if (!cells.empty()) {
+    yes = cells.back().volume > 0;
+  } else if (LatticeDef *lattice = loaded.getLattice()) {
+    double a, b, c, alpha, beta, gamma;
+    lattice->getLattice(a, b, c, alpha, beta, gamma);
+    CellCompare::Cell cell;
+    CellCompare::fromLengths(a, b, c, alpha, beta, gamma, cell);
+    yes = cell.volume > 0;
+  }
+  if (yes) {
+    s_answered = calc;
+    s_answeredUrl = calc->getURL().toString();
+  }
+  return yes;
 }
 
 

@@ -505,14 +505,17 @@ void GridModel::sortGrid(int col, bool ascSort, bool caseSensitive)
   if ((p_cols >= 0) && (p_rows >= 0)) {
 
     // If sort col is valid, then go ahead with sort
-    if (isValidCol(col)) {
+    // A table filled in its own order (atoms by number) needs n comparisons,
+    // not n log n, each of which parses two strings.
+    if (isValidCol(col) &&
+        !is_sorted(p_elements.begin(), p_elements.end(), sortRows)) {
         stable_sort(p_elements.begin(), p_elements.end(), sortRows);
     }
   }
 }
 
 
-bool GridModel::sortRows(const vector<GridElement*> r1, const vector<GridElement*> r2)
+bool GridModel::sortRows(const vector<GridElement*>& r1, const vector<GridElement*>& r2)
 {
   bool ret = false;
   int sortCol = p_sortCol;

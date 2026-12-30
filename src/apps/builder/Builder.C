@@ -3235,10 +3235,12 @@ bool Builder::atomsOutsideView()
    const SbViewportRegion& vpr = p_viewer->getViewportRegion();
    SbViewVolume vv =
        p_viewer->getCamera()->getViewVolume(vpr.getViewportAspectRatio());
-   const float lo = 0.04f, hi = 0.96f;
+   // projectToScreen() builds the matrix for every point: 1 s for 50,000 atoms.
+   const SbMatrix m = vv.getMatrix();
+   const float lo = 2 * 0.04f - 1, hi = 2 * 0.96f - 1;   // in [-1, 1]
    for (int i = 0; i < frag->numAtoms(); i++) {
       SbVec3f d;
-      vv.projectToScreen(frag->getAtomCoordinates(i), d);
+      m.multVecMatrix(frag->getAtomCoordinates(i), d);
       if (d[0] < lo || d[0] > hi || d[1] < lo || d[1] > hi) return true;
    }
    return false;
@@ -7850,7 +7852,7 @@ void Builder::updatePropertyMenus()
   // A periodic result has its cell, whichever code made it.
   if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Unit Cell", this) &&
       (getSG()->getFragment()->getLattice() || p_calculation->getProperty("LATTICEVEC")) &&
-      UnitCellPanel::hasCell(p_calculation)) {
+      UnitCellPanel::hasCell(p_calculation, *getSG()->getFragment())) {
     createPropertyPanel("Unit Cell");
     needUpate = true;
   }
