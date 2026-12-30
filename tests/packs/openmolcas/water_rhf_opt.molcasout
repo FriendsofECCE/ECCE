@@ -1,0 +1,1194 @@
+   This run of MOLCAS is using the pymolcas driver
+
+                             OPE
+                             OPE          NMOL  CASOP  ENMOLC A   SO
+                 OPE        NMOLC        AS  OP EN  MO LC     AS  OP
+                OPENM       OL CA        SO  PE NM  OL CA     SOP EN
+                OP EN      MO   LC       AS  OP ENMOL  CASO   PENMOL
+                OP  EN     MO   LC       AS  OP EN     MO     LC ASO
+               OP   E  NMOL  C  AS       OP  EN MO     LC     AS  OP
+               OP  E   NMO   LC AS        OPEN  MO     LCASOP EN   M
+               O  PEN   MO  LCA  SO
+            OPE   NMO   L   CAS    OP
+        OPENMOL  CASOP     ENMOL   CASOPE
+     OPENMOLCA   SOPENMOLCASOPEN   MOLCASOPE
+    OPENMOLCAS   OP           EN   MOL    CAS
+    OPENMOLCAS       OP  ENM        O     LCA
+    OPENMOLCAS    OPEN  MOLCASO     P  E  NMO
+    OPENMOLCAS     OP               E  N  MOL
+    OPENMOLCA   SO           PENM   O  L  CAS    OPEN    MO    LCAS
+    OPENMOLCA   SOP           ENM   O  L  CAS   OP  EN  MOLC  AS   O
+    OPENMOLCA   SOPE           NM      O  LCA   S      OP  EN MO
+    OPENMOLC                AS         O  PEN   M      OL  CA  SOPE
+    OPENMO        LCASOPE  NMOL        C  ASO   P      ENMOLC     AS
+    OPE     NMO      LCA  SO     P     E   NM   OL  CA SO  PE N   MO
+          OPENMOLCA            SOPE   NMO        LCAS  O    P  ENMO
+     OPENMOLCASOPENMOLCASOPENMOLCASOPENMOLCA
+        OPENMOLCASOPENMOLCASOPENMOLCASOPE
+            OPENMOLCASOPENMOLCASOPENM
+               OPENMOLCASOPENMOLCA        version: v25.02 ?
+                   OPENMOLCASO
+                       OPE                tag:
+
+ OpenMolcas is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License version 2.1.
+ OpenMolcas is distributed in the hope that it will be useful, but it
+ is provided "as is" and without any express or implied warranties.
+ For more details see the full text of the license in the file
+ LICENSE or in <http://www.gnu.org/licenses/>.
+
+                 Copyright (C) The OpenMolcas Authors
+           For the author list and the recommended citation,
+                   consult the file CONTRIBUTORS.md
+
+           *************************************************
+           * pymolcas version py2.29                       *
+           *   build 2f8d777f21d20b08e5f6458b1114f486      *
+           *   (after the EMIL interpreter by V. Veryazov) *
+           *************************************************
+
+
+   -------------------------------------------------------------------------------------------------------
+  |
+  |           Project: water_rhf_opt
+  |    Submitted from: /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+  |      Scratch area: /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt/wd/water_rhf_opt
+  |   Save outputs to: /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+  |            Molcas: /usr/share/openmolcas
+  |
+  | Scratch area is empty
+  |
+  |    MOLCAS_DRIVER = /usr/bin/pymolcas
+  |    MOLCAS_NPROCS = 1
+  |    MOLCAS_SOURCE = /usr/share/openmolcas
+  | MOLCAS_STRUCTURE = 0
+  |
+   -------------------------------------------------------------------------------------------------------
+
+++ ---------   Input file   ---------
+
+>>> EXPORT MOLCAS_MEM = 2048
+
+&GATEWAY
+  Title = test
+  Coord
+  3
+  Angstrom
+  O 0.0 0.0 0.1173
+  H 0.0 0.7572 -0.4692
+  H 0.0 -0.7572 -0.4692
+  Basis = ANO-S-MB
+  Group = NoSym
+
+>>> DO WHILE
+
+  &SEWARD
+
+  &SCF
+    Charge = 0
+    Iterations = 100
+
+  &SLAPAF
+    Iterations = 50
+
+>>> END DO
+
+-- ----------------------------------
+
+>>> EXPORT MOLCAS_MEM = 2048
+
+--- Start Module: gateway at Mon Dec 28 00:12:50 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &GATEWAY
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 2937658
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+ Title:
+                                              test                                      
+
+
+++    Symmetry information:
+      ---------------------
+
+                    Character Table for C1 
+
+                             E  
+                    a        1  x, y, xy, Rz, z, xz, Ry, yz, Rx, I
+--
+
+
+++    Basis set information:
+      ----------------------
+
+
+      Basis set label: O.ANO-S...2S1P.
+
+      Electronic valence basis set:
+      ------------------
+      Associated Effective Charge   8.000000 au
+      Associated Actual Charge      8.000000 au
+      Nuclear Model: Point charge
+
+      Shell  nPrim  nBasis  Cartesian Spherical Contaminant
+         s      10       2        X                  
+         p       6       1        X                  
+
+
+      Basis set label: H.ANO-S...1S.
+
+      Electronic valence basis set:
+      ------------------
+      Associated Effective Charge   1.000000 au
+      Associated Actual Charge      1.000000 au
+      Nuclear Model: Point charge
+
+      Shell  nPrim  nBasis  Cartesian Spherical Contaminant
+         s       7       1        X                  
+--
+
+
+++    Molecular structure info:
+      -------------------------
+
+                    ************************************************ 
+                    **** Cartesian Coordinates / bohr, angstrom **** 
+                    ************************************************ 
+
+     Center  Label                x              y              z                     x              y              z
+        1      O1               0.000000       0.000000       0.221665              0.000000       0.000000       0.117300
+        2      H2               0.000000       1.430901      -0.886659              0.000000       0.757200      -0.469200
+        3      H3               0.000000      -1.430901      -0.886659              0.000000      -0.757200      -0.469200
+
+                    *************************************** 
+                    *    InterNuclear Distances / bohr    * 
+                    *************************************** 
+
+               1 O1            2 H2            3 H3    
+    1 O1       0.000000
+    2 H2       1.809934        0.000000
+    3 H3       1.809934        2.861801        0.000000
+
+                    ******************************************* 
+                    *    InterNuclear Distances / angstrom    * 
+                    ******************************************* 
+
+               1 O1            2 H2            3 H3    
+    1 O1       0.000000
+    2 H2       0.957776        0.000000
+    3 H3       0.957776        1.514400        0.000000
+
+                    ************************************** 
+                    *    Valence Bond Angles / degree    * 
+                    ************************************** 
+                          Atom centers                 Phi
+                      2 H2       1 O1       3 H3       104.48
+                      1 O1       2 H2       3 H3        37.76
+                      1 O1       3 H3       2 H2        37.76
+--
+
+
+            Nuclear Potential Energy              9.18953376 au
+
+--- Stop Module: gateway at Mon Dec 28 00:12:50 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+--- Start Module: seward at Mon Dec 28 00:12:50 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &SEWARD
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 2937667
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+               SEWARD will generate:
+                  Multipole Moment integrals up to order  2
+                  Kinetic Energy integrals
+                  Nuclear Attraction integrals (point charge)
+                  One-Electron Hamiltonian integrals
+                  Velocity integrals
+                  Orbital angular momentum around ( 0.0000  0.0000  0.0976 )
+                  Velocity quadrupole around ( 0.0000  0.0000  0.0976 )
+                  Two-Electron Repulsion integrals
+
+ Title:
+                                              test                                      
+
+
+                   Integrals are discarded if absolute value <: 1.00E-14
+                   Integral cutoff threshold is set to       <: 1.00E-16
+
+            Nuclear Potential Energy              9.18953376 au
+
+
+      Basis set specifications :
+      Symmetry species         a  
+      Basis functions            7
+
+
+      Input file to MOLDEN was generated!
+
+Note: The following floating-point exceptions are signalling: IEEE_INVALID_FLAG IEEE_DIVIDE_BY_ZERO IEEE_UNDERFLOW_FLAG IEEE_DENORMAL
+--- Stop Module: seward at Mon Dec 28 00:12:51 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: water_rhf_opt.GssOrb water_rhf_opt.guessorb.h5 water_rhf_opt.guessorb.molden xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.GssOrb
+--- Start Module: scf at Mon Dec 28 00:12:51 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                                &SCF
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 2937682
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+++    Input section:
+      --------------
+
+      Header of the integral files:
+      
+       Integrals generated by Gateway/Seward, Mon Dec 28 00:12:50 2026
+
+
+      Cartesian coordinates in angstrom:
+      -----------------------------------------------------
+      No.  Label        X            Y            Z        
+      -----------------------------------------------------
+       1   O1         0.00000000   0.00000000   0.11730000
+       2   H2         0.00000000   0.75720000  -0.46920000
+       3   H3         0.00000000  -0.75720000  -0.46920000
+      -----------------------------------------------------
+      Nuclear repulsion energy =    9.18953376
+--
+
+++    Orbital specifications:
+      -----------------------
+
+      Symmetry species               1
+                                     a
+      Frozen orbitals                0
+      Occupied orbitals              5
+      Secondary orbitals             2
+      Deleted orbitals               0
+      Total number of orbitals       7
+      Number of basis functions      7
+--
+
+      Molecular charge                           0.000
+
+++    Optimization specifications:
+      ----------------------------
+
+      SCF Algorithm: Conventional
+      Minimized density differences are used
+      Number of density matrices in core                 5
+      Maximum number of NDDO SCF iterations            100
+      Maximum number of HF SCF iterations              100
+      Threshold for SCF energy change             1.00E-09
+      Threshold for density matrix                1.00E-04
+      Threshold for Fock matrix                   1.50E-04
+      Threshold for linear dependence             1.00E-09
+      Threshold at which DIIS is turned on        1.50E-01
+      Maximum depth in the DIIS procedure                5
+      Maximum depth in the BFGS Hessian update          30
+      Threshold at which QNR/C2DIIS is turned on  7.50E-02
+      Threshold for Norm(delta) (QNR/C2DIIS)      1.00E-03
+      All orbitals punched on: SCFORB
+--
+
+      Input vectors read from INPORB
+      Orbital file label: *Guess orbitals
+
+
+++ Convergence information
+                                   SCF        iterations: Energy and convergence statistics
+
+Iter     Tot. SCF        One-elec.       Two-elec.     Energy      Max Dij or  Max Fij      DNorm      TNorm      AccCon     Time
+         Energy          Energy          Energy        Change      Delta Norm                                                in Sec.
+   1   -75.868576562  -122.848272466    37.790162147   0.00E+00    1.73E-01*   1.26E-01*    4.23E+00   2.02E+01   None         0.
+   2   -75.917877698  -122.649592282    37.542180828  -4.93E-02*   4.54E-02*   4.04E-02*    6.11E-01   2.01E+01   EDIIS        0.
+   3   -75.921337937  -122.656152037    37.545280343  -3.46E-03*   1.42E-03*   1.41E-02*    4.50E-02   2.01E+01   c2DIIS       0.
+   4   -75.921607416  -122.652122072    37.540980900  -2.69E-04*   4.34E-04    4.25E-04*    5.47E-03   2.01E+01   QNRc2DIIS    0.
+   5   -75.921607955  -122.653158506    37.542016795  -5.39E-07*   3.34E-04    1.67E-04*    1.30E-03   2.01E+01   QNRc2DIIS    0.
+   6   -75.921608084  -122.653174084    37.542032244  -1.29E-07*   3.41E-06    4.87E-06     5.52E-05   2.01E+01   QNRc2DIIS    0.
+   7   -75.921608084  -122.653205005    37.542063165  -3.84E-11    4.93E-07    4.87E-07     3.24E-06   2.01E+01   QNRc2DIIS    0.
+
+       Convergence after   7 Macro Iterations
+--
+
+ *****************************************************************************************************************************
+ *                                                                                                                           *
+ *                                             SCF/KS-DFT Program, Final results                                             *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                       Final Results                                                       *
+ *                                                                                                                           *
+ *****************************************************************************************************************************
+
+::    Total SCF energy                                -75.9216080838
+      One-electron energy                            -122.6532050048
+      Two-electron energy                              37.5420631646
+      Nuclear repulsion energy                          9.1895337564
+      Kinetic energy (interpolated)                    76.3077352556
+      Virial theorem                                    0.9949398685
+      Total spin, S(S+1)                                0.0000000000
+      Total spin, S                                     0.0000000000
+      Max non-diagonal density matrix element           0.0000007461
+      Max non-diagonal Fock matrix element              0.0000001794
+
+
+      All orbitals with orbital energies smaller than  E(LUMO)+0.5 are printed
+
+++    Molecular orbitals:
+      -------------------
+
+      Title: SCF orbitals
+
+      Molecular orbitals for symmetry species 1: a  
+
+          Orbital            1         2         3         4         5         6         7    
+          Energy          -20.5473   -1.3791   -0.7175   -0.5913   -0.5493    0.4074    0.5858
+          Occ. No.          2.0000    2.0000    2.0000    2.0000    2.0000    0.0000    0.0000
+
+        1 O1     1s         1.0001   -0.0166   -0.0000    0.0251   -0.0000   -0.1033   -0.0000
+        2 O1     2s         0.0016    0.8402   -0.0000    0.4432   -0.0000   -0.9358    0.0000
+        3 O1     2px        0.0000   -0.0000    0.0000    0.0000    1.0000   -0.0000    0.0000
+        4 O1     2py        0.0000   -0.0000    0.6622    0.0000   -0.0000    0.0000    1.0561
+        5 O1     2pz       -0.0018   -0.1538   -0.0000    0.8408   -0.0000    0.6931   -0.0000
+        6 H2     1s        -0.0006    0.1227    0.3931   -0.1925    0.0000    0.8335   -1.0107
+        7 H3     1s        -0.0006    0.1227   -0.3931   -0.1925    0.0000    0.8335    1.0107
+--
+
+
+++    Molecular charges:
+      ------------------
+
+      Mulliken charges per centre and basis function type
+      ---------------------------------------------------
+
+                O1      H2      H3    
+      1s       2.0002  0.6356  0.6356
+      2s       1.8408  0.0000  0.0000
+      2px      2.0000  0.0000  0.0000
+      2pz      1.6534  0.0000  0.0000
+      2py      1.2343  0.0000  0.0000
+      Total    8.7288  0.6356  0.6356
+
+      N-E     -0.7288  0.3644  0.3644
+
+      Total electronic charge=   10.000000
+
+      Total            charge=   -0.000000
+--
+
+
+      Input file to MOLDEN was generated!
+
+
+++    Static properties:
+      ------------------
+
+
+      LoProp Charges per center
+
+
+                   O1       H2       H3    
+      Nuclear      8.0000   1.0000   1.0000
+      Electronic  -8.5399  -0.7301  -0.7301
+
+      Total       -0.5399   0.2699   0.2699
+--
+
+
+++    Natural Bond Order analysis
+      ---------------------------
+      Based on LoProp computed density
+      -------------------------------------------------------------------------------------
+      Atom A       Atom B       Bond Order
+      -------------------------------------------------------------------------------------
+      NBO located      0.999 non-bonded electrons on atom O1        
+      NBO located      1.000 non-bonded electrons on atom O1        
+      The remaining    3.515 electrons are to be considered as diffuse
+--
+
+
+++    Molecular properties:
+      ---------------------
+
+      Charge (e):
+                      =   -0.0000
+      Dipole Moment (debye):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0000
+                   X= -1.3030E-18               Y= -2.8219E-15               Z= -2.1512E+00           Total=  2.1512E+00
+      Quadrupole Moment (debye*angstrom):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0517
+                  XX= -8.0630E+00              XY= -7.2951E-23              XZ= -9.3474E-21              YY= -5.7031E+00
+                  YZ=  1.7919E-15              ZZ= -6.8233E+00
+      In traceless form (debye*angstrom)
+                  XX= -1.7997E+00              XY= -1.0943E-22              XZ= -1.4021E-20              YY=  1.7400E+00
+                  YZ=  2.6879E-15              ZZ=  5.9715E-02
+--
+
+
+      Input file to MOLDEN was generated!
+
+ ###############################################################################
+ ###############################################################################
+ ###                                                                         ###
+ ###                                                                         ###
+ ###    WARNING: RunFile label nBas                                          ###
+ ###    was used       79 times                                              ###
+ ###                                                                         ###
+ ###                                                                         ###
+ ###############################################################################
+ ###############################################################################
+--- Stop Module: scf at Mon Dec 28 00:12:51 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: water_rhf_opt.LprOrb water_rhf_opt.LoProp.molden water_rhf_opt.scf.molden water_rhf_opt.ScfOrb water_rhf_opt.scf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:51 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &SLAPAF
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 2937693
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+[ process      0]: xquit (rc =     65): _INVOKED_OTHER_MODULE_
+--- Stop Module: slapaf at Mon Dec 28 00:12:51 2026 /rc=_RC_INVOKED_OTHER_MODULE_ ---
+*** files: water_rhf_opt.slapaf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: alaska at Mon Dec 28 00:12:51 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &ALASKA
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 2937696
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+                     Threshold for contributions to the gradient: 1.000E-07
+
+
+                    ********************************************
+                    * Symmetry Adapted Cartesian Displacements *
+                    ********************************************
+
+
+           Irreducible representation : a  
+           Basis function(s) of irrep: x, y, xy, Rz, z, xz, Ry, yz, Rx, I                                              
+
+ Basis Label        Type   Center Phase
+   1   O1           x         1     1
+   2   O1           y         1     1
+   3   O1           z         1     1
+   4   H2           x         2     1
+   5   H2           y         2     1
+   6   H2           z         2     1
+   7   H3           x         3     1
+   8   H3           y         3     1
+   9   H3           z         3     1
+
+                     No automatic utilization of translational and rotational invariance of the energy is employed.
+
+ Conventional ERI gradients!
+ Exit Drvg1
+
+ **************************************************
+ *                                                *
+ *              Molecular gradients               *
+ *                                                *
+ **************************************************
+
+  Irreducible representation: a  
+ ------------------------------------------------------------------------------------------
+                              X                       Y                       Z
+ ------------------------------------------------------------------------------------------
+  O1                1.46728330141312E-18   -7.56339435525888E-16   -1.03517801159975E-01
+  H2               -7.34016686722400E-19   -8.25487066480202E-02    5.17589005799877E-02
+  H3               -7.33266614690721E-19    8.25487066480209E-02    5.17589005799870E-02
+ ------------------------------------------------------------------------------------------
+
+--- Stop Module: alaska at Mon Dec 28 00:12:52 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:52 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &SLAPAF
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 2937706
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+
+++       Slapaf input parameters:
+         ------------------------
+
+ Maximum number of iterations:                50
+ Convergence test a la Schlegel.
+ Convergence criterion on gradient/para.<=: 3.0E-04
+ Convergence criterion on step/parameter<=: 3.0E-04
+ Convergence criterion on energy change <=: 0.0E+00
+ Parameters for step-restricted optimization
+ Maximum step length (initial seed):       3.00E-01
+
+ -RFO activated with parameters:
+   Maximum number of data points used in RFO:      5
+ Line search is performed
+
+
+ -Optimization for minimum.
+  Optimization method: RS-RFO.
+
+ -Initial Hessian guessed by Hessian Model Function (HMF).
+  HMF augmented with weak interactions.
+
+ -Hessian update method: Broyden-Fletcher-Goldfarb-Shanno
+  Maximum number of points in Hessian update:  5
+
+ -Relaxation will be done on non-redundant internal coordinates, based on
+  force constant weighted redundant internal coordinates.
+
+--
+
+ ******************************************
+ * Statistics of the internal coordinates *
+ ******************************************
+ Translations and Rotations:         0
+ Bonds                     :         2
+ Angles                    :         1
+ Torsions                  :         0
+ Out-of-plane angles       :         0
+
+
+**********************************************************************************************************************
+*                                    Energy Statistics for Geometry Optimization                                     *
+**********************************************************************************************************************
+                       Energy     Grad      Grad              Step                 Estimated   Geom       Hessian     
+Iter      Energy       Change     Norm      Max    Element    Max     Element     Final Energy Update Update   Index  
+  1    -75.92160808  0.00000000 0.172344  0.107710 nrc002   0.151890  nrc003      -75.93499609 RS-RFO  None      0    
+
+       +----------------------------------+----------------------------------+
+       +    Cartesian Displacements       +    Gradient in internals         +
+       +  Value      Threshold Converged? +  Value      Threshold Converged? +
+ +-----+----------------------------------+----------------------------------+
+ + RMS + 1.1652E-01  1.2000E-03     No    + 1.2187E-01  3.0000E-04     No    +
+ +-----+----------------------------------+----------------------------------+
+ + Max + 1.4191E-01  1.8000E-03     No    + 1.0771E-01  4.5000E-04     No    +
+ +-----+----------------------------------+----------------------------------+
+
+ Convergence not reached yet!
+
+*****************************************************************************************************************
+*****************************************************************************************************************
+
+++ Geometry section
+
+********************************************************************************
+  Geometrical information of the new structure
+********************************************************************************
+
+
+ *********************************************************
+ * Nuclear coordinates for the next iteration / bohr     *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.242955
+  H2               0.000000        1.572406       -0.897305
+  H3               0.000000       -1.572406       -0.897305
+
+
+ *********************************************************
+ * Nuclear coordinates for the next iteration / angstrom *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.128566
+  H2               0.000000        0.832082       -0.474833
+  H3               0.000000       -0.832082       -0.474833
+
+
+                    *************************************** 
+                    *    InterNuclear Distances / bohr    * 
+                    *************************************** 
+
+               1 O1            2 H2            3 H3    
+    1 O1       0.000000
+    2 H2       1.942332        0.000000
+    3 H3       1.942332        3.144813        0.000000
+
+                    ******************************************* 
+                    *    InterNuclear Distances / angstrom    * 
+                    ******************************************* 
+
+               1 O1            2 H2            3 H3    
+    1 O1       0.000000
+    2 H2       1.027838        0.000000
+    3 H3       1.027838        1.664163        0.000000
+
+                    ************************************** 
+                    *    Valence Bond Angles / degree    * 
+                    ************************************** 
+                          Atom centers                 Phi
+                      2 H2       1 O1       3 H3       108.10
+--
+[ process      0]: xquit (rc =     64): _CONTINUE_LOOP_
+--- Stop Module: slapaf at Mon Dec 28 00:12:52 2026 /rc=_RC_CONTINUE_LOOP_ ---
+*** files: water_rhf_opt.geo.molden water_rhf_opt.slapaf.h5 water_rhf_opt.structure water_rhf_opt.Opt.xyz xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+>>> END DO
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: seward at Mon Dec 28 00:12:52 2026 ---
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG IEEE_DENORMAL
+--- Stop Module: seward at Mon Dec 28 00:12:52 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: scf at Mon Dec 28 00:12:52 2026 ---
+--- Stop Module: scf at Mon Dec 28 00:12:53 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: water_rhf_opt.LprOrb water_rhf_opt.LoProp.molden water_rhf_opt.scf.molden water_rhf_opt.ScfOrb water_rhf_opt.scf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:53 2026 ---
+[ process      0]: xquit (rc =     65): _INVOKED_OTHER_MODULE_
+--- Stop Module: slapaf at Mon Dec 28 00:12:53 2026 /rc=_RC_INVOKED_OTHER_MODULE_ ---
+*** files: water_rhf_opt.slapaf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: alaska at Mon Dec 28 00:12:53 2026 ---
+ Exit Drvg1
+--- Stop Module: alaska at Mon Dec 28 00:12:53 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:53 2026 ---
+
+**********************************************************************************************************************
+*                                    Energy Statistics for Geometry Optimization                                     *
+**********************************************************************************************************************
+                       Energy     Grad      Grad              Step                 Estimated   Geom       Hessian     
+Iter      Energy       Change     Norm      Max    Element    Max     Element     Final Energy Update Update   Index  
+  1    -75.92160808  0.00000000 0.172344  0.107710 nrc002   0.151890  nrc003      -75.93499609 RS-RFO  None      0    
+  2    -75.93570554 -0.01409746 0.026528  0.018327 nrc002   0.050572  nrc002      -75.93613042 RS-RFO  BFGS      0    
+
+       +----------------------------------+----------------------------------+
+       +    Cartesian Displacements       +    Gradient in internals         +
+       +  Value      Threshold Converged? +  Value      Threshold Converged? +
+ +-----+----------------------------------+----------------------------------+
+ + RMS + 2.0713E-02  1.2000E-03     No    + 1.8758E-02  3.0000E-04     No    +
+ +-----+----------------------------------+----------------------------------+
+ + Max + 2.9196E-02  1.8000E-03     No    + 1.8327E-02  4.5000E-04     No    +
+ +-----+----------------------------------+----------------------------------+
+
+ Convergence not reached yet!
+
+*****************************************************************************************************************
+*****************************************************************************************************************
+
+++ Geometry section
+
+********************************************************************************
+  Geometrical information of the new structure
+********************************************************************************
+
+
+ *********************************************************
+ * Nuclear coordinates for the next iteration / bohr     *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.272151
+  H2               0.000000        1.574471       -0.911903
+  H3               0.000000       -1.574471       -0.911903
+
+
+ *********************************************************
+ * Nuclear coordinates for the next iteration / angstrom *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.144016
+  H2               0.000000        0.833174       -0.482558
+  H3               0.000000       -0.833174       -0.482558
+
+--
+[ process      0]: xquit (rc =     64): _CONTINUE_LOOP_
+--- Stop Module: slapaf at Mon Dec 28 00:12:53 2026 /rc=_RC_CONTINUE_LOOP_ ---
+*** files: water_rhf_opt.geo.molden water_rhf_opt.slapaf.h5 water_rhf_opt.structure water_rhf_opt.Opt.xyz xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+>>> END DO
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: seward at Mon Dec 28 00:12:53 2026 ---
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG IEEE_DENORMAL
+--- Stop Module: seward at Mon Dec 28 00:12:54 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: scf at Mon Dec 28 00:12:54 2026 ---
+--- Stop Module: scf at Mon Dec 28 00:12:54 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: water_rhf_opt.LprOrb water_rhf_opt.LoProp.molden water_rhf_opt.scf.molden water_rhf_opt.ScfOrb water_rhf_opt.scf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:54 2026 ---
+[ process      0]: xquit (rc =     65): _INVOKED_OTHER_MODULE_
+--- Stop Module: slapaf at Mon Dec 28 00:12:54 2026 /rc=_RC_INVOKED_OTHER_MODULE_ ---
+*** files: water_rhf_opt.slapaf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: alaska at Mon Dec 28 00:12:54 2026 ---
+ Exit Drvg1
+--- Stop Module: alaska at Mon Dec 28 00:12:55 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:55 2026 ---
+
+**********************************************************************************************************************
+*                                    Energy Statistics for Geometry Optimization                                     *
+**********************************************************************************************************************
+                       Energy     Grad      Grad              Step                 Estimated   Geom       Hessian     
+Iter      Energy       Change     Norm      Max    Element    Max     Element     Final Energy Update Update   Index  
+  1    -75.92160808  0.00000000 0.172344  0.107710 nrc002   0.151890  nrc003      -75.93499609 RS-RFO  None      0    
+  2    -75.93570554 -0.01409746 0.026528  0.018327 nrc002   0.050572  nrc002      -75.93613042 RS-RFO  BFGS      0    
+  3    -75.93617472 -0.00046918 0.001711  0.001063 nrc002   0.004449  nrc002      -75.93617832 RS-RFO  BFGS      0    
+
+       +----------------------------------+----------------------------------+
+       +    Cartesian Displacements       +    Gradient in internals         +
+       +  Value      Threshold Converged? +  Value      Threshold Converged? +
+ +-----+----------------------------------+----------------------------------+
+ + RMS + 3.1967E-03  1.2000E-03     No    + 1.2098E-03  3.0000E-04     No    +
+ +-----+----------------------------------+----------------------------------+
+ + Max + 3.6970E-03  1.8000E-03     No    + 1.0633E-03  4.5000E-04     No    +
+ +-----+----------------------------------+----------------------------------+
+
+ Convergence not reached yet!
+
+*****************************************************************************************************************
+*****************************************************************************************************************
+
+++ Geometry section
+
+********************************************************************************
+  Geometrical information of the new structure
+********************************************************************************
+
+
+ *********************************************************
+ * Nuclear coordinates for the next iteration / bohr     *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.275848
+  H2               0.000000        1.572218       -0.913751
+  H3               0.000000       -1.572218       -0.913751
+
+
+ *********************************************************
+ * Nuclear coordinates for the next iteration / angstrom *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.145973
+  H2               0.000000        0.831982       -0.483536
+  H3               0.000000       -0.831982       -0.483536
+
+--
+[ process      0]: xquit (rc =     64): _CONTINUE_LOOP_
+--- Stop Module: slapaf at Mon Dec 28 00:12:55 2026 /rc=_RC_CONTINUE_LOOP_ ---
+*** files: water_rhf_opt.geo.molden water_rhf_opt.slapaf.h5 water_rhf_opt.structure water_rhf_opt.Opt.xyz xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+>>> END DO
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: seward at Mon Dec 28 00:12:55 2026 ---
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG IEEE_DENORMAL
+--- Stop Module: seward at Mon Dec 28 00:12:55 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: scf at Mon Dec 28 00:12:55 2026 ---
+--- Stop Module: scf at Mon Dec 28 00:12:56 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: water_rhf_opt.LprOrb water_rhf_opt.LoProp.molden water_rhf_opt.scf.molden water_rhf_opt.ScfOrb water_rhf_opt.scf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:56 2026 ---
+[ process      0]: xquit (rc =     65): _INVOKED_OTHER_MODULE_
+--- Stop Module: slapaf at Mon Dec 28 00:12:56 2026 /rc=_RC_INVOKED_OTHER_MODULE_ ---
+*** files: water_rhf_opt.slapaf.h5 xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: alaska at Mon Dec 28 00:12:56 2026 ---
+ Exit Drvg1
+--- Stop Module: alaska at Mon Dec 28 00:12:56 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: slapaf at Mon Dec 28 00:12:56 2026 ---
+
+**********************************************************************************************************************
+*                                    Energy Statistics for Geometry Optimization                                     *
+**********************************************************************************************************************
+                       Energy     Grad      Grad              Step                 Estimated   Geom       Hessian     
+Iter      Energy       Change     Norm      Max    Element    Max     Element     Final Energy Update Update   Index  
+  1    -75.92160808  0.00000000 0.172344  0.107710 nrc002   0.151890  nrc003      -75.93499609 RS-RFO  None      0    
+  2    -75.93570554 -0.01409746 0.026528  0.018327 nrc002   0.050572  nrc002      -75.93613042 RS-RFO  BFGS      0    
+  3    -75.93617472 -0.00046918 0.001711  0.001063 nrc002   0.004449  nrc002      -75.93617832 RS-RFO  BFGS      0    
+  4    -75.93617814 -0.00000342 0.000051  0.000056 nrc003   0.000261  nrc003      -75.93617815 RS-RFO  BFGS      0    
+
+       +----------------------------------+----------------------------------+
+       +    Cartesian Displacements       +    Gradient in internals         +
+       +  Value      Threshold Converged? +  Value      Threshold Converged? +
+ +-----+----------------------------------+----------------------------------+
+ + RMS + 1.7548E-04  1.2000E-03     Yes   + 3.5992E-05  3.0000E-04     Yes   +
+ +-----+----------------------------------+----------------------------------+
+ + Max + 1.8801E-04  1.8000E-03     Yes   + 5.6147E-05  4.5000E-04     Yes   +
+ +-----+----------------------------------+----------------------------------+
+
+ Geometry is converged in   4 iterations to a Minimum Structure
+
+*****************************************************************************************************************
+*****************************************************************************************************************
+
+++ Geometry section
+
+********************************************************************************
+  Geometrical information of the final structure
+********************************************************************************
+
+  NOTE: on convergence the final predicted structure will be printed here.
+  This is not identical to the structure printed in the head of the output.
+
+ *********************************************************
+ * Nuclear coordinates of the final structure / bohr     *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.275701
+  H2               0.000000        1.572391       -0.913678
+  H3               0.000000       -1.572391       -0.913678
+
+
+ *********************************************************
+ * Nuclear coordinates of the final structure / angstrom *
+ *********************************************************
+  ATOM              X               Y               Z     
+  O1               0.000000        0.000000        0.145895
+  H2               0.000000        0.832074       -0.483497
+  H3               0.000000       -0.832074       -0.483497
+
+
+                    *************************************** 
+                    *    InterNuclear Distances / bohr    * 
+                    *************************************** 
+
+               1 O1            2 H2            3 H3    
+    1 O1       0.000000
+    2 H2       1.971556        0.000000
+    3 H3       1.971556        3.144782        0.000000
+
+                    ******************************************* 
+                    *    InterNuclear Distances / angstrom    * 
+                    ******************************************* 
+
+               1 O1            2 H2            3 H3    
+    1 O1       0.000000
+    2 H2       1.043303        0.000000
+    3 H3       1.043303        1.664147        0.000000
+
+                    ************************************** 
+                    *    Valence Bond Angles / degree    * 
+                    ************************************** 
+                          Atom centers                 Phi
+                      2 H2       1 O1       3 H3       105.79
+--
+[ process      0]: xquit (rc =     65): _INVOKED_OTHER_MODULE_
+--- Stop Module: slapaf at Mon Dec 28 00:12:56 2026 /rc=_RC_INVOKED_OTHER_MODULE_ ---
+*** files: water_rhf_opt.geo.molden water_rhf_opt.slapaf.h5 water_rhf_opt.structure water_rhf_opt.Opt.xyz xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+*** symbolic link created: INPORB -> water_rhf_opt.ScfOrb
+--- Start Module: last_energy at Mon Dec 28 00:12:56 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                            &LAST_ENERGY
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 2937813
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+    Geometry read from RUNFILE
+
+               SEWARD will generate:
+                  Multipole Moment integrals up to order  2
+                  Kinetic Energy integrals
+                  Nuclear Attraction integrals (point charge)
+                  One-Electron Hamiltonian integrals
+                  Velocity integrals
+                  Orbital angular momentum around ( 0.0000  0.0000  0.0976 )
+                  Velocity quadrupole around ( 0.0000 -0.0000  0.1426 )
+                  Two-Electron Repulsion integrals
+
+ Title:
+                                              test                                      
+
+
+                   Integrals are discarded if absolute value <: 1.00E-14
+                   Integral cutoff threshold is set to       <: 1.00E-16
+
+            Nuclear Potential Energy              8.43340247 au
+
+
+      Basis set specifications :
+      Symmetry species         a  
+      Basis functions            7
+
+++    Input section:
+      --------------
+
+      Header of the integral files:
+      
+       Integrals generated by Gateway/Seward, Mon Dec 28 00:12:56 2026
+
+
+      Cartesian coordinates in angstrom:
+      -----------------------------------------------------
+      No.  Label        X            Y            Z        
+      -----------------------------------------------------
+       1   O1         0.00000000   0.00000000   0.14589469
+       2   H2         0.00000000   0.83207351  -0.48349735
+       3   H3         0.00000000  -0.83207351  -0.48349735
+      -----------------------------------------------------
+      Nuclear repulsion energy =    8.43340247
+--
+
+++    Orbital specifications:
+      -----------------------
+
+      Symmetry species               1
+                                     a
+      Frozen orbitals                0
+      Occupied orbitals              5
+      Secondary orbitals             2
+      Deleted orbitals               0
+      Total number of orbitals       7
+      Number of basis functions      7
+--
+
+      Molecular charge                           0.000
+
+++    Optimization specifications:
+      ----------------------------
+
+      SCF Algorithm: Conventional
+      Minimized density differences are used
+      Number of density matrices in core                 5
+      Maximum number of NDDO SCF iterations            100
+      Maximum number of HF SCF iterations              100
+      Threshold for SCF energy change             1.00E-09
+      Threshold for density matrix                1.00E-04
+      Threshold for Fock matrix                   1.50E-04
+      Threshold for linear dependence             1.00E-09
+      Threshold at which DIIS is turned on        1.50E-01
+      Maximum depth in the DIIS procedure                5
+      Maximum depth in the BFGS Hessian update          30
+      Threshold at which QNR/C2DIIS is turned on  7.50E-02
+      Threshold for Norm(delta) (QNR/C2DIIS)      1.00E-03
+      All orbitals punched on: SCFORB
+--
+
+      Detected old SCF orbitals                                                       
+
+
+++ Convergence information
+                                   SCF        iterations: Energy and convergence statistics
+
+Iter     Tot. SCF        One-elec.       Two-elec.     Energy      Max Dij or  Max Fij      DNorm      TNorm      AccCon     Time
+         Energy          Energy          Energy        Change      Delta Norm                                                in Sec.
+   1   -75.936178147  -121.441563443    37.071982827   0.00E+00    4.15E-05    1.88E-05     4.36E+00   1.98E+01   None         0.
+   2   -75.936178149  -121.441668845    37.072088228  -1.22E-09*   1.29E-05    5.83E-06     1.20E-04   1.98E+01   EDIIS        0.
+   3   -75.936178149  -121.441658952    37.072078334  -1.80E-10    2.86E-06    4.99E-06     2.20E-05   1.98E+01   c2DIIS       0.
+
+       Convergence after   3 Macro Iterations
+--
+
+ *****************************************************************************************************************************
+ *                                                                                                                           *
+ *                                             SCF/KS-DFT Program, Final results                                             *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                       Final Results                                                       *
+ *                                                                                                                           *
+ *****************************************************************************************************************************
+
+::    Total SCF energy                                -75.9361781488
+      One-electron energy                            -121.4416589521
+      Two-electron energy                              37.0720783345
+      Nuclear repulsion energy                          8.4334024689
+      Kinetic energy (interpolated)                    76.1279272383
+      Virial theorem                                    0.9974812254
+      Total spin, S(S+1)                                0.0000000000
+      Total spin, S                                     0.0000000000
+      Max non-diagonal density matrix element           0.0000028610
+      Max non-diagonal Fock matrix element              0.0000049936
+
+
+      All orbitals with orbital energies smaller than  E(LUMO)+0.5 are printed
+
+++    Molecular orbitals:
+      -------------------
+
+      Title: SCF orbitals
+
+      Molecular orbitals for symmetry species 1: a  
+
+          Orbital            1         2         3         4         5         6         7    
+          Energy          -20.5418   -1.3311   -0.6730   -0.5691   -0.5338    0.3373    0.4981
+          Occ. No.          2.0000    2.0000    2.0000    2.0000    2.0000    0.0000    0.0000
+
+        1 O1     1s         1.0000   -0.0136   -0.0000    0.0244   -0.0000   -0.0825    0.0000
+        2 O1     2s         0.0012    0.8620   -0.0000    0.4209   -0.0000   -0.8148    0.0000
+        3 O1     2px        0.0000   -0.0000    0.0000    0.0000    1.0000   -0.0000    0.0000
+        4 O1     2py        0.0000   -0.0000    0.6577    0.0000   -0.0000    0.0000    1.0078
+        5 O1     2pz       -0.0016   -0.1225   -0.0000    0.8273   -0.0000    0.6887   -0.0000
+        6 H2     1s        -0.0004    0.1197    0.3946   -0.2219    0.0000    0.7893   -0.9263
+        7 H3     1s        -0.0004    0.1197   -0.3946   -0.2219    0.0000    0.7893    0.9263
+--
+
+
+++    Molecular charges:
+      ------------------
+
+      Mulliken charges per centre and basis function type
+      ---------------------------------------------------
+
+                O1      H2      H3    
+      1s       2.0002  0.6664  0.6664
+      2s       1.8587  0.0000  0.0000
+      2px      2.0000  0.0000  0.0000
+      2pz      1.5982  0.0000  0.0000
+      2py      1.2101  0.0000  0.0000
+      Total    8.6671  0.6664  0.6664
+
+      N-E     -0.6671  0.3336  0.3336
+
+      Total electronic charge=   10.000000
+
+      Total            charge=   -0.000000
+--
+
+
+      Input file to MOLDEN was generated!
+
+
+++    Static properties:
+      ------------------
+
+
+      LoProp Charges per center
+
+
+                   O1       H2       H3    
+      Nuclear      8.0000   1.0000   1.0000
+      Electronic  -8.5153  -0.7423  -0.7423
+
+      Total       -0.5153   0.2577   0.2577
+--
+
+
+++    Natural Bond Order analysis
+      ---------------------------
+      Based on LoProp computed density
+      -------------------------------------------------------------------------------------
+      Atom A       Atom B       Bond Order
+      -------------------------------------------------------------------------------------
+      NBO located      0.999 non-bonded electrons on atom O1        
+      NBO located      1.000 non-bonded electrons on atom O1        
+      The remaining    3.509 electrons are to be considered as diffuse
+--
+
+
+++    Molecular properties:
+      ---------------------
+
+      Charge (e):
+                      =   -0.0000
+      Dipole Moment (debye):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0000
+                   X= -8.9548E-19               Y= -6.2082E-15               Z= -2.0877E+00           Total=  2.0877E+00
+      Quadrupole Moment (debye*angstrom):
+      Origin of the operator (angstrom)=    0.0000   -0.0000    0.0755
+                  XX= -8.1545E+00              XY= -4.1821E-23              XZ= -9.2336E-20              YY= -5.4519E+00
+                  YZ=  5.9732E-15              ZZ= -6.8105E+00
+      In traceless form (debye*angstrom)
+                  XX= -2.0233E+00              XY= -6.2731E-23              XZ= -1.3850E-19              YY=  2.0306E+00
+                  YZ=  8.9597E-15              ZZ= -7.2217E-03
+--
+
+
+      Input file to MOLDEN was generated!
+
+ ###############################################################################
+ ###############################################################################
+ ###                                                                         ###
+ ###                                                                         ###
+ ###    WARNING: RunFile label nBas                                          ###
+ ###    was used       82 times                                              ###
+ ###                                                                         ###
+ ###                                                                         ###
+ ###############################################################################
+ ###############################################################################
+Note: The following floating-point exceptions are signalling: IEEE_UNDERFLOW_FLAG IEEE_DENORMAL
+--- Stop Module: last_energy at Mon Dec 28 00:12:57 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: water_rhf_opt.LprOrb water_rhf_opt.LoProp.molden water_rhf_opt.scf.molden water_rhf_opt.ScfOrb xmldump
+    saved to directory /tmp/claude-1000/s/598860673629/scratchpad/molcas/fx/water_rhf_opt
+
+>>> END DO
+
+.##################.
+.# Happy landing! #.
+.##################.
+
+    Timing: Wall=7.30 User=5.81 System=1.44
