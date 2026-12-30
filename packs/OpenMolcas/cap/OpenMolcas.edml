@@ -45,7 +45,7 @@
   <TheorySummary>
     <item key="ES.Theory.CAS.Electrons" label="Active Electrons"></item>
     <item key="ES.Theory.CAS.Orbitals" label="Active Orbitals"></item>
-    <item key="ES.Theory.CAS.Roots" label="States"></item>
+    <item key="ES.Theory.CAS.Roots" label="States Averaged"></item>
   </TheorySummary>
 </Editor>
 
