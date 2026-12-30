@@ -38,6 +38,7 @@ protected:
 
 private:
   void fillTable();
+  void fitColumns();
   void draw();
   ewxGrid *p_grid = nullptr;
   wxCheckBox *p_show = nullptr;

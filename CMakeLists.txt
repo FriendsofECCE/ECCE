@@ -9939,6 +9939,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/bond_cylinders
     apps/bond_dipoles
     apps/bond_order_numbers
+    apps/bond_order_table
     apps/builder_click_camera
     apps/builder_edit
     apps/builder_hbonds

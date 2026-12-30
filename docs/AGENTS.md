@@ -108,7 +108,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
 `energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
-`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover`
+`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `gridstate` `hbonds` `hover`
 `import` `importcalc` `importend` `info` `inview` `ionsites` `ircadd`
 `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove`
 `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
@@ -1178,8 +1178,9 @@ name>` chooses one. Bond orders and spin moments moved to the group
 ### Bond orders (#576)
 
 Properties > Population analysis > Bond Orders is the property `BONDORDER`: one row per
-atom pair (`C1-O2`, atoms from 1), columns distance (angstrom) and Mayer bond
-order, pairs above 0.1, final geometry. ECCE-QM (`begin bond_orders mayer` in
+atom pair (`C1-O2`, atoms from 1), columns "Distance (Å)" (three decimals) and
+"Order" (Mayer bond order, two decimals; the stored property keeps four), pairs
+above 0.1, final geometry. The table is read-only. ECCE-QM (`begin bond_orders mayer` in
 its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
 ticked in Theory Details. Calculations stored earlier get it when their output
 is parsed again. The box "Show on the bonds in the Viewer" (off when the panel
@@ -1188,6 +1189,9 @@ cover an atom or another number is left out until the view is turned or zoomed,
 and none is drawn on a structure whose distances are not those of the table.
 Builder script: `viewer Bond Orders` ticks and unticks the box, `bondnumbers`
 prints what the last redraw wrote (`1-2 1.46 at X,Y`, pixels from the lower left).
+`gridstate Bond Orders` (any panel name) prints the panel's first table as
+drawn: `gridcol N width= need= label=`, `gridrow N a|b|c` and
+`gridlook editable= editor= selected= cursorbox=`.
 
 ### Which scan/IRC point a panel's data belongs to (#1231)
 
