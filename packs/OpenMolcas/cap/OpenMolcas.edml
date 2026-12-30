@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- OpenMolcas 24 or newer, started with pymolcas.  The basis set is a name of
+     OpenMolcas's own library, chosen in the theory dialog, so no theory needs
+     ECCE's basis set (needsBasis="false"). -->
+<appdescriptor>
+<SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
+<SphericalCoordinates>True</SphericalCoordinates>
+
+<GaussianBasisSetRules>
+  <MaxLValue>6</MaxLValue>
+  <ECPS>True</ECPS>
+  <GeneralContractions>False</GeneralContractions>
+  <PreferOptimization>True</PreferOptimization>
+  <MaxPrimitives>100 100 100 100 100 100</MaxPrimitives>
+  <MaxSharedExponent>1</MaxSharedExponent>
+  <SphericalCoordinates>True</SphericalCoordinates>
+  <DFTFitting>False</DFTFitting>
+  <RecommendDFTCharge>False</RecommendDFTCharge>
+  <RequireFullDFT>False</RequireFullDFT>
+  <MaxTotalFunctions>64000</MaxTotalFunctions>
+  <MaxTotalPrimitives>7500</MaxTotalPrimitives>
+  <MultipleOrbitals>false</MultipleOrbitals>
+</GaussianBasisSetRules>
+
+<Editor theorydialog="openmolcastheory.dlg" runtypedialog="openmolcasruntype.dlg">
+  <Theory category="SCF" name="RHF" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="SCF" name="UHF" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="Multiconfigurational" name="CASSCF" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="Multiconfigurational" name="CASPT2" needsBasis="false">
+    <runtype>Energy</runtype>
+  </Theory>
+  <TheorySummary>
+    <item key="ES.Theory.OpenMolcas.Basis" label="Basis Set"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.CAS.Electrons" label="Active Electrons"></item>
+    <item key="ES.Theory.CAS.Orbitals" label="Active Orbitals"></item>
+    <item key="ES.Theory.CAS.Roots" label="States"></item>
+  </TheorySummary>
+</Editor>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-openmolcas-input" comment="false">openmolcas.molcasin</Input>
+  <Output type="primary" mimetype="chemical/x-openmolcas-output">openmolcas.molcasout</Output>
+  <Output type="parse" verifypattern="This run of MOLCAS is using the pymolcas driver" mimetype="chemical/x-openmolcas-output">openmolcas.molcasout</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>openmolcas.tpl</Template>
+  <InputGenerator>ai.openmolcas</InputGenerator>
+  <Importer>openmolcas.expt</Importer>
+  <ParseSpecification>openmolcas.desc</ParseSpecification>
+  <LaunchPreprocessor>openmolcas.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+<ProgramNames>pymolcas</ProgramNames>
+<ProgramSignature>python driver version</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
+<ProgramExample>/usr/bin/pymolcas</ProgramExample>
+<ProgramCommand>$pymolcas $inFile &gt; $outFile</ProgramCommand>
+</appdescriptor>

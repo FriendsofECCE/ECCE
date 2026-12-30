@@ -1,0 +1,20 @@
+* test
+>>> EXPORT MOLCAS_MEM = 2048
+
+&GATEWAY
+  Title = test
+  Coord
+  2
+  Angstrom
+  O 0.0 0.0 0.0
+  H 0.0 0.0 0.97
+  Basis = ANO-S-MB
+  Group = NoSym
+
+&SEWARD
+&SCF
+  Charge = 0
+  UHF
+  Spin = 2
+  Iterations = 100
+
