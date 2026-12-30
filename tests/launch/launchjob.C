@@ -980,7 +980,10 @@ int main(int argc, char** argv)
           cout << q.first << ",";
           if (!kept) kept = q.second;
         }
-      cout << " kept=" << (kept ? kept->name() : "-") << endl;
+      cout << " kept=" << (kept ? kept->name() : "-");
+      const string problem = QueueManager::problem(name);
+      if (!problem.empty()) cout << " problem=" << problem;
+      cout << endl;
     }
     return 0;
   }

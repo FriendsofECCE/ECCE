@@ -8926,6 +8926,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_queues_reload PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+  # #1577: a broken queue registration is reported, not fatal.
+  add_test(NAME launch_queue_manager_missing
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/queue_manager_missing_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_queue_manager_missing PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 
   # tests/teaching -- introductory chemistry teaching calculations run end
   # to end through Launch, with NWChem, and checked against known answers.

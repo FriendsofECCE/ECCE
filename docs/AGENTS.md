@@ -3615,7 +3615,7 @@ A user setting **replaces** the site setting for that key; it is not added.
 |---|---|
 | `MyMachines` | one tab-separated line per machine: name, host, three `Unspecified` fields, `procs:nodes`, `ssh`, `:Code1:Code2:...`, and capabilities (`MN:RD:SD:UN:PW` plus `AA` allocation account, `Q` queues, `TL` time limit, `MM` memory limit) |
 | `CONFIG.<name>` | `<Code>: /full/path`, `<Code>Modules: mod1 mod2`, `QuantumESPRESSOPseudoDir: /dir`, `GROMACSGpu: /path/gmx`, `GROMACSGpuModules: mod1 mod2`, `excludeNodes: cn[1-3],cn9`, `<Code>Environment { NAME value }`, `<Code>Command { ... }`, and the scheduler header block (`Slurm { #SBATCH ... }`) |
-| `Queues` | `Queues:` list of machines with queues, and per machine `<name>\|queueMgrName: Slurm`, `<name>\|queueMgrVersion: 2.0~`, `<name>\|prefFile: <name>.Q` |
+| `Queues` | `Queues:` list of machines with queues, and per machine `<name>\|queueMgrName: Slurm`, `<name>\|queueMgrVersion: 2.0~`, `<name>\|prefFile: <name>.Q`. A machine whose entry lacks `queueMgrName`, names an unregistered manager or a missing `.Q` file gets no queues: the Launcher says which, ECCE keeps running (#1577) |
 | `<name>.Q` | `Queues: q1 q2`, and per queue `minProcessors`, `maxProcessors`, `runLimit` (minutes), `memLimit` (MB), `scratchLimit`; 0 means no limit. GPUs (#526): `maxGpus` (per job; absent or 0 = no GPUs, the Launcher shows no GPU field), `gpuTypes` (space separated, e.g. `v100 a40 a6000 a100 l40s h100 mi100`), `gpuRequest` (form with `{type}` and `{n}`; absent = Slurm's `--gpus={type}:{n}`; no leading `#` = the manager's directive is put in front) |
 | `MachPrefs`, `MachProfiles` | the user's launch defaults and allocation profiles; written by the window, do not hand-edit |
 
