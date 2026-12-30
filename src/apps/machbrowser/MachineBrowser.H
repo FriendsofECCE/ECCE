@@ -148,6 +148,7 @@ class MachineBrowser: public MachineBrowserGUI,
         bool                         p_inCtrlUpdate;
 
         bool        checkConnectAllowed(MachinePreferences *prefs);
+        bool        isThisComputer(MachinePreferences *prefs);
         bool        loginState(MachinePreferences *prefs, string& text);
         void        refreshLogins(bool redraw = true);
         wxTimer     p_loginTimer;

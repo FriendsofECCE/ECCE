@@ -121,6 +121,26 @@ def main():
         got = login("farhost")
         g.check(got[0] == "0" and "no login recorded yet" in got[1],
                 "machines set up before the record was kept say so (%r)" % (got,))
+
+        #  #1511: this computer needs no login, so nothing is "not set up"
+        #  and there is no remote access to set up.
+        env["ECCE_MACHBROWSER_MACHINE"] = "localhost"
+        q = subprocess.run([os.path.join(build, "machbrowser")], env=env,
+                           cwd=e.root, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, timeout=120)
+        m = re.search(r"\[MACHBROWSER\] login: mark=(\d) text=(.*)", q.stdout)
+        got = (m.group(1), m.group(2)) if m else (None, q.stdout[-400:])
+        g.check(got == ("1", "This computer: no login needed"),
+                "localhost says it needs no login (%r)" % (got,))
+        m = re.search(r"\[MACHBROWSER\] access: label=(.*) configure=(\d) "
+                      r"query=(\d)", q.stdout)
+        got = m.groups() if m else (None, q.stdout[-400:])
+        g.check(m is not None and "Not Setup" not in got[0],
+                "localhost is not shown as not set up (%r)" % (got,))
+        g.check(m is not None and got[1] == "0",
+                "Setup Remote Access... is grey for localhost (%r)" % (got,))
+        g.check(m is not None and got[2] == "1",
+                "Machine Status can ask localhost (%r)" % (got,))
     finally:
         disp.__exit__(None, None, None)
         shutil.rmtree(tmp, ignore_errors=True)
