@@ -129,7 +129,7 @@ def main():
         task = re.search(r'^task\s+dft\s+energy', deck, re.M)
         check(task is not None and '\nbsse\n' in deck and deck.index('\nbsse\n') < task.start(), 'bsse comes before task dft energy')
         check('# ecce-run' not in deck, 'no separate monomer decks: NWChem runs them itself')
-        check(len(re.findall(r'^\s*bq', deck, re.M)) == 0, 'the geometry has six real atoms, no bq ghosts')
+        check(len(re.findall(r'^\s*bq', deck.split('geometry', 1)[1].split('\nend\n', 1)[0], re.M)) == 0, 'the geometry has six real atoms, no bq ghosts')
         result, sym = generate(work, extra='ES.Theory.UseSymmetry: 1\nSymmetry: CS\n')
         check(result.returncode == 0 and 'noautosym' in sym and 'counterpoise' in result.stdout,
               'symmetry asked for is off, with a note: the monomers among ghosts have less symmetry')
