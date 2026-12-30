@@ -113,7 +113,7 @@ ASKS = {
     'MBIS': {'ORCA': 'MBIS'},
     'NPA': {'ORCA': 'NBO|NPA', 'Gaussian-16': 'NPA|NBO'},
     'POLARIZ': {'ORCA': '(?i)polar', 'Gaussian-16': '(?i)polar'},
-    'OPTROT': {'Gaussian-16': 'OptRot'},
+    'OPTROT': {'Gaussian-16': 'OptRot', 'Psi4': 'rotation', 'NWChem': 'orbeta|velocity'},
     'VIBRAM': {'ORCA': '(?i)polar|raman', 'Gaussian-16': '(?i)raman',
                'ECCE-QM': '(?i)raman', 'NWChem': '(?i)raman'},
     'ISOSHIELD': {'ORCA': 'NMR', 'Gaussian-16': '(?i)nmr',

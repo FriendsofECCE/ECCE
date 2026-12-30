@@ -35,6 +35,33 @@ def numbers(lines, count):
     return rows
 
 
+def rotation(lines):
+    """[alpha] of each wavelength (rows) and gauge (columns) of a CC linear
+    response run; the plain velocity gauge, which is not zero at zero
+    frequency, is left out."""
+    names = {'Length': '[alpha](length)', 'Modified Velocity': '[alpha](MVG)'}
+    found, gauge, wave = {}, None, None
+    for line in lines:
+        m = re.match(r'\s+CC\w* Optical Rotation Tensor \((Length|Velocity|Modified Velocity) Gauge\):\s*$', line)
+        if m:
+            gauge, wave = names.get(m.group(1)), None
+            continue
+        m = re.search(r'Evaluated at omega = \S+ E_h \(\s*(\d+\.\d+) nm', line)
+        if m:
+            wave = '%gnm' % float(m.group(1))
+        m = re.match(r'\s+\[alpha\]_\(\S+\)\s*=\s*(-?\d+\.\d+)', line)
+        if m and gauge and wave:
+            found.setdefault(wave, {})[gauge] = float(m.group(1))
+            gauge = None
+    waves = list(found)
+    cols = [c for c in names.values() if any(c in found[w] for w in waves)]
+    if not waves or any(c not in found[w] for w in waves for c in cols):
+        return
+    labels = 'rowlabels:\n%s\ncolumnlabels:\n%s\n' % (' '.join(waves), ' '.join(cols))
+    put('OPTROT', '%d %d' % (len(waves), len(cols)),
+        '\n'.join(' '.join('%.2f' % found[w][c] for c in cols) for w in waves), 'deg*mL/(dm*g)', labels)
+
+
 def main():
     lines = sys.stdin.read().splitlines()
     head = lines[0] if lines else ''
@@ -69,6 +96,8 @@ def main():
             put('MULLIKEN', len(rows), ' '.join(r[5] for r in rows), 'e')
         if any(float(r[4]) for r in rows):
             put('SPINMOM', len(rows), ' '.join(r[4] for r in rows), 'e')
+    elif 'ROTATION' in head:
+        rotation(lines)
     elif 'SAPT Results' in head:
         found = {}
         for line in lines:

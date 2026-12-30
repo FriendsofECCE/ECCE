@@ -422,9 +422,93 @@ def mdprop(source, directory):
             emit(keys[i], value, units[i])
 
 
+# Standard atomic weights for Z = 1..54, as data/client/config/AtomicElements;
+# heavier elements take the mass NWChem prints for them.
+WEIGHTS = (1.0079, 4.0026, 6.941, 9.01218, 10.81, 12.011, 14.0067, 15.9994, 18.9984, 20.179,
+           22.9898, 24.305, 26.9815, 28.0855, 30.9738, 32.06, 35.453, 39.948, 39.0983, 40.08,
+           44.9559, 47.9, 50.9415, 51.996, 54.938, 55.847, 58.9332, 58.7, 63.546, 65.38,
+           69.72, 72.59, 74.9216, 78.96, 79.904, 83.8, 85.4768, 87.62, 88.9059, 91.22,
+           92.9064, 95.94, 98, 101.07, 102.906, 106.4, 107.868, 112.41, 114.82, 118.69,
+           121.75, 127.6, 126.905, 131.3)
+HARTREE_CM = 219474.6313705
+
+
+class OptRot:
+    """[alpha] from the optical rotation tensor beta of NWChem's aoresponse:
+    [alpha] = 1.343e-4 * beta * nu^2 / M (beta in au, nu in cm-1, M in g/mol).
+    "velocity" gives the modified velocity gauge: the static response is
+    solved too and taken off."""
+
+    def __init__(self):
+        self.omega, self.velocity, self.giao, self.beta = None, False, False, None
+        self.atoms, self.masses, self.table, self.state = [], {}, None, False
+
+    def line(self, line):
+        found = match(rb"^\s*frequency in a\.u\.:\s+(\S+)", line)
+        if found:
+            self.omega = numeric(found[1].replace(b"D", b"E"))
+        if b"Dipole Velocity Gauge" in line:
+            self.velocity = True
+        elif b"Dipole Length Gauge" in line:
+            self.velocity = False
+        if b"perturbed MO vectors (GIAO)" in line:
+            self.giao = True
+        if match(rb"^\s*Output coordinates in angstroms", line):
+            self.atoms, self.table = [], "geom"
+            return
+        if match(rb"^\s*Atomic Mass\s*$", line):
+            self.table = "mass"
+            return
+        if self.table == "geom":
+            found = match(rb"^\s*\d+\s+(\S+)\s+(\d+\.\d+)\s+-?\d", line)
+            if found:
+                self.atoms.append((found[1], numeric(found[2])))
+            elif self.atoms:
+                self.table = None
+        elif self.table == "mass":
+            found = match(rb"^\s*(\S+)\s+(\d+\.\d+)\s*$", line)
+            if found:
+                self.masses[found[1]] = numeric(found[2])
+            elif self.masses:
+                self.table = None
+        if match(rb"^\s*Optical rotation tensor Beta", line):
+            self.state = True
+        found = match(rb"^\s*average:\s+(-?\d+\.\d+)", line)
+        if found and self.state:
+            self.beta, self.state = numeric(found[1]), False
+
+    def mass(self):
+        total = 0.0
+        for tag, charge in self.atoms:
+            z = int(round(charge))
+            if z == 0:
+                continue
+            if z <= len(WEIGHTS):
+                total += WEIGHTS[z - 1]
+            else:
+                symbol = match(rb"^[A-Za-z]+", tag)
+                weight = self.masses.get(symbol[0] if symbol else tag)
+                if weight is None:
+                    return None
+                total += weight
+        return total or None
+
+    def emit(self):
+        mass = self.mass()
+        if self.beta is None or not self.omega or not mass:
+            return
+        nu = self.omega * HARTREE_CM
+        alpha = 1.343e-4 * self.beta * nu * nu / mass
+        label = b"%gnm" % round(1e7 / nu, 1)
+        gauge = b"MVG" if self.velocity else b"length,GIAO" if self.giao else b"length"
+        write(b"key: OPTROT\nsize:\n1 1\nrowlabels:\n" + label + b"\ncolumnlabels:\n[alpha](" + gauge
+              + b")\nvalues:\n" + raw(format(alpha, ".2f")) + b"\nunits:\ndeg*mL/(dm*g)\nEND\n")
+
+
 def thermo(source):
     data, tce = {}, {}
     hessian = False
+    optrot = OptRot()
     patterns = (
         ("temp", rb"^\s*Temperature\s+=\s+(\d+\.\d+)K"),
         ("zpe", rb"Zero-Point correction to Energy\s+=.*\(\s*(-?\d+\.\d+)\s+au\)"),
@@ -436,6 +520,7 @@ def thermo(source):
         ("gas", rb"^\s*gas phase energy\s+=\s+(-?\d+\.\d+)"),
         ("sol", rb"^\s*sol phase energy\s+=\s+(-?\d+\.\d+)"))
     for line in source:
+        optrot.line(line)
         found = match(rb"^\s*(CCSD\(T\)|CCSD\[T\]|CCSD|MBPT\(2\))\s+(total|correlation) energy / hartree\s+=\s+(-?\d+\.\d+)", line)
         if found:
             tce[found[1] + b" " + found[2]] = found[3]
@@ -476,6 +561,7 @@ def thermo(source):
         if name in tce:
             emit(b"CORRELTN", tce[name], b"Hartree")
             break
+    optrot.emit()
 
 
 def main(kind):
