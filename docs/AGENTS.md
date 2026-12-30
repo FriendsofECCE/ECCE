@@ -1505,8 +1505,11 @@ session's `ecce_quit`) then closes those windows first (with `ECCE_ONE_PROCESS=0
 its own unsaved changes; Cancel in one of them cancels the Quit. Test hooks
 (`ECCE_TEST_ORGANIZER`): `inprocess` (pid, open Builder/Calculation Editor/MD Energy/Basis Set
 Tool/MD Prepare windows),
-`closetools`, `importfile FILE-OR-FOLDER [PROJECT-URL]` (Import as Calculation on a local or `sftp://` file, or on a run folder holding a `submit__<name>` script: the output named like the job is taken, else the newest recognised one, and the annotation says which and names the others), `gatewayquit` (the session's `ecce_quit`), and
-`answer cancel|no` for a tool's save question.
+`closetools`, `importfile FILE-OR-FOLDER [PROJECT-URL]` (Import as Calculation on a local or `sftp://` file, or on a run folder holding a `submit__<name>` script: the output named like the job is taken, else the newest recognised one, and the annotation says which and names the others), `gatewayquit` (the session's `ecce_quit`), `close` (the title-bar X: on
+every platform it opens the Quit question, and the Organizer ends only after
+`answer`), and `answer cancel|no` for a tool's save question. The command
+file is read and closed before a command runs, so a script can append to it
+while a command's dialog is open, also on Windows (#1609).
 
 File text viewer (#1084): double-click a document in the Organizer's folder
 list or tree, or right-click **View**. The EDSI reader probes the first 8 KiB

@@ -658,10 +658,17 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
       // The example import pumps timers from its progress dialog; a command
       // that rebuilds the tree there frees Resources the import still uses.
       if (p_batchImport) return;
-      std::ifstream in(path.c_str());
-      string line;
+      // Read and close the file before running anything: a command can run
+      // a nested event loop (a dialog), and on Windows an open handle there
+      // makes the script's next append fail (#1609).
+      std::vector<string> lines;
+      {
+        std::ifstream in(path.c_str());
+        string l;
+        while (std::getline(in, l)) lines.push_back(l);
+      }
       size_t n = 0;
-      while (std::getline(in, line)) {
+      for (string line : lines) {
         if (n++ < *done) continue;
         if (!line.empty() && line.back() == '\r')   // written on Windows
           line.pop_back();
@@ -4515,7 +4522,9 @@ void CalcMgr::runTestCommand(const string& line)
       if (n < 1) n = 1;
       for (int i = 0; i < n; i++)
         CallAfter([this]() { ToolTabs::screenWindow(this)->Close(); });
-      outcome = "queued";
+      // Like the title-bar X, on every platform: the Quit question opens and
+      // the process ends only after `answer` (#1609).
+      outcome = "queued, then the Quit question (send answer)";
     } else if (command == "endin") {
       // "endin MS": the session's end reaches the window that much later,
       // also when a wait is running then (#780).
