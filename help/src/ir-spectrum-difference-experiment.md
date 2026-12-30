@@ -117,3 +117,19 @@ option is available for HF, DFT and MP2, where the analytic polarizability
 exists. [α] depends strongly on the basis set and on the conformation, so a
 basis with diffuse functions and, for a flexible molecule, an average over
 conformers are needed before the value is compared with a measurement.
+
+Psi4 (as a code pack) calculates [α] with CC2: theory **RCC2**, run type
+**Property**. Its run-type details take several wavelengths (`589.3 355`) and the
+gauge; the panel then has one row per wavelength and a column for each gauge,
+`[alpha](length)` and `[alpha](MVG)`. The Psi4 help page says more.
+
+NWChem calculates it with HF or DFT (RHF, RDFT), run type **Property**: tick
+**Optical Rotation [alpha]** in the run-type details and choose the wavelength,
+one per calculation, and the gauge. NWChem prints the optical rotation tensor β;
+ECCE turns its average into [α] = 1.343·10⁻⁴ β ν̃² / M (β in atomic units, ν̃
+in cm⁻¹, M in g/mol).
+
+The column name says which gauge a value is in. In the length gauge the value
+depends on where the origin of the coordinates lies, unless gauge-including
+atomic orbitals are used (`[alpha](length,GIAO)`, NWChem's default here); the
+modified velocity gauge (`[alpha](MVG)`) does not depend on it.

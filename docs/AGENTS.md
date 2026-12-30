@@ -1216,6 +1216,20 @@ R/UMP2): the input gets `Polar(OptRot) CPHF=RdFreq` and a `589.3nm` section
 after the geometry (before the SCRF=Read section). With a numerical method the
 option is forced off. The "Optical Rotation" panel (Electric properties) shows
 the wavelength as its first column.
+Psi4 (pack): theory `RCC2` (category `CC`), run type `Property`, with
+`ES.Runtype.Polar.OptRot=1` (the default there),
+`ES.Runtype.Polar.OptRotWavelengths="589.3 355"` (nm, spaces or commas) and
+`ES.Runtype.Polar.OptRotGauge` = `Length and modified velocity` (default),
+`Length` or `Modified velocity`; the input gets `gauge both|length|velocity`,
+`omega [589.3, 355, nm]` and `properties('cc2', properties=['rotation'])`.
+NWChem: run type `Property`, RHF or RDFT, `ES.Runtype.Polar.OptRot=1`,
+`ES.Runtype.Polar.OptRotWavelength=589.3` (nm, one per run) and
+`ES.Runtype.Polar.OptRotGauge` = `Length (GIAO)` (default), `Length` or
+`Modified velocity`; the property block gets `response 1 <omega in au>` and
+`orbeta` (+ `giao`) or `velocity`, and [alpha] = 1.343e-4 beta nu^2 / M is
+computed from NWChem's beta (stdout). The columns name the gauge:
+`[alpha](length)`, `[alpha](length,GIAO)`, `[alpha](MVG)` (modified velocity
+gauge); length without GIAOs depends on the origin.
 
 Vibration-rotation constants (#1530): `VIBALPHA` holds the alpha matrix of a
 Gaussian 16 anharmonic frequency run, one row per normal mode (Q1, Q2, ...),

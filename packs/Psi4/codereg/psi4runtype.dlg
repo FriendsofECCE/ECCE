@@ -3,3 +3,10 @@ dialog title="ECCE Psi4 Editor: Runtype Details"
 box label="Geometry Optimization" cols=1 when="runtype==Geometry"
 int name=ES.Runtype.GeomOpt.Iterations label="Max. Steps:" default=50 hard="[1..)" export=1
 combo name=ES.Runtype.GeomOpt.Tolerance label="Convergence:" choices="Normal|Tight|Loose" default=Normal export=1
+
+# CC2 linear response: [alpha] at each wavelength, in the length gauge
+# (origin dependent) and the modified velocity gauge (origin independent).
+box label="Optical Rotation" cols=1 when="runtype==Property && category==CC"
+check name=ES.Runtype.Polar.OptRot label=" Specific rotation [alpha]" default=1 export=1
+text name=ES.Runtype.Polar.OptRotWavelengths label="Wavelengths, nm:" default="589.3" enable_if="ES.Runtype.Polar.OptRot" export=1
+combo name=ES.Runtype.Polar.OptRotGauge label="Gauge:" choices="Length and modified velocity|Length|Modified velocity" default="Length and modified velocity" enable_if="ES.Runtype.Polar.OptRot" export=1

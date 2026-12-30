@@ -9,7 +9,7 @@ box label="SAPT" cols=1 when="category==SAPT"
 combo name=ES.Theory.SAPT.Basis label="Basis set:" choices="jun-cc-pVDZ|aug-cc-pVDZ|jun-cc-pVTZ|aug-cc-pVTZ" default=jun-cc-pVDZ export=1
 note label="The two molecules are the structure's two fragments (Tools > Fragments)."
 
-list CORRELATED = MP2|SAPT
+list CORRELATED = MP2|SAPT|CC
 box label="Correlation" cols=1 when="category in @CORRELATED"
 check name=ES.Theory.SCF.FreezeCore label=" Leave the core electrons uncorrelated" default=1 export=1
 

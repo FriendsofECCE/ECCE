@@ -2,7 +2,8 @@
 
 Psi4 is a free quantum chemistry program. Use it in ECCE to split the interaction
 energy of two molecules into its parts with **SAPT0** (symmetry-adapted
-perturbation theory). It also does energies and geometries with HF, DFT and MP2.
+perturbation theory). It also does energies and geometries with HF, DFT and MP2,
+and the optical rotation of a chiral molecule with CC2 (below).
 It gives no orbitals or frequencies in ECCE yet.
 
 | Part | What it is |
@@ -35,6 +36,27 @@ it is dispersion.
 
 SAPT0 needs exactly two fragments, with every atom in one of them, and closed shells in both.
 
+## Optical rotation with CC2
+
+The specific rotation [α] is the angle by which a chiral substance turns the plane of
+linearly polarised light, in deg dm⁻¹ (g/mL)⁻¹. Psi4 calculates it from the CC2 linear
+response.
+
+1. Make a new Psi4 calculation, choose the theory **RCC2** and the run type **Property**.
+2. Choose a basis set with diffuse functions, such as aug-cc-pVDZ: [α] depends strongly
+   on them.
+3. In **Run Type Details**, the box **Optical Rotation** holds the wavelengths in nm
+   (589.3, the sodium D line, unless you give others, such as `589.3 355`) and the gauge.
+4. Open **Optical Rotation** (Electric properties): one row per wavelength, one column
+   per gauge.
+
+The length gauge, `[alpha](length)`, depends on where the origin of the coordinates is;
+the modified velocity gauge, `[alpha](MVG)`, does not, and is the one to quote. ECCE
+keeps the molecule where the Builder put it. The mirror image gives the same values with
+the opposite sign. CC2 is an expensive method, and each wavelength adds a set of response
+equations: methyloxirane, ten atoms, at two wavelengths took about ten minutes in cc-pVDZ
+on four cores, and aug-cc-pVDZ is several times slower, so run such jobs on a cluster.
+
 ## Install Psi4
 
 Psi4 does not come with ECCE. Install it where the jobs run (about 2 GB):
@@ -58,4 +80,6 @@ Then name the program, `~/psi4/env/bin/psi4` with its full path, in **Register M
 ## Cite
 
 D. G. A. Smith et al., *J. Chem. Phys.* **152**, 184108 (2020). SAPT0: T. M. Parker et al.,
-*J. Chem. Phys.* **140**, 094106 (2014).
+*J. Chem. Phys.* **140**, 094106 (2014). Optical rotation: T. D. Crawford, *Theor. Chem. Acc.*
+**115**, 227 (2006); modified velocity gauge: T. B. Pedersen et al., *Chem. Phys. Lett.* **393**,
+319 (2004).
