@@ -809,3 +809,12 @@ stopping" (pw.x's wording, kept; the run in reality ends there).
 Gaussian 16 rigid scans written by `ai.gauss16`: H2 (RHF/3-21G, 6 bond
 lengths) and ethane (RHF/STO-3G, 7 torsion angles), one `--Link1--` job per
 structure. Scratch paths, host and user name in the logs were made neutral.
+
+## gaussian-16/methyloxirane_optrot_{r,s}.log + .gjf (#878)
+
+(R)- and (S)-methyloxirane, RB3LYP/6-31G(d) `Polar=OptRot CPHF=RdFreq` at
+589.3 and 355 nm, gas phase, one fixed hand-built geometry and its mirror
+image (z -> -z). Run with G16 Rev. C.01 on 2026-12-30, about 50 s for both.
+Scratch paths, host and user name in the logs were made neutral. Exercises
+OPTROT: [alpha] = 32.30 deg (589.3 nm) and 40.88 deg (355 nm) for (R),
+-32.30 and -40.88 deg for (S).
