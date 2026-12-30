@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Vibrational Frequencies in a Viewer too low for the spectrum shows the
+table (#1568).
+
+    tests/apps/nmode_fit_table_test.py [--build build-cmake] [--png DIR]
+
+CO from the General Chemistry diatomics example, list + detail layout:
+
+  * a Viewer of 1000 x 635 on a 1366 x 768 screen opens on the Table page with
+    the C-O stretch seen without a click or a scroll, and the remembered
+    NMode/View choice is not changed by that;
+  * a Viewer of 1920 x 1080 opens on the Spectrum page;
+  * a Viewer opened at 1000 x 635 and then enlarged to 1920 x 1080 shows the
+    spectrum again.
+
+The Builder is driven by its own script hooks ("framesize", "vibvisible").
+Exit status 77 (skip) without Xvfb, import or the built binaries.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
+
+import builder_overlay_test as bo  # noqa: E402
+import ecceqm_vib_builder_test as vib  # noqa: E402
+import harness  # noqa: E402
+from harness import say  # noqa: E402
+
+CO = os.path.join(REPO, "data", "client", "examples", "genchem",
+                  "molecular-orbitals-of-diatomics", "ecceqm-CO", "stored", "CO")
+check = bo.check
+MODE = {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Vibrational Frequencies"}
+
+
+def stretch():
+    """The C-O stretch as the table writes it, from the stored VIBFREQ."""
+    text = open(os.path.join(CO, "Props", "VIBFREQ")).read()
+    values = re.search(r">([^<]*)<", text).group(1).split()
+    return "%.1f" % max(float(v) for v in values)
+
+
+def views(text):
+    return re.findall(r"BUILDER: vibvisible view=(\S+) pane (\d+)x(\d+) freqs=(.*)", text)
+
+
+def remembered(s):
+    """The NMode/View entry of wxbuilder.ini, or None."""
+    ini = os.path.join(s.state, ".ECCE", "wxbuilder.ini")
+    if not os.path.exists(ini):
+        return None
+    section = ""
+    for line in open(ini).read().splitlines():
+        if line.startswith("["):
+            section = line.strip()
+        elif section == "[NMode]" and line.startswith("View="):
+            return line.split("=", 1)[1].strip()
+    return None
+
+
+def lowCase(s, display, env, wrappers, png, url, freq):
+    say("1000 x 635 on 1366 x 768")
+    vib.forgetView(s)
+    text, _ = bo.runScript(s, display, env, wrappers, ["-context", url],
+                           ["wait 4000", "framesize 1000 635", "wait 3000", "vibvisible",
+                            "shot low", "quit"], png, "low", MODE)
+    got = views(text)
+    if not check(got, "the panel answered vibvisible"):
+        say(text[-1500:])
+        return
+    view, w, h, freqs = got[-1]
+    check(view == "table", "a low Viewer shows the Table page (got %s, pane %sx%s)" % (view, w, h))
+    check(freq in freqs.split(), "%s cm-1 is seen without a click (seen: '%s')" % (freq, freqs))
+    check(remembered(s) in (None, "9740"),
+          "the remembered NMode/View is not set to Table (%s)" % remembered(s))
+
+
+def bigCases(s, display, env, wrappers, png, url):
+    say("1920 x 1080")
+    vib.forgetView(s)
+    text, _ = bo.runScript(s, display, env, wrappers, ["-context", url],
+                           ["wait 4000", "framesize 1920 1080", "wait 3000", "vibvisible",
+                            "shot big", "quit"], png, "big", MODE)
+    got = views(text)
+    check(got and got[-1][0] == "spectrum",
+          "a maximised Viewer shows the spectrum (%s)" % (got[-1][:3] if got else "no answer"))
+
+    say("1000 x 635, then 1920 x 1080")
+    vib.forgetView(s)
+    text, _ = bo.runScript(s, display, env, wrappers, ["-context", url],
+                           ["wait 4000", "framesize 1000 635", "wait 3000", "vibvisible",
+                            "framesize 1920 1080", "wait 3000", "vibvisible", "shot grown",
+                            "quit"], png, "grown", MODE)
+    got = views(text)
+    if not check(len(got) == 2, "the panel answered vibvisible twice"):
+        say(text[-1500:])
+        return
+    check(got[0][0] == "table" and got[1][0] == "spectrum",
+          "low shows the table, enlarged the spectrum again (%s, %s)" % (got[0][:3], got[1][:3]))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--png")
+    args = ap.parse_args()
+    build = os.path.abspath(args.build)
+    for tool in ("Xvfb", "import"):
+        if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
+            harness.skip("%s is not installed" % tool)
+    harness.prerequisites(build, ())
+    for exe in bo.GUI:
+        if not os.access(os.path.join(build, exe), os.X_OK):
+            harness.skip("%s is not built in %s" % (exe, build))
+    import xdisplay
+
+    s = harness.Session(build, "nmodefit", {}, local=True)
+    png = args.png or os.path.join(s.state, "png")
+    os.makedirs(png, exist_ok=True)
+    for exe in bo.GUI:
+        harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
+    wrappers = os.path.join(s.state, "wrappers")
+    shutil.rmtree(wrappers, ignore_errors=True)
+    shutil.copytree(os.path.join(build, "wrappers"), wrappers)
+    for entry in os.listdir(wrappers):
+        os.chmod(os.path.join(wrappers, entry), 0o755)
+    freq = stretch()
+    display = None
+    try:
+        if not s.services(True):
+            check(False, "services came up")
+            return 1
+        project = os.path.join(s.localData(), "users", "local", "qm")
+        os.makedirs(project, exist_ok=True)
+        shutil.copy(bo.PROJECT_META, os.path.join(project, ".ecce-meta"))
+        calc = os.path.join(project, "CO")
+        shutil.copytree(CO, calc)
+        url = "file://" + calc + "/"
+        for screen, case in (("1366x768x24", lowCase), ("1920x1080x24", bigCases)):
+            xdisplay.SCREEN = screen
+            display = xdisplay.Display().__enter__()
+            env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
+                         "PATH": wrappers + os.pathsep + s.env()["PATH"]})
+            if case is lowCase:
+                case(s, display, env, wrappers, png, url, freq)
+            else:
+                case(s, display, env, wrappers, png, url)
+            display.__exit__(None, None, None)
+            display = None
+    finally:
+        if display:
+            display.__exit__(None, None, None)
+        s.stop()
+    failures = bo.failures
+    say("FAILED: " + "; ".join(failures) if failures else "PASSED")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

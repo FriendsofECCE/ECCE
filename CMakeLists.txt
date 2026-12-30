@@ -8673,6 +8673,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_ecceqm_vib_builder PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Vibrational Frequencies in a Viewer too low for the spectrum shows the
+  # table, and the spectrum again when the Viewer grows (#1568).
+  add_test(NAME apps_nmode_fit_table
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/nmode_fit_table_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_nmode_fit_table PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # The vibration table's Sym and Mode columns for six molecules: the
   # textbook assignments through the panel, every cell whole at the docked
   # width, nothing widening the dock (#367).
