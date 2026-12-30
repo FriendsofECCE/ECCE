@@ -318,6 +318,7 @@ class MoPanel : public MoGUI,
       void onFieldTypeChanged(wxCommandEvent& event);
       void onIsoPreset(wxCommandEvent& event);
       double orbitalStartIsoLog(SingleGrid *grid, bool report);
+      double densityStartIsoLog(SingleGrid *grid, double fixedLog);
       bool evaluatorFromResults();
       bool computesByWalk();
       void chooseMoFieldType();

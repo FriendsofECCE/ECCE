@@ -31,6 +31,8 @@
 #include "tdat/MoAoBasis.H"
 #include "tdat/ShellLabel.H"
 #include "tdat/SpinTables.H"
+#include "tdat/TAtm.H"
+#include "tdat/TBond.H"
 #include "inv/ChemKit/ChemColor.H"
 #include "viz/SGFragment.H"
 #include <wx/dcclient.h>
@@ -2453,6 +2455,9 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       //  close the grid comes to the peak (0.1 A moved it 40 %).
       if (fieldtype == "MO" || fieldtype == "Localised MO")
          isovalue = orbitalStartIsoLog(grid, true);
+      //  The total density starts where every drawn bond is still joined.
+      if (fieldtype == "Density")
+         isovalue = densityStartIsoLog(grid, isovalue);
       //  ELF and LOL run 0..1, s of an NCI surface about 0..2: the slider
       //  is a log10 one, and these views are driven from the row's boxes.
       bool nciView = false;
@@ -3211,6 +3216,64 @@ double MoPanel::orbitalStartIsoLog(SingleGrid *grid, bool report)
               "orbital; the surface encloses 90 %% of that part\n",
               100.0 * inBox);
    return iso90 > 0 ? log10(iso90) : log10(s_fixed);
+}
+
+
+//  Trilinear value of `grid` at p (Angstrom); x runs fastest, as in
+//  SingleGrid.  Outside the box the nearest face counts.
+static double gridValueAt(SingleGrid *grid, const double p[3])
+{
+   const int *dim = grid->dimensions();
+   const float *f = grid->fieldData();
+   int i0[3];
+   double t[3];
+   for (int k = 0; k < 3; k++) {
+      const double span = grid->corner()[k] - grid->origin()[k];
+      double u = dim[k] > 1 && span != 0.0
+                 ? (p[k] - grid->origin()[k]) / span * (dim[k] - 1) : 0.0;
+      u = std::min(std::max(u, 0.0), double(std::max(0, dim[k] - 1)));
+      i0[k] = std::min(int(u), std::max(0, dim[k] - 2));
+      t[k] = dim[k] > 1 ? u - i0[k] : 0.0;
+   }
+   double v = 0.0;
+   for (int c = 0; c < 8; c++) {
+      double w = 1.0;
+      int idx[3];
+      for (int k = 0; k < 3; k++) {
+         const int up = (c >> k) & 1;
+         idx[k] = std::min(i0[k] + up, dim[k] - 1);
+         w *= up ? t[k] : 1.0 - t[k];
+      }
+      if (w > 0.0)
+         v += w * f[idx[0] + (size_t)dim[0] * (idx[1] + (size_t)dim[1] * idx[2])];
+   }
+   return v;
+}
+
+
+//  log10 of the density's starting isovalue, "Show the bonds" (#1559):
+//  0.9 x the smallest density at the midpoints of the drawn bonds, so the
+//  bonded atoms are joined.  From the orbitals when results.h5 has them
+//  (the grid's interpolation is off by up to ~1 % there), else from the
+//  grid; `fixedLog` without a bond (one atom, He2 apart).
+double MoPanel::densityStartIsoLog(SingleGrid *grid, double fixedLog)
+{
+   SGFragment *frag = getFW().getSceneGraph().getFragment();
+   if (!frag || !grid || !grid->fieldData()) return fixedLog;
+   std::unique_ptr<vector<TBond*> > bonds(frag->bonds());
+   if (!bonds || bonds->empty()) return fixedLog;
+   const bool exact = evaluatorFromResults() && p_evaluator &&
+                      !p_evaluator->isDifference();
+   double lowest = -1;
+   for (TBond *b : *bonds) {
+      const double *a = b->atom1()->coordinates(), *c = b->atom2()->coordinates();
+      const double m[3] = {0.5 * (a[0] + c[0]), 0.5 * (a[1] + c[1]),
+                           0.5 * (a[2] + c[2])};
+      const double rho = exact ? p_evaluator->density(m[0], m[1], m[2])
+                               : gridValueAt(grid, m);
+      if (rho > 0 && (lowest < 0 || rho < lowest)) lowest = rho;
+   }
+   return lowest > 0 ? log10(0.9 * lowest) : fixedLog;
 }
 
 
