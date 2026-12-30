@@ -446,10 +446,21 @@ def model(build):
         check(len(mo) > 0 and all("calc=" in l for l in mo),
               "%s: every model level is matched" % name, "%d levels" % len(mo))
         ovs = [float(l.split("ov=")[1].split()[0]) for l in mo]
-        #  Since #458 a fragment orbital in >= 3 % of a drawn level is never folded, so a few
-        #  ligand-internal virtual levels (Co(NH3)6 3+: N-H sigma* at 0.46 and 0.47) are drawn with
-        #  a weak match; the diagram already flags overlaps below 0.80.
-        check(all(0.4 < o <= 1.0 for o in ovs), "%s: overlaps in (0.4, 1]" % name)
+        paired = [float(l.split("ov=")[1].split()[0]) for l in mo
+                  if int(l.split("pair=")[1].split()[0]) >= 0]
+        for l in mo:
+            f = l.split()
+            print("    " + " ".join([f[0]] + [w for w in f if w.split("=")[0] in
+                                            ("deg", "label", "char", "pair", "ov", "L", "R")]))
+        #  Paired levels are the metal-ligand bonding/antibonding combinations: they must match
+        #  a calculated MO clearly.  Unpaired ones (ligand-internal, non-bonding) may match weakly:
+        #  since #458 they are drawn (N-H sigma* of Co(NH3)6 3+ at 0.46), and since #1595 a C1
+        #  calculation gives each calculated MO to one model level only, so a level whose best MO
+        #  went to a stronger match takes the next one.  The diagram flags overlaps below 0.80.
+        check(all(0.0 < o <= 1.0 for o in ovs), "%s: overlaps in (0, 1]" % name,
+              "min %.3f" % min(ovs) if ovs else "")
+        check(all(0.4 < o <= 1.0 for o in paired), "%s: paired-level overlaps in (0.4, 1]" % name,
+              "min %.3f of %d" % (min(paired), len(paired)) if paired else "")
         # bonding levels have antibonding partners (drawn pairs complete)
         #  A level with no partner (pair=-1) keeps the character of its own
         #  overlap population (#458): only the paired ones must balance.
