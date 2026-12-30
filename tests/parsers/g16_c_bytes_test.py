@@ -29,7 +29,7 @@ def inputs():
     sources = [(c['name'], HERE / 'fixtures' / c['fixture'], c['parse_args'])
                for c in cases.CASES if c['desc'] == 'gaussian-16.desc'
                # A fixture made after the Perl was retired has no Perl answer.
-               and c['name'] != 'g16-nh3-opt-scf-failed']
+               and c['name'] not in ('g16-nh3-opt-scf-failed', 'g16-methyloxirane-optrot')]
     sources.extend((name, REPO / source, ('.', runtype, 'SCF', 'RHF', '0'))
                    for name, source, runtype in (
                        ('jobstore-n2', 'tests/jobstore/fixtures/N2-1/g16.g16out', 'Energy'),

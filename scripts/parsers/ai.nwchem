@@ -182,10 +182,12 @@ class NWChem(Generator):
         if nm <= 0:
             self.error(b'the wavelength of the optical rotation is a number in nm, such as 589.3')
         lines = b'  response 1 %.7f\n' % (45.56335253 / nm)
-        gauge = self.value('ES.Runtype.Polar.OptRotGauge')
+        gauge = self.value('ES.Runtype.Polar.OptRotGauge') or b'Length (GIAO)'
         if gauge == b'Modified velocity':
             return lines + b'  velocity\n'
-        return lines + b'  orbeta\n' + (b'' if gauge == b'Length' else b'  giao\n')
+        if gauge not in (b'Length', b'Length (GIAO)'):
+            self.error(b'the gauge of the optical rotation is Length (GIAO), Length or Modified velocity')
+        return lines + b'  orbeta\n' + (b'  giao\n' if gauge == b'Length (GIAO)' else b'')
 
     def ESPfit(self, *args):
         result = b''
