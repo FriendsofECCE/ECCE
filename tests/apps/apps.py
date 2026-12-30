@@ -347,10 +347,11 @@ def waited_note(result):
 
 
 def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
-        inspect=None, ready=None):
+        inspect=None, ready=None, unset=()):
     """Start ecce-<name>, wait for a window, watch it, then shut it down.
 
-    `env` adds variables to the display's environment for this one app.
+    `env` adds variables to the display's environment for this one app;
+    `unset` names variables to drop from it (ECCE_DIAG, set for every run).
     `inspect(display)` runs once the settle period is over, while the app
     is still up; its return value is left in result.inspected.
     With `ready`, settle is a timeout: stop watching once ready() is true.
@@ -364,6 +365,8 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
     # The start-up and repair markers some checks read (ECCE_DIAG).
     environment.setdefault("ECCE_DIAG", "1")
     environment.update(env or {})
+    for var in unset:
+        environment.pop(var, None)
     if environment.get("ECCE_TEST_GDB") and shutil.which("gdb"):
         # A copy of the wrapper that runs the program under gdb and prints
         # a backtrace when it stops on a signal.
