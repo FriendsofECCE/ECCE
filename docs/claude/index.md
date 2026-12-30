@@ -14,3 +14,4 @@ holds its overview and lists its entries.
 - [MO correlation diagram](mo-diagram/index.md) — 8 entries
 - [wx, viewer and C++](wx-viewer/index.md) — 24 entries
 - [Structure file formats](structures/index.md) — 1 entry
+- [Release packages](release/index.md) — 1 entry

@@ -9688,6 +9688,11 @@ add_test(NAME packaging_units_text
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/packaging/units_text_test.py)
 
+# Signature inventory of the release packages (#1170), on fake images.
+add_test(NAME sign_inventory
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/release/sign_inventory_test.py)
+
 # FragGraft: SMILES building and fragment grafting geometry (#833).
 add_executable(fraggraft_test tests/tdat/fraggraft_test.C)
 target_link_libraries(fraggraft_test PRIVATE eccetdat ecceutil)
