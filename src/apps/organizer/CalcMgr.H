@@ -868,7 +868,13 @@ protected:
                   string file);
   WxTailWindow *followFile(string calcName, string machine, string shell,
                            string user, string file, string& error);
-  void shellInRunDir(   WxResourceTreeItemData*);
+  // False: the window is gone.
+  bool shellInRunDir(   WxResourceTreeItemData*);
+  // A terminal as EcceShell::dirshell (cmd "") or cmdshell opens it; for an
+  // ssh machine the login and the checks run off the GUI thread. status as
+  // EcceShell::lastStatus.
+  string openTerminal(string title, string machine, string shell, string user,
+                      string pathBase, string pathFull, string cmd, int& status);
   void manageFiles(     WxResourceTreeItemData*);
   // cancelled: the user ended the wait; a batch stops there.
   string terminateCalc( WxResourceTreeItemData*, bool *cancelled = 0);
