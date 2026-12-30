@@ -1,0 +1,8 @@
+<PropertyPanels>
+  <PropertyPanel>
+    <name>Total Magnetic Moment</name>
+    <group>Summary</group>
+    <class>KeyValuePropertyPanel</class>
+    <property name="MAGMOM"/>
+  </PropertyPanel>
+</PropertyPanels>

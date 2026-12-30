@@ -5677,3 +5677,26 @@ geometry run `GEOMTRACE` and `TEVEC`, one entry for each step after the first (t
 SLAPAF proposes, with the energy computed there). There are no orbitals or frequencies yet.
 Progress (`ecce:progress`): `scf` and `opt step=`. The program is the one registered for the machine
 (`pymolcas`), or `ECCE_OPENMOLCAS`. Help: `openmolcas.md`.
+
+## GPAW (code pack `GPAW`)
+
+Theories `DFT:PW` (plane waves) and `DFT:LCAO` (atomic orbitals), both Energy and Geometry, for a
+molecule or a periodic cell: a structure with lattice vectors is periodic in all three directions, one
+without is a molecule in a box. The input is a Python script, `gpaw.gpawpy`, the output GPAW's log
+`gpaw.gpawout`; a script edited by hand runs as it is and its settings are not read back. Settings
+(`ES.Theory.GPAW.*`): `Functional` (LDA, PBE, RPBE, PBEsol; default PBE), `Cutoff` (PW only, eV, default 400),
+`Basis` (LCAO only: dzp, szp, sz; default dzp), `Kpoints` (cell only, `2 2 2`), `SmearingCell` (eV, 0.1) and
+`SmearingMolecule` (eV, 0.01) as Fermi-Dirac widths, `Vacuum` (Angstrom, 5, molecule only), `Iterations`
+(300). Geometry: `ES.Runtype.GeomOpt.Iterations` (steps, 100) and `.Fmax` (eV/Angstrom, 0.05), ASE BFGS, cell
+fixed. Dialog labels: Functional, Plane-wave cutoff, LCAO basis, k-points (a b c), Smearing width, periodic
+cell, Smearing width, molecule, Vacuum around the molecule, Max. Iterations, Force criterion. A
+multiplicity above 1 is spin-polarised with starting moments adding up to multiplicity - 1, kept fixed for a
+molecule; a molecule whose electron count does not fit its multiplicity, an unknown functional or basis and
+k-points that are not three whole numbers are refused with the reason. Memory is not a setting. Results:
+`TE` (hartree, the PAW reference energy of the atoms added back), `EGRADVEC` (hartree/bohr), `EFERMI` (eV),
+`MAGMOM` (muB, pack property, spin-polarised runs), and `GEOMTRACE` and `TEVEC`, one entry per SCF (an Energy
+run has one). Progress (`ecce:progress`): `scf` and `opt step=`. The program is the one registered for the
+machine (`gpaw`), or `ECCE_GPAW`; with several processors it is started as `gpaw -P n python`. GPAW is not
+shipped: Debian `apt install gpaw gpaw-data`, or conda-forge. A log made outside ECCE is imported (PW and LCAO
+modes only). Not yet offered: constant-potential electrodes, DFT+U, GW/BSE, frequencies, orbitals. Help:
+`gpaw.md`.
