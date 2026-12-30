@@ -100,6 +100,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Windows: the user's folder can hold a space, and every path ECCE builds sits below it (#247)](windows-paths-hold-spaces.md)
 - [Windows: a profile folder with å/ä/ö broke the start twice, silently (#922)](windows-non-ascii-profile.md)
 - [Windows: a text-mode stream's tellg() is not the length of what it reads; DAV PUT 400 (#247)](windows-dav-put-text-mode.md)
+- [Windows: the GCC runtime DLLs stay while wx, Coin and Xerces import them; static libstdc++ in our programs alone would make two (#1164)](windows-gcc-runtime-stays-a-dll-1164.md)
 - [Windows MSI: install time goes by the file and the component; Strawberry keeps core modules in vendor\lib (#257)](windows-msi-time-goes-by-file.md)
 - [Preferences > Advanced: environment switches applied by Ecce::initialize; an explicit variable wins (#307)](preferences-advanced-switches.md)
 - [subscribe() skips the process's own messages by default (MQTT No Local); a topic the same app publishes needs filterSelf=false](subscribe-skips-own-messages.md)

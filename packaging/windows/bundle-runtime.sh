@@ -32,3 +32,14 @@ while [ -n "$todo" ]; do
   todo="$new"
 done
 echo "bundled mosquitto_sub/pub and $n DLLs into $dest ($(du -sh "$dest" | cut -f1) in bin)"
+
+# The GCC runtime stays a set of DLLs while any bundled library still imports
+# it (#1164): linking it into our programs alone would put a second
+# libstdc++ in the process next to the one wx, Coin and Xerces use.  Name
+# them, so the log shows when #1165 has removed the last one.
+rt='^(libgcc_s_seh-1|libstdc\+\+-6|libwinpthread-1)\.dll$'
+for f in "$dest"/*.dll; do
+  case "${f##*/}" in libgcc_s_seh-1.dll|libstdc++-6.dll|libwinpthread-1.dll) continue;; esac
+  used=$(objdump -p "$f" 2>/dev/null | awk '/DLL Name:/ {print $3}' | grep -E "$rt" | tr '\n' ' ' || true)
+  [ -z "$used" ] || echo "bundle-runtime: ${f##*/} needs ${used% }"
+done
