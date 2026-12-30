@@ -543,9 +543,11 @@ def scenarioH(display, rounds=30):
                                                    last.get("fds")))
         live = liveCounts(o)
         # Tool objects go back to the start; help handlers of windows made
-        # once per process (first-use dialogs) only must not grow per tab.
+        # once per process (first-use dialogs) and data-server interfaces of
+        # pooled resources only must not grow per tab.
         kept = {c: n for c, n in live.items()
-                if n > (live1 if c.startswith("ewx") else live0).get(c, 0)}
+                if n > (live1 if c.startswith("ewx") or c == "EDSI"
+                        else live0).get(c, 0)}
         check(not kept, "H closed tabs leave no live tool objects (#1136)",
               "start %s first cycle %s end %s" % (live0, live1, live))
         quitAndCheck(o, "after the soak", [("close", 3), ("answer", 3),
