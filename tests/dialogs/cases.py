@@ -20,6 +20,9 @@ KNOWN_UNMAPPED = {
         'Normal': "The program's default, so the input has no line for it."},
     ('ECCE-SE', 'ES.Runtype.GeomOpt.SearchFor'): {
         'Minimum': "A minimum is the default search; only Transition State writes a line."},
+    ('ECCE-SE', 'ES.Runtype.ECCESE.ShellSolvent'): {
+        'Water': "The dialog default; ai.eccese writes 'shell_solvent water' and "
+                 "falls back to water for an unknown name, so the probe gets the same deck."},
     ('ORCA', 'ES.Runtype.GeomOpt.Coordinates'): {
         'Internal': "ORCA's own default (redundant internals); only Cartesian writes COPT."},
     ('CP2K', 'ES.Runtype.GPW.Optimizer'): {
