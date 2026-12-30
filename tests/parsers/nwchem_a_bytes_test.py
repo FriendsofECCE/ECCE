@@ -2,6 +2,7 @@
 """Byte records anchored to the original NWChem part A Perl parsers."""
 import os
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,9 @@ def fixture_cases():
                             args[1] = 'Geometry'
                         if path.stem == 'cp_h2o':
                             args[1] = 'Car-Parrinello'
-                        name = 'real/{}/{}/{}/{}/{}/{}'.format(descname, path.stem, variant, entry.type, entry.script, i)
+                        # [TGRADCPVEC][EGRADVEC] keeps the Perl golden name TGRADCPVEC.
+                        section = entry.type.replace('][EGRADVEC', '') if entry.type == 'TGRADCPVEC][EGRADVEC' else entry.type
+                        name = 'real/{}/{}/{}/{}/{}/{}'.format(descname, path.stem, variant, section, entry.script, i)
                         yield name, entry.script, data, args, {}
     # File= bypasses the live replayer and sends the complete .q file.
     yield 'real/esp-q', 'nwchem.esp', (HERE / 'fixtures/nwchem/h2o_esp.q').read_bytes(), ARGS, {}
@@ -135,6 +138,19 @@ def crafted_cases():
             yield 'wrapping/{}/{}'.format(script, count), 'nwchem.' + script, data, ARGS, {}
 
 
+def perl_expected(script, golden):
+    # Deliberate divergence: nwchem.egradvec writes EGRADVEC after every
+    # Car-Parrinello TGRADCPVEC block (so the Energy Gradient panel shows the
+    # last step). Perl wrote only the TGRADCPVEC block, so each one is followed
+    # by a copy keyed EGRADVEC.
+    if script != 'nwchem.egradvec' or 'key: TGRADCPVEC\n' not in golden['stdout']:
+        return golden
+    stdout = re.sub(r'(key: TGRADCPVEC\n.*?END\n)',
+                    lambda m: m.group(1) + m.group(1).replace('key: TGRADCPVEC', 'key: EGRADVEC'),
+                    golden['stdout'], flags=re.S)
+    return dict(golden, stdout=stdout)
+
+
 def cases():
     return list(fixture_cases()) + list(crafted_cases())
 
@@ -163,7 +179,8 @@ def main():
     for case in inputs:
         name, script = case[:2]
         actual = run(case, interpreter=sys.executable)
-        assert actual == golden[name], '{}: {}\nactual: {!r}\nPerl: {!r}'.format(script, name, actual, golden[name])
+        expected = perl_expected(script, golden[name])
+        assert actual == expected, '{}: {}\nactual: {!r}\nPerl: {!r}'.format(script, name, actual, expected)
         counts[script] = counts.get(script, 0) + 1
     decoys = [name for name in golden if '/bytes/' in name]
     assert decoys
