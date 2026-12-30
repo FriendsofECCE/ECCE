@@ -1291,6 +1291,37 @@ void ToolTabs::addCommand(const wxString& name, CommandFn fn)
 }
 
 
+namespace {
+// Holds the host's drawing while a tab is added, selected or released. The
+// selection change, the menu bar swap and RemovePage each paint the host
+// synchronously on X11, with the new page still hidden or the notebook's
+// area empty; held, the screen keeps the last frame instead. GDK's own
+// freeze, not wxWindow::Freeze: on GTK3 a wx-frozen frame reaches the
+// screen black. Never held across an event loop turn.
+class HostDrawHold {
+public:
+  HostDrawHold()
+  {
+#ifdef __WXGTK__
+    m_w = s_hostFrame ? gtk_widget_get_window(s_hostFrame->GetHandle()) : 0;
+    if (m_w) gdk_window_freeze_updates(m_w);
+#endif
+  }
+  ~HostDrawHold() { release(); }
+  void release()
+  {
+#ifdef __WXGTK__
+    if (m_w) gdk_window_thaw_updates(m_w);
+    m_w = 0;
+#endif
+  }
+private:
+#ifdef __WXGTK__
+  GdkWindow *m_w = 0;
+#endif
+};
+}
+
 bool ToolTabs::adopt(wxFrame *tool, wxAuiManager *mgr, const wxString& title)
 {
   if (!s_book || !tool) return false;
@@ -1315,12 +1346,19 @@ bool ToolTabs::adopt(wxFrame *tool, wxAuiManager *mgr, const wxString& title)
   }
   wxString caption = tool->GetTitle().empty() ? title : tool->GetTitle();
   t->dot = dotFor(caption);
+  // One frame for the new page, its menu bar and its layout: unheld, the
+  // page shows under the old menu bar and unlaid-out first (#1210).
+  HostDrawHold hold;
   s_book->AddPage(page, tabCaption(caption), true);
   hookTabCtrls();
   // AddPage selected it; make sure the menus follow even if it was the
   // only change.
   placeMenus(activeTab());
   refreshTabTexts();
+  fitScrollBody(page->body());
+  page->body()->Layout();
+  hold.release();
+  s_book->Refresh();
   return true;
 }
 
@@ -1473,6 +1511,9 @@ void ToolTabs::select(wxTopLevelWindow *tool)
   Tab *t = findTool(tool);
   if (!t || !t->page) return;
   int idx = s_book->GetPageIndex(t->page);
+  // The page, the menu bar the page change swaps in and the layout below
+  // reach the screen as one frame (#1210).
+  HostDrawHold hold;
   if (idx != wxNOT_FOUND && idx != s_book->GetSelection())
     s_book->SetSelection(idx);
   if (s_hostFrame->IsIconized()) s_hostFrame->Iconize(false);
@@ -1482,6 +1523,8 @@ void ToolTabs::select(wxTopLevelWindow *tool)
   fitScrollBody(body);
   body->Layout();
   allocateChildren(body);
+  hold.release();
+  s_book->Refresh();
 }
 
 
@@ -1560,34 +1603,6 @@ wxWindow *pendingBody(const wxTopLevelWindow *tool)
   return tp ? tp->body() : 0;
 }
 
-// Holds the host's drawing while release() rearranges the notebook. The
-// selection change, the menu bar swap and RemovePage each paint the host
-// synchronously on X11, with the new page still hidden or the notebook's
-// area empty; held, the screen keeps the last frame instead. GDK's own
-// freeze, not wxWindow::Freeze: on GTK3 a wx-frozen frame reaches the
-// screen black. Never held across an event loop turn.
-class HostDrawHold {
-public:
-  HostDrawHold()
-  {
-#ifdef __WXGTK__
-    m_w = s_hostFrame ? gtk_widget_get_window(s_hostFrame->GetHandle()) : 0;
-    if (m_w) gdk_window_freeze_updates(m_w);
-#endif
-  }
-  ~HostDrawHold() { release(); }
-  void release()
-  {
-#ifdef __WXGTK__
-    if (m_w) gdk_window_thaw_updates(m_w);
-    m_w = 0;
-#endif
-  }
-private:
-#ifdef __WXGTK__
-  GdkWindow *m_w = 0;
-#endif
-};
 void finishReleases();
 void holdDeletions();
 
