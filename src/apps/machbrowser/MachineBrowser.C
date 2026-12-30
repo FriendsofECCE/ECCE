@@ -376,6 +376,11 @@ void MachineBrowser::runTestHook(const string& png)
         text.Replace("\n", " ");
         fprintf(stderr, "[MACHBROWSER] login: mark=%d text=%s\n",
                 p_slctElmt->getImageIndex(), (const char *)text.utf8_str());
+        fprintf(stderr, "[MACHBROWSER] access: label=%s configure=%d "
+                "query=%d\n",
+                (const char *)p_modeDscpnLabel->GetLabel().utf8_str(),
+                p_machineConfigButton->IsEnabled() ? 1 : 0,
+                p_machineQueryButton->IsEnabled() ? 1 : 0);
     }
     fprintf(stderr, "[MACHBROWSER] allocation: enabled=%d command=%s\n",
             p_allocQueryButton->IsEnabled() ? 1 : 0,
