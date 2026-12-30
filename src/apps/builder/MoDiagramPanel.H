@@ -118,6 +118,7 @@ class MoDiagramPanel : public VizPropertyPanel,
       string coreText() const;
       string coreHitsText();
       string hitsText();
+      string calcBoxesText();
       /**
        * The enlarged phase sketch (#370), for scripts: "open" n (the n-th small
        * sketch in drawing order, 0-based), "close", "angle" n (degrees; stops

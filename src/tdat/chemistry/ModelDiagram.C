@@ -1674,6 +1674,7 @@ bool ModelDiagram::build(const Input& in,
                         (L.character == MoLevel::ANTIBONDING ? "*" : "");
          lv.calcOccupancy = R.occupancy;
          lv.calcOccupancyBeta = R.occupancyBeta;
+         lv.calcEnergyBeta = R.energyBeta;
          lv.calcDegeneracy = R.degeneracy > 0 ? R.degeneracy : (int)R.orbitals.size();
          lv.nearMerged = R.nearMerged;
       }
@@ -1966,6 +1967,7 @@ bool ModelDiagram::build(const Input& in,
          lv.degeneracy = lv.calcDegeneracy = real[R].degeneracy > 0 ? real[R].degeneracy : (int)real[R].orbitals.size();
          lv.hasCalc = true;
          lv.calcEnergy = real[R].energy;
+         lv.energyBeta = lv.calcEnergyBeta = real[R].energyBeta;
          lv.nearMerged = real[R].nearMerged;
          lv.detail = pass == 0 ? "HOMO: no model partner." : "LUMO: no model partner.";
          out.centre.calcOnly.push_back(lv);

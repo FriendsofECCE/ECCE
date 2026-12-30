@@ -8989,6 +8989,8 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
             //  Show core orbitals on (1) or off (0), then the levels drawn below the break.
             md->setShowCore(n != 0);
             out << md->coreText();
+          } else if (w[2] == "calcboxes") {
+            out << md->calcBoxesText();
           } else if (w[2] == "hits") {
             out << md->hitsText();
           } else if (w[2] == "zoom" || w[2] == "zoomangle" || w[2] == "zoomstate" ||

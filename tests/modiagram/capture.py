@@ -94,6 +94,8 @@ FIXTURES = {
     "orca-benzene-pi": os.path.join(FIXTURES_DIR, "orca-benzene"),
     "ecceqm-c2h4-pi": os.path.join(FIXTURES_DIR, "ecceqm-c2h4"),
     "orca-o2-triplet": os.path.join(FIXTURES_DIR, "orca-o2-triplet"),
+    #  The same run, asked for the calculation column's rectangles (#1563).
+    "orca-o2-triplet-boxes": os.path.join(FIXTURES_DIR, "orca-o2-triplet"),
     "orca-no2": os.path.join(FIXTURES_DIR, "orca-no2"),
     "orca-b2h6": os.path.join(FIXTURES_DIR, "orca-b2h6"),
     "orca-nico4": os.path.join(FIXTURES_DIR, "orca-nico4"),
@@ -141,7 +143,11 @@ FIXTURE_ENV = {
 #  Scripted checks run in the Builder after the diagram is up (the scene
 #  commands of Builder.C): name -> (scene text, {output file: regex it must
 #  match}).  Scene fixtures share a source directory with a plain one.
+#  A directory to copy a scene's output files into, for a test to read.
+KEEP_SCENE_OUT = None
 FIXTURE_SCENE = {
+    "orca-o2-triplet-boxes": ("hold 2\nmodiagram boxes calcboxes 0\n",
+                              {"boxes": r"(?s)beta .*label "}),
     #  No two labels or arrows of the model column on top of each other.
     "orca-ptcl4-overlaps": ("hold 2\nmodiagram overlaps overlaps 0\n",
                             {"overlaps": r"overlaps 0\b"}),
@@ -362,6 +368,10 @@ def captureOne(name, source, outfile, timeout, png=None):
                                   (" (" + open(failed).read() + ")")
                                   if os.path.exists(failed) else ""))
                     break
+            if KEEP_SCENE_OUT:
+                for fileName in os.listdir(sceneOut):
+                    if fileName.endswith(".txt"):
+                        shutil.copy(os.path.join(sceneOut, fileName), KEEP_SCENE_OUT)
             shutil.rmtree(sceneOut, ignore_errors=True)
             if problem:
                 return problem

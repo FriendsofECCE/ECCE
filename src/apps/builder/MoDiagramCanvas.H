@@ -624,6 +624,17 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     }
 
     static const int calcSlot = 14;
+
+    //  An unrestricted level is drawn twice (#1563): alpha bars with up
+    //  arrows, then beta bars with down arrows at the beta energy.
+    static bool spinSplit(const MoLevel& l)
+    { return !std::isnan(l.calcEnergyBeta) && l.calcOccupancyBeta >= 0.0; }
+    static int degOf(const MoLevel& l) { return min(max(l.calcDegeneracy, 1), 5); }
+    //  Where the labels start, from the bars' left: for an unrestricted
+    //  calculation one column past the widest alpha bar and the widest beta
+    //  slot, so a neighbour's beta bars never land in a label; 0 otherwise.
+    int p_calcLead = 0;
+    int leadW(int deg) const { return p_calcLead > 0 ? p_calcLead : deg*calcSlot; }
     static constexpr double HARTREE_EV = 27.211386;
     //  Half the height an electron-arrow glyph (18 px, 2 px pen) needs between rows.
     static constexpr int ARROW_HALF = 12;
@@ -699,6 +710,11 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         } else {
           items[k].strip = false;
           lo = min(lo, items[k].e); hi = max(hi, items[k].e);
+          const MoLevel& lk = itemLevel(items[k]);
+          if (spinSplit(lk)) {
+            lo = min(lo, lk.calcEnergyBeta*HARTREE_EV);
+            hi = max(hi, lk.calcEnergyBeta*HARTREE_EV);
+          }
         }
       }
       if (p_cstripHi >= p_cstripLo) p_cstripH = p_stripH;
@@ -715,10 +731,19 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
       dc.SetFont(*wxSMALL_FONT);
       const int smallH = dc.GetTextExtent(wxT("Xg")).y;
 
+      {
+        int maxAlpha = 0, maxBeta = 0;
+        for (size_t k = 0; k < items.size(); k++) {
+          const MoLevel& l = itemLevel(items[k]);
+          maxAlpha = max(maxAlpha, degOf(l)*calcSlot);
+          if (spinSplit(l)) maxBeta = max(maxBeta, degOf(l)*calcSlot + 4);
+        }
+        p_calcLead = maxBeta > 0 ? maxAlpha + maxBeta : 0;
+      }
       for (size_t k = 0; k < items.size(); k++) {
         CalcItem& it = items[k];
         const MoLevel& l = itemLevel(it);
-        it.deg = min(max(l.calcDegeneracy, 1), 5);
+        it.deg = degOf(l);
         it.loose = it.only < 0 && l.calcOverlap < 0.80;
         splitLabel(l.calcLabel, it.pieces);
         it.energy = energyText(it.e);
@@ -731,7 +756,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         const int lw = measurePieces(dc, it.pieces, label, sub).x;
         dc.SetFont(*wxSMALL_FONT);
         const int ew = dc.GetTextExtent(it.energy).x;
-        it.w = it.deg*calcSlot + 6 + lw + (ew ? 6 + ew : 0) + 8;
+        it.w = leadW(it.deg) + 6 + lw + (ew ? 6 + ew : 0) + 8;
         it.top = it.y - max(9, labelH/2);
         it.bottom = it.y + max(9, labelH/2);
       }
@@ -768,8 +793,8 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         int slots = 0, textW = 0;
         for (size_t k = 0; k < items.size(); k++) {
           en.push_back(items[k].e);
-          slots = max(slots, items[k].deg*calcSlot);
-          textW = max(textW, items[k].w - items[k].deg*calcSlot - 14);
+          slots = max(slots, leadW(items[k].deg));
+          textW = max(textW, items[k].w - leadW(items[k].deg) - 14);
         }
         const bool moved = labelRows(y, en, labelH, labelH + 2, plot.y, plot.y + plot.height,
                                      p_calcText);
@@ -809,6 +834,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
 
     void drawCalc(wxDC& dc, const wxRect& plot, const vector<CalcItem>& items, int axisX)
     {
+      p_calcBoxes.clear();
       wxFont label = *wxNORMAL_FONT;
       wxFont sub = label;
       sub.SetPointSize(max(5, label.GetPointSize() - 3));
@@ -859,8 +885,22 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         MoLevel occ;
         occ.degeneracy = it.deg;
         occ.occupancy = l.calcOccupancy;
-        occ.occupancyBeta = l.calcOccupancyBeta;
+        occ.occupancyBeta = spinSplit(l) ? 0.0 : l.calcOccupancyBeta;
         drawElectrons(dc, occ, it.x, calcSlot, calcSlot - 4, it.y, 0, plot);
+        const int xb = it.x + it.deg*calcSlot + 4;
+        const int yb = spinSplit(l) ? calcYFor(l.calcEnergyBeta*HARTREE_EV, plot) : it.y;
+        if (spinSplit(l)) {
+          dc.SetPen(wxPen(colour, 2));
+          for (int d = 0; d < it.deg; d++)
+            dc.DrawLine(xb + d*calcSlot, yb, xb + d*calcSlot + calcSlot - 4, yb);
+          p_calcBoxes += "beta " + std::to_string(xb) + " " + std::to_string(yb - 9) + " " +
+                         std::to_string(it.deg*calcSlot - 4) + " 18\n";
+          MoLevel occB;
+          occB.degeneracy = it.deg;
+          occB.occupancy = 0.0;
+          occB.occupancyBeta = l.calcOccupancyBeta;
+          drawElectrons(dc, occB, xb, calcSlot, calcSlot - 4, yb, 0, plot);
+        }
 
         //  One hit box per bar, each with its own orbital.
         vector<int> orbs = l.orbitals;
@@ -870,6 +910,10 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
           hit.orbital = orbs[(size_t)d < orbs.size() ? (size_t)d : orbs.size() - 1];
           hit.level = it.only >= 0 ? (ONLY_BIT | it.only) : (CALC_BIT | it.level);
           p_hits.push_back(hit);
+          if (spinSplit(l)) {
+            hit.box = wxRect(xb + d*calcSlot - 2, yb - 8, calcSlot, 17);
+            p_hits.push_back(hit);
+          }
         }
 
       }
@@ -879,19 +923,22 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
       for (size_t r = 0; r < p_calcText.size(); r++) {
         const LabelRow& row = p_calcText[r];
         const CalcItem& top = items[row.levels[0]];
-        const int tx = top.x + (p_calcTextX < 0 ? top.deg*calcSlot + 6 : p_calcTextX);
+        const int tx = top.x + (p_calcTextX < 0 ? leadW(top.deg) + 6 : p_calcTextX);
         vector<wxColour> colours;
         for (size_t m = 0; m < row.levels.size(); m++) {
           const CalcItem& it = items[row.levels[m]];
           colours.push_back(it.only >= 0 ? wxColour(130, 130, 130) : levelColour(itemLevel(it)));
           if (p_calcTextX >= 0)
-            drawLabelLeader(dc, it.x + it.deg*calcSlot - 3, it.y, tx - 2, row.y);
+            drawLabelLeader(dc, it.x + leadW(it.deg) - 3, it.y, tx - 2, row.y);
         }
         const int end = drawNames(dc, row, colours, tx, row.y - labelH/2, label, sub, labelH);
         dc.SetFont(*wxSMALL_FONT);
         dc.SetTextForeground(wxColour(110, 110, 110));
         dc.DrawText(p_calcTextEnergy[r], end + 6,
                     row.y - dc.GetTextExtent(p_calcTextEnergy[r]).y/2);
+        p_calcBoxes += "label " + std::to_string(tx) + " " + std::to_string(row.y - labelH/2) +
+                       " " + std::to_string(end + 6 + dc.GetTextExtent(p_calcTextEnergy[r]).x - tx) +
+                       " " + std::to_string(labelH) + "\n";
       }
     }
 
@@ -1172,6 +1219,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     static const int LEADER = 20;             // from the bars to labels that were moved
     vector<LabelRow> p_calcText;              // the calculation column's labels
     vector<wxString> p_calcTextEnergy;
+    string p_calcBoxes;                       // the last paint's beta bars and labels, for the tests
     int p_calcTextX = -1;                     // their x from the bars' start, -1: beside each bar
     LabelSide p_cSym, p_cCon;                 // the model column's, right and left of the bars
     bool p_cMoved = false;
@@ -3207,6 +3255,18 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     }
 
     /** Every click target: the MO it opens, its box and the level it belongs to. */
+    //  Rectangles "beta x y w h" / "label x y w h" of the calculation column.
+    string calcBoxesText()
+    {
+      wxSize size = GetClientSize();
+      if (size.x < 200 || size.y < 200) size = wxSize(900, 700);
+      wxBitmap bmp(size.x, size.y);
+      wxMemoryDC dc(bmp);
+      paintOnto(dc, size);
+      dc.SelectObject(wxNullBitmap);
+      return p_calcBoxes;
+    }
+
     string hitsText()
     {
       wxSize size = GetClientSize();

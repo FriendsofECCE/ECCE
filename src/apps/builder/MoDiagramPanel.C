@@ -262,6 +262,11 @@ string MoDiagramPanel::coreText() const
 }
 
 
+string MoDiagramPanel::calcBoxesText()
+{
+  return p_canvas ? p_canvas->calcBoxesText() : string();
+}
+
 string MoDiagramPanel::hitsText()
 {
   return p_canvas ? p_canvas->hitsText() : string();
@@ -2274,6 +2279,11 @@ void dumpColumn(std::ofstream& out, const string& name, const MoColumn& col,
           << " calcOcc=" << std::setprecision(4) << lv.calcOccupancy
           << " calcOccBeta=" << lv.calcOccupancyBeta
           << " calcDeg=" << lv.calcDegeneracy;
+    //  Unrestricted only, so restricted goldens are unchanged (#1563).
+    if (!std::isnan(lv.energyBeta))
+      out << " energyBeta=" << std::setprecision(6) << lv.energyBeta;
+    if (lv.hasCalc && !std::isnan(lv.calcEnergyBeta))
+      out << " calcEnergyBeta=" << std::setprecision(6) << lv.calcEnergyBeta;
     //  SKELETON only (#183): metal-ligand overlap population, empty
     //  and so absent for every other construction/fixture.
     if (metalLigandOP != 0 && i < metalLigandOP->size())
@@ -3053,7 +3063,7 @@ void MoDiagramPanel::buildOnce()
   if (haveBeta) {
     for (size_t i = 0; i < centre.levels.size(); i++) {
       MoLevel& level = centre.levels[i];
-      double betaSum = 0.0;
+      double betaSum = 0.0, betaEnergy = 0.0;
       bool ok = !level.orbitals.empty();
       for (size_t k = 0; k < level.orbitals.size() && ok; k++) {
         const int a = level.orbitals[k];
@@ -3064,8 +3074,12 @@ void MoDiagramPanel::buildOnce()
         const int b = betaOfAlpha[a];
         if (b < 0 || b >= (int)oB.size()) { ok = false; break; }
         betaSum += oB[b];
+        betaEnergy += eB[b];
       }
-      if (ok) level.occupancyBeta = betaSum;
+      if (ok) {
+        level.occupancyBeta = betaSum;
+        level.energyBeta = betaEnergy/level.orbitals.size();
+      }
     }
   }
 
@@ -3533,8 +3547,9 @@ void MoDiagramPanel::buildOnce()
       "levels are unlabelled and are correlated by what they are built from "
       "rather than by symmetry.";
   const string betaText =
-      "This is an unrestricted calculation: the levels are drawn at their "
-      "alpha energies, and the beta electrons are matched to them by symmetry.";
+      "This is an unrestricted calculation: each level is drawn twice, the "
+      "alpha orbitals (up arrows) at their own energies and the beta orbitals "
+      "(down arrows) beside them at theirs, matched by symmetry.";
 
   //  --- the fragment columns -----------------------------------------
   //
