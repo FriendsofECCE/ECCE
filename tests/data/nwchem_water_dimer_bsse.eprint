@@ -1,0 +1,759 @@
+%begin%version%1%char
+Mon_May_12_21:20:53_2025 Version 7.2.3
+%end%version%1%char
+%begin%entry%1%char
+task_energy
+%end%entry%1%char
+task_energy%begin%entry%1%char
+dft
+task_energy%end%entry%1%char
+task_energy dft%begin%total mulliken atomic charges%6%double
+-6.64888510311226e-01 2.91382042178499e-01 3.21040966146218e-01 -5.90849830383162e-01 
+3.21657666184827e-01 3.21657666184832e-01 
+task_energy dft%end%total mulliken atomic charges%6%double
+task_energy dft%begin%total mulliken shell charges%24%double
+1.99132418094570e+00 1.10258033136295e+00 5.98632145857890e-01 3.08322337246354e+00 
+1.88424127079813e+00 4.88720888301864e-03 5.33659877575176e-01 1.10573306631451e-01 
+6.43847736148735e-02 5.36996254498939e-01 7.87700172358975e-02 6.31927621189460e-02 
+1.99125547176215e+00 1.09378192056133e+00 6.00206027150818e-01 3.04488677828611e+00 
+1.85583503222085e+00 4.88460040191325e-03 5.36916982492125e-01 7.85404341983074e-02 
+6.28849171247402e-02 5.36916982492122e-01 7.85404341983060e-02 6.28849171247395e-02 
+task_energy dft%end%total mulliken shell charges%24%double
+task_energy dft%begin%iteration counter%1%int
+1 
+task_energy dft%end%iteration counter%1%int
+task_energy dft%begin%iterative total energy difference%1%double
+-1.89359600857965e+02 
+task_energy dft%end%iterative total energy difference%1%double
+task_energy dft%begin%iterative total density difference%1%double
+1.80139024501392e-02 
+task_energy dft%end%iterative total density difference%1%double
+task_energy dft%begin%iteration counter%1%int
+2 
+task_energy dft%end%iteration counter%1%int
+task_energy dft%begin%iterative total energy difference%1%double
+5.27424918453789e-03 
+task_energy dft%end%iterative total energy difference%1%double
+task_energy dft%begin%iterative total density difference%1%double
+9.31240768837078e-03 
+task_energy dft%end%iterative total density difference%1%double
+task_energy dft%begin%iteration counter%1%int
+3 
+task_energy dft%end%iteration counter%1%int
+task_energy dft%begin%iterative total energy difference%1%double
+-7.00514028823704e-02 
+task_energy dft%end%iterative total energy difference%1%double
+task_energy dft%begin%iterative total density difference%1%double
+1.18507028634913e-03 
+task_energy dft%end%iterative total density difference%1%double
+task_energy dft%begin%iteration counter%1%int
+4 
+task_energy dft%end%iteration counter%1%int
+task_energy dft%begin%iterative total energy difference%1%double
+-1.30324971789264e-03 
+task_energy dft%end%iterative total energy difference%1%double
+task_energy dft%begin%iterative total density difference%1%double
+1.85733334983781e-04 
+task_energy dft%end%iterative total density difference%1%double
+task_energy dft%begin%iteration counter%1%int
+5 
+task_energy dft%end%iteration counter%1%int
+task_energy dft%begin%iterative total energy difference%1%double
+-1.24893822999184e-05 
+task_energy dft%end%iterative total energy difference%1%double
+task_energy dft%begin%iterative total density difference%1%double
+8.56794857798689e-05 
+task_energy dft%end%iterative total density difference%1%double
+task_energy dft%begin%iteration counter%1%int
+6 
+task_energy dft%end%iteration counter%1%int
+task_energy dft%begin%iterative total energy difference%1%double
+-6.52531443279258e-06 
+task_energy dft%end%iterative total energy difference%1%double
+task_energy dft%begin%iterative total density difference%1%double
+8.94567800803648e-06 
+task_energy dft%end%iterative total density difference%1%double
+task_energy dft%begin%iteration counter%1%int
+7 
+task_energy dft%end%iteration counter%1%int
+task_energy dft%begin%iterative total energy difference%1%double
+-6.41306598936353e-08 
+task_energy dft%end%iterative total energy difference%1%double
+task_energy dft%begin%iterative total density difference%1%double
+2.01998993025291e-06 
+task_energy dft%end%iterative total density difference%1%double
+task_energy dft%begin%group class names%1%char
+e
+task_energy dft%end%group class names%1%char
+task_energy dft%begin%group irrep names%1%char
+a
+task_energy dft%end%group irrep names%1%char
+task_energy dft%begin%total mulliken atomic charges%6%double
+-3.19789398219800e-01 1.18855406343984e-01 1.29972953895963e-01 -2.50143375182196e-01 
+1.60552206803351e-01 1.60552206358669e-01 
+task_energy dft%end%total mulliken atomic charges%6%double
+task_energy dft%begin%total mulliken shell charges%24%double
+1.98862518245340e+00 1.06837666015506e+00 6.08863386599092e-01 2.88465889589950e+00 
+1.75871955680430e+00 1.05457163084481e-02 6.71280797474798e-01 1.37123335845570e-01 
+7.27404603356478e-02 7.03544748244204e-01 9.53907514665600e-02 7.10915463932730e-02 
+1.98864193048031e+00 1.07319245920919e+00 6.10683223675489e-01 2.88615515220751e+00 
+1.68081290460117e+00 1.06577050085262e-02 6.90103219919344e-01 7.77907729302061e-02 
+7.15538003470988e-02 6.90103220187796e-01 7.77907733167242e-02 7.15538001368111e-02 
+task_energy dft%end%total mulliken shell charges%24%double
+task_energy dft%begin%total mulliken atomic charges%6%double
+-1.65158852845245e-01 3.29797820229153e-02 5.94263059542028e-02 -8.64536202939625e-02 
+7.96031927292175e-02 7.96031924328184e-02 
+task_energy dft%end%total mulliken atomic charges%6%double
+task_energy dft%begin%total mulliken shell charges%24%double
+1.97229493880766e+00 8.52039177003079e-01 6.00149146262676e-01 2.71056212955013e+00 
+2.01056414881796e+00 1.95493124037435e-02 5.55300361883760e-01 2.15145066784709e-01 
+1.96574789308615e-01 5.77272882557997e-01 1.84386351328764e-01 1.78914460159036e-01 
+1.97228965298318e+00 8.49996091009838e-01 5.92031044046435e-01 2.70620031085208e+00 
+1.94579076997754e+00 2.01457514248890e-02 5.67970832280887e-01 1.73024094100313e-01 
+1.79401880889583e-01 5.67970832556337e-01 1.73024094338055e-01 1.79401880672789e-01 
+task_energy dft%end%total mulliken shell charges%24%double
+task_energy dft%begin%total dipole%3%double
+1.18929867119818e+00 1.25144321810028e+00 6.24009399707859e-10 
+task_energy dft%end%total dipole%3%double
+task_energy dft%begin%alpha electronic dipole%3%double
+5.94649335599093e-01 6.25721609050138e-01 3.12004699853929e-10 
+task_energy dft%end%alpha electronic dipole%3%double
+task_energy dft%begin%beta electronic dipole%3%double
+5.94649335599093e-01 6.25721609050138e-01 3.12004699853929e-10 
+task_energy dft%end%beta electronic dipole%3%double
+task_energy dft%begin%nuclear dipole%3%double
+-7.99360577730113e-15 0.00000000000000e+00 0.00000000000000e+00 
+task_energy dft%end%nuclear dipole%3%double
+task_energy dft%begin%total quadrupole%6%double
+-9.02229363495113e+00 -5.44807164836976e-02 1.96002281072083e-09 -8.71486074504794e+00 
+3.83084231003750e-10 -8.38791476555074e+00 
+task_energy dft%end%total quadrupole%6%double
+task_energy dft%begin%alpha electronic quadrupole%6%double
+-8.16225464860305e+01 -9.04753366515088e-02 9.80011405360415e-10 -6.43628046629476e+00 
+1.91542115501875e-10 -6.24035221565376e+00 
+task_energy dft%end%alpha electronic quadrupole%6%double
+task_energy dft%begin%beta electronic quadrupole%6%double
+-8.16225464860305e+01 -9.04753366515088e-02 9.80011405360415e-10 -6.43628046629476e+00 
+1.91542115501875e-10 -6.24035221565376e+00 
+task_energy dft%end%beta electronic quadrupole%6%double
+task_energy dft%begin%nuclear quadrupole%6%double
+1.54222799337110e+02 1.26469956819320e-01 0.00000000000000e+00 4.15770018754159e+00 
+0.00000000000000e+00 4.09278966575677e+00 
+task_energy dft%end%nuclear quadrupole%6%double
+task_energy dft%begin%molecular orbital energies dft alpha%48%double
+-1.91577815059569e+01 -1.90829748261773e+01 -1.02135898885767e+00 -9.47233422016658e-01 
+-5.53263493617916e-01 -4.87327531730057e-01 -4.05132893710805e-01 -3.46993966816552e-01 
+-3.18896063085768e-01 -2.60863000381897e-01 2.02161218994279e-02 9.12708629788853e-02 
+1.04245436265517e-01 2.25546324431453e-01 5.33890324858056e-01 5.82798768548121e-01 
+6.03187663152570e-01 6.47982498009688e-01 8.76473050825989e-01 9.44011177573126e-01 
+9.47791915788663e-01 9.74758975823101e-01 9.84978908997505e-01 1.05334341935482e+00 
+1.07669264362887e+00 1.29610977375305e+00 1.31299923420495e+00 1.36963079268337e+00 
+1.38289208563937e+00 1.47627614807681e+00 1.58118248254169e+00 1.58959081357627e+00 
+1.77032129721620e+00 1.82866148414065e+00 2.19214461566723e+00 2.21506703692192e+00 
+2.26205012429406e+00 2.43560173607556e+00 2.92473143652748e+00 2.96916530879286e+00 
+2.99286237511215e+00 3.04147929216112e+00 3.16230119129879e+00 3.22408351774605e+00 
+3.46982647562511e+00 3.54844269754111e+00 3.79478492833323e+00 3.86516792150236e+00 
+task_energy dft%end%molecular orbital energies dft alpha%48%double
+task_energy dft%begin%molecular orbital occupations dft alpha%48%double
+2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 
+2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 
+2.00000000000000e+00 2.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+task_energy dft%end%molecular orbital occupations dft alpha%48%double
+task_energy dft%begin%molecular orbital symmetries dft alpha%48%int
+1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 
+1 1 1 1 1 1 1 1 1 1 1 1 
+task_energy dft%end%molecular orbital symmetries dft alpha%48%int
+task_energy dft%begin%molecular orbital range dft alpha%2%int
+1 48 
+task_energy dft%end%molecular orbital range dft alpha%2%int
+task_energy dft%begin%molecular orbital vectors dft alpha%48 48%double
+ 0.0 -0.001 0.002 3*0.0 0.001 8*0.0 -0.003 8*0.0 0.989 -0.040 0.015 -0.001
+ -0.003 0.0 -0.001 4*0.0 -0.001 2*0.0 0.003 -0.002 0.0 -0.002 -0.003 0.003
+ -0.002 0.0 -0.002 0.003
+ 0.989 -0.040 0.017 -0.002 -0.002 0.0 0.001 4*0.0 0.001 2*0.0 0.002 -0.006
+ -0.003 2*0.0 0.002 -0.002 0.0 -0.003 3*0.0 0.002 3*0.0 -0.002 17*0.0
+ 0.015 0.032 0.001 0.007 0.004 0.0 -0.004 7*0.0 0.021 0.018 -0.001 0.001 0.0
+ 0.010 -0.002 0.001 -0.002 0.0 0.277 0.553 0.256 0.060 0.102 0.0 -0.001 0.002 0.0
+ 0.004 0.0 0.003 0.0 -0.002 0.204 0.010 -0.008 -0.012 -0.032 0.204 0.010 -0.008
+ -0.012 0.032
+ 0.276 0.550 0.257 0.070 0.097 0.0 -0.003 4*0.0 -0.006 2*0.0 0.198 0.019 -0.034
+ 0.008 0.0 0.209 0.015 0.016 -0.031 0.0 -0.018 -0.034 -0.020 -0.012 -0.008 0.0
+ 0.001 7*0.0 -0.016 3*0.0 0.003 -0.016 3*0.0 -0.003
+ 5*0.0 0.003 2*0.0 0.003 9*0.0 0.002 10*0.0 0.510 2*0.0 0.204 0.0 0.020 0.0
+ -0.012 0.0 0.327 0.096 -0.015 -0.022 -0.015 -0.327 -0.096 0.015 0.022 -0.015
+ 2*0.0 -0.003 0.384 -0.293 0.0 0.152 -0.115 0.0 0.006 3*0.0 0.021 0.317 0.117
+ -0.027 -0.010 0.0 -0.318 -0.111 0.005 0.028 0.0 0.012 0.021 0.053 -0.119
+ -0.058 0.0 -0.071 -0.027 0.0 -0.004 3*0.0 0.002 -0.047 -0.013 -0.003 0.0
+ 0.007 -0.047 -0.013 -0.003 0.0 -0.007
+ 0.027 0.049 0.111 0.072 -0.127 0.0 0.043 -0.067 5*0.0 0.006 0.031 -0.068
+ -0.008 -0.004 0.0 -0.106 -0.023 0.0 0.007 0.0 -0.104 -0.209 -0.344 0.314
+ 0.431 0.0 0.184 0.261 0.0 0.014 0.0 -0.008 0.0 -0.007 0.190 0.069 0.008 0.010
+ -0.026 0.190 0.069 0.008 0.010 0.026
+ -0.084 -0.167 -0.281 0.189 0.316 0.0 0.129 0.196 0.0 0.009 0.0 -0.007 0.0
+ -0.004 0.124 0.053 -0.004 0.021 0.0 0.158 0.072 0.018 -0.005 0.0 -0.024 -0.053
+ -0.061 -0.315 0.307 0.0 -0.245 0.232 0.0 -0.004 0.0 -0.003 0.0 -0.011 0.022
+ 0.014 -0.015 0.013 -0.002 0.022 0.014 -0.015 0.013 0.002
+ -0.065 -0.131 -0.191 0.308 0.276 0.0 0.208 0.178 0.0 0.012 0.0 -0.008 2*0.0
+ 0.151 -0.033 -0.012 0.015 0.0 0.110 0.037 0.021 2*0.0 -0.008 -0.018 -0.031
+ 0.398 -0.232 0.0 0.286 -0.179 0.0 0.007 3*0.0 0.012 0.007 0.023 0.019 -0.012
+ -0.002 0.007 0.023 0.019 -0.012 0.002
+ 5*0.0 0.634 2*0.0 0.495 0.0 0.015 0.0 -0.011 5*0.0 0.029 4*0.0 0.031 5*0.0
+ -0.010 8*0.0 -0.012 0.021 3*0.0 0.012 -0.021 3*0.0
+ 0.032 0.062 0.230 0.075 0.063 0.0 0.050 0.090 0.0 0.001 0.0 -0.003 0.0 -0.002
+ -0.019 -0.123 -0.003 2*0.0 -0.018 -0.276 0.001 0.002 0.0 0.104 0.179 0.922
+ 0.094 0.194 0.0 0.142 0.259 0.0 0.007 3*0.0 -0.005 -0.109 -0.771 2*0.0 -0.004
+ -0.109 -0.771 2*0.0 0.004
+ -0.089 -0.143 -0.868 0.013 -0.255 0.0 0.031 -0.394 0.0 -0.003 0.0 0.007 0.0
+ 0.007 0.066 0.209 -0.003 -0.003 0.0 0.126 1.285 3*0.0 0.020 0.021 0.282 0.120
+ 0.057 0.0 0.114 0.089 0.0 0.003 0.0 -0.004 0.0 0.003 -0.053 -0.271 0.001
+ -0.002 -0.004 -0.053 -0.271 0.001 -0.002 0.004
+ 5*0.0 -0.024 2*0.0 -0.009 3*0.0 -0.001 16*0.0 -0.369 2*0.0 -0.601 0.0 -0.007 0.0
+ 0.003 0.0 0.112 1.299 0.003 0.005 0.002 -0.112 -1.299 -0.003 -0.005 0.002
+ -0.060 -0.128 -0.465 -0.330 0.143 0.0 -0.549 0.239 0.0 -0.004 0.0 0.003 0.0
+ -0.005 0.166 1.791 -0.002 0.005 0.0 -0.053 -0.893 0.0 -0.003 0.0 -0.032 -0.101
+ 0.059 0.243 0.073 0.0 0.282 0.082 0.0 0.006 0.0 -0.010 0.0 0.011 -0.045 -0.265 2*0.0
+ -0.006 -0.045 -0.265 2*0.0 0.006
+ 5*0.0 0.067 2*0.0 -0.031 3*0.0 0.001 5*0.0 -0.036 4*0.0 0.007 5*0.0 -0.287 2*0.0
+ -0.404 0.0 0.085 0.0 -0.057 0.0 0.965 -0.823 0.060 0.091 0.043 -0.965 0.823
+ -0.060 -0.091 0.043
+ -0.022 -0.075 -0.068 0.200 -0.156 0.0 0.234 -0.235 0.0 -0.025 3*0.0 -0.097
+ -0.919 1.106 -0.109 -0.064 0.0 0.952 -0.886 0.035 0.118 0.0 -0.019 -0.022
+ -0.168 -0.086 0.038 0.0 0.169 -0.114 0.0 0.008 0.0 0.016 0.0 -0.011 0.197
+ -0.157 -0.034 0.006 0.027 0.197 -0.157 -0.034 0.006 -0.027
+ -0.044 -0.154 0.090 -0.104 -0.055 0.0 -0.073 0.007 0.0 -0.012 0.0 -0.026 0.0
+ 0.019 0.448 -0.247 0.078 -0.030 0.0 0.152 -0.062 -0.054 0.036 0.0 -0.120
+ -0.471 0.541 -0.053 -0.287 0.0 -0.146 0.012 0.0 0.042 0.0 0.074 0.0 -0.009
+ 0.777 -0.597 0.045 0.031 0.186 0.777 -0.597 0.045 0.031 -0.186
+ 0.075 0.271 -0.441 0.173 0.328 0.0 -0.075 2*0.0 0.045 0.0 0.077 0.0 -0.006
+ -0.724 0.862 -0.181 0.084 0.0 -0.831 0.548 0.133 -0.164 0.0 -0.025 -0.053
+ -0.007 -0.100 -0.119 0.0 0.164 0.020 0.0 0.013 0.0 0.036 0.0 -0.016 0.314
+ -0.311 -0.031 0.007 0.084 0.314 -0.311 -0.031 0.007 -0.084
+ 0.030 0.092 0.176 -0.155 -0.227 0.0 0.325 0.267 0.0 0.003 3*0.0 -0.017 -0.309
+ 0.086 0.055 0.094 0.0 -0.030 -0.167 0.042 0.065 0.0 0.083 0.334 0.078 0.206
+ -0.780 0.0 -0.067 1.050 3*0.0 -0.009 0.0 0.002 -0.287 -0.045 0.043 0.080
+ 0.036 -0.287 -0.045 0.043 0.080 -0.036
+ 5*0.0 0.833 2*0.0 -0.866 0.0 0.003 7*0.0 -0.059 4*0.0 -0.006 5*0.0 0.400 2*0.0
+ -0.875 0.0 -0.023 0.0 0.011 0.0 0.116 0.514 -0.039 -0.070 -0.106 -0.116 -0.514
+ 0.039 0.070 -0.106
+ 0.163 0.731 -0.339 -0.370 -0.515 0.0 0.608 0.733 0.0 0.009 0.0 0.013 0.0
+ -0.004 -0.358 -0.117 0.072 0.027 0.0 -0.336 0.163 0.035 0.075 0.0 -0.051
+ -0.206 -0.057 0.248 0.281 0.0 -0.370 -0.438 0.0 -0.004 0.0 0.017 0.0 -0.002
+ 0.200 0.028 -0.061 -0.083 0.009 0.200 0.028 -0.061 -0.083 -0.009
+ 5*0.0 0.485 2*0.0 -0.548 0.0 -0.001 0.0 -0.007 5*0.0 0.094 4*0.0 -0.034 5*0.0
+ -0.652 2*0.0 1.500 0.0 0.013 0.0 -0.008 0.0 -0.321 -0.676 0.054 0.084 0.194
+ 0.321 0.676 -0.054 -0.084 0.194
+ -0.027 -0.195 0.457 -0.323 -0.154 0.0 0.448 0.308 0.0 0.013 0.0 0.002 0.0
+ 0.011 -0.183 0.120 0.116 0.073 0.0 -0.218 -0.073 0.067 0.060 0.0 -0.058 -0.445
+ 1.202 -0.744 0.048 0.0 1.012 0.261 0.0 0.010 0.0 -0.024 0.0 0.010 -0.301
+ -0.329 0.157 0.114 0.027 -0.301 -0.329 0.157 0.114 -0.027
+ 0.068 0.434 -0.793 -0.554 0.467 0.0 1.155 -1.181 0.0 -0.011 0.0 -0.010 0.0
+ 0.027 -0.077 -0.772 0.183 -0.111 0.0 0.514 0.941 0.043 -0.284 0.0 0.069 0.405
+ -0.648 -0.007 0.001 0.0 -0.195 -0.146 0.0 0.005 0.0 0.006 0.0 0.006 0.138
+ 0.176 0.011 -0.037 -0.027 0.138 0.176 0.011 -0.037 0.027
+ 0.149 0.888 -1.438 0.166 0.125 0.0 -0.142 -0.477 0.0 -0.021 0.0 -0.004 0.0
+ -0.005 0.091 0.080 -0.034 -0.091 0.0 0.348 0.403 -0.067 -0.146 0.0 -0.207
+ -1.277 2.196 0.145 -0.090 0.0 0.086 0.409 0.0 0.005 0.0 -0.054 0.0 -0.009
+ -0.407 -0.384 0.080 0.213 -0.028 -0.407 -0.384 0.080 0.213 0.028
+ -0.130 -0.861 1.803 -0.106 0.171 0.0 0.648 -0.461 0.0 0.101 0.0 -0.006 0.0
+ -0.029 -0.265 -1.471 0.281 0.363 0.0 -0.002 0.240 0.420 0.107 0.0 -0.115
+ -0.743 1.208 0.335 0.084 0.0 -0.454 -0.009 0.0 -0.033 0.0 -0.011 0.0 -0.029
+ -0.208 0.033 -0.099 0.058 0.028 -0.208 0.033 -0.099 0.058 -0.028
+ 5*0.0 -0.007 2*0.0 0.016 0.0 0.006 0.0 0.010 5*0.0 -0.063 4*0.0 0.043 5*0.0
+ -0.010 2*0.0 0.024 0.0 -0.096 0.0 -0.146 0.0 -0.007 -0.007 0.555 -0.365 0.007
+ 0.007 0.007 -0.555 0.365 0.007
+ 0.049 0.390 -0.941 0.035 0.034 0.0 -0.277 -0.356 0.0 0.008 0.0 -0.039 0.0
+ -0.007 0.273 0.370 -0.060 0.178 0.0 0.348 0.010 0.034 -0.038 0.0 -0.044 -0.420
+ 1.184 -0.139 -0.059 0.0 0.688 0.924 0.0 -0.144 0.0 0.081 0.0 0.097 -0.618
+ -0.169 -0.150 -0.425 0.414 -0.618 -0.169 -0.150 -0.425 -0.414
+ 5*0.0 0.007 2*0.0 -0.051 0.0 0.113 0.0 0.131 5*0.0 -0.609 4*0.0 0.703 5*0.0
+ -0.075 2*0.0 0.141 0.0 -0.011 0.0 0.016 0.0 -0.051 -0.022 -0.076 -0.015 0.063
+ 0.051 0.022 0.076 0.015 0.063
+ -0.104 -0.788 1.739 -0.155 2*0.0 0.839 0.595 0.0 -0.120 0.0 0.096 0.0 0.031
+ -0.565 -0.587 0.090 -0.438 0.0 -0.555 -0.036 -0.475 -0.074 0.0 -0.054 -0.419
+ 0.891 0.059 -0.048 0.0 0.271 0.213 0.0 -0.100 0.0 0.018 0.0 -0.073 -0.295
+ -0.045 -0.365 0.092 0.121 -0.295 -0.045 -0.365 0.092 -0.121
+ 5*0.0 -0.008 2*0.0 -0.562 0.0 0.156 0.0 -0.131 5*0.0 0.739 4*0.0 0.697 5*0.0
+ 0.050 2*0.0 0.008 0.0 0.016 0.0 -0.004 0.0 -0.013 0.006 0.080 0.095 -0.099
+ 0.013 -0.006 -0.080 -0.095 -0.099
+ -0.054 -0.547 1.789 0.145 0.034 0.0 0.776 0.287 0.0 -0.059 0.0 0.099 0.0
+ -0.013 -0.758 -1.014 0.388 -0.213 0.0 -0.405 0.104 -0.242 -0.045 0.0 -0.048
+ -0.334 0.569 0.194 0.026 0.0 -0.772 0.293 0.0 0.064 0.0 -0.014 0.0 0.167
+ -0.120 0.080 0.500 -0.322 0.008 -0.120 0.080 0.500 -0.322 -0.008
+ 5*0.0 0.024 2*0.0 0.078 0.0 -0.021 0.0 0.067 5*0.0 -0.213 4*0.0 -0.069 5*0.0
+ -0.032 2*0.0 0.854 0.0 -0.031 0.0 0.018 0.0 -0.361 -0.093 0.355 0.552 -0.448
+ 0.361 0.093 -0.355 -0.552 -0.448
+ -0.004 -0.032 0.095 -0.026 0.021 0.0 0.695 -0.514 0.0 0.007 0.0 0.003 0.0
+ -0.030 -0.359 -0.199 0.061 0.823 0.0 0.331 0.123 -0.754 -0.236 0.0 0.006
+ 0.055 -0.118 0.026 0.073 0.0 -0.113 -0.205 0.0 0.024 0.0 -0.002 0.0 -0.040
+ 0.094 0.021 0.019 0.057 -0.027 0.094 0.021 0.019 0.057 0.027
+ 5*0.0 -0.009 2*0.0 0.011 0.0 -0.002 0.0 -0.006 5*0.0 0.013 10*0.0 0.745 2*0.0
+ 0.139 0.0 -0.146 0.0 0.097 0.0 -0.213 -0.337 0.291 0.448 0.685 0.213 0.337
+ -0.291 -0.448 0.685
+ 0.025 0.154 -0.153 0.236 -0.113 0.0 -0.056 0.017 0.0 -0.013 0.0 0.011 0.0
+ -0.039 -0.092 0.137 0.339 -0.018 0.0 0.039 0.039 0.059 -0.183 0.0 0.160 0.844
+ 0.440 0.234 0.459 0.0 0.283 0.117 0.0 -0.207 0.0 -0.181 0.0 0.077 -0.349
+ -0.195 0.188 0.429 0.676 -0.349 -0.195 0.188 0.429 -0.676
+ 0.098 0.487 0.469 -0.196 0.638 0.0 0.005 0.187 0.0 0.066 0.0 0.181 0.0 0.118
+ -0.134 0.120 -0.073 -0.041 0.0 -0.441 -0.380 -0.323 1.168 0.0 0.026 0.125
+ 0.151 0.072 0.083 0.0 0.003 0.068 0.0 -0.038 0.0 -0.042 0.0 0.028 -0.092
+ -0.040 0.066 0.067 0.136 -0.092 -0.040 0.066 0.067 -0.136
+ 0.130 0.742 -0.053 0.597 0.061 0.0 -0.111 0.086 0.0 0.037 0.0 0.211 0.0 -0.118
+ -0.216 0.181 1.105 -0.015 0.0 -0.107 -0.075 -0.054 0.147 0.0 0.006 0.117
+ -0.732 -0.268 -0.141 0.0 0.404 -0.186 0.0 0.004 0.0 0.103 0.0 -0.042 0.205
+ 0.075 -0.249 -0.036 -0.208 0.205 0.075 -0.249 -0.036 0.208
+ -0.003 -0.015 0.006 -0.007 -0.010 0.0 0.044 -0.009 0.0 0.033 0.0 -0.004 0.0
+ 0.002 0.006 -0.007 0.019 0.015 0.0 0.008 0.022 -0.024 -0.025 2*0.0 0.007
+ -0.018 -0.019 0.006 0.0 0.275 -0.176 0.0 0.411 0.0 0.004 0.0 0.942 0.008
+ -0.002 -0.358 0.231 -0.004 0.008 -0.002 -0.358 0.231 0.004
+ 5*0.0 0.006 2*0.0 -0.100 0.0 -0.212 0.0 0.304 5*0.0 0.170 4*0.0 0.100 5*0.0
+ 0.012 2*0.0 -0.017 0.0 0.553 0.0 0.816 0.0 -0.001 0.002 0.305 -0.199 0.011
+ 0.001 -0.002 -0.305 0.199 0.011
+ 5*0.0 -0.012 2*0.0 0.283 0.0 0.820 0.0 -0.514 5*0.0 -0.358 4*0.0 -0.421 5*0.0
+ -0.029 2*0.0 0.024 0.0 0.157 0.0 0.322 0.0 0.010 -0.003 0.108 -0.072 -0.025
+ -0.010 0.003 -0.108 0.072 -0.025
+ 8*0.0 -0.013 0.0 0.602 0.0 0.852 5*0.0 0.404 4*0.0 -0.361 5*0.0 0.044 2*0.0
+ -0.025 0.0 -0.020 0.0 -0.151 0.0 -0.016 -0.011 -0.037 0.032 0.042 0.016 0.011
+ 0.037 -0.032 0.042
+ 0.010 0.091 -0.210 0.033 0.002 0.0 -0.138 -0.076 0.0 -0.226 0.0 0.100 0.0
+ 0.036 0.105 0.138 0.044 0.086 0.0 0.061 -0.023 0.116 0.023 0.0 0.008 -0.034
+ 0.461 -0.017 0.020 0.0 0.382 0.440 0.0 0.761 0.0 -0.653 0.0 -0.327 -0.295
+ -0.074 -0.196 -0.252 0.374 -0.295 -0.074 -0.196 -0.252 -0.374
+ 0.0 -0.090 0.524 0.006 0.016 0.0 0.323 0.415 0.0 0.949 0.0 -0.364 0.0 -0.257
+ -0.275 -0.078 0.095 -0.478 0.0 -0.296 -0.055 -0.480 -0.024 0.0 -0.007 -0.048
+ 0.032 -0.018 -0.038 0.0 0.035 0.107 0.0 0.108 0.0 -0.240 0.0 -0.076 -0.008
+ 0.004 -0.058 -0.112 0.049 -0.008 0.004 -0.058 -0.112 -0.049
+ 0.018 0.033 0.457 0.048 0.081 0.0 0.121 0.224 0.0 -0.018 0.0 -0.280 0.0 -0.013
+ -0.274 0.001 0.164 -0.082 0.0 -0.309 -0.080 -0.080 0.193 0.0 0.078 0.179
+ 1.870 0.197 0.318 0.0 0.504 0.745 0.0 0.613 0.0 0.894 0.0 -0.271 -1.134 -0.234
+ 0.256 0.408 0.612 -1.134 -0.234 0.256 0.408 -0.612
+ 0.070 0.110 1.967 0.202 0.311 0.0 0.560 0.702 0.0 -0.461 0.0 -1.025 0.0 0.061
+ -1.072 -0.362 0.760 0.032 0.0 -1.170 -0.202 -0.188 0.779 0.0 -0.020 -0.053
+ -0.471 -0.061 -0.077 0.0 -0.157 -0.232 0.0 -0.141 0.0 -0.217 0.0 0.075 0.294
+ 0.100 -0.092 -0.099 -0.170 0.294 0.100 -0.092 -0.099 0.170
+ 5*0.0 0.008 2*0.0 0.018 3*0.0 -0.070 5*0.0 -0.090 4*0.0 0.002 5*0.0 0.484 2*0.0
+ 1.144 0.0 1.123 0.0 -0.724 0.0 -1.077 -0.275 0.281 0.431 0.627 1.077 0.275
+ -0.281 -0.431 0.627
+ -0.002 -0.043 0.201 0.375 -0.274 0.0 0.974 -0.663 0.0 0.320 0.0 -0.051 0.0
+ 1.299 -1.110 -0.421 0.856 0.019 0.0 0.995 0.294 0.165 -0.753 2*0.0 -0.016
+ 0.028 -0.009 -0.006 0.0 -0.031 -0.008 0.0 0.011 0.0 -0.009 0.0 -0.009 -0.006
+ 0.041 -0.022 -0.012 -0.007 -0.006 0.041 -0.022 -0.012 0.007
+task_energy dft%end%molecular orbital vectors dft alpha%48 48%double
+task_energy dft%begin%total energy%1%double
+-1.52727614113821e+02 
+task_energy dft%end%total energy%1%double
+task_energy dft%begin%nuclear repulsion energy%1%double
+3.66980862263869e+01 
+task_energy dft%end%nuclear repulsion energy%1%double
+task_energy dft%begin%coulomb energy%1%double
+1.12116533596100e+02 
+task_energy dft%end%coulomb energy%1%double
+task_energy dft%begin%exchange energy%1%double
+-1.87172657907057e+01 
+task_energy dft%end%exchange energy%1%double
+task_energy dft%begin%exit%2%char
+dft
+ok
+task_energy dft%end%exit%1%char
+task_energy%begin%entry%1%char
+task_energy
+task_energy%end%entry%1%char
+task_energy task_energy task_energy task_energy task_energy%begin%entry%1%char
+dft
+task_energy task_energy task_energy task_energy task_energy%end%entry%1%char
+task_energy task_energy task_energy task_energy task_energy dft%begin%total mulliken atomic charges%6%double
+2.56250008947668e-03 -2.55307184821738e-02 -2.30215641791517e-05 -6.14861429460538e-01 
+3.18926334708708e-01 3.18926334708707e-01 
+task_energy task_energy task_energy task_energy task_energy dft%end%total mulliken atomic charges%6%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total mulliken shell charges%24%double
+2.80254931359064e-08 2.49236845411541e-05 -1.70275269834121e-03 -1.91777349498446e-05 
+-8.48581630111870e-04 -1.69397361080459e-05 -2.13718534736540e-04 2.76904107286998e-02 
+-1.94597371178950e-03 -1.86032369848780e-05 4.01924357070583e-05 1.43236545697143e-06 
+1.99129921041242e+00 1.10022382329756e+00 5.98660327410901e-01 3.06924093234904e+00 
+1.85050346477531e+00 4.93367121529882e-03 5.39025371575888e-01 7.80002873525339e-02 
+6.40480063628701e-02 5.39025371575889e-01 7.80002873525330e-02 6.40480063628704e-02 
+task_energy task_energy task_energy task_energy task_energy dft%end%total mulliken shell charges%24%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iteration counter%1%int
+1 
+task_energy task_energy task_energy task_energy task_energy dft%end%iteration counter%1%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total energy difference%1%double
+-8.55227204768770e+01 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total energy difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total density difference%1%double
+1.44400206291734e-02 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total density difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iteration counter%1%int
+2 
+task_energy task_energy task_energy task_energy task_energy dft%end%iteration counter%1%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total energy difference%1%double
+7.30619095809004e-03 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total energy difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total density difference%1%double
+7.42014805713060e-03 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total density difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iteration counter%1%int
+3 
+task_energy task_energy task_energy task_energy task_energy dft%end%iteration counter%1%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total energy difference%1%double
+-4.32900558541007e-02 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total energy difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total density difference%1%double
+9.00869741365001e-04 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total density difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iteration counter%1%int
+4 
+task_energy task_energy task_energy task_energy task_energy dft%end%iteration counter%1%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total energy difference%1%double
+-7.20696885480265e-04 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total energy difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total density difference%1%double
+7.81303535894759e-05 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total density difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iteration counter%1%int
+5 
+task_energy task_energy task_energy task_energy task_energy dft%end%iteration counter%1%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total energy difference%1%double
+-7.28495858481892e-06 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total energy difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total density difference%1%double
+6.35333515264269e-06 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total density difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iteration counter%1%int
+6 
+task_energy task_energy task_energy task_energy task_energy dft%end%iteration counter%1%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total energy difference%1%double
+-2.35586838925883e-08 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total energy difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%iterative total density difference%1%double
+6.17320473317561e-07 
+task_energy task_energy task_energy task_energy task_energy dft%end%iterative total density difference%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total mulliken atomic charges%6%double
+9.44991328688581e-03 -7.47856952000837e-02 7.06438471998011e-04 -2.34206092108607e-01 
+1.49417718075593e-01 1.49417717474216e-01 
+task_energy task_energy task_energy task_energy task_energy dft%end%total mulliken atomic charges%6%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total mulliken shell charges%24%double
+-2.55340464990946e-07 2.50796253002258e-04 -6.28618878024013e-03 -1.80943463748198e-05 
+-3.36362849579125e-03 -3.25425770168795e-05 1.62134977564419e-04 7.72094027856442e-02 
+-2.58584256312490e-03 -1.82133287784575e-05 -6.97311031626080e-04 9.08588840652682e-06 
+1.98864932374579e+00 1.07489521524091e+00 6.08062938586031e-01 2.88239845557874e+00 
+1.66930198439494e+00 1.08981745621995e-02 6.96207284481493e-01 8.15804760617375e-02 
+7.27945213811765e-02 6.96207284876554e-01 8.15804765201028e-02 7.27945211291274e-02 
+task_energy task_energy task_energy task_energy task_energy dft%end%total mulliken shell charges%24%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total mulliken atomic charges%6%double
+-1.66948772803556e-03 -7.40363160675915e-02 -1.16004883217491e-03 -7.18430327146820e-02 
+7.43544428821478e-02 7.43544424603364e-02 
+task_energy task_energy task_energy task_energy task_energy dft%end%total mulliken atomic charges%6%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total mulliken shell charges%24%double
+6.33402790544907e-07 7.43365099365039e-06 5.74630029901555e-05 2.04420329777621e-05 
+1.55699234401377e-03 2.65232942696807e-05 4.94940880942562e-03 6.35504438269524e-02 
+5.53646343121355e-03 8.26747569535822e-06 1.14855006027149e-03 3.23129620806264e-06 
+1.97230508552099e+00 8.50103040767322e-01 5.90570937423438e-01 2.70165932110244e+00 
+1.93670113782170e+00 2.05035100787910e-02 5.71797911110920e-01 1.74331386971095e-01 
+1.79516259035837e-01 5.71797911485118e-01 1.74331387289438e-01 1.79516258765107e-01 
+task_energy task_energy task_energy task_energy task_energy dft%end%total mulliken shell charges%24%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total dipole%3%double
+5.08472828066889e-01 6.56081158709838e-01 8.11908762443636e-10 
+task_energy task_energy task_energy task_energy task_energy dft%end%total dipole%3%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%alpha electronic dipole%3%double
+-1.34524186126345e+01 3.03474141503379e-01 4.05954381221818e-10 
+task_energy task_energy task_energy task_energy task_energy dft%end%alpha electronic dipole%3%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%beta electronic dipole%3%double
+-1.34524186126345e+01 3.03474141503379e-01 4.05954381221818e-10 
+task_energy task_energy task_energy task_energy task_energy dft%end%beta electronic dipole%3%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%nuclear dipole%3%double
+2.74133100533358e+01 4.91328757030800e-02 0.00000000000000e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%nuclear dipole%3%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total quadrupole%6%double
+-2.45434987764449e+00 2.11473367954888e+00 2.36850006274381e-09 -4.70018306208815e+00 
+4.84414730550498e-10 -3.23551814513039e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%total quadrupole%6%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%alpha electronic quadrupole%6%double
+-3.90923694031941e+01 5.42556316312706e-01 1.18425003137190e-09 -3.03894483732238e+00 
+2.42207365275249e-10 -3.66415390544358e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%alpha electronic quadrupole%6%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%beta electronic quadrupole%6%double
+-3.90923694031941e+01 5.42556316312706e-01 1.18425003137190e-09 -3.03894483732238e+00 
+2.42207365275249e-10 -3.66415390544358e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%beta electronic quadrupole%6%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%nuclear quadrupole%6%double
+7.57303889287437e+01 1.02962104692347e+00 0.00000000000000e+00 1.37770661255660e+00 
+0.00000000000000e+00 4.09278966575677e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%nuclear quadrupole%6%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%molecular orbital energies dft alpha%48%double
+-1.91280705065806e+01 -9.91375915606146e-01 -5.25604767738132e-01 -3.74996819260683e-01 
+-3.01281699358001e-01 4.00675839343309e-02 1.22590349880242e-01 1.30830824990815e-01 
+2.59403640971531e-01 5.29309583837005e-01 5.55192115480208e-01 6.36278537561424e-01 
+6.66594767943640e-01 7.17190856101348e-01 8.70110115946253e-01 9.16886753595208e-01 
+9.98613164615191e-01 1.02846507999429e+00 1.16054628216542e+00 1.33872333896688e+00 
+1.40128475961407e+00 1.48351494176466e+00 1.71448087325861e+00 1.77375234232885e+00 
+1.85147476924427e+00 2.02055390692831e+00 2.07516298846156e+00 2.21720790592519e+00 
+2.24481675425963e+00 2.25700424833408e+00 2.34033089649773e+00 2.46728804894648e+00 
+2.71089879284376e+00 2.95762628635290e+00 3.00411054083585e+00 3.00737251964540e+00 
+3.19611887605194e+00 3.50261734704746e+00 3.81878378674773e+00 4.47826833178512e+00 
+4.56454887292927e+00 4.71903391106748e+00 4.83876091949431e+00 5.05111263374127e+00 
+5.26296684700605e+00 6.44897928852184e+00 7.09217897497633e+00 3.48194511783398e+01 
+task_energy task_energy task_energy task_energy task_energy dft%end%molecular orbital energies dft alpha%48%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%molecular orbital occupations dft alpha%48%double
+2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 
+2.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%molecular orbital occupations dft alpha%48%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%molecular orbital symmetries dft alpha%48%int
+1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 
+1 1 1 1 1 1 1 1 1 1 1 1 
+task_energy task_energy task_energy task_energy task_energy dft%end%molecular orbital symmetries dft alpha%48%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%molecular orbital range dft alpha%2%int
+1 48 
+task_energy task_energy task_energy task_energy task_energy dft%end%molecular orbital range dft alpha%2%int
+task_energy task_energy task_energy task_energy task_energy dft%begin%molecular orbital vectors dft alpha%48 48%double
+ 2*0.0 0.002 3*0.0 0.001 8*0.0 -0.003 8*0.0 0.989 -0.040 0.015 -0.001 -0.003 0.0
+ -0.001 4*0.0 -0.001 2*0.0 0.003 -0.002 0.0 -0.002 -0.003 0.003 -0.002 0.0
+ -0.002 0.003
+ 0.0 0.002 -0.010 3*0.0 -0.004 8*0.0 0.016 -0.001 3*0.0 -0.002 3*0.0 0.277
+ 0.553 0.252 0.066 0.102 0.0 0.004 2*0.0 0.005 0.0 0.003 0.0 -0.002 0.207
+ 0.011 -0.008 -0.012 -0.032 0.207 0.011 -0.008 -0.012 0.032
+ 29*0.0 0.508 2*0.0 0.200 0.0 0.020 0.0 -0.013 0.0 0.330 0.102 -0.014 -0.022
+ -0.015 -0.330 -0.102 0.014 0.022 -0.015
+ 0.0 -0.006 0.038 3*0.0 0.017 -0.002 5*0.0 0.001 -0.001 -0.093 0.006 2*0.0
+ -0.002 0.019 3*0.0 -0.110 -0.221 -0.357 0.304 0.458 0.0 0.167 0.282 0.0 0.015 0.0
+ -0.008 0.0 -0.007 0.197 0.076 0.009 0.011 -0.026 0.197 0.076 0.009 0.011
+ 0.026
+ 0.0 -0.004 0.037 3*0.0 0.010 -0.002 5*0.0 0.001 0.0 -0.083 0.009 -0.001 0.0
+ 0.001 -0.004 3*0.0 0.002 0.0 0.010 0.531 -0.354 0.0 0.387 -0.272 0.0 0.007 3*0.0
+ 0.018 -0.003 0.011 0.027 -0.017 0.0 -0.003 0.011 0.027 -0.017 1*0.0
+ 0.0 -0.006 0.071 3*0.0 0.004 0.031 3*0.0 -0.002 2*0.0 0.009 -0.131 0.010 2*0.0
+ 0.002 -0.158 -0.004 0.009 0.0 0.103 0.170 0.949 0.106 0.194 0.0 0.145 0.267 0.0
+ 0.008 3*0.0 -0.004 -0.108 -0.788 2*0.0 -0.003 -0.108 -0.788 2*0.0 0.003
+ 8*0.0 0.011 9*0.0 -0.003 10*0.0 -0.366 2*0.0 -0.605 0.0 -0.008 0.0 0.005 0.0
+ 0.102 1.310 0.003 0.004 0.0 -0.102 -1.310 -0.003 -0.004 1*0.0
+ 0.0 0.047 -0.396 0.003 0.003 0.0 -0.085 -0.149 0.0 0.003 0.0 0.011 0.0 0.001 0.0
+ 0.640 -0.030 0.009 0.0 -0.011 0.847 0.019 -0.042 0.0 0.010 0.003 0.230 0.151
+ 0.060 0.0 0.181 0.096 0.0 0.004 0.0 -0.005 0.0 0.004 -0.052 -0.289 0.0 -0.001
+ -0.003 -0.052 -0.289 0.0 -0.001 0.003
+ 0.0 -0.011 0.042 0.004 2*0.0 -0.214 0.124 0.0 -0.004 3*0.0 -0.016 -0.048
+ 1.591 -0.042 -0.005 0.0 0.046 -1.354 -0.006 0.046 0.0 -0.029 -0.080 -0.025
+ 0.163 0.062 0.0 0.237 0.042 0.0 0.006 0.0 -0.007 0.0 0.007 -0.010 -0.190
+ -0.004 0.002 -0.003 -0.010 -0.190 -0.004 0.002 0.003
+ -0.003 -0.261 1.619 0.019 0.019 0.0 -0.218 -0.172 0.0 -0.005 0.0 -0.004 0.0
+ -0.005 0.025 -0.660 0.016 2*0.0 0.008 -0.479 -0.005 0.038 2*0.0 0.014 -0.014
+ -0.186 -0.074 0.0 -0.049 -0.054 0.0 0.008 0.0 0.022 0.0 -0.010 0.211 -0.025
+ 0.006 0.012 0.044 0.211 -0.025 0.006 0.012 -0.044
+ 5*0.0 0.015 2*0.0 -0.209 0.0 -0.001 7*0.0 -0.012 4*0.0 0.007 5*0.0 -0.289 2*0.0
+ -0.395 0.0 0.083 0.0 -0.055 0.0 0.942 -0.789 0.060 0.091 0.044 -0.942 0.789
+ -0.060 -0.091 0.044
+ 0.0 0.063 -0.414 -0.007 -0.004 0.0 0.106 0.057 0.0 0.002 3*0.0 0.002 -0.014
+ 0.307 0.0 -0.005 0.0 0.006 0.115 -0.001 -0.006 0.0 -0.126 -0.479 0.509 -0.054
+ -0.301 0.0 -0.063 0.021 0.0 0.043 0.0 0.080 0.0 -0.014 0.825 -0.684 0.029
+ 0.030 0.203 0.825 -0.684 0.029 0.030 -0.203
+ 5*0.0 -0.061 2*0.0 1.021 0.0 0.003 0.0 -0.003 5*0.0 -0.016 4*0.0 -0.019 5*0.0
+ -0.084 2*0.0 -0.007 0.0 0.025 0.0 -0.014 0.0 0.201 -0.264 0.018 0.031 0.012
+ -0.201 0.264 -0.018 -0.031 0.012
+ 0.0 -0.132 1.432 -0.020 -0.034 0.0 0.654 1.011 0.0 -0.010 0.0 -0.038 2*0.0
+ -0.031 -0.733 0.147 -0.015 0.0 -0.093 -0.584 -0.058 0.140 0.0 0.021 0.056
+ 0.077 -0.011 -0.064 0.0 -0.090 0.103 0.0 -0.002 0.0 -0.004 0.0 0.004 -0.092
+ 0.094 0.028 0.001 -0.005 -0.092 0.094 0.028 0.001 0.005
+ 0.0 -0.007 0.194 -0.032 0.023 0.0 1.225 -0.879 0.0 0.013 0.0 -0.004 0.0 0.059
+ -0.078 -1.146 0.153 0.020 0.0 0.093 0.907 0.017 -0.128 0.0 0.073 0.302 -0.060
+ -0.150 -0.251 0.0 0.028 0.319 3*0.0 -0.005 0.0 0.002 -0.130 0.108 0.052 0.031
+ -0.003 -0.130 0.108 0.052 0.031 0.003
+ 0.0 -0.005 -0.090 0.014 -0.006 0.0 -0.456 0.164 0.0 -0.005 0.0 0.002 0.0
+ -0.014 0.056 0.366 -0.038 0.035 0.0 -0.060 -0.273 0.001 0.019 0.0 0.074 0.311
+ 0.008 0.331 -0.787 0.0 -0.170 1.035 3*0.0 -0.012 0.0 0.002 -0.270 -0.035
+ 0.027 0.083 0.023 -0.270 -0.035 0.027 0.083 -0.023
+ 5*0.0 0.001 2*0.0 -0.049 3*0.0 0.003 5*0.0 0.048 4*0.0 -0.004 5*0.0 -0.766 2*0.0
+ 1.749 0.0 0.020 0.0 -0.013 0.0 -0.354 -0.824 0.067 0.102 0.225 0.354 0.824
+ -0.067 -0.102 0.225
+ 0.0 0.019 -0.351 0.007 -0.004 0.0 -0.299 0.162 0.0 -0.004 0.0 0.003 0.0 -0.010
+ -0.035 0.773 -0.034 0.017 0.0 -0.017 -0.237 0.010 0.019 0.0 -0.110 -0.775
+ 1.833 -0.665 -0.131 0.0 1.128 0.605 0.0 0.012 0.0 -0.042 0.0 0.006 -0.483
+ -0.499 0.178 0.203 0.023 -0.483 -0.499 0.178 0.203 -0.023
+ 0.0 0.020 0.547 0.013 0.005 0.0 0.360 -0.295 0.0 0.005 0.0 -0.020 0.0 0.039
+ 0.332 -1.487 0.222 -0.015 2*0.0 0.500 -0.046 -0.034 0.0 -0.215 -1.313 2.062
+ 0.480 0.061 0.0 -0.622 0.073 3*0.0 -0.051 0.0 -0.013 -0.295 -0.123 0.045
+ 0.166 -0.055 -0.295 -0.123 0.045 0.166 0.055
+ 8*0.0 0.008 9*0.0 -0.011 4*0.0 0.002 8*0.0 0.002 0.0 -0.094 0.0 -0.145 3*0.0
+ 0.559 -0.364 3*0.0 -0.559 0.364 1*0.0
+ 0.0 0.016 0.046 0.003 -0.005 0.0 0.033 -0.045 3*0.0 0.003 0.0 0.006 0.030
+ -0.090 0.014 0.093 0.0 -0.081 0.064 0.024 -0.029 0.0 -0.082 -0.681 1.638
+ -0.042 -0.056 0.0 0.601 0.957 0.0 -0.162 0.0 0.078 0.0 0.076 -0.712 -0.173
+ -0.227 -0.385 0.430 -0.712 -0.173 -0.227 -0.385 -0.430
+ 0.0 -0.027 0.077 0.038 -0.008 0.0 -0.250 0.061 0.0 0.004 0.0 -0.028 0.0 0.051
+ 0.567 -0.420 0.271 0.005 0.0 -0.219 0.143 -0.080 -0.039 0.0 0.037 0.233 -0.336
+ -0.044 0.054 0.0 -0.407 0.141 0.0 0.068 3*0.0 0.162 0.057 0.096 0.504 -0.326
+ 0.009 0.057 0.096 0.504 -0.326 -0.009
+ 0.001 -0.002 0.054 -0.029 0.054 0.0 0.315 -0.392 0.0 -0.040 0.0 -0.056 0.0
+ -0.070 -0.371 0.022 0.055 -0.253 0.0 1.132 -0.493 -0.155 0.360 0.0 -0.021
+ -0.153 0.266 0.059 -0.052 0.0 -0.161 0.258 0.0 0.005 0.0 -0.002 0.0 0.073
+ -0.122 0.010 0.135 -0.138 0.024 -0.122 0.010 0.135 -0.138 -0.024
+ 8*0.0 -0.062 9*0.0 0.164 4*0.0 -0.039 5*0.0 -0.011 2*0.0 0.795 0.0 -0.017 0.0
+ 0.013 0.0 -0.338 -0.089 0.361 0.550 -0.457 0.338 0.089 -0.361 -0.550 -0.457
+ -0.002 -0.379 0.202 0.036 0.008 0.0 -0.318 0.250 0.0 -0.023 0.0 -0.066 0.0
+ 0.040 0.749 0.079 0.300 -0.268 0.0 -0.009 -0.271 -0.380 0.123 0.0 0.068 0.403
+ -0.398 -0.181 0.017 0.0 0.615 -0.093 0.0 -0.090 0.0 0.013 0.0 -0.071 -0.008
+ 0.004 -0.310 0.180 0.096 -0.008 0.004 -0.310 0.180 -0.096
+ -0.007 -1.027 1.529 0.019 0.030 0.0 0.071 -0.121 3*0.0 -0.063 0.0 -0.006
+ -0.083 -0.567 0.295 0.512 0.0 -0.002 -0.260 0.412 0.418 0.0 0.012 0.056 0.081
+ 0.071 0.091 0.0 -0.131 -0.102 0.0 -0.007 0.0 -0.014 0.0 -0.017 -0.018 0.053
+ 0.017 0.065 0.053 -0.018 0.053 0.017 0.065 -0.053
+ 5*0.0 0.003 2*0.0 -0.030 0.0 -0.023 0.0 -0.036 5*0.0 0.743 4*0.0 -0.654 5*0.0
+ 0.014 2*0.0 -0.254 0.0 0.050 0.0 -0.016 0.0 0.109 0.027 -0.062 -0.118 0.043
+ -0.109 -0.027 0.062 0.118 0.043
+ 5*0.0 -0.003 2*0.0 0.076 0.0 -0.008 0.0 0.002 5*0.0 -0.045 4*0.0 -0.139 5*0.0
+ 0.738 2*0.0 0.150 0.0 -0.147 0.0 0.095 0.0 -0.218 -0.334 0.291 0.448 0.676
+ 0.218 0.334 -0.291 -0.448 0.676
+ 5*0.0 0.038 2*0.0 -0.555 0.0 0.053 0.0 -0.037 5*0.0 0.733 4*0.0 0.819 5*0.0
+ 0.133 2*0.0 -0.128 0.0 0.019 0.0 0.007 0.0 0.023 -0.030 0.018 0.009 0.128
+ -0.023 0.030 -0.018 -0.009 0.128
+ -0.003 -0.502 0.794 0.004 -0.007 0.0 0.106 0.226 0.0 -0.008 0.0 0.007 0.0
+ -0.006 -0.059 -0.290 -0.020 -0.091 0.0 -0.264 -0.067 -0.069 0.076 0.0 -0.154
+ -0.807 -0.526 -0.270 -0.469 0.0 -0.221 -0.151 0.0 0.196 0.0 0.191 0.0 -0.084
+ 0.368 0.219 -0.239 -0.419 -0.690 0.368 0.219 -0.239 -0.419 0.690
+ -0.009 -1.326 2.496 -0.021 -0.035 0.0 0.847 0.765 0.0 -0.027 0.0 0.091 0.0
+ 0.005 -1.029 -0.738 0.083 -0.513 0.0 -0.903 -0.014 -0.265 -0.087 0.0 -0.003
+ -0.104 0.659 0.209 0.107 0.0 -0.349 0.159 0.0 -0.031 0.0 -0.071 0.0 0.058
+ -0.197 -0.004 0.163 0.034 0.170 -0.197 -0.004 0.163 0.034 -0.170
+ 0.001 0.204 -0.402 0.033 -0.018 0.0 -0.742 0.355 0.0 0.016 0.0 -0.014 0.0
+ 0.036 0.528 0.196 0.0 -0.725 0.0 -0.264 -0.027 0.841 0.200 0.0 0.005 0.040
+ -0.090 -0.046 -0.045 0.0 0.137 0.061 0.0 -0.033 0.0 -0.002 0.0 0.058 -0.006
+ -0.009 -0.050 -0.003 -0.003 -0.006 -0.009 -0.050 -0.003 0.003
+ 2*0.0 0.007 -0.074 0.059 0.0 0.834 -0.657 0.0 0.040 0.0 -0.002 0.0 0.140
+ -0.602 -0.501 0.920 0.035 0.0 0.649 0.474 0.209 -0.864 2*0.0 0.019 -0.184
+ -0.080 -0.039 0.0 0.066 -0.095 0.0 -0.014 0.0 0.051 2*0.0 0.065 0.068 -0.092
+ -0.002 -0.077 0.065 0.068 -0.092 -0.002 0.077
+ 0.0 -0.009 0.017 0.005 0.002 0.0 0.037 -0.017 0.0 0.005 3*0.0 0.004 0.006
+ -0.006 0.024 0.052 0.0 -0.002 0.016 -0.035 -0.005 0.0 0.002 0.012 -0.016
+ -0.019 0.008 0.0 0.276 -0.178 0.0 0.416 0.0 0.010 0.0 0.939 0.006 -0.003
+ -0.355 0.234 -0.002 0.006 -0.003 -0.355 0.234 0.002
+ 5*0.0 -0.002 2*0.0 0.009 0.0 -0.001 0.0 0.007 5*0.0 -0.024 4*0.0 -0.004 5*0.0
+ -0.003 2*0.0 0.002 0.0 0.573 0.0 0.888 3*0.0 0.325 -0.212 -0.003 2*0.0 -0.325
+ 0.212 -0.003
+ 0.006 0.775 0.995 -0.101 -0.130 0.0 0.490 0.748 0.0 -0.019 0.0 0.055 0.0
+ 0.008 -0.839 -0.026 0.813 -0.066 0.0 -0.906 -0.199 -0.279 0.790 0.0 0.011
+ 0.087 -0.213 -0.071 -0.012 0.0 0.116 -0.088 0.0 -0.048 0.0 0.077 0.0 0.010
+ 0.059 0.019 -0.052 0.033 -0.049 0.059 0.019 -0.052 0.033 0.049
+ 0.0 0.106 -0.026 -0.016 -0.010 0.0 0.012 0.045 0.0 -0.007 0.0 -0.005 0.0
+ 0.014 -0.024 0.086 0.122 -0.039 0.0 -0.034 -0.028 0.006 0.040 0.0 0.006 -0.042
+ 0.452 -0.023 0.009 0.0 0.382 0.449 0.0 0.766 0.0 -0.685 0.0 -0.335 -0.288
+ -0.068 -0.207 -0.269 0.373 -0.288 -0.068 -0.207 -0.269 -0.373
+ 0.0 0.011 -0.080 0.0 -0.002 0.0 -0.059 0.017 0.0 -0.018 0.0 -0.004 0.0 -0.001
+ 0.021 0.100 -0.037 -0.052 0.0 0.005 -0.025 0.027 2*0.0 0.081 0.187 1.924
+ 0.208 0.328 0.0 0.525 0.776 0.0 0.629 0.0 0.925 0.0 -0.283 -1.171 -0.251
+ 0.272 0.420 0.633 -1.171 -0.251 0.272 0.420 -0.633
+ 5*0.0 -0.014 2*0.0 0.013 0.0 -0.006 0.0 0.063 5*0.0 -0.044 4*0.0 -0.002 5*0.0
+ 0.484 2*0.0 1.134 0.0 1.120 0.0 -0.726 0.0 -1.072 -0.273 0.279 0.429 0.626
+ 1.072 0.273 -0.279 -0.429 0.626
+ 5*0.0 -0.051 2*0.0 0.238 0.0 0.839 0.0 -0.624 5*0.0 -0.300 4*0.0 -0.312 5*0.0
+ 0.014 2*0.0 0.090 0.0 0.053 0.0 -0.028 0.0 -0.063 -0.021 0.018 0.026 0.026
+ 0.063 0.021 -0.018 -0.026 0.026
+ 5*0.0 -0.006 2*0.0 0.002 0.0 0.640 0.0 0.854 5*0.0 0.306 4*0.0 -0.297 5*0.0
+ -0.014 2*0.0 -0.105 0.0 -0.061 0.0 0.032 0.0 0.077 0.015 -0.021 -0.029 -0.028
+ -0.077 -0.015 0.021 0.029 -0.028
+ 0.0 -0.201 1.055 -0.143 -0.275 0.0 0.470 0.696 0.0 0.543 0.0 -0.859 0.0 -0.252
+ -0.549 -0.184 0.148 -0.292 0.0 -0.661 -0.080 -0.331 0.087 0.0 -0.004 -0.038
+ 0.107 0.017 0.002 0.0 -0.052 0.023 0.0 0.003 0.0 0.004 0.0 0.003 -0.026 0.005
+ 0.012 0.0 0.008 -0.026 0.005 0.012 0.0 -0.008
+ 0.0 0.085 -0.718 0.126 0.300 0.0 -0.134 -0.371 0.0 0.948 0.0 0.519 0.0 -0.076
+ 0.333 0.113 -0.138 -0.257 0.0 0.514 0.067 -0.209 -0.227 0.0 0.005 0.020 0.044
+ -0.005 -0.004 0.0 0.067 0.069 0.0 0.019 0.0 0.013 0.0 -0.018 -0.051 -0.017
+ 0.002 0.001 0.030 -0.051 -0.017 0.002 0.001 -0.030
+ 0.0 -0.124 0.460 -0.440 0.229 0.0 0.958 -0.476 0.0 0.178 0.0 -0.180 0.0 1.050
+ -0.780 -0.471 0.222 0.015 0.0 0.447 0.213 0.030 -0.131 0.0 -0.010 -0.089
+ 0.171 0.045 0.003 0.0 -0.164 0.008 0.0 -0.006 0.0 0.003 0.0 0.010 -0.027
+ 0.037 0.027 -0.008 -0.006 -0.027 0.037 0.027 -0.008 0.006
+ 5*0.0 1.153 2*0.0 -0.498 0.0 0.038 0.0 -0.021 5*0.0 -0.038 4*0.0 -0.041 5*0.0
+ 0.002 2*0.0 0.038 0.0 0.020 0.0 -0.011 0.0 -0.035 0.016 0.006 0.009 0.005
+ 0.035 -0.016 -0.006 -0.009 0.005
+ -0.005 0.303 1.263 0.745 0.917 0.0 0.175 0.205 0.0 -0.175 0.0 -0.558 0.0
+ 0.067 -0.857 -0.141 0.731 -0.044 0.0 -0.834 -0.119 -0.220 0.657 0.0 0.003
+ 0.020 -0.047 -0.019 -0.004 0.0 0.018 -0.014 0.0 0.002 0.0 -0.006 0.0 -0.002
+ 0.006 0.026 -0.021 -0.004 -0.006 0.006 0.026 -0.021 -0.004 0.006
+ 0.0 0.018 -0.137 0.983 -0.795 0.0 0.203 -0.211 0.0 0.208 0.0 0.024 0.0 0.769
+ -0.719 0.061 0.722 0.025 0.0 0.822 0.026 0.172 -0.744 0.0 0.007 0.052 -0.099
+ -0.035 -0.004 0.0 0.085 -0.013 0.0 0.005 0.0 -0.004 0.0 -0.005 0.015 0.002
+ -0.027 0.0 -0.001 0.015 0.002 -0.027 0.0 0.001
+ 1.099 0.774 -0.423 0.050 0.056 0.0 -0.042 0.019 0.0 -0.020 0.0 -0.039 2*0.0
+ -0.062 0.169 0.112 0.003 0.0 -0.076 0.032 -0.025 0.118 0.0 0.004 0.032 -0.055
+ -0.018 2*0.0 0.066 2*0.0 0.002 3*0.0 -0.002 0.009 -0.018 -0.010 0.003 0.003
+ 0.009 -0.018 -0.010 0.003 -0.003
+task_energy task_energy task_energy task_energy task_energy dft%end%molecular orbital vectors dft alpha%48 48%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%total energy%1%double
+-7.63628440516797e+01 
+task_energy task_energy task_energy task_energy task_energy dft%end%total energy%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%nuclear repulsion energy%1%double
+9.19658829549610e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%nuclear repulsion energy%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%coulomb energy%1%double
+4.68389122313748e+01 
+task_energy task_energy task_energy task_energy task_energy dft%end%coulomb energy%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%exchange energy%1%double
+-9.34840780631420e+00 
+task_energy task_energy task_energy task_energy task_energy dft%end%exchange energy%1%double
+task_energy task_energy task_energy task_energy task_energy dft%begin%exit%2%char
+dft
+ok
+task_energy task_energy task_energy task_energy task_energy dft%end%exit%1%char
+task_energy task_energy task_energy task_energy task_energy%begin%cpu time%1%double
+3.22315700000000e+00 
+task_energy task_energy task_energy task_energy task_energy%end%cpu time%1%double
+task_energy task_energy task_energy task_energy task_energy%begin%wall time%1%double
+5.24818949800000e+00 
+task_energy task_energy task_energy task_energy task_energy%end%wall time%1%double
+task_energy task_energy task_energy task_energy task_energy%begin%cartesian coordinates%3 6%double
+-1.52315000000000e+00 -9.56000000000001e-02 0.00000000000000e+00 
+-5.58150000000001e-01 -9.56000000000001e-02 0.00000000000000e+00 
+-1.76315000000000e+00 8.34400000000001e-01 0.00000000000000e+00 
+1.38685000000000e+00 -9.56000000000001e-02 0.00000000000000e+00 
+1.70585000000000e+00 3.95400000000000e-01 7.57000000000001e-01 
+1.70585000000000e+00 3.95400000000000e-01 -7.57000000000001e-01 
+task_energy task_energy task_energy task_energy task_energy%end%cartesian coordinates%3 6%double
+task_energy task_energy task_energy task_energy task_energy%begin%atomic charges%6%double
+8.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 8.00000000000000e+00 
+1.00000000000000e+00 1.00000000000000e+00 
+task_energy task_energy task_energy task_energy task_energy%end%atomic charges%6%double
+task_energy task_energy task_energy task_energy task_energy%begin%atomic tags%6%char
+O
+H
+H
+O
+H
+H
+task_energy task_energy task_energy task_energy task_energy%end%atomic tags%6%char
+task_energy task_energy task_energy task_energy task_energy%begin%group name%1%char
+C1
+task_energy task_energy task_energy task_energy task_energy%end%group name%1%char
+task_energy task_energy task_energy task_energy task_energy%begin%total energy%1%double
+-1.52726893783310e+02 
+task_energy task_energy task_energy task_energy task_energy%end%total energy%1%double
+task_energy task_energy task_energy task_energy task_energy%begin%exit%2%char
+task_energy
+ok
+task_energy task_energy task_energy task_energy task_energy%end%exit%1%char
+task_energy task_energy task_energy task_energy%begin%single task cpu time%1%double
+3.22319600000000e+00 
+task_energy task_energy task_energy task_energy%end%single task cpu time%1%double
+task_energy task_energy task_energy task_energy%begin%single task wall time%1%double
+5.24881371500000e+00 
+task_energy task_energy task_energy task_energy%end%single task wall time%1%double
+task_energy task_energy task_energy task_energy%begin%all tasks cpu time%1%double
+3.24119700000000e+00 
+task_energy task_energy task_energy task_energy%end%all tasks cpu time%1%double
+task_energy task_energy task_energy task_energy%begin%all tasks wall time%1%double
+5.28268915600000e+00 
+task_energy task_energy task_energy task_energy%end%all tasks wall time%1%double
