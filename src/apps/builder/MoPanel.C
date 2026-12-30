@@ -1695,6 +1695,12 @@ string MoPanel::tableState() const
                                           p_mogrid->IsVisible(p_selectedRow - 1, 0, true)) << "\n";
    }
    s << "composition " << p_compSummary << "\n";
+   {
+      //  The box text as shown, its line breaks written \n, for the tests.
+      wxString full = p_compFull;
+      full.Replace("\n", "\\n");
+      s << "compfull " << full.utf8_str().data() << "\n";
+   }
    if (p_compBox && p_compText)
       s << "compbox border " << ((p_compBox->GetWindowStyleFlag() & wxBORDER_SIMPLE) ? 1 : 0)
         << " shown " << (p_compBox->IsShownOnScreen() ? 1 : 0)
