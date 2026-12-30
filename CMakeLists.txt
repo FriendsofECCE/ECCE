@@ -5804,6 +5804,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_tab_close_blank PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Opening or closing a tool tab shows no half-swapped window (#1210).
+  add_test(NAME apps_tab_change_frames
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/tab_change_frames_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_tab_change_frames PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # The Editor beside a structure not saved yet: shows the code, no crash.
   add_test(NAME apps_unsaved_structure_editor
            COMMAND ${PYTHON3_EXECUTABLE}
