@@ -10097,6 +10097,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     parsers/excited_oracle
     parsers/rotatory
     parsers/optrot
+    parsers/optrot_codes
     parsers/g16_trace_frames
     parsers/g16_trace_port
     parsers/import_sibling

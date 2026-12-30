@@ -1,0 +1,25 @@
+# (s)-methyloxirane optical rotation, CC2
+memory 4 GB
+molecule {
+0 1
+C      0.000000     0.000000     0.000000
+C      1.470000     0.000000     0.000000
+O      0.725780     1.232130     0.000000
+C      2.256360    -0.288662    1.250335
+H      1.999412    -0.247194    -0.922541
+H     -0.535264    -0.228877    -0.917974
+H     -0.535264    -0.228877    0.917974
+H      3.325957    -0.155264    1.069181
+H      2.087449    -1.317016    1.579892
+H      1.955675     0.386040    2.055949
+units angstrom
+no_com
+no_reorient
+}
+set {
+basis cc-pvdz
+freeze_core true
+gauge both
+omega [589.3, 355, nm]
+}
+properties("cc2", properties=["rotation"])
