@@ -108,7 +108,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
 `energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
-`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `hbonds` `hover`
+`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `gridstate` `hbonds` `hover`
 `import` `importcalc` `importend` `info` `inview` `ionsites` `ircadd`
 `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove`
 `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`

@@ -2588,6 +2588,52 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             if (!line.empty())
               fprintf(stderr, "BUILDER: tablecopy %s\n", line.ToUTF8().data());
         }
+      } else if (w[0] == "gridstate" && w.size() >= 2) {
+        //  gridstate <panel>: the first table in that panel as drawn: each
+        //  column's label, width and the widest text it must hold (cells and
+        //  label, in their fonts), each cell, and whether a cell looks edited
+        //  or selected (an editor, a selection or a cursor box).
+        string pane = w[1];
+        for (size_t i = 2; i < w.size(); i++) pane += " " + w[i];
+        std::function<ewxGrid*(wxWindow*)> findGrid =
+            [&findGrid](wxWindow *win) -> ewxGrid* {
+          if (ewxGrid *g = dynamic_cast<ewxGrid*>(win)) return g;
+          for (wxWindow *child : win->GetChildren())
+            if (ewxGrid *g = findGrid(child)) return g;
+          return 0;
+        };
+        wxWindow *win = p_mgr.GetPane(wxString(pane)).window;
+        ewxGrid *grid = win ? findGrid(win) : 0;
+        if (!grid) {
+          outcome = "no table in panel " + pane;
+        } else {
+          wxClientDC dc(grid->GetGridWindow());
+          for (int c = 0; c < grid->GetNumberCols(); c++) {
+            int need = 0;
+            for (int r = 0; r < grid->GetNumberRows(); r++) {
+              dc.SetFont(grid->GetCellFont(r, c));
+              need = wxMax(need, dc.GetTextExtent(grid->GetCellValue(r, c)).x);
+            }
+            dc.SetFont(grid->GetLabelFont());
+            need = wxMax(need, dc.GetTextExtent(grid->GetColLabelValue(c)).x);
+            fprintf(stderr, "BUILDER: gridcol %d width=%d need=%d label=%s\n", c,
+                    grid->GetColSize(c), need,
+                    grid->GetColLabelValue(c).ToUTF8().data());
+          }
+          for (int r = 0; r < grid->GetNumberRows(); r++) {
+            wxString line;
+            for (int c = 0; c < grid->GetNumberCols(); c++)
+              line += (c ? "|" : "") + grid->GetCellValue(r, c);
+            fprintf(stderr, "BUILDER: gridrow %d %s\n", r, line.ToUTF8().data());
+          }
+          const bool box = grid->GetGridCursorRow() >= 0 &&
+              (grid->IsEditable() ? grid->GetCellHighlightPenWidth()
+                                  : grid->GetCellHighlightROPenWidth()) > 0;
+          fprintf(stderr, "BUILDER: gridlook editable=%d editor=%d selected=%d "
+                  "cursorbox=%d\n", grid->IsEditable() ? 1 : 0,
+                  grid->IsCellEditControlShown() ? 1 : 0,
+                  grid->IsSelection() ? 1 : 0, box ? 1 : 0);
+        }
       } else if (w[0] == "mostate") {
         //  mostate: the MOs panel's note and the table it lists now (header
         //  and one "row" line per orbital), as the panel shows them.
