@@ -102,6 +102,30 @@ CASES = [
         },
     ),
 
+    # #878: optical rotation, B3LYP/6-31G(d) Polar=OptRot CPHF=RdFreq at
+    # 589.3 and 355 nm; the (S) fixture gives the same values, sign flipped.
+    dict(
+        name='g16-methyloxirane-optrot',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/methyloxirane_optrot_r.log',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no Orbital symmetries block in '
+                                         'this fixture',
+                   'DELTAE': 'gated on runtype; Polarizability is not a '
+                             'Geo run',
+                   'RMSDP': 'gated on runtype; Polarizability is not a '
+                            'Geo run',
+                   'ESCF1][ESCFVEC': 'gated on runtype; Polarizability is '
+                                     'not a Geo run'},
+        parse_args=('.', 'Polarizability', 'DFT', 'B3LYP', '0'),
+        expect={
+            'OPTROT': dict(blocks=1, keys={
+                'OPTROT': {'size': '2 1', 'rowlabels': '589.3nm 355nm',
+                           'values': '32.30 40.88',
+                           'units': 'deg*mL/(dm*g)'},
+            }),
+        },
+    ),
+
     dict(
     #  #1331: the clean fixture with one extra row led by a UTF-8 no-break
     #  space.  Perl's \s was ASCII and never matched it, so the expected
