@@ -2461,6 +2461,20 @@ CASES = [
         },
     ),
     dict(
+        #  A refinement (#1590): one structure and one relative energy per
+        #  member, the lowest first; the blocks follow end_of_output.
+        name='ecceqm-h2o-refine-conformers',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_refine.qmout',
+        parse_args=('.', 'Energy', 'SCF', 'HF', '0'),
+        silent_ok={'*': 'only the conformer keys are pinned here'},
+        expect={
+            'GEOMTRACE][CONFREL': dict(blocks=3, instance=1, keys={
+                'GEOMTRACE': {},
+                'CONFREL': {'values': '0.8728', 'units': 'kcal/mol'}}),
+        },
+    ),
+    dict(
         # The functional's exchange and correlation apart, exact exchange (#1570).
         name='ecceqm-xc-parts',
         desc='ecceqm.desc',
