@@ -27,6 +27,7 @@ replaced by PAW datasets that come with GPAW.
    - **Vacuum around the molecule** (Å, default 5): the molecule is put in a box with
      this much space on every side.
    - **Max. Iterations**: the limit of SCF cycles.
+   - **Constant electrode potential** (LCAO only; see below).
 4. For **Geometry**, **Runtype Details** gives the maximum number of steps (100) and the
    force criterion (0.05 eV/Å). The atoms are moved by the BFGS optimiser of ASE; the
    cell stays fixed.
@@ -35,6 +36,30 @@ replaced by PAW datasets that come with GPAW.
 calculation spin-polarised, with starting magnetic moments that add up to the number
 of unpaired electrons; for a molecule that number is kept fixed. A molecule whose electron
 count does not fit its multiplicity is refused with the reason.
+
+## Constant electrode potential
+
+For a slab with vacuum above it, the box **Constant Electrode Potential** in Theory Details
+holds the electrode at a chosen potential instead of at a fixed charge. GPAW's solvated
+jellium method (SJM) adds or removes electrons until the work function of the slab matches
+the target, with a counter charge in an implicit solvent above the slab. It works with
+**Energy** and **Geometry** and needs the **LCAO** theory and a structure with a unit
+cell whose vacuum lies along the third lattice vector; plane waves are refused with the reason.
+
+- **Potential vs SHE** (V, default 0): the potential of the electrode against the standard
+  hydrogen electrode.
+- **Absolute potential of SHE** (V, default 4.44, IUPAC and Trasatti): stored with the
+  calculation. ECCE writes the target work function 4.44 V plus the potential into the script.
+- **Solvent**: water (relative permittivity 78.36), acetonitrile (35.94) or propylene
+  carbonate (64.92), at 298 K (CRC Handbook of Chemistry and Physics, permittivity of liquids).
+  Only the cavity of water (u0 0.18 eV, surface tension 18.4 mN/m) is well tested in GPAW;
+  the other solvents change the permittivity alone, so treat their results with care.
+
+Everything else is SJM's own default: tolerance 0.01 V on the potential, at most 10 steps to
+reach it, the counter charge from 3 Å above the highest atom to 1 Å below the top of the cell,
+no initial excess charge, dipole correction along z, and a work-function convergence of 0.001.
+The energy GPAW reports in this mode is the grand-canonical one, which is the energy that fits
+its forces. The method paper is cited at the end.
 
 ## Results
 
@@ -62,10 +87,11 @@ ECCE starts it as `gpaw -P <n> python`, which needs an MPI build.
   functional and the same PAW datasets, not with other programs.
 - An output made outside ECCE (`gpaw python script.py > log`) is imported; the energy,
   forces, geometry and Fermi level are read from the log, and the settings from its header.
-- Not yet offered: constant-potential electrodes (SJM), DFT+U, GW and BSE, frequencies and
+- Not yet offered: DFT+U, GW and BSE, frequencies and
   orbital plots. They come in later versions.
 
 ## Cite
 
 GPAW: J. Enkovaara et al., *J. Phys.: Condens. Matter* **22**, 253202 (2010);
 J. J. Mortensen et al., *J. Chem. Phys.* **160**, 092503 (2024).
+Constant potential: G. Kastlunger, P. Lindgren, A. A. Peterson, *J. Phys. Chem. C* **122**, 12771 (2018).
