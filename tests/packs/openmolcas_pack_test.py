@@ -34,6 +34,19 @@ CASES = {
                                                                   'ES.Theory.CASPT2.Kind': 'MS-CASPT2'})),
     'wrong_input': ('RHF', 'Energy', 1, WATER, {'ES.Theory.OpenMolcas.Basis': 'NoSuchBasis'}),
 }
+# H2 pulled apart, RHF and CASSCF(2,2)/cc-pVDZ: the textbook case of one configuration failing.
+H2_CAS = {'ES.Theory.OpenMolcas.Basis': 'cc-pVDZ', 'ES.Theory.CAS.Electrons': '2', 'ES.Theory.CAS.Orbitals': '2'}
+H2_BONDS = ('074', '15', '30')
+for _r in H2_BONDS:
+    for _theory in ('RHF', 'CASSCF'):
+        CASES['h2_%s_%s' % (_theory.lower(), _r)] = (_theory, 'Energy', 1, 'H 0.0 0.0 0.0\nH 0.0 0.0 %s.%s\n'
+                                                     % (_r[0], _r[1:]), H2_CAS)
+# What the Theory Details dialog shows, in the order it shows it.
+LABELS = ['Basis set:', 'Electrons in the active orbitals:', 'Active orbitals:', 'States averaged (equal weights):',
+          'The other electrons fill doubly occupied (inactive) orbitals; ECCE counts them. '
+          'Theory CASPT2 adds second-order perturbation theory on top of CASSCF.',
+          'With several states:', 'IPEA shift:', 'Imaginary shift:',
+          'The IPEA shift is 0.25 hartree as usual; 0 switches it off.', 'Max. Iterations:', 'Memory, whole job:']
 check = Checker()
 
 
@@ -171,6 +184,35 @@ def main():
     # The table of steps is printed again at each step, so a step is matched by several lines.
     steps = {re.search(progress[1], line).group(1) for line in text.splitlines() if re.search(progress[1], line)}
     check(counts[0] >= 7 and steps == {'1', '2', '3', '4'} and counts[2] == 1, 'progress lines of an optimisation', counts)
+
+    # H2: RHF and CASSCF agree near the minimum and part as the bond breaks; the second natural
+    # orbital fills up; at 3 A CASSCF is close to two H atoms (2 x -0.49928 hartree in cc-pVDZ).
+    rhf = [parse('h2_rhf_' + r) for r in H2_BONDS]
+    cas = [parse('h2_casscf_' + r) for r in H2_BONDS]
+    for r, a, b in zip(H2_BONDS, rhf, cas):
+        check(near(a.get('TE'), printed('h2_rhf_' + r, r'^::\s+Total SCF')) and 'ECAS' not in a, 'H2 RHF energy at ' + r, a)
+        check(near(b.get('TE'), printed('h2_casscf_' + r, r'^::\s+RASSCF root')) and near(b.get('ESCF'), a['TE'][-1])
+              and b.get('NOOCC') and len(b['NOOCC'][0]) == 2 and abs(sum(b['NOOCC'][0]) - 2) < 1e-4,
+              'H2 CASSCF energy and two occupations at ' + r, b)
+    gap = [a['TE'][-1][0] - b['TE'][-1][0] for a, b in zip(rhf, cas)]
+    check(0 < gap[0] < 0.03 < gap[1] < gap[2], 'H2: the CASSCF energy falls below RHF as the bond breaks', gap)
+    check(abs(cas[2]['TE'][-1][0] - 2 * -0.49928) < 0.002, 'H2 at 3 A is two H atoms', cas[2]['TE'])
+    second = [b['NOOCC'][0][1] for b in cas]
+    check(second[0] < 0.05 < second[1] < second[2], 'H2: the antibonding orbital fills as the bond breaks', second)
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder) / 'h2_casscf_30.molcasout'
+        work.write_text((DATA / work.name).read_text())
+        done = subprocess.run([sys.executable, str(PACK / 'parsers/openmolcas.expt'), str(work)])
+        param = work.with_suffix('.param').read_text() if done.returncode == 0 else ''
+        frag = work.with_suffix('.frag').read_text() if done.returncode == 0 else ''
+        check('Theory:\tCASSCF\n' in param and 'ES.Theory.CAS.Electrons:\t2\n' in param
+              and 'ES.Theory.CAS.Orbitals:\t2\n' in param and 'ES.Theory.OpenMolcas.Basis:\tcc-pVDZ\n' in param
+              and ' H 0.000000 0.000000 3.000000\n' in frag, 'import of H2 CASSCF', param + frag)
+
+    # The dialog says in plain words what each number is.
+    shown = re.findall(r'^\s*(?:int|float|combo|check|note)\s.*?label="([^"]*)"',
+                       (PACK / 'codereg/openmolcastheory.dlg').read_text(), re.M)
+    check(shown == LABELS, 'Theory Details labels', '\n'.join(shown))
 
     for name in ('wrong_input',):
         check('TE' not in parse(name), 'no energy from ' + name)
