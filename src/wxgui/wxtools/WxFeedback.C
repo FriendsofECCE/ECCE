@@ -61,6 +61,7 @@ WxFeedback::WxFeedback( ) : WxFeedbackGUI()
 {
    p_timer = 0;
    p_textMenu = 0;
+   p_textEvtHandler = 0;
 }
 
 
@@ -138,6 +139,10 @@ WxFeedback::~WxFeedback()
     delete p_timer;
   }
   delete p_textMenu;
+  // wx does not delete pushed handlers when the window goes.
+  wxWindow *text = FindWindow(ID_TEXTCTRL_FEEDBACK_MSG);
+  if (text) text->RemoveEventHandler(p_textEvtHandler);
+  delete p_textEvtHandler;
 }
 
 int WxFeedback::getSaveId() const
