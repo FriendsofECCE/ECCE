@@ -141,6 +141,9 @@ def activate(key, values, files):
         changes['ES.Theory.UseNBO'] = '1'
     if key == 'ES.Theory.SCF.RIJCOSXAuxBasis':
         changes['ES.Theory.SCF.RIMode'] = 'RIJCOSX'
+    # The wavelength and gauge of the optical rotation count only while it is on.
+    if key in ('ES.Runtype.Polar.OptRotWavelength', 'ES.Runtype.Polar.OptRotGauge'):
+        changes['ES.Runtype.Polar.OptRot'] = '1'
     if key == 'ES.Runtype.NEB.PreoptEnds':
         changes['ES.Runtype.NEB.LevelsDiffer'] = 'false'
     if key.endswith('.EquilibrationEnsemble'):
