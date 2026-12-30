@@ -320,7 +320,7 @@ void CalcMgrGUI::CreateControls()
     itemMenu23->Append(wxID_HOMEASROOT, _("Set Home as Root"), _T(""), wxITEM_CHECK);
     itemMenu23->Append(wxID_ASKFORNAME, _("Ask for File Name at Creation"), _T(""), wxITEM_CHECK);
     itemMenu23->Check(wxID_ASKFORNAME, true);
-    itemMenu23->Append(wxID_RUNDEFAULTTOOL, _("Invoke Default Tool at Creation"), _T(""), wxITEM_CHECK);
+    itemMenu23->Append(wxID_RUNDEFAULTTOOL, _("Open New Calculations in the Editor"), _T(""), wxITEM_CHECK);
     itemMenu23->Append(wxID_CONFIRM_DELETE, _("Confirm Deletes"), _T(""), wxITEM_CHECK);
     itemMenu23->Check(wxID_CONFIRM_DELETE, true);
     itemMenu23->Append(wxID_CONFIRM_RESET, _("Confirm Resets"), _T(""), wxITEM_CHECK);

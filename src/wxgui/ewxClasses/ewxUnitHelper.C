@@ -16,6 +16,7 @@
 #include "wxgui/ewxTextCtrl.H"
 #include "wxgui/ewxStyledWindow.H"
 #include "util/UnitFamily.H"
+#include "util/UnitDisplay.H"
 
 
 /**
@@ -36,6 +37,9 @@ ewxUnitHelper::ewxUnitHelper(const string& family, const string& type,
    // Convert label to units font
    if (p_labelWin) {
      p_labelWin->SetFont(ewxStyledWindow::getUnitFont());
+     // The dialogs are written with the stored unit names; show the symbols.
+     p_labelWin->SetLabel(wxString::FromUTF8(
+         unitLabel(std::string(p_labelWin->GetLabel().utf8_str()))));
    }
    p_textWin = 0;
 }

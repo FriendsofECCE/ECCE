@@ -50,8 +50,8 @@ The calculation appears under the project, with the run state **Created**.
 It has no molecule yet.
 
 By default ECCE does not open an editor for the new calculation. (The
-Organizer menu **Options** has the entry **Invoke Default Tool at
-Creation** if you prefer that.)
+Organizer menu **Options** has the entry **Open New Calculations in the
+Editor** if you prefer that.)
 
 ## 3. Build the molecule
 

@@ -1955,7 +1955,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl439 = new ewxTextCtrl( itemPanel436, ID_TEXTCTRL_PMF_FORCE1, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer437->Add(itemTextCtrl439, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText440 = new ewxStaticText( itemPanel436, wxID_STATIC_PMF_FORCE1_UNIT, _("(kJoule/Mole)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText440 = new ewxStaticText( itemPanel436, wxID_STATIC_PMF_FORCE1_UNIT, _("(kJ/mol)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer437->Add(itemStaticText440, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxStaticText* itemStaticText441 = new ewxStaticText( itemPanel436, wxID_STATIC, _("Force 2"), wxDefaultPosition, wxDefaultSize, 0 );
@@ -1964,7 +1964,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl442 = new ewxTextCtrl( itemPanel436, ID_TEXTCTRL_PMF_FORCE2, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer437->Add(itemTextCtrl442, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText443 = new ewxStaticText( itemPanel436, wxID_STATIC_PMF_FORCE2_UNIT, _("(kJoule/Mole)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText443 = new ewxStaticText( itemPanel436, wxID_STATIC_PMF_FORCE2_UNIT, _("(kJ/mol)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer437->Add(itemStaticText443, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxPanel* itemPanel444 = new ewxPanel( itemPanel398, ID_PANEL_PMF_FORCE_DISTANCE, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL );
@@ -1978,7 +1978,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl447 = new ewxTextCtrl( itemPanel444, ID_TEXTCTRL_PMF_FORCE1_DISTANCE, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer445->Add(itemTextCtrl447, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText448 = new ewxStaticText( itemPanel444, wxID_STATIC_PMF_FORCE1_DISTANCE_UNIT, _("(kJoule/Mole)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText448 = new ewxStaticText( itemPanel444, wxID_STATIC_PMF_FORCE1_DISTANCE_UNIT, _("(kJ/mol)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer445->Add(itemStaticText448, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxStaticText* itemStaticText449 = new ewxStaticText( itemPanel444, wxID_STATIC, _("Force 2"), wxDefaultPosition, wxDefaultSize, 0 );
@@ -1987,7 +1987,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl450 = new ewxTextCtrl( itemPanel444, ID_TEXTCTRL_PMF_FORCE2_DISTANCE, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer445->Add(itemTextCtrl450, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText451 = new ewxStaticText( itemPanel444, wxID_STATIC_PMF_FORCE2_DISTANCE_UNIT, _("(kJoule/Mole)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText451 = new ewxStaticText( itemPanel444, wxID_STATIC_PMF_FORCE2_DISTANCE_UNIT, _("(kJ/mol)/(nm**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer445->Add(itemStaticText451, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxPanel* itemPanel452 = new ewxPanel( itemPanel398, ID_PANEL_PMF_FORCE_ANGLE, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL );
@@ -2001,7 +2001,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl455 = new ewxTextCtrl( itemPanel452, ID_TEXTCTRL_PMF_FORCE1_ANGLE, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer453->Add(itemTextCtrl455, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText456 = new ewxStaticText( itemPanel452, wxID_STATIC_PMF_FORCE1_ANGLE_UNIT, _("(kJoule/Mole)/(Radian**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText456 = new ewxStaticText( itemPanel452, wxID_STATIC_PMF_FORCE1_ANGLE_UNIT, _("(kJ/mol)/(Radian**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer453->Add(itemStaticText456, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxStaticText* itemStaticText457 = new ewxStaticText( itemPanel452, wxID_STATIC, _("Force 2"), wxDefaultPosition, wxDefaultSize, 0 );
@@ -2010,7 +2010,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl458 = new ewxTextCtrl( itemPanel452, ID_TEXTCTRL_PMF_FORCE2_ANGLE, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer453->Add(itemTextCtrl458, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText459 = new ewxStaticText( itemPanel452, wxID_STATIC_PMF_FORCE2_ANGLE_UNIT, _("(kJoule/Mole)/(Radian**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText459 = new ewxStaticText( itemPanel452, wxID_STATIC_PMF_FORCE2_ANGLE_UNIT, _("(kJ/mol)/(Radian**2)"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer453->Add(itemStaticText459, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxPanel* itemPanel460 = new ewxPanel( itemPanel398, ID_PANEL_PMF_FORCE_TORSION, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL );
@@ -2024,7 +2024,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl463 = new ewxTextCtrl( itemPanel460, ID_TEXTCTRL_PMF_FORCE1_TORSION, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer461->Add(itemTextCtrl463, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText464 = new ewxStaticText( itemPanel460, wxID_STATIC_PMF_FORCE1_TORSION_UNIT, _("kJoule/Mol"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText464 = new ewxStaticText( itemPanel460, wxID_STATIC_PMF_FORCE1_TORSION_UNIT, _("kJ/mol"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer461->Add(itemStaticText464, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxStaticText* itemStaticText465 = new ewxStaticText( itemPanel460, wxID_STATIC, _("Force 2"), wxDefaultPosition, wxDefaultSize, 0 );
@@ -2033,7 +2033,7 @@ void MDPrepGUI::CreateControls()
     ewxTextCtrl* itemTextCtrl466 = new ewxTextCtrl( itemPanel460, ID_TEXTCTRL_PMF_FORCE2_TORSION, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer461->Add(itemTextCtrl466, 1, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxStaticText* itemStaticText467 = new ewxStaticText( itemPanel460, wxID_STATIC_PMF_FORCE2_TORSION_UNIT, _("kJoule/Mol"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
+    ewxStaticText* itemStaticText467 = new ewxStaticText( itemPanel460, wxID_STATIC_PMF_FORCE2_TORSION_UNIT, _("kJ/mol"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT );
     itemBoxSizer461->Add(itemStaticText467, 0, wxALIGN_BOTTOM|wxALL, 3);
 
     ewxPanel* itemPanel468 = new ewxPanel( itemPanel398, ID_PANEL_PMF_DISTANCE, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL );
