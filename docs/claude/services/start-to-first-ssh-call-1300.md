@@ -2,7 +2,7 @@
 type: map
 title: "What runs before the first ssh call of a start, and where it can wait (#1300)"
 area: services
-paths: ["packaging/ecce.in", "packaging/gateway/ecce-session-lib.sh", "CMakeLists.txt", "src/apps/gateway/GatewayApp.C", "src/apps/organizer/CalcMgrApp.C", "src/apps/organizer/CalcMgr.C", "src/comm/rcommand/DirectTransport.C", "tests/apps/ssh_connect_async_test.py"]
+paths: ["packaging/ecce.in", "packaging/gateway/ecce-session-lib.sh", "CMakeLists.txt", "src/apps/gateway/GatewayApp.C", "src/apps/organizer/CalcMgrApp.C", "src/apps/organizer/CalcMgr.C", "src/comm/rcommand/DirectTransport.C", "tests/apps/ssh_connect_async_test.py", "tests/apps/start_first_ssh_test.py"]
 issues: [1300, 1272, 1303, 372, 1097]
 ---
 `ECCE_SSH_TIMING=1 ecce` writes a line for each step, all on the clock of the
@@ -36,4 +36,5 @@ issues: [1300, 1272, 1303, 372, 1097]
 - `EPOCHREALTIME` in bash has the locale's decimal sign (a comma in Swedish):
   strip every non-digit, not the point.
 
-Test: `apps_ssh_connect_async`, case "early".
+Tests: `apps_ssh_connect_async`, case "early" (window to ssh), and
+`apps_start_first_ssh` (wrapper start to ssh, with the table of steps).

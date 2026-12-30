@@ -6530,6 +6530,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_ssh_connect_async PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # From the Organizer's start to the first ssh call of an SSH folder (#1300).
+  add_test(NAME apps_start_first_ssh
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/start_first_ssh_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_start_first_ssh PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
 
   # A password-only host: no empty or silently repeated password (#1274).
   add_test(NAME apps_ssh_password_refused
