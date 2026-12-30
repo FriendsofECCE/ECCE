@@ -181,6 +181,13 @@ class Remote(object):
         shutil.rmtree(self.control, ignore_errors=True)
 
 
+def waited(org, action):
+    """The calls of the action's longest pause, so that a failure names them."""
+    rows = [r for r in org.table if r[0] == action]
+    where = max(rows, key=lambda r: r[1])[2] if rows else []
+    return "".join("\n        " + w[:300] for w in where[:12])
+
+
 def run(kind, names, display, data, work, check):
     far = Remote(kind, display, data, work)
     org = far.org
@@ -230,7 +237,7 @@ def run(kind, names, display, data, work, check):
             limit = LAUNCH_LIMIT if name in LAUNCHES else LIMIT
             check((asked.get(name) or name == "tail-close") and org.worst(name) <= limit,
                   "%s, %s: the window answers within %.1f s" % (kind, name, limit),
-                  "%.2f s, asked %d" % (org.worst(name), asked.get(name, 0)))
+                  "%.2f s, asked %d%s" % (org.worst(name), asked.get(name, 0), waited(org, name)))
 
 
         if name == "shell" and kind == "slow":
