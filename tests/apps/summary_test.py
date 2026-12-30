@@ -12,7 +12,9 @@ fields ("summary <url>") and saves the window ("snap <png>"), for:
 - a data-server calculation: fixtures/calc-water-vib (Gaussian-16,
   def2-SVP) in the user's account;
 - a local-data calculation (ECCE_LOCAL_DATA): fixtures/calc-water-opt
-  (NWChem, 6-31G*).
+  (NWChem, 6-31G*);
+- General Chemistry diatomics (ECCE-QM): the Theory line names the orbitals
+  (RDFT / RODFT / UDFT, RHF / ROHF / UHF), the tooltip the code's keyword.
 
 ECCE_SUMMARY_PNGS=<dir> keeps the two window captures there.
 
@@ -42,11 +44,11 @@ EXPECT = {
     "server": {"Formula": "H2O", "Atoms": "3", "Electrons": "10",
                "Symmetry": "C2V", "Basis": "def2-svp",
                "Functions": "24", "Primitives": "38",
-               "Theory": "DFT/RDFT", "Runtype": "Vibration"},
+               "Theory": "RDFT", "Runtype": "Vibration"},
     "local": {"Formula": "H2O", "Atoms": "3", "Electrons": "10",
               "Symmetry": "C2v", "Basis": "6-31G*", "Polarization": "Cartesian",
               "Functions": "19", "Primitives": "36",
-              "Theory": "SCF/RHF", "Runtype": "Geometry"},
+              "Theory": "RHF", "Runtype": "Geometry"},
 }
 FIELDS = ("Formula", "Atoms", "Electrons", "Symmetry", "Basis",
           "Polarization", "Functions", "Primitives", "Theory", "Runtype",
@@ -314,7 +316,7 @@ def orcaCalculations(display):
                 source = (os.path.join(os.path.dirname(ORCA_RI_OUTPUT), "h2o_smd.out")
                           if output == "implicit" else ORCA_RI_OUTPUT)
                 shutil.copy(source, os.path.join(calc, "Outputs", "orca.orcaout"))
-            theory = "DFT/RDFT \u00b7 " + functional
+            theory = "RDFT \u00b7 " + functional
             if mode:
                 theory += " \u00b7 " + mode
             yield name, data, "file://" + calc, {
@@ -334,7 +336,7 @@ def orcaCalculations(display):
             print("FAIL  ORCA actual import\n" + run_tests._tail(log, 40))
         else:
             yield "imported-output", data, selected.group(1), {
-                "Theory": "DFT/RDFT \u00b7 PBE0 \u00b7 RIJCOSX",
+                "Theory": "RDFT \u00b7 PBE0 \u00b7 RIJCOSX",
                 "OpenShells": "0", "CDFitting": "def2/J"}
     finally:
         shutil.rmtree(data, ignore_errors=True)
@@ -347,6 +349,38 @@ def orcaCase(display, pngs):
         checkFields("ORCA " + name, result, expect)
 
 
+#  General Chemistry diatomics (ECCE-QM stores "DFT/DFT" and "SCF/HF"): the
+#  Theory line says which orbitals were used, from the multiplicity and the
+#  Unrestricted setting, because that decides how the MO lists read (#1560).
+DIATOMICS = os.path.join(ROOT, "data", "client", "examples", "genchem",
+                         "molecular-orbitals-of-diatomics")
+ECCEQM_CASES = [
+    ("O2_paired_orbitals", "RODFT \u00b7 B3LYP", "ROKS"),
+    ("O2_spins_separate", "UDFT \u00b7 B3LYP", "UKS"),
+    ("N2", "RDFT \u00b7 B3LYP", "RKS"),
+    ("He2_cation_paired_orbitals", "ROHF", "<none>"),
+]
+
+
+def ecceqmCase(display, pngs):
+    for name, theory, tip in ECCEQM_CASES:
+        data = tempfile.mkdtemp(prefix="ecce-summary-data-")
+        try:
+            project = os.path.join(data, "users", "local", "summary-test")
+            os.makedirs(project)
+            shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
+            calc = os.path.join(project, name)
+            shutil.copytree(os.path.join(DIATOMICS, "ecceqm-" + name,
+                                         "stored", name), calc, symlinks=True)
+            result = organizer(display, "file://" + calc,
+                               os.path.join(pngs, "ecceqm-%s.png" % name),
+                               {"ECCE_LOCAL_DATA": data})
+            checkFields("ECCE-QM " + name, result,
+                        {"Theory": theory, "TheoryTip": tip})
+        finally:
+            shutil.rmtree(data, ignore_errors=True)
+
+
 def main():
     def checkApp(display, name, results, verbose=False):
         keep = os.environ.get("ECCE_SUMMARY_PNGS")
@@ -357,6 +391,7 @@ def main():
             localCase(display, pngs)
             queuedCase(display, pngs)
             orcaCase(display, pngs)
+            ecceqmCase(display, pngs)
         finally:
             if not keep:
                 shutil.rmtree(pngs, ignore_errors=True)
