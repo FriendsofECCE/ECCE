@@ -74,14 +74,6 @@ $wxs = @"
     <Icon Id="ecce.ico" SourceFile="$(Esc (Join-Path $PSScriptRoot "ecce-menu.ico"))" />
     <Property Id="ARPPRODUCTICON" Value="ecce.ico" />
     <Property Id="ARPCOMMENTS" Value="ECCE $Version (Windows client, experimental)" />
-    <Property Id="INSTALLFOLDER_PATH">
-      <RegistrySearch Id="InstDir" Root="HKCU" Key="Software\FriendsofECCE\ECCE" Name="InstallDir" Type="directory" />
-    </Property>
-
-    <!-- The folder to clear at uninstall; the search finds nothing in an install that lost its registry value. -->
-    <SetProperty Id="INSTALLFOLDER_PATH" Value="[LocalAppDataFolder]Programs\ECCE\" Sequence="execute" After="AppSearch"
-                 Condition="NOT INSTALLFOLDER_PATH" />
-
     <!-- No restore point, short costing, fewer progress messages (#815). -->
     <Property Id="MSIFASTINSTALL" Value="7" />
 
@@ -96,15 +88,15 @@ $wxs = @"
          under 1 ms for one that is gone.  ecce-local and ~/.ECCE are elsewhere.
          Not util:RemoveFolderEx: its wildcards make a second pass over every file. -->
     <SetProperty Id="ClearFolder" Sequence="execute" Before="ClearFolder"
-                 Value="&quot;[System64Folder]cmd.exe&quot; /D /C rmdir /S /Q &quot;[INSTALLFOLDER_PATH]&quot;" />
+                 Value="&quot;[System64Folder]cmd.exe&quot; /D /C rmdir /S /Q &quot;[INSTALLFOLDER]&quot;" />
     <CustomAction Id="ClearFolder" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
     <InstallExecuteSequence>
-      <Custom Action="StopHelper" Before="InstallValidate" />
+      <Custom Action="StopHelper" Before="InstallValidate" Condition="REMOVE=&quot;ALL&quot; OR UPGRADINGPRODUCTCODE" />
       <!-- Rollback keeps a copy of each file still there until the end.  An upgrade keeps it. -->
       <DisableRollback After="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
-      <!-- Only a folder of its own: in one the user shares with other programs Windows Installer
-           removes ECCE's files and nothing else. -->
-      <Custom Action="ClearFolder" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND INSTALLFOLDER_PATH ~&gt;&gt; &quot;\ECCE\&quot;" />
+      <!-- Only the package's own INSTALLFOLDER, never a registry value, and only if it is
+           %LOCALAPPDATA%\Programs\ECCE\; otherwise skipped, and Windows Installer removes ECCE's files. -->
+      <Custom Action="ClearFolder" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND INSTALLFOLDER &lt;&lt; LocalAppDataFolder AND INSTALLFOLDER ~&gt;&gt; &quot;\Programs\ECCE\&quot; AND NOT INSTALLFOLDER &gt;&lt; &quot;..&quot;" />
     </InstallExecuteSequence>
 
     <!-- Welcome, progress and exit pages; Repair/Remove when run again.  The
