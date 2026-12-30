@@ -1,0 +1,6 @@
+dialog title="ECCE GPAW Editor: Runtype Details"
+
+box label="Geometry Optimization" cols=1 when="runtype==Geometry"
+int name=ES.Runtype.GeomOpt.Iterations label="Max. Steps:" default=100 hard="[1..)" export=1
+float name=ES.Runtype.GeomOpt.Fmax label="Force criterion:" default=0.05 hard="(0..)" unit=eV/Angstrom export=1
+note label="The cell stays fixed; the atoms move until the largest force is below this value."

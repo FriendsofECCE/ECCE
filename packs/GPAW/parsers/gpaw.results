@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Turns a block of a GPAW log into ECCE results; its first line says which."""
+import re
+import sys
+
+HARTREE = 27.211386245988    # eV
+BOHR = 0.529177210903        # Angstrom
+NUMBER = r'-?\d+\.\d+'
+
+
+def put(key, size, values, unit, labels=''):
+    print('key: %s\nsize:\n%s\n%svalues:\n%s\nunits:\n%s\nEND' % (key, size, labels, values, unit))
+
+
+def atoms(lines, columns):
+    return [re.match(r'\s+(\d+)\s+([A-Z][a-z]?)\s+((?:%s\s*){%d})' % (NUMBER, columns), l) for l in lines]
+
+
+def main():
+    lines = sys.stdin.read().splitlines()
+    head = lines[0] if lines else ''
+    if head.startswith('Energy contributions'):
+        # The reference is the energy of the isolated PAW atoms, so the sum is a total energy.
+        ref = re.search(r'reference = (%s)' % NUMBER, head)
+        last = re.match(r'Extrapolated:\s+(%s)' % NUMBER, lines[-1])
+        if ref and last:
+            hartree = (float(ref.group(1)) + float(last.group(1))) / HARTREE
+            put('TE', 1, '%.10f' % hartree, 'Hartree')
+            put('TEVEC', 1, '%.10f' % hartree, 'Hartree')
+    elif head.startswith('Positions:'):
+        rows = [m for m in atoms(lines[1:], 3) if m]
+        if rows:
+            labels = ' '.join('%s-%s' % (m.group(1), m.group(2)) for m in rows)
+            xyz = '\n'.join(' ' + m.group(3).strip() for m in rows)
+            print('key: GEOMTRACE\nsize:\n1 %d 3\nrowlabels:\n %s\ncolumnlabels:\nX Y Z\nvalues:\n%s\nunits:\nAngstrom\nEND'
+                  % (len(rows), labels, xyz))
+    elif head.startswith('Forces in eV/Ang'):
+        rows = [m for m in atoms(lines[1:], 3) if m]
+        if rows:
+            # Gradient = -force, in Hartree/Bohr.
+            scale = -BOHR / HARTREE
+            values = '\n'.join(' '.join('%.10f' % (0 if float(v) == 0 else scale * float(v)) for v in m.group(3).split())
+                               for m in rows)
+            put('EGRADVEC', '%d 3' % len(rows), values, 'Hartree/Bohr',
+                'rowlabels:\n%s\ncolumnlabels:\nX Y Z\n' % ' '.join(m.group(1) for m in rows))
+    elif head.startswith('Fermi level'):
+        # Two levels, one for each spin, when the magnetic moment is fixed: the first is spin up.
+        found = re.search(NUMBER, head)
+        if found:
+            put('EFERMI', 1, found.group(0), 'eV')
+    elif head.startswith('Total magnetic moment'):
+        numbers = re.findall(NUMBER, head)
+        if numbers:
+            put('MAGMOM', 1, numbers[-1], 'muB')
+
+
+main()

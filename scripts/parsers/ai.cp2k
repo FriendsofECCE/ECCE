@@ -49,6 +49,8 @@ def indent(n, lines):
 
 
 class CP2K(Generator):
+    reads_cell = True
+
     def __init__(self):
         super().__init__('cp2k')
         self.species = []

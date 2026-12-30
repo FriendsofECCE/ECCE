@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Writes the GPAW input, a Python script.  Each ##Name## of gpaw.tpl calls the method Name."""
+import re
+
+from ai_common import Generator, main
+from pertab import number_to_symbol
+
+NUMBERS = {s.lower().encode(): z for z, s in number_to_symbol.items()}
+WORDS = {b'singlet': b'1', b'doublet': b'2', b'triplet': b'3', b'quartet': b'4', b'quintet': b'5', b'sextet': b'6'}
+FUNCTIONALS = (b'LDA', b'PBE', b'RPBE', b'PBEsol')
+BASES = (b'dzp', b'szp', b'sz')
+# The last line of the script: GPAW's own log ends the same way after a failure.
+FINISHED = b'ECCE: GPAW script finished'
+
+
+def number(text, default):
+    match = re.match(rb'\s*(\d+)', text or b'')
+    return int(match.group(1)) if match else default
+
+
+def real(text, default):
+    try:
+        return float(text)
+    except ValueError:
+        return default
+
+
+class Gpaw(Generator):
+    # The cell of a periodic structure is read from the fragment.
+    reads_cell = True
+
+    def __init__(self):
+        super().__init__('gpaw')
+
+    def _prepare(self):
+        self.theory = self.value('Theory') or b'PW'
+        if self.theory not in (b'PW', b'LCAO'):
+            self.error(b'unknown theory ' + self.theory)
+        self.geometry = self.value('RunType') == b'Geometry'
+        spin = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
+        self.multiplicity = number(WORDS.get(spin.lower(), spin), 1)
+        self.charge = int(float(self.Charge()))
+
+    def electrons(self):
+        total = 0
+        for symbol, _ in self.atoms:
+            z = NUMBERS.get(symbol.lower())
+            if z is None:
+                self.error(b'unknown element ' + symbol)
+            total += z
+        return total - self.charge
+
+    def Script(self, *args):
+        if not self.atoms:
+            self.error(b'the structure has no atoms')
+        periodic = len(self.cell) == 3
+        if not periodic and (self.electrons() + self.multiplicity - 1) % 2:
+            self.error(b'%d electrons cannot have multiplicity %d' % (self.electrons(), self.multiplicity))
+        xc = self.value('ES.Theory.GPAW.Functional') or b'PBE'
+        if xc not in FUNCTIONALS:
+            self.error(b'unknown functional ' + xc)
+        cutoff = real(self.value('ES.Theory.GPAW.Cutoff'), 400.0)
+        basis = self.value('ES.Theory.GPAW.Basis') or b'dzp'
+        if basis not in BASES:
+            self.error(b'unknown LCAO basis ' + basis)
+        width = real(self.value('ES.Theory.GPAW.SmearingCell' if periodic else 'ES.Theory.GPAW.SmearingMolecule'),
+                     0.1 if periodic else 0.01)
+        vacuum = real(self.value('ES.Theory.GPAW.Vacuum'), 5.0)
+        iterations = number(self.value('ES.Theory.GPAW.Iterations'), 300)
+        kpts = self.value('ES.Theory.GPAW.Kpoints').split() or [b'2', b'2', b'2']
+        if len(kpts) != 3 or not all(k.isdigit() and int(k) > 0 for k in kpts):
+            self.error(b"k-points must be three positive whole numbers, such as '2 2 2'")
+
+        symbols = b'[%s]' % b', '.join(b"'" + symbol + b"'" for symbol, _ in self.atoms)
+        positions = b',\n    '.join(b'(%s)' % b', '.join(xyz) for _, xyz in self.atoms)
+        text = (b'from ase import Atoms\nfrom gpaw import GPAW, PW, FermiDirac\n')
+        if self.geometry:
+            text += b'from ase.optimize import BFGS\n'
+        text += b'\natoms = Atoms(%s,\n  positions=[\n    %s],\n' % (symbols, positions)
+        if periodic:
+            text += b'  cell=[%s],\n  pbc=True)\n' % b', '.join(b'(%s)' % b', '.join(row) for row in self.cell)
+        else:
+            text += b'  pbc=False)\natoms.center(vacuum=%s)\n' % (b'%g' % vacuum)
+        spinpol = self.multiplicity > 1
+        if spinpol:
+            moments = [0] * len(self.atoms)
+            for i in range(self.multiplicity - 1):
+                moments[i % len(moments)] += 1
+            text += b'atoms.set_initial_magnetic_moments([%s])\n' % b', '.join(b'%d' % m for m in moments)
+        occupations = b'FermiDirac(%g%s)' % (width, b', fixmagmom=True' if spinpol and not periodic else b'')
+        args = [b'mode=PW(%g)' % cutoff if self.theory == b'PW' else b"mode='lcao'"]
+        if self.theory == b'LCAO':
+            args.append(b"basis='%s'" % basis)
+        args += [b"xc='%s'" % xc]
+        if periodic:
+            args.append(b'kpts=(%s)' % b', '.join(kpts))
+        args += [b'occupations=' + occupations, b'charge=%d' % self.charge]
+        if spinpol:
+            args.append(b'spinpol=True')
+        args += [b"convergence={'maximum iterations': %d}" % iterations, b"txt='-'"]
+        text += b'atoms.calc = GPAW(%s)\n\n' % b',\n  '.join(args)
+        if not self.geometry:
+            return text + b"atoms.get_potential_energy()\natoms.get_forces()\nprint('%s')" % FINISHED
+        steps = number(self.value('ES.Runtype.GeomOpt.Iterations'), 100)
+        fmax = real(self.value('ES.Runtype.GeomOpt.Fmax'), 0.05)
+        return (text + b"converged = BFGS(atoms, logfile='-').run(fmax=%g, steps=%d)\n"
+                b"print('Optimizer %%s' %% ('converged' if converged else 'did not converge'))\n"
+                b"print('%s')" % (fmax, steps, FINISHED))
+
+
+if __name__ == '__main__':
+    main(Gpaw())

@@ -102,6 +102,8 @@ from qe_path import join
 
 
 class Qe(Generator):
+    reads_cell = True
+
     def __init__(self):
         super().__init__('qe')
 
