@@ -11325,7 +11325,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
             stale.insert(&ex);
             staleNote[&ex] = ours ? ours : "";
           } else {
-            cerr << "Organizer: example kept: " << ex.calc << " (" << why
+            if (getenv("ECCE_DIAG")) cerr << "Organizer: example kept: " << ex.calc << " (" << why
                  << ")" << endl;
             // Named to the user once per shipped version, not at every start.
             if (have->getProp(keptKey) != stamp) {
@@ -11524,7 +11524,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
               old, stored + "/" + calcName, identity, staleNote[&ex], because,
               &earlier);
           if (!ok)
-            cerr << "Organizer: example kept: " << ex.calc << " (" << because
+            if (getenv("ECCE_DIAG")) cerr << "Organizer: example kept: " << ex.calc << " (" << because
                  << ")" << endl;
           return ok;
         };

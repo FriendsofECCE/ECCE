@@ -9998,6 +9998,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/pbc_edit
     apps/pbc_layers
     apps/pbc_sites
+    apps/quiet_terminal
     apps/saveas
     apps/saveimage
     apps/spin_ao
