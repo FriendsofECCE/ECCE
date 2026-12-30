@@ -1,0 +1,28 @@
+title "(S)-methyloxirane optical rotation"
+start s-giao
+echo
+memory 2 gb
+geometry noautosym units angstrom
+C      0.000000     0.000000    -0.000000
+C      1.470000     0.000000    -0.000000
+O      0.725780     1.232130    -0.000000
+C      2.256360    -0.288662     1.250335
+H      1.999412    -0.247194    -0.922541
+H     -0.535264    -0.228877    -0.917974
+H     -0.535264    -0.228877     0.917974
+H      3.325957    -0.155264     1.069181
+H      2.087449    -1.317016     1.579892
+H      1.955675     0.386040     2.055949
+end
+basis spherical
+  * library 6-31G*
+end
+dft
+  xc b3lyp
+end
+property
+  response 1 0.0773183
+  orbeta
+  giao
+end
+task dft property
