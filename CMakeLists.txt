@@ -7915,6 +7915,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(launch_counterpoise_nacl_scan PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
   endif()
 
+  # #1052: Psi4 (code pack), a water optimisation and a SAPT0 water dimer,
+  # created and run through Launch; skipped (77) without Psi4.
+  add_test(NAME launch_psi4
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/psi4_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_psi4 PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   # #329: CP2K, silicon and a NiO+U optimisation, created and run through
   # Launch in a local data folder; skipped (77) without cp2k.psmp and mpirun.
   add_test(NAME launch_cp2k
