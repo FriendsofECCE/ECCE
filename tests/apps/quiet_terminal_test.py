@@ -83,6 +83,11 @@ def builder(display, quiet):
                           ["gtframe 0", ""]))
     auth = fixture.authFile(os.path.join(fixture.stateHome(), ".ECCE", "auth.pipe"),
                             user=fixture.USER)
+    # [GL] is printed only when the renderer line differs from the state file,
+    # and the loud control run before this one has just written it.
+    glState = os.path.join(fixture.stateHome(), ".ECCE", "gl-renderer")
+    if os.path.exists(glState):
+        os.remove(glState)
     try:
         result = apps.run(
             display, "builder", args=("-pipe", auth, "-context", url),
@@ -94,6 +99,9 @@ def builder(display, quiet):
     finally:
         fixture.remove(name)
     log = result.log or ""
+    shown = len(re.findall(r"^GTSTRESS: step ", log, re.M))
+    check(shown >= steps + 1, "the Builder showed the frames (quiet=%s)" % quiet,
+          "%d GTSTRESS lines for %d frames" % (shown, steps + 1))
     check(not result.crashed, "the Builder ran (quiet=%s)" % quiet,
           "CRASHED (%s)" % result.signalName)
     check(not os.path.exists(os.path.join(work, "FAILED")),
@@ -168,6 +176,12 @@ def main():
                 loud = builder(display, quiet=False)
                 check(loud is not None and re.search(r"^\[GL\] ", loud, re.M),
                       "with ECCE_DIAG=1 the Builder prints its [GL] line")
+                # Information only: old code prints Point lines in every run, so
+                # this shows whether the periodic cell reached GTStepCmd at all.
+                if loud is not None:
+                    print("info  with ECCE_DIAG=1: %d Point lines, %d GTSTRESS lines"
+                          % (len(re.findall(r"^Point ", loud, re.M)),
+                             len(re.findall(r"^GTSTRESS: step ", loud, re.M))))
                 for what, text in (("Builder", builder(display, quiet=True)),
                                    ("Organizer", organizer(display))):
                     if text is None:
