@@ -10077,6 +10077,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/saveimage
     apps/spin_ao
     apps/spin_panel_walk
+    apps/surface_bonds
     apps/surface_closed
     apps/surface_faces
     apps/surface_nuclei
