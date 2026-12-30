@@ -47,6 +47,10 @@
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
   </Theory>
+  <Theory category="CC" name="RCC2">
+    <runtype>Energy</runtype>
+    <runtype>Property</runtype>
+  </Theory>
   <Theory category="SAPT" name="SAPT0" needsBasis="false">
     <runtype>Energy</runtype>
   </Theory>

@@ -49,6 +49,17 @@ Skip=0
 End=^\s*$
 [END]
 
+# Optical rotation of a CC linear-response run, one table for all wavelengths
+# and gauges: from the response settings to the line ai.psi4 prints after
+# them, or to the end of an output made outside ECCE.
+[OPTROT]
+Script=psi4.results
+Begin=^\s+Property\s+=\s+ROTATION
+Frequency=last
+Skip=0
+End=^ECCE optical rotation done|^\s+Psi4 stopped on:|^PsiException|Psi4 encountered an error
+[END]
+
 [SAPTTOT][SAPTELST][SAPTEXCH][SAPTIND][SAPTDISP]
 Script=psi4.results
 Begin=^\s+SAPT Results

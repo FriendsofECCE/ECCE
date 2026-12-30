@@ -10,6 +10,8 @@ from cpfrag import readFragments
 FUNCTIONALS = {b'B3LYP': b'b3lyp', b'BLYP': b'blyp', b'BP86': b'bp86', b'CAM-B3LYP': b'cam-b3lyp',
                b'M06-2X': b'm06-2x', b'PBE': b'pbe', b'PBE0': b'pbe0', b'TPSS': b'tpss', b'wB97X-V': b'wb97x-v'}
 OPT = {b'Tight': b'gau_tight', b'Loose': b'gau_loose'}
+# Psi4's GAUGE for each choice of the Optical Rotation box.
+GAUGES = {b'Length': b'length', b'Modified velocity': b'velocity'}
 
 
 class Psi4(Generator):
@@ -21,6 +23,8 @@ class Psi4(Generator):
         self.category = self.value('Category') or b'SCF'
         self.sapt = self.category == b'SAPT'
         self.geometry = self.value('RunType') == b'Geometry'
+        self.optrot = (self.category == b'CC' and self.value('RunType') == b'Property'
+                       and self.value('ES.Runtype.Polar.OptRot') != b'0')
         self.multiplicity = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
         # The menu holds a word for the multiplicity or its number.
         words = {b'singlet': b'1', b'doublet': b'2', b'triplet': b'3', b'quartet': b'4', b'quintet': b'5'}
@@ -75,23 +79,47 @@ class Psi4(Generator):
         if spin == b'r' and self.multiplicity != b'1':
             self.error(b'%s is for multiplicity 1; choose the unrestricted theory' % self.theory)
         lines.append(b'reference ' + spin + (b'ks' if self.category == b'DFT' else b'hf'))
-        lines.append(b'scf_type df')
+        # The coupled-cluster codes want the exact integrals of the SCF.
+        lines.append(b'scf_type pk' if self.category == b'CC' else b'scf_type df')
         lines.append(b'maxiter ' + (self.value('ES.Theory.SCF.ConvergenceIterations') or b'100'))
         if self.value('ES.Theory.SCF.ConvergenceTolerance') == b'Tight':
             lines += [b'e_convergence 1e-8', b'd_convergence 1e-8']
-        if self.category in (b'MP2', b'SAPT'):
+        if self.category in (b'MP2', b'SAPT', b'CC'):
             lines.append(b'freeze_core ' + (b'false' if self.value('ES.Theory.SCF.FreezeCore') == b'0' else b'true'))
         if self.geometry:
             lines.append(b'geom_maxiter ' + (self.value('ES.Runtype.GeomOpt.Iterations') or b'50'))
             lines.append(b'g_convergence ' + OPT.get(self.value('ES.Runtype.GeomOpt.Tolerance'), b'gau'))
+        if self.optrot:
+            lines += self.rotation()
         # No df_basis_* for a block: Psi4 then takes the fitting set of each element's
         # named set and def2-universal-jkfit / def2-qzvpp-ri for the written-out ones.
         own = self.basis + b'\n\n' if self.basis.startswith(b'basis {') else b''
         return own + b'set {\n' + b'\n'.join(lines) + b'\n}\n'
 
+    def rotation(self):
+        waves = (self.value('ES.Runtype.Polar.OptRotWavelengths') or b'589.3').replace(b',', b' ').split()
+        try:
+            if not waves or min(float(w) for w in waves) <= 0:
+                raise ValueError
+        except ValueError:
+            self.error(b'the wavelengths of the optical rotation are numbers in nm, such as 589.3 355')
+        gauge = GAUGES.get(self.value('ES.Runtype.Polar.OptRotGauge'), b'both')
+        return [b'gauge ' + gauge, b'omega [' + b', '.join(waves) + b', nm]']
+
     def Task(self, *args):
         if self.sapt:
             return b"energy('sapt0')"
+        if self.category == b'CC':
+            if self.theory != b'RCC2':
+                self.error(b'unknown coupled-cluster theory ' + self.theory)
+            # [alpha] at each wavelength of omega, in the gauges of GAUGE.
+            # The line after it closes the block psi4.desc reads; the energy
+            # line cannot, as it starts the energy's own block.
+            run = (b"properties('cc2', properties=['rotation'], return_wfn=True)\n"
+                   b"psi4.print_out('\\nECCE optical rotation done\\n')") if self.optrot \
+                else b"energy('cc2', return_wfn=True)"
+            return (b"E, wfn = %s\n"
+                    b"psi4.print_out('\\nECCE total energy = %%.10f\\n' %% E)" % run)
         method = {b'DFT': FUNCTIONALS.get(self.value('ES.Theory.DFT.XCFunctionals') or b'B3LYP'),
                   b'MP2': b'mp2'}.get(self.category, b'scf')
         if method is None:
