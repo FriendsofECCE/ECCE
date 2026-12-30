@@ -58,7 +58,7 @@ int main(int argc, char** argv)
   Profile loaded;
   error.clear();
   ok &= check(JsonConfigurationProfile::load(path, loaded, error) &&
-              loaded.version == 3 && loaded.dataServers.size() == 1 &&
+              loaded.version == 4 && loaded.dataServers.size() == 1 &&
               loaded.dataServers[0].username == "courseuser" &&
               loaded.dataServers[0].tlsCertificatePem == server.tlsCertificatePem,
               "import restores username and TLS certificate");
