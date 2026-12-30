@@ -330,6 +330,38 @@ void ewxTraceGtk(wxWindow *top, const std::string& path)
 }
 
 
+ewxDrawHold::ewxDrawHold(wxWindow *top) : p_win(top), p_gdk(0)
+{
+#if defined(__WXGTK__)
+  //  Freezing any GdkWindow holds updates of its whole native window, so
+  //  the non-native children are held too.
+  GtkWidget *w = top ? (GtkWidget*)top->GetHandle() : 0;
+  GdkWindow *g = w ? gtk_widget_get_window(w) : 0;
+  if (g) {
+    g_object_ref(g);
+    gdk_window_freeze_updates(g);
+    p_gdk = g;
+  }
+#else
+  if (p_win) p_win->Freeze();
+#endif
+}
+
+
+ewxDrawHold::~ewxDrawHold()
+{
+#if defined(__WXGTK__)
+  if (p_gdk) {
+    GdkWindow *g = (GdkWindow*)p_gdk;
+    gdk_window_thaw_updates(g);
+    g_object_unref(g);
+  }
+#else
+  if (p_win) p_win->Thaw();
+#endif
+}
+
+
 void ewxTraceGtkMark(const std::string& text)
 {
 #if defined(__WXGTK__)

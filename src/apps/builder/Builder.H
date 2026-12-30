@@ -39,6 +39,7 @@ namespace PocketFinder { struct Result; }
 #include "wxgui/FeedbackSaveHandler.H"
 #include "wxgui/WxDavAuth.H"
 #include "wxgui/ewxBitmap.H"
+#include "wxgui/ewxWindowUtils.H"
 #include "wxgui/ewxSlider.H"
 #include "wxgui/WxCalcImportClient.H"
 
@@ -177,7 +178,7 @@ public:
     //  it last had room and the folded Log at the frame's corner (#1576).
     //  Nothing is drawn until the folded windows are hidden again.
 #ifndef __WXMSW__
-    std::unique_ptr<wxWindowUpdateLocker> hold(w ? new wxWindowUpdateLocker(w) : 0);
+    std::unique_ptr<ewxDrawHold> hold(w ? new ewxDrawHold(w) : 0);
 #endif
     wxAuiManager::Update();
     if (p_afterUpdate) p_afterUpdate();
