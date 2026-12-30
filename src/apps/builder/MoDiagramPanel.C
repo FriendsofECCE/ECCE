@@ -262,6 +262,11 @@ string MoDiagramPanel::coreText() const
 }
 
 
+string MoDiagramPanel::calcBoxesText()
+{
+  return p_canvas ? p_canvas->calcBoxesText() : string();
+}
+
 string MoDiagramPanel::hitsText()
 {
   return p_canvas ? p_canvas->hitsText() : string();
