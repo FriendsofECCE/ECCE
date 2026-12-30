@@ -33,6 +33,26 @@ from modiagram_merged_label_test import columns, irrepDimension  # noqa: E402
 CRCO6 = os.path.join(os.path.dirname(HERE), "modiagram", "fixtures", "orca-crco6")
 
 
+ECCE = "http://www.emsl.pnl.gov/ecce:"
+
+
+def localMeta(calc):
+    """The fixture's metadata lives in the data server's .DAV, which makeCalc
+    leaves out; a local calculation reads it from .ecce-meta.  Without a
+    mime-type a file in Props is not a property, and the diagram had no
+    orbitals to draw."""
+    shutil.copy(os.path.join(base.GOOD, ".ecce-meta"), os.path.join(calc, ".ecce-meta"))
+    with open(os.path.join(calc, "Props", ".ecce-meta"), "w") as handle:
+        for name in sorted(os.listdir(os.path.join(CRCO6, "Props", ".DAV"))):
+            handle.write("%s\t%smime-type\t\ttext/xml\n" % (name, ECCE))
+    facts = {"charge": "0", "numElectrons": "66", "numAtoms": "13",
+             "empiricalFormula": "CrC6O6", "symmetrygroup": "C1",
+             "useSymmetry": "false"}
+    with open(os.path.join(calc, "Parameters", ".ecce-meta"), "w") as handle:
+        for key in sorted(facts):
+            handle.write("chemsys.mvm\t%s%s\t\t%s\n" % (ECCE, key, facts[key]))
+
+
 def main():
     if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-builder")):
         print("SKIP: no ecce-builder under %s" % apps.WRAPPERS)
@@ -60,10 +80,7 @@ def main():
                        env=display.env(), timeout=180)
         try:
             url = base.makeCalc(data, "crco6", source=CRCO6)
-            #  The fixture's metadata lives on the data server (.DAV); a local
-            #  calculation reads code and run type from .ecce-meta.
-            shutil.copy(os.path.join(base.GOOD, ".ecce-meta"),
-                        os.path.join(url[len("file://"):], ".ecce-meta"))
+            localMeta(url[len("file://"):])
             out = os.path.join(work, "run")
             dumpPath = os.path.join(work, "crco6.dump")
             result = base.runBuilder(display, url, out, "hold 3\n", panel="MO Diagram",
@@ -73,6 +90,8 @@ def main():
             dump = open(dumpPath).read() if os.path.exists(dumpPath) else ""
             check(dump != "", "the diagram was dumped")
             check("C<sub>4v</sub>" in dump, "the labels are in C4v")
+            if "C<sub>4v</sub>" not in dump:
+                print("dump head:\n" + "\n".join(l[:200] for l in dump.splitlines()[:8]))
             cols = columns(dump)
             for side in ("left", "right"):
                 print("%s: %s" % (side, cols.get(side)))
