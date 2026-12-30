@@ -92,11 +92,13 @@ def stored(name):
     Unlike parse(), this lets one output line start only one block, as eccejobmonitor does."""
     result = replay(read_desc(str(PACK / 'parsers/openmolcas.desc')), str(DATA / (name + '.molcasout')))
     found = {}
-    for block in result.blocks:
-        if block.delivered:
-            out = run_parser(str(PACK / 'parsers'), block.entry, block)[0]
-            for key, values in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:', out, re.M | re.S):
-                found[key] = [float(v) for v in values.split()]
+    # Blocks sent as they come first, then the held-back ones at the end, in desc order.
+    order = sorted((b for b in result.blocks if b.delivered),
+                   key=lambda b: (b.buffered, b.entry.line if b.buffered else b.begin_line))
+    for block in order:
+        out = run_parser(str(PACK / 'parsers'), block.entry, block)[0]
+        for key, values in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:', out, re.M | re.S):
+            found[key] = [float(v) for v in values.split()]
     return found, result.ambiguous
 
 
