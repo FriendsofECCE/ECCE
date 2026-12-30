@@ -5698,5 +5698,10 @@ k-points that are not three whole numbers are refused with the reason. Memory is
 run has one). Progress (`ecce:progress`): `scf` and `opt step=`. The program is the one registered for the
 machine (`gpaw`), or `ECCE_GPAW`; with several processors it is started as `gpaw -P n python`. GPAW is not
 shipped: Debian `apt install gpaw gpaw-data`, or conda-forge. A log made outside ECCE is imported (PW and LCAO
-modes only). Not yet offered: constant-potential electrodes, DFT+U, GW/BSE, frequencies, orbitals. Help:
+modes only). Constant electrode potential (GPAW's SJM, LCAO and a periodic slab only; Energy and Geometry):
+`ES.Theory.GPAW.SJM` (1 = on, default 0), `SJMPotential` (V vs SHE, default 0), `SJMSHE` (absolute potential of SHE,
+V, default 4.44, stored with the calculation), `SJMSolvent` (Water 78.36, Acetonitrile 35.94, Propylene carbonate
+64.92; only water's cavity is tested in GPAW); the script gets `target_potential` = `SJMSHE` + `SJMPotential`,
+everything else SJM's defaults; PW or a molecule is refused. Dialog labels: Constant electrode potential, Potential
+vs SHE, Absolute potential of SHE, Solvent. Not yet offered: DFT+U, GW/BSE, frequencies, orbitals. Help:
 `gpaw.md`.

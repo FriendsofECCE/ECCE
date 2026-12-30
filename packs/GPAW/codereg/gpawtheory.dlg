@@ -24,3 +24,11 @@ note label="The molecule is placed in a box with this much space on every side."
 
 box label="SCF Convergence" cols=2
 int name=ES.Theory.GPAW.Iterations label="Max. Iterations:" default=300 hard="[1..)" export=1
+
+box label="Constant Electrode Potential" cols=1 when="theory==LCAO"
+check name=ES.Theory.GPAW.SJM label=" Constant electrode potential" default=0 export=1
+float name=ES.Theory.GPAW.SJMPotential label="Potential vs SHE:" default=0.0 hard="[-5..5]" unit=V enable_if="ES.Theory.GPAW.SJM==1" export=1
+float name=ES.Theory.GPAW.SJMSHE label="Absolute potential of SHE:" default=4.44 hard="[4..5]" unit=V enable_if="ES.Theory.GPAW.SJM==1" export=1
+combo name=ES.Theory.GPAW.SJMSolvent label="Solvent:" choices="Water|Acetonitrile|Propylene carbonate" default=Water enable_if="ES.Theory.GPAW.SJM==1" export=1
+note label="Needs LCAO and a periodic slab with vacuum above it. The potential is held by adding or removing electrons, with a counter charge in the solvent."
+note label="Only the cavity of water is well tested in GPAW; the other solvents change the permittivity only."
