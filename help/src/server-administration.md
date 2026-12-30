@@ -21,10 +21,11 @@ supply `--force`. When run directly, this command only generates the pair;
 enable TLS with `ecce-remote-setup --server --tls`.
 
 For a browser-based overview and user management, run `ecce-server-web` as the
-data server owner and open the full link it prints on that computer. The link
-has a temporary access token and opens `http://127.0.0.1:8765/`. It shows server
+data server owner and open the full link it prints, of the form
+`http://127.0.0.1:8765/#<token>`, in a browser running as that same account.
+`--port` chooses another port. It shows server
 status, users, groups, client profiles, and shared resource catalog summaries.
-The listener is restricted to loopback. The web interface can create users
+The web interface can create users
 and groups, edit user email, group memberships and direct profiles, and set a
 group's profile and file-access policy. It can also create and edit shared
 data-server and compute-resource definitions, create client profiles, and
@@ -35,6 +36,55 @@ The profile panel also lets you select job creation codes from the installed
 ECCE code definitions.
 Passwords are not returned or logged, and the dashboard does not expose
 profile contents or private keys.
+
+### Who can reach the dashboard
+
+The dashboard listens on `127.0.0.1` only and answers only requests addressed
+to `127.0.0.1:<port>`; use that address, not `localhost`, which a browser may
+send to `::1`, where another local account could be listening. On Linux it
+also refuses every connection opened by another Unix account, so students
+with shell accounts on the server cannot use it even if they learn the token.
+On a system without `/proc/net/tcp` that check is not available, and the
+dashboard says so when it starts; there, anyone on the computer who has the
+link can use it, so keep the link private.
+
+The token is new each time `ecce-server-web` starts. The page reads it from
+the link once and removes it from the address bar and history, so reloading
+the page needs the printed link again; the Refresh button does not. Stop the
+dashboard with Ctrl+C when you are done.
+
+### Using the dashboard on a headless server
+
+On a central server without a desktop, start `ecce-server-web` there in an SSH
+session as the data server account, and forward the port from your own
+computer, logging in as that same account:
+
+```
+ssh -L 8765:127.0.0.1:8765 ecceadmin@server.example.org
+```
+
+Then open the printed link in your local browser. Use the same port number on
+both sides: the dashboard accepts only requests addressed to
+`127.0.0.1:<the port it listens on>`, and the browser sends the local port.
+Log in as the data server account, because the forwarded connection is opened
+on the server by your SSH login and the dashboard refuses other accounts. If
+8765 is taken on either computer, start the dashboard with `--port` and use
+that number on both sides of `-L`.
+
+If you tunnel in with your own account instead (the usual case on a central
+server), start the dashboard with `--allow-user NAME`, where NAME is that
+login:
+
+```
+ecce-server-web --allow-user alice
+```
+
+The option can be repeated or given a comma-separated list. The data server
+account is always accepted, the startup output lists the accepted accounts,
+and the token is still required. Every account you allow can use the
+dashboard, including creating users, if it gets the token, so name only
+administrators. An account name that does not exist stops the dashboard with
+exit status 2.
 
 ## Users and groups
 

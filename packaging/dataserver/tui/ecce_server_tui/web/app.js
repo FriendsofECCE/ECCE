@@ -1,5 +1,15 @@
 const $ = (id) => document.getElementById(id);
 
+// Read the token once and take it out of the address bar, history and
+// session restore; reloading the page therefore needs the printed link again.
+const TOKEN = window.location.hash.slice(1);
+if (TOKEN) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+function dashboardToken() {
+  if (!TOKEN) throw new Error("Open the dashboard link printed by ecce-server-web (the page forgets it when reloaded).");
+  return TOKEN;
+}
+
 function cell(row, value) {
   const td = document.createElement("td");
   td.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
@@ -70,112 +80,53 @@ function fillGroupChecks(container, groups, selected = []) {
   }
 }
 
-async function get(path) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
-  const response = await fetch(path, {
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-  return response.json();
-}
-
-async function post(path, values) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
-  const response = await fetch(path, { method: "POST", cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(values) });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+// One request path for every API call: the server answers errors as JSON
+// {"error": ...}; anything else (a proxy page, a dropped connection) is
+// reported by its HTTP status instead of as a JSON parse error.
+async function request(path, options = {}) {
+  const token = dashboardToken();
+  const headers = { Authorization: `Bearer ${token}` };
+  const init = { cache: "no-store", headers };
+  if (options.body !== undefined) {
+    init.method = "POST";
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(options.body);
+    if (new TextEncoder().encode(init.body).length > 32768) {
+      throw new Error("This change is larger than the dashboard accepts (32 KiB).");
+    }
+  }
+  let response;
+  try {
+    response = await fetch(path, init);
+  } catch (error) {
+    throw new Error("The dashboard server is not answering; is ecce-server-web still running?");
+  }
+  const text = await response.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch (error) { body = null; }
+  if (!response.ok) {
+    const message = body && typeof body.error === "string" && body.error
+      ? body.error : `${response.status} ${response.statusText}`.trim();
+    throw new Error(response.status === 401 ? `${message} (the page forgets it when reloaded)` : message);
+  }
+  if (body === null) throw new Error(`${path}: the server sent no readable answer.`);
   return body;
 }
 
-async function createUser(values) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
-  const response = await fetch("/api/users", {
-    method: "POST",
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(values),
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
-  return body;
-}
-
-async function updateUser(username, values) {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
-  const response = await fetch(`/api/users/${encodeURIComponent(username)}`, {
-    method: "POST",
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(values),
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
-  return body;
-}
-
-async function saveGroup(values, existingName = "") {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
-  const path = existingName ? `/api/groups/${encodeURIComponent(existingName)}` : "/api/groups";
-  const response = await fetch(path, {
-    method: "POST",
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(values),
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
-  return body;
-}
-
-async function getComputeResource(itemId) {
-  return get(`/api/catalog/compute-resources/${encodeURIComponent(itemId)}`);
-}
-
-async function saveComputeResource(values, itemId = "") {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
-  const path = itemId
-    ? `/api/catalog/compute-resources/${encodeURIComponent(itemId)}`
-    : "/api/catalog/compute-resources";
-  const response = await fetch(path, {
-    method: "POST",
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(values),
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
-  return body;
-}
-
-async function getDataServer(itemId) {
-  return get(`/api/catalog/data-servers/${encodeURIComponent(itemId)}`);
-}
-
-async function saveDataServer(values, itemId = "") {
-  const token = window.location.hash.slice(1);
-  if (!token) throw new Error("Open the dashboard link printed by ecce-server-web.");
-  const path = itemId
-    ? `/api/catalog/data-servers/${encodeURIComponent(itemId)}`
-    : "/api/catalog/data-servers";
-  const response = await fetch(path, {
-    method: "POST",
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(values),
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
-  return body;
-}
+const get = (path) => request(path);
+const post = (path, values) => request(path, { body: values });
+const createUser = (values) => post("/api/users", values);
+const updateUser = (username, values) => post(`/api/users/${encodeURIComponent(username)}`, values);
+const saveGroup = (values, existingName = "") =>
+  post(existingName ? `/api/groups/${encodeURIComponent(existingName)}` : "/api/groups", values);
+const getComputeResource = (itemId) => get(`/api/catalog/compute-resources/${encodeURIComponent(itemId)}`);
+const saveComputeResource = (values, itemId = "") => post(itemId
+  ? `/api/catalog/compute-resources/${encodeURIComponent(itemId)}`
+  : "/api/catalog/compute-resources", values);
+const getDataServer = (itemId) => get(`/api/catalog/data-servers/${encodeURIComponent(itemId)}`);
+const saveDataServer = (values, itemId = "") => post(itemId
+  ? `/api/catalog/data-servers/${encodeURIComponent(itemId)}`
+  : "/api/catalog/data-servers", values);
 
 async function load() {
   $("error").textContent = "";
@@ -187,8 +138,8 @@ async function load() {
       get("/api/catalog/data-servers"), get("/api/catalog/compute-resources"),
       get("/api/job-creation-codes"),
     ]);
-    $("state").textContent = status.running ? "Running" : "Not running";
-    $("listen").textContent = status.listening.length ? `Listening: ${status.listening.join(" · ")}` : status.message;
+    $("state").textContent = !status.ok ? "Status unavailable" : status.running ? "Running" : "Not running";
+    $("listen").textContent = status.ok && status.listening.length ? `Listening: ${status.listening.join(" · ")}` : status.message;
     $("tls").textContent = status.tlsEnabled ? "TLS enabled" : "TLS disabled";
     $("tls").className = `badge ${status.tlsEnabled ? "on" : "off"}`;
     $("user-count").textContent = users.length;
@@ -212,7 +163,10 @@ async function load() {
     fillSelect($("group-profile"), profiles, { emptyLabel: "No group profile" });
     renderRows("users", users, ["username", "email", "groups", "profile"], "No data-server users");
     renderRows("groups", groups, ["name", "profile", "members", "fileAccess"], "No groups configured");
-    renderRows("profiles", profiles, ["name", "dataServers", "computeResources", "codes"], "No client profiles");
+    renderRows("profiles", profiles.map((profile) => (profile.error
+      ? { ...profile, name: `${profile.name} — cannot be read: ${profile.error}`,
+          dataServers: "", computeResources: "", codes: "" }
+      : profile)), ["name", "dataServers", "computeResources", "codes"], "No client profiles");
     const profileChoice = $("profile-choice");
     const previousProfile = profileChoice.value;
     profileChoice.replaceChildren(...profiles.map((profile) => {
