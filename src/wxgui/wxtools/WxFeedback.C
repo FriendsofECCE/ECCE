@@ -3,6 +3,7 @@
  *
  *
  */
+#include "util/LiveCount.H"
 #include <iostream>
  using std::cout;
  using std::cerr;
@@ -594,6 +595,7 @@ WxFeedback* WxFeedback::findFeedback(wxWindow *win)
 
 FeedbackTextEvtHandler::FeedbackTextEvtHandler()
 {
+  LiveCount::add("FeedbackTextEvtHandler", 1);
   p_clientData = new wxClientData;
   Connect(wxEVT_CONTEXT_MENU,
           wxContextMenuEventHandler(FeedbackTextEvtHandler::OnContextMenu));
@@ -602,6 +604,7 @@ FeedbackTextEvtHandler::FeedbackTextEvtHandler()
 
 FeedbackTextEvtHandler::~FeedbackTextEvtHandler()
 {
+  LiveCount::add("FeedbackTextEvtHandler", -1);
   Disconnect(wxEVT_CONTEXT_MENU,
              wxContextMenuEventHandler(FeedbackTextEvtHandler::OnContextMenu));
   delete p_clientData;
