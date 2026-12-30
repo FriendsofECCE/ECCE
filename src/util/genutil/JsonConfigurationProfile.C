@@ -286,7 +286,7 @@ bool save(const string& path, const Profile& profile, string& error)
   // Legacy overrides lack the registration details required by newer versions.
   std::ostringstream out;
   out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": "
-      << (profile.version == 1 ? 1 : 3) << ",\n";
+      << (profile.version == 1 ? 1 : 4) << ",\n";
   out << "  \"dataServers\": [";
   for (size_t i = 0; i < profile.dataServers.size(); ++i) {
     const DataServer& s = profile.dataServers[i];
