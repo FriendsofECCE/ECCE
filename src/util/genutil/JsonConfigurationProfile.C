@@ -724,7 +724,9 @@ bool load(const string& path, Profile& profile, string& error,
 
   Profile parsed;
   parsed.version = static_cast<unsigned int>(atoi(root.get("version").str().c_str()));
-  parsed.revision = parsed.version;
+  // Revisions began at 4 and version 4 is newer than that, so a file
+  // without one is from before revision 4, whatever its version.
+  parsed.revision = parsed.version < 3 ? parsed.version : 3;
   if (!root.get("revision").isNull() &&
       !readUnsigned(root, "revision", parsed.revision)) {
     error = "The configuration file has an invalid revision.";

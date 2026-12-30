@@ -20,7 +20,7 @@ PROFILE_SETTINGS = {
     "issamedomain",
 }
 # Fields since revision 4 (JsonConfigurationProfile.H has the same lists).
-# An older ECCE skips them, so the version stays 4.
+# An older ECCE skips them, so they do not change the version.
 MORE_SETTINGS = {"requestlines", "excludenodes", "setup", "wrapup", "condorallowtmp"}
 MORE_CODE_SETTINGS = {"pseudodir", "gpu", "gpumodules", "_wrapup", "_loophole",
                       "filestoremove", "prelimfilestoremove"}

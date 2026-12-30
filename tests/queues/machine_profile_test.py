@@ -200,7 +200,7 @@ def roundtrip(tmp, build):
     raw = json.load(open(path))
     r = teacher.run("configdump", "cluster")
     machine = raw["computeResources"][0]
-    check(raw["version"] == 3 and {s["name"].lower() for s in machine["settings"]} <= FIRST,
+    check(raw["version"] == 4 and {s["name"].lower() for s in machine["settings"]} <= FIRST,
           "an older ECCE finds only what it takes under settings")
     check(machine["runDirectory"] == "/proj/PROJECT/USER/ecce",
           "the run directory has words for user and project: %s" % machine.get("runDirectory"))
@@ -246,7 +246,7 @@ def roundtrip(tmp, build):
     text = open(os.path.join(student.prefs, "CONFIG.cluster")).read()
     check("excludeNodes" not in text and "Slurm" not in text,
           "Replace removes what a full file does not have, without 'key: -'")
-    new["version"] = 4
+    new["version"] = 5
     json.dump(new, open(newpath, "w"))
     r = student.run("sharedconfig", "-load", newpath, "merge")
     check(r.returncode != 0 and "newer ECCE" in r.stdout, "a newer version is refused in words")
