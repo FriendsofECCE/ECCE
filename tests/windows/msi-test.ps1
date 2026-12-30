@@ -18,7 +18,9 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\ecce-local", "$env:USERPRO
 "keep" | Set-Content "$env:USERPROFILE\ecce-local\keep.txt"
 "keep" | Set-Content "$env:USERPROFILE\.ECCE\keep.txt"
 
+$t0 = Get-Date
 $p = Start-Process msiexec -ArgumentList "/i `"$Msi`" /qn /l*v `"$Out\install.log`"" -Wait -PassThru
+Say ("install took {0:N0} s" -f ((Get-Date) - $t0).TotalSeconds)
 Check ($p.ExitCode -eq 0) "msiexec /i exit $($p.ExitCode)"
 Check (Test-Path "$inst\bin\organizer.exe") "organizer.exe under $inst"
 Check (Test-Path $lnk) "Start-menu shortcut"
@@ -121,8 +123,14 @@ Start-Sleep 3
 # Uninstall.  The test driver is not ours; other files the run wrote are removed by the MSI.
 Remove-Item "$inst\bin\launchjob.exe" -Force -ErrorAction SilentlyContinue
 cmd /c rmdir "$stage\ecce"
+$t0 = Get-Date
 $p = Start-Process msiexec -ArgumentList "/x `"$Msi`" /qn /l*v `"$Out\uninstall.log`"" -Wait -PassThru
+Say ("uninstall took {0:N0} s" -f ((Get-Date) - $t0).TotalSeconds)
 Check ($p.ExitCode -eq 0) "msiexec /x exit $($p.ExitCode)"
+# Windows Installer spends 15-25 ms on each file it still finds at RemoveFiles
+# (it opens it first, "Verifying accessibility"); the folder must be empty by then (#815).
+$verified = (Select-String -Path "$Out\uninstall.log" -Encoding Unicode -Pattern "Verifying accessibility of file" -SimpleMatch).Count
+Check ($verified -lt 100) "uninstall found $verified files still there at RemoveFiles (fewer than 100)"
 Check (-not (Test-Path $inst)) "install folder gone"
 if (Test-Path $inst) { Get-ChildItem $inst -Recurse | Select-Object -First 20 | ForEach-Object { Say "  left: $($_.FullName)" } }
 Check (-not (Test-Path $lnk)) "shortcut gone"
