@@ -15,8 +15,6 @@ ELECTRONS = 'only the count of active electrons; the output file has it'
 
 # (kind, code, what): why it is left.  Remove an entry when the gap is closed.
 KNOWN = {
-    ('want', 'Gaussian-16', 'ES.Runtype.Vibration.VibRot'):
-        'the vibration-rotation constants are in the output file only; no property holds them',
     ('panel', 'Gaussian-16', 'ESPDIM'): 'the potential on a grid has no viewer; surfaces are made by ECCE',
     ('panel', 'Gaussian-16', 'ESPVEC'): 'see ESPDIM',
     ('offer', 'Gaussian-16', 'ES.Theory.AIM.AIM'):

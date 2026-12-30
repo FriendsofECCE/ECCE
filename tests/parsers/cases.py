@@ -458,6 +458,17 @@ CASES = [
                 'ANHARMIR': {'values': '56.53615267 7.61103307 32.24629709',
                              'units': 'KM/Mole'},
             }),
+            # The vibration-rotation constants alpha (#1530): one row per
+            # mode, one column per rotational axis, in cm-1.
+            'VIBALPHA': dict(keys={
+                'VIBALPHA': {'size': '3 3',
+                             'rowlabels': 'Q1 Q2 Q3',
+                             'columnlabels': 'A(y) B(z) C(x)',
+                             'values': '0.16758 0.21026 0.10976 -2.90176 '
+                                       '-0.03445 0.10798 0.81126 0.05774 '
+                                       '0.09576',
+                             'units': 'cm-1'},
+            }),
         },
     ),
 
