@@ -74,6 +74,22 @@ void ewxWatchPaints(wxWindow *top, const std::string& path);
 void ewxTraceGtk(wxWindow *top, const std::string& path);
 void ewxTraceGtkMark(const std::string& text);
 
+/** Keeps `top` and the windows inside it from being drawn until destroyed.
+    On GTK only the top-level GdkWindow is frozen: wx's recursive Freeze()
+    detaches the text buffer of every multi-line wxTextCtrl and puts it
+    back on Thaw(), and a later write into such a control crashed in GTK's
+    text layout (#1594).  Elsewhere it is Freeze()/Thaw(). */
+class ewxDrawHold {
+public:
+  explicit ewxDrawHold(wxWindow *top);
+  ~ewxDrawHold();
+private:
+  wxWindow *p_win;
+  void *p_gdk;
+  ewxDrawHold(const ewxDrawHold&) = delete;
+  ewxDrawHold& operator=(const ewxDrawHold&) = delete;
+};
+
 
 /**
  * This class contains a set of static utility functions that can be
