@@ -10,6 +10,9 @@ list STEPPER = NWChem Stepper
 dialog title="ECCE NWChem Editor: Runtype Details"
 
 # One box per title: a label is fixed text.
+box label="Counterpoise Correction" cols=1 when="runtype==Energy && category!=NWPW"
+check name=ES.Runtype.Counterpoise label=" Counterpoise correction (structure with 2 or more fragments)" default=0 export=1
+
 box label="Geometry Optimization" cols=2 when="runtype==Geometry"
 combo name=ES.Runtype.GeomOpt.SearchAlgorithm label="Search Algorithm:" choices="NWChem Driver|NWChem Stepper" default="NWChem Driver" export=1
 combo name=ES.Runtype.GeomOpt.SearchFor label="Find:" choices="Minimum|Transition State" default=Minimum default_if="rxn!=0 && calcname==Transition-State => Transition State" export_if="default!=@0"
