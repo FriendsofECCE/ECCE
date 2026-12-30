@@ -570,6 +570,31 @@ bool NModePanel::isGraphShown()
    return p_gridPlotSizer->GetItem(1)->IsShown();
 }
 
+/// The Freq. cells whose whole row is on screen in the panel's viewport:
+/// none while the spectrum is shown.
+wxString NModePanel::visibleFrequencies()
+{
+   wxString out;
+   if (isGraphShown() || !p_grid->IsShownOnScreen()) return out;
+   wxWindow *cells = p_grid->GetGridWindow();
+   for (int r = 0; r < p_grid->GetNumberRows(); r++) {
+      if (!p_grid->IsRowShown(r)) continue;
+      wxRect cell = p_grid->CellToRect(r, 0);
+      int x = 0, y = 0;
+      p_grid->CalcScrolledPosition(cell.x, cell.y, &x, &y);
+      wxRect seen(cells->ClientToScreen(wxPoint(x, y)), cell.GetSize());
+      const int whole = seen.height;
+      for (wxWindow *w = cells; w; w = w->GetParent()) {
+         seen.Intersect(wxRect(w->ClientToScreen(wxPoint(0, 0)), w->GetClientSize()));
+         if (w == this) break;
+      }
+      if (seen.IsEmpty() || seen.height < whole) continue;
+      if (!out.empty()) out += " ";
+      out += p_grid->GetCellValue(r, 0);
+   }
+   return out;
+}
+
 void NModePanel::OnTimer(wxTimerEvent& evt)
 {
    if (checkStructure()) nextStep();

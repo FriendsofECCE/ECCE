@@ -2872,6 +2872,19 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             choice->GetEventHandler()->ProcessEvent(ev);
           }
         }
+      } else if (w[0] == "vibvisible" && w.size() == 1) {
+        //  vibvisible: the page shown and the frequencies seen on it without
+        //  a click or a scroll (#1568).
+        NModePanel *nm = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((nm = dynamic_cast<NModePanel*>(p)) != 0) break;
+        if (!nm) outcome = "no Vibrational Frequencies panel";
+        else
+          fprintf(stderr, "BUILDER: vibvisible view=%s pane %dx%d freqs=%s\n",
+                  nm->isGraphShown() ? "spectrum" : "table", nm->GetSize().x,
+                  nm->GetSize().y, (const char*)nm->visibleFrequencies().utf8_str());
       } else if (w[0] == "vibnote" && w.size() == 1) {
         //  vibnote: what the Vibrational Frequencies panel's note line shows (#1042).
         NModePanel *nm = 0;
