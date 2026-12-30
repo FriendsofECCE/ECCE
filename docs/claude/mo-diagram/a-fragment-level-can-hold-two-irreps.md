@@ -2,8 +2,8 @@
 type: pitfall
 title: "A fragment level can hold two irreps: its label names every one (#1582)"
 area: mo-diagram
-paths: [src/tdat/chemistry/ModelDiagram.C, src/apps/builder/MoDiagramCanvas.H, tests/apps/modiagram_merged_label_test.py, tests/ecceqm/fixtures/sf6]
-issues: [1582]
+paths: [src/tdat/chemistry/ModelDiagram.C, src/apps/builder/MoDiagramCanvas.H, tests/apps/modiagram_merged_label_test.py, tests/ecceqm/fixtures/sf6, tests/apps/modiagram_one_orbital_label_test.py]
+issues: [1582, 1584]
 ---
 `FragmentOrbitals::groupFos()` makes one set of every FO of a fragment
 within `DEGENERATE_EH` (1e-4 Eh), whatever their symmetry. In the
@@ -26,3 +26,11 @@ pair (joined to 3e_g nb) invisible in the label.
 - Check: `tests/apps/modiagram_merged_label_test.py` asserts, for every
   fragment level, that the irrep dimensions a label names add up to the
   level's degeneracy.
+- After a bond pick (#1584) the model levels keep the parent group's
+  degeneracy: Cr(CO)₆ picked at Cr–C is labelled in C₄ᵥ, but its t₂g level
+  (three orbitals) is matched to a calculated "e" and its e_g level (two) to
+  "a1". A single FO voting through such a level was named e. When the labels
+  have degenerate irreps, only levels whose irrep dimension equals their
+  degeneracy vote, and no irrep larger than the set can name it; abelian
+  labels (a code's D2) keep the old vote. The centre column still shows those
+  levels with the part label (9e on three orbitals): not fixed here.
