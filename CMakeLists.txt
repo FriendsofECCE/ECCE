@@ -14,6 +14,15 @@ project(ECCE CXX C Fortran)
 # offload scripts.  A new offload build tree gated without them (2026-12-09).
 find_program(PYTHON3_EXECUTABLE NAMES python3)
 
+# #1219: shipped wording names units by symbol; menu items say what they do.
+add_test(NAME wording_1219
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/wording/wording_1219_test.py
+                 ${CMAKE_SOURCE_DIR})
+add_executable(wording_unit_labels_test tests/wording/unit_label_test.C)
+target_link_libraries(wording_unit_labels_test PRIVATE ecceutil)
+add_test(NAME wording_unit_labels COMMAND wording_unit_labels_test)
+
 # ------------------------------------------------------------------------
 # This replaces the wx-independent portion of the old build_ecce / recursive
 # Makefile system (build/build_ecce, build/make/Makefile.*). It targets the
