@@ -459,8 +459,21 @@ string MachineBrowser::getSelectionName()
 }
 
 
+//  Commands for this computer run directly (RCommand's DirectTransport), so
+//  it needs neither a remote shell nor a login.
+bool MachineBrowser::isThisComputer(MachinePreferences *prefs)
+{
+    const string host = prefs->getRegisteredMachine()->fullname();
+    const string user = prefs->isOptionSupported("UN") ? prefs->getUsername() : "";
+    return !RCommand::isRemote(host, "", user);
+}
+
+
 bool MachineBrowser::checkConnectAllowed(MachinePreferences *prefs)
 {
+    if (isThisComputer(prefs))
+        return true;
+
     string shellName = prefs->getRemoteShell();
     bool result = (shellName.size() > 0);
 
@@ -478,6 +491,11 @@ bool MachineBrowser::checkConnectAllowed(MachinePreferences *prefs)
  */
 bool MachineBrowser::loginState(MachinePreferences *prefs, string& text)
 {
+    if (isThisComputer(prefs))
+    {
+        text = "This computer: no login needed";
+        return true;
+    }
     if (!checkConnectAllowed(prefs))
     {
         text = "Not set up for remote access";
@@ -485,11 +503,6 @@ bool MachineBrowser::loginState(MachinePreferences *prefs, string& text)
     }
     const string host = prefs->getRegisteredMachine()->fullname();
     const string user = prefs->isOptionSupported("UN") ? prefs->getUsername() : "";
-    if (!RCommand::isRemote(host, prefs->getRemoteShell(), user))
-    {
-        text = "This computer, no login needed";
-        return true;
-    }
     LoginRecord login = LoginRecord::read(host, user);
     text = login.text();
     return login.state == LoginRecord::WORKED;
@@ -736,7 +749,9 @@ void MachineBrowser::refreshControls()
     }
 
     updateQueryButtons();
-    p_machineConfigButton->Enable(p_slctElmt != NULL);
+    p_machineConfigButton->Enable(p_slctElmt != NULL &&
+                    (p_slctElmt->getPreferences() == NULL ||
+                     !isThisComputer(p_slctElmt->getPreferences())));
     p_machSettingsButton->Enable(p_slctElmt != NULL);
 
     p_inCtrlUpdate = prevState;
