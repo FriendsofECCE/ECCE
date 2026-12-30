@@ -537,6 +537,21 @@ jobs:
           export PATH="$ECCE_DEPS/bin:$PATH"
           packaging/macos/make-app.sh stage dist
 
+      # Which Mach-O files are ours and which carry a real signature
+      # (#1170).  Report only; it never fails the job.
+      - name: Signature inventory of ECCE.app
+        continue-on-error: true
+        run: |
+          python3 tools/release/sign_inventory.py dist/ECCE.app --manifest build-cmake/install_manifest.txt --out sign-inventory/macos.txt
+          { echo '### Signature inventory'; echo '```'; sed -n '/^Summary/,$p' sign-inventory/macos.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sign-inventory-macos-${{ matrix.tag || matrix.arch }}
+          path: sign-inventory/
+          if-no-files-found: ignore
+
       # Publish the client as soon as packaging succeeds, before long optional
       # smoke tests, so it is available for visual checks.
       - uses: actions/upload-artifact@v4
@@ -789,6 +804,26 @@ jobs:
           $exes = @(Get-ChildItem stage\ecce\bin\mosquitto*.exe)
           & stage\ecce\python\python3.exe packaging\windows\embed-manifest.py packaging\windows\ecce-utf8-cli.manifest $exes.FullName
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # Which PE files are ours and which carry an Authenticode signature
+      # (#1170, #933), on the final tree the zip and the MSI are made from.
+      # Report only; it never fails the job.
+      - name: Signature inventory of the install tree
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          & stage\ecce\python\python3.exe -I tools\release\sign_inventory.py stage\ecce --manifest build\install_manifest.txt --out sign-inventory\windows.txt
+          "### Signature inventory" >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          Get-Content sign-inventory\windows.txt | Select-String -Pattern '^Summary' -Context 0,40 | ForEach-Object { $_.Line; $_.Context.PostContext } >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sign-inventory-windows
+          path: sign-inventory/
+          if-no-files-found: ignore
 
       - name: Zip the install tree
         shell: pwsh
