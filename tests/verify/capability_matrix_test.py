@@ -30,7 +30,7 @@ KNOWN = {
     ('panel', 'NWChem', 'NALPHAE'): ELECTRONS,
     ('panel', 'NWChem', 'NBETAE'): ELECTRONS,
     ('panel', 'NWChem', 'TGRADCPVEC'):
-        'forces of a Car-Parrinello run, kept under a key of their own that no panel lists',
+        'per-step forces of a Car-Parrinello run; the Energy Gradient panel shows the last step's (EGRADVEC)',
     ('runtype', 'MOPAC', 'Vibration: EGIBBS'):
         'on purpose: MOPAC has no absolute energy, see mopac.thermo; the Energies panel has the rest',
     ('runtype', 'MOPAC', 'GeoVib: EGIBBS'): 'as for Vibration',

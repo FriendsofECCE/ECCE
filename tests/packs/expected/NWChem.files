@@ -19,6 +19,7 @@ parsers/nwchem.edens
 parsers/nwchem.efg
 parsers/nwchem.efield
 parsers/nwchem.egradvec
+parsers/nwchem.egradveclast
 parsers/nwchem.emp2
 parsers/nwchem.esp
 parsers/nwchem.ezeropt

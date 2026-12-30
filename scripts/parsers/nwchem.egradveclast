@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+# Car-Parrinello forces of the last step, stored as EGRADVEC (the Energy
+# Gradient panel cannot show the per-step TGRADCPVEC table).
+import os
+import runpy
+os.environ["ECCE_EGRADVEC_LAST"] = "1"
+runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nwchem.egradvec"), run_name="__main__")

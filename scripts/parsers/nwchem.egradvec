@@ -12,6 +12,7 @@
 #
 ################################################################################
 
+import os
 import re
 import sys
 from nwchem_bytes import configure_streams, match, number, out, scientific, split
@@ -24,7 +25,10 @@ m = match(rb"(\d+)\s+(\d+)%double", label)
 natom = m[2] if m else b""
 # Both .desc entries share this script; the ecce_print task label
 # identifies ordinary versus Car-Parrinello total gradients.
-key = b"TGRADCPVEC" if match(b"car-parrinello", label, re.I) else b"EGRADVEC"
+# nwchem.egradveclast sets ECCE_EGRADVEC_LAST so the last Car-Parrinello step
+# is stored as the ordinary EGRADVEC (Energy Gradient panel).
+cp = match(b"car-parrinello", label, re.I) and not os.environ.get("ECCE_EGRADVEC_LAST")
+key = b"TGRADCPVEC" if cp else b"EGRADVEC"
 values = []
 for line in source:
     if match(b'task', line):

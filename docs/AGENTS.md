@@ -1213,6 +1213,10 @@ one column per rotational axis, in cm-1; the "Vibration-Rotation Constants"
 panel (Vibrational spectra) shows it. `ES.Runtype.Vibration.VibRot`
 (`Freq=VibRot`, with Anharmonic) asks for the full analysis.
 
+NWChem Car-Parrinello forces (#1530): `TGRADCPVEC` holds the forces of every
+step; no panel lists it. The forces of the last step are also stored as
+`EGRADVEC`, so the Energy Gradient panel shows them.
+
 On a relaxed scan or an IRC, a panel with the data of one structure (charges,
 moments, Energies, ⟨S²⟩, vibrations, thermochemistry, UV/Vis, NMR/EPR, density
 of states) starts with a line such as `Point 5 of 5 (last point); not stored

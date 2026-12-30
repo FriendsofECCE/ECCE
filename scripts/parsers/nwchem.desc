@@ -683,6 +683,14 @@ Frequency=all
 End=task
 [END]
 
+# The last step's forces as the ordinary gradient, for the Energy Gradient panel.
+[EGRADVEC2]
+Script=nwchem.egradveclast
+Begin=task_car-parrinello%begin%total gradient
+Frequency=last
+End=task
+[END]
+
 [GRADNORMCPVEC]
 Script=nwchem.cp
 Begin=task_car-parrinello%begin%gradient norm
