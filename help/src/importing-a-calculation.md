@@ -205,6 +205,11 @@ orbital energies and occupations.
    arrows instead and stops the animation, as does closing the panel or
    choosing another property; the structure is back as calculated.
 
+In a Viewer too low for a readable spectrum, the panel shows the **Table**
+with the line "Not enough room for the spectrum" and **Open in window**
+above it; the spectrum returns when the Viewer is made larger, and
+**Spectrum** shows it at once, with a scroll bar.
+
 The **Table** has a row for each vibration:
 
 - **Frequency**, and the **Infrared** and **Raman** intensities the code

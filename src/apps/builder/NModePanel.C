@@ -514,6 +514,7 @@ void NModePanel::OnDataViewSelected( wxCommandEvent& event )
    if (!p_isValid) {
       return;
    }
+   p_insist = event.GetSelection() == 0;
    if (event.GetSelection() == 0) {
       showGraph();
    } else {
@@ -551,18 +552,45 @@ bool NModePanel::scriptSpectrumClick(int mode, double *mismatch,
 
 void NModePanel::showTable()
 {
-   p_gridPlotSizer->Show((size_t)0,true);
-   p_gridPlotSizer->Show((size_t)1,false);
-   p_gridPlotSizer->Layout();
-   syncViewControls();
+   p_wantGraph = false;
+   applyView();
 }
 
 void NModePanel::showGraph()
 {
-   p_gridPlotSizer->Show((size_t)1,true);
-   p_gridPlotSizer->Show((size_t)0,false);
+   p_wantGraph = true;
+   applyView();
+}
+
+/// The page asked for, except that a spectrum without room gives way to the
+/// table with a one-line note: a wavenumber is then seen without a click.
+/// The preference is not touched, so the spectrum returns when room does.
+void NModePanel::applyView()
+{
+   const bool low = p_wantGraph && !p_insist && p_isValid && !spectrumFits();
+   const bool graph = p_wantGraph && !low;
+   p_gridPlotSizer->Show((size_t)0, !graph);
+   p_gridPlotSizer->Show((size_t)1, graph);
+   if (p_noRoomRow) GetSizer()->Show(p_noRoomRow, low);
    p_gridPlotSizer->Layout();
    syncViewControls();
+}
+
+/// Whether the height the controls leave would hold a readable plot.  The
+/// spectrum's own floor would make the panel scroll instead, so the slot it
+/// sits in is not measured; a margin keeps it from flickering at the edge.
+bool NModePanel::spectrumFits()
+{
+   wxSizer *top = GetSizer();
+   if (top == 0) return true;
+   const bool noted = p_noRoomRow && top->IsShown(p_noRoomRow);
+   top->GetMinSize();   // brings the items' minimum sizes up to date
+   int used = 0;
+   for (wxSizerItem *it : top->GetChildren())
+      if (it->IsShown() && it->GetSizer() != p_gridPlotSizer &&
+          it->GetSizer() != p_noRoomRow)
+         used += it->GetMinSizeWithBorder().y;
+   return GetClientSize().y - used >= (noted ? 130 : 110);
 }
 
 bool NModePanel::isGraphShown()
@@ -687,31 +715,6 @@ void NModePanel::createSpectrumPane()
    p_graphBox->SetSizer(boxSizer);
    col->Add(p_graphBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 6);
 
-   //  The dock can give this panel less height than a plot is readable
-   //  in; then this stands in for the whole plot rather than a squashed one.
-   wxBoxSizer *noRoom = new wxBoxSizer(wxHORIZONTAL);
-   noRoom->AddStretchSpacer(1);
-   noRoom->Add(new wxStaticText(pane, wxID_ANY,
-                                "Not enough room for the spectrum"),
-               0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
-   wxButton *noRoomButton = new wxButton(pane, wxID_ANY, "Open in window");
-   noRoom->Add(noRoomButton, 0, wxALIGN_CENTER_VERTICAL);
-   noRoom->AddStretchSpacer(1);
-   col->Add(noRoom, 1, wxEXPAND);
-   col->Show(noRoom, false);
-   noRoomButton->Bind(wxEVT_BUTTON,
-                      [this](wxCommandEvent&) { openSpectrumWindow(); });
-   pane->Bind(wxEVT_SIZE, [col, noRoom, this](wxSizeEvent& e) {
-      const int h = e.GetSize().y;
-      const bool plot = h >= 110, text = h >= 150;
-      if (col->IsShown(p_spectrum) != plot || col->IsShown(p_graphBox) != text) {
-         col->Show(p_spectrum, plot);
-         col->Show(p_graphBox, text);
-         col->Show(noRoom, !plot);
-      }
-      e.Skip();
-   });
-
    pane->SetSizer(col);
    p_gridPlotSizer->Add(pane, 1, wxGROW);
 
@@ -720,7 +723,13 @@ void NModePanel::createSpectrumPane()
    //  plot did not fit; a second pass at the same size gives it back.
    Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
       e.Skip();
-      CallAfter([this]() { Layout(); });
+      CallAfter([this]() {
+         Layout();
+         //  Room came or went: the spectrum or the table in its place.
+         if (p_isValid && p_wantGraph && !p_insist && p_noRoomRow &&
+             spectrumFits() == GetSizer()->IsShown(p_noRoomRow))
+            applyView();
+      });
    });
 }
 
@@ -763,6 +772,21 @@ void NModePanel::buildLayout()
    tr->AddStretchSpacer(1);
    tr->Add(p_exportBtn, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
    top->Insert(0, tr, 0, wxEXPAND);
+
+   //  Above the table when it stands in for a spectrum without room.
+   p_noRoomRow = new wxBoxSizer(wxHORIZONTAL);
+   p_noRoomRow->Add(new wxStaticText(this, wxID_ANY, "Not enough room for the spectrum"),
+                    0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, 3);
+   wxButton *noRoomButton = new wxButton(this, wxID_ANY, "Open in window");
+   noRoomButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openSpectrumWindow(); });
+   p_noRoomRow->Add(noRoomButton, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
+   size_t at = 0;
+   for (wxSizerItem *it : top->GetChildren()) {
+      if (it->GetSizer() == p_gridPlotSizer) break;
+      at++;
+   }
+   top->Insert(at, p_noRoomRow, 0, wxEXPAND);
+   top->Hide(p_noRoomRow);
 
    //  Detach the old rows' contents and regroup them.
    wxSizer *box5 = 0;
@@ -3286,6 +3310,7 @@ void NModePanel::selectMode(int index)
  */
 void NModePanel::OnMenuClick( wxCommandEvent& event )
 {
+   p_insist = event.GetId() == GRAPH;
    if (event.GetId() == GRAPH) {
        showGraph();
    } else if (event.GetId() == TABLE) {
