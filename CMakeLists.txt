@@ -9977,6 +9977,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/modiagram_fits_screen
     apps/modiagram_merged_label
     apps/modiagram_mopac
+    apps/modiagram_one_orbital_label
     apps/modiagram_panel
     apps/modiagram_sketch_zoom
     apps/organizer_context_import
