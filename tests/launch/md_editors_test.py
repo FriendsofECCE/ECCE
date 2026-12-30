@@ -133,8 +133,16 @@ def main():
                 title = ed.cmd("title")
                 check(title == "ECCE %s MD Optimize" % code, "the title: %s" % title)
                 tabs = ed.cmd("tabs").split("|")
-                check(("Control" in tabs) == (code == "NWChem") and "Optimize" in tabs,
+                # GROMACS shows the shared Run control in place of NWChem's Optimize page (#1483).
+                gmx = code == "GROMACS"
+                check(("Control" in tabs) == (not gmx) and ("Optimize" in tabs) == (not gmx)
+                      and ("Run control" in tabs) == gmx,
                       "%s pages: %s" % (code, tabs))
+                if gmx:
+                    # The minimisation settings the Optimize page held are on Run control.
+                    rc = ed.cmd("runcontrol")
+                    check(all(".%s=" % k in rc for k in ("MaxSteps", "MinimizerStep", "ForceTolerance")),
+                          "GROMACS Run control holds the minimisation settings: %s" % rc[:300])
                 check(("Run settings" in tabs) == (code == "GROMACS"),
                       "%s: the Run settings page is GROMACS's alone" % code)
                 if code == "NWChem":
