@@ -1530,6 +1530,15 @@ requested|displayed <URL>`, `Organizer: no structure for thumbnail <URL>` and
 `VizThumbnailApp: thumbnail stored <URL>`. Open Editors ignore the
 `name=thumbnail` message, so it never triggers their auto-save.
 
+Organizer details pane Theory line (#1560): it names the reference, not
+the category: `RDFT`/`RODFT`/`UDFT · <functional>`, `RHF`/`ROHF`/`UHF`.
+For ECCE-QM (stored `DFT/DFT`, `SCF/HF`) the reference comes from the spin
+multiplicity and `ES.Theory.ECCEQM.Unrestricted` (with ai.ecceqm's singlet
+exceptions: TD-DFT stays restricted, broken symmetry is unrestricted), and
+the tooltip gives the keyword (RKS/ROKS/UKS); a stored `X/X` reads `X`,
+anything else is unchanged. The `ECCE_TEST_ORGANIZER` hook `summary <url>`
+adds `TheoryTip=<tooltip|<none>>`. Test: `tests/apps/summary_test.py`.
+
 Organizer details pane timing (#1237): selecting a calculation fills the
 pane and lays it out first; the progress backfill and the thumbnail follow
 from the event loop. `ECCE_DIAG=1` prints the start-up marker `Organizer:

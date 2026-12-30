@@ -108,6 +108,44 @@ static void setSizerChildVisible(wxWindow *window, bool visible)
 
 static string formatDateTime(const string& stored) { return prefDateTime(stored); }
 
+//  "category/name" as the Theory line shows it: the reference (RDFT, ROHF,
+//  ...) decides whether the MOs come as one list or alpha + beta (#1560).
+//  ECCE-QM stores only "DFT/DFT" or "SCF/HF"; its orbitals follow from the
+//  multiplicity and the Unrestricted setting, as ai.ecceqm writes them, and
+//  the tooltip gives the keyword (RKS/ROKS/UKS).  Unknown: unchanged.
+static string theoryReference(const string& stored, ICalculation *calc,
+                              GUIValues *params, wxString& tip)
+{
+  const size_t slash = stored.find('/');
+  if (slash == string::npos) return stored;
+  const string category = stored.substr(0, slash);
+  string name = stored.substr(slash + 1);
+  const bool generic = (category == "DFT" && name == "DFT") ||
+                       (category == "SCF" && name == "HF");
+  const SpinMult::SpinMultEnum sm = calc ? calc->spinMultiplicity()
+                                         : SpinMult::unknown;
+  if (generic && sm != SpinMult::unknown) {
+    auto on = [params](const char *key) {
+      GUIValue *v = params ? params->get(key) : 0;
+      return v && v->getValueAsString() == "1";
+    };
+    const bool singlet = sm == SpinMult::singlet;
+    //  An excited-state singlet and a broken-symmetry singlet are the
+    //  exceptions ai.ecceqm makes to the Unrestricted setting.
+    const bool unrestricted =
+        (on("ES.Theory.ECCEQM.Unrestricted") &&
+         !(singlet && on("ES.Theory.TDDFT.Use"))) ||
+        (singlet && on("ES.Theory.ECCEQM.BrokenSymmetry"));
+    const string ref = unrestricted ? "U" : singlet ? "R" : "RO";
+    if (name == "DFT") tip = ref + "KS";
+    return ref + name;
+  }
+  static const char *refs[] = {"RDFT", "RODFT", "UDFT", "RHF", "ROHF", "UHF"};
+  for (const char *r : refs)
+    if (name == r) return name;
+  return name == category ? name : stored;
+}
+
 
 
 /**
@@ -1016,10 +1054,13 @@ void CalculationContextPanel::setPropValue(ResourceProperty* resProp)
       valuestr = TFormula::hillOrder(valuestr);
     //  "DFT/RDFT" alone does not say which functional ran (#611); the ORCA
     //  RI mode changes the result too (#894).
+    wxString theoryTip;
     if (resProp->getName() == "theory") {
       ICalculation *calc = dynamic_cast<ICalculation*>(p_itemData->getResource());
       GUIValues *params = calc ? calc->guiparams() : 0;
-      if (valuestr.compare(0, 4, "DFT/") == 0) {
+      const bool dft = valuestr.compare(0, 4, "DFT/") == 0;
+      valuestr = theoryReference(valuestr, calc, params, theoryTip);
+      if (dft) {
         GUIValue *value = params ? params->get("ES.Theory.DFT.XCFunctionals") : 0;
         string functional = value ? value->getValueAsString() : string();
         const size_t paren = functional.find(" (");
@@ -1035,6 +1076,7 @@ void CalculationContextPanel::setPropValue(ResourceProperty* resProp)
     wxString label = wxString::FromUTF8(valuestr.c_str());
     if (label.empty() && !valuestr.empty()) label = valuestr;
     prop->SetLabel(label);
+    if (resProp->getName() == "theory") prop->SetToolTip(theoryTip);
   }
   else if (type == GridProperty::PT_DATE_TIME)
   {

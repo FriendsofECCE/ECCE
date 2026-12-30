@@ -2712,6 +2712,13 @@ void CalcMgr::runTestCommand(const string& line)
           outcome += string(" ") + f[0] + "=" +
                      (t ? string(t->GetLabel().ToUTF8()) : string("<none>"));
         }
+        // The theory's tooltip names the code's own keyword (#1560).
+        {
+          wxWindow *w = panel ? panel->FindWindow("theory") : 0;
+          const wxString tip = w ? w->GetToolTipText() : wxString();
+          outcome += string(" TheoryTip=") +
+                     (tip.empty() ? string("<none>") : string(tip.ToUTF8()));
+        }
         // The Launch Info rows that exist, as "label@x,y" (#648).
         static const char *launchLabels[] = {"Machine:", "Processors:",
           "Queue:", "Job ID:", "Queue state:", "Start Date:", "Comp. Date:", "Booked:", "Used:", "Allocation:"};
