@@ -975,7 +975,7 @@ rounds included), `enclosed` (the share of the integral of field² over the grid
 where |field| is at least the isovalue) and `norm` (that integral in bohr⁻³, about
 1 for an orbital the box holds whole); `mogridspacing <A>` sets the spacing of
 the next compute. An orbital (MO or localised MO) starts at the value of the
-**Start at** list beside "Ignore |coef| <": "90 % of the orbital" (default; the
+**Start at** list beside "Ignore |coef| <": "90 %" (default; the
 isovalue whose surface encloses 90 % of the orbital's probability on the grid,
 recomputed per orbital, so it does not depend on the spacing) or "0.05 au"
 (fixed). Choosing one moves the drawn surface and holds for the next orbital;

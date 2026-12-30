@@ -642,12 +642,12 @@ bool MoPanel::Create(IPropCalculation *calculation,
    //  On the cutoff row, which has width to spare: a row of its own cost the
    //  MO table its eighth row on a 1366x768 screen (apps_panel_layouts).
    p_isoPreset = new ewxChoice(cutoffRow, wxID_ANY);
-   p_isoPreset->Append(_("90 % of the orbital"));
+   p_isoPreset->Append(_("90 %"));
    p_isoPreset->Append(_("0.05 au"));
    p_isoPreset->SetSelection(p_isoPresetIndex);
-   p_isoPreset->SetToolTip(_("Where each orbital's surface starts: the "
-      "surface that encloses 90 % of the orbital's probability, or a fixed "
-      "0.05 au. Typing a number or the slider still sets the drawn one."));
+   p_isoPreset->SetToolTip(_("Where each orbital's surface starts. 90 %: the "
+      "surface that encloses 90 % of the orbital's probability; 0.05 au: a "
+      "fixed value. Typing a number or the slider still sets the drawn one."));
    p_isoPreset->Bind(wxEVT_CHOICE, &MoPanel::onIsoPreset, this);
    wxBoxSizer *presetRow = new wxBoxSizer(wxHORIZONTAL);
    presetRow->Add(new ewxStaticText(cutoffRow, wxID_STATIC, _("Start at")), 0,
