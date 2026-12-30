@@ -47,6 +47,8 @@ WANT = {
                 'Psi4'),
     'openmolcas_es': ('OpenMolcas #5b4a8a', 'OpenMolcas|CASSCF and CASPT2 for molecules one configuration cannot '
                       'describe: excited states, bonds breaking.|', 'OpenMolcas'),
+    'gpaw_es': ('GPAW #1b6e8c', 'GPAW|Plane waves or atomic orbitals for molecules, solids and surfaces; '
+                'electrodes next.|', 'GPAW'),
     'eccemd_es': ('ECCE-MD #0b7285', 'ECCE-MD|Built-in molecular dynamics for teaching: noble gases, '
                   'water, salt, small molecules; nothing to install.|', 'ECCE-MD'),
     'eccese_es': ('ECCE-SE #8a4b08', 'ECCE-SE|Built-in GFN2-xTB: fast energies, geometries and frequencies '
