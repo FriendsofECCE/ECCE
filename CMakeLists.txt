@@ -9935,6 +9935,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   foreach(_t
     apps/atom_numbers
     apps/atom_opacity
+    apps/mo_by_atom
     apps/nmode_edit
     apps/bond_cylinders
     apps/bond_dipoles
