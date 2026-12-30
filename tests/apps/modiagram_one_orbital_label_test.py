@@ -10,12 +10,15 @@ two sides.  The whole-molecule extended Hueckel levels stay Oh-degenerate
 "e" although it is e + b2 or e + a1 in C4v.  The fragment levels took their
 names from those levels, so single fragment orbitals of Cr(CO)5 and CO read
 "e".  Checked on every level of both fragment columns: the irreps a label
-names add up to the level's degeneracy.
+names add up to the level's degeneracy.  The centre column took the same
+labels for its Oh-degenerate levels ("9e nb" on three orbitals, #1607) and
+gets the same check.
 
 Same isolation as modiagram_merged_label_test.py.  Exit 77 (skip) without
 an install or Xvfb.
 """
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -33,6 +36,30 @@ CRCO6 = os.path.join(os.path.dirname(HERE), "modiagram", "fixtures", "orca-crco6
 GOLDEN = os.path.join(os.path.dirname(HERE), "modiagram", "expected",
                       "orca-crco6-pick-crc.dump")
 NAME = "crco6-one-orbital"
+
+
+def centreLevels(dump):
+    """[(label, degeneracy)] of the centre column; its level lines carry
+    tag= and sym= after the label, so columns() does not read them."""
+    out, inCentre = [], False
+    for line in dump.splitlines():
+        if line.startswith("column "):
+            inCentre = line.strip() == "column centre"
+            continue
+        m = re.match(r"  level \d+ .* label=(.*?) tag=.* degeneracy=(\d+)", line)
+        if inCentre and m:
+            out.append((m.group(1), int(m.group(2))))
+    return out
+
+
+def centreDimension(label):
+    """irrepDimension() of a centre label: "9e + 2b2 nb" -> 3; the level
+    number, " nb" and "*" are not part of the irrep."""
+    label = re.sub(r"( nb|\*)$", "", label.strip())
+    if not label:
+        return None
+    return irrepDimension(" + ".join(re.sub(r"^\d+", "", p.strip())
+                                     for p in label.split(" + ")))
 
 
 def headerLine(dump, key):
@@ -129,6 +156,14 @@ def main():
                         if d is not None:
                             check(d == deg, "%s level %r: its irreps add up to its %d orbitals"
                                   % (side, lab, deg))
+                centre = centreLevels(dump)
+                print("centre: %s" % centre)
+                check(len(centre) > 0, "the centre column has levels")
+                for lab, deg in centre:
+                    d = centreDimension(lab)
+                    if d is not None:
+                        check(d == deg, "centre level %r: its irreps add up to its %d orbitals"
+                              % (lab, deg))
             finally:
                 fixture.remove(NAME)
         finally:
