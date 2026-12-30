@@ -588,7 +588,14 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
       }
     }
   } else if (!rec.empty()) {
-    first = recName + " " + st.field(rec);
+    // NWChem's .prp prints the step in exponent form (5.00000E+02).
+    const string r = st.field(rec);
+    double rv;
+    if (r.find_first_of("Ee") != string::npos && number(r, rv) &&
+        rv == std::floor(rv) && std::fabs(rv) < 1e15)
+      first = recName + fmt(" %.0f", rv);
+    else
+      first = recName + " " + r;
   } else if (st.name == "freq" && st.field("kind") == "analytic") {
     first = "analytic Hessian";
     if (!st.field("pass").empty() && st.field("pass") != "0" &&

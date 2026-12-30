@@ -26,3 +26,23 @@ Begin=frame
 Frequency=all
 Lines=11
 [END]
+
+# Progress (#970): the first line of each .prp frame starts with the step and
+# the time (ps).  Every frame line looks alike, so "frame" opens a one-line
+# gate: the stage name is {nwframe}, and a stage of "-" is dropped.
+[PROGRESS]
+Begin=^frame\s*$
+Remember=nwframe
+Value=md
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d\.\d{5}E[-+]\d\d)\s*(\d\.\d{5}E[-+]\d\d)
+Progress={nwframe} step=$1 time=$2
+[END]
+
+[PROGRESS]
+Begin=^\s*-?\d\.\d{5}E[-+]\d\d
+Remember=nwframe
+Value=-
+[END]
