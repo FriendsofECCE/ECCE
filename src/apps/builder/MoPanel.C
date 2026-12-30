@@ -639,7 +639,9 @@ bool MoPanel::Create(IPropCalculation *calculation,
    isoRow->Add(isoUnit, 0, wxALIGN_CENTER_VERTICAL);
    //  The box's own drop-down holds the slider, so the starting values are
    //  a list of their own; only orbitals have them (onFieldTypeChanged).
-   p_isoPreset = new ewxChoice(p, wxID_ANY);
+   //  On the cutoff row, which has width to spare: a row of its own cost the
+   //  MO table its eighth row on a 1366x768 screen (apps_panel_layouts).
+   p_isoPreset = new ewxChoice(cutoffRow, wxID_ANY);
    p_isoPreset->Append(_("90 % of the orbital"));
    p_isoPreset->Append(_("0.05 au"));
    p_isoPreset->SetSelection(p_isoPresetIndex);
@@ -648,13 +650,11 @@ bool MoPanel::Create(IPropCalculation *calculation,
       "0.05 au. Typing a number or the slider still sets the drawn one."));
    p_isoPreset->Bind(wxEVT_CHOICE, &MoPanel::onIsoPreset, this);
    wxBoxSizer *presetRow = new wxBoxSizer(wxHORIZONTAL);
-   presetRow->Add(new ewxStaticText(p, wxID_STATIC, _("Start at")), 0,
+   presetRow->Add(new ewxStaticText(cutoffRow, wxID_STATIC, _("Start at")), 0,
                   wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
    presetRow->Add(p_isoPreset, 0, wxALIGN_CENTER_VERTICAL);
-   wxBoxSizer *isoRows = new wxBoxSizer(wxVERTICAL);
-   isoRows->Add(isoRow, 0);
-   isoRows->Add(presetRow, 0, wxTOP, 3);
-   p->SetSizer(isoRows);
+   cutoffRow->GetSizer()->Add(presetRow, 0, wxALIGN_CENTER_VERTICAL|wxLEFT, 12);
+   p->SetSizer(isoRow);
 
    buildEspRangeControls();
    buildFieldViewControls();
