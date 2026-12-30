@@ -38,6 +38,17 @@ class EcceShell
 
       int lastStatus(void) const;   // 0=success; 1=warning, -1=error
 
+      // What an ssh terminal needs of the machine, copied on the GUI thread.
+      struct SshMachine {
+         string host, user, frontend, mshell, sourceFile;
+      };
+      // dirshell (cmd "") or cmdshell for an ssh machine over a login opened
+      // by the caller, so that the login and the directory checks can run
+      // off the GUI thread.
+      string sshTerminal(RCommand& rcmd, const SshMachine& m,
+            const string& pathBase, const string& pathFull,
+            const string& title, const string& cmd);
+
       // Remote machine: the terminal runs locally and
       // the OpenSSH client inside it (libssh has no X11 forwarding).
       struct SshTerminal {

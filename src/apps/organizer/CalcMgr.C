@@ -14695,10 +14695,11 @@ void CalcMgr::tailOutputFile()
 void CalcMgr::shellInRunDir()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    shellInRunDir(findNode(*itor, false, true));
-  }
+  // A copy: each one handles events while it logs in.
+  const vector<EcceURL> urls = p_currentSelection;
+  for (size_t i = 0; i < urls.size(); i++)
+    if (WxResourceTreeItemData *node = findNode(urls[i], false, true))
+      if (!shellInRunDir(node)) return;
 }
 
 
@@ -15281,7 +15282,7 @@ void CalcMgr::tailOutputFile(WxResourceTreeItemData *itemData)
   const string file = job.jobpath + "/" + tfile.name();
   string msg = openTail(calc->getName(), refMachine->fullname(),
                         launch.remoteShell, launch.user, file);
-  if (msg != "") setMessage(msg, WxFeedback::ERROR);
+  if (msg != "" && msg != WINDOW_GONE) setMessage(msg, WxFeedback::ERROR);
 }
 
 
@@ -15304,10 +15305,11 @@ string CalcMgr::openTail(string calcName, string machine, string shell,
   if (inTerminal) {
     setMessage("Starting a terminal with tail -f.  Use the "
                "window manager menu to exit.", WxFeedback::INFO);
-    EcceShell eshell;
     string cmd = "tail -f " + EcceShell::shellQuote(file);
-    string msg = eshell.cmdshell(calcName, machine, shell, user, "", cmd, file);
-    if (msg != "" && eshell.lastStatus() != -1) {
+    int status = 0;
+    string msg = openTerminal(calcName, machine, shell, user, "", file, cmd,
+                              status);
+    if (msg != "" && status != -1) {
       setMessage(msg, WxFeedback::WARNING);
       return "";
     }
@@ -15387,7 +15389,7 @@ WxTailWindow *CalcMgr::followFile(string calcName, string machine, string shell,
  * @param itemData  the tree node containing the calculation to open the run
  *                  directory of
  */
-void CalcMgr::shellInRunDir(WxResourceTreeItemData *itemData)
+bool CalcMgr::shellInRunDir(WxResourceTreeItemData *itemData)
 {
   string appName, calcName, user, shell, pathBase, pathTail;
   
@@ -15407,25 +15409,95 @@ void CalcMgr::shellInRunDir(WxResourceTreeItemData *itemData)
     // and not just defensive padding.
     setMessage("Unable to open shell--machine \"" + launch.machine +
                "\" is not currently registered.");
-    return;
+    return true;
   }
+  const string machine = refMachine->fullname();
+  delete refMachine;
 
   pathBase = launch.rundir;
 
   Jobdata job = calc->jobdata();
   pathTail = job.jobpath;
   if (!pathTail.empty()) {
-    EcceShell eshell;
-    string msg = eshell.dirshell(calcName, refMachine->fullname(),
-                                 shell, user, "", pathBase, pathTail);
+    int status = 0;
+    string msg = openTerminal(calcName, machine, shell, user, pathBase,
+                              pathTail, "", status);
+    if (msg == WINDOW_GONE) return false;
     if (msg != "") {
-      setMessage(msg, (eshell.lastStatus()==-1) ?
-                 WxFeedback::ERROR : WxFeedback::WARNING);
+      setMessage(msg, (status==-1) ? WxFeedback::ERROR : WxFeedback::WARNING);
     }
   } else {
     setMessage("No job information available.");
   }
+  return true;
+}
 
+
+string CalcMgr::openTerminal(string title, string machine, string shell,
+                             string user, string pathBase, string pathFull,
+                             string cmd, int& status)
+{
+  status = -1;
+  RefMachine* refMachine = RefMachine::refLookup(machine);
+  if (!refMachine)
+    return "Machine \"" + machine + "\" is not currently registered.";
+  EcceShell::SshMachine m;
+  m.host = refMachine->fullname();
+  m.user = user;
+  m.frontend = refMachine->frontendMachine();
+  m.mshell = refMachine->shell();
+  m.sourceFile = refMachine->sourceFile();
+  delete refMachine;
+
+  if (!RCommand::usesSsh(m.host, shell, user)) {
+    // A local machine: no login to wait for.
+    EcceShell eshell;
+    string msg = cmd.empty()
+        ? eshell.dirshell(title, machine, shell, user, "", pathBase, pathFull)
+        : eshell.cmdshell(title, machine, shell, user, "", cmd, pathFull);
+    status = eshell.lastStatus();
+    return msg;
+  }
+
+  // The same login as dirshell's (TailSource::loginFor builds Tail's);
+  // only the wait for it and for the checks leaves the window's thread.
+  RCommandLogin login;
+  string error;
+  if (!TailSource::loginFor(machine, shell, user, login, error)) return error;
+  // Owned by the work too: after a Cancel it ends alone.
+  struct Opening {
+    EcceShell eshell;
+    string msg;
+    int status = -1;
+  };
+  auto opening = std::make_shared<Opening>();
+  bool done = false;
+  string problem;
+  if (!waitFor([&](ReconnectSelected::Wait& wait) {
+        RCommand *conn = 0;
+        if (!wait.login()(login, conn, error)) return;
+        std::shared_ptr<RCommand> rcmd(conn);
+        if (!rcmd->isOpen()) {
+          error = rcmd->commError();
+          return;
+        }
+        if (!wait.remote()("Opening a shell on " + m.host + "...",
+                [opening, rcmd, m, pathBase, pathFull, title, cmd]() {
+                  opening->msg = opening->eshell.sshTerminal(*rcmd, m,
+                                     pathBase, pathFull, title, cmd);
+                  opening->status = opening->eshell.lastStatus();
+                  return true;
+                }, done))
+          error = "Cancelled while opening a shell on " + m.host;
+      }, &problem))
+    return WINDOW_GONE;
+  if (!done) {
+    if (error.empty()) error = "Unable to open a shell on " + m.host;
+    if (!problem.empty()) error += ": " + problem;
+    return error;
+  }
+  status = opening->status;
+  return opening->msg;
 }
 
 
