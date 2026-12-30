@@ -4819,6 +4819,12 @@ if(PYTHON3_EXECUTABLE)
                    --offline)
   set_tests_properties(counterpoise_g16 PROPERTIES TIMEOUT 120)
 
+  # #178: the NWChem counterpoise correction as its native bsse block
+  add_test(NAME counterpoise_nwchem
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/nwchem_counterpoise_test.py)
+  set_tests_properties(counterpoise_nwchem PROPERTIES TIMEOUT 120)
+
   add_test(NAME parsers_g09_a_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g09_a_bytes_test.py)
