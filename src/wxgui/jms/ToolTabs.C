@@ -1086,7 +1086,7 @@ ToolTabs::MenuPlacement ToolTabs::menuPlacement()
 }
 
 
-namespace { void finishReleases(); }
+namespace { void finishReleases(); void endOpenHold(); }
 
 void ToolTabs::setHost(wxFrame *host)
 {
@@ -1139,6 +1139,7 @@ void ToolTabs::setHost(wxFrame *host)
   host->Bind(wxEVT_DESTROY, [host](wxWindowDestroyEvent& ev) {
     if (ev.GetEventObject() == host) {
       finishReleases();
+      endOpenHold();
       s_hostFrame = 0;
       s_book = 0;
     }
@@ -1297,7 +1298,8 @@ namespace {
 // synchronously on X11, with the new page still hidden or the notebook's
 // area empty; held, the screen keeps the last frame instead. GDK's own
 // freeze, not wxWindow::Freeze: on GTK3 a wx-frozen frame reaches the
-// screen black. Never held across an event loop turn.
+// screen black. Not held across an event loop turn, except by the bounded
+// hold for a new tab below.
 class HostDrawHold {
 public:
   HostDrawHold()
@@ -1320,6 +1322,50 @@ private:
   GdkWindow *m_w = 0;
 #endif
 };
+
+// A new tab's page is selected while its tool is still empty: the tool is
+// filled by its invoke, which arrives through the broker a few hundred ms
+// later, and the main window showed the empty page meanwhile (#1210). The
+// host's drawing stays held from adopt() until the tool has been filled
+// (the turn after its invoke selects it) or OPEN_HOLD_MS, whichever comes
+// first, so the screen goes from the old picture to the filled tab.
+const int OPEN_HOLD_MS = 1000;
+HostDrawHold *s_openHold = 0;
+const wxTopLevelWindow *s_openHoldTool = 0;
+int s_openHoldGen = 0;
+
+void endOpenHold()
+{
+  if (!s_openHold) return;
+  delete s_openHold;
+  s_openHold = 0;
+  s_openHoldTool = 0;
+  if (s_book) s_book->Refresh();
+}
+
+void beginOpenHold(const wxTopLevelWindow *tool)
+{
+  endOpenHold();
+  if (!s_hostFrame) return;
+  s_openHold = new HostDrawHold;
+  s_openHoldTool = tool;
+  ++s_openHoldGen;
+  static wxTimer *timer = 0;
+  if (!timer) {
+    timer = new wxTimer;
+    timer->Bind(wxEVT_TIMER, [](wxTimerEvent&) { endOpenHold(); });
+  }
+  timer->StartOnce(OPEN_HOLD_MS);
+}
+
+// select() for the held tool: its invoke is filling it now; let the rest
+// of that handler run, then draw.
+void openHoldSelected(const wxTopLevelWindow *tool)
+{
+  if (!s_openHold || tool != s_openHoldTool || !s_hostFrame) return;
+  const int gen = s_openHoldGen;
+  s_hostFrame->CallAfter([gen]() { if (gen == s_openHoldGen) endOpenHold(); });
+}
 }
 
 bool ToolTabs::adopt(wxFrame *tool, wxAuiManager *mgr, const wxString& title)
@@ -1349,6 +1395,7 @@ bool ToolTabs::adopt(wxFrame *tool, wxAuiManager *mgr, const wxString& title)
   // One frame for the new page, its menu bar and its layout: unheld, the
   // page shows under the old menu bar and unlaid-out first (#1210).
   HostDrawHold hold;
+  beginOpenHold(tool);
   s_book->AddPage(page, tabCaption(caption), true);
   hookTabCtrls();
   // AddPage selected it; make sure the menus follow even if it was the
@@ -1525,6 +1572,7 @@ void ToolTabs::select(wxTopLevelWindow *tool)
   allocateChildren(body);
   hold.release();
   s_book->Refresh();
+  openHoldSelected(tool);
 }
 
 
@@ -1722,6 +1770,7 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   // The Organizer goes at quit, just before the host: nothing may wait then.
   const bool pinned = t->pinned;
   if (pinned) finishReleases();
+  if (tool == s_openHoldTool) endOpenHold();
   int idx = s_book->GetPageIndex(page);
   paintMark("mark:release-begin");
   HostDrawHold hold;
