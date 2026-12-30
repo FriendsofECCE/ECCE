@@ -169,6 +169,24 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
       if ((run.search.starts = whole(value)) < 1) stop("conf_starts is 1 or more");
     } else if (key == "conf_seed") {
       if ((run.search.seed = whole(value)) < 0) stop("conf_seed is 0 or more");
+    } else if (key == "guest_atoms") {
+      // "7-9" or "1-5,9": atom numbers from 1, kept as a sorted list from 0.
+      std::set<int> atoms;
+      std::istringstream parts(value);
+      for (std::string part; std::getline(parts, part, ',');) {
+        const std::size_t dash = part.find('-');
+        const std::string from = part.substr(0, dash), to = dash == std::string::npos ? from : part.substr(dash + 1);
+        if (from.empty() || to.empty() || from.find_first_not_of("0123456789") != std::string::npos ||
+            to.find_first_not_of("0123456789") != std::string::npos || from.size() > 6 || to.size() > 6)
+          stop("guest_atoms is atom numbers and ranges such as 7-9 or 1-5,9");
+        const int a = std::stoi(from), b = std::stoi(to);
+        if (a < 1 || b < a) stop("guest_atoms: \"" + part + "\" is not a range from a lower to a higher atom number");
+        for (int i = a; i <= b; ++i) atoms.insert(i - 1);
+      }
+      if (atoms.empty()) stop("guest_atoms names no atom");
+      run.search.guest.assign(atoms.begin(), atoms.end());
+    } else if (key == "guest_charge") {
+      run.search.guestCharge = whole(value);
     } else if (key == "ts_images") {
       if ((run.tsImages = whole(value)) < 3 || run.tsImages > 51) stop("ts_images is from 3 to 51");
     } else if (key == "ts_hessian_every") {
@@ -302,6 +320,13 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
   if (run.frequencies && run.optimize && !run.constraints.empty())
     fail("optfreq with constraints: frequencies at a held geometry are not those of a minimum; run optimize with the "
          "constraints and a separate frequency run without them");
+  if (!run.search.guest.empty() || seen.count("guest_charge")) {
+    if (!run.conformers) fail("guest_atoms and guest_charge need runtype conformers");
+    if (run.search.guest.empty()) fail("guest_charge needs guest_atoms");
+    if (run.search.guest.back() >= mol.size())
+      fail("guest_atoms: atom " + std::to_string(run.search.guest.back() + 1) + " is not in the geometry");
+    if (int(run.search.guest.size()) == mol.size()) fail("guest_atoms names every atom: the host would be empty");
+  }
   if (run.hasTsFollow) {
     const int n = run.tsFollow.kind == qm::GeoConstraint::Bond ? 2 : run.tsFollow.kind == qm::GeoConstraint::Angle ? 3 : 4;
     for (int i = 0; i < n; ++i) {

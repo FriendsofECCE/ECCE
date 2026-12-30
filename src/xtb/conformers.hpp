@@ -47,6 +47,8 @@ struct SearchOptions {
   double window = 25;  // kJ/mol
   int starts = 200;    // most start structures
   int seed = 1;
+  std::vector<int> guest;  // atoms (from 0) of the guest of a host and guest analysis; empty: none
+  int guestCharge = 0;
 };
 struct Optimised {
   Molecule mol;
@@ -60,6 +62,8 @@ struct Conformer {
   double population = 0;
   int site = -1;        // protonation: the atom that took the proton; tautomers: that took a hydrogen atom
   int source = -1;      // tautomers: the atom that gave it up
+  double eint = 0;      // host and guest: kcal/mol against the relaxed parts
+  double depth = 0;     // host and guest: angstrom, the guest's centre inside the hull of the host (negative: outside)
 };
 // Called from several threads at once; coarse asks for a rough structure.
 using Optimiser = std::function<Optimised(const Molecule&, bool coarse)>;

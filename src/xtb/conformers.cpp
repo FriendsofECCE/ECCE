@@ -587,8 +587,61 @@ double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirr
 }
 
 namespace {
+struct HostGuestParts {
+  std::vector<int> host, guest;  // atoms from 0
+  int hostCharge = 0, guestCharge = 0;
+  double hostEnergy = 0, guestEnergy = 0;
+};
+
+// 1-based and compressed: 1-6 or 1-5,9.
+std::string atomRanges(const std::vector<int>& atoms) {
+  std::string text;
+  for (std::size_t i = 0; i < atoms.size();) {
+    std::size_t j = i;
+    while (j + 1 < atoms.size() && atoms[j + 1] == atoms[j] + 1) ++j;
+    if (!text.empty()) text += ",";
+    text += std::to_string(atoms[i] + 1);
+    if (j > i) text += "-" + std::to_string(atoms[j] + 1);
+    i = j + 1;
+  }
+  return text;
+}
+
+Molecule part(const Molecule& whole, const std::vector<int>& atoms, int charge, int unpaired) {
+  Molecule m;
+  m.charge = charge;
+  m.unpaired = unpaired;
+  m.xyz.resize(3, atoms.size());
+  for (std::size_t i = 0; i < atoms.size(); ++i) {
+    m.z.push_back(whole.z[atoms[i]]);
+    m.xyz.col(i) = whole.xyz.col(atoms[i]);
+  }
+  return m;
+}
+
+// How far the guest's centre lies inside the convex hull of the host's atoms:
+// the least over 400 directions of the host's reach minus the centre's, in
+// angstrom, negative outside. The same as depth() of scripts/parsers/crest.conformers.
+double guestDepth(const Molecule& m, const std::vector<int>& host, const std::vector<int>& guest) {
+  Eigen::Vector3d centre = Eigen::Vector3d::Zero();
+  for (int i : guest) centre += m.xyz.col(i) * kBohrInAngstrom;
+  centre /= double(guest.size());
+  const int n = 400;
+  double best = 0;
+  for (int i = 0; i < n; ++i) {
+    const double z = 1 - 2 * (i + 0.5) / n, r = std::sqrt(1 - z * z);
+    const double t = 3.14159265358979323846 * (3 - std::sqrt(5.0)) * i;
+    const Eigen::Vector3d d(r * std::cos(t), r * std::sin(t), z);
+    double reach = -1e300;
+    for (int h : host) reach = std::max(reach, (m.xyz.col(h) * kBohrInAngstrom).dot(d));
+    const double gap = reach - centre.dot(d);
+    if (i == 0 || gap < best) best = gap;
+  }
+  return best;
+}
+
 // The table and the structures, lowest first, for the Conformers panel.
-void writeConformers(std::ostream& os, const std::vector<Conformer>& out) {
+void writeConformers(std::ostream& os, const std::vector<Conformer>& out, const HostGuestParts* hg = nullptr) {
   os << std::fixed;
   os << "# Two mirror images count as one conformer; mirror_images 2 marks such a pair.\n"
         "# Populations: Boltzmann weights of the energies at 298.15 K, with both mirror images.\n"
@@ -599,9 +652,15 @@ void writeConformers(std::ostream& os, const std::vector<Conformer>& out) {
        << " " << rel * kKcalPerHartree << " " << out[k].mirrorImages << " " << std::setprecision(4) << out[k].population << "\n";
   }
   os << "end conformer_table\n";
+  if (hg)
+    os << "begin host_guest  # part atoms charge energy(hartree)\nhost " << atomRanges(hg->host) << " " << hg->hostCharge << " "
+       << std::setprecision(10) << hg->hostEnergy << "\nguest " << atomRanges(hg->guest) << " " << hg->guestCharge << " "
+       << hg->guestEnergy << "\nend host_guest\n";
   for (std::size_t k = 0; k < out.size(); ++k) {
     os << "begin conformer " << k + 1 << " relative_kcal " << std::setprecision(4)
-       << (out[k].energy - out[0].energy) * kKcalPerHartree << "  # index symbol x y z (angstrom)\n" << std::setprecision(10);
+       << (out[k].energy - out[0].energy) * kKcalPerHartree;
+    if (hg) os << " eint_kcal " << out[k].eint << " depth_angstrom " << std::setprecision(3) << out[k].depth << std::setprecision(4);
+    os << "  # index symbol x y z (angstrom)\n" << std::setprecision(10);
     for (int i = 0; i < out[k].mol.size(); ++i) {
       os << i + 1 << " " << qm::element_symbol(out[k].mol.z[i]);
       for (int c = 0; c < 3; ++c) os << " " << out[k].mol.xyz(c, i) * kBohrInAngstrom;
@@ -637,6 +696,26 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
   omp_set_max_active_levels(1);
 #endif
   os << std::fixed;
+  // Host and guest: checked before the search, which takes the time.
+  HostGuestParts hg;
+  const bool hostGuest = !opt.guest.empty();
+  const int unpaired = std::max(0, given.unpaired);
+  if (hostGuest) {
+    std::vector<bool> isGuest(given.size(), false);
+    for (int a : opt.guest) isGuest[a] = true;
+    for (int a = 0; a < given.size(); ++a) (isGuest[a] ? hg.guest : hg.host).push_back(a);
+    hg.guestCharge = opt.guestCharge;
+    hg.hostCharge = given.charge - opt.guestCharge;
+    int guestElectrons = -hg.guestCharge, hostElectrons = -hg.hostCharge;
+    for (int a : hg.guest) guestElectrons += given.z[a];
+    for (int a : hg.host) hostElectrons += given.z[a];
+    if (guestElectrons < 0 || guestElectrons % 2)
+      throw std::runtime_error("the guest has " + std::to_string(guestElectrons) + " electrons with charge " +
+                               std::to_string(hg.guestCharge) + ": give guest_charge so that it is a closed shell");
+    if (hostElectrons < 0 || (hostElectrons - unpaired) % 2)
+      throw std::runtime_error("the host has " + std::to_string(hostElectrons) + " electrons with charge " +
+                               std::to_string(hg.hostCharge) + ", which does not fit the multiplicity " + std::to_string(unpaired + 1));
+  }
   // The bonds are those of the relaxed structure: a drawn one may have rough lengths.
   Optimised first;
   loop("structure", 1, [&](int) { first = optimise(given, true); });
@@ -801,9 +880,23 @@ std::vector<Conformer> searchConformers(const Molecule& given, const SearchOptio
     sum += c.population;
   }
   for (Conformer& c : out) c.population /= sum;
+  if (hostGuest) {
+    // The parts are relaxed alone from their shape in the best conformer.
+    const Optimised host = optimise(part(out[0].mol, hg.host, hg.hostCharge, unpaired), false);
+    const Optimised guest = optimise(part(out[0].mol, hg.guest, hg.guestCharge, 0), false);
+    if (!std::isfinite(host.energy) || host.energy == 0) throw std::runtime_error("the optimisation of the host did not converge");
+    if (!std::isfinite(guest.energy) || (guest.energy == 0 && hg.guest.size() > 1))
+      throw std::runtime_error("the optimisation of the guest did not converge");
+    hg.hostEnergy = host.energy;
+    hg.guestEnergy = guest.energy;
+    for (Conformer& c : out) {
+      c.eint = (c.energy - hg.hostEnergy - hg.guestEnergy) * kKcalPerHartree;
+      c.depth = guestDepth(c.mol, hg.host, hg.guest);
+    }
+  }
   os << "conformer_duplicates " << twice << "\nconformer_above_window " << high << "\nconformer_bonds_changed "
      << changed << "\nconformer_not_converged " << failed << "\nconformers_found " << out.size() << "\n";
-  writeConformers(os, out);
+  writeConformers(os, out, hostGuest ? &hg : nullptr);
   return out;
 }
 namespace {

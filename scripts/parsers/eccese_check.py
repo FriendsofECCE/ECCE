@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The Input Checker's rules for an ecce-se input (verifyinput calls check())."""
+import re
+
 VALUES = {'method': ('gfn2-xtb',), 'runtype': ('energy', 'optimize', 'frequency', 'optfreq', 'conformers', 'protonate', 'tautomerize', 'solvate', 'ts', 'irc'),
           'ts_images': None, 'ts_mode': None, 'ts_hessian_every': None, 'irc_step': None, 'irc_max_points': None,
           'irc_hessian_every': None, 'irc_direction': ('both', 'forward', 'backward'),
           'opt_conv': ('normal', 'tight'), 'charge': None, 'multiplicity': None, 'maxsteps': None, 'scf_maxcycles': None,
-          'conf_window': None, 'conf_starts': None, 'conf_seed': None, 'prot_window': None, 'taut_window': None,
+          'conf_window': None, 'conf_starts': None, 'conf_seed': None, 'guest_atoms': 'ranges', 'guest_charge': None, 'prot_window': None, 'taut_window': None,
           'shell_solvent': ('water', 'methanol', 'acetonitrile'), 'nsolv': None,
           'electronic_temperature': None, 'cavity_scale': None, 'cavity_points': None, 'epsilon': None,
           'solvent': ('none', 'water', 'methanol', 'ethanol', 'acetonitrile', 'dmso', 'chloroform', 'toluene', 'hexane')}
@@ -60,6 +62,11 @@ def check(lines, told, finding):
                 entries.append((n, 'ts_follow', [w.lower() for w in words[1:]]))
         elif key not in VALUES:
             finding('BAD', n, 'keywords', '"{}" is not an ecce-se keyword; ecce-se stops on it.'.format(words[0]))
+        elif key == 'guest_atoms':
+            if len(words) != 2 or not re.fullmatch(r'\d+(-\d+)?(,\d+(-\d+)?)*', words[1]):
+                finding('BAD', n, 'keywords', 'guest_atoms takes atom numbers and ranges such as 7-9 or 1-5,9; ecce-se stops on this line.')
+            else:
+                keys[key] = (n, words[1])
         elif len(words) != 2 or (VALUES[key] and words[1].lower() not in VALUES[key]) or (
                 not VALUES[key] and number(words[1]) is None):
             finding('BAD', n, 'keywords', '{} takes {}; ecce-se stops on this line.'.format(
@@ -104,6 +111,20 @@ def check(lines, told, finding):
         electrons = sum(numbers) - number(keys.get('charge', (0, '0'))[1])
         if number(value) < 1 or (electrons - number(value)) % 2 != 1:
             finding('BAD', n, 'multiplicity', 'Multiplicity {} does not fit {:g} electrons; ecce-se stops.'.format(value, electrons))
+    if ('guest_atoms' in keys or 'guest_charge' in keys) and run != 'conformers':
+        finding('BAD', (keys.get('guest_atoms') or keys['guest_charge'])[0], 'guest_atoms',
+                'Guest atoms and guest charge need runtype conformers; ecce-se stops.')
+    elif 'guest_charge' in keys and 'guest_atoms' not in keys:
+        finding('BAD', keys['guest_charge'][0], 'guest_charge', 'guest_charge needs guest_atoms; ecce-se stops.')
+    elif 'guest_atoms' in keys:
+        guest, rising = set(), True
+        for part in keys['guest_atoms'][1].split(','):
+            low, _, high = part.partition('-')
+            rising = rising and int(low) <= int(high or low)
+            guest.update(range(int(low), int(high or low) + 1))
+        if not rising or min(guest) < 1 or max(guest) > len(numbers) or len(guest) == len(numbers):
+            finding('BAD', keys['guest_atoms'][0], 'guest_atoms',
+                    'The guest is atoms from 1 to {} in rising ranges, and not all of them; ecce-se stops.'.format(len(numbers)))
     for key in ('conf_window', 'conf_starts', 'prot_window', 'taut_window', 'nsolv'):
         if key in keys and number(keys[key][1]) <= 0:
             finding('BAD', keys[key][0], key, key + ' is a number above zero; ecce-se stops on this line.')

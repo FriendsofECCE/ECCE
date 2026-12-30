@@ -2152,6 +2152,20 @@ charges and `TE` belong to the lowest. The output's `conformer_table` has kJ/mol
 `conformer_sampling` before calling a list complete: `random` means that not all
 combinations were tried. `--xyz` writes all conformers.
 
+ECCE-SE host and guest (#1587): a Conformer Search with
+`ES.Runtype.HostGuest.Analyse` 1 (dialog box Host and Guest) makes `ai.eccese`
+split the structure with `ecce-docksplit` (`ES.Runtype.Docking.LigandAtoms`, empty =
+the smallest molecule; `ES.Runtype.Docking.LigandCharge`, 0) and write the input
+words `guest_atoms 7-9` (1-based ranges such as `1-5,9`) and `guest_charge 0`; they
+are valid only with `runtype conformers`. After the search the host (the rest of the
+charge, all unpaired electrons) and the guest (closed shell) of the best conformer are
+relaxed apart with the same method and solvent; a single atom gets its energy only.
+The output has a `host_guest` block (`host|guest <ranges> <charge> <hartree>`) and
+every conformer header `eint_kcal` and `depth_angstrom`, which the parser gives as
+`Props/HGEINT` (kcal/mol) and `Props/HGDEPTH` (Angstrom, as for CREST); the Builder's
+Conformers panel shows E int and Guest. Without the words the output is unchanged.
+Test: `eccese_host_guest`.
+
 ECCE-SE protonation sites (#1585): `runtype="Protonation Sites"` (input
 `runtype protonate`, or `ecce-se FILE.xyz --protonate [KJ/MOL]`), key
 `ES.Runtype.ECCESE.ProtonationWindow` (kJ/mol, 120; input word `prot_window`).

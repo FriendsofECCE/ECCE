@@ -167,6 +167,12 @@ def main():
         relative = match(rb'^begin conformer \S+ relative_kcal (\S+)', first)
         if relative and lines:
             emit(b'CONFREL', relative[1], b'kcal/mol')
+        # Host and guest: the interaction energy and the depth of the guest, as crest.conformers gives them.
+        for pattern, key, units in ((rb'\beint_kcal (\S+)', b'HGEINT', b'kcal/mol'),
+                                    (rb'\bdepth_angstrom (\S+)', b'HGDEPTH', b'Angstrom')):
+            found = match(pattern, first)
+            if found and lines:
+                emit(key, found[1], units)
         kind = b'geometry'
     if kind in (b'geometry', b'scan_geometry', b'irc_geometry', b'gradient'):
         # index symbol x y z (angstrom): one geometry of the trace
