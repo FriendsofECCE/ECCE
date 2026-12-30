@@ -26,13 +26,15 @@ def main():
         value = energy(head)
         if value is None:
             return
-        put('ESCF' if 'Total SCF' in head else 'ECAS' if 'RASSCF' in head else 'ECASPT2', 1, value, 'Hartree')
+        put('ESCF', 1, value, 'Hartree')
         put('TE', 1, value, 'Hartree')
     elif 'Final state energy' in head or 'CASPT2 energies' in head:
         values = [energy(l) for l in lines if l.startswith('::')]
         if values:
             key = 'MCSTATES' if 'Final state' in head else 'CASPT2STATES'
             table(key, 'CASSCF' if key == 'MCSTATES' else 'CASPT2', values, 'Hartree')
+            put('ECAS' if key == 'MCSTATES' else 'ECASPT2', 1, values[0], 'Hartree')
+            put('TE', 1, values[0], 'Hartree')
     elif 'occupation numbers' in head:
         values = []
         for line in lines[1:]:
