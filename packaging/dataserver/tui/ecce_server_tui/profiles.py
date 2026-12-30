@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 
 FORMAT = "ecce-configuration"
-VERSION = 3
+VERSION = 4
 PROFILE_SETTINGS = {
     "shell", "sourcefile", "allocationcommand", "frontendmachine",
     "frontendbypass", "perlpath", "pythonpath", "qmgrpath", "libpath", "xappspath",
@@ -20,7 +20,7 @@ PROFILE_SETTINGS = {
     "issamedomain",
 }
 # Fields since revision 4 (JsonConfigurationProfile.H has the same lists).
-# An older ECCE skips them, so the version stays 3.
+# An older ECCE skips them, so the version stays 4.
 MORE_SETTINGS = {"requestlines", "excludenodes", "setup", "wrapup", "condorallowtmp"}
 MORE_CODE_SETTINGS = {"pseudodir", "gpu", "gpumodules", "_wrapup", "_loophole",
                       "filestoremove", "prelimfilestoremove"}
@@ -127,7 +127,7 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or raw.get("format") != FORMAT:
         raise ProfileError("This is not an ECCE configuration profile.")
     version = raw.get("version")
-    if isinstance(version, bool) or not isinstance(version, int) or version not in (1, 2, 3):
+    if isinstance(version, bool) or not isinstance(version, int) or version not in (1, 2, 3, 4):
         raise ProfileError("This ECCE configuration profile version is unsupported.")
 
     servers = raw.get("dataServers")
@@ -186,15 +186,10 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 raise ProfileError(f"Compute resource '{name}' needs a plain host name or address.")
         if any(_LOOPBACK.match(address) for address in [name, host] + frontends):
             raise ProfileError(f"Compute resource '{name}' names the user's own computer.")
-        vendor = _text(entry.get("vendor", ""), "Vendor")
-        model = _text(entry.get("model", ""), "Model")
-        processor = _text(entry.get("processor", ""), "Processor")
         queue_manager = ("None" if version == 1 else
                          _text(entry.get("queueManager"), "Queue manager", nonempty=True))
-        for label, value in (("Vendor", vendor), ("Model", model),
-                             ("Processor", processor), ("Queue manager", queue_manager)):
-            if any(c in value for c in "\t\r\n"):
-                raise ProfileError(f"{label} contains a line break.")
+        if any(c in queue_manager for c in "\t\r\n"):
+            raise ProfileError("Queue manager contains a line break.")
 
         codes = entry.get("codes")
         queues = entry.get("queues", [])
@@ -331,9 +326,6 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         result["computeResources"].append({
             "name": name,
             "host": host,
-            "vendor": vendor or "Unspecified",
-            "model": model or "Unspecified",
-            "processor": processor or "Unspecified",
             "processors": _integer(entry.get("processors"), "Processor count", minimum=1),
             "nodes": _integer(entry.get("nodes", 0), "Node count"),
             "allocationAccounts": int(allocation_accounts),

@@ -1842,12 +1842,12 @@ Everything is checked before the first file is written. Merge keeps queues and
 codes the file does not name. Save leaves out, and names, settings with a user
 name, a project or what looks like a password or key; the user name on the data
 servers is saved only when ticked. Read a file before you give it to others.
-The JSON `ecce-configuration` format writes version 3 and reads versions 1, 2,
-and 3. Version 1 supplies code overrides for existing machines; versions 2 and
-3 include machine registrations, queues and allowed settings. Version 3
-requires a data-server `username` string (empty is allowed). Version 2 may
-also supply that hint. Blank vendor/model/processor descriptors load as
-`Unspecified`. Code entries support `program`, `modules`, `setup`, `command`
+The JSON `ecce-configuration` format writes version 4 and reads versions 1-4.
+Version 1 supplies code overrides for existing machines; versions 2-4 include
+machine registrations, queues and allowed settings. Version 3 and later
+require a data-server `username` string (empty is allowed). Version 2 may
+also supply that hint. Machine vendor, model and processor descriptors are
+not part of profiles (`processmachine` fills `Unspecified` columns). Code entries support `program`, `modules`, `setup`, `command`
 and `environment` (`NAME value` per line). Passwords, private keys and compute
 account credentials must stay out of profiles. Load asks for Merge (add what
 the file has) or Replace (also remove other ECCE data servers and settings of
@@ -1870,7 +1870,7 @@ when Textual is unavailable. It controls server status/start/stop and TLS,
 manages users/password resets, groups/user types, shared resource catalogs,
 and client profiles, including profile delivery. Its private metadata is in
 `$ECCE_REALUSERHOME/.ECCE/dataserver/admin`; use a temporary home for tests.
-The TUI reads profile versions 1–3 and writes version 3 for full definitions;
+The TUI reads profile versions 1–4 and writes version 4 for full definitions;
 legacy version-1 overrides retain their version and cannot be combined with
 full machine definitions. Profiles can carry public TLS certificates and
 alphanumeric data-server usernames, never passwords or private keys.

@@ -332,9 +332,6 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error,
     const JsonConfigurationProfile::ComputeResource& r = p.computeResources[i];
     if (p.version >= 2 &&
         (r.host.empty() || r.processors == 0 || r.queueManager.empty() ||
-         r.vendor.find_first_of("\t\r\n") != string::npos ||
-         r.model.find_first_of("\t\r\n") != string::npos ||
-         r.processor.find_first_of("\t\r\n") != string::npos ||
          r.queueManager.find_first_of("\t\r\n") != string::npos)) {
       error = "A machine is missing required registration details.";
       return false;
@@ -602,7 +599,7 @@ bool save(const string& path, const Profile& given, string& error,
   // Legacy overrides lack the registration details required by newer versions.
   std::ostringstream out;
   out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": "
-      << (profile.version == 1 ? 1 : 3) << ",\n";
+      << (profile.version == 1 ? 1 : 4) << ",\n";
   if (profile.revision > 3)
     out << "  \"revision\": " << profile.revision << ",\n";
   out << "  \"dataServers\": [";
@@ -619,9 +616,6 @@ bool save(const string& path, const Profile& given, string& error,
     const ComputeResource& r = profile.computeResources[i];
     out << (i ? "," : "") << "\n    {\"name\":" << quote(r.name)
         << ",\"host\":" << quote(r.host)
-        << ",\"vendor\":" << quote(r.vendor)
-        << ",\"model\":" << quote(r.model)
-        << ",\"processor\":" << quote(r.processor)
         << ",\"processors\":" << r.processors
         << ",\"nodes\":" << r.nodes
         << ",\"allocationAccounts\":" << (r.allocationAccounts ? 1 : 0)
@@ -718,16 +712,15 @@ bool load(const string& path, Profile& profile, string& error,
   if (!readString(root, "format", format) || format != "ecce-configuration" ||
       root.get("version").type() != MiniJson::Number ||
       (root.get("version").str() != "1" && root.get("version").str() != "2" &&
-       root.get("version").str() != "3")) {
+       root.get("version").str() != "3" && root.get("version").str() != "4")) {
     error = format == "ecce-configuration" &&
         root.get("version").type() == MiniJson::Number &&
-        atoi(root.get("version").str().c_str()) > 3
+        atoi(root.get("version").str().c_str()) > 4
       ? "This configuration file was made by a newer ECCE. Install that version to load it."
       : "This is not an ECCE configuration file.";
     return false;
   }
-  const bool fullMachineDefinitions = root.get("version").str() == "2" ||
-                                     root.get("version").str() == "3";
+  const bool fullMachineDefinitions = root.get("version").str() != "1";
 
   Profile parsed;
   parsed.version = static_cast<unsigned int>(atoi(root.get("version").str().c_str()));
@@ -772,26 +765,13 @@ bool load(const string& path, Profile& profile, string& error,
       return false;
     }
     if (fullMachineDefinitions &&
-        (!readString(item, "vendor", r.vendor) ||
-         !readString(item, "model", r.model) ||
-         !readString(item, "processor", r.processor) ||
-         !readUnsigned(item, "processors", r.processors) ||
+        (!readUnsigned(item, "processors", r.processors) ||
          !readUnsigned(item, "nodes", r.nodes) ||
          !readString(item, "queueManager", r.queueManager) ||
          item.get("queues").type() != MiniJson::Array ||
          item.get("settings").type() != MiniJson::Array)) {
       error = "A machine is missing machine registration details.";
       return false;
-    }
-    // Older administrator profiles can contain machine definitions whose
-    // vendor, model, or processor was left blank.  MyMachines is tokenized
-    // on tabs, so empty columns would shift the remaining fields and make
-    // the resource unusable.  Use the same generic label as the machine
-    // registration UI for those optional descriptors.
-    if (fullMachineDefinitions) {
-      if (r.vendor.empty()) r.vendor = "Unspecified";
-      if (r.model.empty()) r.model = "Unspecified";
-      if (r.processor.empty()) r.processor = "Unspecified";
     }
     if (fullMachineDefinitions) {
       unsigned int allocationAccounts = 0;

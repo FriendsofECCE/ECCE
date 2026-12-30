@@ -121,8 +121,6 @@ string escaped(const string& value)
 
 string number(unsigned int n) { return n ? std::to_string(n) : string(); }
 
-string orUnspecified(const string& s) { return s.empty() ? "Unspecified" : s; }
-
 string registration(const ComputeResource& r)
 {
   typedef ProcessMachine PM;
@@ -131,9 +129,6 @@ string registration(const ComputeResource& r)
   form += PM::field("config", "external");
   form += PM::field("machine", r.host);
   form += PM::field("name", r.name);
-  form += PM::field("vendor", orUnspecified(r.vendor));
-  form += PM::field("model", orUnspecified(r.model));
-  form += PM::field("processor", orUnspecified(r.processor));
   form += PM::field("procs", std::to_string(r.processors));
   form += PM::field("nodes", std::to_string(r.nodes));
   form += PM::field("ssh", "true");
@@ -398,9 +393,6 @@ bool collect(const string& name, const vector<string>& codes,
   ComputeResource r;
   r.name = machine->refname();
   r.host = machine->fullname();
-  r.vendor = orUnspecified(filter.take("vendor", machine->vendor()));
-  r.model = orUnspecified(filter.take("model", machine->model()));
-  r.processor = orUnspecified(filter.take("processor", machine->proctype()));
   r.processors = machine->proccount();
   r.nodes = machine->nodes();
   r.allocationAccounts = machine->launchOptions().find("AA") != string::npos;

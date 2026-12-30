@@ -41,9 +41,9 @@ Replace, and are asked for their own user name, project and run directory on
 each machine; see [Preferences](organizer-menubar.md#preferences). Imported
 servers connect only when requested.
 
-Full profiles are written as format version 3. Both tools read versions 1,
-2 and 3. Version 1 carries code overrides for existing machines and retains
-that version; it cannot be combined with full machine definitions. Blank
-vendor, model and processor descriptions become **Unspecified**. Credentials
+Full profiles are written as format version 4. Both tools read versions 1-4.
+Version 1 carries code overrides for existing machines and retains
+that version; it cannot be combined with full machine definitions. Machine
+vendor, model and processor descriptions are not included in profiles. Credentials
 in code settings are rejected. Keep passwords, private keys and login names
 of machines out of profiles.

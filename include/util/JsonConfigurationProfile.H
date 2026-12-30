@@ -59,9 +59,6 @@ struct Queue {
 struct ComputeResource {
   std::string name;
   std::string host;
-  std::string vendor;
-  std::string model;
-  std::string processor;
   unsigned int processors;
   unsigned int nodes;
   bool allocationAccounts;
@@ -79,13 +76,13 @@ struct ComputeResource {
 struct Profile {
   unsigned int version;
   // Grows with optional fields, which an ECCE that does not know them skips.
-  // version is for a change it could not read, and stays 3 until then.
+  // version is for a change it could not read, and is 4 since the machine descriptors went.
   unsigned int revision;
   std::vector<DataServer> dataServers;
   std::vector<ComputeResource> computeResources;
   std::vector<std::string> jobCreationCodes;
 
-  Profile() : version(3), revision(CURRENT_REVISION) {}
+  Profile() : version(4), revision(CURRENT_REVISION) {}
 };
 
 // What a profile carries of CONFIG.<machine>, as Register Machines writes it.

@@ -224,8 +224,11 @@ class Handler(object):
             for ln in self.drop_machine(lines):
                 out.write(ln)
             line = machine + "\t" + self.get("machine") + "\t"
-            line += self.get("vendor") + "\t" + self.get("model") + "\t"
-            line += self.get("processor") + "\t"
+            # Nobody has to describe the hardware any more, but the columns
+            # stay: RefMachine skips empty fields, so a blank one would shift
+            # the processor count and everything after it.
+            for key in ("vendor", "model", "processor"):
+                line += (self.get(key) or "Unspecified") + "\t"
             line += self.get("procs")
             if perl_num(self.get("nodes")) > 0:
                 line += ":" + self.get("nodes")

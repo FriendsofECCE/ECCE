@@ -1692,7 +1692,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
 
   // Version 1 profiles contain code settings only and can be used with an
   // existing registration. Version 2 adds machine definitions; version 3
-  // also carries data-server usernames.
+  // adds data-server usernames; version 4 removes machine descriptors.
   for (size_t i = 0; i < profile.computeResources.size(); ++i) {
     if (profile.version == 1) {
       RefMachine* machine = RefMachine::refLookup(profile.computeResources[i].name);
