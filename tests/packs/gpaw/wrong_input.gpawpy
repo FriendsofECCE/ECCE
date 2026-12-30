@@ -1,0 +1,20 @@
+from ase import Atoms
+from gpaw import GPAW, PW, FermiDirac
+
+atoms = Atoms(['Lr', 'H'],
+  positions=[
+    (0.0, 0.0, 0.0),
+    (0.0, 0.0, 1.0)],
+  pbc=False)
+atoms.center(vacuum=3)
+atoms.calc = GPAW(mode='lcao',
+  basis='dzp',
+  xc='PBE',
+  occupations=FermiDirac(0.01),
+  charge=0,
+  convergence={'maximum iterations': 300},
+  txt='-')
+
+atoms.get_potential_energy()
+atoms.get_forces()
+print('ECCE: GPAW script finished')

@@ -433,6 +433,16 @@ for until, nth, point, part in (
             {"SAPT0": {"point": point, "part": part, "done": None}}, nth=nth)
 
 
+# GPAW (a pack, #1545).  The logs are those of its own test.
+case("gpaw optimisation (LCAO)", "packs/GPAW/parsers/gpaw.desc",
+     os.path.join(ROOT, "tests", "packs", "gpaw", "h2o_lcao_opt.gpawout"),
+     {"scf": {"cycle": "5", "converged": "yes"},
+      "opt": {"step": "2", "energy": "-12.989608", "maxgrad": "0.047941", "converged": "yes"}})
+case("gpaw plane-wave energy", "packs/GPAW/parsers/gpaw.desc",
+     os.path.join(ROOT, "tests", "packs", "gpaw", "si_pw.gpawout"),
+     {"scf": {"cycle": "13", "converged": "yes"}, "!opt": {}})
+
+
 def run_case(name, desc, out, want, hist, out2, until, before):
     with tempfile.TemporaryDirectory(prefix="ecce-progress-cut-") as work:
         if until:

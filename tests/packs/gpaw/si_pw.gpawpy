@@ -1,0 +1,20 @@
+from ase import Atoms
+from gpaw import GPAW, PW, FermiDirac
+
+atoms = Atoms(['Si', 'Si'],
+  positions=[
+    (0.0, 0.0, 0.0),
+    (1.3575, 1.3575, 1.3575)],
+  cell=[(0.0, 2.715, 2.715), (2.715, 0.0, 2.715), (2.715, 2.715, 0.0)],
+  pbc=True)
+atoms.calc = GPAW(mode=PW(300),
+  xc='PBE',
+  kpts=(2, 2, 2),
+  occupations=FermiDirac(0.1),
+  charge=0,
+  convergence={'maximum iterations': 300},
+  txt='-')
+
+atoms.get_potential_energy()
+atoms.get_forces()
+print('ECCE: GPAW script finished')
