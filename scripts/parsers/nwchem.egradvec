@@ -23,16 +23,20 @@ label = source.readline()
 m = match(rb"(\d+)\s+(\d+)%double", label)
 natom = m[2] if m else b""
 # Both .desc entries share this script; the ecce_print task label
-# identifies ordinary versus Car-Parrinello total gradients.
-key = b"TGRADCPVEC" if match(b"car-parrinello", label, re.I) else b"EGRADVEC"
+# identifies ordinary versus Car-Parrinello total gradients.  A Car-Parrinello
+# block is also written as EGRADVEC, so the Energy Gradient panel shows the
+# last step (a plain key overwritten on every block keeps the last one).
+cp = match(b"car-parrinello", label, re.I)
+keys = [b"TGRADCPVEC", b"EGRADVEC"] if cp else [b"EGRADVEC"]
 values = []
 for line in source:
     if match(b'task', line):
         break
     values.extend(split(b" +", line.rstrip(b"\n").strip(b" ")))
-out(b"key: %s\nsize:\n%s 3\nrowlabels:\n" % (key, natom))
-for i in range(1, number(natom, True) + 1):
-    out(b"%d " % i)
-out(b"\ncolumnlabels:\nX Y Z\nvalues:\n")
-scientific(values)
-out(b"units:\nHartree/Bohr\nEND\n")
+for key in keys:
+    out(b"key: %s\nsize:\n%s 3\nrowlabels:\n" % (key, natom))
+    for i in range(1, number(natom, True) + 1):
+        out(b"%d " % i)
+    out(b"\ncolumnlabels:\nX Y Z\nvalues:\n")
+    scientific(values)
+    out(b"units:\nHartree/Bohr\nEND\n")

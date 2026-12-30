@@ -199,6 +199,16 @@ Frequency=first
 End=Dipole strengths \(DS\)
 [END]
 
+# The vibration-rotation constants alpha of an anharmonic job (the
+# Vibration-Rotation Coupling tick asks for more of the same analysis).
+# The cm-1 table only: End is the MHz copy that follows it.
+[VIBALPHA]
+Script=gaussian-16.vibalpha
+Begin=Vibro-Rot alpha Matrix \(in cm\^-1\)
+Frequency=first
+End=Vibro-Rot alpha Matrix \(in MHz\)
+[END]
+
 [NULL1]
 Script=gaussian-16.null
 Begin=Proceeding to internal job step

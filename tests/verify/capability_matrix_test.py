@@ -15,8 +15,6 @@ ELECTRONS = 'only the count of active electrons; the output file has it'
 
 # (kind, code, what): why it is left.  Remove an entry when the gap is closed.
 KNOWN = {
-    ('want', 'Gaussian-16', 'ES.Runtype.Vibration.VibRot'):
-        'the vibration-rotation constants are in the output file only; no property holds them',
     ('panel', 'Gaussian-16', 'ESPDIM'): 'the potential on a grid has no viewer; surfaces are made by ECCE',
     ('panel', 'Gaussian-16', 'ESPVEC'): 'see ESPDIM',
     ('offer', 'Gaussian-16', 'ES.Theory.AIM.AIM'):
@@ -32,7 +30,7 @@ KNOWN = {
     ('panel', 'NWChem', 'NALPHAE'): ELECTRONS,
     ('panel', 'NWChem', 'NBETAE'): ELECTRONS,
     ('panel', 'NWChem', 'TGRADCPVEC'):
-        'forces of a Car-Parrinello run, kept under a key of their own that no panel lists',
+        "per-step forces of a Car-Parrinello run; the Energy Gradient panel shows the last step's (EGRADVEC)",
     ('runtype', 'MOPAC', 'Vibration: EGIBBS'):
         'on purpose: MOPAC has no absolute energy, see mopac.thermo; the Energies panel has the rest',
     ('runtype', 'MOPAC', 'GeoVib: EGIBBS'): 'as for Vibration',

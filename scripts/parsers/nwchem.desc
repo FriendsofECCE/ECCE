@@ -676,7 +676,9 @@ Frequency=all
 End=task
 [END]
 
-[TGRADCPVEC]
+# One entry for both keys: a second entry with the same Begin is silently
+# dropped by PDFileRead, and the per-step TGRADCPVEC trace needs Frequency=all.
+[TGRADCPVEC][EGRADVEC]
 Script=nwchem.egradvec
 Begin=task_car-parrinello%begin%total gradient
 Frequency=all

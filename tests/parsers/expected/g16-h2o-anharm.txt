@@ -358,6 +358,18 @@ args:    '.' 'Vibration' 'DFT' 'B3LYP' '0'
       values: 56.53615267 7.61103307 32.24629709
       units: KM/Mole
 
+[VIBALPHA]  Script=gaussian-16.vibalpha  Freq=first  Skip=-  Lines=-
+  Begin=Vibro-Rot alpha Matrix \(in cm\^-1\)
+  End=Vibro-Rot alpha Matrix \(in MHz\)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=3271 fed=8 rc=0 first-fed=' Vibro-Rot alpha Matrix (in cm^-1)'
+    key: VIBALPHA
+      size: 3 3
+      rowlabels: Q1 Q2 Q3
+      columnlabels: A(y) B(z) C(x)
+      values: 0.16758 0.21026 0.10976 -2.90176 -0.03445 0.10798 0.81126 0.05774 0.09576
+      units: cm-1
+
 [EZEROPT][ETHERM][ENTHALPY][EGIBBS][ENTROPY][THERMOTEMP][THERMOPRES][THERMOSIGMA]  Script=gaussian-16.thermo  Freq=last  Skip=-  Lines=-
   Begin= Thermochemistry
   End=^ -{60,}\s*$
