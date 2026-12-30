@@ -1203,10 +1203,15 @@ void WxMachineRegister::fillCodeList()
     p_codeShown.clear();
     for (size_t i = 0; i < p_codeNames.size(); i++)
         //  A machine's own setting for a code always shows it.
+        //  Until the user chooses, File > New offers only ECCE's own programs;
+        //  this tab still lists a code registered on any machine, since the
+        //  tab is where its program is registered.
         if (codeInUse(p_codeNames[i]) ||
             (codeOffered(p_codeNames[i]) &&
              (p_showHidden == NULL || p_showHidden->GetValue() ||
-              CodeChoice::shown(p_codeNames[i]))))
+              CodeChoice::shown(p_codeNames[i]) ||
+              (!CodeChoice::hasStoredChoice() &&
+               CodeChoice::registeredCode(p_codeNames[i])))))
             p_codeShown.push_back((int)i);
     sortCodeShown();
     for (size_t r = 0; r < p_codeShown.size(); r++)
