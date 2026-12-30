@@ -2,36 +2,14 @@
 # The "::" lines are the ones OpenMolcas marks as its results; the last of each
 # kind is the result, as a geometry optimisation prints them for every step.
 
-# The best energy of the run: CASPT2 (the multistate one after the single-state
-# one it prints first), else CASSCF, else SCF.
+# One entry for every energy line, because the job monitor lets a line start only one
+# block: openmolcas.results stores it as ESCF, ECAS or ECASPT2 and as TE. OpenMolcas
+# prints SCF, then CASSCF, then CASPT2 (the multistate one after the single-state one),
+# so the last TE delivered is the best energy of the run.
 [TE]
-Script=openmolcas.total
+Script=openmolcas.results
 Begin=^::\s+(?:Total SCF energy|RASSCF root number\s+1\s|(?:X?MS-)?CASPT2 Root\s+1\s)
-Frequency=last
-Skip=0
-Lines=1
-[END]
-
-[ESCF]
-Script=openmolcas.results
-Begin=^::\s+Total SCF energy
-Frequency=last
-Skip=0
-Lines=1
-[END]
-
-[ECAS]
-Script=openmolcas.results
-Begin=^::\s+RASSCF root number\s+1\s
-Frequency=last
-Skip=0
-Lines=1
-[END]
-
-[ECASPT2]
-Script=openmolcas.results
-Begin=^::\s+(?:X?MS-)?CASPT2 Root\s+1\s
-Frequency=last
+Frequency=all
 Skip=0
 Lines=1
 [END]
