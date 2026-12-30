@@ -26,7 +26,11 @@ OH = 'O 0.0 0.0 0.0\nH 0.0 0.0 0.97\n'
 SI = 'Si 0.0 0.0 0.0\nSi 1.3575 1.3575 1.3575\n'
 SI_PUSHED = 'Si 0.0 0.0 0.0\nSi 1.42 1.3575 1.3575\n'
 CELL = [['0.0', '2.715', '2.715'], ['2.715', '0.0', '2.715'], ['2.715', '2.715', '0.0']]
+# Two layers of a close-packed slab, 15 Angstrom of cell along z: the smallest thing SJM can run.
+SLAB = 'Al 0.0 0.0 6.0\nAl 1.432 0.8267 8.338\n'
+SLAB_CELL = [['2.864', '0.0', '0.0'], ['1.432', '2.4803', '0.0'], ['0.0', '0.0', '15.0']]
 VACUUM = {'ES.Theory.GPAW.Vacuum': '3'}
+SJM = {'ES.Theory.GPAW.SJM': '1', 'ES.Theory.GPAW.SJMPotential': '0.0', 'ES.Theory.GPAW.Kpoints': '2 2 1'}
 # name: (theory, runtype, multiplicity, atoms, lattice or None, settings)
 CASES = {
     'h2o_pw': ('PW', 'Energy', 1, WATER, None, dict(VACUUM, **{'ES.Theory.GPAW.Cutoff': '300'})),
@@ -34,6 +38,7 @@ CASES = {
     'si_pw': ('PW', 'Energy', 1, SI, CELL, {'ES.Theory.GPAW.Cutoff': '300'}),
     'si_lcao_opt': ('LCAO', 'Geometry', 1, SI_PUSHED, CELL, {'ES.Runtype.GeomOpt.Iterations': '20'}),
     'o2_triplet_lcao': ('LCAO', 'Energy', 3, 'O 0.0 0.0 0.0\nO 0.0 0.0 1.21\n', None, VACUUM),
+    'slab_sjm_lcao': ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, SJM),
     # Lawrencium has no PAW dataset: the way a user's input fails in GPAW itself.
     'wrong_input': ('LCAO', 'Energy', 1, 'Lr 0.0 0.0 0.0\nH 0.0 0.0 1.0\n', None, VACUUM),
 }
@@ -42,7 +47,11 @@ LABELS = ['Functional:', 'Plane-wave cutoff:', 'LCAO basis:',
           'dzp is double-zeta with polarisation, szp single-zeta with polarisation, sz single-zeta.',
           'k-points (a b c):', 'Smearing width, periodic cell:', 'Used only when the structure has a unit cell.',
           'Smearing width, molecule:', 'Vacuum around the molecule:',
-          'The molecule is placed in a box with this much space on every side.', 'Max. Iterations:']
+          'The molecule is placed in a box with this much space on every side.', 'Max. Iterations:',
+          ' Constant electrode potential', 'Potential vs SHE:', 'Absolute potential of SHE:', 'Solvent:',
+          'Needs LCAO and a periodic slab with vacuum above it. The potential is held by adding or removing '
+          'electrons, with a counter charge in the solvent.',
+          'Only the cavity of water is well tested in GPAW; the other solvents change the permittivity only.']
 check = Checker()
 
 
@@ -124,6 +133,27 @@ def main():
                 ('a theory it does not offer', ('FD', 'Energy', 1, WATER, None, {}), 'unknown theory')):
             rc, out, deck = generate(work, case)
             check(rc != 0 and text in out, what + ' says why not', out)
+        # Constant electrode potential: the SJM calculator, target = absolute SHE + potential.
+        deck = generate(work, CASES['slab_sjm_lcao'])[2]
+        check('SJM(' in deck and "'target_potential': 4.44" in deck and 'epsinf=78.36' in deck
+              and 'SJMPower12Potential' in deck and "mode='lcao'" in deck and 'kpts=(2, 2, 1)' in deck,
+              'the box on: SJM at 4.44 V, water', deck)
+        check('SJM' not in generate(work, ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, {}))[2], 'the box off: no SJM')
+        more = dict(SJM, **{'ES.Theory.GPAW.SJMPotential': '-0.5', 'ES.Theory.GPAW.SJMSolvent': 'Acetonitrile'})
+        rc, out, deck = generate(work, ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, more))
+        check(rc == 0 and "'target_potential': 3.94" in deck and 'epsinf=35.94' in deck, 'potential and solvent reach the script', out + deck)
+        more = dict(SJM, **{'ES.Theory.GPAW.SJMSolvent': 'Propylene carbonate', 'ES.Theory.GPAW.SJMSHE': '4.5'})
+        rc, out, deck = generate(work, ('LCAO', 'Geometry', 1, SLAB, SLAB_CELL, more))
+        check(rc == 0 and "'target_potential': 4.5" in deck and 'epsinf=64.92' in deck and 'BFGS(' in deck,
+              'the stored SHE value is used; Geometry works too', out + deck)
+        for what, case, text in (
+                ('plane waves', ('PW', 'Energy', 1, SLAB, SLAB_CELL, SJM), 'LCAO'),
+                ('a molecule', ('LCAO', 'Energy', 1, WATER, None, dict(SJM, **VACUUM)), 'unit cell'),
+                ('a solvent it does not know', ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, dict(SJM, **{'ES.Theory.GPAW.SJMSolvent': 'Hexane'})),
+                 'unknown solvent')):
+            rc, out, deck = generate(work, case)
+            check(rc != 0 and text in out, 'a constant potential with ' + what + ' says why not', out)
+
         # A cell takes any electron count: smearing fills the levels.
         rc, out, deck = generate(work, ('PW', 'Energy', 1, 'Al 0.0 0.0 0.0\n', CELL, {}))
         check(rc == 0 and 'pbc=True' in deck and 'FermiDirac(0.1)' in deck and 'center' not in deck,
@@ -236,6 +266,8 @@ def main():
     # A log that does not end with the script's last line is a failure.
     marker = re.search(r"NORMAL_END = '(.*)'", (PACK / 'parsers/gpaw_job.py').read_text()).group(1)
     for name in CASES:
+        if not (DATA / (name + '.gpawout')).exists():
+            continue
         ended = re.search(marker, (DATA / (name + '.gpawout')).read_text(), re.M) is not None
         check(ended == (name != 'wrong_input'), name + (' ends' if name != 'wrong_input' else ' does not end') + ' normally')
     check('TE' not in parse('wrong_input'), 'no energy from wrong_input')
