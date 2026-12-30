@@ -78,7 +78,8 @@ void GLPath::record(const char* renderer, const char* vendor,
     std::ifstream in(path.c_str());
     std::getline(in, old);
   }
-  if (path.empty() || old != s_line)
+  //  A diagnostic: problem reports carry describe(); the terminal stays quiet.
+  if ((path.empty() || old != s_line) && getenv("ECCE_DIAG"))
     fprintf(stderr, "[GL] %s\n", s_line.c_str());
   if (!path.empty() && old != s_line) {
     std::ofstream out(path.c_str());

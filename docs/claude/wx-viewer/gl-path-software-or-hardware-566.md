@@ -7,7 +7,8 @@ issues: [566, 565, 538]
 ---
 - `SoWxRenderArea::redraw` hands the first context's GL_RENDERER/VENDOR/
   VERSION to `GLPath::record` (wx-free, in `ecceutil`). It classifies the
-  renderer, applies the override, prints one `[GL] ...` line on stderr and
+  renderer, applies the override, prints one `[GL] ...` line on stderr (with
+  `ECCE_DIAG=1` only; problem reports carry it always) and
   writes the same line to `<ECCE_REALUSERHOME>/.ECCE/gl-renderer`.
 - Override order: `ECCE_GL_PATH=software|hardware` (set by hand), else the
   Advanced preference `Advanced.GLPath` (`auto|software|hardware`), which
