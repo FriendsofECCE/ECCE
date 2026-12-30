@@ -9991,6 +9991,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/saveas
     apps/saveimage
     apps/spin_ao
+    apps/spin_panel_walk
     apps/surface_closed
     apps/surface_faces
     apps/surface_nuclei
@@ -10073,6 +10074,8 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   # the test by hand for its 11 rounds.
   set_tests_properties(apps_viewer_first_open PROPERTIES TIMEOUT 2700 ENVIRONMENT
     "ECCE_FIRST_OPEN_ROUNDS=1;ECCE_FIRST_OPEN_PARSE_ROUNDS=1;ECCE_FIRST_OPEN_UPGRADE_ROUNDS=1;ECCE_FIRST_OPEN_UPGRADE_PARSE_ROUNDS=1")
+  # A whole session: build CH3, run ECCE-QM UKS, open the Viewer (#1598).
+  set_tests_properties(apps_spin_panel_walk PROPERTIES TIMEOUT 3600)
   add_test(NAME apps_monolith_campaign
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/monolith_campaign_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)

@@ -192,3 +192,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Bonds from distances: the rules for H2, Li2 and LiH, and what gets none](bonds-of-h2-li2-and-lih.md)
 - [Bond orders on the bonds (#576): laid out at render time by one callback; none on a structure that is not the table's](numbers-on-bonds-are-laid-out-at-render-576.md)
 - [Wireframe lines are unlit: a colour as light as the background vanishes (#1553)](wireframe-lines-contrast-with-background-1553.md)
+- [Children laid out but drawn at an old layout: stale GTK allocation; drawnRect and applyChildRects (#1598)](gtk-zero-height-control-drawn-at-old-place-1598.md)
