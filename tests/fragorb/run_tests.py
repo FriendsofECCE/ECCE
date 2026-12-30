@@ -471,6 +471,17 @@ def main():
     if not os.path.exists(buildtree.exe(os.path.join(build, "fragorb"))):
         buildtree.missing("the fixture checks need %s/fragorb" % build,
                           status=0)
+    #  The ML6 fixtures are ORCA calculations, a code that comes as a pack
+    #  (#475). ctest gives every test the pack folder; run by hand (apptest)
+    #  fragorb does not know ORCA and says "is not a calculation" (#1602).
+    if not os.environ.get("ECCE_PACK_DIRS"):
+        packs = os.path.join(os.path.abspath(build), "test-packs")
+        if not os.path.isdir(packs):
+            subprocess.run([sys.executable, os.path.join(ROOT, "tests", "packs",
+                                                         "install_built_packs.py"),
+                            packs, os.path.join(os.path.abspath(build), "packs")],
+                           check=False)
+        os.environ["ECCE_PACK_DIRS"] = packs
     print()
     projection(build)
     classes(build)
