@@ -223,7 +223,10 @@ class Ecce
               fclose(f);
               return "\"" + py + "\" " + quoted;
             }
-            return "python3 " + quoted;
+            // "python", not "python3": python.org installs only python.exe,
+            // and python3.exe on PATH is usually the Microsoft Store stub,
+            // which prints "Python was not found" and exits 9009.
+            return "python " + quoted;
           }
         }
         return quoted;

@@ -900,6 +900,20 @@ jobs:
           Get-Content ecceqm.log | Select-String "FAIL|PASSED|energy" >> $env:GITHUB_STEP_SUMMARY
           exit $e
 
+      # Each std2<Code> exporter through the package's python.exe, as
+      # TGBSConfig::dump() runs it, against tests/basis/expected (#1334).
+      - name: Basis-set export
+        id: basisexport
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          $r = "$env:RUNNER_TEMP\unpacked\ecce"
+          & "$r\python\python3.exe" tests\windows\basis_export_win.py $r "$env:RUNNER_TEMP\basisexport" 2>&1 | Tee-Object basisexport.log
+          $e = $LASTEXITCODE
+          Get-Content basisexport.log | Select-String "FAIL|PASSED" >> $env:GITHUB_STEP_SUMMARY
+          exit $e
+
       # The first-start question (#240) from the unpacked zip, with the
       # package's own Python and PATH: when it is asked, the window answered
       # by its test hook (this computer / a stub server), then ecce.cmd's two
@@ -1011,10 +1025,10 @@ jobs:
             echo "- ctest: ${{ steps.tests.outcome }}"
             echo "- local jobs: ${{ steps.localjobs.outcome }}"
             echo "- start the apps: ${{ steps.apps.outcome }}"
-            echo "- organizer probe: ${{ steps.probe.outcome }}, ecce-qm: ${{ steps.ecceqm.outcome }}"
+            echo "- organizer probe: ${{ steps.probe.outcome }}, ecce-qm: ${{ steps.ecceqm.outcome }}, basis export: ${{ steps.basisexport.outcome }}"
             echo "- first-start question: ${{ steps.firststart.outcome }}, helper programs: ${{ steps.helpers.outcome }}"
             echo "- msi build: ${{ steps.msi.outcome }}, msi test: ${{ steps.msitest.outcome }}"; } >> "$GITHUB_STEP_SUMMARY"
-          [ "${{ steps.tests.outcome }}${{ steps.localjobs.outcome }}${{ steps.apps.outcome }}${{ steps.firststart.outcome }}${{ steps.probe.outcome }}${{ steps.ecceqm.outcome }}${{ steps.helpers.outcome }}" = successsuccesssuccesssuccesssuccesssuccesssuccess ] && [ "${{ steps.msi.outcome }}${{ steps.msitest.outcome }}" = successsuccess ]
+          [ "${{ steps.tests.outcome }}${{ steps.localjobs.outcome }}${{ steps.apps.outcome }}${{ steps.firststart.outcome }}${{ steps.probe.outcome }}${{ steps.ecceqm.outcome }}${{ steps.helpers.outcome }}${{ steps.basisexport.outcome }}" = successsuccesssuccesssuccesssuccesssuccesssuccesssuccess ] && [ "${{ steps.msi.outcome }}${{ steps.msitest.outcome }}" = successsuccess ]
 
   # The Windows and Intel macOS jobs may fail without turning the run red, and
   # a packaging step can end well with nothing made (#1321).  This job is red
