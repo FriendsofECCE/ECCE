@@ -2,6 +2,7 @@
 #include <memory>
 #include <vector>
 #include <wx/checkbox.h>
+#include <wx/dcclient.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
@@ -10,7 +11,6 @@
 #include "tdat/TAtm.H"
 #include "tdat/TBond.H"
 #include "util/GLPath.H"
-#include "util/PreferenceLabels.H"
 #include "viz/freeglut_font_data.H"
 #include "viz/ViewerText.H"
 #include "viz/SGContainer.H"
@@ -164,6 +164,10 @@ bool BondOrderPanel::Create(IPropCalculation *calculation, wxWindow *parent,
                        wxSUNKEN_BORDER|wxHSCROLL|wxVSCROLL);
   p_grid->CreateGrid(0, 0, wxGrid::wxGridSelectRows);
   p_grid->SetRowLabelSize(0);
+  // A table to read: no editor, and no cursor box that looks like one.
+  p_grid->EnableEditing(false);
+  p_grid->SetCellHighlightPenWidth(0);
+  p_grid->SetCellHighlightROPenWidth(0);
   GetSizer()->Add(p_grid, 1, wxEXPAND|wxALL, 5);
   p_show = new wxCheckBox(this, wxID_ANY, "Show on the bonds in the Viewer");
   p_show->SetToolTip("Write each bond order on its bond, with two decimals. "
@@ -189,15 +193,45 @@ void BondOrderPanel::fillTable()
   p_grid->InsertCols(0, cols + 1);
   p_grid->InsertRows(0, rows);
   p_grid->SetColLabelValue(0, "Atoms");
-  for (int c = 0; c < cols; c++)
-    p_grid->SetColLabelValue(c + 1, (*tab->colLabels())[c].c_str());
+  for (int c = 0; c < cols; c++) {
+    // Stored labels cannot hold a space: "Distance/Angstrom" is shown as
+    // ECCE writes units elsewhere.
+    wxString label = wxString::FromUTF8((*tab->colLabels())[c].c_str());
+    if (label.EndsWith("/Angstrom", &label)) label += wxString(L" (\u00c5)");
+    p_grid->SetColLabelValue(c + 1, label);
+  }
   for (int r = 0; r < rows; r++) {
     p_grid->SetCellValue(r, 0, (*tab->rowLabels())[r].c_str());
+    // The orders carry two decimals at most, the distances three.
     for (int c = 0; c < cols; c++)
-      p_grid->SetCellValue(r, c + 1, wxString::Format(PrefLabels::DOUBLEFORMAT,
+      p_grid->SetCellValue(r, c + 1, wxString::Format(c == 0 ? "%.3f" : "%.2f",
                                                       tab->value(r, c)));
   }
   p_grid->AutoSize();
+  p_grid->ClearSelection();
+  fitColumns();
+  // The table is filled before the panel is on screen: fit again once it is.
+  CallAfter([this]() { if (p_grid) fitColumns(); });
+}
+
+void BondOrderPanel::fitColumns()
+{
+  wxClientDC dc(p_grid->GetGridWindow());
+  for (int c = 0; c < p_grid->GetNumberCols(); c++) {
+    dc.SetFont(p_grid->GetLabelFont());
+    int need = dc.GetTextExtent(p_grid->GetColLabelValue(c)).x;
+    for (int r = 0; r < p_grid->GetNumberRows(); r++) {
+      dc.SetFont(p_grid->GetCellFont(r, c));
+      need = wxMax(need, dc.GetTextExtent(p_grid->GetCellValue(r, c)).x);
+    }
+    // wxGrid's own margin.
+    need += 10;
+    if (p_grid->GetColSize(c) < need) {
+      p_grid->SetColMinimalWidth(c, need);
+      p_grid->SetColSize(c, need);
+    }
+  }
+  p_grid->ForceRefresh();
 }
 
 void BondOrderPanel::refresh()
