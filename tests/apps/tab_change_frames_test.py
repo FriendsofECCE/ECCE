@@ -9,7 +9,10 @@ before the change settled.  The whole main window (menu bar, tab strip,
 page) is sampled from outside every ~10 ms while tabs open and close.
 Each sampled row of an intermediate state is compared with the picture
 before and after: a state with rows of both (half one picture, half the
-other) or with many rows of neither is a flash.  Without a window manager
+other) or one that differs from both in more than a tenth of its pixels
+(an empty or half-built page) is a flash.  A few rows that differ in a
+few pixels (the Organizer's grid repainting, a tool filling one field
+after it is drawn) are not.  Without a window manager
 on Xvfb what the X server holds for the window is what a compositor
 without frame sync (ECCE turns it off, #1249) shows.
 """
@@ -36,10 +39,13 @@ PROJECT_META = os.path.join(HERE, "..", "..", "tools", "screenshots", "data",
 CALC = os.path.join(HERE, "..", "..", "data", "client", "examples", "organic",
                     "substitution-vs-elimination", "ecceqm-f_etcl_sn2_irc",
                     "stored", "f_etcl_sn2_irc")
-# Rows of the window (sampled every 4th) that may be neither picture: a
-# caret, a status text.  Mixed: at least this share of the rows that change
-# shows the old picture while as many show the new one.
-NEITHER = 0.03
+# Share of the window's pixels a state may differ from the nearer of the
+# two pictures: the Organizer page repaints (0 %) and a tool's last fields
+# filling in (up to 6 %) stay under it, the empty page a new tab showed
+# before its tool was filled (30-85 %) does not.  Mixed: at least this
+# share of the rows that change shows the old picture while as many show
+# the new one.
+NEITHER = 0.10
 MIXED = 0.05
 failures = []
 
@@ -75,15 +81,21 @@ def hostRect(name):
     return None
 
 
-def flashes(rows):
+def flashes(rows, states):
     """The intermediate states that are half-swapped or half-drawn, as
-    "old/new/neither of changing/total xsamples"."""
+    "old/new/neither of changing/total pixels% xsamples"."""
     out = []
-    for old, new, neither, changing, total, count in rows:
+    if len(states) < 2:
+        return out
+    first, last = states[0][0], states[-1][0]
+    for (old, new, neither, changing, total, count), st in zip(rows,
+                                                               states[1:-1]):
         mixed = changing and old >= MIXED * changing and new >= MIXED * changing
-        if mixed or neither > NEITHER * total:
-            out.append("%d/%d/%d of %d/%d x%d" % (old, new, neither, changing,
-                                                   total, count))
+        d = min(screenframes.difference(st[0], first),
+                screenframes.difference(st[0], last))
+        if mixed or d > NEITHER:
+            out.append("%d/%d/%d of %d/%d %.0f%% x%d"
+                       % (old, new, neither, changing, total, 100 * d, count))
     return out
 
 
@@ -155,7 +167,7 @@ def main():
             send(command, wait)
             states = screenframes.since(sampler.stop(), t0)
             rows = screenframes.rowStates(states, rect[2])
-            results.append((what, len(states), flashes(rows)))
+            results.append((what, len(states), flashes(rows, states)))
             print("timeline %s: %s" % (what, screenframes.timeline(states, t0)[:1500]),
                   flush=True)
         send("tabs", 2)
