@@ -130,3 +130,37 @@ def counted(source, filename="<test>"):
     """The lines of which one at least must run; empty: no known form."""
     strong, weak = find(source, filename)
     return strong or weak
+
+
+def _is_check_name(name):
+    return bool(name) and name not in NOT_CHECKS and bool(NAMED.search(name))
+
+
+def tallied(source, filename="<test>"):
+    """Lines of which each run is one check: asserts and ifs that record a
+    failure.  Those inside a check function are left out, because the call
+    of that function is what is counted."""
+    tree = ast.parse(source, filename)
+    inside = set()
+    for f in ast.walk(tree):
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_check_name(f.name):
+            inside.update(range(f.lineno, (f.end_lineno or f.lineno) + 1))
+    lines = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assert):
+            lines.add(node.lineno)
+        elif isinstance(node, ast.If) and any(_records(s) for s in node.body + node.orelse) \
+                and not any(isinstance(n, ast.Call) and _is_check_name(_name(n))
+                            for n in ast.walk(node.test)):
+            #  `if not check(...)`: the call is counted already.
+            lines.add(node.test.lineno)
+    return lines - inside
+
+
+DECLARED = re.compile(r"^#\s*ecce-checks:\s*(-?\d+)\s*$", re.M)
+
+
+def declared(source):
+    """The count a script states with `# ecce-checks: N`, or None."""
+    found = DECLARED.search(source)
+    return int(found[1]) if found else None

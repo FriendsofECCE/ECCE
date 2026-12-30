@@ -39,6 +39,10 @@ a check, an `if` that records a failure: `checklines.py`).
 - It counts lines, so **one check that ran is enough**: a body left after its
   first check still passes. `tests/summary.py` lists such tests under "Passed
   with few of their checks run"; `checks.Checks(N)` is what makes them fail.
+- **`# ecce-checks: N` in the script** turns the line guard into a count:
+  calls of check-named functions (made outside a check function), asserts
+  and failure-recording `if`s, each run counted; fewer than N fails, 0 is
+  refused. Only scripts that declare it pay for the CALL events.
 - `tests_check_something_test.py` refuses a script without a check line, and
   `if not check(...)` where `check()` returns nothing.
 - ctest prints no output of a skipped test, even with `--output-on-failure`:
