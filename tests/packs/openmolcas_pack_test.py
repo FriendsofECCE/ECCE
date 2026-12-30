@@ -187,9 +187,9 @@ def main():
           'the energies are those of steps 2 to 4', opt['TEVEC'])
     check(len(opt['GEOMTRACE'][0]) == 9 and abs(opt['GEOMTRACE'][-1][2] - 0.145973) < 1e-6, 'the geometries are in Angstrom',
           opt['GEOMTRACE'])
-    check(abs(opt['TE'][0][0] - printed('water_rhf_opt', r'^::\s+Total SCF')[-1]) < 1e-9
-          and opt['TE'][0][0] < opt['ESCF'][0][0] + 1e-9, 'the energy of the last SCF, at the optimised geometry', opt)
-    check(abs(opt['TE'][0][0] - -75.9361781488) < 1e-9, 'the optimised energy', opt['TE'])
+    check(abs(opt['TE'][-1][0] - printed('water_rhf_opt', r'^::\s+Total SCF')[-1]) < 1e-9
+          and opt['TE'][-1][0] < opt['ESCF'][-1][0] + 1e-9, 'the energy of the last SCF, at the optimised geometry', opt)
+    check(abs(opt['TE'][-1][0] - -75.9361781488) < 1e-9, 'the optimised energy', opt['TE'])
     copt = parse('water_casscf_opt')
     check(near(copt.get('TE'), [-75.94994836]) and len(copt['GEOMTRACE']) == len(copt['TEVEC']) > 1, 'CASSCF optimisation', copt)
 
