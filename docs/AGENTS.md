@@ -5323,6 +5323,9 @@ failures = CHECKS.failures           # for scripts that append their own
 return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 ```
 
+- A script that keeps its own `check()` states the floor in one comment line,
+  `# ecce-checks: N`; `tests/guard` then fails a run with fewer checks (calls
+  of a check, asserts, `if`s that record a failure) than N.
 - `CHECKS.expect(n)` raises the count once the work is known (one case per
   example folder, say). The declared count can never be zero.
 - `CHECKS.skip(reason)` states a skip; without it, a run that recorded no
