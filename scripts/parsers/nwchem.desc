@@ -6,6 +6,11 @@
 # This applies to MO MOBETA ORBOCC ORBOCCBETA...
 # Symmetry has been included.
 #
+# Counterpoise (bsse, #178): every step after the complex nests its labels
+# one level deeper ("task_energy task_energy ..."), and the only task-level
+# block left is the last monomer's.  The ^(?!task_energy task_energy) prefix
+# keeps those steps out, so the calculation keeps the complex's results.
+#
 
 [EGRADVEC]
 Script=nwchem.egradvec
@@ -48,7 +53,7 @@ Lines=2
 # oh_udft), so there is no dft-module variant to cover.
 [DEWVEC]
 Script=nwchem.scalar
-Begin=scf%begin%orbital gradient norm
+Begin=^(?!task_energy task_energy).*scf%begin%orbital gradient norm
 Frequency=all
 Lines=2
 [END]
@@ -133,7 +138,7 @@ End=task
 # not when the frequencies that follow it do.
 [MO]
 Script=nwchem.mo
-Begin=begin%molecular orbital vectors dft alpha
+Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors dft alpha
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -141,7 +146,7 @@ End=task
 
 [MOBETA]
 Script=nwchem.mo
-Begin=begin%molecular orbital vectors dft beta
+Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors dft beta
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -150,7 +155,7 @@ End=task
 
 [MO]
 Script=nwchem.mo
-Begin=begin%molecular orbital vectors R
+Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors R
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -158,7 +163,7 @@ End=task
 
 [MO]
 Script=nwchem.mo
-Begin=begin%molecular orbital vectors UHF alpha
+Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors UHF alpha
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -166,7 +171,7 @@ End=task
 
 [MOBETA]
 Script=nwchem.mo
-Begin=begin%molecular orbital vectors UHF beta
+Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors UHF beta
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -174,7 +179,7 @@ End=task
 
 [ORBENG1]
 Script=nwchem.orbeng
-Begin=orbital energies dft alpha
+Begin=^(?!task_energy task_energy).*orbital energies dft alpha
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -183,7 +188,7 @@ End=task
 
 [ORBENGBETA1]
 Script=nwchem.orbeng
-Begin=orbital energies dft beta
+Begin=^(?!task_energy task_energy).*orbital energies dft beta
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -191,7 +196,7 @@ End=task
 
 [ORBENG2]
 Script=nwchem.orbeng
-Begin=orbital energies R
+Begin=^(?!task_energy task_energy).*orbital energies R
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -199,7 +204,7 @@ End=task
 
 [ORBENG3]
 Script=nwchem.orbeng
-Begin=orbital energies UHF alpha
+Begin=^(?!task_energy task_energy).*orbital energies UHF alpha
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -207,7 +212,7 @@ End=task
 
 [ORBENGBETA2]
 Script=nwchem.orbeng
-Begin=orbital energies UHF beta
+Begin=^(?!task_energy task_energy).*orbital energies UHF beta
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -215,7 +220,7 @@ End=task
 
 [ORBOCC1]
 Script=nwchem.orbocc
-Begin=begin%molecular orbital occupations dft alpha
+Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations dft alpha
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -223,7 +228,7 @@ End=task
 
 [ORBOCCBETA1]
 Script=nwchem.orbocc
-Begin=begin%molecular orbital occupations dft beta
+Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations dft beta
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -232,7 +237,7 @@ End=task
 
 [ORBOCC2]
 Script=nwchem.orbocc
-Begin=begin%molecular orbital occupations R
+Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations R
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -240,7 +245,7 @@ End=task
 
 [ORBOCC3]
 Script=nwchem.orbocc
-Begin=begin%molecular orbital occupations UHF alpha
+Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations UHF alpha
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -248,7 +253,7 @@ End=task
 
 [ORBOCCBETA2]
 Script=nwchem.orbocc
-Begin=begin%molecular orbital occupations UHF beta
+Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations UHF beta
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -297,7 +302,7 @@ Lines=2
 
 [NNREPUL]
 Script=nwchem.scalar
-Begin=begin%nuclear repulsion
+Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
 Frequency=all
 Lines=2
 [END]
@@ -322,7 +327,7 @@ Begin=nwch.nwout
 
 [MULLIKEN]
 Script=nwchem.mulliken
-Begin=begin%total mulliken atomic
+Begin=^(?!task_energy task_energy).*begin%total mulliken atomic
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -330,15 +335,18 @@ End=task
 
 [MLKNSHELL]
 Script=nwchem.mlknshell
-Begin=begin%total mulliken shell
+Begin=^(?!task_energy task_energy).*begin%total mulliken shell
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
 [END]
 
+# A plain DFT or SCF energy prints its total twice, the module's first; the
+# task's comes last and wins.  In a bsse run only the complex's module total
+# has this prefix (see the top of the file).
 [TEPROP]
 Script=nwchem.te
-Begin=^task_energy%begin%total energy
+Begin=^task_energy(?: (?:dft|scf))?%begin%total energy
 Frequency=last
 End=task
 [END]
@@ -362,35 +370,35 @@ Lines=2
 
 [EMP2]
 Script=nwchem.emp2
-Begin=ccsd%begin%mp2 energy
+Begin=^(?!task_energy task_energy).*ccsd%begin%mp2 energy
 Frequency=all
 End=task
 [END]
 
 [ECCSD]
 Script=nwchem.emp2
-Begin=ccsd%begin%total ccsd energy
+Begin=^(?!task_energy task_energy).*ccsd%begin%total ccsd energy
 Frequency=all
 End=task
 [END]
 
 [ECCSDTPERT]
 Script=nwchem.emp2
-Begin=ccsd%begin%total ccsd\(t\)
+Begin=^(?!task_energy task_energy).*ccsd%begin%total ccsd\(t\)
 Frequency=all
 End=task
 [END]
 
 [ECCSDTPERT2]
 Script=nwchem.emp2
-Begin=ccsd%begin%total ccsd\+t\(ccsd\)
+Begin=^(?!task_energy task_energy).*ccsd%begin%total ccsd\+t\(ccsd\)
 Frequency=all
 End=task
 [END]
 
 [DELTAE]
 Script=nwchem.scalar
-Begin=begin%iterative total energy difference
+Begin=^(?!task_energy task_energy).*begin%iterative total energy difference
 Frequency=all
 Lines=2
 [END]
@@ -402,7 +410,7 @@ Script=nwchem.scalar
 # binary), so the bare Begin could never match and the Residual Norm
 # property was silently never extracted.  Alternation rather than
 # replacement, in case an older/other module does use the short form.
-Begin=begin%(?:ccsd )?rms error
+Begin=^(?!task_energy task_energy).*begin%(?:ccsd )?rms error
 Frequency=all
 Lines=2
 [END]
@@ -430,14 +438,14 @@ End=task
 
 [DIPOLE][MP2DIPOLE]
 Script=nwchem.dipole
-Begin=begin%total dipole
+Begin=^(?!task_energy task_energy).*begin%total dipole
 Frequency=all
 Lines=2
 [END]
 
 [QUADPOLE]
 Script=nwchem.quadpole
-Begin=begin%total quadrupole
+Begin=^(?!task_energy task_energy).*begin%total quadrupole
 Frequency=all
 Lines=2
 Skip=1
@@ -445,14 +453,14 @@ Skip=1
 
 [ONEELEC]
 Script=nwchem.scalar
-Begin=begin%one\-electron
+Begin=^(?!task_energy task_energy).*begin%one\-electron
 Frequency=all
 Lines=2
 [END]
 
 [TWOELEC]
 Script=nwchem.scalar
-Begin=begin%two\-electron
+Begin=^(?!task_energy task_energy).*begin%two\-electron
 Frequency=all
 Lines=2
 [END]
@@ -464,28 +472,28 @@ Script=nwchem.scalar
 # no Correlation Energy at all.  With the alternation a combined
 # mp2-then-ccsd job matches twice and, Frequency=all being an overwriting
 # scalar, ends up holding the CCSD value -- the later task's.
-Begin=begin%(?:ccsd )?correlation energy
+Begin=^(?!task_energy task_energy).*begin%(?:ccsd )?correlation energy
 Frequency=all
 Lines=2
 [END]
 
 [COULOMB]
 Script=nwchem.scalar
-Begin=begin%coulomb energy
+Begin=^(?!task_energy task_energy).*begin%coulomb energy
 Frequency=all
 Lines=2
 [END]
 
 [EXCHANGE]
 Script=nwchem.scalar
-Begin=begin%exchange energy
+Begin=^(?!task_energy task_energy).*begin%exchange energy
 Frequency=all
 Lines=2
 [END]
 
 [S2]
 Script=nwchem.scalar
-Begin=begin%S\^2
+Begin=^(?!task_energy task_energy).*begin%S\^2
 Frequency=last
 Release=^task_optimize%end%exit%
 Lines=2
@@ -493,7 +501,7 @@ Lines=2
 
 [PNTGRP]
 Script=nwchem.symmetry
-Begin=begin%group name
+Begin=^(?!task_energy task_energy).*begin%group name
 Frequency=all
 Skip=1
 Lines=1
@@ -501,7 +509,7 @@ Lines=1
 
 [SYMLAB]
 Script=nwchem.symlab
-Begin=begin%group irrep names
+Begin=^(?!task_energy task_energy).*begin%group irrep names
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -509,7 +517,7 @@ End=task
 
 [MOLAB1]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries R
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries R
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -517,7 +525,7 @@ End=task
 
 [MOLAB2]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries UHF alpha%
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries UHF alpha%
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -525,7 +533,7 @@ End=task
 
 [MOLAB3]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries UHF beta%
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries UHF beta%
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -533,7 +541,7 @@ End=task
 
 [MOLAB4]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries dft alpha%
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries dft alpha%
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -541,7 +549,7 @@ End=task
 
 [MOLAB5]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries dft beta%
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries dft beta%
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -549,7 +557,7 @@ End=task
 
 [MOLAB6]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries alpha%
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries alpha%
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -557,7 +565,7 @@ End=task
 
 [MOLAB7]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries beta%
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries beta%
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -565,7 +573,7 @@ End=task
 
 [MOLAB8]
 Script=nwchem.molab
-Begin=begin%molecular orbital symmetries%
+Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries%
 Frequency=last
 Release=^task_optimize%end%exit%
 End=task
@@ -573,14 +581,14 @@ End=task
 
 [NALPHAE]
 Script=nwchem.activeelectrons
-Begin=begin%number of active alpha electrons%
+Begin=^(?!task_energy task_energy).*begin%number of active alpha electrons%
 Frequency=last
 End=task
 [END]
 
 [NBETAE]
 Script=nwchem.activeelectrons
-Begin=begin%number of active beta electrons%
+Begin=^(?!task_energy task_energy).*begin%number of active beta electrons%
 Frequency=last
 End=task
 [END]
