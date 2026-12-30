@@ -43,6 +43,8 @@ class NModePanel : public NModesGUI,
       //  Test hook: the small-imaginary-mode note (#1042).
       bool softNoteShown() const { return p_softNote && p_softNote->IsShown(); }
       wxString softNoteText() const { return p_softNote ? p_softNote->GetLabel() : wxString(); }
+      //  Test hook: the frequencies seen without a click or a scroll (#1568).
+      wxString visibleFrequencies();
       NModePanel();
       NModePanel(IPropCalculation *calculation,
             wxWindow *parent, wxWindowID id=wxID_ANY,
