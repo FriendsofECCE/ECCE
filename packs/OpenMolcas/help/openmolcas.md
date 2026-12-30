@@ -10,11 +10,14 @@ geometries. CASSCF has geometry optimisation; CASPT2 is an energy only.
 ## Choose the active space
 
 1. Choose **Multiconfigurational** and **CASSCF** or **CASPT2**, then **Energy**.
-2. In **Theory Details** set the active electrons and orbitals, for example 4 and 4
-   for the two O–H bonds of water. The other electrons are put in doubly occupied orbitals.
-3. **States** is the number of states in the state average; it must be above 1 for
-   excited states. **CASPT2 variant**: single-state (SS), multistate (MS) or extended
-   multistate (XMS) CASPT2. With one state they are the same.
+2. In **Theory Details**, box **Active Space**, set **Electrons in the active orbitals** and
+   **Active orbitals**, for example 4 and 4 for the two O–H bonds of water, or 2 and 2 for H₂
+   pulled apart. The other electrons fill doubly occupied (inactive) orbitals; ECCE counts them.
+3. **States averaged (equal weights)** is the number of states CASSCF optimises together; it must
+   be above 1 for excited states. In box **CASPT2**, **With several states** chooses single-state
+   (SS), multistate (MS) or extended multistate (XMS) CASPT2; with one state they are the same.
+   **IPEA shift** (0.25 hartree, the usual value; 0 switches it off) and **Imaginary shift**
+   (0 = none; 0.1–0.2 hartree removes intruder states) are in hartree.
 4. The basis set is a name of OpenMolcas's own library; the ANO-RCC sets are the usual
    choice for CASPT2.
 

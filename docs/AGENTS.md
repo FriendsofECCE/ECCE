@@ -5617,7 +5617,8 @@ Theories `SCF:RHF`, `SCF:UHF` (Energy, Geometry), `Multiconfigurational:CASSCF` 
 set is the setting `ES.Theory.OpenMolcas.Basis`, a name of OpenMolcas's library (default ANO-RCC-VDZP),
 not ECCE's basis set. Active space: `ES.Theory.CAS.Electrons`, `.Orbitals`, `.Roots` (states of the
 state average); the other electrons are doubly occupied. `ES.Theory.CASPT2.Kind` is `SS-CASPT2`,
-`MS-CASPT2` or `XMS-CASPT2`, with `.IPEA` and `.Imaginary` shifts. No symmetry is used. Memory
+`MS-CASPT2` or `XMS-CASPT2`, with `.IPEA` and `.Imaginary` shifts (hartree). Dialog labels: Electrons in the active orbitals, Active
+orbitals, States averaged (equal weights), With several states, IPEA shift, Imaginary shift. No symmetry is used. Memory
 (`ES.Theory.SCF.Memory`) is in GB for the whole job; the input sets `MOLCAS_MEM` in MB. The input
 is refused, with the reason, for an RHF doublet, a wrong electron parity or an active space that does not
 fit the electrons. Results: `TE` (CASPT2, else CASSCF, else SCF), `ESCF`, `ECAS`, `ECASPT2` (first state),
