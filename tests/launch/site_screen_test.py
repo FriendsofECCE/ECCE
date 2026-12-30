@@ -193,6 +193,12 @@ def screen(s, work, rundir, name, atoms, cell, mode, extra, nsites, org=None,
         check(got.startswith("ok | vacancy=0 element=Li minhost=1.6 minsep=1 maxdist=0"),
               "the dialog opens with its defaults (%s)" % got)
         check(os.path.exists(shot), "the dialog was captured")
+        #  #1599: as in the walk, the parent is launched by another process
+        #  (the Launch panel) while the Organizer holds it, and has finished.
+        rc, o = s.launch(url)
+        check(rc == 0, "the parent launched (%s)" % o.strip()[-120:])
+        state = s.waitState(url, seconds=600)
+        check(state == "completed", "the parent completed (%s)" % state)
         got = org.send("sitescreen %s %s %s 1.6 1.0 %s" % (url, mode, el, md))
         out = got.replace(" | ", "\n")
         rc = 0

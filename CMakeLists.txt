@@ -7996,6 +7996,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_site_screen PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  # #1599: the Organizer path (Screen Adsorption Sites, Launch Selected); needs Xvfb.
+  add_test(NAME launch_site_screen_organizer
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/site_screen_test.py
+                   --build ${CMAKE_BINARY_DIR} --organizer
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_site_screen_organizer PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77)
   # #961: Batch Add from SMILES, five xTB optimisations through Launch.
   add_test(NAME launch_batch_smiles
            COMMAND ${PYTHON3_EXECUTABLE}
