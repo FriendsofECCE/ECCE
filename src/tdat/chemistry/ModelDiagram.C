@@ -1604,14 +1604,30 @@ bool ModelDiagram::build(const Input& in,
    }
 
    //  Sets of the right side get the irrep of the levels they mostly sit in.
+   //  After a bond pick the model levels keep the parent group's
+   //  degeneracy (t2g, three orbitals, matched to a calculated "e"; eg, two,
+   //  matched to "a1"), so such a level's irrep names only part of it and a
+   //  single FO in it would be called e (#1584).  When the labels have
+   //  degenerate irreps, only levels whose irrep covers all their orbitals
+   //  vote; abelian labels (a code's D2) cannot, and keep every level.
+   bool degenerateLabels = false;
+   for (size_t c = 0; c < cl.size(); c++)
+      if (!cl[c].irrep.empty() && MoDiagram::dimensionFromName(cl[c].irrep) > 1) degenerateLabels = true;
    for (size_t s = 0; s < sets.size(); s++) {
       if (sets[s].degeneracy == 1 && frags[sets[s].fragment].kind == FragmentOrbitals::METAL) continue;
       map<string,double> by;
       double tot = 0.0;
       for (size_t c = 0; c < cl.size(); c++) {
+         if (!cl[c].irrep.empty()) {
+            const int dim = MoDiagram::dimensionFromName(cl[c].irrep);
+            if (degenerateLabels && dim != cl[c].degeneracy) continue;
+            if (dim > sets[s].degeneracy) continue;   // larger than the set: cannot name it
+         }
          by[cl[c].irrep] += cl[c].share[s]*cl[c].degeneracy;
          tot += cl[c].share[s]*cl[c].degeneracy;
       }
+      //  Too little of the set is left in levels that can name it.
+      if (tot < 0.25*sets[s].degeneracy) continue;
       string best;
       double w = 0.0;
       for (map<string,double>::iterator it = by.begin(); it != by.end(); ++it)
