@@ -63,9 +63,12 @@ public:
     for (int i = 1; i < argc; i++) a.push_back(string(argv[i].ToUTF8()));
     setHome(argv[0].ToUTF8());
 #ifdef __WXMSW__
+    // OnInit returning false makes wxEntry exit with -1 whatever inventory()
+    // said, so OnRun hands back inventory()'s own code instead.
     if (!a.empty() && a[0] == "--inventory") {
-      inventory(vector<string>(a.begin() + 1, a.end()));
-      return false;
+      inventoryRc_ = inventory(vector<string>(a.begin() + 1, a.end()));
+      std::cout.flush();
+      return true;
     }
 #endif
     if (a.size() < 18 || !makeParams(vector<string>(a.begin() + 1, a.end()),
@@ -83,7 +86,13 @@ public:
     return true;
   }
 
+  int OnRun() override
+  {
+    return inventoryRc_ >= 0 ? inventoryRc_ : wxApp::OnRun();
+  }
+
 private:
+  int inventoryRc_ = -1;
   Description desc_;
   Params par_;
   long port_ = 0;
