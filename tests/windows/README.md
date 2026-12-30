@@ -30,13 +30,13 @@ wxwidgets3.2-msw,xerces-c}`.
   run with the package's own `python\python3.exe`, from a tree whose path has
   a space, and with `ECCE_DOCKSPLIT` unset, so `ai.vina` has to find
   `bin/ecce-docksplit` itself and append the `.exe`. No Vina binary needed.
-- `launch_local.py complete|cancel [--state DIR]` - local job end to end, no GUI (by default with the per-session broker of `packaging/windows/ecce-broker-win`, checking that state messages arrive and the ACL holds; `cancel` lists the job's process group before and after; `WINTEST=NO_MESSAGING` skips the broker; `WINTEST_HOME` runs it against an install tree made by `packaging/windows/bundle-shell.sh`, `WINTEST_BASE_PATH` sets the PATH).
+- `launch_local.py complete|cancel [--state DIR]` - local job end to end, no GUI (by default with the per-session broker of `packaging/windows/ecce-broker-win`, checking that state messages arrive and the ACL holds; `cancel` lists the job's process group before and after; `WINTEST=NO_MESSAGING` skips the broker; `WINTEST_HOME` runs it against an install tree made by `packaging/windows/bundle-shell.sh`, `WINTEST_BASE_PATH` sets the PATH; `WINTEST_MQTT_BIN` names the folder with `mosquitto_sub`/`mosquitto_pub`, e.g. MSYS2's `ucrt64\bin`, since the package has none).
 
 ## The self-contained package
 `ECCE-windows-<version>.zip` runs on a Windows 10/11 with nothing installed.
 Pieces, all from `packaging/windows/`:
 - `bundle-shell.sh` - sh and coreutils (MSYS2 `usr\bin`).
-- `bundle-runtime.sh` - the UCRT64 DLLs (`ldd`, only from `/ucrt64/bin`), `mosquitto` and `mosquitto_passwd` into `bin`.
+- `bundle-runtime.sh` - the UCRT64 DLLs (`ldd`, only from `/ucrt64/bin`) into `bin`. No mosquitto program is bundled (#1166): the broker is built into the Organizer (#990) and the programs link libmosquitto.
 - `bundle-tools.ps1` - Python 3.13.5 embeddable
   (https://www.python.org/ftp/python/3.13.5/python-3.13.5-embed-amd64.zip, sha256
   7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9);

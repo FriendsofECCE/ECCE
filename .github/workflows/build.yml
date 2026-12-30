@@ -687,6 +687,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: msys2/setup-msys2@v2
+        id: msys2
         with:
           msystem: UCRT64
           update: false
@@ -779,17 +780,6 @@ jobs:
         shell: pwsh
         run: packaging/windows/bundle-tools.ps1 -Install stage\ecce -Cache "$env:RUNNER_TEMP\ecce-dl"
 
-      # The MSYS2 mosquitto tools get the UTF-8 code-page manifest every ECCE
-      # program has: they open files with the ANSI API, and the parameter files
-      # ECCE writes hold UTF-8 paths, so a user folder such as
-      # C:\Users\Åsa Öberg stopped the broker.
-      - name: UTF-8 manifest on the mosquitto tools
-        shell: pwsh
-        run: |
-          $exes = @(Get-ChildItem stage\ecce\bin\mosquitto*.exe)
-          & stage\ecce\python\python3.exe packaging\windows\embed-manifest.py packaging\windows\ecce-utf8-cli.manifest $exes.FullName
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
       - name: Zip the install tree
         shell: pwsh
         run: |
@@ -834,8 +824,11 @@ jobs:
           $env:WINTEST_HOME = $r
           $env:WINTEST_BROKER = "$PWD\build\eccebroker.exe"
           $env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$sys"
+          # The test's MQTT probes are MSYS2's, not the package's (#1166); run
+          # from their own folder they load their DLLs from there.
+          $env:WINTEST_MQTT_BIN = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin"
           $env:Path = $env:WINTEST_BASE_PATH
-          & "$r\usr\bin\bash.exe" -c 'echo "$PATH"; command -v mosquitto_sub python3' 2>&1 | Tee-Object localjobs\probe.log
+          & "$r\usr\bin\bash.exe" -c 'echo "$PATH"; command -v python3; ls "$(cygpath -u "$WINTEST_MQTT_BIN")"/mosquitto_sub.exe' 2>&1 | Tee-Object localjobs\probe.log
           $env:Path = $sys
           $rc = 0
           foreach ($c in "complete", "cancel") {

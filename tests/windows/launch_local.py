@@ -111,6 +111,13 @@ def which(s, prog):
     return shutil.which(prog, path=s.env["PATH"]) or prog
 
 
+def mqtt_tool(s, prog):
+    """mosquitto_sub/pub: the package has none (#1166), so WINTEST_MQTT_BIN
+    names a folder holding them with their DLLs (MSYS2's ucrt64\\bin)."""
+    d = os.environ.get("WINTEST_MQTT_BIN")
+    return (shutil.which(prog, path=d) if d else None) or which(s, prog)
+
+
 def broker(s, what):
     """The built-in broker (#990), as the Organizer runs it: `eccebroker --session`
     writes the session's broker file; closing its stdin stops it.  Returns the
@@ -174,7 +181,7 @@ def main():
         cfg = broker(s, "start")
         if not s.check(cfg.get("port") and cfg.get("password"), "broker started, login in broker file"):
             return 1
-        base = [which(s, "mosquitto_sub"), "-h", cfg["host"], "-p", cfg["port"], "-V", "5", "-t", "ecce/#", "-v"]
+        base = [mqtt_tool(s, "mosquitto_sub"), "-h", cfg["host"], "-p", cfg["port"], "-V", "5", "-t", "ecce/#", "-v"]
         s.sublog = os.path.join(st, "sub.log")
         sub = subprocess.Popen(base + ["-u", cfg["user"], "-P", cfg["password"]],
                                stdout=open(s.sublog, "w"), stderr=subprocess.STDOUT)
@@ -185,7 +192,7 @@ def main():
                 "subscription without the password is refused")
         # A publish to another user's topic: only QoS 1 and MQTT 5 report the denial (PUBACK 135).
         def pub(topic):
-            r = subprocess.run([which(s, "mosquitto_pub"), "-h", cfg["host"], "-p", cfg["port"], "-u", cfg["user"],
+            r = subprocess.run([mqtt_tool(s, "mosquitto_pub"), "-h", cfg["host"], "-p", cfg["port"], "-u", cfg["user"],
                                 "-P", cfg["password"], "-V", "5", "-q", "1", "-d", "-t", topic, "-m", "x"],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
             return [l for l in r.stdout.decode("utf-8", "replace").splitlines() if "PUBACK" in l]

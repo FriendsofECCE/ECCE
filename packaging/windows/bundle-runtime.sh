@@ -1,8 +1,10 @@
 #!/bin/bash
-# Copies the MinGW/UCRT64 runtime DLLs every installed program needs, and
-# the mosquitto_sub/pub clients (the tests use them) from an MSYS2 UCRT64
-# install (the session broker is built into the Organizer, #990)
-# into <ECCE install>/bin, so that the install runs on a machine without MSYS2.
+# Copies the MinGW/UCRT64 runtime DLLs every installed program needs from an
+# MSYS2 UCRT64 install into <ECCE install>/bin, so that the install runs on a
+# machine without MSYS2.  No mosquitto program is bundled: the session broker
+# is built into the Organizer (#990) and every client links libmosquitto, so
+# the only users of mosquitto_sub/pub were tests, which take them from MSYS2
+# (#1166: no unsigned third-party exe in the package).
 #
 #   packaging/windows/bundle-runtime.sh <install-dir> [ucrt64-bin]
 #
@@ -12,11 +14,6 @@ set -eu
 dest="${1:?usage: bundle-runtime.sh <install-dir> [ucrt64-bin]}/bin"
 src="${2:-/ucrt64/bin}"
 src="$(cd "$src" && pwd)"
-
-for p in mosquitto_sub mosquitto_pub; do
-  [ -f "$src/$p.exe" ] || { echo "bundle-runtime: $src/$p.exe is missing" >&2; exit 1; }
-  cp -f "$src/$p.exe" "$dest/"
-done
 
 # ldd lists a program's DLLs, but not always the DLLs' own; repeat on the
 # newly copied files until nothing new turns up.
@@ -31,4 +28,4 @@ while [ -n "$todo" ]; do
   done
   todo="$new"
 done
-echo "bundled mosquitto_sub/pub and $n DLLs into $dest ($(du -sh "$dest" | cut -f1) in bin)"
+echo "bundled $n DLLs into $dest ($(du -sh "$dest" | cut -f1) in bin)"

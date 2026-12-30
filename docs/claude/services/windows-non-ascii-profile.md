@@ -27,8 +27,10 @@ while MSYS bash and Python write UTF-8 text. Under `C:\Users\Åsa Öberg`
 - The relative paths only help for letters in the ANSI code page:
   mosquitto_passwd makes the absolute path itself (`C:\Users\Łukasz Ő`
   became `Lukasz O`, "Unable to open file"). The MSYS2 mosquitto tools are
-  not built by us, so CI writes the same manifest into them
-  (`packaging/windows/embed-manifest.py`, kernel32 resource API).
+  not built by us; `packaging/windows/embed-manifest.py` (kernel32 resource
+  API) writes the same manifest into them. The package ships none of them
+  since #1166, so CI no longer runs it; use it on any MSYS2 mosquitto
+  program a site bundles for `ecce-broker-win`.
 - `ecce-splash --gateway` must start the bundled bash by its full path:
   CreateProcess searches System32 before PATH, and WSL's
   `System32\bash.exe` (present on GitHub's runners) took over; the broker
