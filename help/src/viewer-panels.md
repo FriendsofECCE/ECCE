@@ -81,8 +81,8 @@ when its row is clicked. **HOMO** and **LUMO** mark the highest occupied and the
 lowest empty one, for each spin by itself; a partly filled orbital counts as
 occupied.) **Isovalue** is the value of the orbital or density on the
 drawn surface, in atomic units: a smaller number gives a larger surface. For
-an orbital, **Start at** under the box sets where each orbital's surface
-starts: **90 % of the orbital** (the default) is the surface that encloses 90 %
+an orbital, **Start at**, beside **Ignore |coef| <**, sets where each orbital's surface
+starts: **90 %** (the default) is the surface that encloses 90 %
 of the orbital's probability (90 % of the integral of |ψ|² over the grid),
 computed again for every orbital and nearly independent of the grid spacing;
 **0.05 au** is a fixed value, the same for every orbital. Choosing one moves the
