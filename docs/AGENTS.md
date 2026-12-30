@@ -4001,6 +4001,9 @@ used and why; a job without `mopac.aux` gives `results.h5` from the parsed outpu
 `ecce-results convert mopac.aux results.h5`. CP2K: ECCE does not request `&MO_MOLDEN`;
 a run that has it is converted with `ecce-results convert X.molden results.h5`, then
 `ecce-results convert X.out results.h5`.
+An ORCA IRC import has no orbitals in `results.h5` on purpose (they belong to the TS only, #751);
+its `checks` note says so ("the orbitals belong to the transition state of this IRC; open IRC point 0
+(the TS) to see them"), unlike "no MO coefficients", which means the parse found none.
 
 **MOPAC is a pack** in a flag-ON build too, one that comes with ECCE (`packs/MOPAC/pack.txt`,
 `<build>/packs/MOPAC-1.0.1.zip`): the install has none of its files and its

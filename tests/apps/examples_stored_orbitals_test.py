@@ -17,7 +17,31 @@ EXAMPLES = os.environ.get("ECCE_EXAMPLES_DIR") or os.path.join(
 NO_MOS = b"no orbitals (no MO coefficients)"
 
 
+def faulty(h5_bytes, calc):
+    """True if this results.h5 lost orbitals its calculation has."""
+    if NO_MOS not in h5_bytes:
+        return False   # the IRC note ("belong to the transition state") is by design
+    if not os.path.exists(os.path.join(calc, "Props", "MO")):
+        return False
+    # Archives made before the IRC note carry the old wording; an IRC import
+    # (IRCGEOM) hides its TS orbitals on purpose (#751).
+    return not os.path.exists(os.path.join(calc, "Props", "IRCGEOM"))
+
+
+def selftest():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "Props"))
+        open(os.path.join(d, "Props", "MO"), "w").close()
+        assert faulty(b"ok: no orbitals (no MO coefficients)", d)
+        assert not faulty(b"ok: no orbitals (the orbitals belong to the "
+                          b"transition state of this IRC)", d)
+        open(os.path.join(d, "Props", "IRCGEOM"), "w").close()
+        assert not faulty(NO_MOS, d)   # old note on an IRC import
+
+
 def main():
+    selftest()
     bad, seen = [], 0
     for base, dirs, names in os.walk(EXAMPLES):
         if "results.h5" not in names or os.path.basename(base) != "Outputs":
@@ -25,11 +49,10 @@ def main():
         seen += 1
         calc = os.path.dirname(base)
         with open(os.path.join(base, "results.h5"), "rb") as f:
-            if NO_MOS not in f.read():
+            if not faulty(f.read(), calc):
                 continue
-        mo = os.path.join(calc, "Props", "MO")
-        if os.path.exists(mo):
-            bad.append((os.path.relpath(calc, EXAMPLES), os.path.getsize(mo)))
+        bad.append((os.path.relpath(calc, EXAMPLES),
+                    os.path.getsize(os.path.join(calc, "Props", "MO"))))
     for rel, size in bad:
         print("FAIL results.h5 has no orbitals, Props/MO has %d bytes: %s"
               % (size, rel))
