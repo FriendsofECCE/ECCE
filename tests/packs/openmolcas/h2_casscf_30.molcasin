@@ -1,0 +1,24 @@
+* test
+>>> EXPORT MOLCAS_MEM = 2048
+
+&GATEWAY
+  Title = test
+  Coord
+  2
+  Angstrom
+  H 0.0 0.0 0.0
+  H 0.0 0.0 3.0
+  Basis = cc-pVDZ
+  Group = NoSym
+
+&SEWARD
+&SCF
+  Charge = 0
+  Iterations = 100
+&RASSCF
+  Charge = 0
+  Spin = 1
+  nActEl = 2 0 0
+  Inactive = 0
+  Ras2 = 2
+
