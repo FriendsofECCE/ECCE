@@ -268,6 +268,13 @@ class NModePanel : public NModesGUI,
       string p_expLabel;
       bool p_showDiff = false;
       wxToggleButton *p_viewSpectrum = 0, *p_viewTable = 0;
+      //  The page asked for (preference or a click) and the page shown can
+      //  differ: a low panel shows the table instead of the spectrum (#1568).
+      bool p_wantGraph = true;
+      bool p_insist = false;          // Spectrum was clicked: shown however low
+      wxSizer *p_noRoomRow = 0;       // the note above the table when low
+      void applyView();
+      bool spectrumFits();
       wxButton *p_exportBtn = 0;
       wxRadioButton *p_animRadio = 0, *p_vecRadio = 0;
       wxCheckBox *p_showCheck = 0;

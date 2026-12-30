@@ -132,7 +132,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
 `umbrellafind` `umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot`
 `umbrellastate` `umbrellawham` `undolabel` `unitcell` `uvvis` `vector`
-`vibnote` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
+`vibnote` `vibvisible` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
 `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
@@ -5674,6 +5674,12 @@ translations and rotations** is ticked; mode numbers still count them.
 
 A calculation with frequencies but no infrared or Raman intensities (none stored, or all zero) opens the Vibrational
 Frequencies panel on the Table, not the Spectrum; the hook `vibnote` prints `view=table` or `view=spectrum` (#1558).
+
+When the panel is too low for the spectrum (a Viewer of about 1000 x 635), it shows the Table with the line "Not enough
+room for the spectrum" above it, without changing the remembered Spectrum/Table choice; the spectrum returns when the
+panel grows, and a click on **Spectrum** shows it anyway. The hook `vibvisible` prints `view=table|spectrum`, the panel
+size, `room=` (the height the other controls leave; under 110 px is "too low") and `freqs=`, the frequencies whose
+rows are seen without a click or a scroll (#1568).
 
 The Vibrational Frequencies panel uses the Hessian (#486): with `HESSIAN` stored,
 **Composition...**, the Mode column and the amber highlight of selected atoms
