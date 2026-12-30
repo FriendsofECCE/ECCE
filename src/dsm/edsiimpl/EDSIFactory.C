@@ -74,18 +74,17 @@ Resource *EDSIFactory::getResource(const EcceURL& url)
 //    cout << "EDSIFactory::getResource(" << url.toString() << ")" << endl;
 //    cout << "\tInitializing ret" << endl;
   Resource *ret = 0;
-//    cout << "\tInitializing edsi" << endl;
-  EDSI *edsi = getEDSI(url);
 
-  // check if the resource is already contained in the pool
+  // Look in the pool before making an interface: a pooled resource needs
+  // none, and returning early used to leak it on every call (#1136).
   bool skipPoolCheck = false;
-//    cout << "\tChecking the pool for " << url.toString() << endl;
   PoolIter poolIter = p_pool.find(url.toString());
   if (poolIter != p_pool.end()) {
-//    cout << "\tFound; returning" << endl;
     return poolIter->second;
   }
   else skipPoolCheck = true;
+
+  EDSI *edsi = getEDSI(url);
 
   // resource was not in pool, continue with object creation
 

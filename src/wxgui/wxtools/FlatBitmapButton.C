@@ -56,6 +56,8 @@ FlatBitmapButton::FlatBitmapButton(wxWindow* parent, wxWindowID id,
 
 FlatBitmapButton::~FlatBitmapButton() 
 {
+  // wx does not delete pushed handlers when the window goes.
+  if (p_bitmap) p_bitmap->PopEventHandler(true);
 }
 
 
