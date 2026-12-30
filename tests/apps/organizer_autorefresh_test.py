@@ -4,7 +4,9 @@
 A calculation copied into the selected local project from outside shows in the
 tree within a few seconds with the selection unchanged; removing it removes
 it; while a modal dialog is open (hook "modal N") no reload runs until it
-closes.  Exit 77 (skip) without an install or Xvfb.
+closes, and the Organizer does not hold the command file open during that
+dialog (on Windows an open handle blocks the script's next append, #1609).
+Exit 77 (skip) without an install or Xvfb.
 """
 import os
 import re
@@ -24,6 +26,24 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 PROJECT_META = os.path.join(ROOT, "tools", "screenshots", "data", "project.ecce-meta")
 SRC = os.path.join(fixture.FIXTURES, "calc-water-opt")
 failures = []
+
+
+def holders(path):
+    """Processes of ours with `path` open (Linux /proc)."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            fds = os.listdir("/proc/%s/fd" % pid)
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                if os.readlink("/proc/%s/fd/%s" % (pid, fd)) == path:
+                    found.append(pid)
+                    break
+            except OSError:
+                pass
+    return found
 
 
 def check(ok, what, detail=""):
@@ -51,6 +71,8 @@ def run(display):
                 for line in lines:
                     h.write(line + "\n")
 
+        held = []
+
         def drive(_display):
             send("select " + u, "autoshown x", "treechildren " + u)
             time.sleep(4)
@@ -66,8 +88,15 @@ def run(display):
             time.sleep(2)
             send("autoreloads x", "modal 8")
             time.sleep(2)
+            # Held in every sample: the timers' own brief reads do not count.
+            seen = []
+            for _ in range(3):
+                seen.append(holders(os.path.realpath(cmds)))
+                time.sleep(0.3)
+            if all(seen):
+                held.extend(seen[0])
             shutil.copytree(SRC, os.path.join(project, "during"), symlinks=True)
-            time.sleep(4)
+            time.sleep(3)   # with the samples above, still inside the dialog
             send("autoreloads x", "treechildren " + u)   # answered inside the dialog
             time.sleep(8)
             send("autoreloads x", "treechildren " + u)
@@ -102,6 +131,8 @@ def run(display):
         check(reloads[2] == reloads[1] and int(reloads[3]) > int(reloads[2]),
               "no reload counted during the dialog, one after", reloads)
         check("during" in kids[4], "the reload runs once the dialog closes", kids[4])
+        check(not held, "the command file is not held open while a command's dialog runs",
+              "held by pid %s" % held)
     finally:
         shutil.rmtree(data, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)
