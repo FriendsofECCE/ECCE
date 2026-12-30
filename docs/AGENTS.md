@@ -1207,6 +1207,16 @@ Builder script: `uvvis form velocity|length`, `uvvis compare NAME|none`, `uvvis 
 compared calculation without the chosen form is left out of the ECD spectrum, with a note.
 Two mirror-image molecules give opposite curves.
 
+Optical rotation (#878): `OPTROT` holds the specific rotation [alpha] in
+deg*mL/(dm*g), a table with one row per wavelength (`589.3nm`, or `static`),
+from Gaussian 16 `Polar=OptRot`. Ask for it with
+`ES.Runtype.Polar.OptRot=1` in a Polarizability run with
+`ES.Runtype.Polar.Method="Analytic Polariz. + Hyperpol."` (RHF, UHF, R/UDFT,
+R/UMP2): the input gets `Polar(OptRot) CPHF=RdFreq` and a `589.3nm` section
+after the geometry (before the SCRF=Read section). With a numerical method the
+option is forced off. The "Optical Rotation" panel (Electric properties) shows
+the wavelength as its first column.
+
 Vibration-rotation constants (#1530): `VIBALPHA` holds the alpha matrix of a
 Gaussian 16 anharmonic frequency run, one row per normal mode (Q1, Q2, ...),
 one column per rotational axis, in cm-1; the "Vibration-Rotation Constants"

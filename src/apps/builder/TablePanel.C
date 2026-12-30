@@ -1,4 +1,5 @@
 #include <iostream>
+#include <map>
   using std::cout;
   using std::cerr;
   using std::endl;
@@ -97,10 +98,13 @@ void TablePanel::fillTable()
      TProperty *prop = (TProperty*) expt->getProperty(*it);
      PropTable *tab = dynamic_cast<PropTable*>(prop);
      if (tab != (PropTable*)0) {
-       // EPR can contain selected nuclei only.
-       // Put their identities in a column so they remain visible and
-       // accompany copied table values.
-       const int labelCols = (*it == "EPRA" || *it == "EPRQ") ? 1 : 0;
+       // Row labels are hidden, so properties whose rows carry meaning
+       // (selected EPR nuclei, optical-rotation wavelengths) get them as a
+       // column that also travels with copied values.
+       static const map<string, string> labelHeaders = {
+         {"EPRA", "Nucleus"}, {"EPRQ", "Nucleus"}, {"OPTROT", "Wavelength"}};
+       map<string, string>::const_iterator lh = labelHeaders.find(*it);
+       const int labelCols = lh != labelHeaders.end() ? 1 : 0;
        p_grid->InsertCols(0, tab->columns() + labelCols);
        p_grid->InsertRows(0, tab->rows());
 
@@ -108,7 +112,7 @@ void TablePanel::fillTable()
        int rows = tab->rows();
        vector<string>* colLabs = tab->colLabels();
        int ic, ir;
-       if (labelCols) p_grid->SetColLabelValue(0, "Nucleus");
+       if (labelCols) p_grid->SetColLabelValue(0, lh->second.c_str());
        for (ic=0; ic<cols; ic++) {
          p_grid->SetColLabelValue(ic + labelCols, (*colLabs)[ic].c_str());
        }
