@@ -320,6 +320,20 @@ string MoDiagramPanel::levelText(int level)
 }
 
 
+//  The correlation diagram can be read for a small molecule, or for a
+//  symmetric one whose irreps keep each row short (Cr(CO)6, SF6) (#1561).
+//  A larger molecule in C1, Cs, Ci or C2 gets a frontier-level diagram.
+static bool frontierOnly(const vector<string>& elements, const string& group)
+{
+  int heavy = 0;
+  for (const string& e : elements) if (e != "H" && e != "D") heavy++;
+  if (heavy <= 6) return false;
+  for (const char *low : { "C1", "Cs", "Ci", "C2" })
+    if (strcasecmp(group.c_str(), low) == 0) return true;
+  return group.empty();
+}
+
+
 //  MOPAC's coefficients are in an orthonormal basis that composition and the
 //  fragment columns cannot project on; only the level diagram is drawn (#911).
 static bool noCompositionFor(IPropCalculation *calc)
@@ -2931,6 +2945,8 @@ void MoDiagramPanel::buildOnce()
   //  What the diagram did to the symmetry, said on it.  Kept apart from
   //  `why`, which MoFragments::build() overwrites.
   string symmetryNote, symmetryWarning;
+  //  The size rule takes the group as found, before the C1 fallback below.
+  const string sizeRuleGroup = group;
   if (!group.empty() && CharacterTable::lookup(group) == 0) {
     symmetryWarning = "There is no character table for " + group + " here, "
                       "so the diagram is drawn without symmetry (C1).";
@@ -4692,6 +4708,33 @@ void MoDiagramPanel::buildOnce()
              : left == 1 ? " core orbital" : " core orbitals") + " hidden";
     }
   }
+  const bool frontier = frontierOnly(elements, sizeRuleGroup) && !pickActive;
+  if (frontier) {
+    //  Frontier levels only: HOMO-5 to LUMO+5, no fragment columns, no lines.
+    left = MoColumn();
+    right = MoColumn();
+    links.clear();
+    haveFragments = false;
+    centre.coreLevels.clear();
+    vector<MoLevel>& lv = centre.levels;
+    std::stable_sort(lv.begin(), lv.end(), [](const MoLevel& a, const MoLevel& b) {
+      return a.energy < b.energy; });
+    int homo = -1;
+    for (int i = 0; i < (int)lv.size(); i++) if (lv[i].occupancy > 0.0) homo = i;
+    if (homo >= 0) {
+      const int lo = std::max(0, homo - 5);
+      const int hi = std::min((int)lv.size(), homo + 7);
+      lv = vector<MoLevel>(lv.begin() + lo, lv.begin() + hi);
+    }
+    tiers.summary += " \xC2\xB7 frontier levels, HOMO\xE2\x88\x925 to LUMO+5: the "
+        "correlation diagram is drawn for up to six atoms other than hydrogen, a "
+        "symmetric molecule or a picked atom";
+  }
+  p_frontierText = "frontier=" + std::to_string(frontier ? 1 : 0) +
+      " levels=" + std::to_string(centre.levels.size()) +
+      " fragments=" + std::to_string(left.levels.size() + right.levels.size()) +
+      " links=" + std::to_string(links.size()) +
+      " core=" + std::to_string(centre.coreLevels.size());
   p_canvas->setDiagram(left, centre, right, links, haveFragments, "", pickHeadline);
   p_canvas->setCalcHeader(levelSource(getCalculation(), true));
   p_lastNote = levelSource(getCalculation()) + tiers.summary;
