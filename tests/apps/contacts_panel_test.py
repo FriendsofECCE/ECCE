@@ -139,7 +139,8 @@ def main():
         check(first != last and len(first) >= 4, "the two frames differ")
         check(same(got[0][5], first), "first frame: %s" % got[0][5][1:])
         check(got[0][1] == 0, "no measure before a row is selected")
-        check("Distance (Å; D...A" in got[0][5][0], "the unit and D...A are in the header")
+        check("Distance (Å; D...A of a hydrogen bond)" in got[0][5][0],
+              "the unit and D...A are in the header: %s" % got[0][5][0][2:3])
         pair = ",".join(re.sub(r"\D", "", got[0][5][1][k]) for k in (0, 1))
         check(got[1][1] == 1 and got[1][2] == pair,
               "the row marks its atoms and is measured: %s" % (got[1][1:3],))

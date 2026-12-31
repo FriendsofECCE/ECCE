@@ -11,7 +11,7 @@ The **Contacts** panel (Properties, group Geometry) lists the first coordination
 |---|---|
 | Centre | the metal ion, or the donor atom D of a hydrogen bond |
 | Partner | the donor atom of the ligand, or the acceptor atom A of a hydrogen bond |
-| Distance (Å; H-bond D···A) | centre to partner; for a hydrogen bond, donor to acceptor (D···A) |
+| Distance (Å) | centre to partner; for a hydrogen bond, donor to acceptor (D···A) |
 | Kind | coordination, hydrogen bond or covalent bond |
 | Angle (°) | the angle H-D···A of a hydrogen bond: between the bond D-H and the line D···A |
 | Hydrogen, H···A (Å) | the hydrogen atom of a hydrogen bond, and its distance to the acceptor |

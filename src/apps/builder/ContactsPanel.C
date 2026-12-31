@@ -47,7 +47,7 @@ class ContactsList : public wxListCtrl
       const struct { const char *head, *widest; wxListColumnFormat format; } COLUMNS[] = {
         {"Centre", "Na00000", wxLIST_FORMAT_LEFT},
         {"Partner", "O00000", wxLIST_FORMAT_LEFT},
-        {"Distance (\xc3\x85; H-bond D\xc2\xb7\xc2\xb7\xc2\xb7""A)", "0.000", wxLIST_FORMAT_RIGHT},
+        {"Distance (\xc3\x85)", "0.000", wxLIST_FORMAT_RIGHT},
         {"Kind", "hydrogen bond", wxLIST_FORMAT_LEFT},
         {"Angle (\xc2\xb0)", "000.0", wxLIST_FORMAT_RIGHT},
         {"Hydrogen", "H00000", wxLIST_FORMAT_LEFT},
