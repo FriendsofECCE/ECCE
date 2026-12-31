@@ -447,17 +447,21 @@ class MoFragments
                                      vector<int>& keep);
 
     /**
-     * How far (Angstrom) a skeleton atom may sit from its symmetry image
-     * and still count as symmetric.  Ligand hydrogens never enter (they
-     * are not in the skeleton), so this only has to absorb the noise of
-     * an unconstrained optimisation (~0.001-0.005 A), while a Jahn-Teller
-     * distortion moves two trans M-L bonds by 0.2-0.4 A and must give
-     * D4h, not Oh.  The one place this tolerance is set (#162).
+     * How far M-L distances (Angstrom) and L-M-L angles (degrees) of a
+     * six-coordinate skeleton may stray from Oh and still count as Oh.
+     * They only have to absorb optimisation noise; a Jahn-Teller
+     * distortion (0.1-0.4 A in two trans bonds) must give D4h.  The one
+     * place these tolerances are set (#162).
      */
     static const double SKELETON_SYMMETRY_TOLERANCE;
+    static const double SKELETON_ANGLE_TOLERANCE;
 
     /** The point group of the skeleton (indices from coordinationSkeleton());
-     *  standardCoords gets the skeleton atoms in that group's standard frame. */
+     *  standardCoords gets the skeleton atoms in that group's standard frame.
+     *  An ML6 core with one donor element and every angle near 90/180 degrees
+     *  is classified from its three trans pairs (Oh, D4h or D2h) and idealised
+     *  before the search: autosym's cubic test compares moments of inertia at
+     *  a fixed relative 1e-4, whatever tolerance it is given. */
     static string skeletonGroup(const vector<double>& coords,
                                 const vector<string>& elements,
                                 const vector<int>& skeleton,

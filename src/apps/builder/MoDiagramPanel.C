@@ -1877,7 +1877,50 @@ namespace {
         orbitals, e, usePerAtom, useShell, useS, images, classOfOp,
         opsInCoeffFrame, angfunc, *table, 1.0e-4, fullDerived,
         trustComputed ? &rotated : 0, trustComputed);
-    if (fullLabelled <= 0) return mosymFail(131, "fullLabelled <= 0");
+    int labelledCount = fullLabelled;
+    //  In core mode the ligand hydrogens split the core's degenerate levels
+    //  (CoN6 t2g by 3e-4 Eh in [Co(NH3)6]3+), past the 1.5e-5 Eh grouping:
+    //  try unlabelled neighbours within CORE_SPLIT_EH as one set, kept only
+    //  when the set is one whole irrep of the core's group.
+    if (coreOnly) {
+      const double CORE_SPLIT_EH = 5.0e-3;
+      int maxDim = 1;
+      for (size_t x = 0; x < table->irreps().size(); x++)
+        maxDim = std::max(maxDim, table->dimension(table->irreps()[x]));
+      for (int i = 0; i < norb; i++) {
+        if (!fullDerived[i].empty()) continue;
+        vector<int> near;
+        for (int j = i + 1; j < norb && (int)near.size() < 7 &&
+                            fabs(e[j] - e[i]) < CORE_SPLIT_EH; j++)
+          if (fullDerived[j].empty()) near.push_back(j);
+        bool done = false;
+        for (int dim = std::min(maxDim, (int)near.size() + 1); dim >= 2 && !done; dim--) {
+          //  Every choice of dim-1 partners from `near`, nearest first.
+          vector<int> pick(dim - 1);
+          for (int k = 0; k < dim - 1; k++) pick[k] = k;
+          while (!done) {
+            vector< vector<double> > set(1, orbitals[i]);
+            for (int k = 0; k < dim - 1; k++) set.push_back(orbitals[near[pick[k]]]);
+            string irrep;
+            if (SymmetryAnalysis::fullOrbitalIrrep(set, usePerAtom, useShell, useS, images,
+                                                   classOfOp, opsInCoeffFrame, angfunc,
+                                                   *table, 1.0e-4, irrep)) {
+              fullDerived[i] = irrep;
+              for (int k = 0; k < dim - 1; k++) fullDerived[near[pick[k]]] = irrep;
+              labelledCount += dim;
+              done = true;
+              break;
+            }
+            int k = dim - 2;
+            while (k >= 0 && pick[k] == (int)near.size() - (dim - 1) + k) k--;
+            if (k < 0) break;
+            pick[k]++;
+            for (int q = k + 1; q < dim - 1; q++) pick[q] = pick[q - 1] + 1;
+          }
+        }
+      }
+    }
+    if (labelledCount <= 0) return mosymFail(131, "fullLabelled <= 0");
 
     //  NO CODE LABELS TO CROSS-CHECK AGAINST (#132).
     //

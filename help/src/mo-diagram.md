@@ -167,6 +167,16 @@ eg*, marks Δo and is labelled with its value ("Δo 3.9 eV"). For a Hartree–Fo
 calculation the arrow is labelled only "Δo": Hartree–Fock virtual orbitals lie
 far too high and overestimate the gap, and the text under the diagram says so.
 
+"Octahedral" is judged from the metal and its six donor atoms (the core), not
+from the whole molecule: the hydrogens of [Co(NH₃)₆]³⁺ leave the whole molecule
+with little symmetry, while its CoN₆ core is Oh. The levels are then labelled
+in the core's group, and the About text says so ("Symmetry from the CoN6 core:
+Oh; the whole molecule is C1, so a level's label describes its part on the
+core"). The core counts as Oh when its six M–L distances agree within 0.05 Å
+and its angles lie within 3° of 90° and 180°. Two trans bonds longer or shorter
+than that give a D4h core, named in the same text ("CuN6 core: D4h, Jahn–Teller
+elongated"), and such a complex does not open in the Ligand-field view.
+
 ## Saving the diagram
 
 Click a small phase sketch beside a ligand or fragment orbital to see it larger, in the top right corner of the diagram, with the atoms named and the two signs in blue and orange. A three-dimensional ligand set turns slowly about the vertical axis; click the sketch, or rest the pointer on it, to hold it. Press Esc or click anywhere else to close it.

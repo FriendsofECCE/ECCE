@@ -1612,7 +1612,8 @@ bool ModelDiagram::build(const Input& in,
          r.push_back(sqrt(d2));
       }
       std::sort(r.begin(), r.end());
-      const bool six = r.size() >= 6 && r[5] - r[0] < 0.1 && (r.size() == 6 || r[6] - r[5] > 0.3);
+      const bool six = r.size() >= 6 &&
+                       r[5] - r[0] <= MoFragments::SKELETON_SYMMETRY_TOLERANCE &&(r.size() == 6 || r[6] - r[5] > 0.3);
       bool t2g = false, eg = false;
       for (size_t c = 0; c < cl.size(); c++) {
          const string ir = lower(cl[c].irrep);

@@ -83,10 +83,11 @@ static void part(const std::string& what, const Mol& mol,
   expand("part of " + what, f, mol.size(), group);
 }
 
-static void check(const std::string& what, bool ok)
+static bool check(const std::string& what, bool ok)
 {
   if (!ok) failures++;
   std::cout << (ok ? "ok    " : "FAIL  ") << what << "\n";
+  return ok;
 }
 
 //  As a file from before the mark: nothing says what the atoms are.
@@ -299,12 +300,25 @@ static void skeletons()
     check("Cu(NH3)6 " + kind + ": described as Jahn-Teller " + kind + " (" + dj + ")",
           dj == "CuN6 core: D4h, Jahn\xe2\x80\x93Teller " + kind);
   }
-  //  Noise of an unconstrained optimisation stays Oh.
-  el = hexaammine("Co", 0.003, xyz);
+  //  Noise of an unconstrained optimisation stays Oh; the smallest
+  //  Jahn-Teller distortion does not.
+  const double stretches[3] = {0.003, 0.03, 0.1};
+  for (int i = 0; i < 3; i++) {
+    el = hexaammine("Co", stretches[i], xyz);
+    core.clear();
+    MoFragments::coordinationSkeleton(xyz, el, core);
+    const std::string gn = MoFragments::skeletonGroup(xyz, el, core);
+    const std::string want = stretches[i] < 0.05 ? "OH" : "D4H";
+    check("[Co(NH3)6]3+ with two bonds " + std::to_string(stretches[i]).substr(0, 5) +
+          " A longer: " + want + " (" + gn + ")", upper(gn) == want);
+  }
+  //  One NH3 2 degrees off its axis: still Oh.
+  el = hexaammine("Co", 0.0, xyz);
+  for (int a = 1; a <= 4; a++) xyz[3*a + 1] += 2.0*std::tan(2.0*std::acos(-1.0)/180);
   core.clear();
   MoFragments::coordinationSkeleton(xyz, el, core);
-  const std::string gn = MoFragments::skeletonGroup(xyz, el, core);
-  check("[Co(NH3)6]3+ with 0.003 A of noise: still Oh (" + gn + ")", upper(gn) == "OH");
+  const std::string gt = MoFragments::skeletonGroup(xyz, el, core);
+  check("[Co(NH3)6]3+ with one N 2 degrees off its axis: still Oh (" + gt + ")", upper(gt) == "OH");
 }
 int main()
 {
