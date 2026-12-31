@@ -9,7 +9,7 @@ atoms = Atoms(['Al', 'Al'],
     (0.0, 0.0, 6.0),
     (1.432, 0.8267, 8.338)],
   cell=[(2.864, 0.0, 0.0), (1.432, 2.4803, 0.0), (0.0, 0.0, 15.0)],
-  pbc=True)
+  pbc=[True, True, False])
 
 def atomic_radii(atoms):
     return [vdw_radii[n] for n in atoms.numbers]
