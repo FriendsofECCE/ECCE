@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import ipaddress
 import os
 import re
+import shutil
+import socket
 import stat
 import subprocess
+import secrets
 import tempfile
 import threading
 import time
+import uuid
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
-from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
+from .profiles import (ProfileError, combine_profiles, empty_profile, load_profile,
+                       normalize_profile, save_profile)
 from .codes import available_codes
 from .store import Store, StoreError
 
@@ -287,6 +296,196 @@ class AdminService:
         self.store = Store(real_home, create=False)
         self.commands = ServerCommands(ecce_home)
         self._write_lock = threading.Lock()
+        self._pending_bulk_lock = threading.Lock()
+        self._pending_bulk: dict[str, tuple[float, list[dict[str, str]]]] = {}
+
+    def bulk_import_users(self, values: dict[str, Any]) -> dict[str, Any]:
+        """Create users from pasted CSV and retain emailed credentials briefly."""
+        csv_text = values.get("csv", "")
+        default_groups = values.get("groups", [])
+        default_profile = values.get("profile", "")
+        client_location = values.get("clientLocation", "remote")
+        send_email = values.get("sendEmail", True)
+        allow_no_password = values.get("allowNoPassword", False)
+        if not isinstance(csv_text, str) or len(csv_text.encode("utf-8")) > 256 * 1024:
+            raise ValueError("Paste a CSV file no larger than 256 KiB.")
+        if not isinstance(default_groups, list) or any(not isinstance(g, str) for g in default_groups):
+            raise ValueError("Default groups must be a list of names.")
+        if not isinstance(default_profile, str) or not isinstance(client_location, str):
+            raise ValueError("Default profile and client location must be text.")
+        if not isinstance(send_email, bool):
+            raise ValueError("The email option must be true or false.")
+        if not isinstance(allow_no_password, bool):
+            raise ValueError("The no-password option must be true or false.")
+        if client_location not in {"local", "remote"}:
+            raise ValueError("Client location must be local or remote.")
+        default_groups = list(dict.fromkeys(g.strip() for g in default_groups if g.strip()))
+        default_profile = default_profile.strip()
+
+        db = self.store.load()
+        missing = sorted(set(default_groups) - set(db["groups"]))
+        if missing:
+            raise ValueError("Create these groups first: " + ", ".join(missing))
+        if default_profile and not self.store.profile_path(default_profile).is_file():
+            raise ValueError(f"No profile named '{default_profile}'.")
+
+        try:
+            reader = csv.DictReader(io.StringIO(csv_text, newline=""))
+            if not reader.fieldnames:
+                raise ValueError("The CSV text must include a header row.")
+            headers = [" ".join((h or "").strip().casefold().split()) for h in reader.fieldnames]
+            if len(headers) != len(set(headers)):
+                raise ValueError("The CSV contains duplicate column headings.")
+            group_columns = [h for h in headers if h in {"group", "groups", "group assignment"}]
+            if len(group_columns) > 1:
+                raise ValueError("Use only one 'group', 'groups', or 'group assignment' column.")
+            if "username" not in headers:
+                raise ValueError("CSV headings must include 'username'.")
+            rows: list[dict[str, Any]] = []
+            existing = {user["username"] for user in self.list_users()}
+            seen: set[str] = set()
+            for line_number, raw in enumerate(reader, start=2):
+                if None in raw:
+                    raise ValueError(f"CSV line {line_number}: row has more values than the header.")
+                row = {" ".join((key or "").strip().casefold().split()): (value or "").strip()
+                       for key, value in raw.items()}
+                if not any(row.values()):
+                    continue
+                username = row.get("username", "")
+                if not _USERNAME.fullmatch(username) or len(username) > 64:
+                    raise ValueError(f"CSV line {line_number}: username must contain letters and numbers only.")
+                if username in seen or username in existing:
+                    raise ValueError(f"CSV line {line_number}: account '{username}' is duplicated or already exists.")
+                seen.add(username)
+                email = row.get("email", "")
+                if email and (len(email) > 254 or not _EMAIL.fullmatch(email)):
+                    raise ValueError(f"CSV line {line_number}: enter a valid email address or leave it blank.")
+                row_groups_text = row.get(group_columns[0], "") if group_columns else ""
+                row_groups = (list(dict.fromkeys(part.strip() for part in re.split(r"[,;]", row_groups_text) if part.strip()))
+                              if row_groups_text else default_groups)
+                absent = sorted(set(row_groups) - set(db["groups"]))
+                if absent:
+                    raise ValueError(f"CSV line {line_number}: unknown group(s): {', '.join(absent)}.")
+                profile = row.get("profile", "") or default_profile
+                if profile and not self.store.profile_path(profile).is_file():
+                    raise ValueError(f"CSV line {line_number}: no profile named '{profile}'.")
+                if not row_groups and not profile:
+                    raise ValueError(f"CSV line {line_number}: assign a group or profile in the CSV or import form.")
+                supplied_password = row.get("password", "")
+                if (not email or not send_email) and not supplied_password and not allow_no_password:
+                    raise ValueError(
+                        f"CSV line {line_number}: include a password when email delivery is disabled "
+                        "or no email address is provided, or enable account creation without a password "
+                        "and set the password later.")
+                password = supplied_password or secrets.token_urlsafe(18)
+                if not password or len(password) > 4096 or any(c in password for c in "\r\n\x00"):
+                    raise ValueError(f"CSV line {line_number}: password must be a non-empty single line.")
+                first = row.get("first name", "") or username
+                last = row.get("last name", "") or username
+                if len(first) > 128 or len(last) > 128:
+                    raise ValueError(f"CSV line {line_number}: a name is too long.")
+                try:
+                    check_person_name(first)
+                    check_person_name(last)
+                except ValueError as exc:
+                    raise ValueError(f"CSV line {line_number}: {exc}") from exc
+                if email and send_email:
+                    if profile:
+                        resolved = self.store.load_profile(profile)
+                    else:
+                        selected_profiles = []
+                        for group in row_groups:
+                            group_profile = db["groups"].get(group, {}).get("profile", "")
+                            if not group_profile:
+                                raise ValueError(f"CSV line {line_number}: group '{group}' has no client profile.")
+                            selected_profiles.append(self.store.load_profile(group_profile))
+                        if not selected_profiles:
+                            raise ValueError(f"CSV line {line_number}: assign a profile before emailing this user.")
+                        resolved = combine_profiles(selected_profiles)
+                    if client_location == "remote":
+                        for server in resolved["dataServers"]:
+                            host = (urlsplit(server["url"]).hostname or "").lower()
+                            try:
+                                loopback = ipaddress.ip_address(host).is_loopback
+                            except ValueError:
+                                loopback = host == "localhost" or host.endswith(".localhost")
+                            if loopback:
+                                raise ValueError(
+                                    f"CSV line {line_number}: server '{server['name']}' uses a loopback URL, "
+                                    "so it cannot be emailed for a remote client.")
+                rows.append({"username": username, "email": email, "groups": row_groups,
+                             "profile": profile, "password": password,
+                             "first": first, "last": last})
+                if len(rows) > 200:
+                    raise ValueError("A bulk import can contain at most 200 users.")
+        except csv.Error as exc:
+            raise ValueError(f"Could not read CSV: {exc}") from exc
+        if not rows:
+            raise ValueError("The CSV contains no user rows.")
+
+        created: list[str] = []
+        failed: list[str] = []
+        pending: list[dict[str, str]] = []
+        for row in rows:
+            try:
+                self.create_user({"username": row["username"], "first": row["first"],
+                                  "last": row["last"], "email": row["email"],
+                                  "groups": row["groups"], "profile": row["profile"],
+                                  "password": row["password"], "passwordAgain": row["password"]})
+                created.append(row["username"])
+                if row["email"] and send_email:
+                    pending.append({"username": row["username"], "email": row["email"],
+                                    "password": row["password"],
+                                    "clientLocation": client_location})
+            except (OSError, ValueError, StoreError) as exc:
+                failed.append(f"{row['username']}: {exc}")
+
+        batch_id = ""
+        if pending:
+            batch_id = uuid.uuid4().hex
+            with self._pending_bulk_lock:
+                now = time.monotonic()
+                self._pending_bulk = {key: item for key, item in self._pending_bulk.items() if item[0] > now}
+                expires = now + 600
+                self._pending_bulk[batch_id] = (expires, pending)
+            timer = threading.Timer(600, self._expire_bulk_batch, args=(batch_id, expires))
+            timer.daemon = True
+            timer.start()
+        return {"created": created, "failed": failed, "emailBatchId": batch_id,
+                "emailRecipients": [{"username": row["username"], "email": row["email"]}
+                                    for row in pending]}
+
+    def _expire_bulk_batch(self, batch_id: str, expires: float) -> None:
+        with self._pending_bulk_lock:
+            current = self._pending_bulk.get(batch_id)
+            if current and current[0] == expires:
+                self._pending_bulk.pop(batch_id, None)
+
+    def deliver_bulk_user_emails(self, batch_id: str) -> list[dict[str, str]]:
+        if not isinstance(batch_id, str) or not re.fullmatch(r"[0-9a-f]{32}", batch_id):
+            raise ValueError("The bulk email batch is invalid or expired.")
+        with self._pending_bulk_lock:
+            pending = self._pending_bulk.get(batch_id)
+            if not pending or pending[0] <= time.monotonic():
+                self._pending_bulk.pop(batch_id, None)
+                raise ValueError("The bulk email batch expired. Import the CSV again to retry.")
+            rows = list(pending[1])
+        results = []
+        for row in rows:
+            try:
+                sent = self.email_user_setup(row["username"], {
+                    "password": row["password"], "passwordAgain": row["password"],
+                    "clientLocation": row["clientLocation"]})
+                results.append({"username": sent["username"], "status": "sent"})
+            except (OSError, ValueError, StoreError, ProfileError) as exc:
+                results.append({"username": row["username"], "status": str(exc)})
+        with self._pending_bulk_lock:
+            self._pending_bulk.pop(batch_id, None)
+        return results
+
+    def cancel_bulk_user_emails(self, batch_id: str) -> None:
+        with self._pending_bulk_lock:
+            self._pending_bulk.pop(batch_id, None)
 
     def get_status(self) -> dict[str, Any]:
         code, output = self.commands.run("ecce-dataserver-status")
@@ -419,6 +618,102 @@ class AdminService:
             record["profile"] = profile
             sync_group_file_access(self.home, db, self.store.save)
         return {"username": username, "email": email, "groups": groups, "profile": profile}
+
+    def email_user_setup(self, username: str, values: dict[str, Any]) -> dict[str, Any]:
+        """Set a known password and email it with the user's resolved profile."""
+        if not isinstance(username, str) or not _USERNAME.fullmatch(username):
+            raise ValueError("ECCE usernames must contain letters and numbers only.")
+        password = values.get("password", "")
+        password_again = values.get("passwordAgain", "")
+        client_location = values.get("clientLocation", "remote")
+        if not isinstance(password, str) or not isinstance(password_again, str):
+            raise ValueError("Password fields must be text.")
+        if not isinstance(client_location, str):
+            raise ValueError("Client location must be local or remote.")
+        if not password or password != password_again:
+            raise ValueError("Enter the same non-empty password twice.")
+        if len(password) > 4096 or any(char in password for char in "\r\n\x00"):
+            raise ValueError("The password is too long or contains a line break.")
+        if client_location not in {"local", "remote"}:
+            raise ValueError("Client location must be local or remote.")
+        mailer = os.environ.get("ECCE_SENDMAIL") or shutil.which("sendmail")
+        if not mailer:
+            raise ValueError("No sendmail-compatible mailer is configured.")
+        sender = os.environ.get("ECCE_TUI_FROM", f"ecce@{socket.getfqdn()}")
+        if "\r" in sender or "\n" in sender:
+            raise ValueError("ECCE_TUI_FROM must be a single email address line.")
+
+        with self._write_lock, self.store.lock():
+            db = self.store.load()
+            if username not in {user["username"] for user in self.list_users()}:
+                raise ValueError(f"No data-server account named '{username}'.")
+            record = db["users"].get(username)
+            if record is None:
+                raise ValueError(f"No managed details for '{username}'.")
+            address = str(record.get("email", "")).strip()
+            if not _EMAIL.fullmatch(address):
+                raise ValueError(f"Add a valid email address for '{username}' first.")
+
+            direct_profile = str(record.get("profile", "")).strip()
+            if direct_profile:
+                profile = self.store.load_profile(direct_profile)
+            else:
+                selected = []
+                for group in record.get("groups", []):
+                    details = db["groups"].get(group)
+                    if not details or not details.get("profile"):
+                        raise ValueError(f"Group '{group}' has no assigned configuration profile.")
+                    selected.append(self.store.load_profile(details["profile"]))
+                if not selected:
+                    raise ValueError("Assign a profile directly or through a group before emailing configuration.")
+                profile = combine_profiles(selected)
+
+            for server in profile["dataServers"]:
+                server["username"] = username
+            if client_location == "remote":
+                for server in profile["dataServers"]:
+                    host = (urlsplit(server["url"]).hostname or "").lower()
+                    try:
+                        loopback = ipaddress.ip_address(host).is_loopback
+                    except ValueError:
+                        loopback = host == "localhost" or host.endswith(".localhost")
+                    if loopback:
+                        raise ValueError(
+                            f"Server '{server['name']}' uses a loopback URL; set a client-reachable URL before remote delivery.")
+
+            output = self.store.root / "users" / f"{username}.json"
+            save_profile(output, profile)
+            attachment = output.read_bytes()
+
+        rc, result = self.commands.run(
+            "ecce-dataserver-adduser", "--passwd", username,
+            input_text=password + "\n")
+        if rc:
+            raise ValueError(result or "Could not set the data-server password; email was not sent.")
+
+        message = EmailMessage()
+        message["To"] = address
+        message["From"] = sender
+        message["Subject"] = "Your ECCE data-server account and client configuration"
+        message.set_content(
+            f"Hello {username},\n\nYour ECCE data-server login is:\n"
+            f"Username: {username}\nPassword: {password}\n\n"
+            "Your ECCE client configuration is attached. In ECCE, open Preferences "
+            "and choose Load Configuration. The configuration does not contain "
+            "data-server or compute-resource passwords.\n")
+        message.add_attachment(attachment, maintype="application", subtype="json",
+                               filename="ecce-configuration.json")
+        try:
+            sent = subprocess.run([mailer, "-t", "-oi"], input=message.as_bytes(),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  timeout=30, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ValueError(f"Password was updated, but email delivery failed: {exc}") from exc
+        if sent.returncode:
+            detail = sent.stderr.decode("utf-8", errors="replace")[-2000:]
+            raise ValueError("Password was updated, but email delivery failed: " +
+                             (detail or "Mailer returned an error."))
+        return {"username": username, "email": address, "profilePath": str(output)}
 
     def list_groups(self) -> list[dict[str, Any]]:
         db = self.store.load()

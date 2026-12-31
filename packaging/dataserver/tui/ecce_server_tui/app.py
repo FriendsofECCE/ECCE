@@ -657,17 +657,19 @@ class ServerTUI:
 
     def edit_profile(self, selected: tuple[str, dict[str, Any]], editor: Any) -> None:
         name, _effective_profile = selected
-        profile = load_profile(self.store.profile_path(name))
-        editor(profile)
-        save_profile(self.store.profile_path(name), profile)
+        with self.store.lock():
+            profile = self.store.load_profile_definition(name)
+            editor(profile)
+            self.store.save_profile_definition(name, profile)
         print(f"Updated profile '{name}'.")
 
     def create_profile(self) -> None:
         name = self.store.safe_name(input("Profile name: ").strip())
         path = self.store.profile_path(name)
-        if path.exists():
-            raise ValueError(f"Profile '{name}' already exists.")
-        save_profile(path, _profile_template())
+        with self.store.lock():
+            if path.exists():
+                raise ValueError(f"Profile '{name}' already exists.")
+            self.store.save_profile_definition(name, _profile_template())
         print(f"Created empty profile '{name}'. Add servers and compute resources next.")
 
     def import_profile(self) -> None:
@@ -675,9 +677,10 @@ class ServerTUI:
         profile = load_profile(source)
         name = self.store.safe_name(input("Save as profile name: ").strip())
         path = self.store.profile_path(name)
-        if path.exists() and input(f"Replace profile '{name}'? [y/N] ").strip().lower() != "y":
-            return
-        save_profile(path, profile)
+        with self.store.lock():
+            if path.exists() and input(f"Replace profile '{name}'? [y/N] ").strip().lower() != "y":
+                return
+            self.store.save_profile_definition(name, profile)
         print(f"Imported '{source}' as profile '{name}'.")
 
     def add_data_server(self, profile: dict[str, Any]) -> None:
@@ -753,7 +756,9 @@ class ServerTUI:
     def export_profile(self) -> None:
         name, profile = self._choose_profile()
         path = Path(input("Output JSON path: ").strip()).expanduser()
-        save_profile(path, profile)
+        with self.store.lock():
+            profile = self.store.load_profile(name)
+            save_profile(path, profile)
         print(f"Exported profile '{name}' to {path}.")
 
     def _user_profile(self, record: dict[str, Any],

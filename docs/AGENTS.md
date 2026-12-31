@@ -1126,12 +1126,19 @@ new module ships with the server package without a compiled ECCE target.
 The `AdminService` in the same module backs Textual summaries and the
 loopback-bound `ecce-server-web`, protected by a per-launch bearer token. The
 web API supports user creation with group/profile assignments, user
-email/group/direct-profile updates,
-group creation/profile/file-access updates, data-server/compute-resource
-catalog create/edit, and client profile creation with shared catalog
-attachments and job creation code selection. Group changes regenerate Apache's group file and managed `.htaccess`
-rules. Never return or log submitted passwords, expose profile bodies,
-password hashes, or TLS private keys there.
+email/group/direct-profile updates, group creation/profile/file-access
+updates, data-server/compute-resource catalog create/edit, and client profile
+creation with shared catalog attachments and job creation code selection. It
+can also set a selected user's new password and email the login and resolved
+client profile. That operation needs a local sendmail-compatible mailer; when
+none is available, the dashboard shows optional Postfix setup instructions
+without making Postfix an RPM dependency. Compute-resource editors expose code
+and queue selectors with their machine-registration fields, and retain the
+JSON editors for direct entry. Vendor, model and processor descriptors are no
+longer requested when registering a compute resource. Group changes regenerate
+Apache's group file and managed `.htaccess` rules. Never return or log
+submitted passwords, expose profile bodies, password hashes, or TLS private
+keys there.
 
 Calling the dashboard API from a script (`ecce_server_tui/web.py`): send
 `Authorization: Bearer <token>` (the fragment of the printed link) and

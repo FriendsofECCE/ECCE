@@ -263,8 +263,17 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
                 return
             path = urlsplit(self.path).path
             is_create_user = path == "/api/users"
-            user_name = path[len("/api/users/"):] if path.startswith("/api/users/") else ""
-            is_update_user = bool(user_name) and "/" not in user_name
+            is_bulk_user_import = path == "/api/users/bulk"
+            bulk_path = path[len("/api/users/bulk/"):] if path.startswith("/api/users/bulk/") else ""
+            bulk_parts = bulk_path.split("/") if bulk_path else []
+            bulk_batch_id = bulk_parts[0] if bulk_parts else ""
+            is_bulk_user_delivery = len(bulk_parts) == 2 and bulk_parts[1] == "deliver"
+            is_bulk_user_cancel = len(bulk_parts) == 2 and bulk_parts[1] == "cancel"
+            user_path = path[len("/api/users/"):] if path.startswith("/api/users/") else ""
+            user_parts = user_path.split("/") if user_path else []
+            user_name = user_parts[0] if user_parts else ""
+            is_update_user = len(user_parts) == 1 and user_name != "bulk"
+            is_user_delivery = len(user_parts) == 2 and user_parts[1] == "deliver"
             is_create_group = path == "/api/groups"
             group_name = path[len("/api/groups/"):] if path.startswith("/api/groups/") else ""
             is_update_group = bool(group_name) and "/" not in group_name
@@ -285,7 +294,8 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
             profile_name = profile_parts[0] if is_profile_catalog else ""
             if is_profile_codes:
                 profile_name = profile_parts[0]
-            if not any((is_create_user, is_update_user, is_create_group, is_update_group,
+            if not any((is_create_user, is_bulk_user_import, is_bulk_user_delivery, is_bulk_user_cancel,
+                        is_update_user, is_user_delivery, is_create_group, is_update_group,
                         is_create_resource, is_update_resource, is_create_server, is_update_server,
                         is_create_profile, is_profile_catalog, is_profile_codes)):
                 self._fail(405, "This dashboard does not support this operation.")
@@ -301,11 +311,20 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
             except ValueError:
                 self._fail(400, "Invalid content length.")
                 return
-            if not 1 <= length <= 32768:
-                self._fail(413, "Request must contain at most 32 KiB of JSON.")
+            max_length = 300 * 1024 if is_bulk_user_import else 32768
+            if not 1 <= length <= max_length:
+                self._fail(413, "Request is too large for this dashboard operation.")
                 return
             if is_create_user:
                 operation = "Could not create the user"
+            elif is_bulk_user_import:
+                operation = "Could not import users"
+            elif is_bulk_user_delivery:
+                operation = "Could not email imported users"
+            elif is_bulk_user_cancel:
+                operation = "Could not cancel the pending email"
+            elif is_user_delivery:
+                operation = f"Could not email credentials and configuration for {user_name}"
             elif is_update_user:
                 operation = f"Could not save user {user_name}"
             elif is_create_group or is_update_group:
@@ -331,6 +350,19 @@ def make_handler(service: AdminService, token: str) -> type[BaseHTTPRequestHandl
                 if is_create_user:
                     result = service.create_user(values)
                     status = 201
+                elif is_bulk_user_import:
+                    result = service.bulk_import_users(values)
+                    status = 201
+                elif is_bulk_user_delivery:
+                    result = {"results": service.deliver_bulk_user_emails(bulk_batch_id)}
+                    status = 200
+                elif is_bulk_user_cancel:
+                    service.cancel_bulk_user_emails(bulk_batch_id)
+                    result = {"ok": True}
+                    status = 200
+                elif is_user_delivery:
+                    result = service.email_user_setup(user_name, values)
+                    status = 200
                 elif is_update_user:
                     result = service.update_user(user_name, values)
                     status = 200

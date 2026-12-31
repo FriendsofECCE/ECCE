@@ -210,6 +210,8 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 raise ProfileError(f"Queue '{queue_name}' has invalid memory units.")
             request_lines = _text(queue.get("requestLines", ""), "Queue request lines")
             safe_lines = [line for line in request_lines.splitlines() if not _SENSITIVE.search(line)]
+            gpu_types = _text(queue.get("gpuTypes", ""), "Queue GPU types")
+            gpu_request = _text(queue.get("gpuRequest", ""), "Queue GPU request")
             clean_queues.append({
                 "name": queue_name,
                 "minProcessors": _integer(queue.get("minProcessors", 0), "Queue minimum processors"),
@@ -223,6 +225,9 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 "defScratch": _integer(queue.get("defScratch", 0), "Queue default scratch"),
                 "memUnits": units,
                 "requestLines": "\n".join(safe_lines),
+                "maxGpus": _integer(queue.get("maxGpus", 0), "Queue maximum GPUs"),
+                "gpuTypes": gpu_types,
+                "gpuRequest": gpu_request,
             })
 
         clean_settings = []

@@ -31,7 +31,7 @@ group's profile and file-access policy. It can also create and edit shared
 data-server and compute-resource definitions, create client profiles, and
 attach or remove shared catalog entries from profiles. User and group access
 forms use selectors populated from the existing accounts, groups, and profiles.
-Use the TUI to send a client configuration.
+Use **Email login + configuration** to send account details and a client profile.
 The profile panel also lets you select job creation codes from the installed
 ECCE code definitions.
 Passwords are not returned or logged, and the dashboard does not expose
@@ -99,8 +99,27 @@ logged-in user's groups and shows member project folders only when that policy
 allows reading. Restart the data server after installing an ECCE version with
 the group lookup CGI so Apache loads its authenticated endpoint.
 Groups can supply client profiles to their members. Profiles delivered to
-users include their data-server username; passwords are sent separately and
-are never saved in a configuration profile.
+users include their data-server username; passwords are never saved in a
+configuration profile. In the web dashboard, **Email login + configuration**
+sets a new password for a selected user and emails the login with the resolved
+JSON client profile attached. This requires a local sendmail-compatible mailer.
+On RHEL 9, Postfix can provide it; ECCE does not require or install Postfix.
+The dashboard also has a **Bulk import CSV** panel. Paste CSV text with a
+`username` heading; optional columns include `email`, `first name`, `last name`,
+`groups`, `profile`, and `password`. Group and profile defaults can be set in
+the panel. After accounts are created, the dashboard asks whether to email
+login details and the resolved client configuration to users with email
+addresses when **Email login and client configuration** is checked. This
+option is on by default. When it is off, include a password for every CSV row;
+no email confirmation is shown and no messages are sent. The panel can allow
+rows without a password, but those accounts receive random passwords the users
+do not know; an administrator will need to set their passwords later.
+
+If no mailer is configured, install and start Postfix with
+`sudo dnf install postfix` and `sudo systemctl enable --now postfix`. Your
+site may also require a `relayhost` configuration for outbound mail. Set
+`ECCE_SENDMAIL` to a sendmail-compatible executable path if it is not on the
+dashboard's `PATH`; `ECCE_TUI_FROM` can set the sender address.
 
 Removing an account revokes access and keeps its calculations by default.
 The equivalent command is `ecce-dataserver-deluser USER --yes`.

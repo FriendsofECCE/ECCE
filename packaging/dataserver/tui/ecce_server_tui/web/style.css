@@ -45,9 +45,14 @@ h3 { margin: 15px 0 6px; font-size: 12px; color: #60758a; }
 .user-dialog form { display: grid; gap: 12px; }
 .user-dialog label { display: grid; gap: 5px; color: #52677c; font-size: 12px; font-weight: 650; }
 .user-dialog input { width: 100%; border: 1px solid #cbd6e0; border-radius: 7px; padding: 9px 10px; color: #182b42; font: inherit; font-size: 13px; }
+.user-dialog textarea { width: 100%; min-height: 9rem; border: 1px solid #cbd6e0; border-radius: 7px; padding: 9px 10px; color: #182b42; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form-note { color: #718096; font-size: 12px; line-height: 1.5; }
 .resource-dialog { width: min(860px, calc(100% - 28px)); max-height: 92vh; overflow: auto; }
+.resource-editor { display: grid; gap: 10px; margin: 12px 0; padding: 12px; border: 1px solid #d4dee8; border-radius: 8px; }
+.resource-editor legend { padding: 0 5px; color: #354c65; font-weight: 700; }
+.resource-json { margin: 12px 0; }
+.resource-json summary { cursor: pointer; color: #354c65; font-weight: 600; }
 .resource-dialog textarea, .resource-dialog select, .user-dialog select { width: 100%; border: 1px solid #cbd6e0; border-radius: 7px; padding: 9px 10px; color: #182b42; background: #fff; font: inherit; font-size: 12px; }
 .resource-dialog textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .checkbox-label { display: flex !important; align-items: center; gap: 8px !important; }
