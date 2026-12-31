@@ -156,7 +156,9 @@ def noIntensityCase(s, display, env, wrappers, png, urls):
         forgetView(s)
         text, _ = bo.runScript(
             s, display, env, wrappers, ["-context", urls[name]],
-            ["wait 4000", "vibnote", "quit"], png, "view-" + name,
+            # softNoteCase left a 900 x 560 window in wxbuilder.ini, too low
+            # for a spectrum (#1568 shows the table there): give it room.
+            ["wait 4000", "framesize 1400 900", "wait 2000", "vibnote", "quit"], png, "view-" + name,
             {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Vibrational Frequencies"})
         m = re.search(r"BUILDER: vibnote shown=\d view=(\S+)", text)
         if not check(m is not None, "%s: the panel answered vibnote" % name):
