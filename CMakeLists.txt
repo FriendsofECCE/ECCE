@@ -8593,6 +8593,12 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_open_drawings PROPERTIES TIMEOUT 300
                        SKIP_RETURN_CODE 77)
+  add_test(NAME apps_builder_large_open_stalls
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_large_open_stalls_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_large_open_stalls PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   add_test(NAME apps_builder_label_colour
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_label_colour_test.py
@@ -10233,7 +10239,7 @@ set_tests_properties(tests_patience PROPERTIES TIMEOUT 120)
 foreach(_t apps_traj_playback_timing apps_refresh_timing apps_builder_hbonds
            apps_organizer_stalls apps_large_result_stalls
            apps_import_cancel_organizer apps_import_cancel_builder apps_remote_stalls_slow apps_remote_stalls_silent
-           apps_vina_save_timing)
+           apps_vina_save_timing apps_builder_large_open_stalls)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()

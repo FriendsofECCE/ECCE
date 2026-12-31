@@ -15,6 +15,8 @@ class wxSpinCtrlDouble;
 
 // The cell of a periodic result against a reference the user picks, values per
 // formula unit, and the stress of each step (#702).
+class Fragment;
+
 class UnitCellPanel : public PropertyPanel
 {
   DECLARE_DYNAMIC_CLASS(UnitCellPanel)
@@ -23,6 +25,10 @@ class UnitCellPanel : public PropertyPanel
     UnitCellPanel() = default;
 
     static bool hasCell(IPropCalculation *calc);
+    // The same answer from the structure already read: the file is not read
+    // again, here nor by the next hasCell(calc) (isRelevant() when the panel
+    // is made). A 50,000-atom .gro takes about a second each.
+    static bool hasCell(IPropCalculation *calc, const Fragment& loaded);
     virtual bool isRelevant(IPropCalculation *calc) const { return hasCell(calc); }
     virtual void refresh();
 

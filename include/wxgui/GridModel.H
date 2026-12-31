@@ -76,7 +76,7 @@ class GridModel : public wxGridTableBase
       bool isValidRow(int row);
       bool isValidCol(int col);
 
-      static bool sortRows(const vector<GridElement*> r1, const vector<GridElement*> r2);
+      static bool sortRows(const vector<GridElement*>& r1, const vector<GridElement*>& r2);
 
       vector<vector<GridElement*> >
         p_elements;      /**< Grid elements, each cell may contain a GridElement
