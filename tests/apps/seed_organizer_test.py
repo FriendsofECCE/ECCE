@@ -113,7 +113,9 @@ def main():
         subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
                        env=display.env(), timeout=180)
         try:
-            result = apps.run(display, "organizer", windowTimeout=60, settle=40,
+            # 23 steps outlast a fixed settle on a busy host: wait for the last.
+            result = apps.run(display, "organizer", windowTimeout=60, settle=300,
+                              ready=apps.organizer_done(cmds),
                               env={"ECCE_TEST_ORGANIZER": cmds})
         finally:
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
@@ -125,6 +127,9 @@ def main():
     for number, line in enumerate(steps):
         a[number] = seq[number][len(line) + 2:] if number < len(seq) and \
             seq[number].startswith(line + ": ") else ""
+    print("%d of %d steps answered" % (len(seq), len(steps)))
+    for number, line in enumerate(steps):
+        print("  %2d %s -> %s" % (number, line, a[number][:300]))
     check(not result.crashed, "the Organizer did not crash", log)
     codes = ("ORCA", "NWChem", "MOPAC", "xTB", "Psi4", "GROMACS")
     check(any("new=" + c in a[2] for c in codes) and "new=ECCE-QM" in a[2],

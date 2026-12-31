@@ -2846,8 +2846,9 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = "ok";
       walk(p_treeCtrl->GetRootItem(), 0);
     } else if (command == "toolsmenu") {
-      // "toolsmenu <url>": the labels of the Tools menu for <url>.
-      WxResourceTreeItemData *node = findNode(hookURL(calcName), false, false);
+      // "toolsmenu <url>": the labels of the Tools menu for <url>, which is
+      // loaded into the tree if its folder has not been opened yet.
+      WxResourceTreeItemData *node = findNode(hookURL(calcName), true, true);
       if (!node) {
         outcome = "not in the tree";
       } else {
