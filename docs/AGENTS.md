@@ -5683,13 +5683,17 @@ Theories `SCF:RHF`, `SCF:UHF` (Energy, Geometry), `Multiconfigurational:CASSCF` 
 `Multiconfigurational:CASPT2` (Energy only; a CASPT2 geometry is refused, optimise with CASSCF). The basis
 set is the setting `ES.Theory.OpenMolcas.Basis`, a name of OpenMolcas's library (default ANO-RCC-VDZP),
 not ECCE's basis set. Active space: `ES.Theory.CAS.Electrons`, `.Orbitals`, `.Roots` (states of the
-state average); the other electrons are doubly occupied. `ES.Theory.CASPT2.Kind` is `SS-CASPT2`,
+state average); the other electrons are doubly occupied. `ES.Theory.CAS.Spectrum` (check box "UV-vis spectrum of the states
+(RASSI)", default 1) adds `&RASSI` after the last module when `.Roots` is 2 or more (after `>>> END DO` in an
+optimisation; for CASPT2 the JobMix file with `EJob`, so the energies are the SS/MS/XMS-CASPT2 ones). `ES.Theory.CASPT2.Kind` is `SS-CASPT2`,
 `MS-CASPT2` or `XMS-CASPT2`, with `.IPEA` and `.Imaginary` shifts (hartree). Dialog labels: Electrons in the active orbitals, Active
-orbitals, States averaged (equal weights), With several states, IPEA shift, Imaginary shift. No symmetry is used. Memory
+orbitals, States averaged (equal weights), UV-vis spectrum of the states (RASSI), With several states, IPEA shift, Imaginary shift. No symmetry is used. Memory
 (`ES.Theory.SCF.Memory`) is in GB for the whole job; the input sets `MOLCAS_MEM` in MB. The input
 is refused, with the reason, for an RHF doublet, a wrong electron parity or an active space that does not
 fit the electrons. Results: `TE` (CASPT2, else CASSCF, else SCF), `ESCF`, `ECAS`, `ECASPT2` (first state),
-the tables `MCSTATES` and `CASPT2STATES` (one row per state) and `NOOCC` (first state), and for a
+the tables `MCSTATES` and `CASPT2STATES` (one row per state) and `NOOCC` (first state), with RASSI the UV-vis Spectrum vectors `EXCIENERGY` (eV, each state
+above the lowest), `EXCIOSC` (length gauge; a pair RASSI does not list, below 1e-5, is 0) and `EXCISYM`
+(Singlet, Doublet, ...), and for a
 geometry run `GEOMTRACE` and `TEVEC`, one entry for each step after the first (the geometry that
 SLAPAF proposes, with the energy computed there). There are no orbitals or frequencies yet.
 Progress (`ecce:progress`): `scf` and `opt step=`. The program is the one registered for the machine

@@ -19,6 +19,38 @@ def energy(line):
     return found.group(1) if found else None
 
 
+SPINS = {1: 'Singlet', 2: 'Doublet', 3: 'Triplet', 4: 'Quartet', 5: 'Quintet', 6: 'Sextet'}
+
+
+def vector(key, values, unit):
+    print('key: %s\nsize:\n%d\nrowlabels:\n%s\nvalues:\n%s\n%sEND'
+          % (key, len(values), ' '.join(str(i + 1) for i in range(len(values))), ' '.join(values),
+             'units:\n%s\n' % unit if unit else ''))
+
+
+def spectrum(lines):
+    """RASSI: the excitations from the lowest state, in eV, with their oscillator strengths."""
+    text = '\n'.join(lines)
+    spin = re.search(r'^\s+SPIN MULTIPLICITY:\s+(\d+)', text, re.M)
+    table = re.search(r'^\s+SF State[^\n]*\n\s*\n((?:[ \t]+\d+[^\n]*\n)+)', text + '\n', re.M)
+    # State number: energy above the lowest state, in eV (the table is in order of energy).
+    levels = [(int(a), b) for a, b in re.findall(r'^\s+(\d+)\s+-?\d+\.\d+\s+(-?\d+\.\d+)\s',
+                                                 table.group(1) if table else '', re.M)]
+    if len(levels) < 2:
+        return
+    # The length-gauge table lists a pair only when f is at least 1e-5; the others are 0.
+    dipole = re.search(r'^\+\+ Dipole transition strengths \(spin-free states\):(.*?)^--', text, re.M | re.S)
+    strengths = {}
+    for a, b, f in re.findall(r'^\s+(\d+)\s+(\d+)\s+(\d\.\d+E[-+]\d+)\s', dipole.group(1) if dipole else '', re.M):
+        strengths[frozenset((int(a), int(b)))] = '%.9f' % float(f)
+    lowest = levels[0][0]
+    excited = levels[1:]
+    vector('EXCIENERGY', [e for _, e in excited], 'eV')
+    vector('EXCIOSC', [strengths.get(frozenset((lowest, s)), '0.000000000') for s, _ in excited], 'f')
+    label = SPINS.get(int(spin.group(1)), '-') if spin else '-'
+    vector('EXCISYM', [label] * len(excited), None)
+
+
 def main():
     lines = sys.stdin.read().splitlines()
     head = lines[0] if lines else ''
@@ -45,6 +77,8 @@ def main():
                 values += line.split()
         if values:
             table('NOOCC', 'Occupation', values, 'NA')
+    elif '&RASSI' in head:
+        spectrum(lines)
     elif 'Nuclear coordinates' in head:
         rows = [l.split() for l in lines[1:] if re.match(r'\s+[A-Za-z]+\d*(?:\s+-?\d+\.\d+){3}\s*$', l)]
         if rows:

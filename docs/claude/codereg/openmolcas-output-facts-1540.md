@@ -16,3 +16,8 @@ issues: [1540]
 - The echo of the input in the output indents modules inside `>>> DO WHILE`, which `openmolcas.expt` allows for.
 - 25.02 accepted every input syntax ai.openmolcas writes (`Coord` block, `UHF`/`Spin`, RASSCF `CiRoot`,
   CASPT2 `Multistate`/`XMultistate`/`NoMulti`, `IPEA`, `Imaginary`, `>>> EXPORT MOLCAS_MEM`, the DO WHILE loop).
+- RASSI (spectrum): `&RASSI` with no keywords reads the RASSCF JobIph. For CASPT2, `>>> COPY $Project.JobMix JOB001`
+  plus `EJob` gives RASSI the SS, MS or XMS energies (checked: its `::  RASSI State` lines equal the CASPT2 ones);
+  25.02 then warns "EJOB used when HEFF is available", harmless for MS/XMS (their states diagonalise Heff) and
+  what SS means. The "Dipole transition strengths" table omits pairs with f < 1e-5, and the SF table is in
+  order of energy, numbered in input order. The module's banner `&RASSI` is indented; the input echo's is not.

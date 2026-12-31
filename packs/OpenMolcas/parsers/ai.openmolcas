@@ -61,13 +61,15 @@ class OpenMolcas(Generator):
                 modules.append(self.caspt2())
         else:
             modules += self.scf(electrons)
+        spectrum = self.spectrum()
         if not self.geometry:
-            return b''.join(modules)
+            return b''.join(modules + spectrum)
         if self.theory == b'CASPT2':
             self.error(b'a CASPT2 geometry needs numerical gradients, which this pack does not offer yet; '
                        b'optimise with CASSCF')
         steps = number(self.value('ES.Runtype.GeomOpt.Iterations'), 50)
-        return (b'>>> DO WHILE\n' + b''.join(modules) + b'&SLAPAF\n  Iterations = %d\n>>> END DO\n' % steps)
+        return (b'>>> DO WHILE\n' + b''.join(modules) + b'&SLAPAF\n  Iterations = %d\n>>> END DO\n' % steps
+                + b''.join(spectrum))
 
     def scf(self, electrons, guess=False):
         # The orbitals CASSCF starts from: a closed-shell SCF where there is one.
@@ -118,6 +120,17 @@ class OpenMolcas(Generator):
         if ipea:
             text += b'  IPEA = %s\n' % ipea
         return text
+
+    def spectrum(self):
+        # RASSI gives the transition dipoles between the averaged states, hence the
+        # oscillator strengths of the UV-vis spectrum; one state has no transitions.
+        roots = number(self.value('ES.Theory.CAS.Roots'), 1)
+        if not self.multireference or roots < 2 or self.value('ES.Theory.CAS.Spectrum') == b'0':
+            return []
+        if self.theory != b'CASPT2':
+            return [b'&RASSI\n']
+        # The CASPT2 states (JobMix) with their CASPT2 energies (EJob).
+        return [b'>>> COPY $Project.JobMix JOB001\n&RASSI\n  EJob\n']
 
 
 if __name__ == '__main__':
