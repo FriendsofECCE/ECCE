@@ -191,8 +191,13 @@ def main():
                   "all but the selected: the host's 36 atoms (%s)" % host)
             alone = get(run(display, data, work, "host", hg[:36], []), 0)
             check(alone.get("atoms") == "36", "the host alone: 36 atoms (%s)" % alone)
-            check(abs(num(both, "area") - num(alone, "area")) > 0.02 * num(alone, "area"),
-                  "the guest changes the surface (%.1f vs %.1f A^2)" % (num(both, "area"), num(alone, "area")))
+            #  Volume and polar area, not area: the water's own surface replaces the
+            #  tube's inner surface it fills, so the area moves only ~1 %; the
+            #  volume moves ~20 % and the polar area goes from 0 to the water's.
+            check(abs(num(both, "volume") - num(alone, "volume")) > 0.05 * num(alone, "volume")
+                  and num(both, "polar") > 0 and num(alone, "polar") == 0,
+                  "the guest changes the surface (volume %.1f vs %.1f A^3, polar %.1f vs %.1f A^2)"
+                  % (num(both, "volume"), num(alone, "volume"), num(both, "polar"), num(alone, "polar")))
             for key in ("area", "volume"):
                 check(near(num(host, key), num(alone, key)),
                       "all but the guest: the %s of the host alone (%.2f vs %.2f)"
