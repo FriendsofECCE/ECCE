@@ -5,7 +5,7 @@ fixture: nwchem/h2o_freq.eprint (451 lines)
 args:    '.' 'Vibration' 'SCF' 'RHF' '0'
 
 [DEWVEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=scf%begin%orbital gradient norm
+  Begin=^(?!task_energy task_energy).*scf%begin%orbital gradient norm
   begins=7 delivered=7 buffered_away=0
   block 1: begin-line=87 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%orbital gradient norm%1%double'
     key: DEWVEC
@@ -49,7 +49,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: Angstrom
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=180 fed=9 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%molecular orbital vectors RHF%7 7%double'
@@ -60,7 +60,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       values: 0.994 0.027 0.0 0.0 -0.004 -0.006 -0.006 -0.233 0.834 0.0 0.0 -0.129 0.159 0.159 0.0 0.0 0.606 0.0 0.0 -0.445 0.445 -0.103 0.537 0.0 0.0 0.776 -0.278 -0.278 0.0 0.0 0.0 1.000 0.0 0.0 0.0 -0.132 0.884 0.0 0.0 -0.742 -0.797 -0.797 0.0 0.0 0.990 0.0 0.0 0.838 -0.838
 
 [ORBENG2]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies R
+  Begin=^(?!task_energy task_energy).*orbital energies R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=166 fed=4 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%molecular orbital energies RHF%7%double'
@@ -71,7 +71,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: Hartree
 
 [ORBOCC2]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=170 fed=4 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%molecular orbital occupations RHF%7%double'
@@ -97,7 +97,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       values: 1.05837355000000e-01
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=135 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -106,7 +106,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: Hartree
 
 [MULLIKEN]  Script=nwchem.mulliken  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken atomic
+  Begin=^(?!task_energy task_energy).*begin%total mulliken atomic
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=138 fed=3 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%total mulliken atomic charges%3%double'
@@ -116,7 +116,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: e
 
 [MLKNSHELL]  Script=nwchem.mlknshell  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken shell
+  Begin=^(?!task_energy task_energy).*begin%total mulliken shell
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=141 fed=4 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%total mulliken shell charges%5%double'
@@ -162,7 +162,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: KM/Mole
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=145 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%total dipole%3%double'
     key: DIPOLE
@@ -172,7 +172,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=154 fed=2 rc=0 first-fed='-3.24047529872610e+00 4.99191584335952e-17 -1.22124532708767e-15 -4.53138675623535e+00'
     key: QUADPOLE
@@ -182,7 +182,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: au
 
 [ONEELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%one\-electron
+  Begin=^(?!task_energy task_energy).*begin%one\-electron
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=129 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%one-electron energy%1%double'
     key: ONEELEC
@@ -191,7 +191,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: Hartree
 
 [TWOELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%two\-electron
+  Begin=^(?!task_energy task_energy).*begin%two\-electron
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=132 fed=2 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%two-electron energy%1%double'
     key: TWOELEC
@@ -200,7 +200,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       units: Hartree
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=212 fed=1 rc=0 first-fed='C1'
     key: PNTGRP
@@ -208,7 +208,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       values: C1
 
 [MOLAB1]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=174 fed=3 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy scf%begin%molecular orbital symmetries RHF%7%int'
