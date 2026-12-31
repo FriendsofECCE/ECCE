@@ -5507,6 +5507,13 @@ a change in one window redraws the others. Organizer script command
 given. `ecce-thermo`, `ecce-rate` and `ecce-ensemble` do not read the setting: they
 default to `qrrho-grimme:100` and take `--treatment` (`--chosen` for a list of
 reactions). Properties, exports and `ecce-si-export` give the program's own G.
+With the same treatment, the Energy Calculator and the Reaction overview give
+the same ΔG, and for ORCA (Grimme qRRHO at 100 cm⁻¹ is its own) it equals the
+sum of the stored EGIBBS once every calculation stores its THERMOSIGMA. A
+calculation without THERMOSIGMA or PNTGRP gets σ = 1 (the `symmetry` line of
+`ecce-thermo --json` says "assumed"); the stored ORCA examples carry ORCA's σ.
+`tests/apps/gibbs_one_reaction_test.py` checks both windows against the hand sum
+for butadiene + ethylene → cyclohexene.
 
 ### Energy unit (#520)
 
