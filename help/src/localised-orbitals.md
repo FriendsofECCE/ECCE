@@ -25,6 +25,8 @@ orbitals are localised separately and listed in two blocks.
   third s, sp3 a quarter. A hydrogen has only s.
 - `pi C1-C2`: a bond made of p orbitals across the line between the atoms.
 - `lone pair O2 (sp1.2)`: two electrons on one atom. `(p)` is a pure p orbital.
+- `(d)` or `(f)`: on a metal, the orbital's d (or f) share is larger than
+  its s and p together, as in `lone pair Cr1 (d)` or `sigma Ti1-H2 (d/s)`.
 - `delocalised ...`: an orbital that belongs to more than two atoms.
 
 The names are worked out from how much of each orbital sits on each atom, so

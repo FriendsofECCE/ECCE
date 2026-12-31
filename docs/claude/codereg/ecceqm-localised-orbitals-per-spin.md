@@ -4,7 +4,7 @@ title: "ECCE-QM localised orbitals: one set per spin, *BETA keys, a note when no
 area: codereg
 section: "How a property gets from disk into the Properties menu"
 paths: ["src/qm/localise.cpp", "src/qm/output.cpp", "scripts/parsers/ecceqm.parse", "scripts/parsers/ecceqm.desc", "src/apps/builder/MoPanel.C", "src/viz/propsgcommands/ComputeMoCmd.C"]
-issues: [533]
+issues: [533, 1531]
 ---
 The engine localises (Pipek-Mezey) the occupied alpha and the occupied beta
 orbitals separately for UHF and ROHF (ROHF has one canonical set but two
@@ -22,3 +22,6 @@ The MOs table lists the highest-energy orbital first (lowest at the bottom, as
 in an MO diagram), the localised set sorted by its energies; the MO number
 column says which orbital a row is. Clicking a heading of the localised table
 sorts it (alpha and beta stay separate blocks).
+Labels: each centre of a lone pair or sigma bond reads `(d)` or `(f)` when
+that Loewdin weight exceeds its s plus p (#1531; only s and p were looked at
+before, so metal d read as s or p), else the sp hybrid from p/s.

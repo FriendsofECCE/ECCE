@@ -5261,7 +5261,9 @@ must fail.
 - Vibrations: VIBFREQ (cm-1; leading near-zeros are translations and
   rotations), VIBIR (km/mol), VIBRAM, VIBRAMDEPOL (panel "Raman Depolarization Ratios"), VIBSYM.
 - Orbitals: MO, ORBENG, ORBOCC, MOAOORDER; LOCMO, LOCMOENG, LOCMOOCC,
-  LOCMOLABEL (localised orbitals, ECCE-QM).
+  LOCMOLABEL (localised orbitals, ECCE-QM; e.g. `sigma C1-C2 (sp1.6/sp1.6)`,
+  `lone pair O2 (sp1.2)`, and `(d)`/`(f)` on a metal centre whose d/f share
+  exceeds its s+p, e.g. `sigma Ti1-H2 (d/s)`).
 - Charges: MULLIKEN, LOEWDIN, HIRSHFELD, CHELPG, MK, APT where computed.
 - ORCA EPR: EPRG (one row: g1, g2, g3, g_iso, dimensionless), EPRA
   (per requested nucleus: A1, A2, A3, A_iso in MHz), EPRQ (per nucleus
