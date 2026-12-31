@@ -2,12 +2,14 @@
 """MOs panel surfaces of small molecules are smooth at the defaults (#1557).
 
 At the default isovalue, through the panel's own Compute:
-  - Li2 density (General Chemistry diatomics, ECCE-QM) and two O2 MOs
+  - Li2 density (General Chemistry diatomics, ECCE-QM) at its start and
+    at 0.05 au (the cores alone, the old start), and two O2 MOs
     (O2_paired_orbitals): grid spacing at most MAX_SPACING A, no triangle
     edge over MAX_EDGE A, and the per-vertex normals (from the field
     gradient) close to the facet normals: at most MAX_ROUGH of the
     area has a vertex normal more than 30 degrees off its facet, and at
-    most MAX_FLIPPED is wound against its normals (drawn dark).
+    most MAX_FLIPPED is wound against its normals (drawn dark); the
+    joined Li2 at its start may have MAX_ROUGH_JOINED rough at the neck.
   - benzene and a 57-atom complex (ORCA): the grid stays within
     MAX_POINTS points; the compute time is printed, not judged.
   - the two O2 MOs again on a grid of COARSE A: the starting isovalue
@@ -50,19 +52,13 @@ BENZENE = os.path.join(EX, "getting-started", "orca-benzene", "stored",
 COMPLEX = os.path.join(EX, "spectroscopy", "sulfate-coordination",
                        "orca-co2_en4_oh_so4_bridged", "stored",
                        "co2_en4_oh_so4_bridged")
-#  (name, calculation, field, MO number or 0, judged for smoothness, env);
-#  ECCE_SURFACE_PROPS=1 times the older per-atom walk, which calculations
-#  without results.h5 and localised orbitals still use.
-CASES = (("li2-rho", LI2, "Density", 0, True, None),
-         ("o2-mo5", O2, "MO", 5, True, None),
-         ("o2-mo8", O2, "MO", 8, True, None),
-         ("benzene-rho", BENZENE, "Density", 0, False, None),
-         ("benzene-rho-walk", BENZENE, "Density", 0, False,
-          {"ECCE_SURFACE_PROPS": "1"}),
-         ("co2-57-rho", COMPLEX, "Density", 0, False, None))
 MAX_SPACING = 0.15
 MAX_EDGE = 0.30
 MAX_ROUGH = 0.02
+#  The density starts just below the Li-Li midpoint density, so the two
+#  atoms are joined by a narrow neck whose curvature radius nears the
+#  0.17 A facets: there the facets, not the gradient normals, are off.
+MAX_ROUGH_JOINED = 0.05
 MAX_FLIPPED = 0.001
 MAX_POINTS = 2.2e6
 COARSE = 0.2
@@ -70,8 +66,22 @@ ISO_AGREE = 0.05
 ENCLOSED = 0.90
 ENCLOSED_TOL = 0.02
 
+#  (name, calculation, field, MO number or 0, judged, env, iso): judged is
+#  False, True (MAX_ROUGH) or that case's rough limit; iso is a log10
+#  isovalue the slider is moved to after Compute.  ECCE_SURFACE_PROPS=1
+#  times the older per-atom walk, which calculations without results.h5
+#  and localised orbitals still use.
+CASES = (("li2-rho", LI2, "Density", 0, MAX_ROUGH_JOINED, None, None),
+         ("li2-rho-005", LI2, "Density", 0, True, None, math.log10(0.05)),
+         ("o2-mo5", O2, "MO", 5, True, None, None),
+         ("o2-mo8", O2, "MO", 8, True, None, None),
+         ("benzene-rho", BENZENE, "Density", 0, False, None, None),
+         ("benzene-rho-walk", BENZENE, "Density", 0, False,
+          {"ECCE_SURFACE_PROPS": "1"}, None),
+         ("co2-57-rho", COMPLEX, "Density", 0, False, None, None))
 
-def scene(field, mo, shot, spacing=None, preset=None):
+
+def scene(field, mo, shot, spacing=None, preset=None, iso=None):
     lines = ["mofield " + field]
     if spacing:
         lines.append("mogridspacing %g" % spacing)
@@ -79,7 +89,10 @@ def scene(field, mo, shot, spacing=None, preset=None):
         lines.append("mopreset " + preset)
     if mo:
         lines.append("moselect %d" % mo)
-    lines += ["mopanel run", "gridfaces faces", "exportiso lobes"]
+    lines.append("mopanel run")
+    if iso is not None:
+        lines.append("moiso %g" % iso)
+    lines += ["gridfaces faces", "exportiso lobes"]
     if shot:
         lines.append("background 1 1 1")
     return "\n".join(lines) + "\n"
@@ -180,7 +193,7 @@ def main():
             subprocess.run([os.path.join(apps.INSTALL, "bin",
                                          "ecce-gateway-start")],
                            env=display.env(), timeout=180)
-            for name, source, field, mo, judged, env in CASES:
+            for name, source, field, mo, judged, env, iso in CASES:
                 url = base.makeCalc(data, name, source=source)
                 shot = None
                 if opts.shot and judged:
@@ -188,7 +201,7 @@ def main():
                     shot = os.path.join(opts.shot, name + ".png")
                 out = os.path.join(work, name)
                 res = base.runBuilder(display, url, out,
-                                      scene(field, mo, shot), shot=shot,
+                                      scene(field, mo, shot, iso=iso), shot=shot,
                                       extraEnv=env)
                 got = readFaces(out)
                 tri = triangles(out)
@@ -206,7 +219,8 @@ def main():
                         why.append("spacing")
                     if tri["edge"] > MAX_EDGE:
                         why.append("facet size")
-                    if tri["rough"] > MAX_ROUGH:
+                    limit = MAX_ROUGH if judged is True else judged
+                    if tri["rough"] > limit:
                         why.append("normals off the facets")
                     if tri["flipped"] > MAX_FLIPPED:
                         why.append("triangles wound against their normals")
@@ -225,7 +239,7 @@ def main():
                     failures.append(name)
                 if field == "MO":
                     isos[name] = got
-            for name, source, field, mo, judged, env in CASES:
+            for name, source, field, mo, judged, env, iso in CASES:
                 if field != "MO":
                     continue
                 cname = name + "-coarse"

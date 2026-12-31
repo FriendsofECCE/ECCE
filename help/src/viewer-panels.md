@@ -95,7 +95,11 @@ stored orbitals in results.h5, which are computed more slowly); a long computati
 **Define Grid...** sets a larger number of points per axis than that.
 
 - **Density**: total electron density ρ(r). The surface encloses the region
-  where ρ exceeds the isovalue, in atomic units.
+  where ρ exceeds the isovalue, in atomic units. The surface starts at 0.9 times the
+  smallest density at the midpoints of the bonds drawn, so every pair of
+  bonded atoms is joined and atoms without a bond between them stay apart;
+  a molecule with no bond drawn starts at 0.05 au. A value typed or set with
+  the slider replaces it.
 - **Spin Density**: ρ_α − ρ_β, showing where the unpaired electrons are.
   The two colours mark alpha and beta excess.
 - **ESP on Density**: electrostatic potential on a density surface, with
