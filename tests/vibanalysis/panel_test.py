@@ -170,7 +170,7 @@ def readDump(path):
         elif f[0] == "detail":
             d["detail"] = line[7:]
         elif f[0] == "detailshown":
-            d["shown"] = line[12:]
+            d["detailshown"] = line[12:]
         elif f[0] == "detailbox":
             d["box"] = dict(zip(f[1::2], map(int, f[2::2])))
     return d
@@ -312,7 +312,7 @@ def main():
             check(row8["detail"] in d["detail"], "%s: the detail line holds the mode's description" % name)
             check(d["detail"].count(" \u00b7 ") >= 1 and d["detail"].split(" \u00b7 ")[0] == d["cells"][(8, 1)][2],
                   "%s: the detail line reads 'irrep \u00b7 description \u00b7 activity': %s" % (name, d["detail"]))
-        check(d.get("shown", "").count("|") <= 1, "%s: the detail line is at most two lines: %s" % (name, d.get("shown")))
+        check(d.get("detailshown", "").count("|") <= 1, "%s: the detail line is at most two lines: %s" % (name, d.get("detailshown")))
         box = d.get("box")
         check(box is not None and box["border"] == 1 and box["inside"] == 1,
               "%s: the mode description sits in a thin-bordered box: %s" % (name, box))
@@ -338,7 +338,7 @@ def main():
     for name, d in sorted(results.items()):
         if d is None or not d.get("detail"):
             continue
-        shown = d.get("shown", "")
+        shown = d.get("detailshown", "")
         full = set(d["detail"].replace("\u00b7", " ").split())
         words = [w for w in shown.replace("|", " ").replace("\u00b7", " ").split()]
         bad = [w for w in words if w.rstrip("\u2026") not in full]
@@ -360,7 +360,7 @@ def main():
               "%s: the spectrum axis spans 0 to at least 3400 and every peak: %s" % (name, d["range"]))
     co = results.get(CO[0])
     if co is not None:
-        say("  CO detail: %r -> %r" % (co["detail"], co.get("shown")))
+        say("  CO detail: %r -> %r" % (co["detail"], co.get("detailshown")))
 
     d = results.get(G16[0])
     if d is not None and codeSym:
