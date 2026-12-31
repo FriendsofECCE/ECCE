@@ -189,6 +189,14 @@ def main():
           'the energies are those of steps 2 to 4', opt['TEVEC'])
     check(len(opt['GEOMTRACE'][0]) == 9 and abs(opt['GEOMTRACE'][-1][2] - 0.145973) < 1e-6, 'the geometries are in Angstrom',
           opt['GEOMTRACE'])
+    # GEOMTRACE is a series of tables: a size without the frame count ("3 3") is refused by
+    # the client without a word, and the row labels name the elements (as cp2k.geomtrace).
+    lines = text.splitlines(True)
+    start = next(n for n, line in enumerate(lines) if 'Nuclear coordinates for the next iteration / angstrom' in line)
+    block = subprocess.run([sys.executable, str(PACK / 'parsers/openmolcas.results')], input=''.join(lines[start:start + 8]),
+                           stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
+    check(bool(re.search(r'^size:\n1 3 3\nrowlabels:\nO H H\n', block, re.M)),
+          'a geometry is one frame of 3 atoms, rows named by element', block)
     check(abs(opt['TE'][-1][0] - printed('water_rhf_opt', r'^::\s+Total SCF')[-1]) < 1e-9
           and opt['TE'][-1][0] < opt['ESCF'][-1][0] + 1e-9, 'the energy of the last SCF, at the optimised geometry', opt)
     check(abs(opt['TE'][-1][0] - -75.9361781488) < 1e-9, 'the optimised energy', opt['TE'])
