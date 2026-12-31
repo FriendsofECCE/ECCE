@@ -62,6 +62,19 @@ MatrixXd density(const MatrixXd& c, const VectorXd& f) {
   const MatrixXd half = c.leftCols(n) * f.head(n).asDiagonal();
   return half * c.leftCols(n).transpose();
 }
+
+// Mayer, Chem. Phys. Lett. 1983, 97, 270: 2 sum (PS)(PS) of each spin over
+// the orbitals of two atoms; for a closed shell, sum (PS)(PS) of the whole density.
+MatrixXd mayerBondOrders(const Model& model, const MatrixXd& pa, const MatrixXd& pb) {
+  const MatrixXd a = pa * model.ints.s, b = pb * model.ints.s;
+  const MatrixXd w = 2.0 * (a.cwiseProduct(a.transpose()) + b.cwiseProduct(b.transpose()));
+  const int n = model.mol.size();
+  MatrixXd out = MatrixXd::Zero(n, n);
+  for (int i = 0; i < w.rows(); ++i)
+    for (int j = 0; j < w.cols(); ++j)
+      if (model.atomOf[i] < model.atomOf[j]) out(model.atomOf[i], model.atomOf[j]) += w(i, j);
+  return out;
+}
 }  // namespace
 
 Result iterate(const Model& model, Density& d) {
@@ -123,6 +136,7 @@ Result iterate(const Model& model, Density& d) {
       res.e.hueckel = p.cwiseProduct(model.h0).sum();
       res.charges = model.atomCharges(out);
       res.occupations = fa + fb;
+      if (opt.bondOrders) res.bondOrders = mayerBondOrders(model, density(c, fa), density(c, fb));
       res.dipole = mol.xyz * res.charges;
       for (int a = 0; a < mol.size(); ++a) res.dipole += out.segment<3>(model.shells.size() + 9 * a);
       if (homo >= 0 && homo + 1 < p.rows())

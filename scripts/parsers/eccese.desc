@@ -116,6 +116,16 @@ Skip=0
 End=^end orbitals
 [END]
 
+# Mayer bond orders of the final density, for the Bond Orders panel.
+[BONDORDER]
+Script=ecceqm.parse
+Begin=^begin bond_orders\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end bond_orders
+[END]
+
 [VIBFREQ][VIBIR]
 Script=ecceqm.parse
 Begin=^begin vibrations\b
