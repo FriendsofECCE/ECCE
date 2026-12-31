@@ -31,6 +31,7 @@ extern "C" {
 #include <cstdio>
 
 #include "wxgui/ewxBitmap.H"
+#include "util/UnitDisplay.H"
 #include "util/Preferences.H"
 #include "util/PreferenceLabels.H"
 #include "util/UnitFactory.H"
@@ -741,7 +742,7 @@ void ewxWindowUtils::setUnitFamily(wxWindow *top, const string& family)
                // set labe if any
                ewxStaticText *label = helper->getLabel();
                if (label) {
-                  label->SetLabel(to.c_str());
+                  label->SetLabel(wxString::FromUTF8(unitLabel(to)));
                }
 
                // Finally update to the new family

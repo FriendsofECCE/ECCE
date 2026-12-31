@@ -477,7 +477,7 @@ void GlobalPrefs::createGeneralPage(wxWindow* page)
   }
   vector<string> unitNames = UnitFactory::getInstance().getFullFamilyNames();
   for (size_t k = 0; k < unitNames.size(); k++) {
-    p_unit->Append(unitNames[k]);
+    p_unit->Append(wxString::FromUTF8(unitNames[k]));
   }
   // ECCE's windows are dense, so they use 10 pt unless the user asks for
   // the desktop's size.  Fonts are set when a window is created.
@@ -2222,7 +2222,7 @@ void GlobalPrefs::restoreSettings()
   if (eccePref.getString(PrefLabels::UNITFAMILY, strBuf)) {
     try {
       UnitFamily& family = UnitFactory::getInstance().getUnitFamily(strBuf);
-      p_unit->SetStringSelection(family.getFullName());
+      p_unit->SetStringSelection(wxString::FromUTF8(family.getFullName()));
     } catch (...) {
       p_unit->SetSelection(p_unitDefault);
     }

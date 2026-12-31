@@ -950,7 +950,7 @@
                 <string name="proxy-Platform">"&lt;Any platform&gt;"</string>
               </document>
               <document>
-                <string name="title">"Invoke Default Tool at Creation: wxID_RUNDEFAULTTOOL"</string>
+                <string name="title">"Open New Calculations in the Editor: wxID_RUNDEFAULTTOOL"</string>
                 <string name="type">"dialog-control-document"</string>
                 <string name="filename">""</string>
                 <string name="icon-name">"menuitem"</string>
@@ -963,7 +963,7 @@
                 <string name="proxy-type">"wbMenuItemProxy"</string>
                 <string name="proxy-Id name">"wxID_RUNDEFAULTTOOL"</string>
                 <long name="proxy-Id value">10033</long>
-                <string name="proxy-Label">"Invoke Default Tool at Creation"</string>
+                <string name="proxy-Label">"Open New Calculations in the Editor"</string>
                 <string name="proxy-Kind">"Check"</string>
                 <bool name="proxy-Checked">0</bool>
                 <bool name="proxy-Enabled">1</bool>

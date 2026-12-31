@@ -86,8 +86,8 @@ The check items are kept between sessions; (on) marks those on by default.
 - **Set Home as Root**: makes your home folder the top of the tree.
 - **Ask for File Name at Creation** (on): asks for a name when an item is
   made; when off, the item is named after its type.
-- **Invoke Default Tool at Creation**: opens the default tool of a new item
-  as soon as it is made.
+- **Open New Calculations in the Editor**: opens a new calculation in its
+  editor as soon as it is made (the MD editor for an MD task).
 - **Confirm Deletes** (on): asks before **Delete** removes anything.
 - **Confirm Resets** (on): asks before an editor resets a calculation to
   rerun, which removes the output of the previous run.
@@ -248,8 +248,8 @@ setting to its default. The settings apply to all ECCE programs.
   10 pt; applies when the programs are next started.
 - **Date Format**, **Time Format**: how dates and times are written.
 - **Units**: the units in which energies, lengths and angles are shown:
-  AU (Hartree, Bohr, radian), CGS (kcal/mol, Å, degree) or SI (kJ/mol, nm,
-  radian).
+  AU (hartree, bohr, radian), CGS (kcal/mol, Å, degree) or SI (kJ/mol, nm,
+  radian). Unit labels next to input fields follow the same symbols.
 - **Beep on errors**, **Beep on warnings**.
 - **Focus follows mouse over input fields**: a field takes the keyboard when
   the pointer is over it.
