@@ -21,3 +21,12 @@ the handler runs `ecce-dataserver-adduser --passwd REMOTE_USER` with the new
 password on stdin. The old password is checked by Apache before the CGI runs.
 `ecce-dataserver-start` refreshes this package-managed CGI on each invocation
 so server package upgrades reach existing data-server directories.
+
+The data-server TUI stores group membership and `fileAccess` policy in
+`~/.ECCE/dataserver/admin/accounts.json`. For Apache WebDAV authorization it
+generates `~/.ECCE/dataserver/groups` (outside `htdocs`) as an AuthGroupFile,
+with separate generated read and write groups for each TUI group. Managed
+user `.htaccess` files use `Require group` for those grants and retain
+`Require user` entries for direct shares. The server startup script creates
+the group file with private permissions if it does not exist; the TUI replaces
+it atomically when membership or policy changes.

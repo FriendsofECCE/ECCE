@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Return the authenticated user's server-managed WebDAV groups."""
+
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+USER_RE = re.compile(r"^[A-Za-z0-9]+$")
+GROUP_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def respond(status, body=""):
+    data = body.encode("utf-8")
+    sys.stdout.buffer.write(
+        ("Status: %d\r\n" % status).encode("ascii")
+        + b"Content-Type: text/plain; charset=utf-8\r\n"
+        + b"Cache-Control: no-store\r\n"
+        + b"Content-Length: %d\r\n\r\n" % len(data)
+        + data
+    )
+
+
+def main():
+    if os.environ.get("REQUEST_METHOD", "") != "GET":
+        respond(405, "GET required.\n")
+        return
+    user = os.environ.get("REMOTE_USER", "")
+    if not USER_RE.fullmatch(user):
+        respond(401, "Authentication required.\n")
+        return
+    # The CGI runs as the data-server owner; do not trust Apache's HOME.
+    owner_home = Path(__file__).resolve().parents[3]
+    database = owner_home / ".ECCE" / "dataserver" / "admin" / "accounts.json"
+    try:
+        data = json.loads(database.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {"version": 1, "groups": {}, "users": {}}
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        respond(503, "Group information is unavailable.\n")
+        return
+    if (not isinstance(data, dict) or data.get("version") != 1
+            or not isinstance(data.get("groups"), dict)
+            or not isinstance(data.get("users"), dict)):
+        respond(503, "Group information is unavailable.\n")
+        return
+
+    memberships = data["users"].get(user, {})
+    user_groups = memberships.get("groups", []) if isinstance(memberships, dict) else None
+    if (not isinstance(memberships, dict) or not isinstance(user_groups, list)
+            or any(not isinstance(name, str) for name in user_groups)):
+        respond(503, "Group information is unavailable.\n")
+        return
+    rows = []
+    for name in sorted(set(user_groups)):
+        if not isinstance(name, str) or not GROUP_RE.fullmatch(name):
+            continue
+        details = data["groups"].get(name)
+        if not isinstance(details, dict):
+            continue
+        access = details.get("fileAccess", "none")
+        if access not in {"none", "read", "readwrite"}:
+            continue
+        members = []
+        for member, record in (data["users"].items() if access != "none" else []):
+            if not USER_RE.fullmatch(member) or not isinstance(record, dict):
+                continue
+            member_groups = record.get("groups", [])
+            if not isinstance(member_groups, list):
+                respond(503, "Group information is unavailable.\n")
+                return
+            if name in member_groups:
+                members.append(member)
+        members.sort()
+        rows.append("\t".join([name, access] + members))
+    respond(200, "\n".join(rows) + ("\n" if rows else ""))
+
+
+if __name__ == "__main__":
+    main()

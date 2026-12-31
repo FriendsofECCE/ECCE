@@ -9,7 +9,7 @@ fourth runs ecce-broker.service under systemd, which nothing else has done.
   tests/containers/central_server_test.py [--debs DIR] [--logdir DIR]
                                           [--keep] [--only part,...]
 
-parts: setup clients isolation session-end systemd tls packs
+parts: setup clients isolation groups session-end systemd tls packs
 Exit 0: all checks passed; 1: a check failed; 77: podman or the .deb
 packages are not available (build them with `cpack -G DEB`).
 """
@@ -381,6 +381,57 @@ def isolation(pm, state):
     delivery(pm, "srv", 8088, "central", key)
 
 
+ADMIN = r"""
+import sys
+sys.path.insert(0, "/opt/ecce/lib")
+from pathlib import Path
+from ecce_server_tui.services import AdminService
+s = AdminService(Path.home(), Path("/opt/ecce"))
+if sys.argv[1] == "create":
+    s.create_group({"name": "lab", "fileAccess": "read"})
+    for u in ("alice", "bob"):
+        s.update_user(u, {"groups": ["lab"]})
+else:
+    s.update_user("bob", {"groups": []})
+print("ok")
+"""
+
+
+def groups(pm, state):
+    """Group file access set by the admin services (#1604): a read group
+    lets its members read each other's data and nothing more."""
+    U = "%s/alice/stage5/f.txt" % BASE
+
+    def code(extra):
+        return pm.out("bob", "curl -s -o /dev/null -w %%{http_code} -u bob:%s "
+                      "%s %s" % (PW["bob"], extra, U))[0].strip()
+    check(code("") in ("401", "403"), "groups: before the group, bob cannot "
+          "read alice's file")
+    o, rc = pm.out("srv", "python3 -I - create", "ecce", inp=ADMIN)
+    check(rc == 0 and "ok" in o, "groups: the admin services create a group "
+          "with read access holding alice and bob", o)
+    o, _ = pm.out("srv", "stat -c %a ~/.ECCE/dataserver/groups", "ecce")
+    check(o.strip() == "600", "groups: the groups file is mode 600 (%s)" %
+          o.strip())
+    c = code("")
+    check(c == "200", "groups: bob reads alice's file through the group (%s)" % c)
+    c = code("-T /tmp/f.txt")
+    check(c in ("401", "403"), "groups: bob cannot PUT into alice's tree "
+          "with read access (%s)" % c)
+    c = pm.out("bob", "curl -s -o /dev/null -w %%{http_code} -u bob:%s -X MKCOL "
+               "%s/alice/intruder2" % (PW["bob"], BASE))[0].strip()
+    check(c in ("401", "403"), "groups: bob cannot MKCOL under alice (%s)" % c)
+    o, rc = pm.out("srv", "python3 -I - remove", "ecce", inp=ADMIN)
+    check(rc == 0 and "ok" in o, "groups: bob is removed from the group", o)
+    c = code("")
+    check(c in ("401", "403"), "groups: after removal bob's read is refused "
+          "again (%s)" % c)
+    o, _ = pm.out("alice", "curl -s -u alice:%s %s/alice/stage5/f.txt" %
+                  (PW["alice"], BASE))
+    check("data of alice" in o, "groups: Apache is intact, alice still reads "
+          "her own data")
+
+
 def packs(pm, state):
     """A system-wide pack is what every Unix account on a host resolves (#475).
 
@@ -711,7 +762,7 @@ def tls(pm, image):
           "published, bob's ecce/# subscription received none", "\n".join(seen[:5]))
 
 
-PARTS = ("setup", "clients", "isolation", "session-end", "systemd", "tls", "packs")
+PARTS = ("setup", "clients", "isolation", "groups", "session-end", "systemd", "tls", "packs")
 
 
 def main():
@@ -754,10 +805,12 @@ def main():
             watch(pm, "alice", "srv", 8088, "alice", PW["alice"],
                   ["ecce/#"], "pa")
         state = {}
-        if "clients" in only or "isolation" in only or "session-end" in only:
+        if {"clients", "isolation", "groups", "session-end"} & set(only):
             state = clients(pm)
         if "isolation" in only:
             isolation(pm, state)
+        if "groups" in only:
+            groups(pm, state)
         if "session-end" in only:
             session_end(pm, state)
         if "packs" in only:
