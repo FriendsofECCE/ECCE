@@ -73,11 +73,14 @@ def hostGuest():
 
 
 def makeCalc(data, work, name, atoms):
-    """The docking example's calculation with only these atoms and no results."""
+    """The docking example's calculation with only these atoms and no results or outputs."""
     src = os.path.join(work, "src", name)
     shutil.copytree(DOCK, src, ignore=shutil.ignore_patterns(".DAV"))
-    for f in os.listdir(os.path.join(src, "Props")):
-        os.remove(os.path.join(src, "Props", f))
+    #  Outputs too: a missing GEOMTRACE is read from results.h5 (#883), and its
+    #  1872-atom frame replaces a smaller chemsys.mvm (adoptTraceAtoms).
+    for sub in ("Props", "Outputs"):
+        for f in os.listdir(os.path.join(src, sub)):
+            os.remove(os.path.join(src, sub, f))
     writeMvm(os.path.join(src, "Parameters", "chemsys.mvm"), atoms)
     return base.makeCalc(data, name, source=src)
 
