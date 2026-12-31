@@ -28,11 +28,10 @@ from .profiles import (
     save_profile,
 )
 from .store import PROFILE_REVISION_KEY, Store, StoreError
-from .services import ServerCommands, sync_group_file_access
+from .services import ServerCommands, mailer_command, sync_group_file_access, valid_email
 
 
 _USER = re.compile(r"^[A-Za-z0-9]+$")
-_EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _SETTINGS = (
     "shell", "sourceFile", "allocationCommand", "frontendMachine",
     "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
@@ -217,7 +216,7 @@ class ServerTUI:
     @staticmethod
     def _email(value: str) -> str:
         value = value.strip()
-        if value and not _EMAIL.fullmatch(value):
+        if value and not valid_email(value):
             raise ValueError("Enter a valid email address, or leave it blank.")
         return value
 
@@ -231,6 +230,8 @@ class ServerTUI:
         mailer = os.environ.get("ECCE_SENDMAIL") or shutil.which("sendmail")
         if not mailer:
             return False, "No sendmail-compatible mailer is configured."
+        if not valid_email(address):
+            return False, f"'{address}' is not one plain email address."
         message = EmailMessage()
         message["To"] = address
         sender = os.environ.get("ECCE_TUI_FROM", f"ecce@{socket.getfqdn()}")
@@ -246,7 +247,7 @@ class ServerTUI:
         )
         try:
             result = subprocess.run(
-                [mailer, "-t", "-oi"], input=message.as_bytes(),
+                mailer_command(mailer, address), input=message.as_bytes(),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=30, check=False,
             )
@@ -835,7 +836,7 @@ class ServerTUI:
         )
         try:
             result = subprocess.run(
-                [mailer, "-t", "-oi"], input=message.as_bytes(),
+                mailer_command(mailer, address), input=message.as_bytes(),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=30, check=False,
             )

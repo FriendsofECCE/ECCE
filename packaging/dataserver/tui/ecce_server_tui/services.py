@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 from email.message import EmailMessage
+from email.utils import getaddresses
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -29,6 +30,26 @@ from .store import Store, StoreError
 
 _USERNAME = re.compile(r"^[A-Za-z0-9]+$")
 _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+# Characters that let one "address" name several recipients or a display name.
+_ADDRESS_SPECIALS = frozenset(',;<>()"')
+
+
+def valid_email(value: str) -> bool:
+    """True for exactly one plain addr-spec (no display name, no list)."""
+    if (not isinstance(value, str) or len(value) > 254 or not _EMAIL.fullmatch(value) or
+            any(char in _ADDRESS_SPECIALS for char in value)):
+        return False
+    parsed = getaddresses([value])
+    return len(parsed) == 1 and parsed[0] == ("", value)
+
+
+def mailer_command(mailer: str, address: str) -> list[str]:
+    """sendmail argv naming the one recipient; never -t, which reads them from To:."""
+    if not valid_email(address):
+        raise ValueError(f"'{address}' is not one plain email address.")
+    return [mailer, "-oi", "--", address]
 
 
 RESERVED_USERNAMES = frozenset({"ecceadm"})
@@ -358,7 +379,7 @@ class AdminService:
                     raise ValueError(f"CSV line {line_number}: account '{username}' is duplicated or already exists.")
                 seen.add(username)
                 email = row.get("email", "")
-                if email and (len(email) > 254 or not _EMAIL.fullmatch(email)):
+                if email and not valid_email(email):
                     raise ValueError(f"CSV line {line_number}: enter a valid email address or leave it blank.")
                 row_groups_text = row.get(group_columns[0], "") if group_columns else ""
                 row_groups = (list(dict.fromkeys(part.strip() for part in re.split(r"[,;]", row_groups_text) if part.strip()))
@@ -553,7 +574,7 @@ class AdminService:
         check_username_allowed(username)
         check_person_name(first)
         check_person_name(last)
-        if not isinstance(email, str) or (email and not _EMAIL.fullmatch(email)):
+        if not isinstance(email, str) or (email and not valid_email(email)):
             raise ValueError("Enter a valid email address, or leave it blank.")
         if not isinstance(password, str) or not password or password != password_again:
             raise ValueError("Enter the same non-empty password twice.")
@@ -595,7 +616,7 @@ class AdminService:
         email = email.strip()
         profile = profile.strip()
         groups = list(dict.fromkeys(group.strip() for group in groups if group.strip()))
-        if email and not _EMAIL.fullmatch(email):
+        if email and not valid_email(email):
             raise ValueError("Enter a valid email address, or leave it blank.")
         if len(email) > 254:
             raise ValueError("The email address is too long.")
@@ -651,7 +672,7 @@ class AdminService:
             if record is None:
                 raise ValueError(f"No managed details for '{username}'.")
             address = str(record.get("email", "")).strip()
-            if not _EMAIL.fullmatch(address):
+            if not valid_email(address):
                 raise ValueError(f"Add a valid email address for '{username}' first.")
 
             direct_profile = str(record.get("profile", "")).strip()
@@ -704,7 +725,7 @@ class AdminService:
         message.add_attachment(attachment, maintype="application", subtype="json",
                                filename="ecce-configuration.json")
         try:
-            sent = subprocess.run([mailer, "-t", "-oi"], input=message.as_bytes(),
+            sent = subprocess.run(mailer_command(mailer, address), input=message.as_bytes(),
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   timeout=30, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
