@@ -168,6 +168,7 @@
 {"gmxa", TAB_SCRIPT},
 {"gridfaces", SCENE_SCRIPT},
 {"gridnuclei", SCENE_SCRIPT},
+{"gridstate", TAB_SCRIPT},
 {"gtclick", SCENE_SCRIPT},
 {"gtclose", SCENE_SCRIPT},
 {"gtcontext", SCENE_SCRIPT},
