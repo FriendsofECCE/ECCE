@@ -19,6 +19,7 @@
 #include "tdat/Fragment.H"
 #include "tdat/TAtm.H"
 #include "viz/AtomMeasureDist.H"
+#include "viz/HydrogenBondsCmd.H"
 #include "viz/SGFragment.H"
 #include "viz/cvSGContainer.H"
 #include "wxgui/ExportFileDialog.H"
@@ -50,7 +51,7 @@ class ContactsList : public wxListCtrl
         {"Kind", "hydrogen bond", wxLIST_FORMAT_LEFT},
         {"Angle (\xc2\xb0)", "000.0", wxLIST_FORMAT_RIGHT},
         {"Hydrogen", "H00000", wxLIST_FORMAT_LEFT},
-        {"D\xc2\xb7\xc2\xb7\xc2\xb7""A (\xc3\x85)", "0.000", wxLIST_FORMAT_RIGHT},
+        {"H\xc2\xb7\xc2\xb7\xc2\xb7""A (\xc3\x85)", "0.000", wxLIST_FORMAT_RIGHT},
         {"Molecule of partner", "C00H00N0O00", wxLIST_FORMAT_LEFT},
         {"Denticity", "0", wxLIST_FORMAT_RIGHT}};
       for (const auto& c : COLUMNS) {
@@ -75,7 +76,7 @@ class ContactsList : public wxListCtrl
         case 3: return Contacts::kindName(r.kind);
         case 4: return hb ? wxString::Format("%.1f", r.angle) : wxString();
         case 5: return wxString::FromUTF8(Contacts::label(p_atoms, r.h).c_str());
-        case 6: return hb ? wxString::Format("%.3f", r.distDA) : wxString();
+        case 6: return hb ? wxString::Format("%.3f", r.distHA) : wxString();
         case 7: return wxString::FromUTF8(r.molecule.c_str());
         default: return r.denticity ? wxString::Format("%d", r.denticity) : wxString();
       }
@@ -231,13 +232,11 @@ void ContactsPanel::compute()
   if (!frag || !p_list) return;
   const wxLongLong start = wxGetUTCTimeMillis();
   const size_t before = p_atoms.size();
-  p_atoms.clear();
-  for (size_t i = 0; i < frag->numAtoms(); i++) {
-    const TAtm *a = frag->atomRef((int)i);
-    const double *c = a->coordinates();
-    p_atoms.push_back(Contacts::Atom{Contacts::element(a->atomicSymbol()),
-                                     c[0], c[1], c[2]});
-  }
+  //  The view's atoms, bonds, cell, hidden atoms and criteria: the table lists
+  //  the hydrogen bonds View > Hydrogen Bonds draws.
+  SGContainer *sg = &getFW().getSceneGraph();
+  p_atoms = HydrogenBondsCmd::atoms(sg);
+  const Contacts::HBondOptions opt = HydrogenBondsCmd::options(sg);
   p_cell = frag->getLattice() != 0;
   //  Atoms were added or deleted: a measure would join the wrong ones.
   if (p_atoms.size() != before) clearMeasure();
@@ -246,9 +245,9 @@ void ContactsPanel::compute()
   p_rows.clear();
   if (what == ATOM) {
     if (p_centre >= (int)p_atoms.size()) p_centre = -1;
-    p_rows = Contacts::around(p_atoms, p_centre);
+    p_rows = Contacts::around(p_atoms, p_centre, opt);
   } else {
-    for (const Contacts::Row& r : Contacts::table(p_atoms))
+    for (const Contacts::Row& r : Contacts::table(p_atoms, opt))
       if (what == ALL || (r.kind == Contacts::Row::HBOND) == (what == HBONDS))
         p_rows.push_back(r);
   }
@@ -295,7 +294,8 @@ void ContactsPanel::fill()
     if (what != METALS)
       note += wxString::Format("%sHydrogen bonds: %zu.", note.empty() ? "" : "\n", bonds);
   }
-  if (p_cell) note += "\nContacts across the faces of the cell are not listed.";
+  if (p_cell && what != HBONDS)
+    note += "\nCoordination across the faces of the cell is not listed.";
   if (note != p_noteText) say(note);
 }
 
@@ -321,8 +321,8 @@ void ContactsPanel::mark(long row)
       frag->numAtoms() != p_atoms.size()) return;
   const Contacts::Row& r = p_rows[row];
   p_marked = r;
-  //  A hydrogen bond is measured from its hydrogen.
-  const int from = r.h >= 0 ? r.h : r.centre;
+  //  Measured as the Distance column has it: D...A for a hydrogen bond.
+  const int from = r.centre;
   frag->m_bondHighLight.clear();
   frag->m_atomHighLight = {r.centre, r.partner};
 

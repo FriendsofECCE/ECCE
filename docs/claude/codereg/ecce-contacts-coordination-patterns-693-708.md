@@ -2,7 +2,7 @@
 type: map
 title: "ecce-contacts: coordination shells, H-bonds and the pattern key used to group ensembles (#693, #708)"
 area: codereg
-paths: ["src/apps/builder/ContactsPanel.C", "include/util/Contacts.H", "src/util/genutil/Contacts.C", "src/apps/contacts/ecce-contacts.C", "scripts/ecce_contacts.py", "tests/contacts/parity_test.py", "tests/contacts/run_tests.py", "src/dsm/edsiimpl/ScanPoint.C", "src/apps/builder/GeomTracePropertyPanel.C"]
+paths: ["src/apps/builder/ContactsPanel.C", "include/util/Contacts.H", "include/util/HBondRule.H", "src/viz/sgcommands/HydrogenBondsCmd.C", "src/dock/ResidueContacts.C", "tests/apps/contacts_hbond_rule_test.py", "src/util/genutil/Contacts.C", "src/apps/contacts/ecce-contacts.C", "scripts/ecce_contacts.py", "tests/contacts/parity_test.py", "tests/contacts/run_tests.py", "src/dsm/edsiimpl/ScanPoint.C", "src/apps/builder/GeomTracePropertyPanel.C"]
 issues: [693, 708, 682]
 ---
 The rules are in `src/util/genutil/Contacts.C` (no wx), shared by the C++ command
@@ -17,8 +17,23 @@ in an ensemble).
 - Shell cutoff r_cov(M)+r_cov(X)+0.5 A; donors N,O,F,P,S,Cl,Se,Br,I; ligand = connected
   component of the non-metal atoms (covalent bond r+r+0.4); denticity = donors from one ligand.
 - Key: `Na: 4×O(H2O), 1×O2(ClO4, bidentate)`; tokens sorted, so atom order is irrelevant.
-- H-bond: H...A <= 2.01 A (Builder's limit) and D-H...A >= 120 deg; the Builder's own
-  angle test (>= 60 deg) accepts almost everything and was not reused.
+- H-bond: ONE rule, `include/util/HBondRule.H` (#693, Andy 12-31): donor N/O/F/S,
+  acceptor N/O/F/S or Cl/Br without a covalent bond, D...A <= 3.5 A, H-D...A <= 30 deg,
+  nearest image when a cell is known. `HBondRule::search` is the one search; the view
+  (`HydrogenBondsCmd`) calls `Contacts::hbonds` with `HydrogenBondsCmd::options(sg)` (the
+  user's settings, drawn bonds, cell, hidden atoms), and the Contacts panel passes the same
+  options, so the table lists exactly what is drawn. Without bonds (`ecce-contacts`, the
+  Python module) each H belongs to its nearest heavy atom within covalent range; the
+  commands have no cell. `ResidueContacts` (docking) keeps its own donor guess but tests
+  through `HBondRule::geometryOk` and the same element sets, so S accepts there too.
+  Before #693 the table used H...A <= 2.01 A / D-H...A >= 120 deg, no cell, and the view
+  took no S acceptor: the panel listed a different set from the one drawn.
+- The H-bond row's `distance` is D...A (what the view measures); `distHA` is a column of
+  its own. CLI/JSON column `angle_HDA` (was `angle`, D-H...A). Python must compute the
+  angle cosine and limits in the same floating-point order as `HBondRule.H` (cos of
+  `deg * pi / 180`), or parity breaks at a limit.
+- `Fragment::addHydrogenBonds` (dead, 2.01 A) was removed; `SGFragment`'s backbone H-bonds
+  (secondary structure) are a separate definition and were left alone.
 - `ScanPoint::ensemblePatterns` (src/dsm/edsiimpl/ScanPoint.C) calls `Contacts::patternKey`
   and `Contacts::group`; the Geometry Trace panel table and the Workflow "one per pattern"
   step (`WorkflowSteps::createPatterns`) both use it. Test:

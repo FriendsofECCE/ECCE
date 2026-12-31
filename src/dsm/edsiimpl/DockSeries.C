@@ -145,7 +145,8 @@ const char *DockSeries::caveat(void)
 }
 
 
-DockSeries::Report DockSeries::compare(const EcceURL& at, double window)
+DockSeries::Report DockSeries::compare(const EcceURL& at, double window, double hbDistance,
+                                       double hbAngle)
 {
   Report rep;
   rep.window = window;
@@ -196,7 +197,7 @@ DockSeries::Report DockSeries::compare(const EcceURL& at, double window)
       PoseData pose(task);
       pose.referenceRank(1);
       const ResidueContacts::Result& c =
-          pose.contacts(1, ResidueContacts::kHBondDistance, ResidueContacts::kHBondAngle);
+          pose.contacts(1, hbDistance, hbAngle);
       row.contacts = c.total;
       //  A pose can genuinely touch nothing (one parked clear of the receptor):
       //  that is an answer, not a failure to read one (agy, 12-25).

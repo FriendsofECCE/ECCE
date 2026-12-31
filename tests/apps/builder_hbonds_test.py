@@ -3,7 +3,7 @@
 Show Hydrogen Bonds uses the gmx hbond criterion (#978): the Builder script
 command "hbonds" switches the lines on and logs how many it drew, and the
 count is compared with an independent Python count (donors N/O/F/S,
-acceptors N/O/F, D...A <= 3.5 A, H-D...A <= 30 degrees) over the atoms the
+acceptors N/O/F/S, D...A <= 3.5 A, H-D...A <= 30 degrees) over the atoms the
 Builder logs with "coords".  The water dimer is one bond.  Ethanol has none
 (its C-H...O contacts are not counted: C is not a donor).
 
@@ -52,7 +52,7 @@ def count(atoms, donors, dist=3.5, angle=30.0):
             continue
         pd = atoms[d][1]
         for j, (f, q) in enumerate(atoms):
-            if f not in ("N", "O", "F") or j == d:
+            if f not in ("N", "O", "F", "S") or j == d:
                 continue
             if math.dist(pd, q) < 1.7 or math.dist(pd, q) > dist:
                 continue

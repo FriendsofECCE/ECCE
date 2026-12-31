@@ -1,7 +1,7 @@
 #include "dock/ResidueContacts.H"
 #include "dock/DockMol.H"
 #include "dock/DockPrep.H"
-#include "dock/HBondGeometry.H"
+#include "util/HBondRule.H"
 #include "tdat/LigandSelect.H"
 
 #include <algorithm>
@@ -142,7 +142,7 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
       int donor = -1;
       double best = 1.3 * 1.3;
       for (int j = 0; j < n; j++) {
-        if (j == h || !HBondGeometry::donorElement(el[j])) continue;
+        if (j == h || !HBondRule::donorElement(el[j])) continue;
         const double d = d2(xyz, h, j);
         if (d < best) { best = d; donor = j; }
       }
@@ -151,13 +151,13 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
       double dh[3];
       for (int k = 0; k < 3; k++) dh[k] = xyz[3*h+k] - xyz[3*donor+k];
       for (int a = 0; a < n; a++) {
-        if (a == donor || a == h || !HBondGeometry::acceptorElement(el[a])) continue;
+        if (a == donor || a == h || !HBondRule::acceptorElement(el[a])) continue;
         if ((isLig[a] != 0) == ligandH) continue;   // one side the ligand, the other the receptor
         const int r = ligandH ? residueOf[a] : residueOf[donor];
         if (r < 0 || !counts[r] || touch[r] == 0 || hb[r]) continue;
         double da[3];
         for (int k = 0; k < 3; k++) da[k] = xyz[3*a+k] - xyz[3*donor+k];
-        if (HBondGeometry::geometryOk(dh, da, hbDist, hbAngle)) hb[r] = 1;
+        if (HBondRule::geometryOk(dh, da, hbDist, hbAngle)) hb[r] = 1;
       }
     }
   }

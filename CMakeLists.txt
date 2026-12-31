@@ -8813,6 +8813,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_contacts_panel PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # One hydrogen-bond rule: the table lists what the view draws (#693).
+  add_test(NAME apps_contacts_hbond_rule
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/contacts_hbond_rule_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_contacts_hbond_rule PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # UV/Vis Spectrum panel: velocity and length ECD, and the Compare list.
   add_test(NAME apps_uvvis_panel
            COMMAND ${PYTHON3_EXECUTABLE}

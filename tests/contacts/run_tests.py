@@ -60,7 +60,16 @@ dimer = d1 + d2
 hb = C.hbonds(dimer)
 check('dimer: one H-bond', len(hb) == 1, hb)
 if hb:
-    check('dimer H-bond geometry', abs(hb[0]['dist_HA'] - 1.89) < 0.01 and hb[0]['angle'] > 170, hb[0])
+    check('dimer H-bond geometry', abs(hb[0]['dist_HA'] - 1.89) < 0.01 and abs(hb[0]['dist_DA'] - 2.85) < 0.01
+          and hb[0]['angle_HDA'] < 10, hb[0])
+
+# the one rule (#693): D...A <= 3.5, H-D...A <= 30, S accepts, H...A beyond 2.01 counts
+far = d1 + water([3.3, 0, 0], (1, 0, 0), [0, 1, 0])
+check('H...A 2.34: still a bond', len(C.hbonds(far)) == 1, C.hbonds(far))
+check('D...A 3.3 > 3.2: none', C.hbonds(far, max_dist=3.2) == [], C.hbonds(far, max_dist=3.2))
+nhs = [('N', 0, 0, 0), ('H', 1.01, 0, 0), ('H', -0.34, 0.48, 0.83), ('H', -0.34, 0.48, -0.83),
+       ('S', 3.4, 0, 0), ('H', 3.73, 1.3, 0), ('H', 3.73, 0, 1.3)]
+check('N-H...S', [(b['donor'], b['acceptor']) for b in C.hbonds(nhs)] == [(0, 4)], C.hbonds(nhs))
 check('dimer key', C.hbond_key(dimer, hb) == '1×O(H2O)>O(H2O)', C.hbond_key(dimer, hb))
 
 # ensemble: hand-made multi-frame xyz, grouping and representative

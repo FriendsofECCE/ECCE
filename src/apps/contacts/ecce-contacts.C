@@ -200,13 +200,14 @@ static string format(const vector<string>& cols, const Rows& rows, const string&
   return out;
 }
 
-static void ensemble(const vector<Frame>& frames, const string& fmt, bool hb, bool group)
+static void ensemble(const vector<Frame>& frames, const string& fmt, bool hb, bool group,
+                     const Contacts::HBondOptions& opt)
 {
   vector<string> keys;
   vector<double> rel;
   vector<bool> has;
   for (const Frame& f : frames) {
-    keys.push_back(Contacts::patternKey(f.atoms, hb));
+    keys.push_back(Contacts::patternKey(f.atoms, hb, opt));
     has.push_back(f.hasRel);
     char b[64];
     snprintf(b, sizeof b, "%.3f", f.rel);
@@ -232,7 +233,8 @@ static void ensemble(const vector<Frame>& frames, const string& fmt, bool hb, bo
                       rows, fmt) << "\n";
 }
 
-static void single(const vector<Atom>& atoms, const string& fmt, bool hb, double extra)
+static void single(const vector<Atom>& atoms, const string& fmt, bool hb, double extra,
+                   const Contacts::HBondOptions& opt)
 {
   const vector<string> cols = {"ion", "ligand", "denticity", "donor", "distance", "pattern"};
   Rows rows, bonds;
@@ -244,9 +246,9 @@ static void single(const vector<Atom>& atoms, const string& fmt, bool hb, double
                         Cell((int)l.donors.size()), Cell(Contacts::label(atoms, d.index)),
                         Cell(d.distance), Cell(key)});
   }
-  const vector<string> hcols = {"donor", "h", "acceptor", "dist_HA", "dist_DA", "angle"};
+  const vector<string> hcols = {"donor", "h", "acceptor", "dist_HA", "dist_DA", "angle_HDA"};
   if (hb)
-    for (const Contacts::HBond& b : Contacts::hbonds(atoms)) {
+    for (const Contacts::HBond& b : Contacts::hbonds(atoms, opt)) {
       // The JSON has atom indices from 0, the tables have labels.
       const bool js = fmt == "json";
       auto who = [&](int i) { return js ? Cell(i) : Cell(Contacts::label(atoms, i)); };
@@ -266,7 +268,8 @@ static void single(const vector<Atom>& atoms, const string& fmt, bool hb, double
 
 static const char *kUsage =
   "usage: ecce-contacts [-h] [--format {text,csv,json}] [--hbonds] [--group]\n"
-  "                     [--cutoff-extra CUTOFF_EXTRA]\n"
+  "                     [--cutoff-extra CUTOFF_EXTRA] [--hbond-distance A]\n"
+  "                     [--hbond-angle DEG]\n"
   "                     file\n";
 
 static int refuse(const string& why)
@@ -280,10 +283,12 @@ int main(int argc, char **argv)
 #ifdef _WIN32
   _setmode(_fileno(stdout), _O_BINARY);
 #endif
-  const vector<string> known = {"--format", "--hbonds", "--group", "--cutoff-extra", "--help"};
+  const vector<string> known = {"--format", "--hbonds", "--group", "--cutoff-extra",
+                                "--hbond-distance", "--hbond-angle", "--help"};
   string file, fmt = "text";
   bool hb = false, group = false, onlyFiles = false;
   double extra = 0.;
+  Contacts::HBondOptions opt;
   for (int i = 1; i < argc; i++) {
     string a = argv[i], value;
     if (a == "--" && !onlyFiles) { onlyFiles = true; continue; }
@@ -309,7 +314,11 @@ int main(int argc, char **argv)
         "  --format              text (default), csv or json\n"
         "  --hbonds              list hydrogen bonds; in an ensemble add them to the key\n"
         "  --group               ensemble: one representative per pattern with its count\n"
-        "  --cutoff-extra        Angstrom added to the ion-donor cutoff\n";
+        "  --cutoff-extra        Angstrom added to the ion-donor cutoff\n"
+        "  --hbond-distance      largest donor-acceptor distance of a hydrogen bond (A,\n"
+        "                        default 3.5)\n"
+        "  --hbond-angle         largest angle H-D...A of a hydrogen bond (degrees,\n"
+        "                        default 30)\n";
       return 0;
     }
     if (a == "--hbonds" || a == "--group") {
@@ -327,10 +336,14 @@ int main(int argc, char **argv)
                       "' (choose from text, csv, json)");
       fmt = value;
     } else {
-      try { extra = number(value); }
+      double v;
+      try { v = number(value); }
       catch (const std::exception&) {
-        return refuse("argument --cutoff-extra: invalid float value: '" + value + "'");
+        return refuse("argument " + a + ": invalid float value: '" + value + "'");
       }
+      if (a == "--cutoff-extra") extra = v;
+      else if (a == "--hbond-distance") opt.maxDistance = v;
+      else opt.maxAngle = v;
     }
   }
   if (file.empty()) return refuse("the following arguments are required: file");
@@ -353,8 +366,8 @@ int main(int argc, char **argv)
       std::cerr << "no structure in " << file << "\n";
       return 1;
     }
-    if (frames.size() > 1 || group) ensemble(frames, fmt, hb, group);
-    else single(frames[0].atoms, fmt, hb, extra);
+    if (frames.size() > 1 || group) ensemble(frames, fmt, hb, group, opt);
+    else single(frames[0].atoms, fmt, hb, extra, opt);
   } catch (const std::exception& e) {
     std::cerr << "ecce-contacts: " << file << ": " << e.what() << "\n";
     return 1;
