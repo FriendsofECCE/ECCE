@@ -131,10 +131,11 @@ with tempfile.TemporaryDirectory(prefix='eccese_bo_') as work:
     check(len(ch) == 6 and all(0.9 < o < 1.0 for o in ch), 'benzene: six C-H single bonds', ch)
 
     # The monitor forwards the raw block; the client runs ecceqm.parse on it (JobParser::storeProperty).
+    # Message fields are NUL-separated (MSG_SEP); only the block's own lines end in newlines.
     sent = monitor(texts['water'])
-    check(re.search(r'^BONDORDER\n\d+\nbegin bond_orders mayer\b.*\n0 1 O H [\d.]+ [\d.]+\n0 2 O H [\d.]+ [\d.]+\n'
-                    r'end bond_orders', sent, re.M),
-          'eccese.desc: the job monitor sends the water bond_orders block as BONDORDER', sent[:400])
+    check(re.search(r'\0BONDORDER\0\d+\0begin bond_orders mayer\b.*\n0 1 O H [\d.]+ [\d.]+\n0 2 O H [\d.]+ [\d.]+\n'
+                    r'end bond_orders', sent),
+          'eccese.desc: the job monitor sends the water bond_orders block as BONDORDER', sent[:400].replace('\0', '|'))
     seout = Path(work, 'water-client.seout')
     seout.write_text(texts['water'])
     desc = read_desc(str(PARSERS / 'eccese.desc'))
