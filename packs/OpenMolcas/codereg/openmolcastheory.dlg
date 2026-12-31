@@ -1,0 +1,27 @@
+# OpenMolcas Theory Details.  Memory is for the whole job, in GB; ai.openmolcas
+# writes it in MB, which MOLCAS_MEM takes.  The basis sets are names of
+# OpenMolcas's own library (ANO-RCC for CASPT2 as usual).
+dialog title="ECCE OpenMolcas Editor: Theory Details" minwidth=380
+
+box label="Basis Set" cols=1
+combo name=ES.Theory.OpenMolcas.Basis label="Basis set:" choices="ANO-RCC-VDZP|ANO-RCC-VTZP|ANO-RCC-MB|ANO-S-VDZP|ANO-S-MB|cc-pVDZ|cc-pVTZ|cc-pVQZ|aug-cc-pVDZ|DEF2-SVP|DEF2-TZVP|6-31G|STO-3G" default=ANO-RCC-VDZP export=1
+
+list MULTI = CASSCF|CASPT2
+box label="Active Space" cols=1 when="theory in @MULTI"
+int name=ES.Theory.CAS.Electrons label="Electrons in the active orbitals:" default=2 hard="[1..)" export=1
+int name=ES.Theory.CAS.Orbitals label="Active orbitals:" default=2 hard="[1..)" export=1
+int name=ES.Theory.CAS.Roots label="States averaged (equal weights):" default=1 hard="[1..)" export=1
+note label="The other electrons fill doubly occupied (inactive) orbitals; ECCE counts them. Theory CASPT2 adds second-order perturbation theory on top of CASSCF."
+
+# The CASPT2 shifts are in hartree, as OpenMolcas reads them.
+box label="CASPT2" cols=1 when="theory==CASPT2"
+combo name=ES.Theory.CASPT2.Kind label="With several states:" choices="SS-CASPT2|MS-CASPT2|XMS-CASPT2" default=MS-CASPT2 export=1
+float name=ES.Theory.CASPT2.IPEA label="IPEA shift:" default=0.25 hard="[0.0..)" unit=Hartree export=1
+float name=ES.Theory.CASPT2.Imaginary label="Imaginary shift:" default=0.0 hard="[0.0..)" unit=Hartree export=1
+note label="The IPEA shift is 0.25 hartree as usual; 0 switches it off."
+
+box label="SCF Convergence" cols=2
+int name=ES.Theory.SCF.ConvergenceIterations label="Max. Iterations:" default=100 hard="[1..)" export=1
+
+box label="Memory" cols=1
+int name=ES.Theory.SCF.Memory label="Memory, whole job:" default=2 hard="[1..4096]" unit=Gigabytes export=1

@@ -1,0 +1,389 @@
+   This run of MOLCAS is using the pymolcas driver
+
+                             OPE
+                             OPE          NMOL  CASOP  ENMOLC A   SO
+                 OPE        NMOLC        AS  OP EN  MO LC     AS  OP
+                OPENM       OL CA        SO  PE NM  OL CA     SOP EN
+                OP EN      MO   LC       AS  OP ENMOL  CASO   PENMOL
+                OP  EN     MO   LC       AS  OP EN     MO     LC ASO
+               OP   E  NMOL  C  AS       OP  EN MO     LC     AS  OP
+               OP  E   NMO   LC AS        OPEN  MO     LCASOP EN   M
+               O  PEN   MO  LCA  SO
+            OPE   NMO   L   CAS    OP
+        OPENMOL  CASOP     ENMOL   CASOPE
+     OPENMOLCA   SOPENMOLCASOPEN   MOLCASOPE
+    OPENMOLCAS   OP           EN   MOL    CAS
+    OPENMOLCAS       OP  ENM        O     LCA
+    OPENMOLCAS    OPEN  MOLCASO     P  E  NMO
+    OPENMOLCAS     OP               E  N  MOL
+    OPENMOLCA   SO           PENM   O  L  CAS    OPEN    MO    LCAS
+    OPENMOLCA   SOP           ENM   O  L  CAS   OP  EN  MOLC  AS   O
+    OPENMOLCA   SOPE           NM      O  LCA   S      OP  EN MO
+    OPENMOLC                AS         O  PEN   M      OL  CA  SOPE
+    OPENMO        LCASOPE  NMOL        C  ASO   P      ENMOLC     AS
+    OPE     NMO      LCA  SO     P     E   NM   OL  CA SO  PE N   MO
+          OPENMOLCA            SOPE   NMO        LCAS  O    P  ENMO
+     OPENMOLCASOPENMOLCASOPENMOLCASOPENMOLCA
+        OPENMOLCASOPENMOLCASOPENMOLCASOPE
+            OPENMOLCASOPENMOLCASOPENM
+               OPENMOLCASOPENMOLCA        version: v25.02 ?
+                   OPENMOLCASO
+                       OPE                tag:
+
+ OpenMolcas is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License version 2.1.
+ OpenMolcas is distributed in the hope that it will be useful, but it
+ is provided "as is" and without any express or implied warranties.
+ For more details see the full text of the license in the file
+ LICENSE or in <http://www.gnu.org/licenses/>.
+
+                 Copyright (C) The OpenMolcas Authors
+           For the author list and the recommended citation,
+                   consult the file CONTRIBUTORS.md
+
+           *************************************************
+           * pymolcas version py2.29                       *
+           *   build 2f8d777f21d20b08e5f6458b1114f486      *
+           *   (after the EMIL interpreter by V. Veryazov) *
+           *************************************************
+
+
+   ------------------------------------------------------------
+  |
+  |           Project: h2_rhf_30
+  |    Submitted from: /work/run
+  |      Scratch area: /work/scratch/h2_rhf_30
+  |   Save outputs to: /work/run
+  |            Molcas: /usr/share/openmolcas
+  |
+  | Scratch area is empty
+  |
+  |    MOLCAS_DRIVER = /usr/bin/pymolcas
+  |    MOLCAS_NPROCS = 1
+  |    MOLCAS_SOURCE = /usr/share/openmolcas
+  | MOLCAS_STRUCTURE = 0
+  |
+   ------------------------------------------------------------
+
+++ ---------   Input file   ---------
+
+>>> EXPORT MOLCAS_MEM = 2048
+
+&GATEWAY
+  Title = test
+  Coord
+  2
+  Angstrom
+  H 0.0 0.0 0.0
+  H 0.0 0.0 3.0
+  Basis = cc-pVDZ
+  Group = NoSym
+
+&SEWARD
+
+&SCF
+  Charge = 0
+  Iterations = 100
+
+-- ----------------------------------
+
+>>> EXPORT MOLCAS_MEM = 2048
+
+--- Start Module: gateway at Wed Dec 30 21:59:51 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &GATEWAY
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 636088
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+ Title:
+                                              test                                      
+
+
+++    Symmetry information:
+      ---------------------
+
+                    Character Table for C1 
+
+                             E  
+                    a        1  x, y, xy, Rz, z, xz, Ry, yz, Rx, I
+--
+
+
+++    Basis set information:
+      ----------------------
+
+
+      Basis set label: H.CC-PVDZ.........
+
+      Electronic valence basis set:
+      ------------------
+      Associated Effective Charge   1.000000 au
+      Associated Actual Charge      1.000000 au
+      Nuclear Model: Point charge
+
+      Shell  nPrim  nBasis  Cartesian Spherical Contaminant
+         s       4       2        X                  
+         p       1       1        X                  
+--
+
+
+++    Molecular structure info:
+      -------------------------
+
+                    ************************************************ 
+                    **** Cartesian Coordinates / bohr, angstrom **** 
+                    ************************************************ 
+
+     Center  Label                x              y              z                     x              y              z
+        1      H1               0.000000       0.000000       0.000000              0.000000       0.000000       0.000000
+        2      H2               0.000000       0.000000       5.669178              0.000000       0.000000       3.000000
+--
+
+
+            Nuclear Potential Energy              0.17639240 au
+
+--- Stop Module: gateway at Wed Dec 30 21:59:52 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /work/run
+
+--- Start Module: seward at Wed Dec 30 21:59:52 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &SEWARD
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 636091
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+               SEWARD will generate:
+                  Multipole Moment integrals up to order  2
+                  Kinetic Energy integrals
+                  Nuclear Attraction integrals (point charge)
+                  One-Electron Hamiltonian integrals
+                  Velocity integrals
+                  Orbital angular momentum around ( 0.0000  0.0000  2.8346 )
+                  Velocity quadrupole around ( 0.0000  0.0000  2.8346 )
+                  Two-Electron Repulsion integrals
+
+ Title:
+                                              test                                      
+
+
+                   Integrals are discarded if absolute value <: 1.00E-14
+                   Integral cutoff threshold is set to       <: 1.00E-16
+
+            Nuclear Potential Energy              0.17639240 au
+
+
+      Basis set specifications :
+      Symmetry species         a  
+      Basis functions           10
+
+
+      Input file to MOLDEN was generated!
+
+--- Stop Module: seward at Wed Dec 30 21:59:53 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: h2_rhf_30.GssOrb h2_rhf_30.guessorb.h5 h2_rhf_30.guessorb.molden xmldump
+    saved to directory /work/run
+--- Module seward spent 1 second ---
+
+*** symbolic link created: INPORB -> h2_rhf_30.GssOrb
+--- Start Module: scf at Wed Dec 30 21:59:53 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                                &SCF
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 636127
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+++    Input section:
+      --------------
+
+      Header of the integral files:
+      
+       Integrals generated by Gateway/Seward, Wed Dec 30 21:59:52 2026
+
+
+      Cartesian coordinates in angstrom:
+      -----------------------------------------------------
+      No.  Label        X            Y            Z        
+      -----------------------------------------------------
+       1   H1         0.00000000   0.00000000   0.00000000
+       2   H2         0.00000000   0.00000000   3.00000000
+      -----------------------------------------------------
+      Nuclear repulsion energy =    0.17639240
+--
+
+++    Orbital specifications:
+      -----------------------
+
+      Symmetry species               1
+                                     a
+      Frozen orbitals                0
+      Occupied orbitals              1
+      Secondary orbitals             9
+      Deleted orbitals               0
+      Total number of orbitals      10
+      Number of basis functions     10
+--
+
+      Molecular charge                           0.000
+
+++    Optimization specifications:
+      ----------------------------
+
+      SCF Algorithm: Conventional
+      Minimized density differences are used
+      Number of density matrices in core                 5
+      Maximum number of NDDO SCF iterations            100
+      Maximum number of HF SCF iterations              100
+      Threshold for SCF energy change             1.00E-09
+      Threshold for density matrix                1.00E-04
+      Threshold for Fock matrix                   1.50E-04
+      Threshold for linear dependence             1.00E-09
+      Threshold at which DIIS is turned on        1.50E-01
+      Maximum depth in the DIIS procedure                5
+      Maximum depth in the BFGS Hessian update          30
+      Threshold at which QNR/C2DIIS is turned on  7.50E-02
+      Threshold for Norm(delta) (QNR/C2DIIS)      1.00E-03
+      All orbitals punched on: SCFORB
+--
+
+      Input vectors read from INPORB
+      Orbital file label: *Guess orbitals
+
+
+++ Convergence information
+                                   SCF        iterations: Energy and convergence statistics
+
+Iter     Tot. SCF        One-elec.       Two-elec.     Energy      Max Dij or  Max Fij      DNorm      TNorm      AccCon     Time
+         Energy          Energy          Energy        Change      Delta Norm                                                in Sec.
+   1    -0.768756470    -1.366680685     0.421531812   0.00E+00    3.21E-01*   1.45E-01*    3.19E+00   2.24E+00   None         0.
+   2    -0.824868375    -1.367191676     0.365930898  -5.61E-02*   5.35E-02*   2.46E-02*    9.49E-01   2.09E+00   EDIIS        0.
+   3    -0.826402961    -1.360667204     0.357871839  -1.53E-03*   1.15E-04*   4.98E-03*    6.38E-02   2.06E+00   c2DIIS       0.
+   4    -0.826447843    -1.359117707     0.356277460  -4.49E-05*   9.30E-06    1.52E-05     1.60E-04   2.06E+00   QNRc2DIIS    0.
+   5    -0.826447844    -1.359115936     0.356275688  -3.20E-10    1.42E-06    1.85E-06     1.42E-06   2.06E+00   QNRc2DIIS    0.
+
+       Convergence after   5 Macro Iterations
+--
+
+ *****************************************************************************************************************************
+ *                                                                                                                           *
+ *                                             SCF/KS-DFT Program, Final results                                             *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                       Final Results                                                       *
+ *                                                                                                                           *
+ *****************************************************************************************************************************
+
+::    Total SCF energy                                 -0.8264478437
+      One-electron energy                              -1.3591159356
+      Two-electron energy                               0.3562756884
+      Nuclear repulsion energy                          0.1763924035
+      Kinetic energy (interpolated)                     0.6832966370
+      Virial theorem                                    1.2095008215
+      Total spin, S(S+1)                                0.0000000000
+      Total spin, S                                     0.0000000000
+      Max non-diagonal density matrix element           0.0000023827
+      Max non-diagonal Fock matrix element              0.0000002793
+
+
+      All orbitals with orbital energies smaller than  E(LUMO)+0.5 are printed
+
+++    Molecular orbitals:
+      -------------------
+
+      Title: SCF orbitals
+
+      Molecular orbitals for symmetry species 1: a  
+
+          Orbital            1         2    
+          Energy           -0.3233   -0.1158
+          Occ. No.          2.0000    0.0000
+
+        1 H1     1s         0.5075   -0.5466
+        2 H1     *s         0.1873   -0.2033
+        3 H1     *px       -0.0000   -0.0000
+        4 H1     *py        0.0000    0.0000
+        5 H1     *pz        0.0061    0.0078
+        6 H2     1s         0.5075    0.5466
+        7 H2     *s         0.1873    0.2033
+        8 H2     *px        0.0000   -0.0000
+        9 H2     *py       -0.0000   -0.0000
+       10 H2     *pz       -0.0061    0.0078
+--
+
+
+++    Molecular charges:
+      ------------------
+
+      Mulliken charges per centre and basis function type
+      ---------------------------------------------------
+
+                H1      H2    
+      1s       0.7311  0.7311
+      *s       0.2686  0.2686
+      *px      0.0000  0.0000
+      *pz      0.0002  0.0002
+      *py      0.0000  0.0000
+      Total    1.0000  1.0000
+
+      N-E      0.0000 -0.0000
+
+      Total electronic charge=    2.000000
+
+      Total            charge=   -0.000000
+--
+
+
+++    Molecular properties:
+      ---------------------
+
+      Charge (e):
+                      =   -0.0000
+      Dipole Moment (debye):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0000
+                   X= -3.1565E-16               Y=  2.4278E-16               Z= -2.7090E-14           Total=  2.7093E-14
+      Quadrupole Moment (debye*angstrom):
+      Origin of the operator (angstrom)=    0.0000    0.0000    1.5000
+                  XX= -3.4819E+00              XY=  9.0721E-33              XZ= -4.9363E-16              YY= -3.4819E+00
+                  YZ=  6.0825E-16              ZZ= -1.9008E+00
+      In traceless form (debye*angstrom)
+                  XX= -7.9055E-01              XY=  1.3608E-32              XZ= -7.4044E-16              YY= -7.9055E-01
+                  YZ=  9.1237E-16              ZZ=  1.5811E+00
+--
+
+
+      Input file to MOLDEN was generated!
+
+ ###############################################################################
+ ###############################################################################
+ ###                                                                         ###
+ ###                                                                         ###
+ ###    WARNING: RunFile label nBas                                          ###
+ ###    was used       72 times                                              ###
+ ###                                                                         ###
+ ###                                                                         ###
+ ###############################################################################
+ ###############################################################################
+--- Stop Module: scf at Wed Dec 30 21:59:54 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: h2_rhf_30.scf.molden h2_rhf_30.ScfOrb h2_rhf_30.scf.h5 xmldump
+    saved to directory /work/run
+
+.##################.
+.# Happy landing! #.
+.##################.
+
+    Timing: Wall=2.62 User=1.75 System=0.45
