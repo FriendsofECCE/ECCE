@@ -6,7 +6,7 @@ Each case runs on a throwaway $ECCE_REALUSERHOME; no Apache is needed.
     tests/dataserver/admin_access_test.py CASE
 
 CASE is one of: reserved, shares, lock, adduser, module, lockinput, lockbusy,
-profilestale, recipient, bulk, deleteprofile.
+profilestale, recipient, bulk, deleteprofile, dashsave.
 """
 
 import atexit
@@ -40,6 +40,7 @@ def check(condition, message):
     print(("ok - " if condition else "not ok - ") + message)
     if not condition:
         failures.append(message)
+    return condition
 
 
 def make_home(users):
@@ -531,10 +532,84 @@ def case_deleteprofile():
           "an unused profile and its catalog assignments are deleted together")
 
 
+def case_dashsave():
+    """The web dashboard's compute-resource save keeps what its form does not show."""
+    from ecce_server_tui.profiles import VERSION, load_profile
+    home = make_home({})
+    admin = services.AdminService(home, _fake_ecce_home(home))
+    admin.store.save_profile_definition("lab", empty_profile())
+    source = home / "cluster-v4.json"
+    source.write_text(json.dumps({
+        "format": "ecce-configuration", "version": 4, "dataServers": [],
+        "jobCreationCodes": ["NWChem"],
+        "computeResources": [{
+            "name": "Cluster", "host": "cluster.example.org", "processors": 64,
+            "nodes": 2, "allocationAccounts": 0, "queueManager": "Slurm",
+            "codes": [{"name": "NWChem", "program": "/opt/nwchem/bin/nwchem",
+                       "moreSettings": [{"name": "gpu", "value": "1"}]}],
+            "queues": [
+                {"name": "gpu", "maxProcessors": 64, "maxGpus": 4,
+                 "gpuTypes": "a100", "gpuRequest": "--gpus-per-node=$gpus"},
+                {"name": "cpu", "maxProcessors": 128},
+            ],
+            "settings": [{"name": "shell", "value": "/bin/bash"}],
+            "moreSettings": [{"name": "requestlines", "value": "#SBATCH --constraint=fat"}],
+            "runDirectory": "/scratch/ecce",
+        }],
+    }))
+    original = load_profile(source)["computeResources"][0]
+    catalog = admin.store.load_catalog()
+    item_id = admin.store.new_catalog_id()
+    catalog["computeResources"][item_id] = original
+    admin.store.save_catalog(catalog)
+    db = admin.store.load()
+    db["profileCatalogs"]["lab"] = {"dataServers": [], "computeResources": [item_id]}
+    admin.store.save(db)
+
+    # What app.js sends: the form's fields only; its code editor rebuilds
+    # each code without moreSettings.
+    shown = admin.get_compute_resource(item_id)
+    values = {key: shown[key] for key in ("name", "host", "processors", "nodes",
+                                          "allocationAccounts", "queueManager",
+                                          "codes", "queues", "settings")}
+    values["nodes"] = 3
+    values["codes"] = [{k: v for k, v in code.items() if k != "moreSettings"}
+                       for code in shown["codes"]]
+    try:
+        admin.save_compute_resource(values, item_id)
+        error = ""
+    except ValueError as exc:
+        error = str(exc)
+    if not check(not error, f"an unrelated edit saves ({error!r})"):
+        return
+    saved = admin.store.load_catalog()["computeResources"][item_id]
+    check(saved["nodes"] == 3, "the edited field is saved")
+    check(saved.get("moreSettings") == original["moreSettings"],
+          f"the resource's moreSettings survive ({saved.get('moreSettings')!r})")
+    check(saved.get("runDirectory") == "/scratch/ecce",
+          f"the run directory survives ({saved.get('runDirectory')!r})")
+    check(saved["codes"][0].get("moreSettings") == [{"name": "gpu", "value": "1"}],
+          f"a code's moreSettings survive ({saved['codes'][0].get('moreSettings')!r})")
+    gpu, cpu = saved["queues"]
+    check((gpu.get("maxGpus"), gpu.get("gpuTypes"), gpu.get("gpuRequest")) ==
+          (4, "a100", "--gpus-per-node=$gpus"), f"the GPU queue keeps its GPU fields ({gpu!r})")
+    check("maxGpus" not in cpu, f"a queue without GPUs gains no maxGpus (#1597) ({cpu!r})")
+    check(saved["settings"] == original["settings"], "the machine settings survive")
+    check(not {"vendor", "model", "processor"} & set(saved),
+          f"no version-2 machine descriptors are written ({sorted(saved)!r})")
+    client = admin.store.load_profile("lab")
+    check(client["version"] == VERSION == 4, f"the client profile stays version 4 ({client['version']!r})")
+    resource = client["computeResources"][0]
+    check(resource.get("moreSettings") == original["moreSettings"] and
+          resource.get("runDirectory") == "/scratch/ecce",
+          "students' clients receive the moreSettings and run directory")
+
+
 CASES = {"reserved": case_reserved, "shares": case_shares, "lock": case_lock,
          "adduser": case_adduser, "module": case_module, "lockinput": case_lockinput,
          "lockbusy": case_lockbusy, "profilestale": case_profilestale,
-         "recipient": case_recipient, "bulk": case_bulk, "deleteprofile": case_deleteprofile}
+         "recipient": case_recipient, "bulk": case_bulk, "deleteprofile": case_deleteprofile,
+         "dashsave": case_dashsave}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in CASES:
