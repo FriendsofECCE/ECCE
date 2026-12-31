@@ -1595,8 +1595,35 @@ bool ModelDiagram::build(const Input& in,
    const bool lfEligible = frags[0].kind == FragmentOrbitals::METAL &&
                        frags[1].kind == FragmentOrbitals::LIGAND && in.rightAtoms.size() >= 2 &&
                        FragmentOrbitals::isTransitionMetal(in.symbols[in.leftAtoms[0]]);
-   const bool lfView = in.ligandFieldView && lfEligible;
+   //  With no choice made, the view is on for an octahedral complex: six ligand
+   //  atoms nearest the metal, and levels labelled t2g and eg (the group is Oh
+   //  or near it; a pick that lowers the group gives other labels).
+   bool octahedral = false;
+   if (lfEligible && in.ligandFieldAuto && !in.showAll && !in.piOnly) {
+      const int m = in.leftAtoms[0];
+      vector<double> r;
+      for (size_t k = 0; k < in.rightAtoms.size(); k++) {
+         const int a = in.rightAtoms[k];
+         double d2 = 0.0;
+         for (int x = 0; x < 3; x++) {
+            const double d = in.coordsAng[3*a + x] - in.coordsAng[3*m + x];
+            d2 += d*d;
+         }
+         r.push_back(sqrt(d2));
+      }
+      std::sort(r.begin(), r.end());
+      const bool six = r.size() >= 6 && r[5] - r[0] < 0.1 && (r.size() == 6 || r[6] - r[5] > 0.3);
+      bool t2g = false, eg = false;
+      for (size_t c = 0; c < cl.size(); c++) {
+         const string ir = lower(cl[c].irrep);
+         if (ir == "t2g") t2g = true;
+         if (ir == "eg") eg = true;
+      }
+      octahedral = six && t2g && eg;
+   }
+   const bool lfView = (in.ligandFieldView || octahedral) && lfEligible;
    out.lfApplicable = lfEligible;
+   out.lfOn = lfView;
    if (lfView) {
       int homo = -1, metalHomo = -1;
       for (size_t c = 0; c < cl.size(); c++) {
@@ -2355,7 +2382,8 @@ bool ModelDiagram::build(const Input& in,
                       " % of it is on the metal, otherwise \xCF\x80 acceptor when its ligand partner is empty and "
                       "\xCF\x80 donor when it is filled. \xCE\x94o is the arrow in the calculation column between t2g and eg*, "
                       "to scale; for a Hartree\xE2\x80\x93" "Fock calculation it carries no number, because Hartree\xE2\x80\x93" "Fock "
-                      "virtual orbitals lie far too high and overestimate the gap.";
+                      "virtual orbitals lie far too high and overestimate the gap. An octahedral complex opens in "
+                      "this view; untick Ligand-field view for the full diagram.";
       if (out.foldedAny)
          out.about += "\n\nThe levels counted in the note under the diagram are model levels that sit almost entirely on the " + rightName.formula +
                       " and take no part in the interaction; they are counted, not drawn, in the calculation's column as well. "

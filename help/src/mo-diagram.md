@@ -150,7 +150,9 @@ as a tip.
 ## Ligand-field view
 
 For a transition-metal complex, tick **Ligand-field view** to draw the
-diagram as the textbook does. Empty levels that sit on the ligands, such as
+diagram as the textbook does. An octahedral complex (six ligand atoms around
+the metal, levels labelled t2g and eg) opens with the box already ticked;
+untick it for the full diagram. Empty levels that sit on the ligands, such as
 CO π*, are counted under the diagram instead of drawn. The ligand-heavy partner
 of the metal t2g (t2g*) stays, and when a ligand has two σ donor sets (CO 4σ
 and 5σ) only the upper one is drawn; the lower one is counted under the diagram

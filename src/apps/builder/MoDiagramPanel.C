@@ -670,11 +670,16 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
   views->Add(p_symmetryLabels, 0, wxALIGN_CENTER_VERTICAL|wxALL, 4);
 
   p_ligandField = new ewxCheckBox(this, wxID_ANY, _("Ligand-field view"));
-  p_ligandField->SetValue(getenv("ECCE_MODIAGRAM_LFVIEW") != 0);
+  //  ECCE_MODIAGRAM_LFVIEW=0 or 1 stands for the user's choice; unset, the
+  //  view is on for an octahedral complex until the box is clicked (#162).
+  if (const char *lf = getenv("ECCE_MODIAGRAM_LFVIEW"))
+    p_lfChoice = string(lf) == "0" ? 0 : 1;
+  p_ligandField->SetValue(p_lfChoice == 1);
   p_ligandField->SetToolTip("Complexes: hide the empty ligand-centred levels "
                             "(such as CO pi*) above the d levels, leaving the "
                             "textbook picture. Transitions into the hidden "
-                            "levels are charge transfer, not d-d");
+                            "levels are charge transfer, not d-d. On by default "
+                            "for an octahedral complex");
   p_ligandField->Enable(false);
 
   //  The fragment-orbital diagram draws only what interacts with the
@@ -766,7 +771,10 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
   p_constructLabels->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onShowEnergies, this);
   p_symmetryLabels->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onShowEnergies, this);
   p_showAll->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onFragmentChanged, this);
-  p_ligandField->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onFragmentChanged, this);
+  p_ligandField->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& event) {
+    p_lfChoice = p_ligandField->IsChecked() ? 1 : 0;
+    onFragmentChanged(event);
+  });
   p_about->Bind(wxEVT_BUTTON, &MoDiagramPanel::onAbout, this);
   p_export->Bind(wxEVT_BUTTON, &MoDiagramPanel::onExport, this);
 
@@ -3670,6 +3678,7 @@ void MoDiagramPanel::buildOnce()
   bool modelDrawn = false;
   bool modelFolded = false;
   bool modelLfApplicable = false;
+  bool modelLfOn = false;
   string modelVerdict;
   bool modelVerdictOk = true;
   string lfCase, deltaText;            // Ligand-field view (#162): the case word, the Delta_o arrow
@@ -3794,7 +3803,8 @@ void MoDiagramPanel::buildOnce()
       in.rightCharge = charge - leftCharge;
       in.leftMetal = leftMetal;
       in.showAll = p_showAll != 0 && p_showAll->IsChecked();
-      in.ligandFieldView = p_ligandField != 0 && p_ligandField->IsChecked();
+      in.ligandFieldView = p_lfChoice == 1;
+      in.ligandFieldAuto = p_lfChoice < 0;
       in.piOnly = piOnlyApplied;
       in.hfOrbitals = hartreeFock(getCalculation());
       ModelDiagram::Result mr;
@@ -3822,6 +3832,7 @@ void MoDiagramPanel::buildOnce()
       modelDrawn = true;
       modelFolded = mr.foldedAny;
       modelLfApplicable = mr.lfApplicable;
+      modelLfOn = mr.lfOn;
       return true;
     };
 
@@ -4395,8 +4406,10 @@ void MoDiagramPanel::buildOnce()
   }
 
   if (!simplifiedNote.empty()) fragmentAbout += "\n\n**Simplified.** " + simplifiedNote;
-  if (p_ligandField != 0)
+  if (p_ligandField != 0) {
+    if (p_lfChoice < 0) p_ligandField->SetValue(modelDrawn && modelLfOn);
     p_ligandField->Enable(modelDrawn && (modelLfApplicable || p_ligandField->IsChecked()));
+  }
   if (p_showAll != 0)
     p_showAll->Enable((foDrawn && !modelDrawn) ||
                       (modelDrawn && (modelFolded || p_showAll->IsChecked())) ||

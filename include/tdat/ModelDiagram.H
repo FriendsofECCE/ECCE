@@ -78,10 +78,12 @@ class ModelDiagram
       bool leftMetal;                      // ionic d count, not neutral
       bool showAll;                        // draw the ligand-internal levels too
       bool ligandFieldView;                // fold empty ligand-centred levels above the d levels
+      bool ligandFieldAuto;                // no choice made: the view is on for an octahedral complex
       bool piOnly;                         // planar molecule: only the levels that change sign in the plane
       bool hfOrbitals;                     // Hartree-Fock orbitals: Delta_o gets no number
       Input() : charge(0), multiplicity(1), leftCharge(0), rightCharge(0),
-                leftMetal(false), showAll(false), ligandFieldView(false), piOnly(false), hfOrbitals(false) {}
+                leftMetal(false), showAll(false), ligandFieldView(false), ligandFieldAuto(false), piOnly(false),
+                hfOrbitals(false) {}
     };
 
     struct Result
@@ -97,6 +99,7 @@ class ModelDiagram
       double overlapMin, overlapMax;
       bool   haveDeltaO;
       bool   lfApplicable;             // a complex: the Ligand-field view means something
+      bool   lfOn;                     // the Ligand-field view was applied
       bool   foldedAny;                // ligand-internal levels were folded into bars
       double deltaCalcEv;
       string lfCase;                   // Ligand-field view: "σ only", "π donor", "π acceptor"
@@ -104,7 +107,7 @@ class ModelDiagram
       double deltaLowEv, deltaHighEv;  // its ends, the calculated t2g and eg* (eV)
       string deltaText;                // its label
       Result() : verdictOk(true), valenceLevels(0), inversions(0),
-                 overlapMin(0), overlapMax(0), haveDeltaO(false), lfApplicable(false), foldedAny(false),
+                 overlapMin(0), overlapMax(0), haveDeltaO(false), lfApplicable(false), lfOn(false), foldedAny(false),
                  deltaCalcEv(0), deltaArrow(false), deltaLowEv(0), deltaHighEv(0) {}
     };
 

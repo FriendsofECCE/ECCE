@@ -83,6 +83,13 @@ refusal text plus "use the MOs panel"), keep the old drawing.
   the title, and draws Delta_o as an arrow in the calculation column (no number
   when the theory category is SCF: HF virtuals overestimate it, 17.4 eV for
   Cr(CO)6). Dump lines `case:`/`deltao:`; scene calcboxes `deltao x top bottom`.
+  The view is ON by default for an octahedral complex (Input::ligandFieldAuto
+  while the box has not been clicked: six nearest ligand atoms within 0.1 A,
+  the next 0.3 A further out, and model levels labelled t2g and eg; never with
+  "Show all" or pi-only). ECCE_MODIAGRAM_LFVIEW=0/1 stands for a click. So
+  capture.py pins LFVIEW=0 for every orca-crco6* golden except -lfview, and a
+  test that wants every ligand set on an Oh complex must set it too
+  (modiagram_sketch_zoom_test does).
 - Phase sketches: a fragment column of several atoms of one element carries the
   sign and size of each atom's s coefficient, or its p vector, of the set's first
   orbital (`sketchPhases`, drawn by `MoDiagramCanvas::drawSketch`), in the
