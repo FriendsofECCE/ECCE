@@ -48,9 +48,11 @@ def main():
     elif 'Nuclear coordinates' in head:
         rows = [l.split() for l in lines[1:] if re.match(r'\s+[A-Za-z]+\d*(?:\s+-?\d+\.\d+){3}\s*$', l)]
         if rows:
-            n = len(rows)
-            print('key: GEOMTRACE\nsize:\n%d 3\nrowlabels:\n%s\ncolumnlabels:\nX Y Z\nvalues:\n%s\nunits:\nAngstrom\nEND'
-                  % (n, ' '.join(str(i + 1) for i in range(n)), '\n'.join(' '.join(r[1:]) for r in rows)))
+            # One frame of a series of tables: without the leading frame count in its size
+            # the client refuses the block and stores nothing. Labels are O1, H2, ...
+            names = [re.match(r'[A-Za-z]+', r[0]).group(0).capitalize() for r in rows]
+            put('GEOMTRACE', '1 %d 3' % len(rows), '\n'.join(' '.join(r[1:]) for r in rows), 'Angstrom',
+                'rowlabels:\n%s\ncolumnlabels:\nX Y Z\n' % ' '.join(names))
     elif 'Energy Statistics' in head:
         steps = [l.split() for l in lines[1:] if re.match(r'\s+\d+\s+-?\d+\.\d{8}\s', l)]
         # Step 1 belongs to the starting geometry, which has no row of GEOMTRACE.

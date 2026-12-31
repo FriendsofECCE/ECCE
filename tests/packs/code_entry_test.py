@@ -56,7 +56,7 @@ WANT = {
 }
 Q, SE, PER, MD = ('Molecular quantum chemistry', 'Semi-empirical and tight binding',
                   'Periodic (solids and surfaces)', 'Molecular dynamics')
-CATEGORY = {'ecceqm_es': Q, 'gaussian16_es': Q, 'orca_es': Q, 'nwchem_es': Q, 'psi4_es': Q,
+CATEGORY = {'ecceqm_es': Q, 'gaussian16_es': Q, 'orca_es': Q, 'nwchem_es': Q, 'psi4_es': Q, 'openmolcas_es': Q,
             'xtb_es': SE, 'mopac_es': SE, 'eccese_es': SE,
             'cp2k_es': PER, 'qe_es': PER, 'eccepw_es': PER,
             'gromacs_md_study': MD, 'gromacs_md_run': MD, 'lammps_es': MD, 'eccemd_es': MD,

@@ -2,6 +2,7 @@
   <!-- OpenMolcas (#1540).  build_pack.py needs a comment right before each block. -->
   <ResourceType name="openmolcas_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="OpenMolcas">
+    <Category>Molecular quantum chemistry</Category>
     <SortPriority>75</SortPriority>
     <ListPlace group="quantum" order="65"/>
     <CodeEntry short="OpenMolcas" colour="#5b4a8a"
