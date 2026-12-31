@@ -7431,7 +7431,10 @@ if(PYTHON3_EXECUTABLE)
       eccecommxt eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
       ${XercesC_LIBRARIES})
     add_test(NAME spawn_jobmaster_args COMMAND spawn_jobmaster_args_test)
-    set_tests_properties(spawn_jobmaster_args PROPERTIES TIMEOUT 60)
+    # The libraries it links read $ECCE_HOME when they load, before main;
+    # every ECCE program runs with it set.
+    set_tests_properties(spawn_jobmaster_args PROPERTIES TIMEOUT 60
+      ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
   endif()
   # tests/backgroundwork: the threads of panels that may close meanwhile.
   add_executable(background_work_check tests/backgroundwork/background_work.C)
