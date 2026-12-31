@@ -895,16 +895,26 @@ class ProfileDetailScreen(Screen):
     def save_job_creation_codes(self, selected: list[str] | None) -> None:
         if selected is None:
             return
-        self.profile["jobCreationCodes"] = sorted(set(selected), key=str.casefold)
+        # Apply only what the administrator added or removed in the dialog, so
+        # a code changed meanwhile by another administrator is kept.
+        shown = set(self.profile["jobCreationCodes"])
+        chosen = set(selected)
+
+        def change(profile: dict[str, Any]) -> None:
+            codes = (set(profile["jobCreationCodes"]) - (shown - chosen)) | (chosen - shown)
+            profile["jobCreationCodes"] = sorted(codes, key=str.casefold)
+
         try:
-            self.save()
-        except (ValueError, ProfileError, StoreError) as exc:
+            self.save(change)
+        except (OSError, ValueError, ProfileError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not add code", severity="error")
 
-    def save(self) -> None:
-        normalized = normalize_profile(self.profile)
-        self.app.store.save_profile_definition(self.profile_name, normalized)
-        self.refresh_profile_entries()
+    def save(self, change: Any) -> None:
+        """Re-read the profile, apply change and save, inside one lock."""
+        try:
+            self.app.store.update_profile_definition(self.profile_name, change)
+        finally:
+            self.refresh_profile_entries()
         self.app.notify("Profile saved.")
 
     def remove_entry(self) -> None:
@@ -921,7 +931,7 @@ class ProfileDetailScreen(Screen):
         if not confirmed:
             return
         try:
-            source, item_id, _entry = self.visible_entries[row_index]
+            source, item_id, entry = self.visible_entries[row_index]
             if source == "catalog":
                 with self.app.store.lock():
                     db = self.app.store.load()
@@ -933,9 +943,18 @@ class ProfileDetailScreen(Screen):
                 self.app.notify("Removed shared catalog item from this profile.")
             else:
                 collection = {"servers": "dataServers", "resources": "computeResources", "codes": "jobCreationCodes"}[self.section]
-                del self.profile[collection][int(item_id)]
-                self.save()
-        except (ValueError, ProfileError) as exc:
+                target = entry["name"] if collection == "jobCreationCodes" else entry
+
+                # Remove the entry the administrator saw, not whatever now
+                # sits at that index of a list another administrator changed.
+                def change(profile: dict[str, Any]) -> None:
+                    if target not in profile[collection]:
+                        raise ValueError(f"'{entry['name']}' was changed or removed meanwhile by "
+                                         "another administrator; the list has been reloaded.")
+                    profile[collection].remove(target)
+
+                self.save(change)
+        except (OSError, ValueError, ProfileError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not remove entry", severity="error")
 
 

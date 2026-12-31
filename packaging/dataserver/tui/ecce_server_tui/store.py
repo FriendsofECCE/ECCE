@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 class StoreError(ValueError):
@@ -24,6 +24,7 @@ class StoreError(ValueError):
 # made meanwhile by the web dashboard or another TUI.
 REVISION_KEY = "_revision"
 CATALOG_REVISION_KEY = "_revision"
+PROFILE_REVISION_KEY = "_revision"
 
 # Every hold of the lock is short (nobody holds it across human input), so a
 # few seconds of waiting means something is wrong; say so instead of hanging
@@ -234,18 +235,49 @@ class Store:
             return normalize_profile(profile)
 
     def load_profile_definition(self, name: str) -> dict[str, Any]:
-        """Load the editable profile file while holding the shared admin lock."""
+        """Load the editable profile file, remembering which version it was."""
         from .profiles import load_profile
 
         with self.lock():
-            return load_profile(self.profile_path(name))
+            profile = load_profile(self.profile_path(name))
+            profile[PROFILE_REVISION_KEY] = self.profile_revision(name)
+            return profile
+
+    def profile_revision(self, name: str) -> str | None:
+        try:
+            return hashlib.sha256(self.profile_path(name).read_bytes()).hexdigest()
+        except FileNotFoundError:
+            return None
 
     def save_profile_definition(self, name: str, profile: dict[str, Any]) -> None:
-        """Replace an editable profile file while holding the shared admin lock."""
+        """Replace an editable profile file under the shared admin lock.
+
+        A profile carrying a revision (from load_profile_definition or
+        profile_revision) is refused if the file changed since; None means
+        the file must still be absent.
+        """
         from .profiles import save_profile
 
         with self.lock():
-            save_profile(self.profile_path(name), profile)
+            if (PROFILE_REVISION_KEY in profile and
+                    profile[PROFILE_REVISION_KEY] != self.profile_revision(name)):
+                raise StoreError(
+                    f"The profile '{name}' was changed meanwhile by another "
+                    "administrator (the web dashboard or another TUI). Nothing "
+                    "was saved; reload and make the change again.")
+            data = {key: item for key, item in profile.items()
+                    if key != PROFILE_REVISION_KEY}
+            save_profile(self.profile_path(name), data)
+            profile[PROFILE_REVISION_KEY] = self.profile_revision(name)
+
+    def update_profile_definition(self, name: str,
+                                  change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+        """Re-read the profile, apply change and save it, all in one lock."""
+        with self.lock():
+            profile = self.load_profile_definition(name)
+            change(profile)
+            self.save_profile_definition(name, profile)
+            return profile
 
     @staticmethod
     def new_catalog_id() -> str:
