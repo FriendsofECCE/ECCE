@@ -5387,6 +5387,12 @@ holds it, `modiagram <name> zoompng 0` writes its picture to `<name>.png`,
 In the panel a click on a small sketch opens it, Esc or a click outside closes
 it. `tests/apps/modiagram_sketch_zoom_test.py` covers it.
 
+Builder script: `modiagram <name> core 0|1` sets **Show core orbitals** and
+writes the core levels drawn to `<name>.txt`; `modiagram <name> coreshown 0`
+only reports, `showcore 0|1`. The checkbox is on by default for molecules of
+up to five atoms; a choice is saved separately for those and for larger ones.
+`tests/apps/modiagram_core_pref_test.py` covers it.
+
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.

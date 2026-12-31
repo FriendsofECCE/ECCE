@@ -9009,6 +9009,9 @@ bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string
             if (!md->exportModel(outdir + "/" + w[1] + (svg ? ".svg" : ".png"), n))
               return s.fail("modiagram: no model diagram to export");
             out << "exported " << (svg ? "svg" : "png") << "\n";
+          } else if (w[2] == "coreshown") {
+            //  Whether Show core orbitals is ticked, without changing it.
+            out << "showcore " << (md->showCoreChecked() ? 1 : 0) << "\n";
           } else if (w[2] == "status") {
             out << "status " << md->statusText() << "\n";
           } else if (w[2] == "aufbau" || w[2] == "aufbaupng") {

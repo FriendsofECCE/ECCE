@@ -10053,6 +10053,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/local_file
     apps/fetch_dialog
     apps/modiagram_aufbau
+    apps/modiagram_core_pref
     apps/modiagram_degenerate_click
     apps/modiagram_fits_screen
     apps/modiagram_merged_label

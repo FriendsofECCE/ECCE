@@ -102,7 +102,8 @@ each as a non-bonding level named by its shell, for example F 1s, with a line to
 the atom it belongs to. An orbital counts as core when it is at least 90 % the
 orbitals of one element with the same angular momentum and lies among the
 deepest of them. The option is on by default for molecules of up to five atoms
-and off for larger ones; your choice is remembered. A one-atom calculation has
+and off for larger ones; your choice is remembered, separately for molecules of
+up to five atoms and for larger ones. A one-atom calculation has
 its own view and does not offer it.
 
 ## Shell names

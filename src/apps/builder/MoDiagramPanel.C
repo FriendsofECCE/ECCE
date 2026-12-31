@@ -240,6 +240,16 @@ static void trimUnconnectedFragment(MoColumn& column,
 }
 
 
+/**
+ * The saved Show core orbitals choice, one per size class: a tick on a
+ * diatomic must not draw the 1s levels of every larger molecule. Small
+ * molecules keep the original key, so their saved choice still holds.
+ */
+wxString MoDiagramPanel::coreKey(bool smallMolecule)
+{
+  return smallMolecule ? "/MoDiagram/ShowCore" : "/MoDiagram/ShowCoreLarge";
+}
+
 void MoDiagramPanel::setShowCore(bool on)
 {
   if (p_showCore == 0) return;
@@ -685,7 +695,7 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
   p_showCore->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& event) {
     ewxConfig *cfg = ewxConfig::getConfig("wxbuilder.ini");
     if (cfg) {
-      cfg->Write("/MoDiagram/ShowCore", p_showCore->GetValue());
+      cfg->Write(coreKey(p_coreSmallMolecule), p_showCore->GetValue());
       cfg->Flush();
     }
     onFragmentChanged(event);
@@ -4485,8 +4495,9 @@ void MoDiagramPanel::buildOnce()
   if (p_showCore != 0) {
     ewxConfig *cfg = ewxConfig::getConfig("wxbuilder.ini");
     bool stored = false;
-    bool on = elements.size() <= 5;
-    if (cfg && cfg->Read("/MoDiagram/ShowCore", &stored, false)) on = stored;
+    p_coreSmallMolecule = elements.size() <= 5;
+    bool on = p_coreSmallMolecule;
+    if (cfg && cfg->Read(coreKey(p_coreSmallMolecule), &stored, false)) on = stored;
     const char *env = getenv("ECCE_MODIAGRAM_SHOWCORE");
     if (env != 0) on = atoi(env) != 0;
     if (p_showCore->GetValue() != on) p_showCore->SetValue(on);

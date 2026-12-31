@@ -127,6 +127,7 @@ class MoDiagramPanel : public VizPropertyPanel,
       string sketchZoom(const string& what, double n, const string& path);
       bool showCoreChecked() const { return p_showCore != 0 && p_showCore->GetValue(); }
       void setShowCore(bool on);
+      static wxString coreKey(bool smallMolecule);
       /** Save the model diagram alone: SVG by the .svg ending, else PNG at scale x the window. */
       bool exportModel(const string& path, int scale);
       bool exportAufbau(const string& path, bool toScale, int width, int height);
@@ -251,6 +252,7 @@ class MoDiagramPanel : public VizPropertyPanel,
       wxCheckBox      *p_symmetryLabels;
       wxCheckBox      *p_showAll;
       wxCheckBox      *p_showCore = 0;     // core levels below an axis break (#827)
+      bool             p_coreSmallMolecule = true;  // up to five atoms: coreKey()
       wxCheckBox      *p_ligandField;
       wxButton        *p_about;
       wxButton        *p_export;
