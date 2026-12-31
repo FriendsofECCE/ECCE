@@ -43,7 +43,8 @@ WANT = {
     # New with the element: LAMMPS had neither; ECCE-MD and -PW have no old place in Preferences.
     'lammps_es': ('LAMMPS #c2185b', 'LAMMPS|Classical and reactive molecular dynamics and '
                   'minimisation with many force fields.|experimental', 'LAMMPS'),
-    'psi4_es': ('Psi4 #2f6f5e', 'Psi4|Interaction energies split into their parts (SAPT); HF, DFT and MP2.|',
+    'psi4_es': ('Psi4 #2f6f5e', 'Psi4|Interaction energies split into their parts (SAPT); HF, DFT, MP2, CCSD(T) '
+                'and excited states (TD-DFT).|',
                 'Psi4'),
     'openmolcas_es': ('OpenMolcas #5b4a8a', 'OpenMolcas|CASSCF and CASPT2 for molecules one configuration cannot '
                       'describe: excited states, bonds breaking.|', 'OpenMolcas'),

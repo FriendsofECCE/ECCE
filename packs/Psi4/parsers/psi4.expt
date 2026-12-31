@@ -38,6 +38,16 @@ else:
     names = {n.lower(): n for n in ('B3LYP', 'BLYP', 'BP86', 'CAM-B3LYP', 'M06-2X', 'PBE', 'PBE0', 'TPSS', 'wB97X-V')}
     settings += [('Category', 'DFT'), ('Theory', 'UDFT' if unrestricted else 'RDFT'),
                  ('ES.Theory.DFT.XCFunctionals', names.get(method, method))]
+td = re.search(r"\btdscf_excitations\(\s*\w+\s*,([^)]*)\)", deck)
+if td and settings[1][1] in ('SCF', 'DFT'):
+    args = dict(re.findall(r"(\w+)\s*=\s*['\"]?([\w.]+)", td.group(1)))
+    triplets = args.get('triplets', 'none').lower()
+    states = int(args['states']) if args.get('states', '').isdigit() else 10
+    # ai.psi4 asks for 2N states for N singlets and N triplets.
+    settings += [('ES.Theory.TDDFT.Use', '1'),
+                 ('ES.Theory.TDDFT.NStates', str(states // 2 if triplets == 'also' else states)),
+                 ('ES.Theory.TDDFT.Spin', {'also': 'Singlets and triplets', 'only': 'Triplets'}.get(triplets, 'Singlets')),
+                 ('ES.Theory.TDDFT.TDA', '1' if args.get('tda', '').lower() == 'true' else '0')]
 vib = re.search(r"\b(?:frequency|frequencies|freq)\(", deck)
 run = ('GeoVib' if opt else 'Vibration') if vib else 'Geometry' if opt else 'Energy'
 settings += [('RunType', run),

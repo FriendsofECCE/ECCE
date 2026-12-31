@@ -3,7 +3,8 @@
 Psi4 is a free quantum chemistry program. Use it in ECCE to split the interaction
 energy of two molecules into its parts with **SAPT0** (symmetry-adapted
 perturbation theory). It also does energies, geometries and vibrational frequencies with HF,
-DFT and MP2, and coupled-cluster energies (CCSD and CCSD(T)). It gives no orbitals in ECCE yet.
+DFT and MP2, coupled-cluster energies (CCSD and CCSD(T)) and excited states for a UV/Vis
+spectrum (TD-DFT, TD-HF and CIS). It gives no orbitals in ECCE yet.
 
 | Part | What it is |
 |---|---|
@@ -76,6 +77,38 @@ conventional. The core electrons are left uncorrelated unless you clear that box
 The cost of CCSD grows with the sixth power of the size of the molecule and that of (T)
 with the seventh, so keep the molecule small.
 
+## Example: the excited states of formaldehyde
+
+1. Build formaldehyde, H₂CO.
+2. Make a new Psi4 calculation, choose **RDFT**, the basis set **def2-SVP** and **Energy**.
+3. In **Theory Details**, choose the functional **PBE0**, tick **Calculate excited states**,
+   set **Number of states** to 5 and tick **Tamm-Dancoff approximation**. Launch it; the run
+   takes under a minute.
+4. Open **UV/Vis Spectrum** (group Electronic spectra) among the properties. The table
+   lists the states with their energy, wavelength and oscillator strength f; click a state
+   to see which orbitals it comes from.
+
+With PBE0/def2-SVP at a near-equilibrium structure:
+
+| State | eV | nm | f | Orbitals |
+|---|---|---|---|---|
+| 1 | 4.03 | 307 | 0.0000 | 8 → 9 (HOMO → LUMO) |
+| 2 | 8.56 | 145 | 0.1666 | 8 → 10 |
+| 3 | 9.26 | 134 | 0.0019 | 6 → 9 |
+
+The first state is the n → π* excitation of the C=O group: the electron goes from the
+oxygen lone pair to the π* orbital. Its f is zero because the transition is forbidden by
+symmetry, so it is in the table but not in the spectrum. The higher states need a basis set
+with diffuse functions (an aug- set) to be meaningful.
+
+**Singlets and triplets** gives N states of each spin; **Triplets** gives triplets only. Both
+need a restricted reference (RHF or RDFT); an open shell (UHF, UDFT) gives its states
+without a spin name. With **RHF** the method is TD-HF, or CIS with Tamm-Dancoff. Psi4
+has no excited states for TPSS and wB97X-V. The states are computed at the final
+structure of a **Geometry** run and at the structure as it is in an **Energy** run; other
+run types have none. The molecule is run without symmetry, so the states are the lowest N
+whatever their symmetry, and the UV/Vis panel shows the spin, not the symmetry.
+
 ## Install Psi4
 
 Psi4 does not come with ECCE. Install it where the jobs run (about 2 GB):
@@ -97,6 +130,7 @@ Then name the program, `~/psi4/env/bin/psi4` with its full path, in **Register M
   input; a def2 set brings its effective core potentials. Any other set is written into the
   input, and then it must have no effective core potentials.
 - The total energy and the coupled-cluster parts of an output made outside ECCE are not read; the SAPT parts are.
+  Its excited states are, but the orbitals of a transition only when it was run without symmetry.
 
 ## Cite
 

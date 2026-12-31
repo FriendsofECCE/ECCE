@@ -286,6 +286,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Property value lines were cut at 2047 bytes, losing the rest of the batch (ECCE-QM MO crash above ~120 functions, ORCA above ~245)](property-value-lines-had-a-2048-byte-limit.md)
 - [A GEOMTRACE block sized "N 3" instead of "1 N 3" is refused without a word (Psi4, #1052)](trace-property-size-needs-the-frame-count-1052.md)
 - [Psi4 coupled cluster: the energy parts are Psi4 variables the input prints (#1613)](psi4-cc-parts-from-printed-variables-1613.md)
+- [Psi4 excited states: import tdscf_excitations, save_jk, C1, end the desc block before TE (#1613)](psi4-tdscf-needs-c1-save-jk-and-an-end-line-1613.md)
 - [def2-SVP on light elements showed as "Custom" for ECCE-QM: a removed ECP that covers nothing left its key behind](ecp-less-code-named-def2-basis-custom.md)
 - [GROMACS Prepare, imported force fields: per-user library on the client, staged with the Prepare as <name>.ff__SLASH__<file>.gmxff inputs](gromacs-prepare-imported-force-fields.md)
 - [ORCA IRC (#417): the structures are in <input>_IRC_Full_trj.xyz, one frame per summary row, TS included](orca-irc-structures-live-in-a-file-named-after-the-input.md)

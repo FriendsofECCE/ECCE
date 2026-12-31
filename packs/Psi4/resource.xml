@@ -6,7 +6,7 @@
     <SortPriority>71</SortPriority>
     <ListPlace group="quantum" order="60"/>
     <CodeEntry short="Psi4" colour="#2f6f5e"
-               text="Interaction energies split into their parts (SAPT); HF, DFT and MP2."/>
+               text="Interaction energies split into their parts (SAPT); HF, DFT, MP2, CCSD(T) and excited states (TD-DFT)."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calcany.xpm</Normal>
