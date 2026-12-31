@@ -19,6 +19,7 @@ an install or Xvfb.
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -26,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import apps                   # noqa: E402
-import fixture                # noqa: E402
+import orca_mo_test as base   # noqa: E402
 import isolate                # noqa: E402
 import xdisplay               # noqa: E402
 
@@ -56,15 +57,16 @@ def main():
     if not shutil.which("Xvfb"):
         print("SKIP: no Xvfb")
         return 77
-    for var in ("ECCE_DATASERVER_PORT", "ECCE_BROKER_PORT"):
-        os.environ.pop(var, None)
-    os.environ["ECCE_REALUSER"] = fixture.USER
-    settings = isolate.apply(apps.INSTALL)
-    state = settings["ECCE_REALUSERHOME"]
-    isolate.killLeftovers(state)
+    isolate.apply(apps.INSTALL)
     os.environ["ECCE_NO_REAP"] = "1"
     os.environ["GTK_THEME"] = "Adwaita"
-    work = tempfile.mkdtemp(prefix="modiagram-one-match-")
+    work = tempfile.mkdtemp(prefix="modiagram-one-match-",
+                            dir=os.environ.get("ECCE_REALUSERHOME"))
+    #  The fixture is a local calculation (.ecce-meta, no WebDAV state): the
+    #  data server would serve it as a plain folder without an MO Diagram.
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "users", "local"))
+    os.environ["ECCE_LOCAL_DATA"] = data
     failures = []
 
     def check(ok, what):
@@ -73,78 +75,46 @@ def main():
             failures.append(what)
 
     with xdisplay.Display() as display:
-        log = []
-        apps.startServices(display, log)
-        if not all(apps.serviceState(display).values()):
-            apps.stopServices(display)
-            print("FAIL: services did not come up: %s" % log)
-            return 1
-        queues = os.path.join(state, ".ECCE", "Queues")
-        os.makedirs(os.path.dirname(queues), exist_ok=True)
-        if not os.path.exists(queues):
-            open(queues, "w").close()
-        fixture.ensureRealUserAccount()
-        restore = fixture.settleUpgradeNotices()
+        subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
+                       env=display.env(), timeout=180)
         try:
-            url, error = fixture.install(NAME, source_dir=CONH36)
-            if error:
-                print("FAIL: fixture install: %s" % error)
-                return 1
-            try:
-                prefs = os.path.join(state, ".ECCE", "EcceGlobal")
-                os.makedirs(os.path.dirname(prefs), exist_ok=True)
-                if not os.path.exists(prefs) or "EcceQmMoDiagram" not in open(prefs).read():
-                    with open(prefs, "a") as handle:
-                        handle.write("EcceQmMoDiagram:\ttrue\n")
-                authPath = os.path.join(state, "auth.pipe")
-                fixture.authFile(authPath, port=int(settings["ECCE_DATASERVER_PORT"]))
-                out = os.path.join(work, "run")
-                os.makedirs(out, exist_ok=True)
-                with open(os.path.join(out, "scene"), "w") as handle:
-                    handle.write("hold 3\n")
-                dumpPath = os.path.join(work, "conh36.dump")
-                result = apps.run(display, "builder",
-                                  args=("-pipe", authPath, "-context", url),
-                                  windowTimeout=120, settle=90,
-                                  env={"ECCE_OPEN_PANEL": "MO Diagram",
-                                       "ECCE_VIEWER_SCENE": os.path.join(out, "scene"),
-                                       "ECCE_VIEWER_SCENE_OUT": out,
-                                       "ECCE_MODIAGRAM_DUMP": dumpPath,
-                                       "ECCE_MODIAGRAM_SHOWCORE": "0",
-                                       "ECCE_REALUSER": fixture.USER,
-                                       "ECCE_TEST_DIALOG_CLOSE": "1",
-                                       "ECCE_TRANSPARENCY_FALLBACK_MS": "0"})
-                check(not result.crashed, "the Builder did not crash")
-                dump = open(dumpPath).read() if os.path.exists(dumpPath) else ""
-                check(dump != "", "the diagram was dumped")
-                levels = centreMatches(dump)
-                for lv in levels:
-                    print("centre level %d calc=%s orbitals=%s" % lv)
-                check(len(levels) > 0, "the model diagram matched centre levels to the calculation")
-                byLabel = {}
-                for idx, label, orbs in levels:
-                    num = label.rstrip("*")
-                    if num.isdigit() and orbs:
-                        check(int(num) == min(orbs) + 1,
-                              "centre level %d: calculated label %s is its first MO %d"
-                              % (idx, label, min(orbs) + 1))
-                    byLabel.setdefault(num, set()).add(orbs)
-                for num, sets in sorted(byLabel.items()):
-                    check(len(sets) == 1, "calculated label %s names one set of MOs, not %s"
-                          % (num, sorted(sets)))
-                seen = {}
-                for idx, label, orbs in levels:
-                    for r in orbs:
-                        check(r not in seen or seen[r] == orbs,
-                              "calculated MO %d is matched by one model level only (level %d)"
-                              % (r + 1, idx))
-                        seen.setdefault(r, orbs)
-            finally:
-                fixture.remove(NAME)
+            url = base.makeCalc(data, NAME, source=CONH36)
+            out = os.path.join(work, "run")
+            dumpPath = os.path.join(work, "conh36.dump")
+            result = base.runBuilder(display, url, out, "hold 3\n", panel="MO Diagram",
+                                     extraEnv={"ECCE_MODIAGRAM_DUMP": dumpPath,
+                                               "ECCE_MODIAGRAM_SHOWCORE": "0"})
+            check(not result.crashed, "the Builder did not crash")
+            dump = open(dumpPath).read() if os.path.exists(dumpPath) else ""
+            check(dump != "", "the diagram was dumped")
+            levels = centreMatches(dump)
+            for lv in levels:
+                print("centre level %d calc=%s orbitals=%s" % lv)
+            check(len(levels) > 0, "the model diagram matched centre levels to the calculation")
+            byLabel = {}
+            for idx, label, orbs in levels:
+                num = label.rstrip("*")
+                if num.isdigit() and orbs:
+                    check(int(num) == min(orbs) + 1,
+                          "centre level %d: calculated label %s is its first MO %d"
+                          % (idx, label, min(orbs) + 1))
+                byLabel.setdefault(num, set()).add(orbs)
+            for num, sets in sorted(byLabel.items()):
+                check(len(sets) == 1, "calculated label %s names one set of MOs, not %s"
+                      % (num, sorted(sets)))
+            seen = {}
+            for idx, label, orbs in levels:
+                for r in orbs:
+                    check(r not in seen or seen[r] == orbs,
+                          "calculated MO %d is matched by one model level only (level %d)"
+                          % (r + 1, idx))
+                    seen.setdefault(r, orbs)
         finally:
-            restore()
-            apps.stopServices(display)
-    if not failures:
+            subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
+                           env=display.env(), timeout=60)
+    if failures:
+        print("work kept: %s" % work)
+    else:
         shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0
