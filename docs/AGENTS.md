@@ -108,8 +108,8 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
 `energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
-`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `gridstate` `hbonds` `hover`
-`import` `importcalc` `importend` `info` `inview` `ionsites` `ircadd`
+`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `gridstate` `hbonds`
+`hover` `import` `importcalc` `importend` `info` `inview` `ionsites` `ircadd`
 `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove`
 `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
 `libatom` `library` `libsearch` `ligand` `ligands` `manipulator` `markclean`
@@ -119,14 +119,15 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom`
 `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra` `polymer`
 `popup` `poses` `progress` `propchange` `propertyitem` `pullcsv` `quit`
-`receptor` `replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms`
-`residues` `rotamers` `rotationfields` `rows` `rxnenergies` `save`
-`saveimagemenu` `savemenu` `savestate` `savexyz` `scan` `scancalc` `scanclick`
-`scancompare` `scancsv` `scanjoin` `scanlayout` `scanmorse` `scanplayopt`
-`scanpng` `scanrow` `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero`
-`scfstep` `select_hetero` `select_ligand` `select_protein` `select_within`
-`selectatoms` `selectbonds` `selectelem` `selection` `selectnub` `sethome`
-`showh` `showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
+`receptor` `refine` `refinecancel` `refinestate` `replacegroup`
+`replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
+`rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
+`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
+`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
+`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
+`selectbonds` `selectelem` `selection` `selectnub` `sethome` `showh`
+`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
 `spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
 `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
 `umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
@@ -2167,6 +2168,21 @@ use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
 `Water`, ..., `Custom` as in ECCE-QM) and `ES.Theory.ECCESE.Epsilon`; in the input
 `solvent`, `epsilon`, `cavity_scale`, `cavity_points`. The energy difference to the gas
 phase is electrostatic only (`EPCM` is the polarisation energy, not that difference).
+
+Builder Refine (#1616): the **Refine** button beside Clean runs a quick optimisation
+of the Builder's structure, with the Builder's charge and unpaired electrons, in the
+background (the Builder stays usable; the button reads Stop meanwhile) and applies
+the result as one Edit > Undo step. It is refused for a periodic structure, open
+bonds or dummies, and elements the optimiser has no parameters for (ECCE-SE: above
+Rn), and asks first above 300 atoms. If the structure is edited while it runs, the
+result is not applied. Which program runs is declared by a code pack, not by ECCE:
+the `<CodeEntry>` of its resource.xml has `quickOptimiser="ecce-se {xyz} --opt --chrg
+{charge} --uhf {uhf} --xyz {out}"` (the words `{xyz}` `{out}` `{charge}` `{uhf}` are
+replaced; the first word is a program in `$ECCE_HOME/bin`), `quickOptimiserName`
+(shown in the tooltip) and `quickOptimiserMaxZ` (0: no limit). No installed pack
+with one: the button is disabled. Script: `refine` (waits, then prints
+`BUILDER: refine applied|refused|failed|cancelled|discarded MESSAGE`), `refinestate`
+(`enabled=` and `tip=`), `refinecancel`.
 
 ECCE-SE transition states (#1547): ECCE-QM's TS search, IRC, held coordinates and
 scan on GFN2-xTB, with ECCE-QM's input words and output blocks (`ts_path`,

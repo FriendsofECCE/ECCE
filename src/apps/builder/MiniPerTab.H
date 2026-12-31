@@ -1,6 +1,7 @@
 #ifndef _MINIPERTABGUI_H_
 #define _MINIPERTABGUI_H_
 
+#include <functional>
 #include <string>
 using std::string;
 #include <vector>
@@ -17,6 +18,7 @@ using namespace ecce;
 #include <wx/weakref.h>
 #include <wx/window.h>
 
+#include <wx/button.h>
 class wxBoxSizer;
 class wxWrapSizer;
 class wxToggleButton;
@@ -38,7 +40,8 @@ enum {
   ID_ELT_BASE = 8000,  // Need to reserve at least a range of 10
   ID_SHOW_TABLE = 8100,
   ID_BOND_SEL,
-  ID_SHAPE_SEL
+  ID_SHAPE_SEL,
+  ID_REFINE
 };
   
 
@@ -68,6 +71,11 @@ public:
 
   /// The periodic table popup the table button opened (null if none)
   wxWindow *tablePanel() const { return p_table.get(); }
+
+  /// The Refine button (a quick optimisation, #1616); the Builder sets what a
+  /// click does, as the pane can sit in a frame of its own.
+  void setRefineHandler(std::function<void()> handler) { p_refineHandler = handler; }
+  wxButton *refineButton() const { return p_refineButton; }
 
 protected:
   //void OnOpenCloseClick( wxCommandEvent& event );
@@ -105,6 +113,8 @@ protected:
   ImageDropDown * p_bonds;
   ImageDropDown * p_shapes;
   wxWeakRef<wxWindow> p_table;
+  wxButton *p_refineButton = 0;
+  std::function<void()> p_refineHandler;
 };
 
 #endif

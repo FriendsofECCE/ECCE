@@ -57,6 +57,41 @@ off. This is a warning only; nothing is blocked.
 The orders Clean used can be drawn: **Options > Advanced > Show Bond Orders
 Used by Clean**. It is off by default.
 
+## Refine: a quick optimisation
+
+The **Refine** button, next to Clean, optimises the geometry of the whole
+structure with a quantum-chemical method: GFN2-xTB, run by ECCE-SE, which
+ships with ECCE. Clean is an instant force field that works from the atoms and
+their bonds alone; Refine takes a few seconds to a minute and also gets the
+bond lengths and angles of the electronic structure right, for example for
+metal complexes, charged species and unusual bonding. Use it after Clean, or
+instead of it, before a calculation.
+
+The charge and the number of unpaired electrons are those of the Builder: the
+charge of the structure, and the spin multiplicity of the open calculation
+(otherwise zero or one unpaired electron, from the electron count). Refine
+runs in the background. The Builder stays usable, the button reads **Stop**
+while it runs, and its tooltip shows the optimisation step. **Stop** ends it
+and changes nothing. A finished Refine is one step: **Edit > Undo** gives
+back the old coordinates exactly, and **Edit > Redo** the refined ones. If it
+stopped without converging, the log says so, and the structure is still the
+best one found.
+
+If you edit the structure while Refine runs, the result is discarded and the
+log says so; the atoms were not those that were optimised.
+
+Refine is refused, with the reason in the log, when
+
+- the structure is periodic (use Clean);
+- an atom still has an open bond (a nub) or is a dummy: add the hydrogens first;
+- an element lies beyond radon: GFN2-xTB has no parameters for it, and the
+  message names the elements.
+
+Above 300 atoms Refine asks first, because the optimisation may then take
+minutes. The button is disabled, with a tooltip saying so, when no installed
+code pack offers a quick optimiser. Refine does not choose the spin state and
+does not include a solvent; for those use a calculation.
+
 ## Building from SMILES
 
 **Tools > Add from SMILES...** builds a molecule from a SMILES string with

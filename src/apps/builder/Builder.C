@@ -813,6 +813,7 @@ Builder::~Builder()
 {
   LiveCount::add("Builder", -1);
   InProcessTools::setClosing(this, false);   // a Quit waiting must not wait for it
+  discardRefine();
   destroyOwnPropertyPanels();
   ToolTabs::release(this, false);
   p_mgr.setAfterUpdate(nullptr);   // p_folded goes before p_mgr
@@ -1363,6 +1364,15 @@ void Builder::createToolPanels()
   addToolPanel(p_contextPanel, NAME_TOOL_CONTEXT, false);
 
   p_pertab = new MiniPerTab(this, -1);
+  //  A callback, not a cast: the pane can float in a frame of its own.
+  p_pertab->setRefineHandler([this]() {
+    if (refineBusy()) cancelRefine(); else startRefine(true);
+  });
+  {
+    string tip;
+    p_pertab->refineButton()->Enable(refineOffered(tip));
+    p_pertab->refineButton()->SetToolTip(wxString::FromUTF8(tip.c_str()));
+  }
   // alwaysFixed=false: Build's fixed size (the default) is locked in at
   // construction time and never revisited, but its content (12 element
   // buttons + Add H/Del H row) can need more vertical room than that --

@@ -2,6 +2,7 @@
 #define _BUILDER_H_
 
 namespace PocketFinder { struct Result; }
+class RefineProcess;
 #include <functional>
 #include <deque>
 #include <map>
@@ -592,6 +593,13 @@ class Builder: public BuilderGUI,
                                              string& message);
       /// Of the calculation when it fits this many electrons, else 0 or 1.
       int unpairedElectrons(int electrons);
+      /// The Refine button: a quick optimisation by the program a code pack
+      /// declares, in the background (BuilderRefine.C).  false and a tooltip
+      /// when no installed pack offers one.
+      bool refineOffered(string& tip);
+      bool refineBusy() const { return p_refineProc != 0; }
+      void startRefine(bool interactive);
+      void cancelRefine();
       bool useRotamer(const rotamers::Rotamer& rotamer);
       /// The one selected metal, or the only one there is; -1 without.
       int shellIon();
@@ -1168,6 +1176,18 @@ class Builder: public BuilderGUI,
       //  Tool panes whose height floor is their content (see addToolPanel).
       set<wxWindow*> p_contentFloored;
       wxTimer p_fitTimer;              // see OnSize()
+      //  Refine (BuilderRefine.C): the running process and its scratch folder.
+      RefineProcess *p_refineProc = 0;
+      wxTimer p_refineTimer;
+      bool p_refineTimerBound = false;
+      bool p_refineInteractive = false;
+      wxString p_refineDir;
+      string p_refineName;
+      vector<string> p_refineElements;
+      vector<double> p_refineStart;
+      void refineTick();
+      void endRefine(const string& outcome, const string& message);
+      void discardRefine();
       bool p_fitTimerBound = false;
       void startFitTimer();
       void watchTabSize();
