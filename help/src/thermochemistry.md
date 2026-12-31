@@ -21,7 +21,10 @@ are not changed.
   entropy. Leave it empty to use the one the code printed (ORCA, Gaussian and
   ECCE-QM)
   or, where the code's output is not read for it, the one that follows from the
-  stored point group. A number here replaces it.
+  stored point group. A number here replaces it. A calculation that stores
+  neither gets σ = 1, and the notes say it was assumed; for ethylene (σ = 4)
+  that makes G 3.4 kJ/mol too low at 298 K, and every reaction energy that
+  uses it is off by as much.
 - **Rotor** is the rotor type: As found (from the geometry), Linear or
   Non-linear. Linear can be chosen for a structure that is only slightly bent;
   Non-linear cannot be chosen for a molecule that is exactly linear.

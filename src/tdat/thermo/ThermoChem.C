@@ -335,6 +335,9 @@ std::string symmetrySummary(const ThermoInput& in)
     s += " (printed by " + (in.code.empty() ? std::string("the code") : in.code) + ")";
   else if (in.sigmaSource == "override")
     s += " (set by you)";
+  else if (in.pointGroup.empty())
+    s += " (assumed: no symmetry number is stored; set it if the molecule has a "
+         "rotational axis, or G is off by RT ln \xCF\x83)";
   else
     s += " (from the point group; the symmetry number is not read from " +
          (in.code.empty() ? std::string("the code") : in.code) + "'s output)";
