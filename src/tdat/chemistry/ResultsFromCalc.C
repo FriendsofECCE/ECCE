@@ -686,7 +686,14 @@ bool gather(IPropCalculation *calc, Parsed& out, string& why)
 {
   out = Parsed();
   if (calc == 0) { why = "no calculation"; return false; }
-  if (calc->getProperty("MO") == 0) { why = "no MO coefficients"; return false; }
+  if (calc->getProperty("MO") == 0) {
+    // With no IRC point selected the TS orbitals are hidden on purpose (#751).
+    why = calc->orbitalsAtSomePointsOnly()
+        ? "the orbitals belong to the transition state of this IRC; "
+          "open IRC point 0 (the TS) to see them"
+        : "no MO coefficients";
+    return false;
+  }
   std::unique_ptr<Fragment> own(calc->getFragmentStep(-1));
   Fragment *frag = own.get();
   if (frag == 0 || frag->numAtoms() == 0) {
