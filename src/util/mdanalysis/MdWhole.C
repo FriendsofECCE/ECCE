@@ -330,6 +330,80 @@ bool gyration(const MdSource& traj, const MdWholeAtoms& atoms, double from, doub
   return true;
 }
 
+bool chainSizes(const MdSource& traj, const MdWholeAtoms& atoms, double from, double to,
+                ChainResult& out, std::string& error)
+{
+  out = ChainResult();
+  const std::vector<MdWholeAtoms::Atom>& at = atoms.atoms;
+  std::vector<size_t> start;
+  for (size_t i = 0; i <= at.size(); i++)
+    if (i == at.size() || i == 0 || at[i].molecule != at[i - 1].molecule) start.push_back(i);
+  std::vector<std::pair<int, int>> steps = atoms.steps;
+  std::vector<bool> bonded(atoms.natoms, false);
+  for (const std::pair<int, int>& s : steps) bonded[s.first] = bonded[s.second] = true;
+  std::vector<size_t> chains;     // index into start of each chain kept
+  for (size_t c = 0; c + 1 < start.size(); c++) {
+    if (start[c + 1] - start[c] < 2) { out.single++; continue; }
+    chains.push_back(c);
+    bool any = false;
+    for (size_t i = start[c]; i < start[c + 1] && !any; i++) any = bonded[at[i].index];
+    //  No bonds known (a code that lists none): a bead follows the one before it.
+    for (size_t i = start[c] + 1; !any && i < start[c + 1]; i++)
+      steps.push_back(std::make_pair(at[i - 1].index, at[i].index));
+  }
+  out.chains = (int)chains.size();
+  if (chains.empty()) { error = "no molecule has two or more of the chosen atoms"; return false; }
+  for (size_t c : chains) {
+    double m = 0;
+    for (size_t i = start[c]; i < start[c + 1]; i++) m += at[i].mass;
+    if (m <= 0) { error = "a chain of the group has no mass"; return false; }
+  }
+  std::vector<double> x;
+  std::string bad;
+  if (!eachFrame(traj, error, [&](const MdFrame& f, int) {
+        if (f.time > to + 1e-6) return false;
+        if (f.time < from - 1e-6) return true;
+        if (f.natoms != atoms.natoms) {
+          bad = "the trajectory has " + std::to_string(f.natoms) + " atoms and the topology " +
+                std::to_string(atoms.natoms);
+          return false;
+        }
+        x.assign(f.x.begin(), f.x.end());
+        for (const std::pair<int, int>& s : steps) {
+          double d[3];
+          for (int k = 0; k < 3; k++) d[k] = x[3 * s.second + k] - x[3 * s.first + k];
+          mdMinimumImage(d, f.box);
+          for (int k = 0; k < 3; k++) x[3 * s.second + k] = x[3 * s.first + k] + d[k];
+        }
+        double sum[4] = {0, 0, 0, 0};
+        for (size_t c : chains) {
+          double m = 0, cm[3] = {0, 0, 0}, s2 = 0, e2 = 0;
+          for (size_t i = start[c]; i < start[c + 1]; i++) {
+            m += at[i].mass;
+            for (int k = 0; k < 3; k++) cm[k] += at[i].mass * x[3 * at[i].index + k];
+          }
+          for (int k = 0; k < 3; k++) cm[k] /= m;
+          for (size_t i = start[c]; i < start[c + 1]; i++)
+            for (int k = 0; k < 3; k++) {
+              const double d = x[3 * at[i].index + k] - cm[k];
+              s2 += at[i].mass * d * d / m;
+            }
+          const int a = at[start[c]].index, b = at[start[c + 1] - 1].index;
+          for (int k = 0; k < 3; k++) e2 += (x[3 * b + k] - x[3 * a + k]) * (x[3 * b + k] - x[3 * a + k]);
+          sum[0] += std::sqrt(s2);
+          sum[1] += std::sqrt(e2);
+          sum[2] += s2;
+          sum[3] += e2;
+        }
+        out.time.push_back(f.time);
+        for (double v : sum) out.value.push_back(v / chains.size());
+        return true;
+      })) return false;
+  if (!bad.empty()) { error = bad; return false; }
+  if (out.time.empty()) { error = "no frames between the chosen times"; return false; }
+  return true;
+}
+
 bool frameTimes(const MdSource& traj, std::vector<double>& times, std::string& error)
 {
   times.clear();

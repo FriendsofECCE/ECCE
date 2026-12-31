@@ -58,6 +58,10 @@ void usage()
     "       mdanalysis --gyrate atoms.txt --traj file [--from ps] [--to ps]\n"
     "         atoms.txt: natoms N, atom INDEX MOLECULE MASS, bond I J,\n"
     "         pull GROUP INDEX MOLECULE MASS (the two groups a pull holds apart)\n"
+    "       mdanalysis --chains atoms.txt --traj file [--system run.mdsystem] [--from ps] [--to ps]\n"
+    "         each molecule of atoms.txt a chain: \"chains N SINGLE\", then per frame \"size ps\"\n"
+    "         and over the chains mean Rg, mean end-to-end, mean Rg^2, mean end-to-end^2;\n"
+    "         without bond lines a chain is followed from one listed atom to the next\n"
     "       mdanalysis --rdf groups.txt --traj file [--bin nm] [--rmax nm]\n"
     "       mdanalysis --profile groups.txt --traj file [--axis x|y|z] [--slices N]\n"
     "         [--from ps] [--to ps]\n"
@@ -301,6 +305,19 @@ static int runWhole(const std::string& list, const std::string& traj, bool gyrat
   return 0;
 }
 
+static int runChains(const std::string& list, const MdSource& traj, double from, double to)
+{
+  MdWholeAtoms atoms;
+  ChainResult r;
+  std::string err;
+  if (!readWholeAtoms(list, atoms, err) || !chainSizes(traj, atoms, from, to, r, err)) return fail(err);
+  printf("chains %d %d\n", r.chains, r.single);
+  for (size_t i = 0; i < r.time.size(); i++)
+    printf("size %.10g %.7g %.7g %.7g %.7g\n", r.time[i], r.value[4 * i], r.value[4 * i + 1],
+           r.value[4 * i + 2], r.value[4 * i + 3]);
+  return 0;
+}
+
 static int runFrames(const std::string& traj)
 {
   std::vector<double> t;
@@ -356,6 +373,7 @@ static int run(int argc, char **argv)
   bool frames = false, firstOnly = false;
   std::string topPath, mdp, vel, traj, outPath, err;
   std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, heightsList, residenceList, axis = "z";
+  std::string chainsList;
   double bin = 0.002, rmax = 0;
   int slices = 50;
   long maxFrames = 0;
@@ -411,6 +429,7 @@ static int run(int argc, char **argv)
     else if (a == "--rdf" && more) rdfList = argv[++i];
     else if (a == "--profile" && more) profileList = argv[++i];
     else if (a == "--heights" && more) heightsList = argv[++i];
+    else if (a == "--chains" && more) chainsList = argv[++i];
     else if (a == "--max-frames" && more) maxFrames = atol(argv[++i]);
     else if (a == "--bin" && more) bin = atof(argv[++i]);
     else if (a == "--rmax" && more) rmax = atof(argv[++i]);
@@ -474,6 +493,12 @@ static int run(int argc, char **argv)
     cond.to = to;
     if (!ionsPath.empty() && !readIons(ionsPath, cond.ions, err)) return fail(err);
     return runConductivity(conductivityList, source, cond);
+  }
+  if (!chainsList.empty()) {
+    if (traj.empty()) { usage(); return 2; }
+    MdSource source = described ? sys.source : MdSource(traj);
+    source.order.clear();
+    return runChains(chainsList, source, from, to);
   }
   if (!heightsList.empty()) {
     if (traj.empty()) { usage(); return 2; }

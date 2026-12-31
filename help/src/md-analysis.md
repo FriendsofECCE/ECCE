@@ -17,8 +17,8 @@ Where GROMACS is missing, **Run** is grey for these and the line at the bottom
 of the panel says why.
 
 For runs of ECCE-MD and LAMMPS the panel offers the analyses ECCE makes itself,
-without `gmx`: the radial distribution and the density profile, and for ECCE-MD
-the energy terms. It reads the trajectory that ECCE fetched with the run
+without `gmx`: the radial distribution and the density profile, the chain size, and for
+ECCE-MD the energy terms. It reads the trajectory that ECCE fetched with the run
 (`eccemd.gro` or `lammps.lammpstrj`; at most 500 MB).
 
 ## Using the panel
@@ -74,6 +74,11 @@ averages) and the GROMACS commands that were run, and can be copied.
   start), or the starting structure of another calculation with the same atoms
   (give its folder). The plot and the CSV name the reference. For a protein of
   several chains see [Several chains](#several-chains).
+- **Chain size: Rg and end-to-end distance**: every molecule of the Group is
+  a chain, for instance a polymer, a peptide or a lipid. For each frame the
+  plot shows the mean over the chains of their radius of gyration and of the
+  distance from the first atom of the chain in the Group to its last. See
+  [Chain size](#chain-size) below.
 - **RMSF per atom or residue**: how much each atom moves about its average
   position during the run (root-mean-square fluctuation). The RMSD above has
   one value per frame and tells whether the whole structure has drifted from
@@ -112,6 +117,21 @@ holds them, so a chain that was pulled away is not folded back to the others.
 `gmx gyrate` and `gmx rms` leave each chain where the trajectory has it, often on
 another side of the box, and then give other numbers. They agree with ECCE after
 `gmx trjconv -pbc cluster`, or `-pbc nojump` when a chain leaves the others.
+
+## Chain size
+
+Choose the **Group**: `all` for a melt of chains, `residue:PE` for the
+polymer in a solvent, `atom:CA` for the backbone of a peptide (its end-to-end
+distance is then from the first CA to the last). A molecule with a single atom in
+the Group is left out, and a note says how many were.
+
+The text gives the mean radius of gyration and the mean end-to-end distance with
+their standard deviations over all chains and frames, and the ratio
+⟨R<sub>ee</sub>²⟩/⟨R<sub>g</sub>²⟩: 6 for an ideal (random-walk) chain, 12 for a
+straight rod. A chain is made whole along its bonds; ECCE-MD and LAMMPS runs
+list no bonds here, so there each atom of the chain is taken next to the one
+before it. The same program computes it for GROMACS, ECCE-MD and LAMMPS runs, in
+the units of the run (σ for a bead model in reduced units).
 
 ## RMSF
 
@@ -333,6 +353,7 @@ element, or by the formula of their molecule (`molecule:H2O`).
 prints the same numbers; `rmsf --group molecule:Protein_chain_A --per residue`
 gives the RMSF (`--fit` names another group to fit on, for instance the
 protein when the group is its ligand);
+`chains --group residue:PE` gives the chain size;
 `hbond --ref molecule:LIG --sel molecule:Protein_chain_A` gives the hydrogen bonds
 (`--distance` in nm, `--angle` in degrees, `--pairs` rows in the table); `--csv` writes the curves and `--json` everything.
 `ecce-gmxanalysis --help` lists the analyses and their options.

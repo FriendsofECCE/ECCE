@@ -42,6 +42,20 @@ struct GyrationResult
 bool gyration(const MdSource& traj, const MdWholeAtoms& atoms, double from, double to,
               GyrationResult& out, std::string& error);
 
+struct ChainResult
+{
+   std::vector<double> time;    ///< ps
+   std::vector<double> value;   ///< 4 per frame, over the chains: mean Rg, mean Ree, mean Rg^2, mean Ree^2 (nm, nm^2)
+   int chains = 0;              ///< molecules with two or more of the chosen atoms
+   int single = 0;              ///< molecules with one, left out
+};
+
+/** Size of each chain, a molecule's chosen atoms: mass-weighted radius of gyration and
+    the distance from its first chosen atom to its last.  A molecule is made whole along its
+    bonds, or, if none are given, from each chosen atom to the next (a bead chain). */
+bool chainSizes(const MdSource& traj, const MdWholeAtoms& atoms, double from, double to,
+                ChainResult& out, std::string& error);
+
 /** The times (ps) of the frames that have positions. */
 bool frameTimes(const MdSource& traj, std::vector<double>& times, std::string& error);
 
