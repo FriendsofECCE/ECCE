@@ -55,6 +55,9 @@ class ModelDiagram
     static constexpr double LF_LIGAND_SHARE = 0.50;
     /** Ligand-field view: a calculated t2g with at least this metal share is sigma only. */
     static constexpr double LF_SIGMA_ONLY = 0.85;
+    /** Sigma-only case: a metal d level with less than this ligand share is non-bonding,
+        as textbooks draw it; a few % N-H admixture otherwise makes [Co(NH3)6]3+ t2g "*". */
+    static constexpr double LF_NONBONDING_LIGAND_SHARE = 0.10;
     /** A fragment character is named in a level's tag from this share up. */
     static constexpr double CHARACTER_MIN = 0.20;
     /** An overlap population this small (electrons) is non-bonding. */

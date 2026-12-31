@@ -2258,6 +2258,30 @@ bool ModelDiagram::build(const Input& in,
             caseShare = share;
          }
       }
+      //  Sigma only: a metal d level with almost nothing on the ligands is drawn
+      //  non-bonding, whatever sign its small overlap population has.
+      if (out.lfCase == "\xCF\x83 only") {
+         vector<MoLevel>& cv = out.centre.levels;
+         for (size_t i = 0; i < cv.size(); i++) {
+            MoLevel& d = cv[i];
+            const string ir = lower(d.irrep);
+            if (!d.model || (ir != "t2g" && ir != "eg") || d.character == MoLevel::NONBONDING ||
+                d.shareLeft < 0.5 || d.shareRight < 0.0 || d.shareRight >= LF_NONBONDING_LIGAND_SHARE)
+               continue;
+            const string was = d.character == MoLevel::ANTIBONDING ? "Antibonding (" : "Bonding (";
+            d.character = MoLevel::NONBONDING;
+            d.label = stripMarks(d.label) + " nb";
+            d.calcLabel = stripMarks(d.calcLabel);
+            const size_t at = d.detail.find(was);
+            if (at != string::npos)
+               d.detail.replace(at, was.size(), "Non-bonding: under " +
+                                fmt("%.0f", 100.0*LF_NONBONDING_LIGAND_SHARE) + " % on the ligands (");
+            if (d.pairing >= 0)
+               for (size_t j = 0; j < cv.size(); j++)
+                  if (j != i && cv[j].pairing == d.pairing) cv[j].pairing = -1;
+            d.pairing = -1;
+         }
+      }
       int poor = 0;
       for (size_t i = 0; i < v.size(); i++) if (v[i]->calcOverlap < POOR_OVERLAP) poor++;
       if (poor > 0)
