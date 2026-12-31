@@ -5,8 +5,12 @@
 
 Cr(CO)6 (tests/modiagram/fixtures/orca-crco6, ORCA RHF/def2-SVP), a
 pi acceptor, and [Co(NH3)6]3+ (tests/fragorb/fixtures/conh36, ORCA
-BP86/def2-SVP), sigma only, opened from local data with the Ligand-field
-view on.  Andy's decisions of 2026-12-31:
+BP86/def2-SVP), sigma only, and [CrCl6]3- (tests/modiagram/fixtures/
+orca-crcl6-quartet, ORCA UKS BP86/def2-SVP), pi donor, opened from local
+data with no choice made: an octahedral complex opens in the Ligand-field
+view, and Cr(CO)6 with the box unticked (ECCE_MODIAGRAM_LFVIEW=0) gives the
+full diagram.  N2 and Td [CoCl4]2- do not open in the view.  Andy's
+decisions of 2026-12-31:
 
 - the case word (sigma only / pi donor / pi acceptor) comes from the
   calculation's t2g metal share and is in the dump's "case:" line;
@@ -20,6 +24,7 @@ view on.  Andy's decisions of 2026-12-31:
 Same isolation as modiagram_panel_test.py.  Exit 77 (skip) without an
 install or Xvfb.
 """
+import json
 import os
 import re
 import shutil
@@ -39,6 +44,9 @@ import xdisplay               # noqa: E402
 TESTS = os.path.dirname(HERE)
 CRCO6 = os.path.join(TESTS, "modiagram", "fixtures", "orca-crco6")
 CONH36 = os.path.join(TESTS, "fragorb", "fixtures", "conh36")
+CRCL6 = os.path.join(TESTS, "modiagram", "fixtures", "orca-crcl6-quartet")
+COCL4 = os.path.join(TESTS, "modiagram", "fixtures", "orca-cocl4-quartet")
+N2 = os.path.join(TESTS, "modiagram", "fixtures", "ecceqm-n2")
 SCENE = "hold 3\nmodiagram boxes calcboxes 0\n"
 
 
@@ -65,20 +73,47 @@ def field(dump, key):
     return m.group(1) if m else None
 
 
-def run(display, data, work, name, source, theory, failures):
-    """Opens one calculation with the Ligand-field view; returns (dump, boxes)."""
+def setMeta(path, entry, key, value):
+    """Sets one .ecce-meta property (adds the line if it is not there)."""
+    text = open(path).read() if os.path.exists(path) else ""
+    line = "%s\thttp://www.emsl.pnl.gov/ecce:%s\t\t%s" % (entry, key, value)
+    pattern = r"^%s\thttp://www\.emsl\.pnl\.gov/ecce:%s\t\t.*$" % (re.escape(entry), key)
+    if re.search(pattern, text, re.M):
+        text = re.sub(pattern, lambda m: line, text, flags=re.M)
+    else:
+        text += ("" if text.endswith("\n") or not text else "\n") + line + "\n"
+    with open(path, "w") as handle:
+        handle.write(text)
+
+
+def run(display, data, work, name, source, theory, failures, lfview=None,
+        multiplicity="Singlet"):
+    """Opens one calculation; lfview "0"/"1" stands for the box clicked,
+    None for no choice (the default).  Returns (dump, boxes)."""
     url = makeFrom(data, name, source)
     calc = url[len("file://"):].rstrip("/")
     meta = os.path.join(calc, ".ecce-meta")
-    text = open(meta).read()
-    text = re.sub(r"(ecce:theory\t\t)\S+", r"\g<1>" + theory, text)
-    with open(meta, "w") as handle:
-        handle.write(text)
+    setMeta(meta, ".", "theory", theory)
+    setMeta(meta, ".", "spinmultiplicity", multiplicity)
+    #  The source's own basis metadata (an ORCA fixture's Parameters/.ecce-meta,
+    #  an ECCE-QM fixture's .davprops), so the basis is read as it ran.
+    params = os.path.join(source, "Parameters", ".ecce-meta")
+    if os.path.exists(params):
+        shutil.copy(params, os.path.join(calc, "Parameters", ".ecce-meta"))
+    davprops = os.path.join(source, ".davprops")
+    if os.path.exists(davprops):
+        props = json.load(open(davprops))
+        for key, value in props.get("", {}).items():
+            setMeta(meta, ".", key, value)
+        for key, value in props.get("Parameters/BasisSet.ecce_basisset", {}).items():
+            setMeta(os.path.join(calc, "Parameters", ".ecce-meta"),
+                    "BasisSet.ecce_basisset", key, value)
     out = os.path.join(work, name)
     dumpPath = os.path.join(work, name + ".dump")
-    result = base.runBuilder(display, url, out, SCENE, panel="MO Diagram",
-                             extraEnv={"ECCE_MODIAGRAM_LFVIEW": "1",
-                                       "ECCE_MODIAGRAM_DUMP": dumpPath})
+    env = {"ECCE_MODIAGRAM_DUMP": dumpPath}
+    if lfview is not None:
+        env["ECCE_MODIAGRAM_LFVIEW"] = lfview
+    result = base.runBuilder(display, url, out, SCENE, panel="MO Diagram", extraEnv=env)
     if result.crashed:
         failures.append("%s: the Builder crashed" % name)
     dump = open(dumpPath).read() if os.path.exists(dumpPath) else ""
@@ -112,6 +147,7 @@ def main():
     isolate.apply(apps.INSTALL)
     os.environ["ECCE_NO_REAP"] = "1"
     os.environ["GTK_THEME"] = "Adwaita"
+    os.environ.pop("ECCE_MODIAGRAM_LFVIEW", None)    # no choice made unless a run says so
     work = tempfile.mkdtemp(prefix="modiagram-lf-",
                             dir=os.environ.get("ECCE_REALUSERHOME"))
     data = os.path.join(work, "data")
@@ -132,8 +168,12 @@ def main():
                        env=display.env(), timeout=180)
         try:
             #  --- Cr(CO)6, RHF: pi acceptor --------------------------------
+            #  No ECCE_MODIAGRAM_LFVIEW: an octahedral complex opens in the view.
             dump, boxes = run(display, data, work, "crco6", CRCO6, "SCF/RHF", failures)
             if check(dump != "", "Cr(CO)6: the diagram was dumped"):
+                check(field(dump, "case") is not None and
+                      "(Ligand-field view)" in (field(dump, "note") or ""),
+                      "Cr(CO)6: opens in the Ligand-field view with no choice made")
                 check(field(dump, "case") == "π acceptor",
                       "Cr(CO)6: the case word is \"π acceptor\" (got %r)" % field(dump, "case"))
                 centre = levels(dump, "centre")
@@ -168,15 +208,59 @@ def main():
                       "Cr(CO)6 (HF): the note says HF virtual orbitals overestimate the gap")
                 check(arrowDrawn(boxes), "Cr(CO)6: the Δo arrow is drawn in the calculation column")
 
+            #  --- Cr(CO)6 with the box unticked: the full diagram -------------
+            dump, boxes = run(display, data, work, "crco6-full", CRCO6, "SCF/RHF", failures, lfview="0")
+            if check(dump != "", "Cr(CO)6 unticked: the diagram was dumped"):
+                note = field(dump, "note") or ""
+                check(field(dump, "case") is None and field(dump, "deltao") is None and
+                      "(Ligand-field view)" not in note,
+                      "Cr(CO)6 unticked: no case word, no Δo arrow, no Ligand-field view band")
+                low = min((float(f["energy"]) for f in levels(dump, "centre")
+                           if float(f["occupancy"]) > 0), default=0)
+                check(low < -0.6, "Cr(CO)6 unticked: the lower CO σ levels are drawn (lowest %.3f Eh)" % low)
+
             #  --- [Co(NH3)6]3+, BP86: sigma only ----------------------------
             dump, boxes = run(display, data, work, "conh36", CONH36, "DFT/RDFT", failures)
             if check(dump != "", "[Co(NH3)6]3+: the diagram was dumped"):
+                check(field(dump, "case") is not None,
+                      "[Co(NH3)6]3+: opens in the Ligand-field view with no choice made")
                 check(field(dump, "case") == "σ only",
                       "[Co(NH3)6]3+: the case word is \"σ only\" (got %r)" % field(dump, "case"))
                 d = field(dump, "deltao") or ""
                 check(re.search(r"text=Δo \d+\.\d eV$", d),
                       "[Co(NH3)6]3+ (DFT): the Δo arrow carries its value in eV (%r)" % d)
                 check(arrowDrawn(boxes), "[Co(NH3)6]3+: the Δo arrow is drawn in the calculation column")
+
+            #  --- [CrCl6]3-, UKS BP86 quartet: pi donor ------------------------
+            dump, boxes = run(display, data, work, "crcl6", CRCL6, "DFT/UDFT", failures,
+                              multiplicity="Quartet")
+            if check(dump != "", "[CrCl6]3-: the diagram was dumped"):
+                check(field(dump, "case") == "π donor",
+                      "[CrCl6]3-: the case word is \"π donor\" (got %r)" % field(dump, "case"))
+                centre = levels(dump, "centre")
+                t2g = [f for f in centre if f.get("irrep", "").lower() == "t2g"]
+                metal = [f for f in t2g if float(f["shareLeft"]) >= 0.5]
+                partner = [f for f in t2g if metal and f is not metal[0] and
+                           f.get("pairing") == metal[0].get("pairing") and int(f["pairing"]) >= 0 and
+                           float(f["shareLeft"]) < 0.5 and float(f["occupancy"]) > 0]
+                check(len(metal) == 1 and len(partner) == 1,
+                      "[CrCl6]3-: the t2g partner (filled, on Cl) is drawn and paired (%s)"
+                      % [(f["label"], f.get("pairing"), f.get("shareLeft"), f.get("occupancy")) for f in t2g])
+                d = field(dump, "deltao") or ""
+                check(re.search(r"text=Δo \d+\.\d eV$", d),
+                      "[CrCl6]3- (DFT): the Δo arrow carries its value in eV (%r)" % d)
+                check(arrowDrawn(boxes), "[CrCl6]3-: the Δo arrow is drawn in the calculation column")
+
+            #  --- not octahedral: unchanged, no Ligand-field view ---------------
+            for name, source, theory, mult, what in (
+                    ("n2", N2, "DFT/RDFT", "Singlet", "N₂"),
+                    ("cocl4", COCL4, "DFT/UDFT", "Quartet", "[CoCl4]2- (Td)")):
+                dump, boxes = run(display, data, work, name, source, theory, failures,
+                                  multiplicity=mult)
+                if check(dump != "" and levels(dump, "centre"), "%s: the diagram was dumped" % what):
+                    check(field(dump, "case") is None and field(dump, "deltao") is None and
+                          "(Ligand-field view)" not in (field(dump, "note") or ""),
+                          "%s: does not open in the Ligand-field view" % what)
         finally:
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
                            env=display.env(), timeout=120)

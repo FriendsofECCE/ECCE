@@ -274,6 +274,10 @@ def captureOne(name, source, outfile, timeout, png=None):
             env["ECCE_OPEN_PANEL_SIZE"] = os.environ["ECCE_OPEN_PANEL_SIZE"]
         env["ECCE_MODIAGRAM_DUMP"] = outfile
         env.setdefault("ECCE_MODIAGRAM_SHOWCORE", "0")   # goldens predate the core band (#827)
+        #  Cr(CO)6 opens in the Ligand-field view by default (#162); its full
+        #  diagram goldens are the box unticked, -lfview is the default.
+        if name.startswith("orca-crco6"):
+            env["ECCE_MODIAGRAM_LFVIEW"] = "0"
         env.update(FIXTURE_ENV.get(name, {}))
         sceneOut = None
         if name in FIXTURE_SCENE:
