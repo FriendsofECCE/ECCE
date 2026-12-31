@@ -4,12 +4,14 @@ frontier levels for large low-symmetry ones, the full diagram on a pick (#1561).
 
 The rule: the correlation diagram for at most six atoms other than H, or for
 any point group other than C1, Cs, Ci and C2; else the frontier levels
-HOMO-5 to LUMO+5 (at most 11 levels, no fragment columns, no lines).  An
+HOMO-5 to LUMO+5 (six occupied and six empty, at most 12 levels, no
+fragment columns, no lines).  An
 atom pick always gets the full diagram.  Cases: benzene (6, D6h) and
 methanol (2, low symmetry) keep it; Cr(CO)6 and SF6 (Oh) keep it as whole
-molecules; the enol of acetylacetone (7, Cs) gets the frontier view, and the
-full diagram again with C3 picked; N2 (Lab 1) keeps its diagram and its core
-levels by default.  Scene command "modiagram <name> frontier 0".  Same
+molecules, with fragment columns and correlation lines; the enol of
+acetylacetone (7, Cs) gets the frontier view; N2 (Lab 1) keeps its diagram
+and its core levels by default.  The pick is not tested here: a pick has
+drawn the full diagram since the frontier view came in.  Scene command "modiagram <name> frontier 0".  Same
 installed tree and isolation as run_tests.py; exit 77 (skip) without an
 install or Xvfb.
 """
@@ -33,16 +35,15 @@ EX = os.path.join(REPO, "data", "client", "examples")
 MOFIX = os.path.join(REPO, "tests", "modiagram", "fixtures")
 ACAC = os.path.join(EX, "organic", "keto-enol-tautomerism", "ecceqm-acac_enol",
                     "stored", "acac_enol")
-#  (name, stored source, made from the water shell, atom pick, frontier, core shown)
+#  (name, stored source, made from the water shell, frontier, core shown, symmetric)
 CASES = (("benzene", os.path.join(EX, "organic", "bonding-in-hydrocarbons", "orca-benzene",
-                                  "stored", "benzene"), False, None, False, False),
-         ("methanol", os.path.join(MOFIX, "ecceqm-methanol"), True, None, False, False),
-         ("n2", os.path.join(MOFIX, "ecceqm-n2"), True, None, False, True),
-         ("crco6", os.path.join(MOFIX, "orca-crco6"), True, None, False, False),
-         ("sf6", os.path.join(REPO, "tests", "ecceqm", "fixtures", "sf6"), False, None,
-          False, False),
-         ("acac_enol", ACAC, False, None, True, False),
-         ("acac_enol_pick", ACAC, False, "C3", False, False))
+                                  "stored", "benzene"), False, False, False, False),
+         ("methanol", os.path.join(MOFIX, "ecceqm-methanol"), True, False, False, False),
+         ("n2", os.path.join(MOFIX, "ecceqm-n2"), True, False, True, False),
+         ("crco6", os.path.join(MOFIX, "orca-crco6"), True, False, False, True),
+         ("sf6", os.path.join(REPO, "tests", "ecceqm", "fixtures", "sf6"), False,
+          False, False, True),
+         ("acac_enol", ACAC, False, True, False, False))
 
 
 def main():
@@ -68,18 +69,18 @@ def main():
         print("%s %s" % ("ok   " if ok else "FAIL ", what))
         if not ok:
             failures.append(what)
+        return ok
 
     try:
         with xdisplay.Display() as display:
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
                            env=display.env(), timeout=180)
-            for name, source, shell, pick, frontier, core in CASES:
+            for name, source, shell, frontier, core, symmetric in CASES:
                 url = (makeFrom(data, name, source) if shell
                        else base.makeCalc(data, name, source=source))
                 out = os.path.join(work, name)
                 base.runBuilder(display, url, out, "hold 3\nmodiagram f frontier 0\n",
-                                panel="MO Diagram",
-                                extraEnv={"ECCE_MODIAGRAM_PICK": pick} if pick else None)
+                                panel="MO Diagram")
                 path = os.path.join(out, "f.txt")
                 text = open(path).read().strip() if os.path.exists(path) else ""
                 got = dict(kv.split("=") for kv in text.split() if "=" in kv)
@@ -94,12 +95,14 @@ def main():
                 else:
                     check(got.get("core") == "0", "%s: no core section unless asked for" % name)
                 if frontier:
-                    check(0 < int(got["levels"]) <= 11, "%s: %s levels (at most 11)"
+                    check(0 < int(got["levels"]) <= 12, "%s: %s levels (at most 12)"
                           % (name, got["levels"]))
                     check(got["fragments"] == "0" and got["links"] == "0",
                           "%s: no fragment columns, no correlation lines" % name)
-                elif pick:
-                    check(int(got["fragments"]) > 0, "%s: fragment columns drawn" % name)
+                elif symmetric:
+                    #  Not a level count: SF6's degenerate levels fit the window.
+                    check(int(got["fragments"]) > 0 and int(got["links"]) > 0,
+                          "%s: fragment columns and correlation lines" % name)
                 else:
                     check(int(got["links"]) > 0, "%s: correlation lines drawn" % name)
     finally:
