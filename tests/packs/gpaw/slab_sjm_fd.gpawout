@@ -1,0 +1,873 @@
+
+  ___ ___ ___ _ _ _  
+ |   |   |_  | | | | 
+ | | | | | . | | | | 
+ |__ |  _|___|_____|  25.1.0
+ |___|_|             
+
+User:   user@host
+Date:   Mon Jan  1 00:00:00 2024
+Arch:   x86_64
+Pid:    1
+CWD:    /tmp/work
+Python: 3.13.5
+gpaw:   /usr/lib/python3/dist-packages/gpaw
+_gpaw:  /usr/lib/python3/dist-packages/_gpaw.cpython-313-x86_64-linux-gnu.so
+ase:    /usr/lib/python3/dist-packages/ase (version 3.24.0)
+numpy:  /usr/lib/python3/dist-packages/numpy (version 2.2.4)
+scipy:  /usr/lib/python3/dist-packages/scipy (version 1.15.3)
+libxc:  5.2.3
+units:  Angstrom and eV
+cores: 1
+OpenMP: False
+OMP_NUM_THREADS: 1
+
+Input parameters:
+  convergence: {maximum iterations: 300}
+  h: 0.25
+  kpts: [2 2 1]
+  mode: fd
+  occupations: {fixmagmom: False,
+                name: fermi-dirac,
+                width: 0.1}
+  xc: PBE
+
+Non-default Solvated Jellium parameters:
+  target_potential: 4.44
+
+Implicit solvation parameters:
+Cavity:  EffectivePotentialCavity
+  Surface Calculator: GradientSurface with 3 nn
+  Volume Calculator: None
+  EffectivePotentialCavity
+    Potential: SJMPower12Potential
+      u0: 0.18eV
+      pbc_cutoff: 1e-06
+      tiny: 1e-10
+      H2O layer: False
+      Only solvate front side: True
+    temperature: 298.15K
+Dielectric:
+  Type: LinearDielectric
+  Solvent dielectric constant: 78.36
+Interaction: SurfaceInteraction
+  subscript: surf
+  Surface_tension: 0.00114843767916 eV/(Angstrom^2)
+
+Solvated jellium method (SJM) calculation:
+ Constant-potential mode.
+ Target potential: 4.44000 +/- 0.01000
+ Initial guess of excess electrons: 0.00000
+Attempt 0 to equilibrate potential to 4.440 +/- 0.010 V
+Current guess of excess electrons: +0.00000
+
+Jellium counter-charge defined with:
+ Bottom:  11.338 AA
+ Top:  14.000 AA
+ Charge: 0.0000
+
+Input parameters:
+  background_charge: {charge: 0.0,
+                      z1: 11.338,
+                      z2: 14.0}
+
+System changes: positions, numbers, cell, pbc, initial_charges, initial_magmoms 
+
+Initialize ...
+
+species:
+  Al:
+    name: Aluminium
+    id: 0292cae29f5d6237e50f6abdd43a7bdd
+    Z: 13.0
+    valence: 3
+    core: 10
+    charge: 0.0
+    file: /usr/share/gpaw-setups/Al.PBE.gz
+    compensation charges: {type: gauss,
+                           rc: 0.34,
+                           lmax: 2}
+    cutoffs: {filter: 1.91,
+              core: 2.36}
+    projectors:
+      #              energy  rcut
+      - 3s(2.00)    -7.753   1.085
+      - 3p(1.00)    -2.712   1.085
+      -  s          19.459   1.085
+      -  p          24.499   1.085
+      -  d           0.000   1.085
+  
+    # Using partial waves for Al as LCAO basis
+
+Reference energy: -13206.846530  # eV
+
+Spin-paired calculation
+
+Convergence criteria:
+ Maximum [total energy] change in last 3 cyles: 0.0005 eV / valence electron
+ Maximum integral of absolute [dens]ity change: 0.0001 electrons / valence electron
+ Maximum integral of absolute [eigenst]ate change: 4e-08 eV^2 / valence electron
+ Maximum change in the last 3 work functions [wkfxn]: 0.001 eV
+ Maximum number of iterations [minit]: 300
+ Maximum number of scf [iter]ations: 333
+ (Square brackets indicate name in SCF output, whereas a 'c' in
+ the SCF output indicates the quantity has converged.)
+
+Symmetries present (total): 2
+
+  ( 1  0  0)  (-1  0  0)
+  ( 0  1  0)  (-1  1  0)
+  ( 0  0  1)  ( 0  0  1)
+Note: your k-points are not as symmetric as your crystal!
+
+4 k-points: 2 x 2 x 1 Monkhorst-Pack grid
+2 k-points in the irreducible part of the Brillouin zone
+       k-points in crystal coordinates                weights
+   0:     0.25000000   -0.25000000    0.00000000          2/4
+   1:     0.25000000    0.25000000    0.00000000          2/4
+
+Wave functions: Uniform real-space grid
+  Kinetic energy operator: 8*3+1=25 point O(h^6) finite-difference Laplacian
+  ScaLapack parameters: grid=1x1, blocksize=None
+  Wavefunction extrapolation:
+    Improved wavefunction reuse through dual PAW basis 
+
+Occupation numbers: Fermi-Dirac:
+  width: 0.1000  # eV
+ 
+
+Eigensolver
+   Davidson(niter=2) 
+
+Densities:
+  Coarse grid: 8*8*60 grid
+  Fine grid: 16*16*120 grid
+  Total Charge: 0.000000 
+
+Density mixing:
+  Method: separate
+  Backend: pulay
+  Linear mixing parameter: 0.05
+  old densities: 5
+  Damping of long wavelength oscillations: 50 
+
+XC parameters: PBE with 2 nearest neighbor stencil
+
+Memory estimate:
+  Process memory now: 153.95 MiB
+  Calculator: 11.89 MiB
+    Density: 2.77 MiB
+      Arrays: 0.75 MiB
+      Localized functions: 1.72 MiB
+      Mixer: 0.29 MiB
+    Hamiltonian: 7.23 MiB
+      Arrays: 0.49 MiB
+      XC: 0.00 MiB
+      Poisson: 0.56 MiB
+      vbar: 0.13 MiB
+      Solvation: 6.04 MiB
+    Wavefunctions: 1.89 MiB
+      Arrays psit_nG: 0.92 MiB
+      Eigensolver: 0.76 MiB
+      Projections: 0.01 MiB
+      Projectors: 0.21 MiB
+
+Total number of cores used: 1
+
+Number of atoms: 2
+Number of atomic orbitals: 8
+Number of bands in calculation: 8
+Number of valence electrons: 6.0
+Bands to converge: occupied
+
+... initialized
+
+Initializing position-dependent things.
+
+Solvation position-dependent initialization:
+  Atomic radii for SJMPower12Potential:
+    Type    Radius   No. of atoms
+      Al     1.840     2
+
+Density initialized from atomic densities
+Creating initial wave functions:
+  8 bands from LCAO basis set
+
+                    
+                    
+                    
+                    
+           Al       
+                    
+                    
+       Al           
+                    
+                    
+                    
+                    
+
+Positions:
+   0 Al     0.000000    0.000000    6.000000    ( 0.0000,  0.0000,  0.0000)
+   1 Al     1.432000    0.826700    8.338000    ( 0.0000,  0.0000,  0.0000)
+
+Unit cell:
+           periodic     x           y           z      points  spacing
+  1. axis:    yes    2.864000    0.000000    0.000000     8     0.3100
+  2. axis:    yes    1.432000    2.480300    0.000000     8     0.3100
+  3. axis:    no     0.000000    0.000000   15.000000    60     0.2500
+
+  Lengths:   2.864000   2.864003  15.000000
+  Angles:   90.000000  90.000000  60.000032
+
+Effective grid spacing dv^(1/3) = 0.3027
+
+     iter     time        total  log10-change:
+                         energy   eigst   dens  wkfxn  maxit
+iter:   1 07:37:48    -5.881247                            1
+iter:   2 07:37:49    -5.960329   -0.02  -0.89             2
+iter:   3 07:37:49    -5.998877   -0.41  -0.89  -0.83      3
+iter:   4 07:37:49    -5.962470   -0.46  -0.85  +0.12      4
+iter:   5 07:37:49    -6.001912   -0.74  -1.36  +0.23      5
+iter:   6 07:37:50    -5.956318   -1.43  -1.31  -0.20      6
+iter:   7 07:37:50    -5.953507   -1.66  -1.79  -0.10      7
+iter:   8 07:37:50    -5.953601c  -2.03  -2.13  -0.57      8
+iter:   9 07:37:50    -5.953608c  -2.81  -2.29  -0.96      9
+iter:  10 07:37:51    -5.953717c  -3.05  -2.32  -0.96     10
+iter:  11 07:37:51    -5.953610c  -3.63  -2.79  -1.19     11
+iter:  12 07:37:51    -5.953924c  -3.72  -2.90  -1.71     12
+iter:  13 07:37:51    -5.954075c  -4.29  -2.96  -1.46     13
+iter:  14 07:37:51    -5.953532c  -4.51  -2.53  -1.46     14
+iter:  15 07:37:51    -5.953382c  -5.01  -3.06  -1.73     15
+iter:  16 07:37:51    -5.953394c  -5.20  -3.26  -1.90     16
+iter:  17 07:37:52    -5.953520c  -5.62  -3.38  -2.05     17
+iter:  18 07:37:52    -5.953793c  -5.81  -3.38  -2.30     18
+iter:  19 07:37:52    -5.953618c  -6.32  -3.18  -2.30     19
+iter:  20 07:37:52    -5.953914c  -6.56  -3.26  -2.76     20
+iter:  21 07:37:52    -5.953581c  -6.63  -3.08  -2.46     21
+iter:  22 07:37:52    -5.953725c  -6.67  -3.04  -2.46     22
+iter:  23 07:37:52    -5.953685c  -7.01  -3.07  -2.72     23
+iter:  24 07:37:52    -5.953465c  -6.69  -3.05  -2.35     24
+iter:  25 07:37:53    -5.953411c  -6.91  -3.63  -2.24     25
+iter:  26 07:37:53    -5.953542c  -6.90  -3.75  -2.32     26
+iter:  27 07:37:53    -5.953646c  -7.42c -3.72  -2.43     27
+iter:  28 07:37:53    -5.953582c  -7.90c -3.82  -3.44c    28
+iter:  29 07:37:53    -5.953643c  -8.26c -3.71  -3.54c    29
+iter:  30 07:37:53    -5.953725c  -7.95c -3.75  -3.19c    30
+iter:  31 07:37:53    -5.953690c  -8.15c -4.08c -2.85     31
+iter:  32 07:37:53    -5.953509c  -7.31  -4.20c -2.70     32
+iter:  33 07:37:54    -5.953567c  -7.90c -3.44  -2.53     33
+iter:  34 07:37:54    -5.953565c  -7.86c -3.38  -2.84     34
+iter:  35 07:37:54    -5.953620c  -7.80c -3.31  -2.94     35
+iter:  36 07:37:54    -5.953532c  -8.08c -3.34  -3.18c    36
+iter:  37 07:37:54    -5.953453c  -7.40  -3.27  -2.53     37
+iter:  38 07:37:54    -5.953697c  -7.25  -3.04  -2.58     38
+iter:  39 07:37:54    -5.953697c  -7.81c -3.25  -2.69     39
+iter:  40 07:37:54    -5.953817c  -7.25  -3.30  -2.49     40
+iter:  41 07:37:55    -5.953568c  -7.35  -3.73  -2.56     41
+iter:  42 07:37:55    -5.953585c  -7.75c -3.38  -2.91     42
+iter:  43 07:37:55    -5.953851c  -7.30  -3.36  -2.61     43
+iter:  44 07:37:55    -5.953792c  -7.69c -4.24c -2.47     44
+iter:  45 07:37:55    -5.953632c  -8.03c -4.04c -2.96     45
+iter:  46 07:37:55    -5.953655c  -8.99c -4.36c -3.54c    46
+
+Converged after 46 iterations.
+
+Dipole moment: (-3.015581, -1.731857, -0.011896) |e|*Ang
+
+Energy contributions relative to reference atoms: (reference = -13206.846530)
+
+Kinetic:         +1.266741
+Potential:       +1.411958
+External:        +0.000000
+XC:              -8.545376
+Entropy (-ST):   -0.135574
+Local:           -0.027773
+Interactions  
+ surf:           +0.008582
+--------------------------
+Free energy:     -6.021442
+Extrapolated:    -5.953655
+
+Dipole-layer corrected work functions: 4.366441, 3.718600 eV
+
+Solvation cavity surface area: 7.47306
+Solvation cavity volume: not calculated (no calculator defined)
+
+Legendre-transformed energies (grand potential, Omega = E - N mu)
+ N (excess electrons):    +0.000000
+ mu (workfunction, eV):   +3.718600
+ (Grand) free energy:     -6.021442
+ (Grand) extrapolated:    -5.953655
+
+Showing all kpts
+ Kpt  Band  Eigenvalues  Occupancy
+  0     1     -6.62913    2.00000
+  0     2     -4.07779    1.17453
+  0     3     -4.00726    0.82548
+  0     4     -2.39939    0.00000
+
+  1     1     -9.47764    2.00000
+  1     2     -5.26978    1.99999
+  1     3     -1.49758    0.00000
+  1     4     -0.72083    0.00000
+
+
+Fermi level: -4.04252
+
+Gap: 0.071 eV
+Transition (v -> c):
+  (s=0, k=0, n=2, [0.25, -0.25, 0.00]) -> (s=0, k=0, n=3, [0.25, -0.25, 0.00])
+No difference between direct/indirect transitions
+
+Potential found to be 3.71860 V (with +0.00000 excess electrons, attempt 0/10).
+No slope provided, guessing a slope of -22.5548 corresponding
+to an apparent capacitance of 10 muF/cm^2.
+Number of electrons changed to -0.0320 based on slope of -22.5548 V/electron.
+Attempt 1 to equilibrate potential to 4.440 +/- 0.010 V
+Current guess of excess electrons: -0.03198
+
+Jellium counter-charge defined with:
+ Bottom:  11.338 AA
+ Top:  14.000 AA
+ Charge: -0.0320
+
+Density initialized from wave functions
+Number of valence electrons is now 5.96802
+Unit cell:
+           periodic     x           y           z      points  spacing
+  1. axis:    yes    2.864000    0.000000    0.000000     8     0.3100
+  2. axis:    yes    1.432000    2.480300    0.000000     8     0.3100
+  3. axis:    no     0.000000    0.000000   15.000000    60     0.2500
+
+  Lengths:   2.864000   2.864003  15.000000
+  Angles:   90.000000  90.000000  60.000032
+
+Effective grid spacing dv^(1/3) = 0.3027
+
+     iter     time        total  log10-change:
+                         energy   eigst   dens  wkfxn  maxit
+iter:   1 07:37:56    -6.051843   -2.42                    1
+iter:   2 07:37:56    -5.851079   -2.99  -0.96             2
+iter:   3 07:37:56    -5.835083   -3.24  -1.55  -0.01      3
+iter:   4 07:37:56    -5.832617   -3.30  -1.80  -0.46      4
+iter:   5 07:37:57    -5.829952   -2.89  -2.04  -0.52      5
+iter:   6 07:37:57    -5.829922c  -3.99  -2.43  -0.64      6
+iter:   7 07:37:57    -5.829749c  -4.15  -2.55  -1.39      7
+iter:   8 07:37:57    -5.829626c  -4.05  -2.85  -1.21      8
+iter:   9 07:37:57    -5.829820c  -4.61  -2.73  -1.38      9
+iter:  10 07:37:58    -5.829950c  -5.20  -3.03  -1.92     10
+iter:  11 07:37:58    -5.829992c  -5.71  -3.51  -2.17     11
+iter:  12 07:37:58    -5.829911c  -6.34  -3.66  -2.43     12
+iter:  13 07:37:58    -5.829467c  -6.16  -3.66  -1.98     13
+iter:  14 07:37:58    -5.829814c  -6.67  -3.00  -1.98     14
+iter:  15 07:37:58    -5.830045c  -6.80  -3.09  -2.50     15
+iter:  16 07:37:58    -5.829811c  -7.33  -3.32  -2.46     16
+iter:  17 07:37:58    -5.829536c  -6.54  -3.32  -2.05     17
+iter:  18 07:37:59    -5.829881c  -6.89  -2.78  -2.05     18
+iter:  19 07:37:59    -5.829674c  -6.88  -2.94  -2.61     19
+iter:  20 07:37:59    -5.829707c  -7.47c -2.78  -2.46     20
+iter:  21 07:37:59    -5.829934c  -7.86c -2.78  -2.85     21
+iter:  22 07:37:59    -5.829567c  -7.32  -2.80  -2.56     22
+iter:  23 07:37:59    -5.830105c  -6.11  -2.71  -1.78     23
+iter:  24 07:37:59    -5.829937c  -6.77  -3.59  -1.74     24
+iter:  25 07:38:00    -5.829578c  -6.53  -3.46  -2.03     25
+iter:  26 07:38:00    -5.829728c  -7.13  -3.07  -1.97     26
+iter:  27 07:38:00    -5.829651c  -7.17  -3.05  -2.74     27
+iter:  28 07:38:00    -5.829638c  -7.51c -2.98  -2.79     28
+iter:  29 07:38:00    -5.829691c  -7.90c -2.95  -2.87     29
+iter:  30 07:38:00    -5.829723c  -8.21c -2.94  -2.99     30
+iter:  31 07:38:00    -5.829961c  -7.12  -2.91  -2.41     31
+iter:  32 07:38:00    -5.829590c  -6.94  -3.20  -2.41     32
+iter:  33 07:38:01    -5.830023c  -6.46  -2.90  -2.12     33
+iter:  34 07:38:01    -5.830132c  -6.86  -4.25c -2.04     34
+iter:  35 07:38:01    -5.829743c  -7.07  -3.78  -2.67     35
+iter:  36 07:38:01    -5.829670c  -7.77c -3.57  -2.62     36
+iter:  37 07:38:01    -5.829871c  -7.69c -3.49  -3.10c    37
+iter:  38 07:38:01    -5.829970c  -7.77c -3.90  -2.78     38
+iter:  39 07:38:01    -5.829838c  -7.85c -4.59c -2.75     39
+iter:  40 07:38:01    -5.829822c  -8.11c -4.25c -2.85     40
+iter:  41 07:38:02    -5.829826c  -8.11c -5.02c -3.34c    41
+
+Converged after 41 iterations.
+
+Dipole moment: (-3.016368, -1.732500, -0.101704) |e|*Ang
+
+Energy contributions relative to reference atoms: (reference = -13206.846530)
+
+Kinetic:         +0.851408
+Potential:       +1.720392
+External:        +0.000000
+XC:              -8.314998
+Entropy (-ST):   -0.135409
+Local:           -0.027506
+Interactions  
+ surf:           +0.008582
+--------------------------
+Free energy:     -5.897531
+Extrapolated:    -5.829826
+
+Dipole-layer corrected work functions: 4.451640, 4.069699 eV
+
+Solvation cavity surface area: 7.47306
+Solvation cavity volume: not calculated (no calculator defined)
+
+Legendre-transformed energies (grand potential, Omega = E - N mu)
+ N (excess electrons):    -0.031984
+ mu (workfunction, eV):   +4.069699
+ (Grand) free energy:     -6.027697
+ (Grand) extrapolated:    -5.959993
+
+Showing all kpts
+ Kpt  Band  Eigenvalues  Occupancy
+  0     0     -9.98693    2.00000
+  0     1     -6.80346    2.00000
+  0     2     -4.28977    1.14447
+  0     3     -4.21837    0.79159
+
+  1     0    -12.91534    2.00000
+  1     1     -9.64871    2.00000
+  1     2     -5.39984    1.99998
+  1     3     -1.65832    0.00000
+
+
+Fermi level: -4.26067
+
+Gap: 0.071 eV
+Transition (v -> c):
+  (s=0, k=0, n=2, [0.25, -0.25, 0.00]) -> (s=0, k=0, n=3, [0.25, -0.25, 0.00])
+No difference between direct/indirect transitions
+
+Potential found to be 4.06970 V (with -0.03198 excess electrons, attempt 1/10).
+Slope regressed from last 2 attempts is -10.9772 V/electron,
+or apparent capacitance of 20.5469 muF/cm^2
+After mixing with 0.50, new slope is -16.7660 V/electron.
+Number of electrons changed to -0.0541 based on slope of -16.7660 V/electron.
+Attempt 2 to equilibrate potential to 4.440 +/- 0.010 V
+Current guess of excess electrons: -0.05407
+
+Jellium counter-charge defined with:
+ Bottom:  11.338 AA
+ Top:  14.000 AA
+ Charge: -0.0541
+
+Density initialized from wave functions
+Number of valence electrons is now 5.94593
+Unit cell:
+           periodic     x           y           z      points  spacing
+  1. axis:    yes    2.864000    0.000000    0.000000     8     0.3100
+  2. axis:    yes    1.432000    2.480300    0.000000     8     0.3100
+  3. axis:    no     0.000000    0.000000   15.000000    60     0.2500
+
+  Lengths:   2.864000   2.864003  15.000000
+  Angles:   90.000000  90.000000  60.000032
+
+Effective grid spacing dv^(1/3) = 0.3027
+
+     iter     time        total  log10-change:
+                         energy   eigst   dens  wkfxn  maxit
+iter:   1 07:38:02    -5.845564   -2.66                    1
+iter:   2 07:38:02    -5.747710   -3.29  -1.11             2
+iter:   3 07:38:02    -5.740099   -3.63  -1.72  -0.18      3
+iter:   4 07:38:03    -5.738641   -3.47  -1.98  -0.57      4
+iter:   5 07:38:03    -5.737729c  -3.28  -2.29  -0.67      5
+iter:   6 07:38:03    -5.737763c  -4.33  -2.60  -0.90      6
+iter:   7 07:38:03    -5.737656c  -4.50  -2.71  -1.46      7
+iter:   8 07:38:03    -5.737467c  -4.53  -3.02  -1.40      8
+iter:   9 07:38:04    -5.737721c  -5.28  -2.84  -1.58      9
+iter:  10 07:38:04    -5.737947c  -5.61  -3.06  -2.13     10
+iter:  11 07:38:04    -5.738000c  -6.21  -3.65  -2.18     11
+iter:  12 07:38:04    -5.737976c  -6.74  -3.86  -2.49     12
+iter:  13 07:38:04    -5.737453c  -6.42  -3.78  -2.07     13
+iter:  14 07:38:04    -5.737683c  -7.03  -2.94  -2.01     14
+iter:  15 07:38:04    -5.738147c  -5.92  -2.93  -1.67     15
+iter:  16 07:38:05    -5.737569c  -6.80  -2.81  -1.67     16
+iter:  17 07:38:05    -5.737791c  -7.65c -3.08  -2.35     17
+iter:  18 07:38:05    -5.737834c  -8.03c -3.07  -3.03c    18
+iter:  19 07:38:05    -5.737761c  -8.29c -3.04  -3.52c    19
+iter:  20 07:38:05    -5.737780c  -8.20c -3.06  -3.18c    20
+iter:  21 07:38:05    -5.737427c  -5.66  -3.05  -1.51     21
+iter:  22 07:38:05    -5.737958c  -6.23  -2.54  -1.51     22
+iter:  23 07:38:06    -5.738090c  -6.31  -3.19  -1.68     23
+iter:  24 07:38:06    -5.738038c  -6.60  -4.03c -2.19     24
+iter:  25 07:38:06    -5.737696c  -7.23  -3.63  -2.30     25
+iter:  26 07:38:06    -5.737575c  -7.55c -3.63  -2.60     26
+iter:  27 07:38:06    -5.737663c  -7.70c -4.07c -2.56     27
+iter:  28 07:38:06    -5.737937c  -7.31  -4.25c -2.66     28
+iter:  29 07:38:06    -5.737662c  -7.44c -3.46  -2.66     29
+iter:  30 07:38:06    -5.737614c  -7.83c -3.91  -2.89     30
+iter:  31 07:38:07    -5.737699c  -8.24c -4.46c -3.02c    31
+
+Converged after 31 iterations.
+
+Dipole moment: (-3.016854, -1.732972, -0.164724) |e|*Ang
+
+Energy contributions relative to reference atoms: (reference = -13206.846530)
+
+Kinetic:         +0.558024
+Potential:       +1.945297
+External:        +0.000000
+XC:              -8.154553
+Entropy (-ST):   -0.135165
+Local:           -0.027467
+Interactions  
+ surf:           +0.008582
+--------------------------
+Free energy:     -5.805282
+Extrapolated:    -5.737699
+
+Dipole-layer corrected work functions: 4.509705, 4.324888 eV
+
+Solvation cavity surface area: 7.47306
+Solvation cavity volume: not calculated (no calculator defined)
+
+Legendre-transformed energies (grand potential, Omega = E - N mu)
+ N (excess electrons):    -0.054071
+ mu (workfunction, eV):   +4.324888
+ (Grand) free energy:     -6.039131
+ (Grand) extrapolated:    -5.971549
+
+Showing all kpts
+ Kpt  Band  Eigenvalues  Occupancy
+  0     0    -10.14075    2.00000
+  0     1     -6.92952    2.00000
+  0     2     -4.44223    1.12400
+  0     3     -4.37001    0.76790
+
+  1     0    -13.06892    2.00000
+  1     1     -9.77247    2.00000
+  1     2     -5.49539    1.99996
+  1     3     -1.78297    0.00000
+
+
+Fermi level: -4.41730
+
+Gap: 0.072 eV
+Transition (v -> c):
+  (s=0, k=0, n=2, [0.25, -0.25, 0.00]) -> (s=0, k=0, n=3, [0.25, -0.25, 0.00])
+No difference between direct/indirect transitions
+
+Potential found to be 4.32489 V (with -0.05407 excess electrons, attempt 2/10).
+Slope regressed from last 3 attempts is -11.1961 V/electron,
+or apparent capacitance of 20.1453 muF/cm^2
+After mixing with 0.50, new slope is -13.9810 V/electron.
+Number of electrons changed to -0.0623 based on slope of -13.9810 V/electron.
+Attempt 3 to equilibrate potential to 4.440 +/- 0.010 V
+Current guess of excess electrons: -0.06230
+
+Jellium counter-charge defined with:
+ Bottom:  11.338 AA
+ Top:  14.000 AA
+ Charge: -0.0623
+
+Density initialized from wave functions
+Number of valence electrons is now 5.93770
+Unit cell:
+           periodic     x           y           z      points  spacing
+  1. axis:    yes    2.864000    0.000000    0.000000     8     0.3100
+  2. axis:    yes    1.432000    2.480300    0.000000     8     0.3100
+  3. axis:    no     0.000000    0.000000   15.000000    60     0.2500
+
+  Lengths:   2.864000   2.864003  15.000000
+  Angles:   90.000000  90.000000  60.000032
+
+Effective grid spacing dv^(1/3) = 0.3027
+
+     iter     time        total  log10-change:
+                         energy   eigst   dens  wkfxn  maxit
+iter:   1 07:38:07    -5.717172   -3.39                    1
+iter:   2 07:38:07    -5.703318   -4.14  -1.54             2
+iter:   3 07:38:07    -5.702129   -4.54  -2.16  -0.64      3
+iter:   4 07:38:08    -5.701961c  -4.06  -2.41  -0.92      4
+iter:   5 07:38:08    -5.701782c  -4.26  -2.90  -1.09      5
+iter:   6 07:38:08    -5.701713c  -5.17  -3.03  -1.48      6
+iter:   7 07:38:08    -5.702015c  -5.17  -2.82  -1.62      7
+iter:   8 07:38:08    -5.702262c  -5.96  -3.49  -1.75      8
+iter:   9 07:38:08    -5.701909c  -6.08  -3.13  -2.09      9
+iter:  10 07:38:08    -5.701620c  -6.17  -3.10  -2.07     10
+iter:  11 07:38:09    -5.701691c  -6.74  -4.11c -2.02     11
+iter:  12 07:38:09    -5.701836c  -7.20  -3.85  -2.50     12
+iter:  13 07:38:09    -5.702126c  -7.27  -3.63  -2.64     13
+iter:  14 07:38:09    -5.702179c  -7.30  -3.71  -2.45     14
+iter:  15 07:38:09    -5.702118c  -7.46c -3.52  -2.69     15
+iter:  16 07:38:09    -5.701914c  -7.68c -3.44  -3.00     16
+iter:  17 07:38:09    -5.701911c  -7.90c -3.72  -2.82     17
+iter:  18 07:38:09    -5.702105c  -7.95c -4.10c -2.81     18
+iter:  19 07:38:10    -5.701706c  -6.94  -3.80  -2.27     19
+iter:  20 07:38:10    -5.701944c  -7.55c -3.21  -2.21     20
+iter:  21 07:38:10    -5.702140c  -7.58c -3.22  -2.74     21
+iter:  22 07:38:10    -5.702147c  -7.56c -3.52  -2.55     22
+iter:  23 07:38:10    -5.701905c  -7.84c -3.85  -2.70     23
+iter:  24 07:38:10    -5.701867c  -8.21c -3.59  -3.10c    24
+iter:  25 07:38:10    -5.702271c  -6.90  -3.50  -2.28     25
+iter:  26 07:38:10    -5.701894c  -7.20  -3.29  -2.28     26
+iter:  27 07:38:11    -5.701911c  -7.97c -4.05c -2.64     27
+iter:  28 07:38:11    -5.701847c  -7.77c -4.33c -2.93     28
+iter:  29 07:38:11    -5.701729c  -7.31  -4.20c -2.45     29
+iter:  30 07:38:11    -5.701936c  -7.59c -3.41  -2.35     30
+iter:  31 07:38:11    -5.702096c  -7.56c -3.31  -2.75     31
+iter:  32 07:38:11    -5.702193c  -7.32  -3.61  -2.46     32
+iter:  33 07:38:11    -5.702065c  -7.88c -3.95  -2.48     33
+iter:  34 07:38:11    -5.701969c  -8.27c -3.90  -3.02c    34
+iter:  35 07:38:11    -5.701939c  -8.78c -4.09c -3.51c    35
+
+Converged after 35 iterations.
+
+Dipole moment: (-3.017017, -1.733150, -0.188289) |e|*Ang
+
+Energy contributions relative to reference atoms: (reference = -13206.846530)
+
+Kinetic:         +0.444877
+Potential:       +2.033614
+External:        +0.000000
+XC:              -8.094177
+Entropy (-ST):   -0.135050
+Local:           -0.027310
+Interactions  
+ surf:           +0.008582
+--------------------------
+Free energy:     -5.769464
+Extrapolated:    -5.701939
+
+Dipole-layer corrected work functions: 4.531397, 4.422738 eV
+
+Solvation cavity surface area: 7.47306
+Solvation cavity volume: not calculated (no calculator defined)
+
+Legendre-transformed energies (grand potential, Omega = E - N mu)
+ N (excess electrons):    -0.062304
+ mu (workfunction, eV):   +4.422738
+ (Grand) free energy:     -6.045019
+ (Grand) extrapolated:    -5.977494
+
+Showing all kpts
+ Kpt  Band  Eigenvalues  Occupancy
+  0     0    -10.19948    2.00000
+  0     1     -6.97772    2.00000
+  0     2     -4.50045    1.11638
+  0     3     -4.42791    0.75906
+
+  1     0    -13.12756    2.00000
+  1     1     -9.81979    2.00000
+  1     2     -5.53218    1.99995
+  1     3     -1.83207    0.00000
+
+
+Fermi level: -4.47707
+
+Gap: 0.073 eV
+Transition (v -> c):
+  (s=0, k=0, n=2, [0.25, -0.25, 0.00]) -> (s=0, k=0, n=3, [0.25, -0.25, 0.00])
+No difference between direct/indirect transitions
+
+Potential found to be 4.42274 V (with -0.06230 excess electrons, attempt 3/10).
+Slope regressed from last 4 attempts is -11.2894 V/electron,
+or apparent capacitance of 19.9788 muF/cm^2
+After mixing with 0.50, new slope is -12.6352 V/electron.
+Number of electrons changed to -0.0637 based on slope of -12.6352 V/electron.
+Attempt 4 to equilibrate potential to 4.440 +/- 0.010 V
+Current guess of excess electrons: -0.06367
+
+Jellium counter-charge defined with:
+ Bottom:  11.338 AA
+ Top:  14.000 AA
+ Charge: -0.0637
+
+Density initialized from wave functions
+Number of valence electrons is now 5.93633
+Unit cell:
+           periodic     x           y           z      points  spacing
+  1. axis:    yes    2.864000    0.000000    0.000000     8     0.3100
+  2. axis:    yes    1.432000    2.480300    0.000000     8     0.3100
+  3. axis:    no     0.000000    0.000000   15.000000    60     0.2500
+
+  Lengths:   2.864000   2.864003  15.000000
+  Angles:   90.000000  90.000000  60.000032
+
+Effective grid spacing dv^(1/3) = 0.3027
+
+     iter     time        total  log10-change:
+                         energy   eigst   dens  wkfxn  maxit
+iter:   1 07:38:12    -5.696634   -4.94                    1
+iter:   2 07:38:12    -5.695899   -5.84  -2.40             2
+iter:   3 07:38:12    -5.695688c  -5.90  -2.80  -1.51      3
+iter:   4 07:38:12    -5.696148c  -5.60  -3.11  -1.81      4
+iter:   5 07:38:12    -5.695639c  -5.80  -2.83  -1.87      5
+iter:   6 07:38:12    -5.696054c  -6.27  -3.19  -2.10      6
+iter:   7 07:38:13    -5.695628c  -6.04  -3.05  -1.78      7
+iter:   8 07:38:13    -5.695477c  -6.21  -3.02  -1.66      8
+iter:   9 07:38:13    -5.696188c  -6.22  -2.76  -1.99      9
+iter:  10 07:38:13    -5.696330c  -6.34  -3.28  -1.76     10
+iter:  11 07:38:13    -5.695984c  -7.10  -3.27  -1.98     11
+iter:  12 07:38:13    -5.695849c  -7.61c -3.35  -2.75     12
+iter:  13 07:38:13    -5.695782c  -7.74c -3.74  -2.53     13
+iter:  14 07:38:14    -5.695785c  -7.79c -4.57c -2.63     14
+iter:  15 07:38:14    -5.695823c  -7.89c -3.97  -2.68     15
+iter:  16 07:38:14    -5.695981c  -8.19c -3.75  -2.94     16
+iter:  17 07:38:14    -5.696105c  -8.21c -3.88  -3.25c    17
+iter:  18 07:38:14    -5.696051c  -8.48c -4.64c -2.97     18
+iter:  19 07:38:14    -5.696054c  -8.44c -4.82c -2.99     19
+iter:  20 07:38:14    -5.696103c  -8.46c -4.13c -2.95     20
+iter:  21 07:38:14    -5.695991c  -8.69c -3.82  -3.04c    21
+iter:  22 07:38:14    -5.695927c  -8.76c -3.84  -3.38c    22
+iter:  23 07:38:15    -5.695971c  -9.20c -4.03c -3.39c    23
+
+Converged after 23 iterations.
+
+Dipole moment: (-3.017049, -1.733181, -0.192326) |e|*Ang
+
+Energy contributions relative to reference atoms: (reference = -13206.846530)
+
+Kinetic:         +0.426256
+Potential:       +2.048296
+External:        +0.000000
+XC:              -8.084130
+Entropy (-ST):   -0.135028
+Local:           -0.027461
+Interactions  
+ surf:           +0.008582
+--------------------------
+Free energy:     -5.763485
+Extrapolated:    -5.695971
+
+Dipole-layer corrected work functions: 4.534812, 4.439572 eV
+
+Solvation cavity surface area: 7.47306
+Solvation cavity volume: not calculated (no calculator defined)
+
+Legendre-transformed energies (grand potential, Omega = E - N mu)
+ N (excess electrons):    -0.063670
+ mu (workfunction, eV):   +4.439572
+ (Grand) free energy:     -6.046154
+ (Grand) extrapolated:    -5.978640
+
+Showing all kpts
+ Kpt  Band  Eigenvalues  Occupancy
+  0     0    -10.20943    2.00000
+  0     1     -6.98591    2.00000
+  0     2     -4.51032    1.11514
+  0     3     -4.43772    0.75757
+
+  1     0    -13.13749    2.00000
+  1     1     -9.82783    2.00000
+  1     2     -5.53848    1.99995
+  1     3     -1.84048    0.00000
+
+
+Fermi level: -4.48719
+
+Gap: 0.073 eV
+Transition (v -> c):
+  (s=0, k=0, n=2, [0.25, -0.25, 0.00]) -> (s=0, k=0, n=3, [0.25, -0.25, 0.00])
+No difference between direct/indirect transitions
+
+Potential found to be 4.43957 V (with -0.06367 excess electrons, attempt 4/10).
+Slope regressed from last 4 attempts is -11.6559 V/electron,
+or apparent capacitance of 19.3506 muF/cm^2
+After mixing with 0.50, new slope is -12.1455 V/electron.
+Potential is within tolerance. Equilibrated.
+Grand-potential energy was written into results.
+
+
+Forces in eV/Ang:
+  0 Al    0.00000    0.03892   -0.68195
+  1 Al    0.00000   -0.03408    0.68978
+
+ECCE: GPAW script finished
+Timing:                                       incl.     excl.
+--------------------------------------------------------------------
+Forces:                                       0.157     0.157   0.6% |
+Hamiltonian:                                  0.500     0.078   0.3% |
+ Atomic:                                      0.060     0.001   0.0% |
+  XC Correction:                              0.059     0.059   0.2% |
+ Hartree integrate/restrict:                  0.000     0.000   0.0% |
+ Initialize Hamiltonian:                      0.013     0.013   0.0% |
+ Poisson:                                     0.340     0.340   1.2% |
+ XC 3D grid:                                  0.007     0.007   0.0% |
+ vbar:                                        0.000     0.000   0.0% |
+LCAO initialization:                          0.054     0.013   0.0% |
+ LCAO eigensolver:                            0.007     0.000   0.0% |
+  Calculate projections:                      0.000     0.000   0.0% |
+  DenseAtomicCorrection:                      0.000     0.000   0.0% |
+  Distribute overlap matrix:                  0.000     0.000   0.0% |
+  Orbital Layouts:                            0.000     0.000   0.0% |
+  Potential matrix:                           0.005     0.005   0.0% |
+  Sum over cells:                             0.000     0.000   0.0% |
+ LCAO to grid:                                0.002     0.002   0.0% |
+ Set positions (LCAO WFS):                    0.033     0.007   0.0% |
+  Basic WFS set positions:                    0.000     0.000   0.0% |
+  Basis functions set positions:              0.000     0.000   0.0% |
+  P tci:                                      0.009     0.009   0.0% |
+  ST tci:                                     0.012     0.012   0.0% |
+  mktci:                                      0.005     0.005   0.0% |
+Potential equilibration loop:                19.380     0.048   0.2% |
+ Density initialized from wave functions:     0.009     0.007   0.0% |
+  Symmetrize density:                         0.002     0.002   0.0% |
+ Hamiltonian:                                 1.068     0.003   0.0% |
+  Atomic:                                     0.238     0.002   0.0% |
+   XC Correction:                             0.236     0.236   0.9% |
+  Hartree integrate/restrict:                 0.001     0.001   0.0% |
+  Poisson:                                    0.796     0.796   2.9% ||
+  XC 3D grid:                                 0.028     0.028   0.1% |
+  vbar:                                       0.000     0.000   0.0% |
+ SCF-cycle:                                  18.255     0.184   0.7% |
+  Davidson:                                   4.377     1.662   6.1% |-|
+   Apply hamiltonian:                         0.299     0.299   1.1% |
+   Subspace diag:                             0.661     0.018   0.1% |
+    calc_h_matrix:                            0.425     0.118   0.4% |
+     Apply hamiltonian:                       0.306     0.306   1.1% |
+    diagonalize:                              0.043     0.043   0.2% |
+    rotate_psi:                               0.175     0.175   0.6% |
+   calc. matrices:                            1.337     0.740   2.7% ||
+    Apply hamiltonian:                        0.598     0.598   2.2% ||
+   diagonalize:                               0.102     0.102   0.4% |
+   rotate_psi:                                0.317     0.317   1.2% |
+  Density:                                    0.321     0.002   0.0% |
+   Atomic density matrices:                   0.067     0.067   0.2% |
+   Mix:                                       0.158     0.158   0.6% |
+   Multipole moments:                         0.013     0.013   0.0% |
+   Pseudo density:                            0.080     0.022   0.1% |
+    Symmetrize density:                       0.059     0.059   0.2% |
+  Hamiltonian:                               13.373     0.092   0.3% |
+   Atomic:                                    7.552     0.073   0.3% |
+    XC Correction:                            7.478     7.478  27.5% |----------|
+   Hartree integrate/restrict:                0.046     0.046   0.2% |
+   Poisson:                                   4.774     4.774  17.5% |------|
+   XC 3D grid:                                0.894     0.894   3.3% ||
+   vbar:                                      0.015     0.015   0.1% |
+SCF-cycle:                                    6.866     0.048   0.2% |
+ Davidson:                                    1.605     0.590   2.2% ||
+  Apply hamiltonian:                          0.106     0.106   0.4% |
+  Subspace diag:                              0.288     0.006   0.0% |
+   calc_h_matrix:                             0.151     0.042   0.2% |
+    Apply hamiltonian:                        0.109     0.109   0.4% |
+   diagonalize:                               0.069     0.069   0.3% |
+   rotate_psi:                                0.062     0.062   0.2% |
+  calc. matrices:                             0.473     0.263   1.0% |
+   Apply hamiltonian:                         0.210     0.210   0.8% |
+  diagonalize:                                0.036     0.036   0.1% |
+  rotate_psi:                                 0.112     0.112   0.4% |
+ Density:                                     0.117     0.001   0.0% |
+  Atomic density matrices:                    0.025     0.025   0.1% |
+  Mix:                                        0.057     0.057   0.2% |
+  Multipole moments:                          0.005     0.005   0.0% |
+  Pseudo density:                             0.029     0.008   0.0% |
+   Symmetrize density:                        0.021     0.021   0.1% |
+ Hamiltonian:                                 5.093     0.033   0.1% |
+  Atomic:                                     2.701     0.026   0.1% |
+   XC Correction:                             2.675     2.675   9.8% |---|
+  Hartree integrate/restrict:                 0.016     0.016   0.1% |
+  Poisson:                                    2.017     2.017   7.4% |--|
+  XC 3D grid:                                 0.320     0.320   1.2% |
+  vbar:                                       0.005     0.005   0.0% |
+ Orthonormalize:                              0.003     0.000   0.0% |
+  calc_s_matrix:                              0.001     0.001   0.0% |
+  inverse-cholesky:                           0.000     0.000   0.0% |
+  projections:                                0.001     0.001   0.0% |
+  rotate_psi_s:                               0.001     0.001   0.0% |
+Set symmetry:                                 0.001     0.001   0.0% |
+Other:                                        0.258     0.258   0.9% |
+--------------------------------------------------------------------
+Total:                                                 27.216 100.0%
+
+Memory usage: 169.86 MiB
+Date:   Mon Jan  1 00:00:00 2024

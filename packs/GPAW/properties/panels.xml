@@ -5,4 +5,11 @@
     <class>KeyValuePropertyPanel</class>
     <property name="MAGMOM"/>
   </PropertyPanel>
+  <PropertyPanel>
+    <name>Constant Electrode Potential</name>
+    <group>Summary</group>
+    <class>KeyValuePropertyPanel</class>
+    <property name="SJMPOT"/>
+    <property name="SJMEXCESS"/>
+  </PropertyPanel>
 </PropertyPanels>

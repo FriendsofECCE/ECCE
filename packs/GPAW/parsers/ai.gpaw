@@ -40,7 +40,7 @@ class Gpaw(Generator):
 
     def _prepare(self):
         self.theory = self.value('Theory') or b'PW'
-        if self.theory not in (b'PW', b'LCAO'):
+        if self.theory not in (b'PW', b'LCAO', b'FD'):
             self.error(b'unknown theory ' + self.theory)
         self.geometry = self.value('RunType') == b'Geometry'
         spin = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
@@ -66,6 +66,10 @@ class Gpaw(Generator):
         if xc not in FUNCTIONALS:
             self.error(b'unknown functional ' + xc)
         cutoff = real(self.value('ES.Theory.GPAW.Cutoff'), 400.0)
+        # GPAW's own default grid spacing.
+        spacing = real(self.value('ES.Theory.GPAW.GridSpacing'), 0.2)
+        if spacing <= 0:
+            self.error(b'the grid spacing must be above zero')
         basis = self.value('ES.Theory.GPAW.Basis') or b'dzp'
         if basis not in BASES:
             self.error(b'unknown LCAO basis ' + basis)
@@ -81,8 +85,8 @@ class Gpaw(Generator):
         positions = b',\n    '.join(b'(%s)' % b', '.join(xyz) for _, xyz in self.atoms)
         sjm = self.value('ES.Theory.GPAW.SJM') == b'1'
         if sjm:
-            if self.theory != b'LCAO':
-                self.error(b'a constant electrode potential needs the LCAO theory: GPAW has no implicit solvent for plane waves')
+            if self.theory == b'PW':
+                self.error(b'a constant electrode potential needs a real-space theory, LCAO or FD: GPAW has no implicit solvent for plane waves')
             if not periodic:
                 self.error(b'a constant electrode potential needs a structure with a unit cell (a slab with vacuum above it)')
             solvent = self.value('ES.Theory.GPAW.SJMSolvent') or b'Water'
@@ -109,9 +113,12 @@ class Gpaw(Generator):
                 moments[i % len(moments)] += 1
             text += b'atoms.set_initial_magnetic_moments([%s])\n' % b', '.join(b'%d' % m for m in moments)
         occupations = b'FermiDirac(%g%s)' % (width, b', fixmagmom=True' if spinpol and not periodic else b'')
-        args = [b'mode=PW(%g)' % cutoff if self.theory == b'PW' else b"mode='lcao'"]
-        if self.theory == b'LCAO':
-            args.append(b"basis='%s'" % basis)
+        if self.theory == b'PW':
+            args = [b'mode=PW(%g)' % cutoff]
+        elif self.theory == b'LCAO':
+            args = [b"mode='lcao'", b"basis='%s'" % basis]
+        else:
+            args = [b"mode='fd'", b'h=%g' % spacing]
         args += [b"xc='%s'" % xc]
         if periodic:
             args.append(b'kpts=(%s)' % b', '.join(kpts))

@@ -2,10 +2,11 @@
   <!-- GPAW (#1545).  build_pack.py needs a comment right before each block. -->
   <ResourceType name="gpaw_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="GPAW">
+    <Category>Periodic (solids and surfaces)</Category>
     <SortPriority>75</SortPriority>
     <ListPlace group="solids" order="30"/>
     <CodeEntry short="GPAW" colour="#1b6e8c"
-               text="Plane waves or atomic orbitals for molecules, solids and surfaces; electrodes next."/>
+               text="Plane waves, atomic orbitals or a real-space grid; electrodes at constant potential."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calcany.xpm</Normal>

@@ -21,12 +21,27 @@ def main():
     head = lines[0] if lines else ''
     if head.startswith('Energy contributions'):
         # The reference is the energy of the isolated PAW atoms, so the sum is a total energy.
+        text = '\n'.join(lines)
         ref = re.search(r'reference = (%s)' % NUMBER, head)
-        last = re.match(r'Extrapolated:\s+(%s)' % NUMBER, lines[-1])
-        if ref and last:
-            hartree = (float(ref.group(1)) + float(last.group(1))) / HARTREE
+        plain = re.search(r'^Extrapolated:\s+([-+]?\d+\.\d+)', text, re.M)
+        grand = re.search(r'^ \(Grand\) extrapolated:\s+([-+]?\d+\.\d+)', text, re.M)
+        if ref and plain and not grand:
+            hartree = (float(ref.group(1)) + float(plain.group(1))) / HARTREE
             put('TE', 1, '%.10f' % hartree, 'Hartree')
             put('TEVEC', 1, '%.10f' % hartree, 'Hartree')
+        elif ref and plain:
+            # SJM (constant potential): the grand potential Omega = E - N mu is the energy that
+            # belongs to the forces.  Each attempt at the potential prints one, but Positions only
+            # once per geometry, so no TEVEC: its frames would not match those of GEOMTRACE.
+            put('TE', 1, '%.10f' % ((float(ref.group(1)) + float(grand.group(1))) / HARTREE), 'Hartree')
+            put('ECANON', 1, '%.10f' % ((float(ref.group(1)) + float(plain.group(1))) / HARTREE), 'Hartree')
+            excess = re.search(r'^ N \(excess electrons\):\s+([-+]?\d+\.\d+)', text, re.M)
+            mu = re.search(r'^ mu \(workfunction, eV\):\s+([-+]?\d+\.\d+)', text, re.M)
+            if excess:
+                put('SJMEXCESS', 1, excess.group(1).lstrip('+'), 'e')
+            if mu:
+                # The work function in eV is the absolute electrode potential in V.
+                put('SJMPOT', 1, mu.group(1).lstrip('+'), 'V')
     elif head.startswith('Positions:'):
         rows = [m for m in atoms(lines[1:], 3) if m]
         if rows:
