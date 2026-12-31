@@ -152,11 +152,11 @@ def main():
               'the stored SHE value is used; Geometry works too', out + deck)
         # FD: a real-space grid, GPAW's default spacing 0.2 Angstrom; it takes SJM as LCAO does.
         rc, out, deck = generate(work, ('FD', 'Energy', 1, WATER, None, VACUUM))
-        check(rc == 0 and "mode='fd', h=0.2," in deck and 'basis=' not in deck and 'PW(' not in deck, 'FD with the default spacing', out + deck)
+        check(rc == 0 and "mode='fd',\n  h=0.2," in deck and 'basis=' not in deck and 'PW(' not in deck, 'FD with the default spacing', out + deck)
         rc, out, deck = generate(work, ('FD', 'Geometry', 1, SI, CELL, {'ES.Theory.GPAW.GridSpacing': '0.18'}))
-        check(rc == 0 and "mode='fd', h=0.18," in deck and 'BFGS(' in deck and 'pbc=True' in deck, 'FD Geometry of a cell, spacing set', out + deck)
+        check(rc == 0 and "mode='fd',\n  h=0.18," in deck and 'BFGS(' in deck and 'pbc=True' in deck, 'FD Geometry of a cell, spacing set', out + deck)
         deck = generate(work, CASES['slab_sjm_fd'])[2]
-        check('SJM(' in deck and "mode='fd', h=0.25," in deck and 'pbc=[True, True, False]' in deck, 'SJM with FD', deck)
+        check('SJM(' in deck and "mode='fd',\n  h=0.25," in deck and 'pbc=[True, True, False]' in deck, 'SJM with FD', deck)
         for what, case, text in (
                 ('plane waves', ('PW', 'Energy', 1, SLAB, SLAB_CELL, SJM), 'real-space theory, LCAO or FD'),
                 ('a molecule', ('LCAO', 'Energy', 1, WATER, None, dict(SJM, **VACUUM)), 'unit cell'),
@@ -209,6 +209,12 @@ def main():
                               stdout=subprocess.PIPE, universal_newlines=True)
         param = (work / 'fd.param').read_text() if done.returncode == 0 else ''
         check('Theory:\tFD\n' in param and 'GridSpacing' not in param, 'a finite-difference log is imported as FD', done.stdout + param)
+        (work / 'slab_sjm_fd.gpawout').write_text((DATA / 'slab_sjm_fd.gpawout').read_text())
+        done = subprocess.run([sys.executable, str(PACK / 'parsers/gpaw.expt'), str(work / 'slab_sjm_fd.gpawout')],
+                              stdout=subprocess.PIPE, universal_newlines=True)
+        param = (work / 'slab_sjm_fd.param').read_text() if done.returncode == 0 else ''
+        check('Theory:\tFD\n' in param and 'ES.Theory.GPAW.GridSpacing:\t0.25\n' in param and 'Kpoints:\t2 2 1\n' in param,
+              'import of an FD slab: theory, spacing, k-points', done.stdout + param)
 
     def near(got, want, tol=1e-7):
         return bool(got) and len(got[-1][1]) == len(want) and all(abs(a - b) < tol for a, b in zip(got[-1][1], want))
