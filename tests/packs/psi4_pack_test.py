@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Psi4 pack (#1052): it builds; ai.psi4 writes the inputs of
+"""The Psi4 pack (#1052, frequencies #1613): it builds; ai.psi4 writes the inputs of
 tests/packs/psi4 (--write renews them), whose outputs are from Psi4 1.11;
 psi4.desc and psi4.results read those outputs; psi4.expt imports them.
 """
@@ -30,6 +30,7 @@ OWN = ('basis {\nassign ecce\n[ ecce ]\nspherical\n****\n'
 # A set for each element, as std2Psi4 names them; Psi4 picks the fitting sets.
 MIXED = 'basis {\nassign O aug-cc-pvdz\nassign H cc-pvdz\n}\n'
 HI = 'basis {\nassign I def2-tzvp\nassign H def2-svp\n}\n'
+SVP = 'library def2-svp\n'
 # name: (category, theory, runtype, multiplicity, atoms, fragments, basis, settings)
 CASES = {
     'water_hf': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {}),
@@ -43,6 +44,8 @@ CASES = {
     'water_mixed_mp2': ('MP2', 'RMP2', 'Energy', 1, WATER, '', MIXED, {}),
     'hi_def2_hf': ('SCF', 'RHF', 'Energy', 1, 'I 0.0 0.0 0.0\nH 0.0 0.0 1.609\n', '', HI, {}),
     'own_basis': ('MP2', 'RMP2', 'Energy', 1, WATER, '', OWN, {'ES.Theory.SCF.Memory': '4'}),
+    'water_hf_freq': ('SCF', 'RHF', 'Vibration', 1, WATER, '', SVP, {}),
+    'water_hf_geovib': ('SCF', 'RHF', 'GeoVib', 1, WATER, '', SVP, {}),
 }
 check = Checker()
 
@@ -83,6 +86,7 @@ def parse(name):
                                  stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
             for key, values, unit in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:\n(\S+)\nEND', out, re.M | re.S):
                 found.setdefault(key, []).append([float(v) for v in values.split()])
+                found.setdefault('units', {})[key] = unit
     return found
 
 
@@ -159,7 +163,46 @@ def main():
     for name in ('wrong_input', 'unconverged', 'stopped'):
         check('TE' not in parse(name), 'no energy from ' + name)
         check('Psi4 exiting successfully' not in (DATA / (name + '.psi4out')).read_text(), name + ' does not end normally')
+    freq_checks(near)
     return check.finish()
+
+
+
+def freq_checks(near):
+    """Vibration and GeoVib (#1613): HF/def2-SVP water, Psi4 1.11."""
+    freq = parse('water_hf_freq')
+    units = freq.get('units', {})
+    check(near(freq.get('VIBFREQ'), [0] * 6 + [1790.8183, 3972.4239, 4062.1162], 1e-3)
+          and units.get('VIBFREQ') == 'cm-1', 'frequencies in cm-1, the 6 translations and rotations at 0', freq)
+    check(near(freq.get('VIBIR'), [0] * 6 + [80.3978, 25.4594, 68.1178], 1e-3)
+          and units.get('VIBIR') == 'KM/Mole', 'IR intensities in km/mol', freq)
+    vib = (freq.get('VIB') or [[]])[-1]
+    check(len(vib) == 9 * 3 * 3 and not any(vib[:6 * 9]) and vib[6 * 9 + 3:6 * 9 + 6] == [0.0, 0.43, 0.56],
+          'a displacement vector for each atom of each of the 9 modes', vib)
+    want = {'EZEROPT': 0.02238381, 'ETHERM': -75.93571030, 'ENTHALPY': -75.93476612,
+            'ENTROPY': 298.15 * 0.07197125e-3, 'EGIBBS': -75.95622434}
+    check(all(near(freq.get(k), [v], 1e-7) and units.get(k) == 'Hartree' for k, v in want.items()),
+          'zero-point energy, E, H, T*S and G in hartree', freq)
+    check(abs(want['ENTHALPY'] - want['ENTROPY'] - want['EGIBBS']) < 1e-7, 'G = H - TS')
+    check(near(freq.get('THERMOTEMP'), [298.15]) and near(freq.get('THERMOPRES'), [1.0])
+          and near(freq.get('THERMOSIGMA'), [2]) and units.get('THERMOPRES') == 'atm',
+          '298.15 K, 1 atm, symmetry number 2', freq)
+    geovib = parse('water_hf_geovib')
+    check(near(geovib.get('VIBFREQ'), [0] * 6 + [1750.2738, 4148.4534, 4244.9466], 1e-3)
+          and near(geovib.get('TE'), [-75.9612828]) and near(geovib.get('ENTHALPY'), [-75.93439540], 1e-7)
+          and len(geovib.get('GEOMTRACE', [])) == 3, 'GeoVib: the steps, then frequencies and H at the end', geovib)
+    # An imaginary frequency is printed as 1234.5678i: VIBFREQ holds it negative.
+    text = (DATA / 'water_hf_freq.psi4out').read_text()
+    block = text[text.index('  ==> Harmonic Vibrational'):text.index('  ==> Thermochemistry Components')]
+    out = subprocess.run([sys.executable, str(PACK / 'parsers/psi4.results')], universal_newlines=True,
+                         input=block.replace(' 1790.8183 ', ' 1790.8183i'), stdout=subprocess.PIPE).stdout
+    check('-1790.8183' in out, 'an imaginary frequency is negative', out)
+    with tempfile.TemporaryDirectory() as folder:
+        for name, run in (('water_hf_freq', 'Vibration'), ('water_hf_geovib', 'GeoVib')):
+            (Path(folder) / (name + '.psi4out')).write_text((DATA / (name + '.psi4out')).read_text())
+            subprocess.run([sys.executable, str(PACK / 'parsers/psi4.expt'), str(Path(folder) / (name + '.psi4out'))])
+            param = Path(folder) / (name + '.param')
+            check(param.exists() and 'RunType:\t%s\n' % run in param.read_text(), 'import of ' + name + ' is ' + run)
 
 
 if __name__ == '__main__':
