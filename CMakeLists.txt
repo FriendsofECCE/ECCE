@@ -9915,6 +9915,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_mol_surface PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # #1555: the surface of part of the structure: the protein, the selected atoms, all but them.
+  add_test(NAME apps_mol_surface_part
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/part_surface_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_mol_surface_part PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # Scene commands after `context`; `mo spin` without occupations.
   add_test(NAME apps_scene_context
            COMMAND ${PYTHON3_EXECUTABLE}
