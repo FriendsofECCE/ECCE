@@ -58,6 +58,16 @@ class Guard(object):
         self.skips = []
         self.main = None        # code object of the script
         self.status = None
+        #  `# ecce-checks: N`: fewer checks run than that fails (#1309).
+        self.declared = None
+        self.tally = {}         # file -> lines of which each run is a check
+        self.counted = 0        # checks run: calls of a check + tallied lines
+        try:
+            import checklines
+            with open(script, encoding="utf-8") as f:
+                self.declared = checklines.declared(f.read())
+        except (OSError, ValueError):
+            pass
 
     def wanted(self, name):
         path = os.path.abspath(name)
@@ -68,7 +78,10 @@ class Guard(object):
             import checklines
             try:
                 with open(path, encoding="utf-8") as f:
-                    self.lines[path] = checklines.counted(f.read(), path)
+                    source = f.read()
+                self.lines[path] = checklines.counted(source, path)
+                if self.declared is not None:
+                    self.tally[path] = checklines.tallied(source, path)
             except (OSError, SyntaxError, ValueError):
                 self.lines[path] = set()
             self.ran[path] = set()
@@ -88,6 +101,8 @@ class Guard(object):
             path = self.wanted(code.co_filename)
             if path:
                 events = ev.LINE
+                if self.declared is not None:
+                    events |= ev.CALL
                 if path == self.script and code.co_name == "<module>" and not self.main:
                     self.main = code
                     events |= ev.PY_RETURN
@@ -98,6 +113,21 @@ class Guard(object):
             path = os.path.abspath(code.co_filename)
             if number in self.lines.get(path, ()):
                 self.ran[path].add(number)
+            if number in self.tally.get(path, ()):
+                self.counted += 1
+                return None     # every run of it is one more check
+            return mon.DISABLE
+
+        import checklines
+
+        def called(code, _offset, func, _arg0):
+            #  A call made inside a check function is part of that check.
+            if checklines._is_check_name(code.co_name):
+                return mon.DISABLE
+            name = getattr(func, "__name__", None) or type(func).__name__
+            if checklines._is_check_name(name) or type(func).__name__ == "Checks":
+                self.counted += 1
+                return None
             return mon.DISABLE
 
         def returned(code, _offset, _value):
@@ -113,6 +143,7 @@ class Guard(object):
 
         mon.register_callback(tool, ev.PY_START, started)
         mon.register_callback(tool, ev.LINE, line)
+        mon.register_callback(tool, ev.CALL, called)
         mon.register_callback(tool, ev.PY_RETURN, returned)
         mon.register_callback(tool, ev.PY_UNWIND, unwound)
         mon.set_events(tool, ev.PY_START | ev.PY_UNWIND)
@@ -138,6 +169,9 @@ class Guard(object):
             return SKIP, ["SKIPPED: " + why] if why else []
         if self.status:
             return self.status, []
+        if self.declared is not None and self.declared < 1:
+            return 1, ["FAIL: declares %d checks; a test must check something"
+                       % self.declared]
         if known and not ran:
             if why:
                 return SKIP, ["SKIPPED: " + why]
@@ -147,6 +181,13 @@ class Guard(object):
         if known:
             mine = self.ran.get(self.script, ())
             out.append("CHECKS: %d of %d check lines ran" % (len(mine), len(known)))
+        if self.declared is not None:
+            out.append("COUNTED: %d of %d declared checks ran"
+                       % (self.counted, self.declared))
+            if self.counted < self.declared and not why:
+                out.append("FAIL: only %d of %d declared checks ran"
+                           % (self.counted, self.declared))
+                return 1, out
         if why:
             out.append("PARTLY SKIPPED: " + why)
         return 0, out

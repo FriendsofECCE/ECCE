@@ -424,6 +424,14 @@ skipped and partly skipped tests of a run with the reasons. Declare the number
 of checks with `checks.Checks(N, "name")` in a new script: the guard is content
 with one check, the declared number is not.
 
+An existing script with its own `check()` needs no conversion: one line
+`# ecce-checks: N` makes the guard fail a run in which fewer than N checks ran
+(`FAIL: only 1 of 4 declared checks ran`). It counts each call of a function
+named like a check, each assert run and each `if` that records a failure; a
+check inside a loop counts once per pass. A stated `SKIPPED part: why` lets a
+short run pass, `SKIP` with exit 77 stays a skip. Count low rather than high:
+the number is a floor.
+
 ## Adding an app
 
 Nothing to do: it is discovered. If it needs an argument to be useful, add

@@ -1838,6 +1838,10 @@ endif()
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_check_guard COMMAND ${PYTHON3_EXECUTABLE}
            ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_guard_test.py)
+  add_test(NAME tools_check_count_guard COMMAND ${PYTHON3_EXECUTABLE}
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_count_guard_test.py)
+  set_tests_properties(tools_check_count_guard PROPERTIES TIMEOUT 120
+                       SKIP_RETURN_CODE 77)
   add_test(NAME tools_tests_check_something COMMAND ${PYTHON3_EXECUTABLE}
            ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/tests_check_something_test.py)
   add_test(NAME tools_summary COMMAND ${PYTHON3_EXECUTABLE}
