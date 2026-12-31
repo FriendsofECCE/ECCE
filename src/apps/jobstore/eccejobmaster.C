@@ -266,7 +266,7 @@ int main(int argc, char** argv)
       const Spawn::Result r = Spawn::run(runArgs, o);
       // system()'s sh and nohup exec'd the store, so one killed by a signal
       // gave a wait status whose high byte, used here, was 0: not restarted.
-      status = r.signal ? 0 : r.status;
+      status = r.termSignal ? 0 : r.status;
 
       runTimes[it % MAX_QUICK_TRIES] = time(0) - starttime;
 

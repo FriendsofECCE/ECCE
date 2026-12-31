@@ -283,7 +283,7 @@ static bool askPassdialog(const char* type, const string& machine,
 {
   string out;
   if (OpenSshTransport::promptsSuppressed()) return false;
-  if (runDialog("passdialog", {type, machine, user}, out) < 0) return false;
+  if (RCommand::runDialog("passdialog", {type, machine, user}, out) < 0) return false;
   answer = out.substr(0, out.find('\n'));
   while (!answer.empty() && answer[answer.size()-1]=='\r')
     answer.erase(answer.size()-1);
@@ -298,7 +298,7 @@ static bool askHostKeyDialog(const string& host, const string& fp,
   ran = false;
   if (!Ecce::guiAvailable() || OpenSshTransport::promptsSuppressed()) return false;
   string out;
-  int st = runDialog("hostkeydialog", {host, fp, keyType}, out);
+  int st = RCommand::runDialog("hostkeydialog", {host, fp, keyType}, out);
   // 126/127: the shell could not run the program at all.
   if (st < 0 || st == 126 || st == 127) return false;
   ran = true;
