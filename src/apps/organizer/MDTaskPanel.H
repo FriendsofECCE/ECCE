@@ -8,6 +8,8 @@
 #ifndef MDTASKPANEL_HH
 #define MDTASKPANEL_HH
 
+#include <vector>
+
 #ifndef WX_PRECOMP
 #include "wx/wx.h"
 #endif
@@ -61,6 +63,9 @@ class MDTaskPanel : public MDTaskPanelGUI
     SessionContextPanel * p_parent;
 
     WxState *p_state; /** A WxState object. */
+
+    /** The children carrying a pushed ForwardMouseEventHandler. */
+    std::vector<wxWindow*> p_forwarded;
 
 };
 
