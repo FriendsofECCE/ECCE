@@ -259,7 +259,8 @@ class QueueSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
 
     BINDINGS = [("escape", "cancel", "Close selection")]
     NUMBER_FIELDS = ("minProcessors", "maxProcessors", "defProcessors", "maxCPU",
-                     "defRun", "maxMemory", "defMemory", "minScratch", "defScratch", "maxGpus")
+                     "defRun", "maxMemory", "defMemory", "minScratch", "defScratch")
+    # GPU fields only when given: a written maxGpus of 0 zeroes a client's GPUs (#1597).
 
     def __init__(self, queues: list[dict[str, Any]]):
         super().__init__()
@@ -309,6 +310,9 @@ class QueueSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
         self.query_one("#queue-memUnits", Input).value = value.get("memUnits", "")
         self.query_one("#queue-requestLines", TextArea).text = value.get("requestLines", "")
         self.query_one("#queue-gpuRequest", Input).value = value.get("gpuRequest", "")
+        gpus = value.get("maxGpus")
+        self.query_one("#queue-maxGpus", Input).value = "" if gpus is None else str(gpus)
+        self.query_one("#queue-gpuTypes", Input).value = value.get("gpuTypes", "")
 
     @on(Select.Changed, "#queue-choice")
     def selected_queue(self, event: Select.Changed) -> None:
@@ -341,9 +345,12 @@ class QueueSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
                      **{field: int(self.query_one(f"#queue-{field}", Input).value or "0")
                         for field in self.NUMBER_FIELDS},
                      "memUnits": self.query_one("#queue-memUnits", Input).value,
-                     "requestLines": self.query_one("#queue-requestLines", TextArea).text,
-                     "gpuTypes": self.query_one("#queue-gpuTypes", Input).value,
-                     "gpuRequest": self.query_one("#queue-gpuRequest", Input).value}
+                     "requestLines": self.query_one("#queue-requestLines", TextArea).text}
+            gpus = self.query_one("#queue-maxGpus", Input).value.strip()
+            if gpus:
+                queue.update({"maxGpus": int(gpus),
+                              "gpuTypes": self.query_one("#queue-gpuTypes", Input).value,
+                              "gpuRequest": self.query_one("#queue-gpuRequest", Input).value})
             index = next((index for index, existing in enumerate(self.queues)
                           if existing["name"] == name), None)
             if index is None:
@@ -1169,7 +1176,7 @@ class CatalogScreen(Screen):
                 candidate = {"format": "ecce-configuration", "version": 2,
                              "dataServers": [entry], "computeResources": [], "jobCreationCodes": []}
             else:
-                entry = {
+                self.app.service.save_compute_resource({
                     "name": values["name"], "host": values["host"],
                     "processors": int(values["processors"]), "nodes": int(values["nodes"] or "0"),
                     "allocationAccounts": values["allocation"].lower() in {"true", "1", "yes"},
@@ -1177,11 +1184,10 @@ class CatalogScreen(Screen):
                     "codes": json.loads(values["codes"] or "[]"),
                     "queues": json.loads(values["queues"] or "[]"),
                     "settings": json.loads(values["settings"] or "[]"),
-                    # not in this form; kept as the client wrote them
-                    **{k: old[k] for k in ("moreSettings", "runDirectory") if k in old},
-                }
-                candidate = {"format": "ecce-configuration", "version": 2,
-                             "dataServers": [], "computeResources": [entry], "jobCreationCodes": []}
+                }, item_id or "")
+                self.refresh_catalog()
+                self.app.notify("Shared catalog definition saved. Profiles using it will see this update.")
+                return
             entry = normalize_profile(candidate)[self.section][0]
             with self.app.store.lock():
                 catalog = self.app.store.load_catalog()
