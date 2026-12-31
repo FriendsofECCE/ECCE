@@ -9291,7 +9291,12 @@ if(PYTHON3_EXECUTABLE)
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/packs_missing_test.py
                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-      set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 1200
+      # A pack installed by hand is offered at once, a shipped one only when ticked.
+      add_test(NAME apps_packs_handinstalled
+               COMMAND ${PYTHON3_EXECUTABLE}
+                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/packs_handinstalled_test.py
+               WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+      set_tests_properties(apps_packs_offered apps_packs_missing apps_packs_handinstalled PROPERTIES TIMEOUT 1200
                            SKIP_RETURN_CODE 77 LABELS packs)
     endif()
   else()
