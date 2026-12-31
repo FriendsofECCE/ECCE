@@ -913,7 +913,7 @@ void MachinePreferences::refresh(bool force)
                               p_prefsElmts->end());
             delete p_prefsElmts;
             p_prefsElmts = NULL;
-            if (p_keepers == 0) dropReplaced();
+            dropReplaced();     // PROBE: as before db046c0c6
         }
 
         p_generation++;
