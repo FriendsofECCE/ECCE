@@ -200,3 +200,11 @@ column's electrons are read off the occupied MOs, so b1g sigma* is empty and
 `orca-cocl4-quartet` is e^4 t2^3 (`check_pairs.py` asserts both, and Ni(CO)4
 d10). Ferrocene (e2' and a1' filled, e1'' empty) was checked once from a
 656 KB fixture that is not kept.
+
+`orca-crcl6-quartet` ([CrCl6]3-, the pi-donor octahedral case of #162) is used
+by `tests/apps/modiagram_ligand_field_test.py` only, from local data, and has
+no golden here: `makecalc.py orca crcl6 0 DIR --no-rotate --charge -3
+--multiplicity 4 --orca-keywords "UKS BP86 def2-SVP def2/J"` (ORCA 6.1.1, Oh,
+Cr-Cl 2.33 A, not optimised, <S^2> 3.79). Its `.DAV` metadata is orca-co's
+(neutral singlet); `Parameters/.ecce-meta` carries the basis size and charge
+for local data, and the test sets the multiplicity.
