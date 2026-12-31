@@ -9,9 +9,11 @@ stored calculation of every code; those of codes 9.7.0 had no example of
 (CP2K, MLP, Gaussian 09 and 03) are another one relabelled.  Not GROMACS: its
 calculations are studies of several runs.
 
-  offered      the codes in New: without a choice in Preferences > Codes only
-               ECCE's own programs, as for a new user; a choice made in 9.7.0
-               stays as it was (LAMMPS, new here, is not one of ECCE's own)
+  offered      the codes in New: a new user gets ECCE's own programs, also at
+               the next start; a user of 9.7.0 who never chose gets the codes
+               9.7.0 offered, ticked in Preferences > Codes once (LAMMPS, new
+               here, is not among them), and an untick then stays; a choice
+               made in 9.7.0 or in this version stays as it was
   open         every calculation has its summary, and its code is there
   properties   the Viewer lists its results
   untouched    looking changes nothing in the user's folder or data
@@ -140,6 +142,51 @@ def offered_unasked():
     return OWN & (set(old_97.CODES) | {"LAMMPS", "Gaussian-09", "Gaussian-03"})
 
 
+def offered_by_970():
+    """Without a choice: ECCE-QM and the codes of a machine of the site or user."""
+    names = set(REGISTERED) | {"ECCE-QM"}
+    for line in old_97.text("siteconfig/Machines").split("\n"):
+        if line and not line.startswith("#"):
+            names |= set(line.split("\t")[7].split(":"))
+    return names & set(old_97.CODES)
+
+
+def _codes_list(value):
+    """A string list as Preferences stores it: a backslash, the separator, the items."""
+    value = value.strip()
+    if len(value) >= 2 and value[0] == "\\":
+        return [w for w in value[2:].split(value[1]) if w]
+    return value.split()
+
+
+def choice(user):
+    """The codes ticked in Preferences > Codes, None when the user never chose."""
+    path = os.path.join(user, "EcceGlobal")
+    if not os.path.exists(path):
+        return None
+    for line in open(path):
+        if line.upper().startswith("CODES.SHOWN:"):  # saved in capitals
+            words = _codes_list(line.split(":", 1)[1])
+            return words[1:] if words[:1] == ["chosen"] else None
+    return None
+
+
+def set_choice(user, codes, keep_others=False, offered_rows=None):
+    """Store CODES as the choice (None: no choice); drops the other Codes.*
+    lines unless KEEP_OTHERS, and writes the rows of this version's
+    Preferences when OFFERED_ROWS is given."""
+    path = os.path.join(user, "EcceGlobal")
+    lines = open(path).read().splitlines(True) if os.path.exists(path) else []
+    drop = ("CODES.SHOWN:",) if keep_others else ("CODES.",)
+    lines = [l for l in lines if not l.upper().startswith(drop)]
+    if codes is not None:
+        lines.append("Codes.Shown:\t\\ chosen %s\n" % " ".join(codes))
+    if offered_rows is not None:
+        lines.append("Codes.Offered:\t\\ %s\n" % " ".join(offered_rows))
+    with open(path, "w") as handle:
+        handle.write("".join(lines))
+
+
 def offered(log):
     codes = answer(log, "packs codes")
     return None if codes is None else set(codes.split(",")) & (set(old_97.CODES) | {"LAMMPS", "Gaussian-09", "Gaussian-03"})
@@ -164,12 +211,27 @@ def run(display):
     user = os.path.join(state, ".ECCE")
     work = tempfile.mkdtemp(prefix="ecce-upg97-")
     try:
+        data = os.path.join(work, "data")
+        os.makedirs(data)
+        #  A new user first: ECCE's own programs, and still at the next start,
+        #  when the first start has imported the examples.
+        fresh = offered(organizer(display, work, data, ["packs codes"]))
+        check(fresh == offered_unasked(), "a new user: ECCE's own programs", fresh)
+        check(choice(user) is None, "a new user: no choice is stored for them", choice(user))
+        with open(os.path.join(user, "Organizer"), "a") as handle:
+            handle.write("Organizer.ExampleSet:\t59\n")
+        fresh = offered(organizer(display, work, data, ["packs codes"]))
+        check(fresh == offered_unasked(), "a new user's next start: still ECCE's own programs", fresh)
+
+        #  Now the user of 9.7.0, whose first start there imported its examples.
+        set_choice(user, None)
+        with open(os.path.join(user, "Organizer"), "w") as handle:
+            handle.write("Organizer.ExampleSet:\t52\n")
         for name, text in FILES.items():
             with open(os.path.join(user, name), "w") as handle:
                 handle.write(text)
-        data = os.path.join(work, "data")
         project = os.path.join(data, "users", "local", "MyWork")
-        os.makedirs(project)
+        os.makedirs(project, exist_ok=True)
         with open(os.path.join(project, ".ecce-meta"), "w") as handle:
             handle.write(".\t%scontenttype\t\tecceProject\n" % old_97.NAMESPACE)
         urls = {}
@@ -184,9 +246,11 @@ def run(display):
         before = digest(data)
 
         log, seen = looked_at(display, work, data, urls, "9.7.0's data")
-        want = offered_unasked()
-        check(offered(log) == want, "no choice made: ECCE's own programs",
+        want = offered_by_970()
+        check(offered(log) == want, "no choice made in 9.7.0: the codes it offered (LAMMPS is new)",
               (offered(log), want))
+        check(want <= set(choice(user) or ()), "no choice made in 9.7.0: those codes are ticked in Preferences",
+              choice(user))
         for name, url in urls.items():
             got = answer(log, "packs missing " + url)
             check(got == "none", "%s: its code came with ECCE" % name, got or log[-1500:])
@@ -194,9 +258,20 @@ def run(display):
         now = {n: open(os.path.join(user, n)).read() for n in FILES}
         check(now == FILES, "the registered machine is as it was", [n for n in FILES if now[n] != FILES[n]])
 
+        #  The user unticks ORCA: the next start ticks nothing again.
+        ticked = choice(user) or []
+        set_choice(user, [c for c in ticked if c != "ORCA"], keep_others=True)
+        got = offered(organizer(display, work, data, ["packs codes"]))
+        check(got == want - {"ORCA"}, "unticked after the upgrade: stays unticked at the next start",
+              (got, want - {"ORCA"}))
+
+        #  A choice made in this version, by a user of 9.7.0, is left alone.
+        set_choice(user, ["ORCA"], offered_rows=sorted(set(old_97.CODES) | {"LAMMPS"}))
+        got = offered(organizer(display, work, data, ["packs codes"]))
+        check(got == {"ORCA"}, "a choice made in this version stays as it was", got)
+
         #  The line as 9.7.0 stores a choice: a marker, then the codes.
-        with open(os.path.join(user, "EcceGlobal"), "a") as handle:
-            handle.write("Codes.Shown:\t\\ chosen ORCA xTB CP2K\n")
+        set_choice(user, ["ORCA", "xTB", "CP2K"])
         log = organizer(display, work, data, ["packs codes"])
         check(offered(log) == {"ORCA", "xTB", "CP2K"}, "a choice made in 9.7.0 stays as it was",
               offered(log))
