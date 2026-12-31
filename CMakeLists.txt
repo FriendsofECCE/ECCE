@@ -7415,6 +7415,23 @@ if(PYTHON3_EXECUTABLE)
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/spawn/jobstore_signal_test.py
               $<TARGET_FILE:eccejobmaster> ${CMAKE_BINARY_DIR}/jobstore-signal)
     set_tests_properties(spawn_jobstore_signal PROPERTIES TIMEOUT 120)
+    # The sign-in dialogs from a list of words; the words eccejobmaster is
+    # started with (#415).
+    add_executable(spawn_dialog_words_test tests/spawn/dialog_words.C)
+    target_include_directories(spawn_dialog_words_test PRIVATE ${XercesC_INCLUDE_DIRS})
+    target_link_libraries(spawn_dialog_words_test PRIVATE
+      eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+      ${XercesC_LIBRARIES})
+    add_test(NAME spawn_dialog_words COMMAND spawn_dialog_words_test
+      ${CMAKE_BINARY_DIR}/dialog-words)
+    set_tests_properties(spawn_dialog_words PROPERTIES TIMEOUT 60)
+    add_executable(spawn_jobmaster_args_test tests/spawn/jobmaster_args.C)
+    target_include_directories(spawn_jobmaster_args_test PRIVATE ${XercesC_INCLUDE_DIRS})
+    target_link_libraries(spawn_jobmaster_args_test PRIVATE
+      eccecommxt eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+      ${XercesC_LIBRARIES})
+    add_test(NAME spawn_jobmaster_args COMMAND spawn_jobmaster_args_test)
+    set_tests_properties(spawn_jobmaster_args PROPERTIES TIMEOUT 60)
   endif()
   # tests/backgroundwork: the threads of panels that may close meanwhile.
   add_executable(background_work_check tests/backgroundwork/background_work.C)

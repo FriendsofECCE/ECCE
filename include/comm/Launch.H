@@ -109,6 +109,15 @@ public:
         // The extra copy-back wildcard a CP2K deck asks for: *.pdos when it
         // has a &PDOS section (case-insensitive), else "" (#720).
         static string cp2kCopyBackPatterns(const string& deck);
+        // What starts eccejobmaster, as a list of words: nohup, the program,
+        // then its options.  Each path gets what the local sh used to do to it
+        // (RCommand::localTilde); the job id is passed as it is.
+        static vector<string> jobMasterWords(const string& pipe, bool import,
+                                             const string& dir,
+                                             const string& calcURL,
+                                             const string& tries,
+                                             const string& jobId,
+                                             const string& configFile);
         void clearLaunchWarning(void);
         // Answers about the machine that the launches of one batch share;
         // the caller owns them. None: every launch asks for itself.

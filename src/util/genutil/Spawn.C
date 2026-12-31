@@ -487,6 +487,7 @@ Spawn::Result Spawn::run(const vector<string>& argv, const Options& o)
     }
     shut(c.in); shut(c.out); shut(c.err);
     r.status = r.timedOut || st == -1 ? -1 : exitStatus(st);
+    if (!r.timedOut && st != -1 && WIFSIGNALED(st)) r.signal = WTERMSIG(st);
   }
 
   if (!hadPipe) {

@@ -40,6 +40,7 @@
 
 #include "util/Filesystem.H"
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "comm/RCommand.H"
 #ifdef _WIN32
 #include "comm/DirectTransport.H"
@@ -115,11 +116,13 @@ int main(int argc, char** argv)
   // closing a shell after exitting ECCE. The full path, because the
   // working directory is whatever the launching app had (#107).
   string ejsStart = "nohup " + Ecce::ecceBinCommand("eccejobstore");
+  std::vector<string> ejsArgs = {"nohup", Spawn::tool("eccejobstore")};
 
   // Paths and URLs below the user's folder can hold a space (Windows).
   for (it=9; it<argc; it++) {
     ejsStart += " ";
     ejsStart += RCommand::quotePath(argv[it]);
+    ejsArgs.push_back(RCommand::localTilde(argv[it]));
   }
 
   // the last argument is the config filename -- use it to determine the
@@ -188,12 +191,18 @@ int main(int argc, char** argv)
 
     string authPipeName = AuthCache::pipeName();
     ejsCmd += " -pipe " + RCommand::quotePath(authPipeName);
+    std::vector<string> runArgs = ejsArgs;
+    runArgs.push_back("-pipe");
+    runArgs.push_back(authPipeName);
+    string storeLog = cacheDir + "/eccejobstore.log";
 
     if (it > 0) {
       ejsCmd += " -restart";
       ejsCmd += ejsEnd;
       sprintf(buf, ".restart_%d", it);
       ejsCmd += buf;
+      runArgs.push_back("-restart");
+      storeLog += buf;
 
       sprintf(buf, "%d", it);
       entry = "eccejobstore restart count is ";
@@ -250,8 +259,14 @@ int main(int argc, char** argv)
 
       // here's where eccejobmaster starts ejs and just patiently waits for
       // it to complete
-      status = system(ejsCmd.c_str());
-      status = status >> 8;
+      // A list of words: a space or a quote in a folder name needs no quoting.
+      Spawn::Options o;
+      o.outputFile = storeLog;
+      o.err = Spawn::WITH_OUTPUT;
+      const Spawn::Result r = Spawn::run(runArgs, o);
+      // system()'s sh and nohup exec'd the store, so one killed by a signal
+      // gave a wait status whose high byte, used here, was 0: not restarted.
+      status = r.signal ? 0 : r.status;
 
       runTimes[it % MAX_QUICK_TRIES] = time(0) - starttime;
 
