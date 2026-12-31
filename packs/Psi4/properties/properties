@@ -3,3 +3,4 @@ Energy	SAPT Exchange	SAPTEXCH	Energy	PropValue
 Energy	SAPT Induction	SAPTIND	Energy	PropValue
 Energy	SAPT Dispersion	SAPTDISP	Energy	PropValue
 Energy	SAPT0 Interaction Energy	SAPTTOT	Energy	PropValue
+Energy	(T) Correction	ECCSDTCORR	Energy	PropValue	Components

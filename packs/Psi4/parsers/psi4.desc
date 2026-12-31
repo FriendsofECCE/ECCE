@@ -67,6 +67,15 @@ Skip=0
 End=^\s+Total G, Gibbs
 [END]
 
+# Coupled cluster: the parts the input prints, from Psi4's variables.
+[ESCF][EMP2][CORRELTN][ECCSD][ECCSDTCORR][ECCSDTPERT]
+Script=psi4.results
+Begin=^ECCE energy parts$
+Frequency=last
+Skip=0
+End=^\s*$
+[END]
+
 [SAPTTOT][SAPTELST][SAPTEXCH][SAPTIND][SAPTDISP]
 Script=psi4.results
 Begin=^\s+SAPT Results

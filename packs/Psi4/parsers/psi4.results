@@ -8,6 +8,9 @@ BOHR = 0.529177210903
 DEBYE = 2.5417464519
 SAPT = {'Electrostatics': 'SAPTELST', 'Exchange': 'SAPTEXCH', 'Induction': 'SAPTIND',
         'Dispersion': 'SAPTDISP', 'Total SAPT0': 'SAPTTOT'}
+# The variables ai.psi4 prints for a coupled-cluster run; CORRELTN is the CCSD part, as for NWChem.
+CC_PARTS = {'SCF TOTAL ENERGY': 'ESCF', 'MP2 TOTAL ENERGY': 'EMP2', 'CCSD CORRELATION ENERGY': 'CORRELTN',
+            'CCSD TOTAL ENERGY': 'ECCSD', '(T) CORRECTION ENERGY': 'ECCSDTCORR', 'CCSD(T) TOTAL ENERGY': 'ECCSDTPERT'}
 SYMBOLS = ('X H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr '
            'Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm '
            'Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn').split()
@@ -69,6 +72,11 @@ def main():
             put('MULLIKEN', len(rows), ' '.join(r[5] for r in rows), 'e')
         if any(float(r[4]) for r in rows):
             put('SPINMOM', len(rows), ' '.join(r[4] for r in rows), 'e')
+    elif head.startswith('ECCE energy parts'):
+        for line in lines[1:]:
+            name, _, value = line.rpartition(' = ')
+            if name in CC_PARTS:
+                put(CC_PARTS[name], 1, value.strip(), 'Hartree')
     elif 'SAPT Results' in head:
         found = {}
         for line in lines:

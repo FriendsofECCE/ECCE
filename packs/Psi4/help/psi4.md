@@ -3,7 +3,7 @@
 Psi4 is a free quantum chemistry program. Use it in ECCE to split the interaction
 energy of two molecules into its parts with **SAPT0** (symmetry-adapted
 perturbation theory). It also does energies, geometries and vibrational frequencies with HF,
-DFT and MP2. It gives no orbitals in ECCE yet.
+DFT and MP2, and coupled-cluster energies (CCSD and CCSD(T)). It gives no orbitals in ECCE yet.
 
 | Part | What it is |
 |---|---|
@@ -51,6 +51,31 @@ for a structure optimised with the same theory and basis set; elsewhere the freq
 have no meaning. Temperature and pressure of the thermochemistry (298.15 K and 1 atm)
 are in **Runtype Details**.
 
+## Example: the coupled-cluster energy of water
+
+1. Build a water molecule.
+2. Make a new Psi4 calculation, choose **RCCSD(T)**, the basis set **cc-pVDZ** and **Energy**,
+   and launch it. The run takes seconds.
+3. Open **Energies** among the properties. For water near its equilibrium structure:
+
+| Part | Hartree |
+|---|---|
+| SCF Energy | −76.0268 |
+| MP2 Energy | −76.2284 |
+| CCSD Energy | −76.2380 |
+| CCSD(T) Energy | −76.2410 |
+| Correlation Energy (CCSD, under Components) | −0.2112 |
+| (T) Correction (under Components) | −0.0030 |
+
+The correlation energy is the CCSD energy minus the SCF energy; (T) adds the connected
+triple excitations by perturbation theory. **Theory Details** has the integrals:
+**Conventional** (the default), **Density fitting** or **Cholesky**. The last two are faster
+for larger molecules and change the energy by about 0.1 mEh here; the SCF uses the same kind
+of integrals. For an open shell choose **UCCSD** or **UCCSD(T)**, which are always
+conventional. The core electrons are left uncorrelated unless you clear that box.
+The cost of CCSD grows with the sixth power of the size of the molecule and that of (T)
+with the seventh, so keep the molecule small.
+
 ## Install Psi4
 
 Psi4 does not come with ECCE. Install it where the jobs run (about 2 GB):
@@ -67,11 +92,11 @@ Then name the program, `~/psi4/env/bin/psi4` with its full path, in **Register M
 - The memory is in GB for the whole job.
 - Where Psi4 has no analytic second derivatives for a theory, it computes the frequencies from
   the gradients of displaced structures, one gradient for each; that takes longer.
-- Dipole moment and charges are those of the HF or DFT density. For an MP2 energy this is the HF density.
+- Dipole moment and charges are those of the HF or DFT density. For an MP2 or coupled-cluster energy this is the HF density.
 - Each element can have its own basis set. A set Psi4 has in its library is named in the
   input; a def2 set brings its effective core potentials. Any other set is written into the
   input, and then it must have no effective core potentials.
-- The total energy of an output made outside ECCE is not read; the SAPT parts are.
+- The total energy and the coupled-cluster parts of an output made outside ECCE are not read; the SAPT parts are.
 
 ## Cite
 
