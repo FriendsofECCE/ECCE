@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- GPAW 25 or newer, run as "gpaw python script".  The two theories are the two
-     ways GPAW represents the orbitals; the basis of LCAO is a name of GPAW's own
+<!-- GPAW 25 or newer, run as "gpaw python script".  The three theories are the
+     three ways GPAW represents the orbitals (plane waves, atomic orbitals, a real-space grid); the basis of LCAO is a name of GPAW's own
      library, chosen in the theory dialog (needsBasis="false"). -->
 <appdescriptor>
 <SupportsConstraints>false</SupportsConstraints>
@@ -32,12 +32,17 @@
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
   </Theory>
+  <Theory category="DFT" name="FD" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
   <TheorySummary>
     <item key="ES.Theory.GPAW.Functional" label="Functional"></item>
   </TheorySummary>
   <TheorySummary>
     <item key="ES.Theory.GPAW.Cutoff" label="Plane-Wave Cutoff"></item>
     <item key="ES.Theory.GPAW.Basis" label="LCAO Basis"></item>
+    <item key="ES.Theory.GPAW.GridSpacing" label="Grid Spacing"></item>
   </TheorySummary>
 </Editor>
 

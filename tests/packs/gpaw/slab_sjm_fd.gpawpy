@@ -1,0 +1,34 @@
+from ase import Atoms
+from gpaw import GPAW, PW, FermiDirac
+from ase.data.vdw import vdw_radii
+from gpaw.solvation import EffectivePotentialCavity, LinearDielectric, GradientSurface, SurfaceInteraction
+from gpaw.solvation.sjm import SJM, SJMPower12Potential
+
+atoms = Atoms(['Al', 'Al'],
+  positions=[
+    (0.0, 0.0, 6.0),
+    (1.432, 0.8267, 8.338)],
+  cell=[(2.864, 0.0, 0.0), (1.432, 2.4803, 0.0), (0.0, 0.0, 15.0)],
+  pbc=[True, True, False])
+
+def atomic_radii(atoms):
+    return [vdw_radii[n] for n in atoms.numbers]
+
+atoms.calc = SJM(sj={'target_potential': 4.44},
+  mode='fd',
+  h=0.25,
+  xc='PBE',
+  kpts=(2, 2, 1),
+  occupations=FermiDirac(0.1),
+  charge=0,
+  convergence={'maximum iterations': 300},
+  txt='-',
+  cavity=EffectivePotentialCavity(
+    effective_potential=SJMPower12Potential(atomic_radii, 0.180),
+    temperature=298.15, surface_calculator=GradientSurface()),
+  dielectric=LinearDielectric(epsinf=78.36),
+  interactions=[SurfaceInteraction(surface_tension=0.00114843767916)])
+
+atoms.get_potential_energy()
+atoms.get_forces()
+print('ECCE: GPAW script finished')

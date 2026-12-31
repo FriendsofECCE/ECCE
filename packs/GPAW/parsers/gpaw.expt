@@ -26,8 +26,10 @@ if re.search(r'\blcao\b', mode):
     theory = 'LCAO'
 elif re.search(r'name: pw|\bpw\b', mode):
     theory = 'PW'
+elif re.search(r'\bfd\b', mode):
+    theory = 'FD'
 else:
-    print('Only the PW and LCAO modes of GPAW are imported; this log is made with mode %s' % mode.split()[0])
+    print('Only the PW, LCAO and FD modes of GPAW are imported; this log is made with mode %s' % mode.split()[0])
     sys.exit(1)
 ecut = re.search(r'ecut: (\d+(?:\.\d*)?)', mode)
 basis = (setting('basis') or 'sz').strip()
@@ -45,8 +47,10 @@ optimiser = re.search(r'^(?!iter)[A-Za-z]+:\s+\d+\s+\d\d:\d\d:\d\d\s+%s\s+\d+\.\
 settings = [('title', out.stem), ('Category', 'DFT'), ('Theory', theory), ('ES.Theory.GPAW.Functional', xc)]
 if theory == 'PW':
     settings.append(('ES.Theory.GPAW.Cutoff', ecut.group(1) if ecut else '340.0'))
-else:
+elif theory == 'LCAO':
     settings.append(('ES.Theory.GPAW.Basis', basis))
+elif re.match(r'\s*\d', setting('h') or ''):
+    settings.append(('ES.Theory.GPAW.GridSpacing', (setting('h') or '').strip()))
 if lattice:
     settings.append(('ES.Theory.GPAW.Kpoints', ' '.join(kpts.groups()) if kpts else '1 1 1'))
     if width:

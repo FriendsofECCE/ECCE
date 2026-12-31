@@ -5680,15 +5680,15 @@ Progress (`ecce:progress`): `scf` and `opt step=`. The program is the one regist
 
 ## GPAW (code pack `GPAW`)
 
-Theories `DFT:PW` (plane waves) and `DFT:LCAO` (atomic orbitals), both Energy and Geometry, for a
+Theories `DFT:PW` (plane waves), `DFT:LCAO` (atomic orbitals) and `DFT:FD` (real-space grid), all Energy and Geometry, for a
 molecule or a periodic cell: a structure with lattice vectors is periodic in all three directions, one
 without is a molecule in a box. The input is a Python script, `gpaw.gpawpy`, the output GPAW's log
 `gpaw.gpawout`; a script edited by hand runs as it is and its settings are not read back. Settings
 (`ES.Theory.GPAW.*`): `Functional` (LDA, PBE, RPBE, PBEsol; default PBE), `Cutoff` (PW only, eV, default 400),
-`Basis` (LCAO only: dzp, szp, sz; default dzp), `Kpoints` (cell only, `2 2 2`), `SmearingCell` (eV, 0.1) and
+`Basis` (LCAO only: dzp, szp, sz; default dzp), `GridSpacing` (FD only, Angstrom, default 0.2), `Kpoints` (cell only, `2 2 2`), `SmearingCell` (eV, 0.1) and
 `SmearingMolecule` (eV, 0.01) as Fermi-Dirac widths, `Vacuum` (Angstrom, 5, molecule only), `Iterations`
 (300). Geometry: `ES.Runtype.GeomOpt.Iterations` (steps, 100) and `.Fmax` (eV/Angstrom, 0.05), ASE BFGS, cell
-fixed. Dialog labels: Functional, Plane-wave cutoff, LCAO basis, k-points (a b c), Smearing width, periodic
+fixed. Dialog labels: Functional, Plane-wave cutoff, LCAO basis, Grid spacing, k-points (a b c), Smearing width, periodic
 cell, Smearing width, molecule, Vacuum around the molecule, Max. Iterations, Force criterion. A
 multiplicity above 1 is spin-polarised with starting moments adding up to multiplicity - 1, kept fixed for a
 molecule; a molecule whose electron count does not fit its multiplicity, an unknown functional or basis and
@@ -5697,11 +5697,15 @@ k-points that are not three whole numbers are refused with the reason. Memory is
 `MAGMOM` (muB, pack property, spin-polarised runs), and `GEOMTRACE` and `TEVEC`, one entry per SCF (an Energy
 run has one). Progress (`ecce:progress`): `scf` and `opt step=`. The program is the one registered for the
 machine (`gpaw`), or `ECCE_GPAW`; with several processors it is started as `gpaw -P n python`. GPAW is not
-shipped: Debian `apt install gpaw gpaw-data`, or conda-forge. A log made outside ECCE is imported (PW and LCAO
-modes only). Constant electrode potential (GPAW's SJM, LCAO and a periodic slab only; Energy and Geometry):
+shipped: Debian `apt install gpaw gpaw-data`, or conda-forge. A log made outside ECCE is imported (PW, LCAO and FD
+modes). Constant electrode potential (GPAW's SJM, LCAO or FD and a periodic slab, written with pbc only along
+the first two lattice vectors; Energy and Geometry):
 `ES.Theory.GPAW.SJM` (1 = on, default 0), `SJMPotential` (V vs SHE, default 0), `SJMSHE` (absolute potential of SHE,
 V, default 4.44, stored with the calculation), `SJMSolvent` (Water 78.36, Acetonitrile 35.94, Propylene carbonate
 64.92; only water's cavity is tested in GPAW); the script gets `target_potential` = `SJMSHE` + `SJMPotential`,
-everything else SJM's defaults; PW or a molecule is refused. Dialog labels: Constant electrode potential, Potential
+everything else SJM's defaults; PW or a molecule is refused. Under SJM `TE` is the grand potential
+(GPAW's `(Grand) extrapolated`, plus the reference), `ECANON` the canonical energy (pack property, Energies
+panel), `SJMPOT` the absolute potential reached (V) and `SJMEXCESS` the excess electrons (panel Constant
+Electrode Potential), all of the last attempt; no `TEVEC` (one block per potential attempt). Dialog labels: Constant electrode potential, Potential
 vs SHE, Absolute potential of SHE, Solvent. Not yet offered: DFT+U, GW/BSE, frequencies, orbitals. Help:
 `gpaw.md`.

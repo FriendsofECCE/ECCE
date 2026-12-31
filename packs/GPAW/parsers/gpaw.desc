@@ -5,12 +5,14 @@
 # The energy printed under "Energy contributions" is relative to the isolated PAW
 # atoms, whose energy the heading gives; gpaw.results adds it back.  Every SCF
 # of an optimisation prints one, and its Positions block comes just before it.
-[TE][TEVEC]
+# The block runs on to the first line of the eigenvalues (or the spin
+# contamination before them), so that it holds SJM's grand-potential lines too.
+[TE][TEVEC][ECANON][SJMEXCESS][SJMPOT]
 Script=gpaw.results
 Begin=^Energy contributions relative to reference atoms
 Frequency=all
 Skip=0
-End=^Extrapolated:
+End=^(Spin contamination|Showing (all|only)|\s*(Kpt\s+)?Band\s+Eigenvalues|\s+Up\s+Down\s*$)
 [END]
 
 [GEOMTRACE]

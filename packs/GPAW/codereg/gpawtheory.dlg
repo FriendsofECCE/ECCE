@@ -1,5 +1,6 @@
 # GPAW Theory Details.  The theory is the way GPAW represents the orbitals: plane
-# waves (PW) or atomic orbitals (LCAO).  Energies are in eV, as GPAW reads them.
+# waves (PW), atomic orbitals (LCAO) or values on a real-space grid (FD, finite
+# differences).  Energies are in eV, as GPAW reads them.
 dialog title="ECCE GPAW Editor: Theory Details" minwidth=380
 
 box label="Exchange-Correlation" cols=1
@@ -11,6 +12,10 @@ float name=ES.Theory.GPAW.Cutoff label="Plane-wave cutoff:" default=400.0 hard="
 box label="Atomic Orbitals" cols=1 when="theory==LCAO"
 combo name=ES.Theory.GPAW.Basis label="LCAO basis:" choices="dzp|szp|sz" default=dzp export=1
 note label="dzp is double-zeta with polarisation, szp single-zeta with polarisation, sz single-zeta."
+
+box label="Real-Space Grid" cols=1 when="theory==FD"
+float name=ES.Theory.GPAW.GridSpacing label="Grid spacing:" default=0.2 hard="(0..)" unit=Angstrom export=1
+note label="A smaller spacing is more accurate and slower; 0.2 is GPAW's default."
 
 box label="Periodic Cell" cols=1
 text name=ES.Theory.GPAW.Kpoints label="k-points (a b c):" default="2 2 2" export=1
@@ -25,10 +30,10 @@ note label="The molecule is placed in a box with this much space on every side."
 box label="SCF Convergence" cols=2
 int name=ES.Theory.GPAW.Iterations label="Max. Iterations:" default=300 hard="[1..)" export=1
 
-box label="Constant Electrode Potential" cols=1 when="theory==LCAO"
+box label="Constant Electrode Potential" cols=1 when="theory!=PW"
 check name=ES.Theory.GPAW.SJM label=" Constant electrode potential" default=0 export=1
 float name=ES.Theory.GPAW.SJMPotential label="Potential vs SHE:" default=0.0 hard="[-5..5]" unit=V enable_if="ES.Theory.GPAW.SJM==1" export=1
 float name=ES.Theory.GPAW.SJMSHE label="Absolute potential of SHE:" default=4.44 hard="[4..5]" unit=V enable_if="ES.Theory.GPAW.SJM==1" export=1
 combo name=ES.Theory.GPAW.SJMSolvent label="Solvent:" choices="Water|Acetonitrile|Propylene carbonate" default=Water enable_if="ES.Theory.GPAW.SJM==1" export=1
-note label="Needs LCAO and a periodic slab with vacuum above it. The potential is held by adding or removing electrons, with a counter charge in the solvent."
+note label="Needs LCAO or FD and a periodic slab with vacuum above it. The potential is held by adding or removing electrons, with a counter charge in the solvent."
 note label="Only the cavity of water is well tested in GPAW; the other solvents change the permittivity only."

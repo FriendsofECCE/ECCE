@@ -24,8 +24,18 @@ issues: [1545]
   gave a Python traceback and those two lines), so `NORMAL_END` is the script's last line.
 - The `Input parameters:` block lists only what differs from GPAW's defaults (`mode: lcao`, `xc: PBE`,
   `kpts: [2 2 2]`, `occupations: {..., width: 0.1}`, `basis: dzp`, `charge:` when not 0); a missing
-  `mode` is the finite-difference mode, which gpaw.expt refuses. The banner's `|__ |  _|___|_____|` is the
+  `mode` is the finite-difference mode (FD; `h:` only when the spacing was given). The banner's `|__ |  _|___|_____|` is the
   verifypattern (grep reads it as plain text: `|` is a literal in a basic regular expression).
 - GPAW 25.1 accepted every script syntax ai.gpaw writes (`mode=PW(300)`, `mode='lcao'`, `FermiDirac(w, fixmagmom=True)`,
   `convergence={'maximum iterations': n}`, `atoms.center(vacuum=v)`). Lawrencium has no dataset, which is the
   failing input of the test. `gpaw -P n python` is the MPI start.
+- SJM (constant potential) raises "System must be non-periodic perpendicular to dipole-layer" unless
+  `pbc=[True, True, False]`, and NotImplementedError for plane waves (real-space modes only). It prints a
+  full "Energy contributions" block for every attempt at the potential, but `Positions:` only once per
+  geometry; after `Extrapolated:` come the dipole work functions, the cavity lines and the
+  `Legendre-transformed energies` block (` N (excess electrons):`, ` mu (workfunction, eV):`,
+  ` (Grand) extrapolated:`, relative to the same reference), then the eigenvalues. So the TE block of
+  gpaw.desc ends at the eigenvalue heading (`Band  Eigenvalues`, `Showing all/only first 2 kpts`, the
+  spin `Up  Down` heading, or `Spin contamination` before it), not at `Extrapolated:`, and TEVEC is not
+  published under SJM (its frames would outnumber GEOMTRACE's). GPAW_NEW logs print the eigenvalues
+  differently; ECCE writes old-API scripts.
