@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Imports a GPAW log: writes <name>.param (settings) and <name>.frag (geometry)."""
+import re
+import sys
+from pathlib import Path
+
+NUMBER = r'-?\d+\.\d+'
+out = Path(sys.argv[-1])
+text = out.read_text(encoding='utf-8', errors='replace')
+params = re.search(r'^Input parameters:\n(.*?)\n\n', text, re.S | re.M)
+params = params.group(1) if params else ''
+block = re.search(r'^Positions:\n(.*?)\n\s*\n', text, re.S | re.M)
+atoms = re.findall(r'^\s+\d+\s+([A-Z][a-z]?)\s+(%s)\s+(%s)\s+(%s)' % ((NUMBER,) * 3), block.group(1), re.M) if block else []
+if not atoms or 'GPAW' not in text and '|__ |  _|___|_____|' not in text:
+    print('No geometry, or no GPAW log, found in %s' % out)
+    sys.exit(1)
+
+
+def setting(name):
+    found = re.search(r'^  %s: (.*?)(?:,?\n  \S|\Z)' % name, params + '\n  x', re.M | re.S)
+    return found.group(1) if found else None
+
+
+mode = setting('mode') or 'fd'
+if re.search(r'\blcao\b', mode):
+    theory = 'LCAO'
+elif re.search(r'name: pw|\bpw\b', mode):
+    theory = 'PW'
+elif re.search(r'\bfd\b', mode):
+    theory = 'FD'
+else:
+    print('Only the PW, LCAO and FD modes of GPAW are imported; this log is made with mode %s' % mode.split()[0])
+    sys.exit(1)
+ecut = re.search(r'ecut: (\d+(?:\.\d*)?)', mode)
+basis = (setting('basis') or 'sz').strip()
+xc = (setting('xc') or 'LDA').strip()
+kpts = re.search(r'size: \[(\d+),? (\d+),? (\d+)\]', setting('kpts') or '') or re.match(r'\[(\d+) (\d+) (\d+)\]', setting('kpts') or '')
+width = re.search(r'width: (\d+(?:\.\d*)?)', setting('occupations') or '')
+charge = int(float((setting('charge') or '0').strip()))
+cell = re.search(r'^Unit cell:\n.*?\n((?:\s+\d\. axis:.*\n){3})', text, re.M)
+rows = [re.match(r'\s+\d\. axis:\s+(yes|no)\s+(%s)\s+(%s)\s+(%s)' % ((NUMBER,) * 3), l) for l in cell.group(1).splitlines()] if cell else []
+lattice = [m.groups()[1:] for m in rows if m] if any(m and m.group(1) == 'yes' for m in rows) else None
+spin = re.search(r'^Spin-polarized calculation\.\s*\nMagnetic moment: (%s)' % NUMBER, text, re.M)
+multiplicity = int(round(float(spin.group(1)))) + 1 if spin and not lattice else 1
+optimiser = re.search(r'^(?!iter)[A-Za-z]+:\s+\d+\s+\d\d:\d\d:\d\d\s+%s\s+\d+\.\d+' % NUMBER, text, re.M)
+
+settings = [('title', out.stem), ('Category', 'DFT'), ('Theory', theory), ('ES.Theory.GPAW.Functional', xc)]
+if theory == 'PW':
+    settings.append(('ES.Theory.GPAW.Cutoff', ecut.group(1) if ecut else '340.0'))
+elif theory == 'LCAO':
+    settings.append(('ES.Theory.GPAW.Basis', basis))
+elif re.match(r'\s*\d', setting('h') or ''):
+    settings.append(('ES.Theory.GPAW.GridSpacing', (setting('h') or '').strip()))
+if lattice:
+    settings.append(('ES.Theory.GPAW.Kpoints', ' '.join(kpts.groups()) if kpts else '1 1 1'))
+    if width:
+        settings.append(('ES.Theory.GPAW.SmearingCell', width.group(1)))
+elif width:
+    settings.append(('ES.Theory.GPAW.SmearingMolecule', width.group(1)))
+settings += [('RunType', 'Geometry' if optimiser else 'Energy'), ('Charge', str(charge)),
+             ('ES.ChemSys.Multiplicity', str(multiplicity))]
+out.with_suffix('.param').write_text(''.join('%s:\t%s\n' % s for s in settings))
+frag = 'title:\t%s\ntype:\tmolecule\ncharge:\t%d\n' % (out.stem, charge)
+if lattice:
+    frag += 'lattice_vectors:\n' + ''.join('%s\n' % ' '.join(v) for v in lattice)
+frag += 'num_atoms:\t%d\natom_info:\tsymbol cart\natom_list:\n%s' % (len(atoms), ''.join(' %s\n' % ' '.join(a) for a in atoms))
+out.with_suffix('.frag').write_text(frag)

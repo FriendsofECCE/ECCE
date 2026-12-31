@@ -18,6 +18,8 @@ from ai_common import Generator, main, matches, numeric, scalar
 
 
 class Mlp(Generator):
+    reads_cell = True
+
     def __init__(self):
         super().__init__('mlp')
 

@@ -1,0 +1,22 @@
+from ase import Atoms
+from gpaw import GPAW, PW, FermiDirac
+
+atoms = Atoms(['O', 'O'],
+  positions=[
+    (0.0, 0.0, 0.0),
+    (0.0, 0.0, 1.21)],
+  pbc=False)
+atoms.center(vacuum=3)
+atoms.set_initial_magnetic_moments([1, 1])
+atoms.calc = GPAW(mode='lcao',
+  basis='dzp',
+  xc='PBE',
+  occupations=FermiDirac(0.01, fixmagmom=True),
+  charge=0,
+  spinpol=True,
+  convergence={'maximum iterations': 300},
+  txt='-')
+
+atoms.get_potential_energy()
+atoms.get_forces()
+print('ECCE: GPAW script finished')

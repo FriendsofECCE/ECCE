@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- GPAW 25 or newer, run as "gpaw python script".  The three theories are the
+     three ways GPAW represents the orbitals (plane waves, atomic orbitals, a real-space grid); the basis of LCAO is a name of GPAW's own
+     library, chosen in the theory dialog (needsBasis="false"). -->
+<appdescriptor>
+<SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
+<SphericalCoordinates>True</SphericalCoordinates>
+
+<GaussianBasisSetRules>
+  <MaxLValue>6</MaxLValue>
+  <ECPS>False</ECPS>
+  <GeneralContractions>False</GeneralContractions>
+  <PreferOptimization>True</PreferOptimization>
+  <MaxPrimitives>100 100 100 100 100 100</MaxPrimitives>
+  <MaxSharedExponent>1</MaxSharedExponent>
+  <SphericalCoordinates>True</SphericalCoordinates>
+  <DFTFitting>False</DFTFitting>
+  <RecommendDFTCharge>False</RecommendDFTCharge>
+  <RequireFullDFT>False</RequireFullDFT>
+  <MaxTotalFunctions>64000</MaxTotalFunctions>
+  <MaxTotalPrimitives>7500</MaxTotalPrimitives>
+  <MultipleOrbitals>false</MultipleOrbitals>
+</GaussianBasisSetRules>
+
+<Editor theorydialog="gpawtheory.dlg" runtypedialog="gpawruntype.dlg">
+  <Theory category="DFT" name="PW" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="DFT" name="LCAO" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="DFT" name="FD" needsBasis="false">
+    <runtype>Energy</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <TheorySummary>
+    <item key="ES.Theory.GPAW.Functional" label="Functional"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.GPAW.Cutoff" label="Plane-Wave Cutoff"></item>
+    <item key="ES.Theory.GPAW.Basis" label="LCAO Basis"></item>
+    <item key="ES.Theory.GPAW.GridSpacing" label="Grid Spacing"></item>
+  </TheorySummary>
+</Editor>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-gpaw-input" comment="false">gpaw.gpawpy</Input>
+  <Output type="primary" mimetype="chemical/x-gpaw-output">gpaw.gpawout</Output>
+  <Output type="parse" verifypattern="|__ |  _|___|_____|" mimetype="chemical/x-gpaw-output">gpaw.gpawout</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>gpaw.tpl</Template>
+  <InputGenerator>ai.gpaw</InputGenerator>
+  <Importer>gpaw.expt</Importer>
+  <ParseSpecification>gpaw.desc</ParseSpecification>
+  <LaunchPreprocessor>gpaw.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+<ProgramNames>gpaw</ProgramNames>
+<ProgramSignature>gpaw-</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
+<ProgramExample>/usr/bin/gpaw</ProgramExample>
+<ProgramCommand>$gpaw python $inFile &gt; $outFile</ProgramCommand>
+</appdescriptor>

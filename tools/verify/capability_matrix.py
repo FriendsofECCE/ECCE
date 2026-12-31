@@ -48,7 +48,7 @@ def find(kind, name):
 
 CODES = ['ECCE-QM', 'ORCA', 'Gaussian-16', 'NWChem', 'MOPAC', 'xTB',
          'GROMACS', 'QuantumESPRESSO', 'CP2K', 'LAMMPS', 'ECCE-MD', 'ECCE-PW',
-         'MLP', 'Psi4', 'OpenMolcas']
+         'MLP', 'Psi4', 'OpenMolcas', 'GPAW']
 
 # What a run type is for: (name pattern, any one of these keys is the result).
 RUNTYPES = [

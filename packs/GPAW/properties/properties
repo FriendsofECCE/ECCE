@@ -1,0 +1,4 @@
+Magnetic	Total Magnetic Moment	MAGMOM	NA	PropValue
+Energy	Canonical Total Energy (SJM)	ECANON	Energy	PropValue	Total
+Electrode	Excess Electrons (SJM)	SJMEXCESS	NA	PropValue
+Electrode	Absolute Electrode Potential (SJM)	SJMPOT	NA	PropValue

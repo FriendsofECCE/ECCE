@@ -124,6 +124,9 @@ class Generator:
     # generator that knows none must not write them as dummies.
     takes_beads = False
 
+    # A generator that writes the periodic cell sets this; the others never see it.
+    reads_cell = False
+
     def check_beads(self, data):
         self.has_beads = re.search(rb'^bead_list:', data, re.M) is not None
         if self.has_beads and not self.takes_beads:
@@ -140,7 +143,7 @@ class Generator:
                 count = int(numeric(self.count_text))
             elif line.startswith(b'atom_info:'):
                 symbols = b'symbol' in line
-            elif line.startswith(b'lattice_vectors:') and self.code in ('mlp', 'qe', 'cp2k'):
+            elif line.startswith(b'lattice_vectors:') and self.reads_cell:
                 # Fragment::dumpMVM writes these three rows in Angstrom,
                 # before num_atoms whenever the fragment has a LatticeDef.
                 self.cell = [next(lines, b'').split()[:3] for _ in range(3)]

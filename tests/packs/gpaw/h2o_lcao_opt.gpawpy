@@ -1,0 +1,22 @@
+from ase import Atoms
+from gpaw import GPAW, PW, FermiDirac
+from ase.optimize import BFGS
+
+atoms = Atoms(['O', 'H', 'H'],
+  positions=[
+    (0.0, 0.0, 0.1173),
+    (0.0, 0.7572, -0.4692),
+    (0.0, -0.7572, -0.4692)],
+  pbc=False)
+atoms.center(vacuum=3)
+atoms.calc = GPAW(mode='lcao',
+  basis='dzp',
+  xc='PBE',
+  occupations=FermiDirac(0.01),
+  charge=0,
+  convergence={'maximum iterations': 300},
+  txt='-')
+
+converged = BFGS(atoms, logfile='-').run(fmax=0.05, steps=100)
+print('Optimizer %s' % ('converged' if converged else 'did not converge'))
+print('ECCE: GPAW script finished')
