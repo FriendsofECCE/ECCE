@@ -180,7 +180,7 @@ args:    '.' 'Energy' 'SCF' 'UHF' '1'
       units: e
 
 [FERMICON]  Script=gaussian-16.fermicon  Freq=first  Skip=2  Lines=-
-  Begin=Fermi
+  Begin=Fermi Contact
   End=-------------------
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=485 fed=3 rc=0 first-fed='     1  O(17)              0.08412     -50.99190     -18.19518     -17.00907'

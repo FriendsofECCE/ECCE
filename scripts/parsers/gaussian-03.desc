@@ -198,7 +198,7 @@ End= Sum of Mulliken
 
 [FERMICON]
 Script=gaussian-03.fermicon
-Begin=Fermi
+Begin=Fermi Contact
 Skip=2
 Frequency=first
 End=-------------------

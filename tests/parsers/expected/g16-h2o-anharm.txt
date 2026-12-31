@@ -517,16 +517,6 @@ args:    '.' 'Vibration' 'DFT' 'B3LYP' '0'
       values: -0.165937 0.084484 0.081453
       units: e
 
-[FERMICON]  Script=gaussian-16.fermicon  Freq=first  Skip=2  Lines=-
-  Begin=Fermi
-  End=-------------------
-  begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=3563 fed=14 rc=0 first-fed='     - Minimum Difference PT2 vs Variational (cm^-1) :      1.000'
-    key: FERMI
-      size: 9
-      rowlabels: junk1-Minimum junk1-Darling-Dennison junk1-Maximum junk1-Minimum junk1-Darling-Dennison junk1-Maximum junk1-Minimum junk1- junk1-resonances
-      values: Differenc resonances: Frequenc valu resonances: Frequenc valu
-
 [ROUTEFLAG]  Script=gaussian-16.routeflag  Freq=first  Skip=0  Lines=4
   Begin=^ #
   begins=1 delivered=1 buffered_away=0
