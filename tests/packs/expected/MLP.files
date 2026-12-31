@@ -10,6 +10,7 @@ parsers/mlp.desc
 parsers/mlp.final
 parsers/mlp.geomtrace
 parsers/mlp.launchpp
+parsers/mlp.mdstep
 parsers/mlp.tpl
 parsers/mlp.version
 parsers/mlp.vib

@@ -27,6 +27,8 @@ def pipe_cases():
             result = replay(desc, str(FIX / (stem + suffix + '.out')))
             assert result.runaway is None, stem
             for entry in desc.live_entries():
+                if entry.script == 'mlp.mdstep':
+                    continue        # no Perl original: mlp_md_results_test.py
                 for i, block in enumerate(result.delivered_for(entry)):
                     # The replayer replaces FF on decode; restore the original
                     # byte so the actual parser, rather than the test, reads it.

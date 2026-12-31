@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+# An "MD step" line of ecce-mlp-driver (one per saved frame) or its closing
+# "MD finished" line, as the keys ECCE-MD stores (eccemd.thermo): TEVEC is the
+# total energy, so mlp.geomtrace gives no TEVEC for an MD frame.  Energies are
+# eV in the output and Hartree here.
+import re
+import sys
+from xtb_parse import configure_streams
+
+configure_streams()
+EV_TO_HARTREE = 1.0 / 27.211386245988
+NUM = r"(-?\d+\.\d+(?:[eE][-+]?\d+)?)"
+STEP = re.compile(r"^MD step\s+\d+\s+time\s+\d+\.\d+ ps\s+Epot\s+" + NUM + r" eV\s+Ekin\s+" + NUM +
+                  r" eV\s+T\s+" + NUM + r" K", re.ASCII)
+DONE = re.compile(r"^MD finished:.*\smean temperature\s+" + NUM + r" K", re.ASCII)
+
+
+def emit(key, value, units):
+    print("key: %s\nsize:\n1\nvalues:\n%.10f\nunits:\n%s\nEND" % (key, value, units))
+
+
+# The job store may send several lines in one input (Batch=yes).
+for line in sys.stdin:
+    m = STEP.search(line)
+    if m:
+        epot, ekin, temperature = (float(g) for g in m.groups())
+        emit("TEVEC", (epot + ekin) * EV_TO_HARTREE, "Hartree")
+        emit("MDPEVEC", epot * EV_TO_HARTREE, "Hartree")
+        emit("MDKEVEC", ekin * EV_TO_HARTREE, "Hartree")
+        emit("TEMPVEC", temperature, "Kelvin")
+        continue
+    m = DONE.search(line)
+    if m:
+        emit("MDTEMPAVG", float(m.group(1)), "Kelvin")

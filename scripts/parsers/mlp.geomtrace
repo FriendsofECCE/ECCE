@@ -34,7 +34,8 @@ print("columnlabels:\nX Y Z\nvalues:")
 for coord in coords:
     print(" " + coord)
 print("units:\nAngstrom\nEND")
-if energy is not None:
+# An MD frame's TEVEC is the total energy, from its MD step line (mlp.mdstep).
+if energy is not None and time is None:
     print("key: TEVEC\nsize:\n1\nvalues:\n%.10f\nunits:\nHartree\nEND" % (number(energy) * EV_TO_HARTREE))
 if time is not None:
     print("key: TIMEVEC\nsize:\n1\nvalues:\n{}\nunits:\nps\nEND".format(time))

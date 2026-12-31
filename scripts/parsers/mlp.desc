@@ -14,13 +14,34 @@ Skip=0
 Lines=3
 [END]
 
-# An MD frame also has its time (TIMEVEC).
+# An MD frame also has its time (TIMEVEC); its TEVEC is from the MD step line.
 [GEOMTRACE][TEVEC][TIMEVEC][LATTICEVEC]
 Script=mlp.geomtrace
 Begin=^ECCE-MLP-FRAME\s
 Skip=1
 Frequency=all
 End=^ECCE-MLP-ENDFRAME
+[END]
+
+# MD: one line per saved frame, before its frame.  TEVEC is the total energy
+# (not the frame's), with MDPEVEC, MDKEVEC and TEMPVEC, the series MD Summary
+# and the MD plots read for ECCE-MD and GROMACS.
+[TEVEC][MDPEVEC][MDKEVEC][TEMPVEC]
+Script=mlp.mdstep
+Batch=yes
+Begin=^MD step\s+\d+\s+time\s
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# The mean temperature over every step, not only the saved ones.
+[MDTEMPAVG]
+Script=mlp.mdstep
+Begin=^MD finished:\s
+Frequency=last
+Skip=0
+Lines=1
 [END]
 
 # The last structure's energy, forces (as a gradient) and stress; also what
