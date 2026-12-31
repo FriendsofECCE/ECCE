@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECCE Server Overview</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark" aria-hidden="true">E</div>
+    <div><p class="eyebrow">ECCE · ADMINISTRATION</p><h1>Server overview</h1></div>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+  <main>
+    <section class="hero panel">
+      <div><p class="eyebrow">DATA SERVER</p><h2 id="state">Loading status…</h2><p id="listen" class="muted">Checking listeners</p></div>
+      <span id="tls" class="badge">TLS status</span>
+    </section>
+    <p id="error" class="error" role="status"></p>
+    <p id="notice" class="notice" role="status"></p>
+    <div class="grid">
+      <section class="panel"><div class="section-heading"><h2>Users</h2><span id="user-count" class="count">—</span><button id="open-send-setup" class="small-button secondary-button" type="button">Email login + configuration</button><button id="open-assign-user" class="small-button secondary-button" type="button">Edit access</button><button id="open-bulk-users" class="small-button secondary-button" type="button">Bulk import CSV</button><button id="open-add-user" class="small-button" type="button">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Groups</th><th>Profile</th></tr></thead><tbody id="users"></tbody></table></div></section>
+      <section class="panel"><div class="section-heading"><h2>Groups</h2><span id="group-count" class="count">—</span><button id="open-edit-group" class="small-button secondary-button" type="button">Edit group</button><button id="open-add-group" class="small-button" type="button">Add group</button></div><div class="table-wrap"><table><thead><tr><th>Group</th><th>Profile</th><th>Members</th><th>File access</th></tr></thead><tbody id="groups"></tbody></table></div></section>
+      <section class="panel"><div class="section-heading"><h2>Client profiles</h2><span id="profile-count" class="count">—</span><button id="open-add-profile" class="small-button" type="button">Add profile</button></div><div class="table-wrap"><table><thead><tr><th>Name</th><th>Data servers</th><th>Compute resources</th><th>Codes</th></tr></thead><tbody id="profiles"></tbody></table></div><div class="profile-tools"><label>Profile<select id="profile-choice"></select></label><label>Catalog section<select id="profile-section"><option value="dataServers">Data servers</option><option value="computeResources">Compute resources</option></select></label><label>Catalog entry<select id="profile-item"></select></label><button id="attach-profile-item" class="small-button" type="button">Attach</button><button id="detach-profile-item" class="small-button secondary-button" type="button">Remove from profile</button></div><p id="profile-detail" class="form-note">Select a profile to see its entries.</p><div class="code-editor"><div class="section-heading"><h3>Job creation codes</h3><button id="save-profile-codes" class="small-button" type="button">Save codes</button></div><p class="form-note">Select the code types users can choose when creating calculations.</p><div id="profile-codes" class="profile-code-list"></div></div></section>
+      <section class="panel"><div class="section-heading"><h2>Resource catalog</h2></div><div class="section-heading resource-heading"><h3>Data servers</h3><button id="open-edit-server" class="small-button secondary-button" type="button">Edit</button><button id="open-add-server" class="small-button" type="button">Add server</button></div><label class="catalog-select">Select server<select id="server-choice"></select></label><ul id="data-servers" class="catalog-list"></ul><div class="section-heading resource-heading"><h3>Compute resources</h3><button id="open-edit-resource" class="small-button secondary-button" type="button">Edit</button><button id="open-add-resource" class="small-button" type="button">Add computer</button></div><label class="catalog-select">Select computer<select id="resource-choice"></select></label><ul id="compute-resources" class="catalog-list"></ul></section>
+    </div>
+  </main>
+  <dialog id="add-user-dialog" class="user-dialog">
+    <form id="add-user-form">
+      <div class="section-heading"><h2>Add data-server user</h2><button id="close-add-user" class="close-button" type="button" aria-label="Close">×</button></div>
+      <p class="form-note">Choose existing groups and an optional direct profile. The password is sent to the local service and is never included in dashboard responses.</p>
+      <label>Username<input name="username" list="existing-usernames" required pattern="[A-Za-z0-9]+" maxlength="64" autocomplete="username"><datalist id="existing-usernames"></datalist></label>
+      <div class="form-row"><label>First name<input name="first" maxlength="128"></label><label>Last name<input name="last" maxlength="128"></label></div>
+      <label>Email (optional)<input name="email" type="email" maxlength="254" autocomplete="email"></label>
+      <fieldset class="group-checks"><legend>Groups (optional)</legend><div id="new-user-groups"></div></fieldset>
+      <label>Direct client profile (optional)<select name="profile" id="new-user-profile"></select></label>
+      <label>Initial password<input name="password" type="password" required autocomplete="new-password"></label>
+      <label>Repeat password<input name="passwordAgain" type="password" required autocomplete="new-password"></label>
+      <p id="user-form-error" class="error" role="status"></p>
+      <div class="dialog-actions"><button id="cancel-add-user" class="secondary-button" type="button">Cancel</button><button id="submit-add-user" type="submit">Create user</button></div>
+    </form>
+  </dialog>
+  <dialog id="bulk-users-dialog" class="user-dialog">
+    <form id="bulk-users-form">
+      <div class="section-heading"><h2>Bulk import users</h2><button id="close-bulk-users" class="close-button" type="button" aria-label="Close">×</button></div>
+      <p class="form-note">Paste CSV text with a <code>username</code> heading. Optional columns: <code>email</code>, <code>first name</code>, <code>last name</code>, <code>groups</code>, <code>profile</code>, and <code>password</code>. Users with an email address can receive their login and client configuration after import.</p>
+      <label>CSV contents<textarea name="csv" rows="12" required spellcheck="false" placeholder="username,email,groups,profile\njsmith,jsmith@example.org,research,standard"></textarea></label>
+      <fieldset class="group-checks"><legend>Default groups (CSV groups column overrides)</legend><div id="bulk-user-groups"></div></fieldset>
+      <label>Default client profile (CSV profile column overrides)<select name="profile" id="bulk-user-profile"></select></label>
+      <label>Client location<select name="clientLocation"><option value="remote">Remote client</option><option value="local">Client on this server</option></select></label>
+      <label class="checkbox-label"><input name="sendEmail" type="checkbox" checked> Email login and client configuration to users with email addresses</label>
+      <p class="form-note">If email delivery is off, or a row has no email address, each row needs a CSV password. You can allow the import without one, but those users will have random passwords they do not know; an administrator will need to set their passwords later.</p>
+      <label class="checkbox-label"><input name="allowNoPassword" type="checkbox"> Allow account creation without a CSV password</label>
+      <p id="bulk-users-error" class="error" role="status"></p>
+      <div class="dialog-actions"><button id="cancel-bulk-users" class="secondary-button" type="button">Cancel</button><button id="submit-bulk-users" type="submit">Import users</button></div>
+    </form>
+  </dialog>
+  <dialog id="assign-user-dialog" class="user-dialog">
+    <form id="assign-user-form">
+      <div class="section-heading"><h2>Edit user access</h2><button id="close-assign-user" class="close-button" type="button" aria-label="Close">×</button></div>
+      <p class="form-note">Choose existing groups and a direct profile, or leave the profile blank to use profiles assigned to the groups. This updates Apache group access. Use Email login + configuration to set a password and send the resolved profile.</p>
+      <label>Username<select name="username" id="assign-user-choice" required></select></label>
+      <label>Email (optional)<input name="email" type="email" maxlength="254" autocomplete="email"></label>
+      <fieldset class="group-checks"><legend>Groups (optional)</legend><div id="assign-user-groups"></div></fieldset>
+      <label>Direct client profile (optional)<select name="profile" id="assign-user-profile"></select></label>
+      <p id="assign-form-error" class="error" role="status"></p>
+      <div class="dialog-actions"><button id="cancel-assign-user" class="secondary-button" type="button">Cancel</button><button id="submit-assign-user" type="submit">Save access</button></div>
+    </form>
+  </dialog>
+  <dialog id="send-setup-dialog" class="user-dialog">
+    <form id="send-setup-form">
+      <div class="section-heading"><h2>Email login and configuration</h2><button id="close-send-setup" class="close-button" type="button" aria-label="Close">×</button></div>
+      <p class="form-note">This sets a new data-server password, then emails the username, password, and resolved client configuration to the user’s saved email address. The password is not stored by the dashboard.</p>
+      <label>User<select name="username" id="send-setup-user" required></select></label>
+      <label>Client location<select name="clientLocation"><option value="remote">Remote client</option><option value="local">Client on this server</option></select></label>
+      <label>New password<input name="password" type="password" required autocomplete="new-password"></label>
+      <label>Repeat new password<input name="passwordAgain" type="password" required autocomplete="new-password"></label>
+      <p id="send-setup-error" class="error" role="status"></p>
+      <div class="dialog-actions"><button id="cancel-send-setup" class="secondary-button" type="button">Cancel</button><button id="submit-send-setup" type="submit">Set password and email</button></div>
+    </form>
+  </dialog>
+  <dialog id="mailer-help-dialog" class="user-dialog">
+    <div class="section-heading"><h2>Set up email delivery</h2><button id="close-mailer-help" class="close-button" type="button" aria-label="Close">×</button></div>
+    <p class="form-note">ECCE sends mail through a local sendmail-compatible command. Postfix is optional and is not installed as an ECCE package dependency.</p>
+    <pre class="setup-commands">sudo apt install postfix   # RHEL: sudo dnf install postfix
+sudo systemctl enable --now postfix</pre>
+    <p class="form-note">Your site may require a Postfix <code>relayhost</code> setting for outbound mail. If the sendmail command is elsewhere, set <code>ECCE_SENDMAIL</code> for <code>ecce-server-web</code>. Set <code>ECCE_TUI_FROM</code> to choose the sender address.</p>
+    <div class="dialog-actions"><button id="done-mailer-help" type="button">Close</button></div>
+  </dialog>
+  <dialog id="group-dialog" class="user-dialog">
+    <form id="group-form">
+      <div class="section-heading"><h2 id="group-dialog-title">Add group</h2><button id="close-group" class="close-button" type="button" aria-label="Close">×</button></div>
+      <p class="form-note">A profile and file-access policy apply to every member of this group. Group membership changes update Apache access rules.</p>
+      <label id="group-choice-wrap" hidden>Existing group<select id="group-choice"></select></label>
+      <label>Group name<input name="name" required pattern="[A-Za-z0-9_.-]+" maxlength="64"></label>
+      <label>Client profile (optional)<select name="profile" id="group-profile"></select></label>
+      <label>Member file access<select name="fileAccess"><option value="none">None</option><option value="read">Read</option><option value="readwrite">Read/write</option></select></label>
+      <p id="group-form-error" class="error" role="status"></p>
+      <div class="dialog-actions"><button id="cancel-group" class="secondary-button" type="button">Cancel</button><button id="submit-group" type="submit">Save group</button></div>
+    </form>
+  </dialog>
+  <dialog id="resource-dialog" class="user-dialog resource-dialog">
+    <form id="resource-form">
+      <div class="section-heading"><h2 id="resource-dialog-title">Add compute resource</h2><button id="close-resource" class="close-button" type="button" aria-label="Close">×</button></div>
+      <p class="form-note">Use JSON lists for codes, queues, and machine settings. A code looks like {"name":"NWChem","program":"/path/nwchem","modules":[],"setup":"","command":"","environment":""}; a queue can start as {"name":"debug"}; settings look like {"name":"shell","value":"bash"}. ECCE validates these with its client-profile rules. Attach the saved resource to a profile in the TUI.</p>
+      <div class="form-row"><label>Registration name<input name="name" required maxlength="256" placeholder="Cluster"></label><label>Host or SSH alias<input name="host" required placeholder="cluster.example.org"></label></div>
+      <div class="form-row"><label>Processors per node<input name="processors" type="number" min="1" value="1" required></label><label>Node count<input name="nodes" type="number" min="0" value="0"></label></div>
+      <label class="checkbox-label"><input name="allocationAccounts" type="checkbox"> Uses allocation accounts</label>
+      <fieldset class="resource-editor"><legend>Codes</legend><div class="form-row"><label>Code<select id="resource-code-choice"></select></label><label>Executable path<input id="resource-code-program" placeholder="/path/to/program"></label><label>Modules (space separated)<input id="resource-code-modules"></label></div><label>Setup commands<textarea id="resource-code-setup" rows="2"></textarea></label><label>Command line<textarea id="resource-code-command" rows="2"></textarea></label><label>Environment variables<textarea id="resource-code-environment" rows="2" placeholder="NAME value, one per line"></textarea></label><div class="dialog-actions"><button id="resource-code-save" class="small-button" type="button">Add or update code</button><button id="resource-code-remove" class="small-button secondary-button" type="button">Remove code</button></div></fieldset>
+      <fieldset class="resource-editor"><legend>Queues</legend><div class="form-row"><label>Queue manager<select name="queueManager"><option>None</option><option>Slurm</option><option>PBS</option><option>LSF</option><option>SGE</option><option>LoadLeveler</option></select></label><label>Queue<select id="resource-queue-choice"></select></label><label>Queue name<input id="resource-queue-name"></label></div><div class="form-row"><label>Min processors<input id="resource-queue-min-processors" type="number" min="0" value="0"></label><label>Max processors<input id="resource-queue-max-processors" type="number" min="0" value="0"></label><label>Default processors<input id="resource-queue-default-processors" type="number" min="0" value="0"></label></div><div class="form-row"><label>Max wall time (minutes)<input id="resource-queue-max-cpu" type="number" min="0" value="0"></label><label>Default wall time (minutes)<input id="resource-queue-default-run" type="number" min="0" value="0"></label><label>Max memory (MB)<input id="resource-queue-max-memory" type="number" min="0" value="0"></label></div><div class="form-row"><label>Default memory (MB)<input id="resource-queue-default-memory" type="number" min="0" value="0"></label><label>Min scratch (MB)<input id="resource-queue-min-scratch" type="number" min="0" value="0"></label><label>Default scratch (MB)<input id="resource-queue-default-scratch" type="number" min="0" value="0"></label></div><div class="form-row"><label>Memory units<input id="resource-queue-memory-units" placeholder="GB"></label><label>Max GPUs<input id="resource-queue-max-gpus" type="number" min="0" value="0"></label><label>GPU types<input id="resource-queue-gpu-types" placeholder="a100 h100"></label></div><label>Queue request lines<textarea id="resource-queue-request-lines" rows="2"></textarea></label><label>GPU request<input id="resource-queue-gpu-request" placeholder="--gpus={type}:{n}"></label><div class="dialog-actions"><button id="resource-queue-save" class="small-button" type="button">Add or update queue</button><button id="resource-queue-remove" class="small-button secondary-button" type="button">Remove queue</button></div></fieldset>
+      <details class="resource-json"><summary>Free JSON entry</summary><label>Codes JSON<textarea name="codes" rows="5" spellcheck="false">[]</textarea></label><label>Queues JSON<textarea name="queues" rows="5" spellcheck="false">[]</textarea></label></details>
+      <label>Machine settings JSON<textarea name="settings" rows="4" spellcheck="false">[]</textarea></label>
+      <p id="resource-form-error" class="error" role="status"></p>
+      <div class="dialog-actions"><button id="cancel-resource" class="secondary-button" type="button">Cancel</button><button id="submit-resource" type="submit">Save computer</button></div>
+    </form>
+  </dialog>
+  <dialog id="server-dialog" class="user-dialog">
+    <form id="server-form">
+      <div class="section-heading"><h2 id="server-dialog-title">Add data server</h2><button id="close-server" class="close-button" type="button" aria-label="Close">×</button></div>
+      <p class="form-note">Enter the client-facing HTTPS URL. Only a public certificate can be pinned here; keep the private key on the server.</p>
+      <label>Display name<input name="name" required maxlength="256" placeholder="Main data server"></label>
+      <label>Client URL<input name="url" type="url" required placeholder="https://server.example.org:8443/Ecce"></label>
+      <label>Public TLS certificate PEM (optional)<textarea name="tlsCertificatePem" rows="7" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+      <p id="server-form-error" class="error" role="status"></p>
+      <div class="dialog-actions"><button id="cancel-server" class="secondary-button" type="button">Cancel</button><button id="submit-server" type="submit">Save server</button></div>
+    </form>
+  </dialog>
+  <footer>Server, user, group, and compute-resource administration · Available on this computer only</footer>
+</body>
+</html>
