@@ -378,6 +378,7 @@ $("bulk-users-form").addEventListener("submit", async (event) => {
     bulkUsersDialog.close();
     const failures = result.failed || [];
     let delivered = [];
+    let cancelled = "";
     if (form.elements.sendEmail.checked && result.emailRecipients && result.emailRecipients.length) {
       const names = result.emailRecipients.map((item) => `${item.username} <${item.email}>`).join(", ");
       const confirmed = window.confirm(
@@ -390,13 +391,14 @@ $("bulk-users-form").addEventListener("submit", async (event) => {
         }
       } else {
         await post(`/api/users/bulk/${encodeURIComponent(result.emailBatchId)}/cancel`, {});
+        cancelled = "No email was sent. The accounts exist; a password the import generated is lost, so set it with Email login + configuration.";
       }
     }
     const sentCount = delivered.filter((item) => item.status === "sent").length;
     const deliveryErrors = delivered.filter((item) => item.status !== "sent")
       .map((item) => `${item.username}: ${item.status}`);
     const summary = `${result.created.length} user(s) created; ${sentCount} email(s) sent.`;
-    $("notice").textContent = [summary, ...failures, ...deliveryErrors].join(" ");
+    $("notice").textContent = [summary, cancelled, ...failures, ...deliveryErrors].filter(Boolean).join(" ");
   } catch (error) {
     if (error.message === "No sendmail-compatible mailer is configured.") mailerHelpDialog.showModal();
     if (bulkUsersDialog.open) $("bulk-users-error").textContent = error.message;

@@ -57,9 +57,9 @@ _GROUPFILE_MODULE = re.compile(r"(?m)^\s*LoadModule\s+authz_groupfile_module\s")
 
 
 def check_username_allowed(username: str) -> None:
-    """Refuse names a student must never get; every .htaccess grants ecceadm."""
+    """Refuse names a student must never get (see RESERVED_USERNAMES)."""
     if username in RESERVED_USERNAMES:
-        raise ValueError(f"'{username}' is reserved for the server administrator.")
+        raise ValueError(f"'{username}' is a reserved name; choose another.")
 
 
 def check_person_name(value: str) -> None:
@@ -363,7 +363,8 @@ class AdminService:
             if "username" not in headers:
                 raise ValueError("CSV headings must include 'username'.")
             rows: list[dict[str, Any]] = []
-            existing = {user["username"] for user in self.list_users()}
+            existing = ({name.casefold() for name in db["users"]} |
+                        {user["username"].casefold() for user in self.list_users()})
             seen: set[str] = set()
             for line_number, raw in enumerate(reader, start=2):
                 if None in raw:
@@ -375,9 +376,8 @@ class AdminService:
                 username = row.get("username", "")
                 if not _USERNAME.fullmatch(username) or len(username) > 64:
                     raise ValueError(f"CSV line {line_number}: username must contain letters and numbers only.")
-                if username in seen or username in existing:
-                    raise ValueError(f"CSV line {line_number}: account '{username}' is duplicated or already exists.")
-                seen.add(username)
+                if username.casefold() in seen or username.casefold() in existing:
+                    raise ValueError(f"CSV line {line_number}: account '{username}' is duplicated or already exists (letter case is ignored).")
                 email = row.get("email", "")
                 if email and not valid_email(email):
                     raise ValueError(f"CSV line {line_number}: enter a valid email address or leave it blank.")
@@ -392,6 +392,11 @@ class AdminService:
                     raise ValueError(f"CSV line {line_number}: no profile named '{profile}'.")
                 if not row_groups and not profile:
                     raise ValueError(f"CSV line {line_number}: assign a group or profile in the CSV or import form.")
+                try:
+                    self._validate_new_user(username, row_groups, profile, db, existing | seen)
+                except ValueError as exc:
+                    raise ValueError(f"CSV line {line_number}: {exc}") from exc
+                seen.add(username.casefold())
                 supplied_password = row.get("password", "")
                 if (not email or not send_email) and not supplied_password and not allow_no_password:
                     raise ValueError(
@@ -447,19 +452,38 @@ class AdminService:
         created: list[str] = []
         failed: list[str] = []
         pending: list[dict[str, str]] = []
-        for row in rows:
-            try:
-                self.create_user({"username": row["username"], "first": row["first"],
-                                  "last": row["last"], "email": row["email"],
-                                  "groups": row["groups"], "profile": row["profile"],
-                                  "password": row["password"], "passwordAgain": row["password"]})
+        with self._write_lock:
+            # Accounts first, without the admin lock (a batch would hold it for
+            # minutes); then one metadata save and one Apache group update.
+            for row in rows:
+                try:
+                    self._add_account(row["username"], row["first"], row["last"], row["password"])
+                except (OSError, ValueError) as exc:
+                    failed.append(f"{row['username']}: {exc}")
+                    continue
                 created.append(row["username"])
                 if row["email"] and send_email:
                     pending.append({"username": row["username"], "email": row["email"],
                                     "password": row["password"],
                                     "clientLocation": client_location})
-            except (OSError, ValueError, StoreError) as exc:
-                failed.append(f"{row['username']}: {exc}")
+            if created:
+                by_name = {row["username"]: row for row in rows}
+                with self.store.lock():
+                    db = self.store.load()
+                    for username in created:
+                        row = by_name[username]
+                        db["users"][username] = {"email": row["email"], "groups": row["groups"],
+                                                 "profile": row["profile"]}
+                    try:
+                        sync_group_file_access(self.home, db, self.store.save)
+                    except (OSError, ValueError) as exc:
+                        try:
+                            self.store.save(db)   # the accounts exist; keep their details
+                        except StoreError:
+                            pass
+                        raise ValueError(
+                            f"Created {', '.join(created)}, but their group file access could "
+                            f"not be updated: {exc}") from exc
 
         batch_id = ""
         if pending:
@@ -489,7 +513,10 @@ class AdminService:
             pending = self._pending_bulk.get(batch_id)
             if not pending or pending[0] <= time.monotonic():
                 self._pending_bulk.pop(batch_id, None)
-                raise ValueError("The bulk email batch expired. Import the CSV again to retry.")
+                raise ValueError(
+                    "The bulk email batch expired (or the dashboard restarted). The accounts "
+                    "exist; a password the import generated is lost, so set it with "
+                    "Email login + configuration.")
             rows = list(pending[1])
         results = []
         for row in rows:
@@ -585,22 +612,39 @@ class AdminService:
 
         with self._write_lock, self.store.lock():
             db = self.store.load()
-            if username in db["users"] or username in {user["username"] for user in self.list_users()}:
-                raise ValueError(f"Data-server account '{username}' already exists.")
-            missing = sorted(set(groups) - set(db["groups"]))
-            if missing:
-                raise ValueError("Choose existing groups only: " + ", ".join(missing))
-            self._validate_group_settings(profile, "none")
-            require_group_file_support(self.home)
-            rc, output = self.commands.run(
-                "ecce-dataserver-adduser", "--stdin", username, first, last,
-                input_text=password + "\n",
-            )
-            if rc:
-                raise ValueError(output or "Account creation failed.")
+            self._validate_new_user(username, groups, profile, db)
+            self._add_account(username, first, last, password)
             db["users"][username] = {"email": email, "groups": groups, "profile": profile}
             sync_group_file_access(self.home, db, self.store.save)
         return {"username": username, "email": email, "groups": groups, "profile": profile}
+
+    def _validate_new_user(self, username: str, groups: list[str], profile: str,
+                           db: dict[str, Any], existing: set[str] | None = None) -> None:
+        """Every check create_user makes before it runs ecce-dataserver-adduser.
+
+        existing holds casefolded names already taken; by default the
+        metadata's users and the data server's accounts.
+        """
+        check_username_allowed(username)
+        if existing is None:
+            existing = ({name.casefold() for name in db["users"]} |
+                        {user["username"].casefold() for user in self.list_users()})
+        if username.casefold() in existing:
+            raise ValueError(f"Data-server account '{username}' already exists "
+                             "(letter case is ignored).")
+        missing = sorted(set(groups) - set(db["groups"]))
+        if missing:
+            raise ValueError("Choose existing groups only: " + ", ".join(missing))
+        self._validate_group_settings(profile, "none")
+        require_group_file_support(self.home)
+
+    def _add_account(self, username: str, first: str, last: str, password: str) -> None:
+        rc, output = self.commands.run(
+            "ecce-dataserver-adduser", "--stdin", username, first, last,
+            input_text=password + "\n",
+        )
+        if rc:
+            raise ValueError(output or "Account creation failed.")
 
     def update_user(self, username: str, values: dict[str, Any]) -> dict[str, Any]:
         """Update a user's email, group memberships, and direct profile."""
