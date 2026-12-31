@@ -80,6 +80,7 @@ using std::vector;
 #include "tdat/GeomConstraintPick.H"
 #include "tdat/GeomRestraint.H"
 #include <wx/radiobut.h>
+#include "dsm/CodeChoice.H"
 #include "dsm/DavCalculation.H"
 #include "dsm/DeckWriter.H"
 #include "dsm/InputMark.H"
@@ -798,6 +799,7 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
   // Also called from the Organizer, but needed here for users who have
   // never run the Organizer. Added by GDB 9/22/11
   string msg = "";
+  CodeChoice::upgradeOnce();
   RunMgmt::registerLocalMachine(msg);
   if (msg != "") {
     wxLogMessage("%s", msg.c_str());

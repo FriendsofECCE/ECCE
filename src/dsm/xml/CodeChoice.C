@@ -20,6 +20,7 @@ using std::vector;
 
 static const char *const kKey = "Codes.Shown";
 static const char *const kOffered = "Codes.Offered";  // rows of that choice
+static const char *const kUpgraded = "Codes.Upgraded";  // upgradeOnce ran
 static std::function<void()> g_listener;
 
 void CodeChoice::setListener(std::function<void()> listener)
@@ -161,6 +162,34 @@ vector<string> CodeChoice::hiddenCodes()
 int CodeChoice::hiddenCount()
 {
   return (int)hiddenCodes().size();
+}
+
+// Up to 9.7 an unasked user was offered every code of its list registered on
+// a machine (site or user). Organizer.ExampleSet is written at the first
+// start of every version since 9.4, and at this start only later, so it marks
+// an earlier setup; MyMachines does not, as an administrator may write it.
+void CodeChoice::upgradeOnce()
+{
+  string done;
+  if (Preferences(PrefLabels::GLOBALPREFFILE).getString(kUpgraded, done) &&
+      !done.empty())
+    return;
+  string earlier;
+  Preferences("Organizer", false, 0).getString("Organizer.ExampleSet", earlier);
+  vector<string> old, site;
+  if (!earlier.empty() && !hasStoredChoice() && !siteList(site) &&
+      Preferences("CodeUpgrade", true, 0).getStringList("Codes.Of970", old)) {
+    vector<string> v = defaultShown();
+    for (const CodeEntry& i : known())
+      if (std::find(old.begin(), old.end(), i.code) != old.end() &&
+          std::find(v.begin(), v.end(), i.code) == v.end() &&
+          registeredCode(i.code))
+        v.push_back(i.code);
+    setShown(v);
+  }
+  Preferences pref(PrefLabels::GLOBALPREFFILE);
+  pref.setString(kUpgraded, "9.7");
+  pref.saveFile();
 }
 
 void CodeChoice::setShown(const vector<string>& codes)

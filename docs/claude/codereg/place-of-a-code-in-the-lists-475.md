@@ -55,6 +55,13 @@ with a `<ListPlace list="preferences">`, so do not give LAMMPS or a new code
 one. A code without `<CodeEntry>` is a pack installed by hand: shown until
 unticked. Test: `packs_code_entry`.
 
+A user of 9.4-9.7 with no choice gets one stored once at start
+(`CodeChoice::upgradeOnce`, record `Codes.Upgraded`): the default plus the
+9.7.0 rows (`data/client/config/CodeUpgrade`) registered on a machine. The
+sign of an earlier setup is `Organizer.ExampleSet`, not MyMachines, which an
+administrator or a test may write before the first start. Test:
+`apps_upgrade_97`.
+
 Preferences > Codes does not follow the ListPlace order on screen: it groups
 the rows by the type's `<Category>` element (#1556, `CodeEntry::category`,
 order in `CodeEntry::categoryRank`), alphabetical within a group. It is an

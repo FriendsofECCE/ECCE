@@ -1955,7 +1955,7 @@ calculations of them are unaffected. The setting is `Codes.Shown` in
 default: ECCE's own programs (`RefMachine::bundledCode`: ECCE-QM, -SE, -MD,
 -PW, MLP) and hand-installed packs, or `Shown:` in
 `$ECCE_HOME/siteconfig/Codes`); `Codes.Offered` holds the codes that had a row
-then, so a code added later follows the default. Every hiding list ends with
+then, so a code added later follows the default. `CodeChoice::upgradeOnce` (Organizer and Builder start, once: `Codes.Upgraded`) stores a choice for a user of 9.4-9.7 (`Organizer.ExampleSet` set in `~/.ECCE/Organizer`) with none and no site list: the default plus each code of `Codes.Of970` in `data/client/config/CodeUpgrade` registered on a machine, as 9.7.0 offered unasked. Every hiding list ends with
 `To activate more codes, go to Edit > Preferences...` (editor bar `+N hidden`). Test hooks (Organizer
 `ECCE_TEST_ORGANIZER`): `prefs codes list|all|registered|page [hiddenfirst]|
 tick NAME on|off`; `tests/apps/code_choice_test.py`. One filter:

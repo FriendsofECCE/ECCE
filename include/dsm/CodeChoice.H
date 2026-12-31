@@ -39,6 +39,11 @@ class CodeChoice
     static bool registeredCode(const std::string& code);
     static bool hasStoredChoice();
 
+    // Once per user, at start before this start registers the machine: a
+    // user of an earlier version who never chose keeps the codes that
+    // version offered unasked (data/client/config/CodeUpgrade).
+    static void upgradeOnce();
+
     static void setShown(const std::vector<std::string>& codes);
     static void show(const std::string& code, bool on = true);
 
