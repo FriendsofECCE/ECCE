@@ -46,6 +46,7 @@
 #include "comm/DeckCopy.H"
 #include "util/ErrMsg.H"
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "util/SFile.H"
 #include "util/SDirectory.H"
 #include "util/TempStorage.H"
@@ -209,16 +210,9 @@ static bool runRemotePromptDialog(const string& kind, const string& prompt,
                       echo ? "prompt" : "pass";
   const string caption = kind == "authentication" ?
     "Remote SSH authentication" : "Remote job submission";
-  string command = Ecce::ecceBinCommand("msgdialog");
-#ifdef _WIN32
-  command += " " + Ecce::winArg(mode) + " " + Ecce::winArg(caption) +
-             " " + Ecce::winArg(prompt);
-  const int status = Ecce::readCommand(command, answer, false);
-#else
-  command += " " + RCommand::quotePath(mode) + " " +
-             RCommand::quotePath(caption) + " " + RCommand::quotePath(prompt);
-  const int status = Ecce::readCommand(command, answer);
-#endif
+  // The prompt is the server's text: a list of words, never a command line.
+  const int status = RCommand::runDialog("msgdialog", {mode, caption, prompt},
+                                         answer);
   if (status < 0) return false;
   const string::size_type eol = answer.find_first_of("\r\n");
   if (eol != string::npos) answer.resize(eol);
@@ -3152,15 +3146,6 @@ bool Launch::doLaunch(void)
         //  (#134).
         const char* title = "Enter Job ID";
         const char* text = "After submitting the job, enter the job ID that was returned:";
-#ifdef _WIN32
-        string jobCmd = Ecce::ecceBinCommand("msgdialog") + " prompt " +
-                        Ecce::winArg(title) + " " + Ecce::winArg(text);
-        const bool shell = false;   // no cmd.exe console behind the dialog
-#else
-        string jobCmd = Ecce::ecceBinCommand("msgdialog") + " prompt '" +
-                        title + "' '" + text + "'";
-        const bool shell = true;
-#endif
         string jobOut;
         string jobId;
 
@@ -3170,7 +3155,8 @@ bool Launch::doLaunch(void)
           // A remote worker has no desktop msgdialog. Keep the prompt on the
           // authenticated control session until the ID is durable below.
           promptAnswered = inputPrompt(text, true, jobId);
-        } else if (Ecce::readCommand(jobCmd, jobOut, shell) >= 0) {
+        } else if (RCommand::runDialog("msgdialog", {"prompt", title, text},
+                                       jobOut) >= 0) {
           jobId = jobOut.substr(0, jobOut.find('\n'));
           promptAnswered = true;
         }
@@ -3976,7 +3962,7 @@ bool Launch::startJobStore(const string& importDir)
 
     if (p_cache->jobId != "") {
       clientCmd += " -jobId ";
-      clientCmd += p_cache->jobId;
+      clientCmd += RCommand::quotePath(p_cache->jobId);
     }
 
     clientCmd += " -configFile ";
@@ -4041,7 +4027,27 @@ bool Launch::startJobStore(const string& importDir)
         status = 1;
     }
 #else
-    int status = system((envPrefix + clientCmd).c_str());
+    // The same words as a list, so a folder, an address or a job id reaches
+    // eccejobmaster as it is.  Spawn::start gives what "nohup ... &" from sh
+    // did: no wait, standard input /dev/null, out of reach of Ctrl-C.
+    std::vector<string> jm = {"nohup", Spawn::tool("eccejobmaster"),
+                              "-pipe", pipeName,
+                              importDir != "" ? "-importDir" : "-remoteDir",
+                              p_cache->remoteDir, "-calcURL", p_cache->calcURL,
+                              "-restartTries", tries};
+    if (p_cache->jobId != "") {
+      jm.push_back("-jobId");
+      jm.push_back(p_cache->jobId);
+    }
+    jm.push_back("-configFile");
+    jm.push_back(p_cache->directory + "/eccejobstore.conf");
+    Spawn::Options jmo;
+    jmo.outputFile = p_cache->directory + "/eccejobmaster.log";
+    jmo.err = Spawn::WITH_OUTPUT;
+    if (shared)
+      jmo.env.push_back(std::make_pair(string("ECCE_SSH_MASTER_REQUIRE"),
+                                       p_connection->sharedLoginEndpoint()));
+    int status = Spawn::start(jm, jmo) ? 0 : 1;
 #endif
     if (status<<8 != 0) {
       ret = false;

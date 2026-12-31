@@ -40,6 +40,7 @@
 
 #include "util/StringTokenizer.H"
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "util/EcceURL.H"
 #include "util/LoginRecord.H"
 #include "util/Preferences.H"
@@ -252,31 +253,21 @@ bool RCommand::importSourceFile(const string& sourceFile, const string& locShell
   return true;
 }
 
-#ifdef ECCE_HAVE_LIBSSH
-// The dialog programs' arguments: no shell on Windows (no console window,
-// nothing in a host or user name that cmd.exe would expand).
-static string dialogCommand(const string& program,
-                            const std::vector<string>& args)
+int RCommand::runDialog(const string& program, const std::vector<string>& args,
+                        string& out)
 {
-  string cmd = Ecce::ecceBinCommand(program);
-  for (size_t i = 0; i < args.size(); i++)
+  std::vector<string> argv(1, Spawn::tool(program));
+  argv.insert(argv.end(), args.begin(), args.end());
+  Spawn::Options o;
 #ifdef _WIN32
-    cmd += " " + Ecce::winArg(args[i]);
-#else
-    cmd += " " + shQuote(args[i]);
+  o.noInput = true;           // standard input NUL there, as it always was
 #endif
-  return cmd;
+  const Spawn::Result r = Spawn::run(argv, o);
+  out = r.out;
+  return r.status;
 }
 
-static int runDialog(const string& program, const std::vector<string>& args,
-                     string& out)
-{
-#ifdef _WIN32
-  return Ecce::readCommand(dialogCommand(program, args), out, false);
-#else
-  return Ecce::readCommand(dialogCommand(program, args), out);
-#endif
-}
+#ifdef ECCE_HAVE_LIBSSH
 
 // One line from passdialog; false if it was cancelled or could not run.
 static bool askPassdialog(const char* type, const string& machine,

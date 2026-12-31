@@ -268,6 +268,11 @@ public:
     // single-quoted, except that a leading ~ or ~/ stays bare so the remote
     // shell still expands it.  Windows user folders contain spaces.
     static string quotePath(const string& path);
+    // Runs $ECCE_HOME/bin/<program> (msgdialog, passdialog, hostkeydialog)
+    // with args as they are: a prompt from a server needs no quoting.  Returns
+    // the exit status, 127 if it did not start; out is its standard output.
+    static int runDialog(const string& program, const std::vector<string>& args,
+                         string& out);
     // A command for execbg() with VAR=value assignments in front:
     // execbg() puts nohup first and no shell reads the assignments, so
     // they go through env (the Windows bundle ships it).
