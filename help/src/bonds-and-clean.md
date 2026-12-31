@@ -148,10 +148,12 @@ the chosen set. It is one step in **Edit > Undo**.
 
 **Options > Show Hydrogen Bonds** draws a dashed line from a hydrogen to the
 atom it is hydrogen-bonded to, and redraws the lines at every step of a
-trajectory or geometry trace. The test is the one `gmx hbond` uses: the donor
-D (the N, O, F or S the hydrogen is bonded to) and the acceptor A (N, O, F, or
-a chloride or bromide ion with no covalent bond) are at most 3.5 Å apart, and
-the angle H-D...A is at most 30°. A C-H...O contact is not drawn, because C is
+trajectory or geometry trace. The test is the one `gmx hbond` uses, with sulfur
+added: the donor D (the N, O, F or S the hydrogen is bonded to) and the acceptor
+A (N, O, F, S, or a chloride or bromide ion with no covalent bond) are at most
+3.5 Å apart, and the angle H-D...A is at most 30°. The same test lists the
+hydrogen bonds in the **Contacts** panel and in the Poses panel, and
+`ecce-contacts` and `ecce-dock-compare` use it with 3.5 Å and 30°. A C-H...O contact is not drawn, because C is
 not a donor. In a structure with a unit cell the nearest periodic image of the
 acceptor is used; a line to an image is drawn to the acceptor in the cell.
 

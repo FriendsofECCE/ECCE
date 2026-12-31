@@ -55,8 +55,10 @@ namespace DockSeries {
 
   /// Every docking calculation of the folder that holds `at` (or is `at`),
   /// best affinity first.  `window` is the band below the best pose that the
-  /// `within` column counts.
-  Report compare(const EcceURL& at, double window = 1.0);
+  /// `within` column counts; a hydrogen bond is at most `hbDistance` (D...A,
+  /// Angstrom) and `hbAngle` (H-D...A, degrees), util/HBondRule.H.
+  Report compare(const EcceURL& at, double window = 1.0, double hbDistance = 3.5,
+                 double hbAngle = 30.0);
 
   /// The sentence that belongs beside the affinity column wherever it is shown.
   const char *caveat(void);

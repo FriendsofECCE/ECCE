@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ecce-contacts (C++, src/util/genutil/Contacts.C) against scripts/ecce_contacts.py,
 the module ecce-ensemble and ecce-si-export import: the same bytes for every
-option on ions in water, ligands of two kinds, ensembles with and without
+option (the hydrogen-bond criteria included) on ions in water, ligands of two kinds, ensembles with and without
 energies, and a PDB file.
 
 Usage: parity_test.py --cli build/ecce-contacts [FILE...]
@@ -18,7 +18,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "..", "scripts", "ecce_contacts.py")
 OPTIONS = [f + o for f in ([], ["--format", "csv"], ["--format", "json"])
            for o in ([], ["--hbonds"], ["--group"], ["--group", "--hbonds"],
-                     ["--cutoff-extra", "0.4", "--hbonds"])]
+                     ["--cutoff-extra", "0.4", "--hbonds"],
+                     ["--hbonds", "--hbond-distance", "3.1", "--hbond-angle", "40"],
+                     ["--group", "--hbonds", "--hbond-distance=3.2"])]
 
 
 def box(rng, ions, others, n, side):

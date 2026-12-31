@@ -3,7 +3,8 @@
 ensemble (#693, #708).  Wx-free: the panels and the CLI only display this.
 
 Usage: ecce_contacts.py [--format text|csv|json] [--hbonds] [--group]
-                        [--cutoff-extra A] FILE.xyz|FILE.pdb
+                        [--cutoff-extra A] [--hbond-distance A]
+                        [--hbond-angle DEG] FILE.xyz|FILE.pdb
 """
 import argparse
 import csv
@@ -32,8 +33,13 @@ METALS = {'Li', 'Be', 'Na', 'Mg', 'Al', 'K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn',
           'Rh', 'Pd', 'Ag', 'Cd', 'In', 'Sn', 'Cs', 'Ba', 'La', 'Pt', 'Au',
           'Hg', 'Pb', 'Bi'}
 DONORS = {'N', 'O', 'F', 'P', 'S', 'Cl', 'Se', 'Br', 'I'}
+# Hydrogen bonds by the rule of util/HBondRule.H: D...A and H-D...A; Cl and Br
+# accept only as ions (no covalent bond).
 HB_DONORS = {'N', 'O', 'F', 'S'}
-HB_ACCEPTORS = {'N', 'O', 'F', 'S', 'Cl', 'Br'}
+HB_ACCEPTORS = {'N', 'O', 'F', 'S'}
+HB_IONS = {'Cl', 'Br'}
+HB_MAX_DA = 3.5
+HB_MAX_ANGLE = 30.0
 
 # Ion-donor cutoff = r_cov(M) + r_cov(X) + 0.5.  The sum alone is 0.2-0.4 A
 # short of real ion-water distances (Na-O 2.3-2.5 vs 2.32); 0.5 keeps the
@@ -41,11 +47,6 @@ HB_ACCEPTORS = {'N', 'O', 'F', 'S', 'Cl', 'Br'}
 SHELL_TOL = 0.5
 # Covalent bonds inside a ligand: r_i + r_j + 0.4 (usual perception rule).
 BOND_TOL = 0.4
-# H...A <= 2.01 A is the Builder's limit (HydrogenBondsCmd: 2.01 A for O).
-# Its angle test (>= 60 deg at H) accepts nearly everything, so the angle
-# criterion here is D-H...A >= 120 deg.
-HB_MAX_HA = 2.01
-HB_MIN_ANGLE = 120.0
 
 
 def _el(s):
@@ -197,11 +198,23 @@ def shell_key(sh):
     return '%s: %s' % (sh['ion'], ', '.join(toks) if toks else 'no contacts')
 
 
-def hbonds(atoms):
-    """D-H...A list: dict(donor, h, acceptor, dist_HA, dist_DA, angle).
-    Each H belongs to its nearest heavy atom within covalent range."""
+def hbonds(atoms, max_dist=HB_MAX_DA, max_angle=HB_MAX_ANGLE):
+    """D-H...A list: dict(donor, h, acceptor, dist_HA, dist_DA, angle_HDA), by
+    the rule of util/HBondRule.H (no cell here).  Each H belongs to its
+    nearest heavy atom within covalent range."""
     out = []
     heavy = [i for i, a in enumerate(atoms) if a[0] != 'H' and a[0] not in METALS]
+    lone = {f[0] for f in fragments(atoms) if len(f) == 1}
+    acceptors = [i for i, a in enumerate(atoms) if a[0] in HB_ACCEPTORS or
+                 (a[0] in HB_IONS and i in lone)]
+    cos_min = math.cos(max_angle * math.pi / 180.0)
+
+    def vec(i, j):
+        return [atoms[j][k] - atoms[i][k] for k in (1, 2, 3)]
+
+    def norm(v):
+        return math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+
     for h, a in enumerate(atoms):
         if a[0] != 'H':
             continue
@@ -210,22 +223,24 @@ def hbonds(atoms):
         if not par:
             continue
         dn = min(par, key=lambda i: _dist(a, atoms[i]))
-        if atoms[dn][0] not in HB_DONORS:
+        if atoms[dn][0] not in HB_DONORS or _dist(a, atoms[dn]) <= 0:
             continue
-        for acc in heavy:
-            if acc == dn or atoms[acc][0] not in HB_ACCEPTORS:
+        dh = vec(dn, h)
+        for acc in acceptors:
+            if acc in (dn, h) or _dist(atoms[dn], atoms[acc]) <= (
+                    RCOV.get(atoms[dn][0], 1.5) + RCOV.get(atoms[acc][0], 1.5) + BOND_TOL):
                 continue
-            d = _dist(a, atoms[acc])
-            if d > HB_MAX_HA:
+            da = vec(dn, acc)
+            ldh, lda = norm(dh), norm(da)
+            if ldh < 1e-6 or lda > max_dist or lda < 1e-6:
                 continue
-            ang = _angle(atoms[dn], a, atoms[acc])
-            if ang < HB_MIN_ANGLE:
+            cs = (dh[0] * da[0] + dh[1] * da[1] + dh[2] * da[2]) / (ldh * lda)
+            if cs < cos_min:
                 continue
-            # Skip the two other atoms of the same ligand (H2O's own O).
             out.append({'donor': dn, 'h': h, 'acceptor': acc,
-                        'dist_HA': round(d, 3),
+                        'dist_HA': round(_dist(a, atoms[acc]), 3),
                         'dist_DA': round(_dist(atoms[dn], atoms[acc]), 3),
-                        'angle': round(ang, 1)})
+                        'angle_HDA': round(math.degrees(math.acos(max(-1.0, min(1.0, cs)))), 1)})
     return out
 
 
@@ -243,21 +258,21 @@ def hbond_key(atoms, hb):
                      for (b, a, d, c_), n in sorted(c.items()))
 
 
-def pattern_key(atoms, with_hbonds=False):
+def pattern_key(atoms, with_hbonds=False, max_dist=HB_MAX_DA, max_angle=HB_MAX_ANGLE):
     shs = shells(atoms)
     key = '; '.join(sorted(shell_key(s) for s in shs)) if shs else 'no metal'
     if with_hbonds:
-        hk = hbond_key(atoms, hbonds(atoms))
+        hk = hbond_key(atoms, hbonds(atoms, max_dist, max_angle))
         key += ' | HB ' + (hk or 'none')
     return key
 
 
-def analyse(frames, with_hbonds=False):
+def analyse(frames, with_hbonds=False, max_dist=HB_MAX_DA, max_angle=HB_MAX_ANGLE):
     rows = []
     for i, f in enumerate(frames):
         rows.append({'index': i + 1, 'energy_Eh': f['energy'],
                      'relative_kcal': None if f['rel'] is None else round(f['rel'], 3),
-                     'pattern': pattern_key(f['atoms'], with_hbonds)})
+                     'pattern': pattern_key(f['atoms'], with_hbonds, max_dist, max_angle)})
     return rows
 
 
@@ -308,12 +323,16 @@ def main(argv=None):
                     help='ensemble: one representative per pattern with its count')
     ap.add_argument('--cutoff-extra', type=float, default=0.0,
                     help='Angstrom added to the ion-donor cutoff')
+    ap.add_argument('--hbond-distance', type=float, default=HB_MAX_DA,
+                    help='largest donor-acceptor distance of a hydrogen bond (A)')
+    ap.add_argument('--hbond-angle', type=float, default=HB_MAX_ANGLE,
+                    help='largest angle H-D...A of a hydrogen bond (degrees)')
     a = ap.parse_args(argv)
     frames = read_frames(a.file)
     if not frames:
         sys.exit('no structure in %s' % a.file)
     if len(frames) > 1 or a.group:
-        rows = analyse(frames, a.hbonds)
+        rows = analyse(frames, a.hbonds, a.hbond_distance, a.hbond_angle)
         if a.group:
             print(_fmt(group(rows), a.format,
                        ['pattern', 'count', 'representative', 'relative_kcal',
@@ -334,7 +353,7 @@ def main(argv=None):
     if a.format == 'json':
         out = {'shells': rows, 'pattern': pattern_key(atoms)}
         if a.hbonds:
-            out['hbonds'] = hbonds(atoms)
+            out['hbonds'] = hbonds(atoms, a.hbond_distance, a.hbond_angle)
         print(json.dumps(out, indent=1))
         return 0
     print(_fmt(rows, a.format, ['ion', 'ligand', 'denticity', 'donor',
@@ -344,10 +363,11 @@ def main(argv=None):
                'h': 'H%d' % (b['h'] + 1),
                'acceptor': '%s%d' % (atoms[b['acceptor']][0], b['acceptor'] + 1),
                'dist_HA': b['dist_HA'], 'dist_DA': b['dist_DA'],
-               'angle': b['angle']} for b in hbonds(atoms)]
+               'angle_HDA': b['angle_HDA']}
+              for b in hbonds(atoms, a.hbond_distance, a.hbond_angle)]
         print()
         print(_fmt(hb, a.format, ['donor', 'h', 'acceptor', 'dist_HA',
-                                  'dist_DA', 'angle']))
+                                  'dist_DA', 'angle_HDA']))
     return 0
 
 

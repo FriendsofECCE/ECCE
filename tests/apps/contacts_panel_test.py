@@ -54,7 +54,7 @@ def expected(atoms):
             for i, _, d in f["donors"]:
                 out[lab(s["ion_index"]), lab(i), "coordination"] = d
     for b in ecce_contacts.hbonds(atoms):
-        out[lab(b["donor"]), lab(b["acceptor"]), "hydrogen bond"] = b["dist_HA"]
+        out[lab(b["donor"]), lab(b["acceptor"]), "hydrogen bond"] = b["dist_DA"]
     return out
 
 
@@ -139,7 +139,7 @@ def main():
         check(first != last and len(first) >= 4, "the two frames differ")
         check(same(got[0][5], first), "first frame: %s" % got[0][5][1:])
         check(got[0][1] == 0, "no measure before a row is selected")
-        check("Distance (Å)" in got[0][5][0], "the unit is in the header")
+        check("Distance (Å; D...A" in got[0][5][0], "the unit and D...A are in the header")
         pair = ",".join(re.sub(r"\D", "", got[0][5][1][k]) for k in (0, 1))
         check(got[1][1] == 1 and got[1][2] == pair,
               "the row marks its atoms and is measured: %s" % (got[1][1:3],))

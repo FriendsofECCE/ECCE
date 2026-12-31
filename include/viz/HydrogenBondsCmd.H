@@ -11,6 +11,9 @@
   using std::less;
 
 #include "util/Command.H"
+#include "util/Contacts.H"
+
+class SGContainer;
 
 
 class HydrogenBondsCmd : public Command
@@ -23,7 +26,7 @@ class HydrogenBondsCmd : public Command
       virtual bool isUndoable() const;
       virtual void undo();
 
-      // GROMACS gmx hbond default: D...A <= dist (Angstrom) and
+      // The rule of util/HBondRule.H: D...A <= dist (Angstrom) and
       // H-D...A <= angle (degrees); shared by every command instance.
       static void setCriteria(double dist, double angle);
       static double maxDistance();
@@ -35,6 +38,14 @@ class HydrogenBondsCmd : public Command
       // Cl-/Br- ions as acceptors (default on); off gives the N/O/F count
       // gmx hbond reports.
       static void setHalideAcceptors(bool on);
+      static bool halideAcceptors();
+      // The atoms and the rule as the view applies them (its bonds, cell,
+      // hidden atoms and the settings above): the Contacts table finds its
+      // hydrogen bonds with these, so it lists what is drawn.
+      static vector<Contacts::Atom> atoms(SGContainer *sg);
+      static Contacts::HBondOptions options(SGContainer *sg);
+      // (donor, H, acceptor) of each bond the last execute() drew, from 0.
+      static const vector<Contacts::HBond>& lastBonds();
 
    protected:
       virtual void init();
@@ -46,6 +57,7 @@ class HydrogenBondsCmd : public Command
       static double p_searchMs;
       static double p_drawMs;
       static bool p_halides;
+      static vector<Contacts::HBond> p_lastBonds;
 };
 
 #endif

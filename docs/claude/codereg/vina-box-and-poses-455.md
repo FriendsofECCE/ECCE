@@ -117,5 +117,5 @@ It is shown only when the input ligand lies in the search box and the box holds
 at least 10 receptor atoms (`ResidueContacts::inputReference`, the #1296 rule);
 otherwise every row is an em dash with the reason. "Which residues matter" is
 `ResidueContacts::topByCount` (count order, cap `kMax` = 14), shared with
-`PocketFinder`; hydrogen bonds use `HBondGeometry`, shared with
+`PocketFinder`; hydrogen bonds use `util/HBondRule.H` (#693), shared with
 `HydrogenBondsCmd`.

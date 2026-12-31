@@ -4708,12 +4708,19 @@ failed launch then shows the list.
 
 ### ecce-contacts
 
-    ecce-contacts [--format text|csv|json] [--hbonds] [--group] [--cutoff-extra A] <file>
+    ecce-contacts [--format text|csv|json] [--hbonds] [--group] [--cutoff-extra A]
+                  [--hbond-distance A] [--hbond-angle DEG] <file>
 
 Reads a structure or an ensemble file and prints coordination shells,
 hydrogen bonds and, for an ensemble, a pattern key per frame (`--group` keeps
 one representative per pattern with its count). It reads files and talks to no
-ECCE session.
+ECCE session. A hydrogen bond follows the one rule of `include/util/HBondRule.H`
+(#693), the same as View > Hydrogen Bonds and the Contacts panel: donor N, O, F
+or S (each H belongs to its nearest heavy atom in covalent range), acceptor N, O,
+F or S, or a Cl or Br with no covalent bond; D...A at most `--hbond-distance`
+(default 3.5 A) and the angle H-D...A at most `--hbond-angle` (default 30
+degrees). The command knows no cell, so it finds no bond across a periodic face.
+The hydrogen-bond columns are `donor h acceptor dist_HA dist_DA angle_HDA`.
 
     ecce-contacts --hbonds --format json solvated.xyz
     ecce-contacts --group --hbonds trajectory.xyz
@@ -4721,11 +4728,16 @@ ECCE session.
 In the window: **Properties > Geometry > Contacts** (class `ContactsPanel`) shows
 the same contacts of the structure and frame shown, or those of one selected
 atom, with Copy and Export .csv; a selected row marks the atoms and draws the
-distance. `ECCE_BUILDER_SCRIPT`: `panel Contacts`, then `contacts
+distance (D...A for a hydrogen bond). Its hydrogen bonds are those the view draws:
+the user's criteria (`hbonds DIST ANGLE`), the drawn bonds, the cell (bonds across
+its faces to the nearest image), and no hidden atom; coordination is not looked
+for across a face. `ECCE_BUILDER_SCRIPT`: `panel Contacts`, then `contacts
 all|metals|hbonds|atom N|row N|csv FILE|state`; `state` prints the table between
 `BUILDER: contacts rows=` and `BUILDER: contacts end`. The rules are in
 `src/util/genutil/Contacts.C`. Tests: `contacts`, `contacts_parity`,
-`contacts_table`, `apps_contacts_panel`.
+`contacts_table`, `apps_contacts_panel`, `apps_contacts_hbond_rule`. The script
+command `hbonds` prints `BUILDER: hbond_pairs D,H,A ...` (labels as in the table,
+up to 2000 bonds) after its count.
 
 Exit code 0 on success; anything else is an error message on stderr.
 
@@ -4865,6 +4877,11 @@ standard. `--csv` feeds `ecce-qsar`, `--json` a script.
 
     ecce-dock-compare proj/candidates
     ecce-dock-compare --window 2 --csv proj/candidates > series.csv
+    ecce-dock-compare --hbond-distance 3.2 --hbond-angle 25 proj/candidates
+
+Its hydrogen bonds follow the one rule (`include/util/HBondRule.H`, #693) with
+3.5 A and 30 degrees unless `--hbond-distance` and `--hbond-angle` say otherwise;
+S accepts since #693.
 
 The Organizer shows the same rows: select the folder of the series (or one of
 its calculations) and **Tools > Compare Docking...** opens one window per
@@ -5162,7 +5179,7 @@ launcher, without command wrappers for these tools.
 | `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: (a ligand gets missing polar hydrogens atom by atom, also when it already has nonpolar ones, #1360) `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb [--keep-residue A,B]` (the protein is always kept; the named HETATM residues, waters too if named, are added to it, #1363), `--info FILE`. A ligand's formal charges are the input file's (SDF charge column / `M  CHG`) when it states any, otherwise derived from bond orders and valence (a `--frag` ligand always takes this route); if they cannot be derived the atoms stay neutral. One plain line `ecce-pdbqt: formal charges: ...` says which route was taken: on stdout with `-o`, on stderr otherwise (#1313) |
 | `ecce-pockets` | Binding-pocket detection on a PDB file (#1320, core only; not yet installed or in a menu): `FILE.pdb [--spacing A] [--margin A] [--probe A] [--max-ray A] [--min-score N] [--min-volume A3] [--lining A] [--top N] [--keep-water] [--keep-ligands] [--rank volume\|descriptors\|linear] [--w-apolar X] [--w-enclosure X] [--w-mouth X] [--w-size X] [--w-spread X] [--w-volume X] [--w-open X]`. `--rank descriptors` orders pockets by score x apolar-fraction^wA x enclosure^wE x (1 - mouth-fraction)^wM (exponents default 1; 0 drops a descriptor). `--rank linear` orders by a weighted sum of four descriptors -- point count, spread, volume and open surface -- each min-max normalised across the pockets of that one structure, which is how fpocket's own score works; the weights default to 0.48, 0.09, 0.04 and -0.40 (open surface counts against). The default `volume` order is unchanged. The listing adds apolar, mouth and rank per pocket. Prints each pocket's score, volume, centre, extent and lining residues; waters and residue-name-classified ligands are ignored by default. Warns when an element had no van der Waals radius |
 | `ecce-docksplit` | The docking receptor/ligand split (#1335), which `ai.vina`, `ai.xtb` and the Builder's Vina box use: `(FILE.pdb \| --frag FILE.frag) [--atoms LIST] [--print ligand\|receptor\|both\|report] [--no-residues] [--prog NAME]`; `ECCE_DOCKSPLIT` names the binary for the ai scripts. Prints the ligand (or receptor) atoms as 1-based ranges; the automatic-choice notes go to stderr; exit 1 with `docking error: ...` when the system is one molecule or the atoms are bad |
-| `ecce-dock-compare` | The comparison view of a docking series (#1373): `[--window KCAL] [--csv | --json] <folder or calculation>`. One row per ligand of the folder's Vina calculations, best affinity first: best score (kcal/mol), how many poses lie within `--window` of it (default 1), the pose count, the contacted residues of the best pose (the contact ranking's own top few, which is what the counts of hydrogen bonds and salt bridges are over), and any `ecce:qsar.measured` value the batch table carried. A row whose ligand had to be guessed from the poses is marked `[ligand guessed]`, since its contacts rest on that guess. The members share one receptor and one search box, so a member docked in a different box is marked `[a different box]` and the report is flagged not comparable. Every output repeats what a Vina score is worth: it ranks the poses of one ligand well and different ligands poorly. Exit 1 when the folder holds no docking calculation |
+| `ecce-dock-compare` | The comparison view of a docking series (#1373): `[--window KCAL] [--hbond-distance A] [--hbond-angle DEG] [--csv | --json] <folder or calculation>`. One row per ligand of the folder's Vina calculations, best affinity first: best score (kcal/mol), how many poses lie within `--window` of it (default 1), the pose count, the contacted residues of the best pose (the contact ranking's own top few, which is what the counts of hydrogen bonds and salt bridges are over), and any `ecce:qsar.measured` value the batch table carried. A row whose ligand had to be guessed from the poses is marked `[ligand guessed]`, since its contacts rest on that guess. The members share one receptor and one search box, so a member docked in a different box is marked `[a different box]` and the report is flagged not comparable. Every output repeats what a Vina score is worth: it ranks the poses of one ligand well and different ligands poorly. Exit 1 when the folder holds no docking calculation |
 | `ecce-site-screen` | Interstitial or vacancy site screening of a periodic host: `make <template> interstitial\|vacancy --element X`, then `results <folder>` for E - E(host) in eV |
 
 See the matching help page for inputs, options and units.

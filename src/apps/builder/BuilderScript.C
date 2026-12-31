@@ -46,7 +46,8 @@
 //    markclean                   clear the dirty flag, as a Save does
 //    savestate                   dirty flag and Save menu/toolbar enabled state
 //    context URL                 switch to (or back to) calculation URL
-//    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
+//    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count, ms and
+//                                the bonds (D,H,A labels, up to 2000)
 //    info                       atoms and lattice, on stderr
 //    replacegroupcalc URL ATOM   Replace Group from a stored calculation
 //    calcfragment URL N SECONDS  its window with atom N clicked, held up
@@ -1483,6 +1484,19 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                 (long long)(wxGetLocalTimeMillis() - t0).GetValue(),
                 (int)frag->numAtoms(), HydrogenBondsCmd::lastSearchMs(),
                 HydrogenBondsCmd::lastDrawMs());
+        //  The bonds themselves, labelled as the Contacts table labels them.
+        {
+          const vector<Contacts::HBond>& drawn = HydrogenBondsCmd::lastBonds();
+          std::string pairs;
+          const vector<Contacts::Atom> at = HydrogenBondsCmd::atoms(getSG());
+          if (drawn.size() <= 2000)
+            for (const Contacts::HBond& b : drawn)
+              pairs += " " + Contacts::label(at, b.donor) + "," + Contacts::label(at, b.h) +
+                       "," + Contacts::label(at, b.acceptor);
+          else
+            pairs = " (not listed)";
+          fprintf(stderr, "BUILDER: hbond_pairs%s\n", pairs.c_str());
+        }
       } else if (w[0] == "atomstyles" && frag) {
         //  Each run of atoms with one style: "first-last name:style".
         std::string out;

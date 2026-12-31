@@ -1,5 +1,6 @@
 /*
- * ecce-dock-compare [--window KCAL] [--csv] [--json] <folder or calculation>  (#1373)
+ * ecce-dock-compare [--window KCAL] [--hbond-distance A] [--hbond-angle DEG] [--csv] [--json]
+ *                   <folder or calculation>  (#1373)
  *
  * One row per ligand of a docking series: best affinity, how many poses fall
  * within a window of it, what the best pose touches, and any measured value
@@ -32,9 +33,12 @@ namespace {
 void usage()
 {
   std::cerr <<
-    "usage: ecce-dock-compare [--window KCAL] [--csv | --json] <folder or calculation>\n"
+    "usage: ecce-dock-compare [--window KCAL] [--hbond-distance A] [--hbond-angle DEG]\n"
+    "                         [--csv | --json] <folder or calculation>\n"
     "\n"
     "  --window KCAL  poses within this much of the best are counted (default 1)\n"
+    "  --hbond-distance A  largest donor-acceptor distance of a hydrogen bond (default 3.5)\n"
+    "  --hbond-angle DEG   largest angle H-D...A of a hydrogen bond (default 30)\n"
     "  --csv          one comma-separated line per ligand, header first\n"
     "  --json         the whole report as JSON\n";
 }
@@ -153,18 +157,20 @@ int main(int argc, char **argv)
     const char *h = getenv("HOME");
     if (h) setenv("ECCE_REALUSERHOME", h, 0);
   }
-  double window = 1.0;
+  double window = 1.0, hbDistance = 3.5, hbAngle = 30.0;
   bool csv = false, json = false;
   vector<string> args;
   for (int i = 1; i < argc; i++) {
     const string a = argv[i];
     if (a == "--window" && i + 1 < argc) window = atof(argv[++i]);
+    else if (a == "--hbond-distance" && i + 1 < argc) hbDistance = atof(argv[++i]);
+    else if (a == "--hbond-angle" && i + 1 < argc) hbAngle = atof(argv[++i]);
     else if (a == "--csv") csv = true;
     else if (a == "--json") json = true;
     else if (a == "-h" || a == "--help") { usage(); return 0; }
     else args.push_back(a);
   }
-  if (args.size() != 1 || window <= 0) { usage(); return 64; }
+  if (args.size() != 1 || window <= 0 || hbDistance <= 0 || hbAngle <= 0) { usage(); return 64; }
   Ecce::initialize();
   string url, why;
   if (!LocalData::toUrl(args[0], url, why)) {
@@ -173,7 +179,7 @@ int main(int argc, char **argv)
     std::cout << args[0] << ": " << why << std::endl;
     return 2;
   }
-  const DockSeries::Report rep = DockSeries::compare(EcceURL(url), window);
+  const DockSeries::Report rep = DockSeries::compare(EcceURL(url), window, hbDistance, hbAngle);
   if (!rep.ok) { std::cout << rep.message << std::endl; return 1; }
   if (json) printJson(rep);
   else if (csv) printCsv(rep);
