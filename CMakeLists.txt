@@ -10134,7 +10134,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     parsers/orca_scan_orbitals
     parsers/xtb_trace_ps
     basis/gaussian_python_port dialogs/probe
-    parsers/propinterp
+    parsers/propinterp parsers/propsize
     gromacs_md/pull gromacs_md/umbrella)
     string(REPLACE "/" "_" _name ${_t})
     if(TEST ${_name})

@@ -148,6 +148,8 @@ def perl_expected(script, golden):
     stdout = re.sub(r'(key: TGRADCPVEC\n.*?END\n)',
                     lambda m: m.group(1) + m.group(1).replace('key: TGRADCPVEC', 'key: EGRADVEC'),
                     golden['stdout'], flags=re.S)
+    # Second divergence: TGRADCPVEC's size has the frame count its class needs; Perl's was refused.
+    stdout = stdout.replace('key: TGRADCPVEC\nsize:\n', 'key: TGRADCPVEC\nsize:\n1 ')
     return dict(golden, stdout=stdout)
 
 
