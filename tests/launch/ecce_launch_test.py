@@ -8,7 +8,10 @@ Organizer running; each gets its line and the exit status is 1. A second
 call on the launched ones is refused. Without a session the command says so
 and exits 2.
 
-    tests/launch/ecce_launch_test.py [--build DIR] [--keep]
+    tests/launch/ecce_launch_test.py [--build DIR] [--keep] [--gdb]
+
+--gdb runs the Organizer under gdb, so a crash leaves its stack in the
+Organizer log, which a failed run prints.
 
 Exit status 77 (CTest SKIP) without Xvfb or the built binaries.
 """
@@ -17,6 +20,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,6 +47,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--gdb", action="store_true")
     args = ap.parse_args()
     build = harness.buildtree.find(args.build)
 
@@ -70,6 +75,16 @@ def main():
     shutil.copytree(os.path.join(build, "wrappers"), wrappers)
     for entry in os.listdir(wrappers):
         os.chmod(os.path.join(wrappers, entry), 0o755)
+    if args.gdb:
+        orgWrapper = os.path.join(wrappers, "ecce-organizer")
+        text = open(orgWrapper).read()
+        call = '"$ECCE_HOME/bin/organizer" "$@"'
+        if call not in text:
+            say("FAIL: --gdb: the Organizer wrapper has no line %s" % call)
+            return 1
+        with open(orgWrapper, "w") as h:
+            h.write(text.replace(call, 'gdb -q -batch -ex run -ex "thread apply all bt" '
+                                       '--args ' + call))
     s.registerMachine("localhost", "Shell", {"CP2K": "/bin/true"})
     #  #741: a staged Slurm machine without the TL capability stops after the
     #  settings are worked out; its entry passes no time limit.
@@ -400,6 +415,7 @@ def main():
         listed = False
         for n in range(3):
             rc, out, err = run(urls["one"])
+            say("launch %d: rc=%s %s" % (n + 1, rc, out.strip()[:120]))
             time.sleep(12)
             answer = send("inprocess")
             if not check("MachineBrowser=1" in answer,
@@ -413,7 +429,9 @@ def main():
               % (names[-1:] or "no list"))
     finally:
         if org and org.poll() is None:
-            org.terminate()
+            os.killpg(org.pid, signal.SIGTERM)  # gdb and the Organizer too
+        if org and (failures or args.gdb):
+            say(open(olog, errors="replace").read()[-6000:])
         if display:
             display.__exit__(None, None, None)
         left = s.stop()
