@@ -70,6 +70,82 @@ def main():
         if len(found) == len(SAPT):          # a run that stopped halfway has no sum
             for key in SAPT.values():
                 put(key, 1, found[key], 'kJoule/Mole')
+    elif 'Harmonic Vibrational Analysis' in head:
+        vibrations(lines)
+    elif 'Entropy, S' in head:
+        thermo(lines)
+
+
+def labelled(key, values, unit):
+    rows = ' '.join(str(n + 1) for n in range(len(values)))
+    put(key, len(values), ' '.join(values), unit, 'rowlabels:\n%s\n' % rows)
+
+
+def vibrations(lines):
+    """Psi4 lists the vibrations only, a few columns at a time.  Like ORCA and
+    ECCE-QM, VIBFREQ, VIBIR and VIB get all 3N rows, the translations and
+    rotations first at 0, so that the rows of the three line up."""
+    freqs, ir, modes, atoms = [], [], [], 0
+    group = None
+    for line in lines:
+        words = line.split()
+        if line.startswith('  Vibration '):
+            group = [[] for _ in words[1:]]
+        elif group is None:
+            continue
+        elif line.startswith('  Freq [cm^-1]'):
+            # An imaginary frequency is printed as 123.4567i.
+            freqs += ['-' + w[:-1] if w.endswith('i') else w for w in words[2:]]
+        elif line.startswith('  IR activ [km/mol]'):
+            ir += words[3:]
+        elif re.match(r'\s+\d+\s+[A-Z][a-z]?\s+-?\d', line):
+            for n, column in enumerate(group):
+                column.append(words[2 + 3 * n:5 + 3 * n])
+        elif not words and group and group[0]:
+            atoms = len(group[0])
+            modes += group
+            group = None
+    if group and group[0]:
+        atoms = len(group[0])
+        modes += group
+    if not freqs or not atoms or len(modes) != len(freqs):
+        return
+    pad = 3 * atoms - len(freqs)
+    labelled('VIBFREQ', ['0.0'] * pad + freqs, 'cm-1')
+    if len(ir) == len(freqs):
+        labelled('VIBIR', ['0.0'] * pad + ir, 'KM/Mole')
+    zero = [['0.0'] * 3] * atoms
+    print('key: VIB\nsize:\n%d %d 3\nvectorlabels:\n%s\nrowlabels:\n%s\ncolumnlabels:\nX Y Z\nvalues:'
+          % (3 * atoms, atoms, ' '.join(['NA'] * 3 * atoms), ' '.join(str(n + 1) for n in range(atoms))))
+    for mode in [zero] * pad + modes:
+        for xyz in mode:
+            print(' '.join('%.15e' % float(x) for x in xyz))
+    print('units:\nAngstrom\nEND')
+
+
+def thermo(lines):
+    """The thermochemistry of Psi4's frequency(): energies in hartree, the
+    entropy as T*S in hartree, as the other codes store them."""
+    text = '\n'.join(lines)
+    total = {k: re.search(r'^\s+Total %s, .*? at\s+(\d+\.\d+) \[K\]\s+(-?\d+\.\d+) \[Eh\]' % k, text, re.M)
+             for k in 'EHG'}
+    zpe = re.search(r'^\s+Correction ZPVE to E_e .*?(-?\d+\.\d+) \[Eh\]', text, re.M)
+    s = re.search(r'^\s+Total S .*?(-?\d+\.\d+) \[mEh/K\]', text, re.M)
+    if not (zpe and s and all(total.values())):
+        return
+    kelvin = float(total['G'].group(1))
+    put('EZEROPT', 1, zpe.group(1), 'Hartree')
+    put('ETHERM', 1, total['E'].group(2), 'Hartree')
+    put('ENTHALPY', 1, total['H'].group(2), 'Hartree')
+    put('ENTROPY', 1, '%.8f' % (kelvin * float(s.group(1)) / 1000), 'Hartree')
+    put('EGIBBS', 1, total['G'].group(2), 'Hartree')
+    put('THERMOTEMP', 1, total['G'].group(1), 'Kelvin')
+    pa = re.search(r'P = (\d+\.\d+) \[Pa\]', text)
+    if pa:
+        put('THERMOPRES', 1, '%.6g' % (float(pa.group(1)) / 101325), 'atm')
+    sigma = re.search(r'symmetry no\. = (\d+)', text)
+    if sigma:
+        put('THERMOSIGMA', 1, sigma.group(1), 'NA')
 
 
 main()

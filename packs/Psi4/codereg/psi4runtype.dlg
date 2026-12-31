@@ -1,5 +1,11 @@
 dialog title="ECCE Psi4 Editor: Runtype Details"
 
-box label="Geometry Optimization" cols=1 when="runtype==Geometry"
+list OPTIMISING = Geometry|GeoVib
+list VIBRATING = Vibration|GeoVib
+box label="Geometry Optimization" cols=1 when="runtype in @OPTIMISING"
 int name=ES.Runtype.GeomOpt.Iterations label="Max. Steps:" default=50 hard="[1..)" export=1
 combo name=ES.Runtype.GeomOpt.Tolerance label="Convergence:" choices="Normal|Tight|Loose" default=Normal export=1
+
+box label="Thermochemistry" cols=1 when="runtype in @VIBRATING"
+float name=ES.Runtype.Vibration.Temperature label="Temperature:" unit=K default=298.15 hard="(0..)" export=1
+float name=ES.Runtype.Vibration.Pressure label="Pressure:" unit=atm default=1.0 hard="(0..)" export=1

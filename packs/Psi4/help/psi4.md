@@ -2,8 +2,8 @@
 
 Psi4 is a free quantum chemistry program. Use it in ECCE to split the interaction
 energy of two molecules into its parts with **SAPT0** (symmetry-adapted
-perturbation theory). It also does energies and geometries with HF, DFT and MP2.
-It gives no orbitals or frequencies in ECCE yet.
+perturbation theory). It also does energies, geometries and vibrational frequencies with HF,
+DFT and MP2. It gives no orbitals in ECCE yet.
 
 | Part | What it is |
 |---|---|
@@ -35,6 +35,22 @@ it is dispersion.
 
 SAPT0 needs exactly two fragments, with every atom in one of them, and closed shells in both.
 
+## Example: the vibrations of water
+
+1. Build a water molecule.
+2. Make a new Psi4 calculation, choose **RHF**, the basis set **def2-SVP** and the run type
+   **GeoVib** (optimise, then frequencies), and launch it. The run takes under a minute.
+3. Open **Vibrational Frequencies** among the properties: three modes, the bend near
+   1750 cm⁻¹ and the two O–H stretches near 4150 and 4245 cm⁻¹. HF frequencies are
+   about 10 % too high; this is a property of the method.
+4. The spectrum in the same panel has the IR intensities (km/mol). **Thermochemistry**
+   has the zero-point energy, enthalpy, entropy and Gibbs energy.
+
+The run type **Vibration** computes the frequencies at the structure as it is. Do that only
+for a structure optimised with the same theory and basis set; elsewhere the frequencies
+have no meaning. Temperature and pressure of the thermochemistry (298.15 K and 1 atm)
+are in **Runtype Details**.
+
 ## Install Psi4
 
 Psi4 does not come with ECCE. Install it where the jobs run (about 2 GB):
@@ -49,6 +65,8 @@ Then name the program, `~/psi4/env/bin/psi4` with its full path, in **Register M
   with their forces and limits, and which of the seven parts of a SAPT0 run is under way:
   the pair, each molecule alone, then the four parts of the energy.
 - The memory is in GB for the whole job.
+- Where Psi4 has no analytic second derivatives for a theory, it computes the frequencies from
+  the gradients of displaced structures, one gradient for each; that takes longer.
 - Dipole moment and charges are those of the HF or DFT density. For an MP2 energy this is the HF density.
 - Each element can have its own basis set. A set Psi4 has in its library is named in the
   input; a def2 set brings its effective core potentials. Any other set is written into the

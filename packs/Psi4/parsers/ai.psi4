@@ -20,7 +20,9 @@ class Psi4(Generator):
         self.theory = self.value('Theory') or b'RHF'
         self.category = self.value('Category') or b'SCF'
         self.sapt = self.category == b'SAPT'
-        self.geometry = self.value('RunType') == b'Geometry'
+        runtype = self.value('RunType') or b'Energy'
+        self.geometry = runtype in (b'Geometry', b'GeoVib')
+        self.vibration = runtype in (b'Vibration', b'GeoVib')
         self.multiplicity = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
         # The menu holds a word for the multiplicity or its number.
         words = {b'singlet': b'1', b'doublet': b'2', b'triplet': b'3', b'quartet': b'4', b'quintet': b'5'}
@@ -84,6 +86,11 @@ class Psi4(Generator):
         if self.geometry:
             lines.append(b'geom_maxiter ' + (self.value('ES.Runtype.GeomOpt.Iterations') or b'50'))
             lines.append(b'g_convergence ' + OPT.get(self.value('ES.Runtype.GeomOpt.Tolerance'), b'gau'))
+        if self.vibration:
+            # Psi4 takes the pressure in Pa.
+            lines.append(b't ' + (self.value('ES.Runtype.Vibration.Temperature') or b'298.15'))
+            atm = float(self.value('ES.Runtype.Vibration.Pressure') or b'1')
+            lines.append(b'p %g' % (atm * 101325))
         # No df_basis_* for a block: Psi4 then takes the fitting set of each element's
         # named set and def2-universal-jkfit / def2-qzvpp-ri for the written-out ones.
         own = self.basis + b'\n\n' if self.basis.startswith(b'basis {') else b''
@@ -96,12 +103,14 @@ class Psi4(Generator):
                   b'MP2': b'mp2'}.get(self.category, b'scf')
         if method is None:
             self.error(b'unknown functional ' + self.value('ES.Theory.DFT.XCFunctionals'))
-        run = b'optimize' if self.geometry else b'energy'
+        run = b'frequency' if self.vibration else b'optimize' if self.geometry else b'energy'
+        # Psi4 moves the molecule to the optimised geometry, where frequency() goes on.
+        first = b"optimize('%s')\n" % method if self.geometry and self.vibration else b''
         # The last SCF energy of the output is not always the result, so the
         # input prints the total energy itself.
-        return (b"E, wfn = %s('%s', return_wfn=True)\n"
-                b"oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')\n"
-                b"psi4.print_out('\\nECCE total energy = %%.10f\\n' %% E)" % (run, method))
+        return first + (b"E, wfn = %s('%s', return_wfn=True)\n"
+                        b"oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')\n"
+                        b"psi4.print_out('\\nECCE total energy = %%.10f\\n' %% E)" % (run, method))
 
 
 if __name__ == '__main__':
