@@ -663,6 +663,7 @@ bool save(const string& path, const Profile& given, string& error,
   if (!profile.computeResources.empty()) out << '\n' << "  ";
   out << "],\n  \"jobCreationCodes\": ";
   strings(out, profile.jobCreationCodes);
+  if (!profile.seed.empty()) out << ",\n  \"seed\": " << quote(profile.seed);
   out << "\n}\n";
 
   const string temporary = path + ".tmp";
@@ -861,6 +862,11 @@ bool load(const string& path, Profile& profile, string& error,
   }
   if (!readStringArray(root.get("jobCreationCodes"), parsed.jobCreationCodes)) {
     error = "The configuration has no valid job creation code list.";
+    return false;
+  }
+  // Optional: the seed students of this configuration use (#953).
+  if (!root.get("seed").isNull() && !readString(root, "seed", parsed.seed)) {
+    error = "The configuration's seed is not text.";
     return false;
   }
   if (!keepServers(parsed, leftOut, error) ||

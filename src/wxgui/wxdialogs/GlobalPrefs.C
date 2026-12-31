@@ -79,6 +79,8 @@
 #include "wxgui/GlobalPrefs.H"
 #include "wxgui/WindowShot.H"
 #include "util/JsonConfigurationProfile.H"
+#include "util/Seed.H"
+#include "wxgui/SeedMenus.H"
 
 namespace {
 
@@ -565,6 +567,29 @@ void GlobalPrefs::createGeneralPage(wxWindow* page)
         0, wxLEFT|wxBOTTOM, PAD);
   }
   outer->Add(box4, 0, wxGROW|wxALL, PAD);
+
+  // A seed (#953) hides what a course does not use; it never blocks.
+  wxStaticBoxSizer* seedBox = new wxStaticBoxSizer(wxVERTICAL, page, _("Seed"));
+  wxWindow* seedParent = seedBox->GetStaticBox();
+  seedBox->Add(new ewxStaticText(seedParent, wxID_ANY,
+      _("A seed from your teacher shows only what the course uses. Nothing is blocked.")),
+      0, wxLEFT|wxRIGHT|wxTOP, PAD);
+  wxBoxSizer* seedRow = new wxBoxSizer(wxHORIZONTAL);
+  seedRow->Add(new ewxStaticText(seedParent, wxID_ANY, _("Seed:")), 0,
+               wxALIGN_CENTER_VERTICAL|wxRIGHT, PAD);
+  p_seed = new wxTextCtrl(seedParent, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                          wxSize(90, -1));
+  p_seed->SetMaxLength(8);
+  seedRow->Add(p_seed, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, PAD);
+  p_seedClear = new ewxButton(seedParent, wxID_ANY, _("Show everything"));
+  seedRow->Add(p_seedClear, 0, wxALIGN_CENTER_VERTICAL);
+  seedBox->Add(seedRow, 0, wxALL, PAD);
+  p_seedName = new ewxStaticText(seedParent, wxID_ANY, wxEmptyString);
+  seedBox->Add(p_seedName, 0, wxGROW|wxLEFT|wxRIGHT|wxBOTTOM, PAD);
+  outer->Add(seedBox, 0, wxGROW|wxALL, PAD);
+  p_seed->Bind(wxEVT_TEXT, &GlobalPrefs::OnSeedText, this);
+  p_seedClear->Bind(wxEVT_BUTTON, &GlobalPrefs::OnSeedClear, this);
+  showSeed();
 
   wxStaticBoxSizer* profiles = new wxStaticBoxSizer(wxVERTICAL, page,
                                                      _("Configuration Profiles"));
@@ -1618,6 +1643,7 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
   string error;
   const string path = dlg.GetPath().ToStdString();
   vector<string> machinesLeftOut;
+  profile.seed = Seed::current();
   if (!JsonConfigurationProfile::save(path, profile, error, &machinesLeftOut)) {
     ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
                              _("Save Configuration"), wxOK|wxICON_ERROR);
@@ -1831,6 +1857,17 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     return;
   }
   updateDataPage();
+  if (!profile.seed.empty()) {
+    string seedError;
+    if (applySeed(profile.seed, seedError)) {
+      showSeed();
+    } else {
+      ewxMessageDialog seedDlg(this, wxString::FromUTF8(seedError.c_str()) + "\n" +
+          _("The rest of the configuration is loaded."),
+          _("Load Configuration"), wxOK|wxICON_WARNING);
+      seedDlg.ShowModal();
+    }
+  }
 
   // Stored after Later too: an unanswered user name must stay empty, not
   // become the name on this computer.
@@ -2508,4 +2545,90 @@ string GlobalPrefs::dataTest(const string& line)
     return result;
   }
   return "unknown data command";
+}
+
+
+bool GlobalPrefs::applySeed(const string& id, string& error)
+{
+  if (!Seed::store(id, error)) return false;
+  // Open windows follow at once; File > New is rebuilt by the code choice.
+  for (wxWindowList::compatibility_iterator n = wxTopLevelWindows.GetFirst();
+       n; n = n->GetNext())
+    if (wxFrame* frame = dynamic_cast<wxFrame*>(n->GetData()))
+      SeedMenus::apply(frame->GetMenuBar());
+  CodeChoice::notify();
+  return true;
+}
+
+
+void GlobalPrefs::showSeed()
+{
+  const string id = Seed::current();
+  p_seed->ChangeValue(wxString::FromUTF8(Seed::pretty(id).c_str()));
+  string error;
+  const Seed::Entry* e = id.empty() ? NULL : Seed::find(id, error);
+  p_seedName->SetLabel(id.empty() ? _("No seed: everything is shown.") :
+      wxString::FromUTF8((e ? e->name : error).c_str()));
+  p_seedClear->Enable(!id.empty());
+  p_seedName->GetParent()->Layout();
+}
+
+
+void GlobalPrefs::OnSeedText(wxCommandEvent&)
+{
+  const string text = p_seed->GetValue().ToStdString();
+  if (Seed::normalise(text).empty()) {
+    string error;
+    applySeed("", error);
+    showSeed();
+    return;
+  }
+  // The name shows the moment a valid id is typed; a short id waits.
+  string error;
+  if (Seed::normalise(text).size() < 5) {
+    p_seedName->SetLabel(_("A seed has 4 characters and a check character, such as 0001-2."));
+  } else if (applySeed(text, error)) {
+    const Seed::Entry* e = Seed::find(text, error);
+    p_seedName->SetLabel(wxString::FromUTF8(e ? e->name.c_str() : ""));
+    p_seedClear->Enable(true);
+  } else {
+    p_seedName->SetLabel(wxString::FromUTF8(error.c_str()));
+  }
+  p_seedName->GetParent()->Layout();
+}
+
+
+void GlobalPrefs::OnSeedClear(wxCommandEvent&)
+{
+  string error;
+  applySeed("", error);
+  showSeed();
+}
+
+
+string GlobalPrefs::seedTest(const string& line)
+{
+  std::istringstream args(line);
+  string what, arg;
+  args >> what >> arg;
+  if (what == "type") {
+    // As typed into the field: the label below it is the answer.
+    p_seed->SetValue(wxString::FromUTF8(arg.c_str()));
+  } else if (what == "clear") {
+    wxCommandEvent ev(wxEVT_BUTTON, p_seedClear->GetId());
+    OnSeedClear(ev);
+  } else if (what == "profile") {
+    JsonConfigurationProfile::Profile profile;
+    string error;
+    if (!JsonConfigurationProfile::load(arg, profile, error))
+      return "FAIL: " + error;
+    if (!profile.seed.empty() && !applySeed(profile.seed, error))
+      return "FAIL: " + error;
+    showSeed();
+  } else if (what != "state") {
+    return "unknown seed command";
+  }
+  return "seed=" + Seed::pretty(Seed::current()) + " label=" +
+         p_seedName->GetLabel().ToStdString() +
+         " clear=" + (p_seedClear->IsEnabled() ? "1" : "0");
 }

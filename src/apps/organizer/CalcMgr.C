@@ -64,6 +64,9 @@ static std::string s_registerMessage;
 #include "util/ServerList.H"
 #include "wxgui/ewxExecute.H"
 #include "wxgui/ewxModalGuard.H"
+#include "wxgui/SeedMenus.H"
+#include "SeedEditor.H"
+#include "util/Seed.H"
 #include "wxgui/AddServerDialog.H"
 #include "wx/uiaction.h"
 #include "wx/dcscreen.h"
@@ -851,6 +854,7 @@ static const int ID_SI_EXPORT = wxNewId();
 static const int ID_ALLOCATIONS = wxNewId();
 static const int ID_BATCH_SMILES = wxNewId();
 static const int ID_QSAR = wxNewId();
+static const int ID_SEED_EDITOR = wxNewId();
 static const int ID_DOCK_COMPARE = wxNewId();
 static vector<std::pair<string, string> > folderCalculations(Resource *folder);
 
@@ -2849,10 +2853,11 @@ void CalcMgr::runTestCommand(const string& line)
       } else {
         wxMenu menu;
         getToolsMenu(menu, node);
+        SeedMenus::apply(&menu);
         outcome = "ok";
         for (size_t i = 0; i < menu.GetMenuItemCount(); i++) {
           wxMenuItem *it = menu.FindItemByPosition(i);
-          if (!it->IsSeparator())
+          if (!it->IsSeparator() && !SeedMenus::isHidden(it))
             outcome += " item=" + string(it->GetItemLabel().ToUTF8());
         }
       }
@@ -2878,10 +2883,11 @@ void CalcMgr::runTestCommand(const string& line)
       // current selection; the launch it sends is traced by startApp.
       wxMenu menu;
       getToolsMenu(menu, 0);
+      SeedMenus::apply(&menu);
       outcome = "no such item";
       for (size_t i = 0; i < menu.GetMenuItemCount(); i++) {
         wxMenuItem *it = menu.FindItemByPosition(i);
-        if (it->IsSeparator() || !it->IsEnabled() ||
+        if (it->IsSeparator() || SeedMenus::isHidden(it) || !it->IsEnabled() ||
             string(it->GetItemLabelText().ToUTF8()) != calcName) continue;
         wxCommandEvent ev(wxEVT_MENU, it->GetId());
         if (it->GetId() == wxID_NEWSTRUCTURE) OnNewStructureClick(ev);
@@ -2889,6 +2895,11 @@ void CalcMgr::runTestCommand(const string& line)
         outcome = "ok";
         break;
       }
+    } else if (command == "seededitor") {
+      // "seededitor name X|about X|tick KEY on|off|items A|B|save|open ID|state" (#953)
+      if (!p_seedEditor) p_seedEditor = new SeedEditor(this);
+      p_seedEditor->Show();
+      outcome = p_seedEditor->test(calcName);
     } else if (command == "filemenu" || command == "newfrommenu") {
       // "filemenu": labels of the File menu's New submenu, as the menu is
       // now. "newfrommenu LABEL": click File > New > LABEL, no name
@@ -4324,7 +4335,12 @@ void CalcMgr::runTestCommand(const string& line)
         p_prefs = new GlobalPrefs(winParent());
       onHost(p_prefs);
       p_prefs->Show(true);
-      if (what == "codes") {
+      if (what == "seed") {
+        // "prefs seed type ID|clear|state|profile PATH" (#953)
+        string rest;
+        std::getline(args, rest);
+        outcome = p_prefs->seedTest(arg + rest);
+      } else if (what == "codes") {
         // "prefs codes list|page [hiddenfirst]|tick NAME on|off|all|registered"
         string rest;
         std::getline(args, rest);
@@ -14078,6 +14094,8 @@ void CalcMgr::addGlobalTools(wxMenu & menu)
   addItem(ID_DOCK_COMPARE, _("Compare Docking..."), p_dockCompareWired,
           &CalcMgr::OnDockCompare);
   menu.AppendSeparator();
+  addItem(ID_SEED_EDITOR, _("Seed Editor..."), p_seedEditorWired,
+          &CalcMgr::OnSeedEditor);
 }
 
 
@@ -14135,6 +14153,14 @@ void CalcMgr::OnRank(wxCommandEvent&)
 }
 
 // Tools > QSAR (#996): one window per folder with the Table, PCA and PLS tabs.
+void CalcMgr::OnSeedEditor(wxCommandEvent&)
+{
+  if (!p_seedEditor) p_seedEditor = new SeedEditor(this);
+  p_seedEditor->Show();
+  p_seedEditor->Raise();
+}
+
+
 void CalcMgr::OnQsar(wxCommandEvent&)
 {
   getSelection();
@@ -18708,6 +18734,7 @@ void CalcMgr::updateSelectionMenus()
     wxMenu *tools = menuBar->GetMenu(menuBar->FindMenu(_("Tools")));
     clearMenu(*tools);
     addGlobalTools(*tools);
+    SeedMenus::apply(tools);
     // Global tools do not depend on a calculation selection. Keep the menu
     // available even when there is no selection (or a multi-selection other
     // than the pair used by comparison tools).
@@ -18838,12 +18865,14 @@ void CalcMgr::updateSelectionMenus()
       // Which tasks get displayed depends on the state of the calculation.
       wxMenu * rmTaskMenu = menuBar->GetMenu(menuBar->FindMenu(_("Run Mgmt")));
       getRunMgmtMenu(*rmTaskMenu, itemData);
+      SeedMenus::apply(rmTaskMenu);
       enableTopMenu(menuBar, _("Run Mgmt"),
                          rmTaskMenu->GetMenuItemCount()>0, p_menuTitlesChanged);
 
       // dynamically populate the Tool menu
       wxMenu * toolMenu = menuBar->GetMenu(menuBar->FindMenu(_("Tools")));
       getToolsMenu(*toolMenu, itemData);
+      SeedMenus::apply(toolMenu);
       enableTopMenu(menuBar, _("Tools"),
                          toolMenu->GetMenuItemCount()>0, p_menuTitlesChanged);
     }

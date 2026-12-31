@@ -81,6 +81,8 @@ struct Profile {
   std::vector<DataServer> dataServers;
   std::vector<ComputeResource> computeResources;
   std::vector<std::string> jobCreationCodes;
+  // Optional (#953): a seed id; "" for none.
+  std::string seed;
 
   Profile() : version(4), revision(CURRENT_REVISION) {}
 };

@@ -1,0 +1,19 @@
+# ECCE seeds (#953): each entry names what a course shows.  Type the id in
+# Edit > Preferences > General > Seed; "Show everything" clears it.
+#
+# APPEND ONLY.  An id handed to students must keep its meaning: never change,
+# reuse or delete an entry; add new seeds at the end.  Ids beginning with Z
+# are teachers' own local seeds and never appear here.  tools/seed.py next
+# makes the next free id and checks this file.
+#
+# seed <id>                    4 characters + check character (tools/seed.py)
+#   name <shown when the id is typed>
+#   about <one line>
+#   show <group key> ...       groups of data/client/config/seeds.txt
+#   add <code|panel|menu> <name>      shown although its group is hidden
+#   remove <code|panel|menu> <name>   hidden although its group is shown
+
+seed 0001-2
+  name Lab 1: Diatomic molecules
+  about ECCE-QM on this computer: orbitals, MO diagram, charges and vibrations.
+  show ecceqm orbitals modiagram charges vibrations

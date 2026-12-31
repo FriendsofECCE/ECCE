@@ -130,6 +130,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include "wxgui/SeedMenus.H"
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -953,8 +954,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
       } else if (w[0] == "menustate" && w.size() >= 2) {
         std::string name = line.substr(line.find("menustate") + 10);
         int id = p_toolMenu->FindItem(name);
-        fprintf(stderr, "BUILDER: menu %s enabled=%d\n", name.c_str(),
-                id == wxNOT_FOUND ? -1 : (p_toolMenu->IsEnabled(id) ? 1 : 0));
+        fprintf(stderr, "BUILDER: menu %s enabled=%d hidden=%d\n", name.c_str(),
+                id == wxNOT_FOUND ? -1 : (p_toolMenu->IsEnabled(id) ? 1 : 0),
+                id != wxNOT_FOUND && SeedMenus::isHidden(p_toolMenu->FindItem(id)) ? 1 : 0);
       } else if (w[0] == "propertyitem" && w.size() >= 2) {
         //  A Properties menu item and its panel: offered panels (#1552)
         //  have the item before the panel exists.

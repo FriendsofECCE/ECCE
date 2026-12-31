@@ -13,6 +13,7 @@
 #include "util/Ecce.H"
 #include "util/PreferenceLabels.H"
 #include "util/Preferences.H"
+#include "util/Seed.H"
 
 using std::string;
 using std::vector;
@@ -24,6 +25,11 @@ static std::function<void()> g_listener;
 void CodeChoice::setListener(std::function<void()> listener)
 {
   g_listener = listener;
+}
+
+void CodeChoice::notify()
+{
+  if (g_listener) g_listener();
 }
 
 const vector<CodeEntry>& CodeChoice::known()
@@ -132,6 +138,8 @@ vector<string> CodeChoice::shownCodes()
 
 bool CodeChoice::shown(const string& code)
 {
+  // A seed hides a code without unticking it (#953).
+  if (Seed::hidesCode(code)) return false;
   bool listed = false;
   for (const CodeEntry& i : known()) listed = listed || i.code == code;
   if (!listed) return true;   // not a code this choice covers
@@ -143,7 +151,9 @@ vector<string> CodeChoice::hiddenCodes()
 {
   vector<string> v = shownCodes(), out;
   for (const CodeEntry& i : known())
-    if (std::find(v.begin(), v.end(), i.code) == v.end())
+    // A code the seed hides is not one Preferences could bring back.
+    if (std::find(v.begin(), v.end(), i.code) == v.end() &&
+        !Seed::hidesCode(i.code))
       out.push_back(i.code);
   return out;
 }

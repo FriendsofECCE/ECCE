@@ -1918,6 +1918,33 @@ rejection paths. The C++ test's `--rewrite INPUT OUTPUT` mode loads with the
 client loader and saves with its writer.
 See `help/src/server-administration.md` for the administrator workflow.
 
+### Seeds: what a course shows (#953)
+
+A seed is an id of 4 characters and a check character (`XXXX-X`, Crockford
+base32; case and O/I/L look-alikes do not matter) naming an entry that says
+which groups a course shows; menu items, Properties panels and File > New
+codes of the other groups are hidden. Hiding never blocks: calculations of
+hidden codes open, scripts and `ecce-*` commands are unaffected.
+
+- Groups: `data/client/config/seeds.txt` (keys never change). Shipped seeds:
+  `data/client/config/seed-table.txt`, append only; `0001-2` is Lab 1
+  (ECCE-QM, orbitals, MO diagram, charges, vibrations; remote machines
+  hidden). Local seeds begin with Z: `~/.ECCE/seeds/*.seed` and the
+  directories of `ECCE_SEED_PATH` (colon-separated; a data server's seeds
+  folder can be mounted or copied there).
+- In use: `$ECCE_SEED`, else EcceGlobal `Seed` (Edit > Preferences >
+  General > Seed; **Show everything** clears it). A configuration file may
+  carry `"seed": "<id>"`.
+- `tools/seed.py id XXXX | check ID... | inspect ID | next [--local] |
+  verify`: same rules and tables as ECCE.
+- Organizer > Tools > **Seed Editor...** writes a local Z seed and shows its
+  id; **Open a Seed...** shows any seed.
+- Test hooks (`ECCE_TEST_ORGANIZER`): `prefs seed type ID|clear|state|profile
+  PATH`, `seededitor name X|about X|tick KEY on|off|items A|B|save|open
+  ID|state`. Builder script: `menustate LABEL` reports `hidden=0|1`.
+- On GTK a hidden menu item is hidden, not removed; on Windows and macOS it
+  is removed when the window opens.
+
 ### Which codes are offered (Preferences > Codes, #1049)
 
 Codes unticked in **Edit > Preferences > Codes** are hidden from making new

@@ -24,6 +24,7 @@
 
 #include "PropertyPanel.H"
 #include "PropertyPanelFactory.H"
+#include "util/Seed.H"
 
 
 wxFORCE_LINK_MODULE(KeyValuePropertyPanel)
@@ -65,6 +66,8 @@ PropertyPanelFactory::getPanelNamesForProperties(const vector<string>& keys)
 
   vector<PropertyPanelDescription*>::iterator panel;
   for (panel = p_panels.begin(); panel != p_panels.end(); panel++) {
+    // A panel the seed hides is not offered, and consumes nothing (#953).
+    if (Seed::hidesPanel((*panel)->name)) continue;
     set<string> &properties = (*panel)->properties;
 
     vector<string>::const_iterator key;

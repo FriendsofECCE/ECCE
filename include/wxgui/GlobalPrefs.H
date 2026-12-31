@@ -57,6 +57,10 @@ public:
   // Preferences > Codes (#1049): show the page, hidden codes first when asked.
   void showCodesPage(bool hiddenFirst);
   string codesTest(const string& line);            // "prefs codes ..."
+  // Edit > Preferences > General > Seed (#953): "prefs seed set ID|clear|state|profile PATH".
+  string seedTest(const string& line);
+  // Stores a seed ("" shows everything) and re-applies it to open windows.
+  static bool applySeed(const string& id, string& error);
 
   // One "command" setting: a choice of well-known programs plus a text
   // field that is editable for "Other".  Stored value is the command;
@@ -101,6 +105,9 @@ private:
                              string& error);
   void OnSaveConfiguration(wxCommandEvent& event);
   void OnLoadConfiguration(wxCommandEvent& event);
+  void OnSeedText(wxCommandEvent& event);
+  void OnSeedClear(wxCommandEvent& event);
+  void showSeed();
   void updateServerButtons();
   long selectedServer() const;
   ProgramRow makeProgramRow(wxWindow* page, wxSizer* sizer,
@@ -190,6 +197,9 @@ private:
   ewxButton* p_changeServerPassword;
   ewxButton* p_saveConfiguration;
   ewxButton* p_loadConfiguration;
+  wxTextCtrl* p_seed;
+  ewxStaticText* p_seedName;
+  ewxButton* p_seedClear;
 
   // Advanced page (#307): one row per EnvSwitches::all() entry.
   struct AdvancedRow {

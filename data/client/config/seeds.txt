@@ -1,0 +1,237 @@
+# Seed groups (#953).  A seed (data/client/config/seed-table.txt, or a
+# teacher's own Z seed) shows the groups it names and hides the menu items,
+# Properties panels and codes of every other group, so that students see
+# only what a course uses.  Hiding never blocks: a hidden code's
+# calculations still open, and scripts and ecce-* commands work as before.
+# What no group names is always shown.
+#
+# Seeds name groups by key, so A KEY NEVER CHANGES OR IS REUSED.  Add new
+# groups at the end with the next number; a seed made before a group
+# existed hides it unless the seed is edited.
+#
+# group <number> <key> <section> <label>  section: Codes, Results or Tools
+#   code  <applicationType>               File > New, the code bars, workflows
+#   panel <Properties panel name>         as in PropertyPanelDescriptor.xml
+#   menu  <menu item label>               * matches any text; & and ... ignored
+# Read by src/util/genutil/Seed.C and tools/seed.py.
+
+group 0 spare - (reserved)
+
+group 1 ecceqm Codes ECCE-QM
+  code ECCE-QM
+group 2 orca Codes ORCA
+  code ORCA
+group 3 gaussian Codes Gaussian
+  code Gaussian-16
+  code Gaussian-09
+  code Gaussian-03
+  code Gaussian-98
+group 4 nwchem Codes NWChem
+  code NWChem
+  code NWChemMD
+  code MDStudy
+  code Metadynamics
+  panel NWChem MD Plots
+  menu NWChem MD *
+group 5 psi4 Codes Psi4
+  code Psi4
+group 6 mopac Codes MOPAC
+  code MOPAC
+group 7 xtb Codes xTB
+  code xTB
+group 8 eccese Codes ECCE-SE
+  code ECCE-SE
+group 9 crest Codes CREST
+  code CREST
+group 10 qe Codes Quantum ESPRESSO
+  code QuantumESPRESSO
+group 11 eccepw Codes ECCE-PW
+  code ECCE-PW
+group 12 cp2k Codes CP2K
+  code CP2K
+group 13 gpaw Codes GPAW
+  code GPAW
+group 14 mlp Codes MLP (machine-learned potentials)
+  code MLP
+  panel Sites
+  menu Screen Adsorption Sites*
+  menu Site Screening Results*
+group 15 gromacs Codes GROMACS
+  code GROMACS
+  menu GROMACS MD *
+  menu Import GROMACS Run*
+group 16 lammps Codes LAMMPS
+  code LAMMPS
+group 17 eccemd Codes ECCE-MD
+  code ECCE-MD
+group 18 vina Codes Vina (docking)
+  code Vina
+  panel Poses
+  menu Compare Docking*
+  menu Docking Box*
+  menu Find Binding Pockets*
+  menu Receptor Surface*
+
+group 19 workflows Tools Workflows
+  code Workflow
+  menu Workflow
+  menu Make Workflow*
+  menu Move into Workflow*
+  menu Refine Ensemble*
+  menu New Calculations in Another Code*
+  menu Continue in Another Code*
+group 20 mdtools Results MD analysis
+  panel MD Summary
+  panel MD Analysis
+  panel Pull Force
+  panel Speed Distribution
+  panel Displacement (MSD)
+  panel Stress against Strain
+  panel Trajectory
+  code Solvate
+  menu Solvation Editor*
+group 21 orbitals Results Orbitals
+  panel MOs
+  panel Surfaces
+  panel Density Map
+  panel Density Profile
+  panel Cube File
+group 22 modiagram Results MO Diagram and fragment analysis
+  panel MO Diagram
+  panel Density of States (OPDOS)
+  menu Fragments
+  menu Fukui*
+group 23 charges Results Charges and population analysis
+  panel Mulliken Charges
+  panel Löwdin Charges
+  panel Hirshfeld Charges
+  panel Hirshfeld (Gaussian or unstated reference)
+  panel CM5 Charges
+  panel MBIS Charges
+  panel Natural (NPA) Charges
+  panel Natural (NPA) Charges, computed by ECCE
+  panel AIM (Bader) Charges
+  panel APT Charges
+  panel CHELPG / ESP-Fitted Charges
+  panel Merz-Kollman Charges (ESP-Fitted)
+  panel Partial Charges
+  panel Bond Orders
+  panel Mulliken Spin Moments
+  panel Hirshfeld Spin Moments
+  panel Spin Moments (atomic spheres)
+  panel ⟨S²⟩
+group 24 vibrations Results Vibrations and IR/Raman
+  panel Vibrational Frequencies
+  panel Anharmonic Frequencies
+  panel Vibration-Rotation Constants
+  panel Anharmonic IR Intensities
+  panel Raman Depolarization Ratios
+group 25 thermo Results Thermochemistry and reactions
+  panel Thermochemistry
+  panel Reaction Energies
+  panel Reaction Trace
+  menu Energy Calculator*
+  menu Compare Energies*
+group 26 uvvis Results Electronic spectra
+  panel UV/Vis Spectrum
+group 27 nmr Results NMR and EPR
+  panel NMR spectrum
+  panel Shielding Tensor
+  panel Shielding Tensor Eigenvalues
+  panel Magnetic Shielding Anisotropy
+  panel Isotropic Shielding
+  panel Spin-Spin Indirect Coupling Tensor
+  panel Spin-dipole Tensor
+  panel Spin-dipole Tensor Eigenvalues
+  panel EPR g-tensor
+  panel EPR Hyperfine Couplings
+  panel EPR Quadrupole Couplings
+  panel Fermi Contact
+  panel Electron Density at Nuclei
+group 28 electric Results Electric properties
+  panel Dipole Moment
+  panel MP2 Dipole Moment
+  panel Quadrupole Moment
+  panel Octupole Moment
+  panel Hexadecapole Moment
+  panel Octapole
+  panel Hexadecapole
+  panel Polarizability
+  panel Hyper Polarizability
+  panel Electric Field
+  panel Electric Field Gradient
+  panel Electric Field Gradient Asymmetry
+  panel E Field Eigenvalues
+group 29 scans Results Scans and reaction paths
+  panel Relaxed Scan
+  panel Rigid Scan
+  panel IRC Path
+  panel Geometry Step Plots
+  panel Wave Step Plots
+group 30 conformers Results Conformers and ensembles
+  panel Conformers
+  panel Protonation Sites
+  panel Tautomers
+  panel Clusters
+group 31 kinetics Results Kinetics
+  panel Forward Rate Constant*
+  panel Reverse Rate Constant*
+  panel Equilibrium Constant*
+  code ReactionStudy
+  code CondensedReactionStudy
+group 32 metadynamics Results Metadynamics
+  panel 1D Metadynamics Potential
+  panel 2D Metadynamics Potential
+group 33 periodic Tools Periodic structures
+  panel Unit Cell
+  panel Stress Tensor
+  panel Pressure
+  panel Band Structure
+  panel Contacts
+  menu Periodic Builder
+  menu Layer Builder
+  menu Polymer Crystal
+  menu Slicer
+group 34 diffraction Results Diffraction and isotopes
+  panel Diffraction
+  panel Isotope Pattern
+  menu Diffraction*
+group 35 biomolecules Tools Biomolecules
+  menu DNA Builder
+  menu Peptide Builder
+  menu Residue Table
+  menu Rotamers*
+  menu Select Protein
+  menu Select Backbone
+  menu Select Side Chains
+  menu Select Ligand
+group 36 building Tools Advanced building
+  menu Cut Cluster*
+  menu Solvate*
+  menu Complete Shell with Water*
+  menu Ligands round an Ion*
+  menu Ion Sites*
+  menu Replace Group*
+  menu Distort Bonds*
+  menu Symmetry
+  menu Geometry Constraints
+  menu Dummy*
+group 37 remote Tools Remote machines and queues
+  menu Register Machines*
+  menu Machine Browser*
+  menu Allocations*
+  menu Open from Remote Machine*
+  menu From a Remote Machine*
+  menu Shell in*Run Directory*
+  menu Check Job on Machine*
+group 38 scripting Tools Command line and scripting
+  menu Command Line
+  menu Batch Add from SMILES*
+  menu QSAR*
+group 39 expert Tools Expert run control
+  menu Reset State
+  menu Reset to *
+  menu Force State to Failed*
+  menu Reconnect Job Monitoring*
+  menu Re-Parse Output*
+  menu Cleanup Run Directory*

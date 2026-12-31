@@ -175,6 +175,14 @@ menu is grey.
 - **Batch Add from SMILES...**: see
   [Batch Add from SMILES](batch-from-smiles.md).
 - **QSAR...**: see [QSAR](qsar.md).
+- **Seed Editor...**: makes a seed for a course. Tick what the course shows
+  under **Codes**, **Results** and **Tools**, give it a name and a
+  description, and read the **Preview** of what is shown and hidden. Single
+  items go in the box below, one a line: `add menu Isotope Pattern` shows an
+  item whose group is hidden, `remove panel Bond Orders` hides one whose
+  group is shown. **Save** writes the seed to `~/.ECCE/seeds/` and shows its
+  id (beginning with Z); **Open a Seed...** shows what any seed does. See
+  [Seed](#seed) under Preferences.
 - **Builder**: shown when the selection has no tools of its own; opens an
   empty Builder.
 - **Electronic Structure Editor...** (Ctrl+E): the Calculation Editor of the
@@ -256,6 +264,27 @@ setting to its default. The settings apply to all ECCE programs.
   and less accurately where lobes overlap.
 - **Show the MO diagram for ECCE-QM calculations**: for the other codes it
   is always offered.
+
+#### Seed
+
+A seed is a short id from a teacher, such as `0001-2`, that shows only what a
+course uses: the other codes leave File > New, and the other menu items and
+Properties panels are hidden. Nothing is blocked: a calculation of a hidden
+code still opens, and scripts work as before.
+
+- **Seed:** type the id; letters may be lower case, and O, I and L are read
+  as 0, 1 and 1. The seed's name appears as soon as the id is complete. A
+  mistyped id (one wrong character or two swapped) is refused with a
+  message, and the seed in use stays.
+- **Show everything**: clears the seed.
+- Open windows follow at once; a calculation's Builder or Viewer that is
+  already open shows the change when it is opened again.
+- A configuration file (Load Configuration) can carry a seed.
+- Seeds shipped with ECCE: `0001-2` Lab 1: Diatomic molecules (ECCE-QM on
+  this computer: orbitals, MO diagram, charges and vibrations).
+- A teacher's own seeds begin with Z: made with Tools > Seed Editor, they
+  are files in `~/.ECCE/seeds/` that can be copied to the students'
+  computers (or to a folder named in `ECCE_SEED_PATH`).
 
 ### Colours
 

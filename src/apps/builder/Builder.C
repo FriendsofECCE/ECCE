@@ -51,6 +51,7 @@ using std::vector;
 #include <wx/utils.h>
 
 #include "util/Ecce.H"
+#include "util/Seed.H"
 #include "util/Spawn.H"
 #include "util/SystemCommandException.H"
 #include "util/MqttLink.H"
@@ -7834,21 +7835,21 @@ void Builder::updatePropertyMenus()
   }
 
   // Diffraction is a property of the structure rather than a parsed key.
-  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Diffraction", this)) {
+  if (calcHasStructure() && !Seed::hidesPanel("Diffraction") && !PropertyPanel::panelExists(urlstr, "Diffraction", this)) {
     createPropertyPanel("Diffraction");
     needUpate = true;
   }
 
   // Two of the surfaces need only the structure (#969).
   MolSurfaceView::dropOrphan(this);
-  if (calcHasStructure() && !panelRedundant("Surfaces") &&
+  if (calcHasStructure() && !Seed::hidesPanel("Surfaces") && !panelRedundant("Surfaces") &&
       !PropertyPanel::panelExists(urlstr, "Surfaces", this)) {
     createPropertyPanel("Surfaces");
     needUpate = true;
   }
 
   // A periodic result has its cell, whichever code made it.
-  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Unit Cell", this) &&
+  if (calcHasStructure() && !Seed::hidesPanel("Unit Cell") && !PropertyPanel::panelExists(urlstr, "Unit Cell", this) &&
       (getSG()->getFragment()->getLattice() || p_calculation->getProperty("LATTICEVEC")) &&
       UnitCellPanel::hasCell(p_calculation)) {
     createPropertyPanel("Unit Cell");
@@ -7859,7 +7860,7 @@ void Builder::updatePropertyMenus()
   // unchecked in the Properties menu and made when chosen
   // (OnPropertyMenuClick), so not every structure's list carries a Mass
   // spectrometry heading (#1552).
-  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Isotope Pattern", this) &&
+  if (calcHasStructure() && !Seed::hidesPanel("Isotope Pattern") && !PropertyPanel::panelExists(urlstr, "Isotope Pattern", this) &&
       p_propertyMenu->FindItem("Isotope Pattern") == wxNOT_FOUND) {
     p_propertyMenu->AppendCheckItem(
         ID_PROPERTY_MENU_BASE + p_propertyMenu->GetMenuItemCount(),
@@ -7867,7 +7868,7 @@ void Builder::updatePropertyMenus()
   }
 
   // First shells and hydrogen bonds need only the coordinates (#693).
-  if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Contacts", this)) {
+  if (calcHasStructure() && !Seed::hidesPanel("Contacts") && !PropertyPanel::panelExists(urlstr, "Contacts", this)) {
     createPropertyPanel("Contacts");
     needUpate = true;
   }
