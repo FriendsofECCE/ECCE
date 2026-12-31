@@ -45,6 +45,8 @@ class NModePanel : public NModesGUI,
       wxString softNoteText() const { return p_softNote ? p_softNote->GetLabel() : wxString(); }
       //  Test hook: the frequencies seen without a click or a scroll (#1568).
       wxString visibleFrequencies();
+      //  The height the panel's other controls leave for the spectrum.
+      int spectrumRoom();
       NModePanel();
       NModePanel(IPropCalculation *calculation,
             wxWindow *parent, wxWindowID id=wxID_ANY,

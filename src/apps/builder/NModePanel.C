@@ -570,6 +570,20 @@ bool NModePanel::isGraphShown()
    return p_gridPlotSizer->GetItem(1)->IsShown();
 }
 
+/// The client height minus the least heights of everything shown but the
+/// spectrum/table slot: the spectrum's own floor would always fill that slot.
+int NModePanel::spectrumRoom()
+{
+   wxSizer *top = GetSizer();
+   if (top == 0) return GetClientSize().y;
+   top->GetMinSize();   // brings the items' minimum sizes up to date
+   int used = 0;
+   for (wxSizerItem *it : top->GetChildren())
+      if (it->IsShown() && it->GetSizer() != p_gridPlotSizer)
+         used += it->GetMinSizeWithBorder().y;
+   return GetClientSize().y - used;
+}
+
 /// The Freq. cells whose whole row is on screen in the panel's viewport:
 /// none while the spectrum is shown.
 wxString NModePanel::visibleFrequencies()

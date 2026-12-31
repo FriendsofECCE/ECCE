@@ -2882,9 +2882,10 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
             if ((nm = dynamic_cast<NModePanel*>(p)) != 0) break;
         if (!nm) outcome = "no Vibrational Frequencies panel";
         else
-          fprintf(stderr, "BUILDER: vibvisible view=%s pane %dx%d freqs=%s\n",
+          fprintf(stderr, "BUILDER: vibvisible view=%s pane %dx%d room=%d freqs=%s\n",
                   nm->isGraphShown() ? "spectrum" : "table", nm->GetSize().x,
-                  nm->GetSize().y, (const char*)nm->visibleFrequencies().utf8_str());
+                  nm->GetSize().y, nm->spectrumRoom(),
+                  (const char*)nm->visibleFrequencies().utf8_str());
       } else if (w[0] == "vibnote" && w.size() == 1) {
         //  vibnote: what the Vibrational Frequencies panel's note line shows (#1042).
         NModePanel *nm = 0;

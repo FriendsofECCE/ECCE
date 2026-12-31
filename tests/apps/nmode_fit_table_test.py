@@ -4,14 +4,20 @@ table (#1568).
 
     tests/apps/nmode_fit_table_test.py [--build build-cmake] [--png DIR]
 
-CO from the General Chemistry diatomics example, list + detail layout:
+CO from the General Chemistry diatomics example, list + detail layout.
+"Too low" is the panel's own rule: the height its other controls leave for
+the spectrum ("room", reported by vibvisible) is under 110 px.  How low a
+given window is depends on the desktop (a window manager's title bar, the
+theme), so the Viewer is made lower step by step from 1000 x 635 on a
+1366 x 768 screen, and every step is checked against the rule:
 
-  * a Viewer of 1000 x 635 on a 1366 x 768 screen opens on the Table page with
-    the C-O stretch seen without a click or a scroll, and the remembered
-    NMode/View choice is not changed by that;
+  * room >= 110 px shows the spectrum, room < 110 px the Table page, at least
+    one step is low by the rule, and on the first low step the C-O stretch is
+    seen without a click or a scroll; the remembered NMode/View choice is not
+    changed by any of that;
   * a Viewer of 1920 x 1080 opens on the Spectrum page;
-  * a Viewer opened at 1000 x 635 and then enlarged to 1920 x 1080 shows the
-    spectrum again.
+  * a Viewer opened low and then enlarged to 1920 x 1080 shows the spectrum
+    again.
 
 The Builder is driven by its own script hooks ("framesize", "vibvisible").
 Exit status 77 (skip) without Xvfb, import or the built binaries.
@@ -46,8 +52,14 @@ def stretch():
     return "%.1f" % max(float(v) for v in values)
 
 
+#  Heights tried, highest first; the rule's threshold for falling back.
+HEIGHTS = (635, 600, 560, 520)
+ROOM = 110
+
+
 def views(text):
-    return re.findall(r"BUILDER: vibvisible view=(\S+) pane (\d+)x(\d+) freqs=(.*)", text)
+    return re.findall(r"BUILDER: vibvisible view=(\S+) pane (\d+)x(\d+) room=(-?\d+) freqs=(.*)",
+                      text)
 
 
 def remembered(s):
@@ -65,20 +77,31 @@ def remembered(s):
 
 
 def lowCase(s, display, env, wrappers, png, url, freq):
-    say("1000 x 635 on 1366 x 768")
+    say("1000 x %s on 1366 x 768" % " / ".join(str(h) for h in HEIGHTS))
     vib.forgetView(s)
+    steps = ["wait 4000"]
+    for h in HEIGHTS:
+        steps += ["framesize 1000 %d" % h, "wait 2500", "vibvisible"]
     text, _ = bo.runScript(s, display, env, wrappers, ["-context", url],
-                           ["wait 4000", "framesize 1000 635", "wait 3000", "vibvisible",
-                            "shot low", "quit"], png, "low", MODE)
+                           steps + ["shot low", "quit"], png, "low", MODE)
     got = views(text)
-    if not check(got, "the panel answered vibvisible"):
+    if not check(len(got) == len(HEIGHTS), "the panel answered vibvisible at every height"):
         say(text[-1500:])
-        return
-    view, w, h, freqs = got[-1]
-    check(view == "table", "a low Viewer shows the Table page (got %s, pane %sx%s)" % (view, w, h))
-    check(freq in freqs.split(), "%s cm-1 is seen without a click (seen: '%s')" % (freq, freqs))
-    check(remembered(s) in (None, "9740"),
-          "the remembered NMode/View is not set to Table (%s)" % remembered(s))
+        return False
+    ok = True
+    for h, (view, w, ph, room, freqs) in zip(HEIGHTS, got):
+        want = "table" if int(room) < ROOM else "spectrum"
+        ok &= check(view == want, "1000 x %d (pane %sx%s, room %s px) shows the %s (got %s)"
+                    % (h, w, ph, room, want, view))
+    low = [g for g in got if int(g[3]) < ROOM]
+    if not check(low, "a step is low by the panel's rule (rooms %s)"
+                 % ", ".join(g[3] for g in got)):
+        return False
+    ok &= check(freq in low[0][4].split(), "%s cm-1 is seen without a click (room %s px, seen: '%s')"
+                % (freq, low[0][3], low[0][4]))
+    ok &= check(remembered(s) in (None, "9740"),
+                "the remembered NMode/View is not set to Table (%s)" % remembered(s))
+    return ok
 
 
 def bigCases(s, display, env, wrappers, png, url):
@@ -88,21 +111,25 @@ def bigCases(s, display, env, wrappers, png, url):
                            ["wait 4000", "framesize 1920 1080", "wait 3000", "vibvisible",
                             "shot big", "quit"], png, "big", MODE)
     got = views(text)
-    check(got and got[-1][0] == "spectrum",
-          "a maximised Viewer shows the spectrum (%s)" % (got[-1][:3] if got else "no answer"))
+    ok = check(bool(got) and got[-1][0] == "spectrum",
+               "a maximised Viewer shows the spectrum (%s)" % (str(got[-1][:4]) if got else "no answer"))
 
-    say("1000 x 635, then 1920 x 1080")
+    say("1000 x %d, then 1920 x 1080" % HEIGHTS[-1])
     vib.forgetView(s)
     text, _ = bo.runScript(s, display, env, wrappers, ["-context", url],
-                           ["wait 4000", "framesize 1000 635", "wait 3000", "vibvisible",
-                            "framesize 1920 1080", "wait 3000", "vibvisible", "shot grown",
-                            "quit"], png, "grown", MODE)
+                           ["wait 4000", "framesize 1000 %d" % HEIGHTS[-1], "wait 3000",
+                            "vibvisible", "framesize 1920 1080", "wait 3000", "vibvisible",
+                            "shot grown", "quit"], png, "grown", MODE)
     got = views(text)
     if not check(len(got) == 2, "the panel answered vibvisible twice"):
         say(text[-1500:])
-        return
-    check(got[0][0] == "table" and got[1][0] == "spectrum",
-          "low shows the table, enlarged the spectrum again (%s, %s)" % (got[0][:3], got[1][:3]))
+        return False
+    ok &= check(int(got[0][3]) < ROOM, "1000 x %d is low by the panel's rule (room %s px)"
+                % (HEIGHTS[-1], got[0][3]))
+    ok &= check(got[0][0] == "table" and got[1][0] == "spectrum",
+                "low shows the table, enlarged the spectrum again (%s, %s)"
+                % (str(got[0][:4]), str(got[1][:4])))
+    return ok
 
 
 def main():
