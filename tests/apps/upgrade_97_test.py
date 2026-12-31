@@ -9,9 +9,9 @@ stored calculation of every code; those of codes 9.7.0 had no example of
 (CP2K, MLP, Gaussian 09 and 03) are another one relabelled.  Not GROMACS: its
 calculations are studies of several runs.
 
-  offered      the codes in New: those 9.7.0 offered, without and with a choice
-               in Preferences > Codes, and LAMMPS, which is new and in the
-               shipped list of machines as the others are
+  offered      the codes in New: without a choice in Preferences > Codes only
+               ECCE's own programs, as for a new user; a choice made in 9.7.0
+               stays as it was (LAMMPS, new here, is not one of ECCE's own)
   open         every calculation has its summary, and its code is there
   properties   the Viewer lists its results
   untouched    looking changes nothing in the user's folder or data
@@ -131,13 +131,13 @@ def results(display, work, data, url):
     return sorted(set(r.strip() for r in rows)), result
 
 
-def offered_by_970():
-    """Without a choice: ECCE-QM and the codes of a machine of the site or user."""
-    names = set(REGISTERED) | {"ECCE-QM"}
-    for line in old_97.text("siteconfig/Machines").split("\n"):
-        if line and not line.startswith("#"):
-            names |= set(line.split("\t")[7].split(":"))
-    return names & set(old_97.CODES)
+# Unasked, New offers only the programs that come with ECCE, also to a user
+# of 9.7.0 who never chose (CodeChoice::defaultShown).
+OWN = {"ECCE-QM", "ECCE-SE", "ECCE-MD", "ECCE-PW", "MLP"}
+
+
+def offered_unasked():
+    return OWN & (set(old_97.CODES) | {"LAMMPS", "Gaussian-09", "Gaussian-03"})
 
 
 def offered(log):
@@ -184,8 +184,8 @@ def run(display):
         before = digest(data)
 
         log, seen = looked_at(display, work, data, urls, "9.7.0's data")
-        want = offered_by_970() | {"LAMMPS"}
-        check(offered(log) == want, "no choice made: the codes 9.7.0 offered, and LAMMPS",
+        want = offered_unasked()
+        check(offered(log) == want, "no choice made: ECCE's own programs",
               (offered(log), want))
         for name, url in urls.items():
             got = answer(log, "packs missing " + url)
@@ -198,7 +198,7 @@ def run(display):
         with open(os.path.join(user, "EcceGlobal"), "a") as handle:
             handle.write("Codes.Shown:\t\\ chosen ORCA xTB CP2K\n")
         log = organizer(display, work, data, ["packs codes"])
-        check(offered(log) == {"ORCA", "xTB", "CP2K", "LAMMPS"}, "a choice made in 9.7.0 stays, and LAMMPS",
+        check(offered(log) == {"ORCA", "xTB", "CP2K"}, "a choice made in 9.7.0 stays as it was",
               offered(log))
 
         old = [os.environ.get("ECCE_TEST_OLD_HOME"), os.environ.get("ECCE_TEST_OLD_WRAPPERS")]
