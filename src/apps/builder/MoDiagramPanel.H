@@ -254,6 +254,7 @@ class MoDiagramPanel : public VizPropertyPanel,
       wxCheckBox      *p_showCore = 0;     // core levels below an axis break (#827)
       bool             p_coreSmallMolecule = true;  // up to five atoms: coreKey()
       wxCheckBox      *p_ligandField;
+      int              p_lfChoice = -1;    // Ligand-field view: -1 not chosen (on for Oh), 0 off, 1 on
       wxButton        *p_about;
       wxButton        *p_export;
       void onExport(wxCommandEvent& event);

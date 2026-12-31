@@ -53,6 +53,8 @@ class ModelDiagram
     /** Ligand-field view: an empty level above the d levels with at least this
         share on the ligands is ligand-centred (the model's t2g* of Cr(CO)6 is 61 %). */
     static constexpr double LF_LIGAND_SHARE = 0.50;
+    /** Ligand-field view: a calculated t2g with at least this metal share is sigma only. */
+    static constexpr double LF_SIGMA_ONLY = 0.85;
     /** A fragment character is named in a level's tag from this share up. */
     static constexpr double CHARACTER_MIN = 0.20;
     /** An overlap population this small (electrons) is non-bonding. */
@@ -76,9 +78,12 @@ class ModelDiagram
       bool leftMetal;                      // ionic d count, not neutral
       bool showAll;                        // draw the ligand-internal levels too
       bool ligandFieldView;                // fold empty ligand-centred levels above the d levels
+      bool ligandFieldAuto;                // no choice made: the view is on for an octahedral complex
       bool piOnly;                         // planar molecule: only the levels that change sign in the plane
+      bool hfOrbitals;                     // Hartree-Fock orbitals: Delta_o gets no number
       Input() : charge(0), multiplicity(1), leftCharge(0), rightCharge(0),
-                leftMetal(false), showAll(false), ligandFieldView(false), piOnly(false) {}
+                leftMetal(false), showAll(false), ligandFieldView(false), ligandFieldAuto(false), piOnly(false),
+                hfOrbitals(false) {}
     };
 
     struct Result
@@ -94,11 +99,16 @@ class ModelDiagram
       double overlapMin, overlapMax;
       bool   haveDeltaO;
       bool   lfApplicable;             // a complex: the Ligand-field view means something
+      bool   lfOn;                     // the Ligand-field view was applied
       bool   foldedAny;                // ligand-internal levels were folded into bars
       double deltaCalcEv;
+      string lfCase;                   // Ligand-field view: "σ only", "π donor", "π acceptor"
+      bool   deltaArrow;               // Ligand-field view: draw Delta_o in the calculation column
+      double deltaLowEv, deltaHighEv;  // its ends, the calculated t2g and eg* (eV)
+      string deltaText;                // its label
       Result() : verdictOk(true), valenceLevels(0), inversions(0),
-                 overlapMin(0), overlapMax(0), haveDeltaO(false), lfApplicable(false), foldedAny(false),
-                 deltaCalcEv(0) {}
+                 overlapMin(0), overlapMax(0), haveDeltaO(false), lfApplicable(false), lfOn(false), foldedAny(false),
+                 deltaCalcEv(0), deltaArrow(false), deltaLowEv(0), deltaHighEv(0) {}
     };
 
     /**

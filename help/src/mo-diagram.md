@@ -148,6 +148,36 @@ Clicking a level also writes its description under the diagram. Untick
 **Describe clicked level** to hide that text; hovering a level still shows it
 as a tip.
 
+## Ligand-field view
+
+For a transition-metal complex, tick **Ligand-field view** to draw the
+diagram as the textbook does. An octahedral complex (six ligand atoms around
+the metal, levels labelled t2g and eg) opens with the box already ticked;
+untick it for the full diagram. Empty levels that sit on the ligands, such as
+CO π*, are counted under the diagram instead of drawn. The ligand-heavy partner
+of the metal t2g (t2g*) stays, and when a ligand has two σ donor sets (CO 4σ
+and 5σ) only the upper one is drawn; the lower one is counted under the diagram
+("lower CO σ levels: 6 levels, 12 e").
+
+For an octahedral complex the word beside the title says which case the
+calculation shows, from how much of its t2g is on the metal: **σ only** when at
+least 85 % is, otherwise **π acceptor** when the ligand partner of t2g is empty
+(CO, CN⁻) and **π donor** when it is filled (halides). The text under the
+diagram gives the share. An arrow in the calculation column, between t2g and
+eg*, marks Δo and is labelled with its value ("Δo 3.9 eV"). For a Hartree–Fock
+calculation the arrow is labelled only "Δo": Hartree–Fock virtual orbitals lie
+far too high and overestimate the gap, and the text under the diagram says so.
+
+"Octahedral" is judged from the metal and its six donor atoms (the core), not
+from the whole molecule: the hydrogens of [Co(NH₃)₆]³⁺ leave the whole molecule
+with little symmetry, while its CoN₆ core is Oh. The levels are then labelled
+in the core's group, and the About text says so ("Symmetry from the CoN6 core:
+Oh; the whole molecule is C1, so a level's label describes its part on the
+core"). The core counts as Oh when its six M–L distances agree within 0.05 Å
+and its angles lie within 3° of 90° and 180°. Two trans bonds longer or shorter
+than that give a D4h core, named in the same text ("CuN6 core: D4h, Jahn–Teller
+elongated"), and such a complex does not open in the Ligand-field view.
+
 ## Saving the diagram
 
 Click a small phase sketch beside a ligand or fragment orbital to see it larger, in the top right corner of the diagram, with the atoms named and the two signs in blue and orange. A three-dimensional ligand set turns slowly about the vertical axis; click the sketch, or rest the pointer on it, to hold it. Press Esc or click anywhere else to close it.

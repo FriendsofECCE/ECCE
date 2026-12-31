@@ -4,6 +4,7 @@
 #include <atomic>
 #include <thread>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdarg>
 #include <cstdlib>
@@ -419,6 +420,17 @@ static string basisAsCodeWrites(const string& code, const string& name)
 //  levels say they are extended Hückel, so the middle column says what it is.
 //  A DFT run is named by its functional, not by the theory ("BP86", not
 //  "RDFT"); an unrestricted one is told by UKS.
+//  Hartree-Fock orbitals (theory category SCF): their virtual levels are far too
+//  high, so the Ligand-field view gives Delta_o no number.
+static bool hartreeFock(IPropCalculation *calc)
+{
+  ICalculation *esCalc = dynamic_cast<ICalculation*>(calc);
+  TTheory *theory = esCalc ? esCalc->theory() : 0;
+  const bool hf = theory && theory->category() == "SCF";
+  delete theory;
+  return hf;
+}
+
 static string levelSource(IPropCalculation *calc, bool slash = false)
 {
   ICalculation *esCalc = dynamic_cast<ICalculation*>(calc);
@@ -669,11 +681,16 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
   views->Add(p_symmetryLabels, 0, wxALIGN_CENTER_VERTICAL|wxALL, 4);
 
   p_ligandField = new ewxCheckBox(this, wxID_ANY, _("Ligand-field view"));
-  p_ligandField->SetValue(getenv("ECCE_MODIAGRAM_LFVIEW") != 0);
+  //  ECCE_MODIAGRAM_LFVIEW=0 or 1 stands for the user's choice; unset, the
+  //  view is on for an octahedral complex until the box is clicked (#162).
+  if (const char *lf = getenv("ECCE_MODIAGRAM_LFVIEW"))
+    p_lfChoice = string(lf) == "0" ? 0 : 1;
+  p_ligandField->SetValue(p_lfChoice == 1);
   p_ligandField->SetToolTip("Complexes: hide the empty ligand-centred levels "
                             "(such as CO pi*) above the d levels, leaving the "
                             "textbook picture. Transitions into the hidden "
-                            "levels are charge transfer, not d-d");
+                            "levels are charge transfer, not d-d. On by default "
+                            "for an octahedral complex");
   p_ligandField->Enable(false);
 
   //  The fragment-orbital diagram draws only what interacts with the
@@ -765,7 +782,10 @@ void MoDiagramPanel::buildFragmentChooser(wxSizer *sizer)
   p_constructLabels->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onShowEnergies, this);
   p_symmetryLabels->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onShowEnergies, this);
   p_showAll->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onFragmentChanged, this);
-  p_ligandField->Bind(wxEVT_CHECKBOX, &MoDiagramPanel::onFragmentChanged, this);
+  p_ligandField->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& event) {
+    p_lfChoice = p_ligandField->IsChecked() ? 1 : 0;
+    onFragmentChanged(event);
+  });
   p_about->Bind(wxEVT_BUTTON, &MoDiagramPanel::onAbout, this);
   p_export->Bind(wxEVT_BUTTON, &MoDiagramPanel::onExport, this);
 
@@ -1365,6 +1385,13 @@ string MoDiagramPanel::statusText() const
 
 namespace {
 
+  //  The ML6 core of the structure being drawn (#162), set by build()
+  //  before labelling: when the whole molecule is not symmetric (ammine
+  //  rotors), the orbitals are labelled from the core atoms alone.
+  vector<int> s_coreAtoms;
+  vector<double> s_coreCoords;      // in s_coreGroup's standard frame
+  string s_coreGroup, s_wholeGroup, s_coreText;
+
   /**
    * The subgroup name whose irreps cover a set of reported labels --
    * the SAME "smallest group whose irreps cover them" search the
@@ -1785,8 +1812,52 @@ namespace {
     if (!MoFragments::symmetryOperations(group, ops)) return mosymFail(99, "!MoFragments::symmetryOperations(group, ops)");
 
     vector< vector<int> > images;
-    if (!SymmetryAnalysis::atomImages(probeCoords, elements, ops, 0.05, images))
-      return mosymFail(103, "if (!SymmetryAnalysis::atomImages(probeCoords, elements, ops, 0.05, images))");
+    //  The ML6 core can be symmetric where the molecule is not (ammine
+    //  rotors, #162): then the orbitals are labelled from their part on
+    //  the core atoms, in the core's own standard frame.
+    bool coreOnly = false;
+    if (!SymmetryAnalysis::atomImages(probeCoords, elements, ops, 0.05, images)) {
+      vector<string> coreElements;
+      for (size_t k = 0; k < s_coreAtoms.size(); k++)
+        if (s_coreAtoms[k] >= 0 && (size_t)s_coreAtoms[k] < elements.size())
+          coreElements.push_back(elements[s_coreAtoms[k]]);
+      if (s_coreAtoms.empty() || group != s_coreGroup || trustComputed ||
+          coreElements.size() != s_coreAtoms.size() ||
+          !SymmetryAnalysis::atomImages(s_coreCoords, coreElements, ops, 0.05, images))
+        return mosymFail(103, "neither the molecule nor its ML6 core maps onto itself under the group");
+      coreOnly = true;
+      if (mosymDebug())
+        mosymPrintf("[MOSYM] labelling from the %s (whole molecule %s)\n",
+                    s_coreText.c_str(), s_wholeGroup.c_str());
+    }
+
+    //  The basis functions used: all, or the core atoms' only.
+    vector<int> cols, usePerAtom;
+    vector<double> useStored;
+    {
+      vector<int> base(perAtom.size() + 1, 0);
+      for (size_t a = 0; a < perAtom.size(); a++) base[a+1] = base[a] + perAtom[a];
+      vector<int> atomsUsed;
+      if (coreOnly) atomsUsed = s_coreAtoms;
+      else for (size_t a = 0; a < natoms; a++) atomsUsed.push_back((int)a);
+      for (size_t k = 0; k < atomsUsed.size(); k++) {
+        const int a = atomsUsed[k];
+        for (int mu = base[a]; mu < base[a+1]; mu++) cols.push_back(mu);
+        usePerAtom.push_back(perAtom[a]);
+        for (int x = 0; x < 3; x++) useStored.push_back(storedCoords[3*a + x]);
+      }
+    }
+    const int nuse = (int)cols.size();
+    vector<int> useShell(nuse);
+    for (int i = 0; i < nuse; i++) useShell[i] = shellTypeOf[cols[i]];
+    vector< vector<double> > coreS;
+    if (coreOnly) {
+      coreS.assign(nuse, vector<double>(nuse, 0.0));
+      for (int i = 0; i < nuse; i++)
+        for (int j = 0; j < nuse; j++) coreS[i][j] = S[cols[i]][cols[j]];
+    }
+    const vector< vector<double> >& useS = coreOnly ? coreS : S;
+    const vector<double>& useProbe = coreOnly ? s_coreCoords : probeCoords;
 
     vector< vector<int> > classes;
     SymmetryAnalysis::conjugacyClasses(ops, classes);
@@ -1795,7 +1866,7 @@ namespace {
       return mosymFail(109, "if (!SymmetryAnalysis::matchClasses(ops, classes, *table, classOfOp))");
 
     SymOp Q; double rmsd;
-    if (!SymmetryAnalysis::alignFrames(storedCoords, probeCoords, Q, rmsd))
+    if (!SymmetryAnalysis::alignFrames(useStored, useProbe, Q, rmsd))
       return mosymFail(113, "if (!SymmetryAnalysis::alignFrames(storedCoords, probeCoords, Q, rmsd))");
     if (rmsd > 0.1) return mosymFail(114, "rmsd > 0.1");   // frames do not actually agree
 
@@ -1805,18 +1876,61 @@ namespace {
 
     const int norb = moCoefs->rows();
     if (norb <= 0 || (int)e.size() != norb) return mosymFail(121, "norb <= 0 || (int)e.size() != norb");
-    vector< vector<double> > orbitals(norb, vector<double>(nbasis));
+    vector< vector<double> > orbitals(norb, vector<double>(nuse));
     for (int m = 0; m < norb; m++)
-      for (int mu = 0; mu < nbasis; mu++)
-        orbitals[m][mu] = moCoefs->value(m, mu);
+      for (int i = 0; i < nuse; i++)
+        orbitals[m][i] = moCoefs->value(m, cols[i]);
 
     vector<string> fullDerived;
     vector< vector<double> > rotated;
     const int fullLabelled = SymmetryAnalysis::fullLabelSpectrum(
-        orbitals, e, perAtom, shellTypeOf, S, images, classOfOp,
+        orbitals, e, usePerAtom, useShell, useS, images, classOfOp,
         opsInCoeffFrame, angfunc, *table, 1.0e-4, fullDerived,
         trustComputed ? &rotated : 0, trustComputed);
-    if (fullLabelled <= 0) return mosymFail(131, "fullLabelled <= 0");
+    int labelledCount = fullLabelled;
+    //  In core mode the ligand hydrogens split the core's degenerate levels
+    //  (CoN6 t2g by 3e-4 Eh in [Co(NH3)6]3+), past the 1.5e-5 Eh grouping:
+    //  try unlabelled neighbours within CORE_SPLIT_EH as one set, kept only
+    //  when the set is one whole irrep of the core's group.
+    if (coreOnly) {
+      const double CORE_SPLIT_EH = 5.0e-3;
+      int maxDim = 1;
+      for (size_t x = 0; x < table->irreps().size(); x++)
+        maxDim = std::max(maxDim, table->dimension(table->irreps()[x]));
+      for (int i = 0; i < norb; i++) {
+        if (!fullDerived[i].empty()) continue;
+        vector<int> near;
+        for (int j = i + 1; j < norb && (int)near.size() < 7 &&
+                            fabs(e[j] - e[i]) < CORE_SPLIT_EH; j++)
+          if (fullDerived[j].empty()) near.push_back(j);
+        bool done = false;
+        for (int dim = std::min(maxDim, (int)near.size() + 1); dim >= 2 && !done; dim--) {
+          //  Every choice of dim-1 partners from `near`, nearest first.
+          vector<int> pick(dim - 1);
+          for (int k = 0; k < dim - 1; k++) pick[k] = k;
+          while (!done) {
+            vector< vector<double> > set(1, orbitals[i]);
+            for (int k = 0; k < dim - 1; k++) set.push_back(orbitals[near[pick[k]]]);
+            string irrep;
+            if (SymmetryAnalysis::fullOrbitalIrrep(set, usePerAtom, useShell, useS, images,
+                                                   classOfOp, opsInCoeffFrame, angfunc,
+                                                   *table, 1.0e-4, irrep)) {
+              fullDerived[i] = irrep;
+              for (int k = 0; k < dim - 1; k++) fullDerived[near[pick[k]]] = irrep;
+              labelledCount += dim;
+              done = true;
+              break;
+            }
+            int k = dim - 2;
+            while (k >= 0 && pick[k] == (int)near.size() - (dim - 1) + k) k--;
+            if (k < 0) break;
+            pick[k]++;
+            for (int q = k + 1; q < dim - 1; q++) pick[q] = pick[q - 1] + 1;
+          }
+        }
+      }
+    }
+    if (labelledCount <= 0) return mosymFail(131, "fullLabelled <= 0");
 
     //  NO CODE LABELS TO CROSS-CHECK AGAINST (#132).
     //
@@ -1841,7 +1955,7 @@ namespace {
     //  used to be for anyone that does not pass them.
     //  A pick's subgroup that the code's own labels (in its abelian subgroup of
     //  the full group) cannot be a subgroup of: nothing to cross-check against.
-    if (reported.empty() || trustComputed) {
+    if (reported.empty() || trustComputed || coreOnly) {
       bool windowLabelled = true;
       for (int i = 0; i < norb && (windowLabelled || mosymDebug()); i++) {
         if (e[i] < windowLow || e[i] > windowHigh) continue;   // not drawn
@@ -1850,7 +1964,7 @@ namespace {
           if (mosymDebug()) mosymPrintf("[MOSYM]   orbital %d (%.5f) not labelled\n", i + 1, e[i]);
         }
       }
-      if (!windowLabelled)
+      if (!windowLabelled && !coreOnly)   // the core labels what lies on it
         return mosymFail(132, "reported.empty() && a DRAWN orbital was not labelled");
 
       //  A pick's subgroup: each degenerate level of the validated parent group
@@ -1923,6 +2037,13 @@ namespace {
                    : "; the code's own labels belong to a different subgroup.")
                              : "; the code reported none.");
       note = text.str();
+      if (coreOnly) {
+        string whole = s_wholeGroup;
+        for (size_t i = 1; i < whole.size(); i++) whole[i] = (char)tolower(whole[i]);
+        note = "Symmetry from the " + s_coreText + "; the whole molecule is " +
+               (whole.empty() ? string("C1") : whole) +
+               ", so a level's label describes its part on the core.";
+      }
       return true;
     }
 
@@ -2164,6 +2285,8 @@ struct NoteTiers
   string about;
   string verdict;          // model against calculation (model-first diagram)
   bool verdictOk;
+  string lfCase;           // Ligand-field view: the case word (#162)
+  string deltaO;           // Ligand-field view: the Delta_o arrow, "low=.. high=.. text=.."
   NoteTiers() : verdictOk(true) {}
 };
 
@@ -2347,6 +2470,8 @@ void dumpMoDiagram(const string& path, const string& group,
   out << "about: " << escapeDumpText(tiers.about) << "\n";
   if (!tiers.verdict.empty())
     out << "verdict: " << (tiers.verdictOk ? "ok " : "differs ") << escapeDumpText(tiers.verdict) << "\n";
+  if (!tiers.lfCase.empty()) out << "case: " << tiers.lfCase << "\n";
+  if (!tiers.deltaO.empty()) out << "deltao: " << tiers.deltaO << "\n";
   dumpColumn(out, "left", left, 0, 0, 0, 0);
   dumpColumn(out, "centre", centre,
              &localisedShare, &centreOP, &mullikenMax, &normVals, &metalLigandOP);
@@ -2700,6 +2825,8 @@ void MoDiagramPanel::buildOnce()
   WxVizToolFW& fw = getFW();
   SGFragment *sgfrag = fw.getSceneGraph().getFragment();
 
+  s_coreAtoms.clear(); s_coreCoords.clear();
+  s_coreGroup.clear(); s_wholeGroup.clear(); s_coreText.clear();
   progressDlg.progress(5, _("Finding the point group"));
 
   if (sgfrag == 0 || sgfrag->numAtoms() == 0) {
@@ -2739,18 +2866,20 @@ void MoDiagramPanel::buildOnce()
       if (!allElements.empty() &&
           MoFragments::coordinationSkeleton(allCoords, allElements,
                                             skeleton)) {
-        Fragment bare;
-        for (size_t k = 0; k < skeleton.size(); k++) {
-          const int a = skeleton[k];
-          const double xyz[3] = { allCoords[3*a], allCoords[3*a + 1],
-                                  allCoords[3*a + 2] };
-          bare.addAtom(allElements[a], xyz);
-        }
-        try {
-          const string skeletonGroup = SymmetryOps::find(bare, 0.01);
-          if (!skeletonGroup.empty()) group = skeletonGroup;
-        } catch (...) {
-          //  Keep the whole-molecule answer; it is no worse than it was.
+        vector<double> standard;
+        const string skeletonGroup =
+            MoFragments::skeletonGroup(allCoords, allElements, skeleton, &standard);
+        if (!skeletonGroup.empty()) {
+          const string whole = group;
+          group = skeletonGroup;
+          if (standard.size() == 3*skeleton.size()) {
+            s_coreAtoms = skeleton;
+            s_coreCoords = standard;
+            s_coreGroup = skeletonGroup;
+            s_wholeGroup = whole;
+            s_coreText = MoFragments::skeletonDescription(allCoords, allElements,
+                                                          skeleton, skeletonGroup);
+          }
         }
         //  skeleton[0] is the central atom, in coordinationSkeleton()'s
         //  own contract -- and it indexes allElements/allCoords, which
@@ -3665,8 +3794,11 @@ void MoDiagramPanel::buildOnce()
   bool modelDrawn = false;
   bool modelFolded = false;
   bool modelLfApplicable = false;
+  bool modelLfOn = false;
   string modelVerdict;
   bool modelVerdictOk = true;
+  string lfCase, deltaText;            // Ligand-field view (#162): the case word, the Delta_o arrow
+  double deltaLow = 0, deltaHigh = 0;
 
   if (!elements.empty() && !noCompositionFor(calc)) {
     //  OFFER THE CHOICE, AND HONOUR IT.
@@ -3787,8 +3919,10 @@ void MoDiagramPanel::buildOnce()
       in.rightCharge = charge - leftCharge;
       in.leftMetal = leftMetal;
       in.showAll = p_showAll != 0 && p_showAll->IsChecked();
-      in.ligandFieldView = p_ligandField != 0 && p_ligandField->IsChecked();
+      in.ligandFieldView = p_lfChoice == 1;
+      in.ligandFieldAuto = p_lfChoice < 0;
       in.piOnly = piOnlyApplied;
+      in.hfOrbitals = hartreeFock(getCalculation());
       ModelDiagram::Result mr;
       if (!ModelDiagram::build(in, moBasisFns, moSflat, moCoefficients, e,
                                wholeSpectrum, mr, mwhy)) {
@@ -3805,11 +3939,16 @@ void MoDiagramPanel::buildOnce()
       foAbout = mr.about;
       modelVerdict = mr.verdict;
       modelVerdictOk = mr.verdictOk;
+      lfCase = mr.lfCase;
+      deltaText = mr.deltaArrow ? mr.deltaText : string();
+      deltaLow = mr.deltaLowEv;
+      deltaHigh = mr.deltaHighEv;
       haveFragments = true;
       foDrawn = true;
       modelDrawn = true;
       modelFolded = mr.foldedAny;
       modelLfApplicable = mr.lfApplicable;
+      modelLfOn = mr.lfOn;
       return true;
     };
 
@@ -4383,8 +4522,10 @@ void MoDiagramPanel::buildOnce()
   }
 
   if (!simplifiedNote.empty()) fragmentAbout += "\n\n**Simplified.** " + simplifiedNote;
-  if (p_ligandField != 0)
+  if (p_ligandField != 0) {
+    if (p_lfChoice < 0) p_ligandField->SetValue(modelDrawn && modelLfOn);
     p_ligandField->Enable(modelDrawn && (modelLfApplicable || p_ligandField->IsChecked()));
+  }
   if (p_showAll != 0)
     p_showAll->Enable((foDrawn && !modelDrawn) ||
                       (modelDrawn && (modelFolded || p_showAll->IsChecked())) ||
@@ -4445,6 +4586,12 @@ void MoDiagramPanel::buildOnce()
     if (modelDrawn) {
       tiers.verdict = modelVerdict;
       tiers.verdictOk = modelVerdictOk;
+      tiers.lfCase = lfCase;
+      if (!deltaText.empty()) {
+        char b[96];
+        snprintf(b, sizeof b, "low=%.2f high=%.2f text=", deltaLow, deltaHigh);
+        tiers.deltaO = b + deltaText;
+      }
       if (!group.empty() && !s.empty())
         tiers.summary += " \xC2\xB7 labels in " + FoDiagram::groupMarkup(group) +
             (fullGroup.empty() ? string() : " (lowered from " + FoDiagram::groupMarkup(fullGroup) + " by the pick)");
@@ -4552,6 +4699,7 @@ void MoDiagramPanel::buildOnce()
   p_canvas->setNotes(levelSource(getCalculation()) + tiers.summary,
                      tiers.warnings, tiers.about);
   p_canvas->setVerdict(tiers.verdict, tiers.verdictOk);
+  p_canvas->setLigandField(tiers.lfCase, deltaText, deltaLow, deltaHigh);
   if (!dumpPath.empty()) {
     dumpMoDiagram(dumpPath, group, headingFormula,
         MoFragments::fragmentationName(p_fragmentation),

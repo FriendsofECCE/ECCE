@@ -86,7 +86,9 @@ def main():
                 scene += "modiagram b%d zoomangle 60\nmodiagram q%d zoompng 0\n" % (n, n)
                 scene += "modiagram c%d zoom -1\n" % n
             result = base.runBuilder(display, url, out, scene, panel="MO Diagram",
-                                     extraEnv={"ECCE_MODIAGRAM_PICK": "Cr1"})
+                                     extraEnv={"ECCE_MODIAGRAM_PICK": "Cr1",
+                                               # every ligand set, not the Ligand-field view (#162)
+                                               "ECCE_MODIAGRAM_LFVIEW": "0"})
             check(not result.crashed, "the Builder did not crash")
             check(not os.path.exists(os.path.join(out, "FAILED")),
                   "the scene ran to the end: %s" % text(out, "FAILED"))

@@ -446,6 +446,37 @@ class MoFragments
                                      const vector<string>& elements,
                                      vector<int>& keep);
 
+    /**
+     * How far M-L distances (Angstrom) and L-M-L angles (degrees) of a
+     * six-coordinate skeleton may stray from Oh and still count as Oh.
+     * They only have to absorb optimisation noise; a Jahn-Teller
+     * distortion (0.1-0.4 A in two trans bonds) must give D4h.  The one
+     * place these tolerances are set (#162).
+     */
+    static const double SKELETON_SYMMETRY_TOLERANCE;
+    static const double SKELETON_ANGLE_TOLERANCE;
+
+    /** The point group of the skeleton (indices from coordinationSkeleton());
+     *  standardCoords gets the skeleton atoms in that group's standard frame.
+     *  An ML6 core with one donor element and every angle near 90/180 degrees
+     *  is classified from its three trans pairs (Oh, D4h or D2h) and idealised
+     *  before the search: autosym's cubic test compares moments of inertia at
+     *  a fixed relative 1e-4, whatever tolerance it is given. */
+    static string skeletonGroup(const vector<double>& coords,
+                                const vector<string>& elements,
+                                const vector<int>& skeleton,
+                                vector<double> *standardCoords = 0);
+
+    /**
+     * "CoN6 core: Oh", or for a six-coordinate core in D4h with two bonds
+     * longer (shorter) than the other four, "CuN6 core: D4h, Jahn-Teller
+     * elongated" ("compressed").  Empty when there is no skeleton.
+     */
+    static string skeletonDescription(const vector<double>& coords,
+                                      const vector<string>& elements,
+                                      const vector<int>& skeleton,
+                                      const string& group);
+
     static bool linearGroupName(const vector<double>& coords,
                                 const vector<string>& elements,
                                 string& name);

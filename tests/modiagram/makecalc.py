@@ -110,6 +110,7 @@ BASIS = "6-31G*"
 MULTIPLICITY = 1
 CHARGE = 0
 VIRTUALS = ""   # ecceqm: "ivo" for improved virtual orbitals
+ORCA_KEYWORDS = "HF def2-SVP"
 
 #  Single atoms (radial distributions,).
 for _el in ("H", "C", "Ne", "Ar"):
@@ -123,6 +124,10 @@ MOLECULES["h2o2"] = [("O", -1.551007, -0.114520, 0.0), ("H", -1.934259, 0.762503
 MOLECULES["h2-a"] = [("H", 0.0, 0.0, -0.37)]
 MOLECULES["h2-b"] = [("H", 0.0, 0.0, 0.37)]
 MOLECULES["hcn"] = [("C", 0.0, 0.0, 0.0), ("H", 0.0, 0.0, -1.065), ("N", 0.0, 0.0, 1.153)]
+#  [CrCl6]3-, Oh, r(Cr-Cl) 2.33: the pi-donor octahedral complex (#162).
+MOLECULES["crcl6"] = [("Cr", 0.0, 0.0, 0.0)] + [
+    ("Cl",) + tuple(s * 2.33 * (k == ax) for k in range(3))
+    for ax in range(3) for s in (1.0, -1.0)]
 
 
 def libraryDiatomics():
@@ -183,9 +188,10 @@ def deck(code, atoms, opt):
                 % (route, xyzLines(atoms)))
     if code == "orca":
         return ("calc.orcain", "calc.orcaout",
-                "! HF def2-SVP UseSym%s\n%%output\n  Print[P_MOs] 1\n"
-                "  Print[P_OrbEn] 2\nend\n\n* xyz 0 1\n%s*\n"
-                % (" Opt" if opt else "", xyzLines(atoms)))
+                "! %s UseSym%s\n%%output\n  Print[P_MOs] 1\n"
+                "  Print[P_OrbEn] 2\nend\n\n* xyz %d %d\n%s*\n"
+                % (ORCA_KEYWORDS, " Opt" if opt else "", CHARGE, MULTIPLICITY,
+                   xyzLines(atoms)))
     if code == "nwchem":
         return ("calc.nw", "ecce.out",
                 'Title "fixture"\n\nStart calc\n\necho\n\ncharge 0\n\n'
@@ -214,10 +220,13 @@ def runCode(code, work, deckName, outName):
         cmd = ["g16", deckName]
         stdout = subprocess.DEVNULL
     elif code == "orca":
-        exe = [os.path.join(d, "orca") for d in
-               sorted(os.listdir("/opt/orca")) if d.startswith("orca_6_1_1")]
-        cmd = [os.path.join("/opt/orca", os.path.dirname(exe[0]), "orca"),
-               deckName]
+        if os.environ.get("ORCA_DIR"):     # a host without /opt/orca
+            cmd = [os.path.join(os.environ["ORCA_DIR"], "orca"), deckName]
+        else:
+            exe = [os.path.join(d, "orca") for d in
+                   sorted(os.listdir("/opt/orca")) if d.startswith("orca_6_1_1")]
+            cmd = [os.path.join("/opt/orca", os.path.dirname(exe[0]), "orca"),
+                   deckName]
         stdout = open(os.path.join(work, outName), "w")
     elif code == "ecceqm":
         cmd = [os.environ.get("ECCE_QM", "ecce-qm"), "-o", outName, deckName]
@@ -286,7 +295,8 @@ KEEP = ("MO", "MOBETA", "ORBENG", "ORBENGBETA", "ORBOCC", "ORBOCCBETA",
 
 def chemsys(atoms):
     return ("title: \ntype: molecule\nfragment_attributes:\n"
-            "  point_group: C1\nend_fragment_attributes:\n"
+            "  point_group: C1\n%send_fragment_attributes:\n"
+            % ("  charge: %d\n" % CHARGE if CHARGE else "") +
             "num_atoms: %d\natom_info: symbol cart\natom_list: \n%s"
             "attr_list:\n%s" % (len(atoms),
                                 "".join("%s %.6f %.6f %.6f\n" % a
@@ -403,7 +413,9 @@ def main():
     ap.add_argument("--basis", default="6-31G*", help="ecceqm only")
     ap.add_argument("--multiplicity", type=int, default=1,
                     help="ecceqm only; above 1 with hf gives ROHF")
-    ap.add_argument("--charge", type=int, default=0, help="ecceqm only")
+    ap.add_argument("--charge", type=int, default=0, help="ecceqm and orca")
+    ap.add_argument("--orca-keywords", default="HF def2-SVP",
+                    help="orca: the ! line before UseSym, e.g. 'UKS BP86 def2-SVP def2/J'")
     ap.add_argument("--props", default="", help="further properties to keep, KEY,KEY")
     ap.add_argument("--virtuals", default="", help="ecceqm only: ivo")
     ap.add_argument("--keep", action="store_true")
@@ -412,7 +424,8 @@ def main():
     #  The parser scripts find pertab.pl and friends through ECCE_HOME.
     os.environ["ECCE_HOME"] = ROOT
 
-    global METHOD, BASIS, MULTIPLICITY, VIRTUALS, CHARGE
+    global METHOD, BASIS, MULTIPLICITY, VIRTUALS, CHARGE, ORCA_KEYWORDS
+    ORCA_KEYWORDS = a.orca_keywords
     METHOD = a.method
     BASIS = a.basis
     MULTIPLICITY = a.multiplicity

@@ -10067,6 +10067,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/modiagram_core_pref
     apps/modiagram_degenerate_click
     apps/modiagram_fits_screen
+    apps/modiagram_ligand_field
     apps/modiagram_merged_label
     apps/modiagram_mopac
     apps/modiagram_one_match
