@@ -137,7 +137,7 @@ def main():
 
     complex_ = readMvm(os.path.join(DOCK, "Parameters", "chemsys.mvm"))
     ligand = [i for i, a in enumerate(complex_) if a[1] and a[1].split()[2] == "XK2"]
-    protein = [i for i, a in enumerate(complex_) if a[1] and a[1].split()[0] == "H"]
+    protein = [i for i in range(len(complex_)) if i not in ligand]   # no water or ions here
     sel = ["select " + " ".join(str(i + 1) for i in ligand)]
     try:
         with xdisplay.Display() as display:
