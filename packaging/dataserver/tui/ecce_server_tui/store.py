@@ -121,6 +121,12 @@ class Store:
             raise
 
     def load_catalog(self) -> dict[str, Any]:
+        with self.lock():
+            value = self._load_catalog_unlocked()
+            value[REVISION_KEY] = self._catalog_revision()
+            return value
+
+    def _load_catalog_unlocked(self) -> dict[str, Any]:
         if not self.catalog_file.exists():
             return {"version": 1, "dataServers": {}, "computeResources": {}}
         try:
@@ -134,6 +140,24 @@ class Store:
         return value
 
     def save_catalog(self, value: dict[str, Any]) -> None:
+        with self.lock():
+            if (REVISION_KEY in value and
+                    value[REVISION_KEY] != self._catalog_revision()):
+                raise StoreError(
+                    "The shared resource catalog was changed meanwhile by another "
+                    "administrator (the web dashboard or another TUI). Nothing "
+                    "was saved; reload and make the change again.")
+            data = {key: item for key, item in value.items() if key != REVISION_KEY}
+            self._write_catalog_unlocked(data)
+            value[REVISION_KEY] = self._catalog_revision()
+
+    def _catalog_revision(self) -> str | None:
+        try:
+            return hashlib.sha256(self.catalog_file.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            return None
+
+    def _write_catalog_unlocked(self, value: dict[str, Any]) -> None:
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.root, 0o700)
         fd, temporary = tempfile.mkstemp(prefix=".resource-catalog.", dir=self.root)
@@ -156,30 +180,41 @@ class Store:
         """Resolve catalog references and return a client-ready profile."""
         from .profiles import load_profile, normalize_profile
 
-        profile = load_profile(self.profile_path(name))
-        db = self.load()
-        catalog = self.load_catalog()
-        assigned = db["profileCatalogs"].get(name, {})
-        if not isinstance(assigned, dict):
-            raise StoreError(f"Catalog assignments for profile '{name}' are invalid.")
-        for section in ("dataServers", "computeResources"):
-            refs = assigned.get(section, [])
-            if not isinstance(refs, list):
+        with self.lock():
+            profile = load_profile(self.profile_path(name))
+            db = self.load()
+            catalog = self.load_catalog()
+            assigned = db["profileCatalogs"].get(name, {})
+            if not isinstance(assigned, dict):
                 raise StoreError(f"Catalog assignments for profile '{name}' are invalid.")
-            for item_id in refs:
-                if not isinstance(item_id, str) or item_id not in catalog[section]:
-                    raise StoreError(f"Profile '{name}' refers to a missing {section} catalog entry.")
-                entry = dict(catalog[section][item_id])
-                # Older shared catalog records predate the profile username field.
-                # Profiles written in version 3 require it even when it is blank.
-                if section == "dataServers":
-                    entry.setdefault("username", "")
-                profile[section].append(entry)
-                if section == "computeResources":
-                    profile["jobCreationCodes"] = sorted(
-                        set(profile["jobCreationCodes"]) |
-                        {code["name"] for code in entry.get("codes", [])})
-        return normalize_profile(profile)
+            for section in ("dataServers", "computeResources"):
+                refs = assigned.get(section, [])
+                if not isinstance(refs, list):
+                    raise StoreError(f"Catalog assignments for profile '{name}' are invalid.")
+                for item_id in refs:
+                    if not isinstance(item_id, str) or item_id not in catalog[section]:
+                        raise StoreError(f"Profile '{name}' refers to a missing {section} catalog entry.")
+                    entry = dict(catalog[section][item_id])
+                    if section == "dataServers":
+                        entry.setdefault("username", "")
+                    profile[section].append(entry)
+                    if section == "computeResources":
+                        profile["jobCreationCodes"] = sorted(
+                            set(profile["jobCreationCodes"]) |
+                            {code["name"] for code in entry.get("codes", [])})
+            return normalize_profile(profile)
+
+    def load_profile_definition(self, name: str) -> dict[str, Any]:
+        from .profiles import load_profile
+
+        with self.lock():
+            return load_profile(self.profile_path(name))
+
+    def save_profile_definition(self, name: str, profile: dict[str, Any]) -> None:
+        from .profiles import save_profile
+
+        with self.lock():
+            save_profile(self.profile_path(name), profile)
 
     @staticmethod
     def new_catalog_id() -> str:

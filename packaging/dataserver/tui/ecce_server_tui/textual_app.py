@@ -571,9 +571,10 @@ class ProfilesScreen(Screen):
         try:
             name = self.app.store.safe_name(values["name"])
             destination = self.app.store.profile_path(name)
-            if destination.exists():
-                raise ValueError(f"Profile '{name}' already exists.")
-            save_profile(destination, empty_profile())
+            with self.app.store.lock():
+                if destination.exists():
+                    raise ValueError(f"Profile '{name}' already exists.")
+                self.app.store.save_profile_definition(name, empty_profile())
             self.refresh_profiles()
             self.app.push_screen(ProfileDetailScreen(name))
         except (ValueError, OSError, ProfileError, StoreError) as exc:
@@ -585,11 +586,13 @@ class ProfilesScreen(Screen):
         try:
             name = self.app.store.safe_name(values["name"])
             destination = self.app.store.profile_path(name)
-            if destination.exists():
-                self.app.notify(f"Profile '{name}' already exists. Delete it or choose another name.", severity="warning")
-                return
             source = Path(values["path"]).expanduser()
-            save_profile(destination, load_profile(source))
+            imported = load_profile(source)
+            with self.app.store.lock():
+                if destination.exists():
+                    self.app.notify(f"Profile '{name}' already exists. Delete it or choose another name.", severity="warning")
+                    return
+                self.app.store.save_profile_definition(name, imported)
             self.refresh_profiles()
             self.app.notify(f"Imported {source} as '{name}'.")
         except (ValueError, OSError, ProfileError, StoreError) as exc:
@@ -599,7 +602,9 @@ class ProfilesScreen(Screen):
         if not values:
             return
         try:
-            save_profile(Path(values["path"]).expanduser(), self.app.store.load_profile(name))
+            with self.app.store.lock():
+                profile = self.app.store.load_profile(name)
+                save_profile(Path(values["path"]).expanduser(), profile)
             self.app.notify(f"Exported profile to {values['path']}.")
         except (ValueError, OSError, ProfileError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not export profile", severity="error")
@@ -607,15 +612,16 @@ class ProfilesScreen(Screen):
     def delete_profile(self, name: str, confirmed: bool) -> None:
         if not confirmed:
             return
-        db = self.app.store.load()
-        assigned = [group for group, record in db["groups"].items() if record.get("profile") == name]
-        if assigned:
-            self.app.notify("This profile is assigned to: " + ", ".join(assigned), severity="warning")
-            return
         try:
-            self.app.store.profile_path(name).unlink()
-            db["profileCatalogs"].pop(name, None)
-            self.app.store.save(db)
+            with self.app.store.lock():
+                db = self.app.store.load()
+                assigned = [group for group, record in db["groups"].items() if record.get("profile") == name]
+                if assigned:
+                    self.app.notify("This profile is assigned to: " + ", ".join(assigned), severity="warning")
+                    return
+                self.app.store.profile_path(name).unlink()
+                db["profileCatalogs"].pop(name, None)
+                self.app.store.save(db)
             self.refresh_profiles()
             self.app.notify(f"Deleted profile '{name}'.")
         except OSError as exc:
@@ -654,7 +660,7 @@ class ProfileDetailScreen(Screen):
         self.refresh_profile_entries()
 
     def refresh_profile_entries(self) -> None:
-        self.profile = load_profile(self.app.store.profile_path(self.profile_name))
+        self.profile = self.app.store.load_profile_definition(self.profile_name)
         # Resolve once here for validation; retain the direct profile separately
         # so catalog entries stay references instead of becoming copies.
         self.app.store.load_profile(self.profile_name)
@@ -727,21 +733,22 @@ class ProfileDetailScreen(Screen):
             return
         section = "dataServers" if self.section == "servers" else "computeResources"
         try:
-            item = self.app.store.load_catalog()[section][item_id]
-            effective = self.app.store.load_profile(self.profile_name)
-            if any(existing["name"].casefold() == item["name"].casefold()
-                   for existing in effective[section]):
-                self.app.notify("This profile already contains a resource with that name.", severity="warning")
-                return
-            db = self.app.store.load()
-            assignments = db["profileCatalogs"].setdefault(
-                self.profile_name, {"dataServers": [], "computeResources": []})
-            refs = assignments.setdefault(section, [])
-            if item_id in refs:
-                self.app.notify("That catalog item is already assigned to this profile.", severity="warning")
-                return
-            refs.append(item_id)
-            self.app.store.save(db)
+            with self.app.store.lock():
+                item = self.app.store.load_catalog()[section][item_id]
+                effective = self.app.store.load_profile(self.profile_name)
+                if any(existing["name"].casefold() == item["name"].casefold()
+                       for existing in effective[section]):
+                    self.app.notify("This profile already contains a resource with that name.", severity="warning")
+                    return
+                db = self.app.store.load()
+                assignments = db["profileCatalogs"].setdefault(
+                    self.profile_name, {"dataServers": [], "computeResources": []})
+                refs = assignments.setdefault(section, [])
+                if item_id in refs:
+                    self.app.notify("That catalog item is already assigned to this profile.", severity="warning")
+                    return
+                refs.append(item_id)
+                self.app.store.save(db)
             self.refresh_profile_entries()
             self.app.notify("Shared catalog item assigned to this profile.")
         except (OSError, ValueError, ProfileError, StoreError) as exc:
@@ -758,7 +765,7 @@ class ProfileDetailScreen(Screen):
 
     def save(self) -> None:
         normalized = normalize_profile(self.profile)
-        save_profile(self.app.store.profile_path(self.profile_name), normalized)
+        self.app.store.save_profile_definition(self.profile_name, normalized)
         self.refresh_profile_entries()
         self.app.notify("Profile saved.")
 
@@ -778,11 +785,12 @@ class ProfileDetailScreen(Screen):
         try:
             source, item_id, _entry = self.visible_entries[row_index]
             if source == "catalog":
-                db = self.app.store.load()
-                section = "dataServers" if self.section == "servers" else "computeResources"
-                refs = db["profileCatalogs"].get(self.profile_name, {}).get(section, [])
-                refs.remove(item_id)
-                self.app.store.save(db)
+                with self.app.store.lock():
+                    db = self.app.store.load()
+                    section = "dataServers" if self.section == "servers" else "computeResources"
+                    refs = db["profileCatalogs"].get(self.profile_name, {}).get(section, [])
+                    refs.remove(item_id)
+                    self.app.store.save(db)
                 self.refresh_profile_entries()
                 self.app.notify("Removed shared catalog item from this profile.")
             else:
@@ -958,26 +966,27 @@ class CatalogScreen(Screen):
                 candidate = {"format": "ecce-configuration", "version": 2,
                              "dataServers": [], "computeResources": [entry], "jobCreationCodes": []}
             entry = normalize_profile(candidate)[self.section][0]
-            catalog = self.app.store.load_catalog()
-            for other_id, other in catalog[self.section].items():
-                if other_id != item_id and other["name"].casefold() == entry["name"].casefold():
-                    raise ValueError(f"A {self.section} catalog entry named '{entry['name']}' already exists.")
-            if item_id:
-                db = self.app.store.load()
-                for profile_name, refs in db["profileCatalogs"].items():
-                    if item_id not in refs.get(self.section, []):
-                        continue
-                    embedded = load_profile(self.app.store.profile_path(profile_name))[self.section]
-                    other_names = {value["name"].casefold() for value in embedded}
-                    other_names.update(
-                        catalog[self.section][other_ref]["name"].casefold()
-                        for other_ref in refs.get(self.section, []) if other_ref != item_id)
-                    if entry["name"].casefold() in other_names:
-                        raise ValueError(
-                            f"'{entry['name']}' would duplicate a resource in profile '{profile_name}'.")
-            item_id = item_id or self.app.store.new_catalog_id()
-            catalog[self.section][item_id] = entry
-            self.app.store.save_catalog(catalog)
+            with self.app.store.lock():
+                catalog = self.app.store.load_catalog()
+                for other_id, other in catalog[self.section].items():
+                    if other_id != item_id and other["name"].casefold() == entry["name"].casefold():
+                        raise ValueError(f"A {self.section} catalog entry named '{entry['name']}' already exists.")
+                if item_id:
+                    db = self.app.store.load()
+                    for profile_name, refs in db["profileCatalogs"].items():
+                        if item_id not in refs.get(self.section, []):
+                            continue
+                        embedded = self.app.store.load_profile_definition(profile_name)[self.section]
+                        other_names = {value["name"].casefold() for value in embedded}
+                        other_names.update(
+                            catalog[self.section][other_ref]["name"].casefold()
+                            for other_ref in refs.get(self.section, []) if other_ref != item_id)
+                        if entry["name"].casefold() in other_names:
+                            raise ValueError(
+                                f"'{entry['name']}' would duplicate a resource in profile '{profile_name}'.")
+                item_id = item_id or self.app.store.new_catalog_id()
+                catalog[self.section][item_id] = entry
+                self.app.store.save_catalog(catalog)
             self.refresh_catalog()
             self.app.notify("Shared catalog definition saved. Profiles using it will see this update.")
         except (OSError, ValueError, KeyError, TypeError, ProfileError, StoreError) as exc:
@@ -986,15 +995,20 @@ class CatalogScreen(Screen):
     def delete_item(self, item_id: str, confirmed: bool) -> None:
         if not confirmed:
             return
-        db = self.app.store.load()
-        assigned = [profile for profile, refs in db["profileCatalogs"].items()
-                    if item_id in refs.get(self.section, [])]
-        if assigned:
-            self.app.notify("Remove this item from profiles first: " + ", ".join(sorted(assigned)), severity="warning")
+        try:
+            with self.app.store.lock():
+                db = self.app.store.load()
+                assigned = [profile for profile, refs in db["profileCatalogs"].items()
+                            if item_id in refs.get(self.section, [])]
+                if assigned:
+                    self.app.notify("Remove this item from profiles first: " + ", ".join(sorted(assigned)), severity="warning")
+                    return
+                catalog = self.app.store.load_catalog()
+                del catalog[self.section][item_id]
+                self.app.store.save_catalog(catalog)
+        except (KeyError, StoreError) as exc:
+            self.app.notify(str(exc), title="Could not delete catalog definition", severity="error")
             return
-        catalog = self.app.store.load_catalog()
-        del catalog[self.section][item_id]
-        self.app.store.save_catalog(catalog)
         self.refresh_catalog()
         self.app.notify("Deleted shared catalog definition.")
 
