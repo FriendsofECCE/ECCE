@@ -16,7 +16,7 @@
 # other ai.<code> scripts.  crest is semiempirical: no basis set, no -b.
 ################################################################################
 
-from ai_common import Generator, main, matches, numeric, scalar
+from ai_common import Generator, main, matches, numeric, ranges, scalar
 
 
 class Crest(Generator):
@@ -92,21 +92,10 @@ class Crest(Generator):
         # GFN-FF and takes the GFN2 energy, as CREST does.
         opt, sp = {b'GFN2-xTB': (b'--gfn 2', b''), b'GFN-FF': (b'--gfnff', b''),
                    b'GFN2//GFN-FF': (b'--gfnff', b'--gfn 2')}[self.value('Theory')]
-        lines = [b'$hostguest', b'host ' + self._ranges(host), b'guest ' + self._ranges(guest),
+        lines = [b'$hostguest', b'host ' + ranges(host), b'guest ' + ranges(guest),
                  b'hostcharge %d' % hq, b'hostuhf ' + self.Unpaired(), b'guestcharge %d' % int(gq),
                  b'opt ' + opt, b'sp ' + sp, b'solvent ' + b' '.join(self._solvent_options()), b'$end', b'']
         return b'\n'.join(l.rstrip() for l in lines)
-
-    @staticmethod
-    def _ranges(atoms):
-        out, i, atoms = [], 0, sorted(atoms)
-        while i < len(atoms):
-            j = i
-            while j + 1 < len(atoms) and atoms[j + 1] == atoms[j] + 1:
-                j += 1
-            out.append(b'%d' % (atoms[i] + 1) + (b'-%d' % (atoms[j] + 1) if j > i else b''))
-            i = j + 1
-        return b','.join(out)
 
     # CREST 3.0.2 offers the composite method only in its legacy driver.
     # CREST places protons from localised orbitals, which GFN-FF has none of.

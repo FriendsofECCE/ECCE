@@ -31,6 +31,18 @@ def matches(pattern, value):
     return re.search(pattern, value) is not None
 
 
+def ranges(atoms):
+    """Atom numbers from 1, sorted and compressed: b'1-5,9'."""
+    out, i, atoms = [], 0, sorted(atoms)
+    while i < len(atoms):
+        j = i
+        while j + 1 < len(atoms) and atoms[j + 1] == atoms[j] + 1:
+            j += 1
+        out.append(b'%d' % (atoms[i] + 1) + (b'-%d' % (atoms[j] + 1) if j > i else b''))
+        i = j + 1
+    return b','.join(out)
+
+
 class GeneratorError(Exception):
     def __init__(self, message, status=errno.ENOTTY):
         # Perl retains the stream ioctl errno when a resolver dies.

@@ -89,6 +89,19 @@ Result settled(const Molecule& mol, const Options& opt, Eigen::VectorXd& state, 
 Optimised relax(const Molecule& start, const Options& options, bool coarse, int maxSteps) {
   Optimised out;
   out.mol = start;
+  if (start.size() == 1) {  // a lone atom has nothing to optimise: the energy is the result
+    Options opt = options;
+    opt.tolerance = std::max(opt.tolerance, kLooseTolerance);
+    Eigen::VectorXd state;
+    std::ostringstream unused;
+    try {
+      out.energy = settled(start, opt, state, unused).e.total();
+      out.converged = true;
+    } catch (const NoCharges&) {
+      out.energy = 0;
+    }
+    return out;
+  }
   qm::OptOptions geo;
   geo.set_convergence("tight");
   if (coarse) {

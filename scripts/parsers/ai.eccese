@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import re
 
-from ai_common import Generator, WS, main, numeric, scalar
+from ai_common import Generator, WS, main, matches, numeric, ranges, scalar
 
 TWO_ENDS = b'Transition State (Two Ends)'
 RUNTYPES = {b'Energy': b'energy', b'Geometry': b'optimize', b'Vibration': b'frequency', b'GeoVib': b'optfreq',
@@ -37,6 +37,19 @@ class EcceSe(Generator):
 
     def Multiplicity(self, *args):
         return b'%d' % (int(self.Unpaired()) + 1)
+
+    # The guest is the Builder's split (empty: the smallest molecule); ecce-se
+    # relaxes both parts after the search, as CREST's host and guest does.
+    def hostGuestWords(self):
+        if not self.flag('ES.Runtype.HostGuest.Analyse'):
+            return []
+        host, guest = self.dockSplit()
+        if not host or not guest:
+            self.error(b'host and guest: the structure needs a host and a guest (see Guest atoms)')
+        charge = self.value('ES.Runtype.Docking.LigandCharge').strip(b' \t') or b'0'
+        if not matches(rb'^[+-]?\d+$', charge):
+            self.error(b"host and guest: guest charge '" + charge + b"' is not a whole number")
+        return [b'guest_atoms ' + ranges(guest), b'guest_charge %d' % int(charge)]
 
     def Settings(self, *args):
         lines = []
@@ -71,6 +84,7 @@ class EcceSe(Generator):
                 said = self.value('ES.Runtype.ECCESE.Conformer' + key).strip()
                 if re.match(rb'^\d*\.?\d+$' if key == 'Window' else rb'^\d+$', said) and numeric(said) > 0:
                     lines.append(word + said)
+            lines.extend(self.hostGuestWords())
         if self.value('RunType') == b'Protonation Sites':
             said = self.value('ES.Runtype.ECCESE.ProtonationWindow').strip()
             if re.match(rb'^\d*\.?\d+$', said) and numeric(said) > 0:

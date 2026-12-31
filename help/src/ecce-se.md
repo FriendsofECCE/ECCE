@@ -197,6 +197,25 @@ arrangement of several molecules. The output contains a remark in both cases. Fo
 such rings, complexes and long chains, [CREST](crest.md) or the run type
 `Conformer Search (GOAT)` of ORCA is the appropriate method.
 
+**Host and Guest** is for a small molecule bound to a larger one. Build both as
+one structure, tick **Guest position and interaction energy** under
+**Runtype Details...** and, if the guest is not the smallest separate molecule,
+give its **Guest atoms**, such as `1-5,9`. The **Guest charge** (0 by default)
+is taken from the charge of the calculation; the host gets the rest of the
+charge and all unpaired electrons, and the guest must be a closed shell.
+
+After the search, the host and the guest of the lowest conformer are each
+relaxed on their own with the same method and solvent. The Conformers panel
+then has two more columns for every conformer: **E int**, the energy of the
+conformer minus those of the relaxed host and guest (negative: bound), and
+**Guest**, *inside* or *outside* with the depth in Å, which is how far the
+centre of the guest lies inside the convex hull of the host's atoms (negative:
+outside). Each part is relaxed from its shape in the lowest conformer, which
+is not necessarily the lowest conformer of the free host. The search does not
+often move the guest from one site to another, so start one calculation with
+the guest inside and one with it outside, and compare them. The same analysis
+is given by [CREST](crest.md).
+
 
 ## Protonation sites
 

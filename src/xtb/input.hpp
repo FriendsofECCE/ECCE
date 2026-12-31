@@ -9,6 +9,8 @@
 //     conf_window 25                  (kJ/mol, conformers)
 //     conf_starts 200                 (most start structures)
 //     conf_seed 1                     (of the random selection)
+//     guest_atoms 7-9                 (atom numbers, ranges as 1-5,9; conformers: host and guest analysis)
+//     guest_charge 0                  (of the guest; the host has the rest)
 //     prot_window 120                 (kJ/mol, protonate)
 //     taut_window 120                 (kJ/mol, tautomerize)
 //     shell_solvent water             (or methanol, acetonitrile; solvate)
