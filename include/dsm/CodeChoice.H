@@ -54,6 +54,8 @@ class CodeChoice
 
     // Called after the choice changes, so a menu built earlier can be rebuilt.
     static void setListener(std::function<void()> listener);
+    // Calls the listener: something else changed what is shown (a seed).
+    static void notify();
 
     // The code a ResourceType makes calculations of, "" for other types.
     static std::string codeOfType(ResourceType* type);

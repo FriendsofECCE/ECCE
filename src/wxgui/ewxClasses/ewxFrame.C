@@ -9,6 +9,7 @@
 #include "wxgui/ewxHelpHandler.H"
 #include "wxgui/ewxWindowUtils.H"
 #include "wxgui/ewxConfig.H"
+#include "wxgui/SeedMenus.H"
 
 /**
  * Default Constructor.
@@ -67,6 +68,7 @@ bool ewxFrame::Show(bool show)
 {
    setStyles(this, false);
    if (show) {
+      SeedMenus::apply(GetMenuBar());
       fitToScreen();
       if (!IsShown())
          ewxWindowUtils::keepOnDisplayOnceMapped(this);

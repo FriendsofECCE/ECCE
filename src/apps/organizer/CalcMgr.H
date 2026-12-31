@@ -61,6 +61,7 @@ class GlobalPrefs;
 class ewxPanel;
 class ReleaseNotice;
 class QsarWindow;
+class SeedEditor;
 
 class WxConfigureNwfsArchive;
 
@@ -742,6 +743,10 @@ protected:
   // Tools > QSAR (#996): one window per folder.
   void OnQsar(wxCommandEvent& event);
   bool p_qsarWired = false;
+  // Tools > Seed Editor (#953).
+  void OnSeedEditor(wxCommandEvent& event);
+  bool p_seedEditorWired = false;
+  SeedEditor* p_seedEditor = nullptr;
   // Tools > Compare Docking (#1373): one window per folder.
   void OnDockCompare(wxCommandEvent& event);
   bool p_dockCompareWired = false;

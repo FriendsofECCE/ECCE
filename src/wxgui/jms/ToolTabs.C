@@ -54,6 +54,7 @@
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
+#include "wxgui/SeedMenus.H"
 #include "wxgui/WxState.H"
 #include "wxgui/InProcessTools.H"
 #include "wxgui/ToolTabs.H"
@@ -642,6 +643,7 @@ void putBar(wxMenuBar *mb)
   }
   attachWindowMenu(mb);
   fillWindowMenu(mb);
+  SeedMenus::apply(mb);   // a tab's bar, which its hidden frame never showed
 }
 
 // Placement of the active tab's menus.  SwapMenuBar: the main window's

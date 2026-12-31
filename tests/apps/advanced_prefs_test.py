@@ -43,7 +43,9 @@ def run(display):
         cmds = os.path.join(work, "commands")
         with open(cmds, "w") as handle:
             handle.write("".join(c + "\n" for c, _ in STEPS))
-        result = apps.run(display, "organizer", windowTimeout=60, settle=25,
+        # Wait for the last answer: a fixed settle cut the run short on a busy host.
+        result = apps.run(display, "organizer", windowTimeout=60, settle=300,
+                          ready=apps.organizer_done(cmds),
                           env={"ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_LOCAL_DATA": data,
                                "ECCE_PYTHON_DIALOGS": "explicit"})

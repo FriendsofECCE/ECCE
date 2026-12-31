@@ -1784,6 +1784,12 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_props_test.py)
 endif()
+# Seeds (#953): the id check and the seed tables (tools/seed.py).
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_seed_ids
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/seed_ids_test.py)
+endif()
 
 # #1336: the macOS CI steps' setup commands say which of them failed.
 if(PYTHON3_EXECUTABLE AND NOT WIN32)
@@ -5723,6 +5729,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_code_choice PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Seeds (#953): Preferences > Seed, File > New, Tools, Seed Editor.
+  add_test(NAME apps_seed_organizer
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/seed_organizer_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_seed_organizer PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   add_test(NAME apps_code_choice_calced
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/code_choice_calced_test.py
@@ -8752,6 +8765,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_spectrum_csv PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Seeds (#953): the Lab 1 seed in the Builder's menus and panels.
+  add_test(NAME apps_seed_builder
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/seed_builder_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_seed_builder PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # Isotope Pattern panel: From structure, and the export of what is typed.
   add_test(NAME apps_isotope_panel
