@@ -102,7 +102,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: Angstrom
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors dft alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors dft alpha
   End=task
   begins=2 delivered=1 buffered_away=1
   block 1: begin-line=1795 fed=31 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital vectors dft alpha%19 19%double'
@@ -113,7 +113,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       values: 0.993 0.026 0.0 0.0 -0.001 0.010 0.0 0.0 0.0 -0.008 0.0 0.0 -0.008 0.0 -0.008 0.0 -0.001 0.0 -0.001 -0.210 0.469 0.0 0.0 -0.128 0.440 0.0 0.0 -0.061 0.019 0.0 0.0 -0.011 0.0 0.016 0.139 0.006 0.139 0.006 0.0 0.0 0.517 0.0 0.0 0.0 0.270 0.0 0.0 0.0 0.0 -0.071 0.0 0.0 0.0 -0.237 -0.142 0.237 0.142 -0.088 0.177 0.0 0.0 0.552 0.410 0.0 0.0 0.372 0.0 0.0 0.0 0.0 0.0 -0.052 -0.144 -0.114 -0.144 -0.114 0 ...[1846 chars]
 
 [ORBENG1]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies dft alpha
+  Begin=^(?!task_energy task_energy).*orbital energies dft alpha
   End=task
   begins=2 delivered=1 buffered_away=1
   block 1: begin-line=1775 fed=7 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital energies dft alpha%19%double'
@@ -124,7 +124,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: Hartree
 
 [ORBOCC1]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations dft alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations dft alpha
   End=task
   begins=2 delivered=1 buffered_away=1
   block 1: begin-line=1782 fed=7 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital occupations dft alpha%19%double'
@@ -150,7 +150,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       values: 5.72222075240000e+01
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=255 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -257,7 +257,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: NA
 
 [DELTAE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%iterative total energy difference
+  Begin=^(?!task_energy task_energy).*begin%iterative total energy difference
   begins=25 delivered=25 buffered_away=0
   block 1: begin-line=123 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
     key: DELTAE
@@ -421,7 +421,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: KM/Mole
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=174 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%total dipole%3%double'
     key: DIPOLE
@@ -461,7 +461,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=186 fed=2 rc=0 first-fed='-3.11553820405524e+00 0.00000000000000e+00 2.77555756156289e-17 -5.41802998942040e+00'
     key: QUADPOLE
@@ -501,7 +501,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: au
 
 [COULOMB]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%coulomb energy
+  Begin=^(?!task_energy task_energy).*begin%coulomb energy
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=258 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%coulomb energy%1%double'
     key: COULOMB
@@ -535,7 +535,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: Hartree
 
 [EXCHANGE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%exchange energy
+  Begin=^(?!task_energy task_energy).*begin%exchange energy
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=261 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%exchange energy%1%double'
     key: EXCHANGE
@@ -569,7 +569,7 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       units: Hartree
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=8 delivered=8 buffered_away=0
   block 1: begin-line=360 fed=1 rc=0 first-fed='C2v'
     key: PNTGRP
@@ -605,14 +605,14 @@ args:    '.' 'GeoVib' 'DFT' 'RDFT' '0'
       values: C1
 
 [SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
-  Begin=begin%group irrep names
+  Begin=^(?!task_energy task_energy).*begin%group irrep names
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=111 fed=6 rc=0 first-fed='task_optimize driver task_gradient%begin%group irrep names%4%char'
     (script emitted no property)
 
 [MOLAB4]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries dft alpha%
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries dft alpha%
   End=task
   begins=2 delivered=1 buffered_away=1
   block 1: begin-line=1789 fed=3 rc=0 first-fed='task_frequencies task_hessian task_hessian task_energy dft%begin%molecular orbital symmetries dft alpha%19%int'

@@ -108,7 +108,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       values: 4.22150596000000e-01
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=2 delivered=2 buffered_away=0
   block 1: begin-line=95 fed=2 rc=0 first-fed='task_energy pspw%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -122,7 +122,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       units: Hartree
 
 [TEPROP]  Script=nwchem.te  Freq=last  Skip=-  Lines=-
-  Begin=^task_energy%begin%total energy
+  Begin=^task_energy(?: (?:dft|scf))?%begin%total energy
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=206 fed=3 rc=0 first-fed='task_energy%begin%total energy%1%double'
@@ -132,7 +132,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       units: Hartree
 
 [DELTAE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%iterative total energy difference
+  Begin=^(?!task_energy task_energy).*begin%iterative total energy difference
   begins=9 delivered=9 buffered_away=0
   block 1: begin-line=41 fed=2 rc=0 first-fed='task_energy pspw%begin%iterative total energy difference%1%double'
     key: DELTAE
@@ -181,7 +181,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       units: Hartree
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=3 delivered=3 buffered_away=0
   block 1: begin-line=107 fed=2 rc=0 first-fed='task_energy pspw%begin%total dipole%3%double'
     key: DIPOLE
@@ -203,7 +203,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       units: Debye
 
 [CORRELTN]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%(?:ccsd )?correlation energy
+  Begin=^(?!task_energy task_energy).*begin%(?:ccsd )?correlation energy
   begins=2 delivered=2 buffered_away=0
   block 1: begin-line=104 fed=2 rc=0 first-fed='task_energy pspw%begin%correlation energy%1%double'
     key: CORRELTN
@@ -217,7 +217,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       units: Hartree
 
 [COULOMB]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%coulomb energy
+  Begin=^(?!task_energy task_energy).*begin%coulomb energy
   begins=2 delivered=2 buffered_away=0
   block 1: begin-line=98 fed=2 rc=0 first-fed='task_energy pspw%begin%coulomb energy%1%double'
     key: COULOMB
@@ -231,7 +231,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       units: Hartree
 
 [EXCHANGE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%exchange energy
+  Begin=^(?!task_energy task_energy).*begin%exchange energy
   begins=2 delivered=2 buffered_away=0
   block 1: begin-line=101 fed=2 rc=0 first-fed='task_energy pspw%begin%exchange energy%1%double'
     key: EXCHANGE
@@ -245,7 +245,7 @@ args:    '.' 'Car-Parrinello' 'Plane Wave' 'PSPW' '0'
       units: Hartree
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=203 fed=1 rc=0 first-fed='C1'
     key: PNTGRP

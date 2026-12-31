@@ -122,7 +122,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree/Bohr
 
 [DEWVEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=scf%begin%orbital gradient norm
+  Begin=^(?!task_energy task_energy).*scf%begin%orbital gradient norm
   begins=43 delivered=43 buffered_away=0
   block 1: begin-line=121 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%orbital gradient norm%1%double'
     key: DEWVEC
@@ -366,7 +366,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Angstrom
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=208 fed=31 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital vectors RHF%15 15%double'
@@ -377,7 +377,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       values: 0.986 0.098 0.0 0.0 -0.004 -0.050 0.0 0.0 0.008 0.002 0.009 0.002 0.009 0.002 0.009 -0.215 0.196 0.0 0.0 -0.084 0.656 0.0 0.0 -0.093 0.118 0.023 0.119 0.023 0.119 0.023 0.0 0.0 -0.251 0.286 0.0 0.002 -0.224 0.256 0.0 0.200 0.178 -0.253 -0.224 0.052 0.046 0.0 0.0 0.286 0.251 0.0 0.002 0.256 0.225 0.0 0.176 0.156 0.086 0.076 -0.262 -0.232 -0.079 0.077 0.0 0.0 0.452 0.351 0.0 0.0 0.583 -0.055 -0.055  ...[1327 chars]
 
 [ORBENG2]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies R
+  Begin=^(?!task_energy task_energy).*orbital energies R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=190 fed=6 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital energies RHF%15%double'
@@ -388,7 +388,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [ORBOCC2]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=196 fed=6 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital occupations RHF%15%double'
@@ -414,7 +414,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       values: 1.13247248500000e+00
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=16 delivered=16 buffered_away=0
   block 1: begin-line=157 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -498,7 +498,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [MULLIKEN]  Script=nwchem.mulliken  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken atomic
+  Begin=^(?!task_energy task_energy).*begin%total mulliken atomic
   End=task
   begins=16 delivered=1 buffered_away=15
   block 1: begin-line=3175 fed=4 rc=0 first-fed='task_optimize driver task_energy scf%begin%total mulliken atomic charges%5%double'
@@ -508,7 +508,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: e
 
 [MLKNSHELL]  Script=nwchem.mlknshell  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken shell
+  Begin=^(?!task_energy task_energy).*begin%total mulliken shell
   End=task
   begins=16 delivered=1 buffered_away=15
   block 1: begin-line=3179 fed=5 rc=0 first-fed='task_optimize driver task_energy scf%begin%total mulliken shell charges%11%double'
@@ -677,7 +677,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: NA
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=16 delivered=16 buffered_away=0
   block 1: begin-line=169 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%total dipole%3%double'
     key: DIPOLE
@@ -777,7 +777,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=16 delivered=16 buffered_away=0
   block 1: begin-line=178 fed=2 rc=0 first-fed='-4.52333165413459e+00 -1.54995149910461e-03 1.67515993611968e-03 -4.50687042668002e+00'
     key: QUADPOLE
@@ -877,7 +877,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: au
 
 [ONEELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%one\-electron
+  Begin=^(?!task_energy task_energy).*begin%one\-electron
   begins=16 delivered=16 buffered_away=0
   block 1: begin-line=151 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%one-electron energy%1%double'
     key: ONEELEC
@@ -961,7 +961,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [TWOELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%two\-electron
+  Begin=^(?!task_energy task_energy).*begin%two\-electron
   begins=16 delivered=16 buffered_away=0
   block 1: begin-line=154 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%two-electron energy%1%double'
     key: TWOELEC
@@ -1045,7 +1045,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=17 delivered=17 buffered_away=0
   block 1: begin-line=324 fed=1 rc=0 first-fed='C1'
     key: PNTGRP
@@ -1117,7 +1117,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       values: C1
 
 [MOLAB1]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=202 fed=3 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital symmetries RHF%15%int'

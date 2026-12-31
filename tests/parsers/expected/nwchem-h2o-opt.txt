@@ -62,7 +62,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree/Bohr
 
 [DEWVEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=scf%begin%orbital gradient norm
+  Begin=^(?!task_energy task_energy).*scf%begin%orbital gradient norm
   begins=18 delivered=18 buffered_away=0
   block 1: begin-line=92 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%orbital gradient norm%1%double'
     key: DEWVEC
@@ -171,7 +171,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Angstrom
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=182 fed=9 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital vectors RHF%7 7%double'
@@ -182,7 +182,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       values: 0.994 0.027 0.004 0.0 0.0 -0.006 -0.006 -0.233 0.834 0.129 0.0 0.0 0.158 0.159 0.0 -0.003 0.005 0.606 0.0 -0.445 0.445 0.103 -0.536 0.777 -0.005 0.0 0.279 0.277 0.0 0.0 0.0 0.0 1.000 0.0 0.0 -0.132 0.883 0.742 -0.017 0.0 -0.806 -0.786 -0.002 0.015 0.016 0.990 0.0 0.826 -0.850
 
 [ORBENG2]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies R
+  Begin=^(?!task_energy task_energy).*orbital energies R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=168 fed=4 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital energies RHF%7%double'
@@ -193,7 +193,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [ORBOCC2]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=172 fed=4 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital occupations RHF%7%double'
@@ -219,7 +219,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       values: 1.95676417000000e-01
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=134 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -253,7 +253,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [MULLIKEN]  Script=nwchem.mulliken  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken atomic
+  Begin=^(?!task_energy task_energy).*begin%total mulliken atomic
   End=task
   begins=6 delivered=1 buffered_away=5
   block 1: begin-line=1099 fed=3 rc=0 first-fed='task_optimize driver task_energy scf%begin%total mulliken atomic charges%3%double'
@@ -263,7 +263,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: e
 
 [MLKNSHELL]  Script=nwchem.mlknshell  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken shell
+  Begin=^(?!task_energy task_energy).*begin%total mulliken shell
   End=task
   begins=6 delivered=1 buffered_away=5
   block 1: begin-line=1102 fed=4 rc=0 first-fed='task_optimize driver task_energy scf%begin%total mulliken shell charges%5%double'
@@ -347,7 +347,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: NA
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=147 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%total dipole%3%double'
     key: DIPOLE
@@ -387,7 +387,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=156 fed=2 rc=0 first-fed='-4.01029434147072e+00 2.70127122672681e-03 -2.15312127660722e-18 -3.23908849331792e+00'
     key: QUADPOLE
@@ -427,7 +427,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: au
 
 [ONEELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%one\-electron
+  Begin=^(?!task_energy task_energy).*begin%one\-electron
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=128 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%one-electron energy%1%double'
     key: ONEELEC
@@ -461,7 +461,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [TWOELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%two\-electron
+  Begin=^(?!task_energy task_energy).*begin%two\-electron
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=131 fed=2 rc=0 first-fed='task_optimize driver task_gradient scf%begin%two-electron energy%1%double'
     key: TWOELEC
@@ -495,7 +495,7 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       units: Hartree
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=7 delivered=7 buffered_away=0
   block 1: begin-line=265 fed=1 rc=0 first-fed='Cs'
     key: PNTGRP
@@ -527,14 +527,14 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       values: Cs
 
 [SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
-  Begin=begin%group irrep names
+  Begin=^(?!task_energy task_energy).*begin%group irrep names
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=85 fed=4 rc=0 first-fed='task_optimize driver task_gradient scf%begin%group irrep names%2%char'
     (script emitted no property)
 
 [MOLAB1]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=176 fed=3 rc=0 first-fed='task_optimize driver task_gradient scf%begin%molecular orbital symmetries RHF%7%int'

@@ -11,7 +11,9 @@ import shutil
 import sys
 
 from ai_common import Generator, GeneratorError, main, numeric, scalar
-from atom_basis import atomSets, nwchemEcp
+from atom_basis import atomSets, ghostBasis, nwchemEcp
+from cpfrag import cpPlan
+from pertab import symbol_to_number
 from xtb_parse import options
 
 
@@ -45,6 +47,7 @@ class NWChem(Generator):
         self.basis_text = b''
         self.chemsys_name = b''
         self.gbs = iter(())
+        self.cp_fragments = []
 
     def setline(self, result):
         self.line = result
@@ -90,7 +93,7 @@ class NWChem(Generator):
     def Tasks(self, *args):
         runtype = self.value('RunType')
         rt, theory = self.RunType(self.d.get(b'RunType')), self.NWTheoryKey() or b''
-        result = b''
+        result = self.bsse()
         if (b'gradient' in rt and b'ccsd' in theory or b'gradient' in rt and b'numerical' in rt or b'freq' in rt and not re.search(rb'ccsd|tce', theory) or b'property' in rt or b'esp' in rt):
             result += b'task ' + theory + b' energy\n'
         if truth(self.value('ES.Runtype.CPMD.Restart')):
@@ -114,6 +117,19 @@ class NWChem(Generator):
         if self.value('ES.Theory.NWChem.ESPCharges') == b'1' and runtype != b'ESP' and theory in (b'scf', b'dft'):
             result += b'\ntask esp'
         return result
+
+    # NWChem runs every monomer in the complex basis and in its own basis
+    # itself, so there is one deck. Long atom lists continue with a backslash.
+    def bsse(self):
+        if not self.cp_fragments:
+            return b''
+        result = b'bsse\n'
+        for name, q, m, mode in self.cp_fragments:
+            atoms = [b'%d' % (i + 1) for i, mo in enumerate(mode) if mo == 0]
+            rows = [b' '.join(atoms[k:k + 16]) for k in range(0, len(atoms), 16)]
+            result += b'  mon ' + name.replace(b'fragment-', b'frag') + b' ' + b' \\\n    '.join(rows) + b'\n'
+            result += b'    charge ' + q + b'\n    mult ' + m + b'\n'
+        return result + b'end\n'
 
     def Charge(self, *args):
         return self.setline((b'qcharge ' if self.behavior and not self.usesBQAtoms else b'charge ') + self.value('Charge'))
@@ -292,6 +308,9 @@ class NWChem(Generator):
         # autosym aborts for a group outside NWChem's tables: an axis C7 or
         # higher, but for C7, C8 and D8h. No digit is an axis above C10.
         symmetry = truth(self.value('ES.Theory.UseSymmetry')) and not self.UsesTCE()
+        if symmetry and self.cp_fragments:
+            symmetry = False
+            sys.stdout.buffer.write(b'Symmetry is not used with the counterpoise correction: a fragment among ghost atoms has less symmetry than the complex.\n')
         group = self.value('Symmetry').strip().upper()
         if symmetry and re.match(rb'^([CDS]( .*)?|C[78][VH]|C9.*|D[79].*|D8D?|[CDS]10.*)$', group):
             symmetry = False
@@ -755,9 +774,16 @@ class NWChem(Generator):
             if b'behavior' in line: behavior = True
             if behavior and re.search(rb'bq(\S+)', line): self.usesBQAtoms = True
         self.readFrag(data['frag'])
+        if self.value('ES.Runtype.Counterpoise') == b'1' and self.value('Category') == b'NWPW':
+            raise GeneratorError(b'ai.counterpoise error: the counterpoise correction is for Gaussian basis sets, not plane waves\n', 255)
+        cp_options = dict(self.d)
+        cp_options[b'ES.Runtype.CounterpoiseOwn'] = b'0'
+        self.cp_fragments = cpPlan(base + '.frag' if 'f' in flags else '', cp_options, self.value('Charge') or b'0', lambda i: symbol_to_number.get(self.atoms[i][0].decode('latin1').capitalize(), 0))
         self.readESP(data['esp'])
         self.readConstraints(data['con'])
         self.basis_text = nwchemEcp(data['basis'], [symbol for symbol, _ in self.atoms])
+        if self.cp_fragments:
+            self.basis_text = ghostBasis(self.basis_text)
         self.gbs = iter(records(self.basis_text))
         target = values['t']
         try:

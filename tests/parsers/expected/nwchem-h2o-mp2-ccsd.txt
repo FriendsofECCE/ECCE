@@ -5,7 +5,7 @@ fixture: nwchem/h2o_mp2ccsd.eprint (643 lines)
 args:    '.' 'Energy' 'MP2' 'MP2' '0'
 
 [DEWVEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=scf%begin%orbital gradient norm
+  Begin=^(?!task_energy task_energy).*scf%begin%orbital gradient norm
   begins=6 delivered=6 buffered_away=0
   block 1: begin-line=112 fed=2 rc=0 first-fed='task_energy mp2 scf%begin%orbital gradient norm%1%double'
     key: DEWVEC
@@ -45,7 +45,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Angstrom
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=207 fed=15 rc=0 first-fed='task_energy mp2 scf%begin%molecular orbital vectors RHF%13 13%double'
@@ -56,7 +56,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       values: 0.996 0.022 0.0 0.0 -0.002 -0.008 0.0 0.0 0.002 0.0 0.002 0.0 0.002 -0.212 0.469 0.0 0.0 -0.112 0.479 0.0 0.0 -0.060 0.140 -0.008 0.140 -0.008 0.0 0.0 0.506 0.0 0.0 0.0 0.270 0.0 0.0 -0.263 -0.124 0.263 0.124 -0.076 0.181 0.0 0.0 0.551 0.307 0.0 0.0 0.403 -0.144 -0.080 -0.144 -0.080 0.0 0.0 0.0 0.642 0.0 0.0 0.0 0.510 0.0 0.0 0.0 0.0 0.0 -0.085 0.104 0.0 0.0 -0.231 1.181 0.0 0.0 -0.475 -0.058 -0.9 ...[896 chars]
 
 [ORBENG2]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies R
+  Begin=^(?!task_energy task_energy).*orbital energies R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=189 fed=6 rc=0 first-fed='task_energy mp2 scf%begin%molecular orbital energies RHF%13%double'
@@ -67,7 +67,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [ORBOCC2]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=195 fed=6 rc=0 first-fed='task_energy mp2 scf%begin%molecular orbital occupations RHF%13%double'
@@ -93,7 +93,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       values: 1.89435264000000e-01
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=154 fed=2 rc=0 first-fed='task_energy mp2 scf%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -102,7 +102,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [MULLIKEN]  Script=nwchem.mulliken  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken atomic
+  Begin=^(?!task_energy task_energy).*begin%total mulliken atomic
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=160 fed=3 rc=0 first-fed='task_energy mp2 scf%begin%total mulliken atomic charges%3%double'
@@ -112,7 +112,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: e
 
 [MLKNSHELL]  Script=nwchem.mlknshell  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken shell
+  Begin=^(?!task_energy task_energy).*begin%total mulliken shell
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=163 fed=5 rc=0 first-fed='task_energy mp2 scf%begin%total mulliken shell charges%9%double'
@@ -123,7 +123,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: e
 
 [TEPROP]  Script=nwchem.te  Freq=last  Skip=-  Lines=-
-  Begin=^task_energy%begin%total energy
+  Begin=^task_energy(?: (?:dft|scf))?%begin%total energy
   End=task
   begins=2 delivered=1 buffered_away=1
   block 1: begin-line=625 fed=3 rc=0 first-fed='task_energy%begin%total energy%1%double'
@@ -133,7 +133,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [EMP2]  Script=nwchem.emp2  Freq=all  Skip=-  Lines=-
-  Begin=ccsd%begin%mp2 energy
+  Begin=^(?!task_energy task_energy).*ccsd%begin%mp2 energy
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=497 fed=3 rc=0 first-fed='task_energy ccsd%begin%mp2 energy%1%double'
@@ -143,7 +143,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [ECCSD]  Script=nwchem.emp2  Freq=all  Skip=-  Lines=-
-  Begin=ccsd%begin%total ccsd energy
+  Begin=^(?!task_energy task_energy).*ccsd%begin%total ccsd energy
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=587 fed=3 rc=0 first-fed='task_energy ccsd%begin%total ccsd energy%1%double'
@@ -153,7 +153,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [ECCSDTPERT]  Script=nwchem.emp2  Freq=all  Skip=-  Lines=-
-  Begin=ccsd%begin%total ccsd\(t\)
+  Begin=^(?!task_energy task_energy).*ccsd%begin%total ccsd\(t\)
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=593 fed=3 rc=0 first-fed='task_energy ccsd%begin%total ccsd(t) energy%1%double'
@@ -163,7 +163,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [ECCSDTPERT2]  Script=nwchem.emp2  Freq=all  Skip=-  Lines=-
-  Begin=ccsd%begin%total ccsd\+t\(ccsd\)
+  Begin=^(?!task_energy task_energy).*ccsd%begin%total ccsd\+t\(ccsd\)
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=590 fed=3 rc=0 first-fed='task_energy ccsd%begin%total ccsd+t(ccsd) energy%1%double'
@@ -173,7 +173,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [RESIDNORM]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%(?:ccsd )?rms error
+  Begin=^(?!task_energy task_energy).*begin%(?:ccsd )?rms error
   begins=9 delivered=9 buffered_away=0
   block 1: begin-line=506 fed=2 rc=0 first-fed='task_energy ccsd%begin%ccsd rms error%1%double'
     key: RESIDNORM
@@ -213,7 +213,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       values: 7.81549290660813e-08
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=168 fed=2 rc=0 first-fed='task_energy mp2 scf%begin%total dipole%3%double'
     key: DIPOLE
@@ -223,7 +223,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=177 fed=2 rc=0 first-fed='-3.13040493500067e+00 4.49159736824455e-17 2.84494650060196e-16 -5.35817267216787e+00'
     key: QUADPOLE
@@ -233,7 +233,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: au
 
 [ONEELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%one\-electron
+  Begin=^(?!task_energy task_energy).*begin%one\-electron
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=148 fed=2 rc=0 first-fed='task_energy mp2 scf%begin%one-electron energy%1%double'
     key: ONEELEC
@@ -242,7 +242,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [TWOELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%two\-electron
+  Begin=^(?!task_energy task_energy).*begin%two\-electron
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=151 fed=2 rc=0 first-fed='task_energy mp2 scf%begin%two-electron energy%1%double'
     key: TWOELEC
@@ -251,7 +251,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [CORRELTN]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%(?:ccsd )?correlation energy
+  Begin=^(?!task_energy task_energy).*begin%(?:ccsd )?correlation energy
   begins=2 delivered=2 buffered_away=0
   block 1: begin-line=306 fed=2 rc=0 first-fed='task_energy mp2%begin%correlation energy%1%double'
     key: CORRELTN
@@ -265,7 +265,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       units: Hartree
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=2 delivered=2 buffered_away=0
   block 1: begin-line=332 fed=1 rc=0 first-fed='C2v'
     key: PNTGRP
@@ -277,14 +277,14 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       values: C2v
 
 [SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
-  Begin=begin%group irrep names
+  Begin=^(?!task_energy task_energy).*begin%group irrep names
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=103 fed=6 rc=0 first-fed='task_energy mp2 scf%begin%group irrep names%4%char'
     (script emitted no property)
 
 [MOLAB1]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries R
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries R
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=201 fed=3 rc=0 first-fed='task_energy mp2 scf%begin%molecular orbital symmetries RHF%13%int'
@@ -293,7 +293,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       values: a1 a1 b1 a1 b2 a1 b1 b1 b2 a1 a1 b1 a1
 
 [NALPHAE]  Script=nwchem.activeelectrons  Freq=last  Skip=-  Lines=-
-  Begin=begin%number of active alpha electrons%
+  Begin=^(?!task_energy task_energy).*begin%number of active alpha electrons%
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=297 fed=3 rc=0 first-fed='task_energy mp2%begin%number of active alpha electrons%1%int'
@@ -302,7 +302,7 @@ args:    '.' 'Energy' 'MP2' 'MP2' '0'
       values: 5
 
 [NBETAE]  Script=nwchem.activeelectrons  Freq=last  Skip=-  Lines=-
-  Begin=begin%number of active beta electrons%
+  Begin=^(?!task_energy task_energy).*begin%number of active beta electrons%
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=300 fed=3 rc=0 first-fed='task_energy mp2%begin%number of active beta electrons%1%int'

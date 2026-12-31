@@ -5,7 +5,7 @@ fixture: nwchem/h2o_opt_scf_failed.eprint (222 lines)
 args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors dft alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors dft alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=175 fed=9 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital vectors dft alpha%7 7%double'
@@ -16,7 +16,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       values: 0.994 0.029 0.0 0.0 -0.004 -0.007 -0.007 -0.230 0.821 0.0 0.0 -0.173 0.169 0.169 0.0 0.0 0.607 0.0 0.0 -0.447 0.447 -0.120 0.591 0.0 0.0 0.742 -0.300 -0.300 0.0 0.0 0.0 1.000 0.0 0.0 0.0 -0.122 0.777 0.0 0.0 -0.751 -0.756 -0.756 0.0 0.0 0.960 0.0 0.0 0.793 -0.793
 
 [ORBENG1]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies dft alpha
+  Begin=^(?!task_energy task_energy).*orbital energies dft alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=161 fed=4 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital energies dft alpha%7%double'
@@ -27,7 +27,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       units: Hartree
 
 [ORBOCC1]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations dft alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations dft alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=165 fed=4 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital occupations dft alpha%7%double'
@@ -37,7 +37,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       values: 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 2.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=187 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -63,7 +63,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
     (script emitted no property)
 
 [DELTAE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%iterative total energy difference
+  Begin=^(?!task_energy task_energy).*begin%iterative total energy difference
   begins=4 delivered=4 buffered_away=0
   block 1: begin-line=100 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%iterative total energy difference%1%double'
     key: DELTAE
@@ -87,7 +87,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       units: Hartree
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=133 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%total dipole%3%double'
     key: DIPOLE
@@ -97,7 +97,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=145 fed=2 rc=0 first-fed='-3.24437064162662e+00 0.00000000000000e+00 1.11022302462516e-16 -4.56933524566050e+00'
     key: QUADPOLE
@@ -107,7 +107,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       units: au
 
 [COULOMB]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%coulomb energy
+  Begin=^(?!task_energy task_energy).*begin%coulomb energy
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=190 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%coulomb energy%1%double'
     key: COULOMB
@@ -116,7 +116,7 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       units: Hartree
 
 [EXCHANGE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%exchange energy
+  Begin=^(?!task_energy task_energy).*begin%exchange energy
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=193 fed=2 rc=0 first-fed='task_optimize driver task_gradient dft%begin%exchange energy%1%double'
     key: EXCHANGE
@@ -125,14 +125,14 @@ args:    '.' 'Geometry' 'DFT' 'RDFT' '0'
       units: Hartree
 
 [SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
-  Begin=begin%group irrep names
+  Begin=^(?!task_energy task_energy).*begin%group irrep names
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=88 fed=6 rc=0 first-fed='task_optimize driver task_gradient%begin%group irrep names%4%char'
     (script emitted no property)
 
 [MOLAB4]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries dft alpha%
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries dft alpha%
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=169 fed=3 rc=0 first-fed='task_optimize driver task_gradient dft%begin%molecular orbital symmetries dft alpha%7%int'

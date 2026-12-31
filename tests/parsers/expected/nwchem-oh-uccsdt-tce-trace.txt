@@ -5,7 +5,7 @@ fixture: nwchem/oh_uccsdt.eprint (443 lines)
 args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
 
 [DEWVEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=scf%begin%orbital gradient norm
+  Begin=^(?!task_energy task_energy).*scf%begin%orbital gradient norm
   begins=4 delivered=4 buffered_away=0
   block 1: begin-line=132 fed=2 rc=0 first-fed='task_energy scf%begin%orbital gradient norm%1%double'
     key: DEWVEC
@@ -37,7 +37,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Angstrom
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors UHF alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors UHF alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=247 fed=28 rc=0 first-fed='task_energy scf%begin%molecular orbital vectors UHF alpha%17 17%double'
@@ -48,7 +48,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       values: 0.994 0.022 0.0 0.0 0.001 0.005 0.0 0.0 0.0 -0.004 0.0 0.0 -0.004 0.0 -0.005 0.0 0.0 -0.221 0.523 0.0 0.0 0.087 0.472 0.0 0.0 0.052 -0.005 0.015 0.0 0.020 0.0 0.023 0.134 -0.012 0.065 -0.149 0.0 0.0 0.553 -0.271 0.0 0.0 0.339 -0.007 -0.006 0.0 -0.016 0.0 0.056 0.258 0.131 0.0 0.0 0.181 0.665 0.0 0.0 0.120 0.440 0.0 0.0 0.0 0.013 0.0 0.048 0.0 0.0 0.0 0.0 0.0 0.645 -0.176 0.0 0.0 0.463 -0.126 0.0 0 ...[1512 chars]
 
 [MOBETA]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors UHF beta
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors UHF beta
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=295 fed=28 rc=0 first-fed='task_energy scf%begin%molecular orbital vectors UHF beta%17 17%double'
@@ -59,7 +59,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       values: 0.995 0.020 0.0 0.0 0.001 0.003 0.0 0.0 0.0 -0.003 0.0 0.0 -0.004 0.0 -0.003 0.0 0.0 -0.212 0.483 0.0 0.0 0.098 0.469 0.0 0.0 0.053 0.010 -0.018 0.0 -0.020 0.0 0.044 0.171 0.012 0.077 -0.167 0.0 0.0 0.522 -0.334 0.0 0.0 0.335 -0.010 0.007 0.0 0.002 0.0 0.046 0.270 0.158 0.0 0.0 0.627 -0.171 0.0 0.0 0.483 -0.132 0.0 0.0 0.0 0.045 0.0 -0.012 0.0 0.0 0.0 0.0 0.0 0.129 0.474 0.0 0.0 0.173 0.636 0.0 0. ...[1505 chars]
 
 [ORBENG3]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies UHF alpha
+  Begin=^(?!task_energy task_energy).*orbital energies UHF alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=227 fed=7 rc=0 first-fed='task_energy scf%begin%molecular orbital energies UHF alpha%17%double'
@@ -70,7 +70,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Hartree
 
 [ORBENGBETA2]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies UHF beta
+  Begin=^(?!task_energy task_energy).*orbital energies UHF beta
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=275 fed=7 rc=0 first-fed='task_energy scf%begin%molecular orbital energies UHF beta%17%double'
@@ -81,7 +81,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Hartree
 
 [ORBOCC3]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations UHF alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations UHF alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=234 fed=7 rc=0 first-fed='task_energy scf%begin%molecular orbital occupations UHF alpha%17%double'
@@ -91,7 +91,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       values: 1.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00 0.00000000000000e+00
 
 [ORBOCCBETA2]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations UHF beta
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations UHF beta
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=282 fed=7 rc=0 first-fed='task_energy scf%begin%molecular orbital occupations UHF beta%17%double'
@@ -117,7 +117,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       values: 2.79471148000000e-01
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=162 fed=2 rc=0 first-fed='task_energy scf%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -126,7 +126,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Hartree
 
 [MULLIKEN]  Script=nwchem.mulliken  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken atomic
+  Begin=^(?!task_energy task_energy).*begin%total mulliken atomic
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=171 fed=3 rc=0 first-fed='task_energy scf%begin%total mulliken atomic charges%2%double'
@@ -136,7 +136,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: e
 
 [MLKNSHELL]  Script=nwchem.mlknshell  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken shell
+  Begin=^(?!task_energy task_energy).*begin%total mulliken shell
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=174 fed=4 rc=0 first-fed='task_energy scf%begin%total mulliken shell charges%8%double'
@@ -147,9 +147,9 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: e
 
 [TEPROP]  Script=nwchem.te  Freq=last  Skip=-  Lines=-
-  Begin=^task_energy%begin%total energy
+  Begin=^task_energy(?: (?:dft|scf))?%begin%total energy
   End=task
-  begins=1 delivered=1 buffered_away=0
+  begins=6 delivered=1 buffered_away=5
   block 1: begin-line=425 fed=3 rc=0 first-fed='task_energy%begin%total energy%1%double'
     key: TE
       size: 1
@@ -157,7 +157,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Hartree
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=199 fed=2 rc=0 first-fed='task_energy scf%begin%total dipole%3%double'
     key: DIPOLE
@@ -167,7 +167,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=211 fed=2 rc=0 first-fed='-4.74286491989338e+00 2.25001561148826e-01 -1.04739889426860e-15 -3.97919329238906e+00'
     key: QUADPOLE
@@ -177,7 +177,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: au
 
 [ONEELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%one\-electron
+  Begin=^(?!task_energy task_energy).*begin%one\-electron
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=156 fed=2 rc=0 first-fed='task_energy scf%begin%one-electron energy%1%double'
     key: ONEELEC
@@ -186,7 +186,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Hartree
 
 [TWOELEC]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%two\-electron
+  Begin=^(?!task_energy task_energy).*begin%two\-electron
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=159 fed=2 rc=0 first-fed='task_energy scf%begin%two-electron energy%1%double'
     key: TWOELEC
@@ -195,7 +195,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       units: Hartree
 
 [S2]  Script=nwchem.scalar  Freq=last  Skip=-  Lines=2
-  Begin=begin%S\^2
+  Begin=^(?!task_energy task_energy).*begin%S\^2
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=168 fed=2 rc=0 first-fed='task_energy scf%begin%S^2%1%double'
     key: S2
@@ -203,7 +203,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       values: 7.55340454788131e-01
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=422 fed=1 rc=0 first-fed='C1'
     key: PNTGRP
@@ -211,14 +211,14 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       values: C1
 
 [SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
-  Begin=begin%group irrep names
+  Begin=^(?!task_energy task_energy).*begin%group irrep names
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=402 fed=3 rc=0 first-fed='task_energy%begin%group irrep names%1%char'
     (script emitted no property)
 
 [MOLAB2]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries UHF alpha%
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries UHF alpha%
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=241 fed=3 rc=0 first-fed='task_energy scf%begin%molecular orbital symmetries UHF alpha%17%int'
@@ -227,7 +227,7 @@ args:    '.' 'Energy' 'CC' 'UCCSD(T)' '0'
       values: a a a a a a a a a a a a a a a a a
 
 [MOLAB3]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries UHF beta%
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries UHF beta%
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=289 fed=3 rc=0 first-fed='task_energy scf%begin%molecular orbital symmetries UHF beta%17%int'

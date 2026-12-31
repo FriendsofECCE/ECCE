@@ -17,7 +17,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Angstrom
 
 [MO]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors dft alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors dft alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=271 fed=8 rc=0 first-fed='task_energy dft%begin%molecular orbital vectors dft alpha%6 6%double'
@@ -28,7 +28,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       values: 0.994 0.027 0.0 0.0 0.004 -0.008 -0.240 0.881 0.0 0.0 0.169 0.208 0.111 -0.546 0.0 0.0 0.674 0.501 0.0 0.0 0.883 -0.469 0.0 0.0 0.0 0.0 0.469 0.883 0.0 0.0 0.088 -0.593 0.0 0.0 -0.871 1.140
 
 [MOBETA]  Script=nwchem.mo  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital vectors dft beta
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital vectors dft beta
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=293 fed=8 rc=0 first-fed='task_energy dft%begin%molecular orbital vectors dft beta%6 6%double'
@@ -39,7 +39,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       values: 0.994 0.026 0.0 0.0 0.004 -0.008 -0.233 0.843 0.0 0.0 0.176 0.257 -0.123 0.593 0.0 0.0 -0.650 -0.512 0.0 0.0 0.543 0.840 0.0 0.0 0.0 0.0 0.840 -0.543 0.0 0.0 0.091 -0.604 0.0 0.0 -0.887 1.125
 
 [ORBENG1]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies dft alpha
+  Begin=^(?!task_energy task_energy).*orbital energies dft alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=257 fed=4 rc=0 first-fed='task_energy dft%begin%molecular orbital energies dft alpha%6%double'
@@ -50,7 +50,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Hartree
 
 [ORBENGBETA1]  Script=nwchem.orbeng  Freq=last  Skip=-  Lines=-
-  Begin=orbital energies dft beta
+  Begin=^(?!task_energy task_energy).*orbital energies dft beta
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=279 fed=4 rc=0 first-fed='task_energy dft%begin%molecular orbital energies dft beta%6%double'
@@ -61,7 +61,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Hartree
 
 [ORBOCC1]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations dft alpha
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations dft alpha
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=261 fed=4 rc=0 first-fed='task_energy dft%begin%molecular orbital occupations dft alpha%6%double'
@@ -71,7 +71,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       values: 1.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 1.00000000000000e+00 0.00000000000000e+00
 
 [ORBOCCBETA1]  Script=nwchem.orbocc  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital occupations dft beta
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital occupations dft beta
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=283 fed=4 rc=0 first-fed='task_energy dft%begin%molecular orbital occupations dft beta%6%double'
@@ -97,7 +97,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       values: 1.39847726000000e-01
 
 [NNREPUL]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%nuclear repulsion
+  Begin=^(?!task_energy task_energy).*begin%nuclear repulsion
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=304 fed=2 rc=0 first-fed='task_energy dft%begin%nuclear repulsion energy%1%double'
     key: NNREPUL
@@ -106,7 +106,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Hartree
 
 [MULLIKEN]  Script=nwchem.mulliken  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken atomic
+  Begin=^(?!task_energy task_energy).*begin%total mulliken atomic
   End=task
   begins=4 delivered=1 buffered_away=3
   block 1: begin-line=223 fed=3 rc=0 first-fed='task_energy dft%begin%total mulliken atomic charges%2%double'
@@ -116,7 +116,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: e
 
 [MLKNSHELL]  Script=nwchem.mlknshell  Freq=last  Skip=-  Lines=-
-  Begin=begin%total mulliken shell
+  Begin=^(?!task_energy task_energy).*begin%total mulliken shell
   End=task
   begins=4 delivered=1 buffered_away=3
   block 1: begin-line=226 fed=3 rc=0 first-fed='task_energy dft%begin%total mulliken shell charges%4%double'
@@ -127,9 +127,9 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: e
 
 [TEPROP]  Script=nwchem.te  Freq=last  Skip=-  Lines=-
-  Begin=^task_energy%begin%total energy
+  Begin=^task_energy(?: (?:dft|scf))?%begin%total energy
   End=task
-  begins=1 delivered=1 buffered_away=0
+  begins=2 delivered=1 buffered_away=1
   block 1: begin-line=337 fed=3 rc=0 first-fed='task_energy%begin%total energy%1%double'
     key: TE
       size: 1
@@ -137,7 +137,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Hartree
 
 [DELTAE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%iterative total energy difference
+  Begin=^(?!task_energy task_energy).*begin%iterative total energy difference
   begins=11 delivered=11 buffered_away=0
   block 1: begin-line=109 fed=2 rc=0 first-fed='task_energy dft%begin%iterative total energy difference%1%double'
     key: DELTAE
@@ -196,7 +196,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Hartree
 
 [DIPOLE][MP2DIPOLE]  Script=nwchem.dipole  Freq=all  Skip=-  Lines=2
-  Begin=begin%total dipole
+  Begin=^(?!task_energy task_energy).*begin%total dipole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=229 fed=2 rc=0 first-fed='task_energy dft%begin%total dipole%3%double'
     key: DIPOLE
@@ -206,7 +206,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Debye
 
 [QUADPOLE]  Script=nwchem.quadpole  Freq=all  Skip=1  Lines=2
-  Begin=begin%total quadrupole
+  Begin=^(?!task_energy task_energy).*begin%total quadrupole
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=241 fed=2 rc=0 first-fed='-3.70798594365241e+00 0.00000000000000e+00 0.00000000000000e+00 -3.70798594365241e+00'
     key: QUADPOLE
@@ -216,7 +216,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: au
 
 [COULOMB]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%coulomb energy
+  Begin=^(?!task_energy task_energy).*begin%coulomb energy
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=307 fed=2 rc=0 first-fed='task_energy dft%begin%coulomb energy%1%double'
     key: COULOMB
@@ -225,7 +225,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Hartree
 
 [EXCHANGE]  Script=nwchem.scalar  Freq=all  Skip=-  Lines=2
-  Begin=begin%exchange energy
+  Begin=^(?!task_energy task_energy).*begin%exchange energy
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=310 fed=2 rc=0 first-fed='task_energy dft%begin%exchange energy%1%double'
     key: EXCHANGE
@@ -234,7 +234,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       units: Hartree
 
 [PNTGRP]  Script=nwchem.symmetry  Freq=all  Skip=1  Lines=1
-  Begin=begin%group name
+  Begin=^(?!task_energy task_energy).*begin%group name
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=334 fed=1 rc=0 first-fed='C4v'
     key: PNTGRP
@@ -242,14 +242,14 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       values: C4v
 
 [SYMLAB]  Script=nwchem.symlab  Freq=last  Skip=-  Lines=-
-  Begin=begin%group irrep names
+  Begin=^(?!task_energy task_energy).*begin%group irrep names
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=84 fed=7 rc=0 first-fed='task_energy%begin%group irrep names%5%char'
     (script emitted no property)
 
 [MOLAB4]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries dft alpha%
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries dft alpha%
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=265 fed=3 rc=0 first-fed='task_energy dft%begin%molecular orbital symmetries dft alpha%6%int'
@@ -258,7 +258,7 @@ args:    '.' 'Energy' 'DFT' 'UDFT' '1'
       values: a1 a1 a1 e e a1
 
 [MOLAB5]  Script=nwchem.molab  Freq=last  Skip=-  Lines=-
-  Begin=begin%molecular orbital symmetries dft beta%
+  Begin=^(?!task_energy task_energy).*begin%molecular orbital symmetries dft beta%
   End=task
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=287 fed=3 rc=0 first-fed='task_energy dft%begin%molecular orbital symmetries dft beta%6%int'

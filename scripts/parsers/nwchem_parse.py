@@ -422,9 +422,28 @@ def mdprop(source, directory):
             emit(keys[i], value, units[i])
 
 
+# NWChem's bsse task runs the complex, then each monomer in its own basis and
+# among the partner's ghosts. Its own "BSSE error" line held only the first
+# monomer's term in a 7.2.3 run, so the properties come from the energies.
+def counterpoise(monomers, totals, done):
+    names = {name for name, _ in totals}
+    if not done or monomers < 2 or len(totals) != 1 + 2 * monomers or len(names) != 1 \
+            or names - {b"DFT", b"SCF"}:
+        return
+    e = [numeric(value) for _, value in totals]
+    own, ghost = sum(e[1::2]), sum(e[2::2])
+    cp, raw_ = e[0] - ghost, e[0] - own
+    for key, value in ((b"EINTCP", cp), (b"EINTRAW", raw_), (b"EBSSE", cp - raw_)):
+        emit(key, raw(format(value, ".10f")), b"Hartree")
+    cells = ["%s %.2f kJ/mol (%.2f kcal/mol)" % (label, v * 2625.499638, v * 627.5094740631)
+             for label, v in (("dE_raw", raw_), ("BSSE", cp - raw_), ("dE_CP", cp))]
+    emit(b"CPTABLE", "; ".join(cells).encode("ascii"), b"NA")
+
+
 def thermo(source):
     data, tce = {}, {}
     hessian = False
+    monomers, totals, bsse_done = None, [], False
     patterns = (
         ("temp", rb"^\s*Temperature\s+=\s+(\d+\.\d+)K"),
         ("zpe", rb"Zero-Point correction to Energy\s+=.*\(\s*(-?\d+\.\d+)\s+au\)"),
@@ -442,6 +461,17 @@ def thermo(source):
         if b"NWChem Nuclear Hessian and Frequency Analysis" in line:
             hessian = True
         found = match(rb"^\s+Total [\w()\-. ]*? energy\s+=\s+(-?\d+\.\d+)\s*$", line)
+        if b"Input BSSE Module" in line:
+            monomers, totals = 0, []
+        elif monomers is not None:
+            count = match(rb"^\s*number of monomers\s*=\s*(\d+)", line)
+            if count:
+                monomers = int(count[1])
+            total = match(rb"^\s+Total ([\w()\-. ]*?) energy\s+=\s+(-?\d+\.\d+)\s*$", line)
+            if total:
+                totals.append((total[1], total[2]))
+            if match(rb"^\s*Corrected energy\s*=", line):
+                bsse_done = True
         if hessian and "e" not in data and found:
             data["e"] = found[1]
         for key, pattern in patterns:
@@ -476,6 +506,8 @@ def thermo(source):
         if name in tce:
             emit(b"CORRELTN", tce[name], b"Hartree")
             break
+    if monomers is not None:
+        counterpoise(monomers, totals, bsse_done)
 
 
 def main(kind):
