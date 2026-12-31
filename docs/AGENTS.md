@@ -1969,7 +1969,14 @@ offered. `Codes.HandInstalled` (marker `packs`) holds the hand-installed codes a
 the last save: one installed since is ticked, one removed since is unticked (also
 when the user ticked it while it was installed), an untick of an installed one
 is kept. Packs are read at start, so the change shows in the next session.
-Test: `apps_packs_handinstalled`. Every hiding list ends with
+Test: `apps_packs_handinstalled`. `CodeChoice::upgradeOnce` (Organizer and
+Builder start, once: `Codes.Upgraded`) stores a choice for a user of 9.4-9.7
+(`Organizer.ExampleSet` set in `~/.ECCE/Organizer`) with none and no site list:
+the default (hand-installed packs included) plus each code of `Codes.Of970` in
+`data/client/config/CodeUpgrade` registered on a machine, as 9.7.0 offered
+unasked. It saves through `setShown`, so `Codes.HandInstalled` is written too
+and a pack installed by hand after the upgrade is still ticked at once. Test:
+`apps_upgrade_97`. Every hiding list ends with
 `To activate more codes, go to Edit > Preferences...` (editor bar `+N hidden`). Test hooks (Organizer
 `ECCE_TEST_ORGANIZER`): `prefs codes list|all|registered|page [hiddenfirst]|
 tick NAME on|off`; `tests/apps/code_choice_test.py`. One filter:
