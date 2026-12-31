@@ -11,6 +11,7 @@
 // The choice is per user (EcceGlobal "Codes.Shown", a string list).  With no
 // stored choice the default is ECCE's own programs (ECCE-QM, -SE, -MD, -PW,
 // MLP) and hand-installed packs, or the site's list (siteconfig/Codes).
+// Installing a pack by hand ticks its codes; removing it takes the tick away.
 /////////////////////////////////////////////////////////////////////////////
 
 #include <functional>

@@ -86,8 +86,10 @@ def makeLammpsCalc(project):
 
 def organizer(display, work, data, packdirs, commands, editor=None):
     cmds = os.path.join(work, "commands")
+    # Unasked New offers only ECCE's own programs; with every code ticked
+    # `packs codes` says which codes the packs in use bring.
     with open(cmds, "w") as handle:
-        handle.write("\n".join(commands) + "\n")
+        handle.write("\n".join(["prefs codes all"] + commands) + "\n")
     answered = apps.organizer_done(cmds)
     since = []
 

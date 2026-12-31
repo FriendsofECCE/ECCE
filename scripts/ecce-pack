@@ -387,6 +387,9 @@ def do_install(ctx, source, system=False, allow_downgrade=False, require_newer=F
         try:
             os.makedirs(target, exist_ok=True)
             tmp = tempfile.mkdtemp(prefix='.tmp-%s-' % name, dir=target)
+            # mkdtemp makes it 0700; renamed into place it would keep a
+            # system-wide pack from every account but the administrator's.
+            os.chmod(tmp, 0o755)
         except PermissionError as err:
             raise writable_error(err, target)
         except OSError as err:

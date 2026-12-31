@@ -5,7 +5,9 @@ The ECCE_TEST_ORGANIZER hook `packs codes` answers with the application
 types of the "New ... Calculation" entries.  Without packs MOPAC is not
 offered and ECCE-QM and Vina are; after `ecce-pack install` of the MOPAC pack
 (folder from ECCE_PACK_DIRS) it is; after `ecce-pack remove` it is gone again.
-Gaussian-09 is retired: not offered with its pack either.
+Gaussian-09 is retired: not offered with its pack either.  Before the user
+chooses in Preferences > Codes only ECCE's own programs are offered, so each
+launch ticks every code (`prefs codes all`) before the answer that counts.
 
 Needs a build with ECCE_CODE_PACKS=ON, an installed tree and Xvfb (same
 isolation as run_tests.py); the hook is stage 2 of #475, so until then this
@@ -29,18 +31,22 @@ import build_pack  # noqa: E402  (its folder is put on sys.path by make_fixture)
 failures = []
 
 
-def offered(display, packdirs, data, work):
+def offered(display, packdirs, data, work, default=False):
+    """The codes New offers with every code ticked in Preferences > Codes;
+    with default=True also those offered before any choice, as (default, all)."""
     cmds = os.path.join(work, "commands")
     with open(cmds, "w") as handle:
-        handle.write("packs codes\n")
+        handle.write("packs codes\nprefs codes all\npacks codes\n")
     result = apps.run(display, "organizer", windowTimeout=60, settle=25,
                       env={"ECCE_TEST_ORGANIZER": cmds, "ECCE_LOCAL_DATA": data,
                            "ECCE_PACK_DIRS": packdirs, "ECCE_PACK_NO_NETWORK": "1"})
     log = result.log or ""
-    for line in log.splitlines():
-        if "ECCE_TEST_ORGANIZER: packs codes: " in line:
-            return set(line.split("packs codes: ", 1)[1].replace(",", " ").split()), log
-    return None, log
+    answers = [set(line.split("packs codes: ", 1)[1].replace(",", " ").split())
+               for line in log.splitlines() if "ECCE_TEST_ORGANIZER: packs codes: " in line]
+    ticked = answers[1] if len(answers) > 1 else None
+    if default:
+        return (answers[0] if answers else None), ticked, log
+    return ticked, log
 
 
 def expect(ok, what, log=""):
@@ -64,10 +70,12 @@ def run(display):
         fixtures = make_fixture.build_all(os.path.join(work, "fx"))
         env = dict(os.environ, ECCE_PACK_DIRS=dirs, ECCE_HOME=str(make_fixture.REPO))
 
-        codes, log = offered(display, dirs, data, work)
-        expect(codes is not None, "the hook `packs codes` answers", log)
-        codes = codes or set()
-        expect({"ECCE-QM", "Vina"} <= codes, "no packs: ECCE-QM and Vina are offered", log)
+        unasked, codes, log = offered(display, dirs, data, work, default=True)
+        expect(unasked is not None and codes is not None, "the hook `packs codes` answers", log)
+        unasked, codes = unasked or set(), codes or set()
+        expect("ECCE-QM" in unasked and "Vina" not in unasked,
+               "no choice made: ECCE-QM is offered, Vina is not", log)
+        expect({"ECCE-QM", "Vina"} <= codes, "no packs, all ticked: ECCE-QM and Vina are offered", log)
         expect("Gaussian-09" not in codes and "MOPAC" not in codes,
                "no packs: Gaussian-09 and MOPAC are not offered", log)
 

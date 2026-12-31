@@ -352,7 +352,13 @@ over these settings, and the tab says so.
 
 Codes you have not ticked are hidden when you make a new calculation. Until
 you choose, only ECCE's own programs are ticked (ECCE-QM, ECCE-SE, ECCE-MD,
-ECCE-PW and the machine-learned potentials). Each list that hides some ends
+ECCE-PW and the machine-learned potentials). The code packs that come with
+ECCE (MOPAC, AutoDock Vina, LAMMPS, ORCA and others) stay hidden until you
+tick them. A code pack you install yourself with `ecce-pack install`, or one
+the administrator installs for every account, is ticked by the install: it
+is offered in **File > New** the next time ECCE starts. Removing that pack
+takes the tick away again; a pack you untick stays unticked. Each list that
+hides some ends
 with the entry **To activate more codes, go to Edit > Preferences...**
 (the Calculation Editor's code bar ends with **+9 hidden**), which opens this
 tab with the hidden codes at the top; tick a code and it is offered at once,
@@ -366,8 +372,8 @@ as before. **Register Machines** also leaves hidden codes out of its list;
 its **Show hidden codes** box lists them all, and saving a machine with a
 program for a hidden code ticks that code here.
 
-A new installation offers ECCE-QM and every code registered on a machine (a
-site may set another default in `siteconfig/Codes`). **Show all** ticks every
+A new installation offers ECCE's own programs and the code packs installed
+by hand (a site may set another default in `siteconfig/Codes`). **Show all** ticks every
 code; **Only registered** ticks ECCE-QM and the codes registered on a
 machine. This tab lists every supported code, hidden or not, grouped by
 type under a heading each and alphabetical within a group:

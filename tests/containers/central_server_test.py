@@ -392,8 +392,10 @@ def packs(pm, state):
     sys.path.insert(0, os.path.join(REPO, "tests", "packs"))
     import make_fixture
     import tempfile
+    # G09 1.0.0 comes with ECCE: the same version installed system-wide would be
+    # left unused, so the administrator installs a newer one (as an update would).
     with tempfile.TemporaryDirectory() as tmp:
-        blob = base64.b64encode(make_fixture.build_all(tmp)["good"].read_bytes()).decode()
+        blob = base64.b64encode(make_fixture.build_all(tmp)["newer"].read_bytes()).decode()
     for host, users in (("srv", ("root",)), ("alice", ("alice",)), ("bob", ("bob",))):
         if pm.out(host, "command -v ecce-pack")[1]:
             print("SKIP  packs: %s has no ecce-pack (build with ECCE_CODE_PACKS=ON)" % host)

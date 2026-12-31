@@ -125,6 +125,9 @@ class Ecce
       static string       codeFile(CodePart part, const string& name);
       // ResourceDescriptor fragments (config/*.xml) of installed packs.
       static std::vector<string> codeFragments();
+      // Codes of the packs in use that the user or the administrator installed
+      // (user or system layer), not the copies that come with ECCE.
+      static std::vector<string> handInstalledCodes();
       static const char*  ecceDataPathVar;    // ECCE_DATA - Data Directory
       static const char*  ecceDataPath();     // Accessor with Default
       static const char*  ecceDataLoadPath(); // ECCE_DATA/refload
