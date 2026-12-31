@@ -10408,3 +10408,13 @@ foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella
                  "ECCE_MDANALYSIS=set:$<TARGET_FILE:mdanalysis>")
   endif()
 endforeach()
+
+# No input method in any test: without GTK_IM_MODULE, GTK3 picks uim for every
+# locale ("*" in its module cache), and each GTK program a test starts leaves a
+# uim-helper-server behind, outliving the test.  Many tests build their
+# environment from os.environ rather than xdisplay.env(), so it is set here.
+get_property(_alltests DIRECTORY PROPERTY TESTS)
+if(_alltests)
+  set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+               "GTK_IM_MODULE=set:gtk-im-context-simple" "XMODIFIERS=unset:")
+endif()
