@@ -75,6 +75,14 @@ refusal text plus "use the MOs panel"), keep the old drawing.
   is a different number). The calculation's unmatched LUMO is not drawn and the
   LUMO is not judged in this view. check_pairs.py skips the pair rule for `*-lfview`
   goldens (the antibonding partners are hidden on purpose).
+  Since #162 (Andy, 2026-12-31) the view also keeps the t2g* partner of the
+  metal-heavy t2g, hides the lower of two occupied ligand sigma sets per irrep
+  (CO 4sigma; band "lower CO σ levels", its a1g*/t1u*/eg* re-paired with the
+  5sigma levels), names the case from the CALCULATED t2g Mulliken metal share
+  (`LF_SIGMA_ONLY` 0.85, else donor/acceptor by the partner's occupancy) beside
+  the title, and draws Delta_o as an arrow in the calculation column (no number
+  when the theory category is SCF: HF virtuals overestimate it, 17.4 eV for
+  Cr(CO)6). Dump lines `case:`/`deltao:`; scene calcboxes `deltao x top bottom`.
 - Phase sketches: a fragment column of several atoms of one element carries the
   sign and size of each atom's s coefficient, or its p vector, of the set's first
   orbital (`sketchPhases`, drawn by `MoDiagramCanvas::drawSketch`), in the

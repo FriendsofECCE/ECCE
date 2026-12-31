@@ -409,6 +409,17 @@ static string basisAsCodeWrites(const string& code, const string& name)
 //  levels say they are extended Hückel, so the middle column says what it is.
 //  A DFT run is named by its functional, not by the theory ("BP86", not
 //  "RDFT"); an unrestricted one is told by UKS.
+//  Hartree-Fock orbitals (theory category SCF): their virtual levels are far too
+//  high, so the Ligand-field view gives Delta_o no number.
+static bool hartreeFock(IPropCalculation *calc)
+{
+  ICalculation *esCalc = dynamic_cast<ICalculation*>(calc);
+  TTheory *theory = esCalc ? esCalc->theory() : 0;
+  const bool hf = theory && theory->category() == "SCF";
+  delete theory;
+  return hf;
+}
+
 static string levelSource(IPropCalculation *calc, bool slash = false)
 {
   ICalculation *esCalc = dynamic_cast<ICalculation*>(calc);
@@ -2154,6 +2165,8 @@ struct NoteTiers
   string about;
   string verdict;          // model against calculation (model-first diagram)
   bool verdictOk;
+  string lfCase;           // Ligand-field view: the case word (#162)
+  string deltaO;           // Ligand-field view: the Delta_o arrow, "low=.. high=.. text=.."
   NoteTiers() : verdictOk(true) {}
 };
 
@@ -2337,6 +2350,8 @@ void dumpMoDiagram(const string& path, const string& group,
   out << "about: " << escapeDumpText(tiers.about) << "\n";
   if (!tiers.verdict.empty())
     out << "verdict: " << (tiers.verdictOk ? "ok " : "differs ") << escapeDumpText(tiers.verdict) << "\n";
+  if (!tiers.lfCase.empty()) out << "case: " << tiers.lfCase << "\n";
+  if (!tiers.deltaO.empty()) out << "deltao: " << tiers.deltaO << "\n";
   dumpColumn(out, "left", left, 0, 0, 0, 0);
   dumpColumn(out, "centre", centre,
              &localisedShare, &centreOP, &mullikenMax, &normVals, &metalLigandOP);
@@ -3657,6 +3672,8 @@ void MoDiagramPanel::buildOnce()
   bool modelLfApplicable = false;
   string modelVerdict;
   bool modelVerdictOk = true;
+  string lfCase, deltaText;            // Ligand-field view (#162): the case word, the Delta_o arrow
+  double deltaLow = 0, deltaHigh = 0;
 
   if (!elements.empty() && !noCompositionFor(calc)) {
     //  OFFER THE CHOICE, AND HONOUR IT.
@@ -3779,6 +3796,7 @@ void MoDiagramPanel::buildOnce()
       in.showAll = p_showAll != 0 && p_showAll->IsChecked();
       in.ligandFieldView = p_ligandField != 0 && p_ligandField->IsChecked();
       in.piOnly = piOnlyApplied;
+      in.hfOrbitals = hartreeFock(getCalculation());
       ModelDiagram::Result mr;
       if (!ModelDiagram::build(in, moBasisFns, moSflat, moCoefficients, e,
                                wholeSpectrum, mr, mwhy)) {
@@ -3795,6 +3813,10 @@ void MoDiagramPanel::buildOnce()
       foAbout = mr.about;
       modelVerdict = mr.verdict;
       modelVerdictOk = mr.verdictOk;
+      lfCase = mr.lfCase;
+      deltaText = mr.deltaArrow ? mr.deltaText : string();
+      deltaLow = mr.deltaLowEv;
+      deltaHigh = mr.deltaHighEv;
       haveFragments = true;
       foDrawn = true;
       modelDrawn = true;
@@ -4435,6 +4457,12 @@ void MoDiagramPanel::buildOnce()
     if (modelDrawn) {
       tiers.verdict = modelVerdict;
       tiers.verdictOk = modelVerdictOk;
+      tiers.lfCase = lfCase;
+      if (!deltaText.empty()) {
+        char b[96];
+        snprintf(b, sizeof b, "low=%.2f high=%.2f text=", deltaLow, deltaHigh);
+        tiers.deltaO = b + deltaText;
+      }
       if (!group.empty() && !s.empty())
         tiers.summary += " \xC2\xB7 labels in " + FoDiagram::groupMarkup(group) +
             (fullGroup.empty() ? string() : " (lowered from " + FoDiagram::groupMarkup(fullGroup) + " by the pick)");
@@ -4541,6 +4569,7 @@ void MoDiagramPanel::buildOnce()
   p_canvas->setNotes(levelSource(getCalculation()) + tiers.summary,
                      tiers.warnings, tiers.about);
   p_canvas->setVerdict(tiers.verdict, tiers.verdictOk);
+  p_canvas->setLigandField(tiers.lfCase, deltaText, deltaLow, deltaHigh);
   if (!dumpPath.empty()) {
     dumpMoDiagram(dumpPath, group, headingFormula,
         MoFragments::fragmentationName(p_fragmentation),

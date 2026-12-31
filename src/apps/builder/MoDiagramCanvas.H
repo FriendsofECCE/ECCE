@@ -141,6 +141,8 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
       p_verdict.clear();
       p_warnings.clear();
       p_about.clear();
+      p_lfCase.clear();
+      p_deltaText.clear();
       p_headline = headline;
       p_info.clear();
       p_tips.clear();
@@ -191,6 +193,21 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     void setCalcHeader(const string& text)
     {
       p_calcHeader = text.empty() ? string("This calculation") : text;
+      Refresh();
+    }
+
+    /**
+     * Ligand-field view (#162): the case word beside the title, and the
+     * Delta_o arrow in the calculation column from `lowEv` to `highEv`
+     * (calculated energies), labelled `deltaText`; empty draws neither.
+     */
+    void setLigandField(const string& lfCase, const string& deltaText,
+                        double lowEv, double highEv)
+    {
+      p_lfCase = lfCase;
+      p_deltaText = deltaText;
+      p_deltaLow = lowEv;
+      p_deltaHigh = highEv;
       Refresh();
     }
 
@@ -624,6 +641,7 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     }
 
     static const int calcSlot = 14;
+    static const int DELTA_ROOM = 26;
 
     //  An unrestricted level is drawn twice (#1563): alpha bars with up
     //  arrows, then beta bars with down arrows at the beta energy.
@@ -821,10 +839,12 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
       dc.SetFont(*wxNORMAL_FONT);
       const int header = dc.GetTextExtent(wxString::FromUTF8(p_calcHeader.c_str())).x;
       const int axisW = 44;
-      int width = max(total + 20, header + 20) + axisW;
+      //  Room left of the bars for the Delta_o arrow and its upright label.
+      const int arrowW = p_deltaText.empty() ? 0 : DELTA_ROOM;
+      int width = max(total + 20, header + 20) + axisW + arrowW;
       width = max(width, 150);
       (void)canvasWidth;
-      const int x0 = canvasWidth - width + 8 + 6;
+      const int x0 = canvasWidth - width + 8 + 6 + arrowW;
       for (size_t k = 0; k < items.size(); k++) items[k].x = x0;
       axisX = canvasWidth - axisW + 8;
       p_calcRows = items;
@@ -916,6 +936,33 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
           }
         }
 
+      }
+
+      //  Delta_o (#162): between the drawn t2g and eg* rows, left of the bars.
+      if (!p_deltaText.empty() && !items.empty()) {
+        int lowK = -1, highK = -1;
+        for (size_t k = 0; k < items.size(); k++) {
+          if (lowK < 0 || fabs(items[k].e - p_deltaLow) < fabs(items[lowK].e - p_deltaLow)) lowK = (int)k;
+          if (highK < 0 || fabs(items[k].e - p_deltaHigh) < fabs(items[highK].e - p_deltaHigh)) highK = (int)k;
+        }
+        const int yBottom = items[lowK].y, yTop = items[highK].y;
+        if (lowK != highK && yTop < yBottom - 8) {
+          const int xa = items[0].x - 7;
+          dc.SetPen(wxPen(wxColour(60, 60, 60), 1));
+          dc.DrawLine(xa, yTop, xa, yBottom);
+          dc.DrawLine(xa, yTop, xa - 3, yTop + 6);
+          dc.DrawLine(xa, yTop, xa + 3, yTop + 6);
+          dc.DrawLine(xa, yBottom, xa - 3, yBottom - 6);
+          dc.DrawLine(xa, yBottom, xa + 3, yBottom - 6);
+          dc.SetFont(*wxSMALL_FONT);
+          dc.SetTextForeground(wxColour(60, 60, 60));
+          const wxString text = wxString::FromUTF8(p_deltaText.c_str());
+          const wxSize ext = dc.GetTextExtent(text);
+          if (ext.x < yBottom - yTop)
+            dc.DrawRotatedText(text, xa - 4 - ext.y, (yTop + yBottom)/2 + ext.x/2, 90);
+          p_calcBoxes += "deltao " + std::to_string(xa) + " " + std::to_string(yTop) + " " +
+                         std::to_string(yBottom) + "\n";
+        }
       }
 
       dc.SetFont(label);
@@ -2651,8 +2698,13 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         const wxSize tagSize = dc.GetTextExtent(tag);
         dc.SetFont(heading);
         const int tagGap = 12;
+        //  The ligand-field case (#162), in the heading font after the group.
+        const wxString caseText = p_lfCase.empty() ? wxString()
+            : wxString::FromUTF8(("\xC2\xB7 " + p_lfCase).c_str());
+        const int caseGap = caseText.empty() ? 0 : 14;
+        const int caseW = caseText.empty() ? 0 : dc.GetTextExtent(caseText).x;
         const int wide = formulaSize.x + gap + stemSize.x + subSize.x +
-                         tagGap + tagSize.x;
+                         caseGap + caseW + tagGap + tagSize.x;
         int titleX = (size.x - wide)/2;
 
         if (!formula.empty()) {
@@ -2667,6 +2719,11 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
         dc.SetFont(small);
         dc.DrawText(sub, titleX + stemSize.x,
                     6 + stemSize.y - subSize.y + 1);
+        if (!caseText.empty()) {
+          dc.SetFont(heading);
+          dc.DrawText(caseText, titleX + stemSize.x + subSize.x + caseGap, 6);
+          titleX += caseGap + caseW;
+        }
         dc.SetFont(*wxSMALL_FONT);
         dc.SetTextForeground(wxColour(190, 120, 40));
         dc.DrawText(tag, titleX + stemSize.x + subSize.x + tagGap,
@@ -3443,6 +3500,8 @@ class MoDiagramCanvas : public wxPanel, public PlotWindow, private MoLabelRows
     string p_group;
     string p_formula;
     string p_calcHeader = "This calculation";
+    string p_lfCase, p_deltaText;             // Ligand-field view (#162)
+    double p_deltaLow = 0, p_deltaHigh = 0;
 
     vector<Hit> p_hits;
     string p_info;                       // the clicked level, in the footer

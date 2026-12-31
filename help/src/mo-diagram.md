@@ -147,6 +147,24 @@ Clicking a level also writes its description under the diagram. Untick
 **Describe clicked level** to hide that text; hovering a level still shows it
 as a tip.
 
+## Ligand-field view
+
+For a transition-metal complex, tick **Ligand-field view** to draw the
+diagram as the textbook does. Empty levels that sit on the ligands, such as
+CO π*, are counted under the diagram instead of drawn. The ligand-heavy partner
+of the metal t2g (t2g*) stays, and when a ligand has two σ donor sets (CO 4σ
+and 5σ) only the upper one is drawn; the lower one is counted under the diagram
+("lower CO σ levels: 6 levels, 12 e").
+
+For an octahedral complex the word beside the title says which case the
+calculation shows, from how much of its t2g is on the metal: **σ only** when at
+least 85 % is, otherwise **π acceptor** when the ligand partner of t2g is empty
+(CO, CN⁻) and **π donor** when it is filled (halides). The text under the
+diagram gives the share. An arrow in the calculation column, between t2g and
+eg*, marks Δo and is labelled with its value ("Δo 3.9 eV"). For a Hartree–Fock
+calculation the arrow is labelled only "Δo": Hartree–Fock virtual orbitals lie
+far too high and overestimate the gap, and the text under the diagram says so.
+
 ## Saving the diagram
 
 Click a small phase sketch beside a ligand or fragment orbital to see it larger, in the top right corner of the diagram, with the atoms named and the two signs in blue and orange. A three-dimensional ligand set turns slowly about the vertical axis; click the sketch, or rest the pointer on it, to hold it. Press Esc or click anywhere else to close it.

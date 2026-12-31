@@ -366,10 +366,11 @@ struct Cluster
    double occupancy, occupancyBeta;
    bool core;                    // mostly ligand ns: core-like, never a bond of the diagram
    bool drawn, clipped, lfFold;
+   bool lfDonor;                 // Ligand-field view: a level of the lower ligand sigma stack, hidden
    double shownEnergy;
    Cluster() : energy(0), degeneracy(0), shareLeft(0), shareRight(0), op(0),
                realLevel(-1), overlap(0), character(MoLevel::NONBONDING),
-               pairing(-1), occupancy(0), occupancyBeta(-1), core(false), drawn(true), clipped(false), lfFold(false), shownEnergy(0) {}
+               pairing(-1), occupancy(0), occupancyBeta(-1), core(false), drawn(true), clipped(false), lfFold(false), lfDonor(false), shownEnergy(0) {}
 };
 
 //  The orbital character of a ligand fragment orbital, as the fragment's own
@@ -1526,6 +1527,7 @@ bool ModelDiagram::build(const Input& in,
 
    vector<string> caveats;               // tier B: one combined line
    bool lfFolded = false;
+   double caseShare = -1.0;              // Ligand-field view: the calculated t2g metal share
    //  --- what is drawn ----------------------------------------------
    const bool bandRule = !in.showAll && in.leftAtoms.size() == 1 && in.rightAtoms.size() >= 2;
    for (size_t c = 0; c < cl.size(); c++)
@@ -1603,9 +1605,17 @@ bool ModelDiagram::build(const Input& in,
          if (cl[c].shareLeft >= 0.5 && (metalHomo < 0 || cl[c].energy > cl[metalHomo].energy)) metalHomo = (int)c;
       }
       if (metalHomo < 0) metalHomo = homo;
+      //  The ligand-heavy partner of the metal-heavy t2g stays: it is the
+      //  pi interaction the diagram is drawn to show.
+      int metalT2g = -1;
+      for (size_t c = 0; c < cl.size(); c++)
+         if (lower(cl[c].irrep) == "t2g" && cl[c].shareLeft >= 0.5 &&
+             (metalT2g < 0 || cl[c].shareLeft > cl[metalT2g].shareLeft)) metalT2g = (int)c;
       if (metalHomo >= 0)
          for (size_t c = 0; c < cl.size(); c++) {
             if (!cl[c].drawn || cl[c].occupancy + std::max(0.0, cl[c].occupancyBeta) > 0.0) continue;
+            if (metalT2g >= 0 && (int)c != metalT2g && cl[c].pairing >= 0 &&
+                cl[c].pairing == cl[metalT2g].pairing) continue;
             if (cl[c].shareRight < LF_LIGAND_SHARE || cl[c].energy <= cl[metalHomo].energy) continue;
             cl[c].drawn = false;
             cl[c].lfFold = true;
@@ -1685,6 +1695,57 @@ bool ModelDiagram::build(const Input& in,
             if (!it->first.empty() && it->second >= 0.5)
                name += (name.empty() ? "" : " + ") + lower(it->first);
          sets[s].irrepName = name.empty() ? lower(best) : name;
+      }
+   }
+
+   //  The ligand-field view draws one sigma donor stack, as the textbook does:
+   //  CO gives two (4sigma and 5sigma), and the lower one goes, with the model
+   //  levels made of it.  Their antibonding partners pair with the kept stack.
+   vector<bool> lfHiddenSet(sets.size(), false);
+   if (lfView) {
+      auto sigmaOf = [&](const SetD& sd) {
+         double x = 0.0;
+         for (map<string,double>::const_iterator it = sd.chars.begin(); it != sd.chars.end(); ++it)
+            if (it->first.size() >= 2 && it->first.compare(it->first.size() - 2, 2, "\xCF\x83") == 0) x += it->second;
+         return x;
+      };
+      auto donor = [&](const SetD& sd) {
+         return sd.fragment == 1 && sd.occupancy > 0.0 && !sd.irrep.empty() &&
+                sd.nsShare < 0.5 && sigmaOf(sd) >= 0.5;
+      };
+      map<string,int> top;                       // irrep -> highest occupied sigma set
+      for (size_t s = 0; s < sets.size(); s++) {
+         if (!donor(sets[s])) continue;
+         map<string,int>::iterator it = top.find(sets[s].irrep);
+         if (it == top.end() || sets[s].energy > sets[it->second].energy) top[sets[s].irrep] = (int)s;
+      }
+      for (size_t s = 0; s < sets.size(); s++)
+         if (donor(sets[s]) && top[sets[s].irrep] != (int)s) lfHiddenSet[s] = true;
+      for (size_t c = 0; c < cl.size(); c++) {
+         if (!cl[c].drawn || cl[c].occupancy + std::max(0.0, cl[c].occupancyBeta) <= 0.0) continue;
+         double hidden = 0.0;
+         for (size_t s = 0; s < sets.size(); s++) if (lfHiddenSet[s]) hidden += cl[c].share[s];
+         if (hidden < 0.5) continue;
+         cl[c].drawn = false;
+         cl[c].lfDonor = true;
+      }
+      for (size_t a = 0; a < cl.size(); a++) {
+         if (!cl[a].drawn || cl[a].character != MoLevel::ANTIBONDING || cl[a].pairing < 0) continue;
+         bool lost = false;
+         for (size_t b = 0; b < cl.size(); b++)
+            if (b != a && cl[b].pairing == cl[a].pairing && cl[b].lfDonor) lost = true;
+         if (!lost) continue;
+         map<string,int>::iterator it = top.find(cl[a].irrep);
+         if (it == top.end()) { cl[a].pairing = -1; continue; }
+         int best = -1;
+         for (size_t b = 0; b < cl.size(); b++) {
+            if (!cl[b].drawn || cl[b].pairing >= 0 || cl[b].irrep != cl[a].irrep ||
+                cl[b].degeneracy != cl[a].degeneracy || cl[b].energy >= cl[a].energy ||
+                cl[b].occupancy + std::max(0.0, cl[b].occupancyBeta) <= 0.0) continue;
+            if (best < 0 || cl[b].share[it->second] > cl[best].share[it->second]) best = (int)b;
+         }
+         if (best >= 0 && cl[best].share[it->second] >= 0.5) cl[best].pairing = cl[a].pairing;
+         else cl[a].pairing = -1;
       }
    }
 
@@ -1805,7 +1866,7 @@ bool ModelDiagram::build(const Input& in,
       bool lined = false;
       for (size_t c = 0; c < cl.size(); c++)
          if (cl[c].drawn && cl[c].share[s] >= LINK_MIN) lined = true;
-      if (!lined || (bandRule && sets[s].nsShare >= 0.5 && !forceSet[s])) continue;
+      if (!lined || lfHiddenSet[s] || (bandRule && sets[s].nsShare >= 0.5 && !forceSet[s])) continue;
       MoColumn& col = sets[s].fragment == 0 ? out.left : out.right;
       MoLevel lv;
       lv.energy = sets[s].energy;
@@ -1904,7 +1965,7 @@ bool ModelDiagram::build(const Input& in,
       int levels = 0, coreLv = 0;
       double e = 0.0;
       for (size_t c = 0; c < cl.size(); c++) {
-         if (cl[c].drawn || tooHigh[c] || cl[c].lfFold) continue;
+         if (cl[c].drawn || tooHigh[c] || cl[c].lfFold || cl[c].lfDonor) continue;
          if ((cl[c].occupancy + std::max(0.0, cl[c].occupancyBeta) > 0.0) != (occupied == 1)) continue;
          lo = std::min(lo, cl[c].energy); hi = std::max(hi, cl[c].energy);
          levels += cl[c].degeneracy;
@@ -1950,6 +2011,29 @@ bool ModelDiagram::build(const Input& in,
          b.low = lo; b.high = hi; b.levels = levels;
          b.label = kind + " levels: " + std::to_string(levels) + (levels == 1 ? " level" : " levels") +
                    ", empty (Ligand-field view)";
+         out.right.bands.push_back(b);
+         lfFolded = true;
+      }
+      //  The lower sigma stack it hid.
+      lo = 1e30; hi = -1e30;
+      levels = 0;
+      double e = 0.0;
+      acc.clear();
+      for (size_t c = 0; c < cl.size(); c++) {
+         if (!cl[c].lfDonor) continue;
+         lo = std::min(lo, cl[c].energy); hi = std::max(hi, cl[c].energy);
+         levels += cl[c].degeneracy;
+         e += cl[c].occupancy + std::max(0.0, cl[c].occupancyBeta);
+         for (map<string,double>::iterator it = charAcc[c].begin(); it != charAcc[c].end(); ++it)
+            acc[it->first] += it->second*cl[c].degeneracy;
+      }
+      if (levels > 0) {
+         const string top = characterTag(acc, 1e9);
+         MoBand b;
+         b.low = lo; b.high = hi; b.levels = levels;
+         b.label = "lower " + (top.empty() ? string("ligand") : top) + " levels: " + std::to_string(levels) +
+                   (levels == 1 ? " level, " : " levels, ") + std::to_string((int)lround(e)) +
+                   " e (Ligand-field view)";
          out.right.bands.push_back(b);
          lfFolded = true;
       }
@@ -2088,6 +2172,56 @@ bool ModelDiagram::build(const Input& in,
       if (t2g && eg && in.leftMetal) {
          out.haveDeltaO = true;
          out.deltaCalcEv = fabs(eg->calcEnergy - t2g->calcEnergy)*HARTREE;
+         if (lfView) {
+            out.deltaArrow = true;
+            out.deltaLowEv = t2g->calcEnergy*HARTREE;
+            out.deltaHighEv = eg->calcEnergy*HARTREE;
+            out.deltaText = in.hfOrbitals ? string("\xCE\x94o") : "\xCE\x94o " + fmt("%.1f", out.deltaCalcEv) + " eV";
+         }
+      }
+      //  The case, from how much of the calculated t2g is on the metal: the
+      //  Mulliken share of the basis functions on the metal atom.
+      if (lfView && t2g && !t2g->orbitals.empty()) {
+         const double BOHR = 1.0/0.52917721067;
+         const int m = in.leftAtoms[0];
+         vector<bool> onMetal(nP, false);
+         for (size_t j = 0; j < nP; j++) {
+            double d2 = 0.0;
+            for (int k = 0; k < 3; k++) {
+               const double d = parentBasis[j].center[k] - in.coordsAng[3*m + k]*BOHR;
+               d2 += d*d;
+            }
+            onMetal[j] = d2 < 0.01;
+         }
+         double share = 0.0;
+         int n = 0;
+         for (size_t q = 0; q < t2g->orbitals.size(); q++) {
+            const int r = t2g->orbitals[q];
+            if (r < 0 || r >= (int)nMO) continue;
+            double all = 0.0, metal = 0.0;
+            for (size_t i = 0; i < nP; i++) {
+               double sc = 0.0;
+               for (size_t j = 0; j < nP; j++) sc += S[i*nP+j]*moRows[r][j];
+               all += moRows[r][i]*sc;
+               if (onMetal[i]) metal += moRows[r][i]*sc;
+            }
+            if (all > 1e-12) { share += metal/all; n++; }
+         }
+         if (n > 0) {
+            share /= n;
+            if (share >= LF_SIGMA_ONLY) out.lfCase = "\xCF\x83 only";
+            else {
+               //  Which side the ligand t2g lies on: filled below (donor) or empty above (acceptor).
+               const MoLevel* partner = 0;
+               for (size_t i = 0; i < v.size(); i++)
+                  if (v[i] != t2g && t2g->pairing >= 0 && v[i]->pairing == t2g->pairing) partner = v[i];
+               bool filled;
+               if (partner) filled = partner->calcOccupancy + std::max(0.0, partner->calcOccupancyBeta) > 0.0;
+               else filled = t2g->character == MoLevel::ANTIBONDING;
+               out.lfCase = filled ? "\xCF\x80 donor" : "\xCF\x80 acceptor";
+            }
+            caseShare = share;
+         }
       }
       int poor = 0;
       for (size_t i = 0; i < v.size(); i++) if (v[i]->calcOverlap < POOR_OVERLAP) poor++;
@@ -2104,8 +2238,12 @@ bool ModelDiagram::build(const Input& in,
    if (!in.piOnly && bondOrder(in, construct, nBond, nAnti))
       out.summary += " \xC2\xB7 bond order \xC2\xBD(" + std::to_string(nBond) + " bonding \xE2\x88\x92 " +
                      std::to_string(nAnti) + " antibonding) = " + fmt("%.3g", 0.5*(nBond - nAnti));
-   if (out.haveDeltaO)
+   if (out.haveDeltaO && out.deltaArrow && in.hfOrbitals)
+      out.summary += " \xC2\xB7 \xCE\x94o arrow without a number: Hartree\xE2\x80\x93" "Fock virtual orbitals overestimate the gap";
+   else if (out.haveDeltaO)
       out.summary += " \xC2\xB7 \xCE\x94o (this calculation): " + fmt("%.1f", out.deltaCalcEv) + " eV";
+   if (!out.lfCase.empty())
+      out.summary += " \xC2\xB7 " + out.lfCase + ": calculated t2g " + fmt("%.0f", 100.0*caseShare) + " % metal";
    if (!out.right.bands.empty()) {
       string t;
       bool plainBands = false;
@@ -2210,6 +2348,14 @@ bool ModelDiagram::build(const Input& in,
       out.about += "\n\nEach model level carries a short grey tag naming the fragment orbitals it is mostly made of "
                    "(shares of at least 20 %), such as Cr d or CO \xCF\x80*. Ligand-field view hides empty "
                    "ligand-centred levels such as CO \xCF\x80*; transitions into them are charge transfer, not d\xE2\x80\x93" "d.";
+      if (lfView)
+         out.about += " It keeps the ligand-heavy partner of the metal t2g, and of two ligand \xCF\x83 stacks "
+                      "(CO 4\xCF\x83 and 5\xCF\x83) it draws the upper one, as the textbook does. The word above the diagram "
+                      "comes from the calculated t2g: \xCF\x83 only when at least " + fmt("%.0f", 100.0*LF_SIGMA_ONLY) +
+                      " % of it is on the metal, otherwise \xCF\x80 acceptor when its ligand partner is empty and "
+                      "\xCF\x80 donor when it is filled. \xCE\x94o is the arrow in the calculation column between t2g and eg*, "
+                      "to scale; for a Hartree\xE2\x80\x93" "Fock calculation it carries no number, because Hartree\xE2\x80\x93" "Fock "
+                      "virtual orbitals lie far too high and overestimate the gap.";
       if (out.foldedAny)
          out.about += "\n\nThe levels counted in the note under the diagram are model levels that sit almost entirely on the " + rightName.formula +
                       " and take no part in the interaction; they are counted, not drawn, in the calculation's column as well. "

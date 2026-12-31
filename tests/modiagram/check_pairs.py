@@ -135,7 +135,10 @@ def check_lfview(d):
     full = centre(os.path.join(d, "orca-crco6.dump"))
     homo = max((i for i, f in enumerate(lf) if float(f["occupancy"]) > 0 and float(f["shareLeft"]) >= 0.5),
                key=lambda i: float(lf[i]["energy"]))
-    above = sorted((i for i in range(len(lf)) if float(lf[i]["energy"]) > float(lf[homo]["energy"])),
+    #  The t2g* partner of the metal t2g is drawn on purpose (#162); it is not the eg*.
+    def tstar(f):
+        return f.get("irrep", "").lower() == "t2g" and f.get("character") == "ANTIBONDING"
+    above = sorted((i for i in range(len(lf)) if float(lf[i]["energy"]) > float(lf[homo]["energy"]) and not tstar(lf[i])),
                    key=lambda i: float(lf[i]["energy"]))
     ok = bool(above) and lf[above[0]]["label"].lower().startswith("5eg*") and \
         lf[above[0]].get("tag", "").startswith("Cr d")
@@ -143,9 +146,16 @@ def check_lfview(d):
         lf[above[0]]["label"] if above else None, lf[above[0]].get("tag") if above else None,
         "ok" if ok else "FAIL (want eg*, Cr d)"))
     bad += not ok
-    hidden = [f for f in lf if float(f["occupancy"]) == 0 and float(f["shareRight"]) >= 0.5]
-    print("orca-crco6-lfview    empty levels >= 50 %% on CO drawn: %d %s" % (len(hidden), "ok" if not hidden else "FAIL"))
+    hidden = [f for f in lf if float(f["occupancy"]) == 0 and float(f["shareRight"]) >= 0.5 and not tstar(f)]
+    print("orca-crco6-lfview    empty levels >= 50 %% on CO drawn (t2g* apart): %d %s" % (len(hidden), "ok" if not hidden else "FAIL"))
     bad += bool(hidden)
+    kept = [f for f in lf if tstar(f)]
+    ok = len(kept) == 1
+    print("orca-crco6-lfview    t2g* partner drawn: %d %s" % (len(kept), "ok" if ok else "FAIL"))
+    bad += not ok
+    low = [f["label"] for f in lf if float(f["occupancy"]) > 0 and float(f["energy"]) < -0.6]
+    print("orca-crco6-lfview    lower CO sigma stack hidden: %s %s" % (low, "ok" if not low else "FAIL"))
+    bad += bool(low)
     untagged = [f["label"] for f in lf + full if "tag" not in f]
     print("orca-crco6           every model level tagged: %s" % ("ok" if not untagged else "FAIL %s" % untagged))
     bad += bool(untagged)

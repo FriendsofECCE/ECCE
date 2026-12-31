@@ -298,6 +298,7 @@ C10 axis (D7h, D8d, D10h, S10) too; Clean accepts them. NWChem has no tables for
 higher axis except C7, C8 and D8h: such a deck gets `noautosym` and a message.
 MO diagrams of groups without a character table (D7h, D8h, D8d) are drawn in C1.
 An unrestricted calculation's MO diagram draws each calculated level twice: alpha bars (up arrows) at the alpha energy, beta bars (down arrows) beside them at the beta energy (#1563); the dump (`ECCE_MODIAGRAM_DUMP`) gives `calcEnergyBeta`/`energyBeta` in Hartree.
+The MO diagram's **Ligand-field view** (`ECCE_MODIAGRAM_LFVIEW=1`; #162) of an octahedral complex names the case beside the title (`σ only` when the calculated t2g is at least 85 % metal, else `π acceptor`/`π donor` by whether t2g's ligand partner is empty or filled), keeps the t2g* partner, hides the lower of two ligand σ stacks (CO 4σ), and draws Δo as an arrow in the calculation column (`Δo 3.9 eV`; only `Δo` for Hartree–Fock). The dump adds `case: π acceptor` and `deltao: low=<t2g eV> high=<eg* eV> text=<label>`; the scene `modiagram <name> calcboxes 0` adds `deltao <x> <top> <bottom>`.
 Gaussian 16 decks name the group with two digits, `Symmetry=(PG=D06H,Loose)`
 (`PG=D6H` runs in D2h); C2, C2v and C2h give `Symmetry=Loose` only, and the
 program then uses the molecule's full group.
