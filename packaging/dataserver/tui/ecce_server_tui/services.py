@@ -1070,10 +1070,12 @@ class AdminService:
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ValueError(f"{field} must be an integer.")
             entry[field] = value
+        # Stored profiles (and get_compute_resource) carry 0/1, the forms send
+        # true/false; both must save.
         allocation = values.get("allocationAccounts", False)
-        if not isinstance(allocation, bool):
-            raise ValueError("Allocation accounts must be true or false.")
-        entry["allocationAccounts"] = allocation
+        if not isinstance(allocation, (bool, int)) or allocation not in (0, 1):
+            raise ValueError("Allocation accounts must be true/false or 0/1.")
+        entry["allocationAccounts"] = bool(allocation)
         for field in ("codes", "queues", "settings"):
             if not isinstance(values.get(field, []), list):
                 raise ValueError(f"{field} must be a JSON list.")

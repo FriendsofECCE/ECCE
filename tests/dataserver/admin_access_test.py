@@ -584,6 +584,14 @@ def case_dashsave():
         return
     saved = admin.store.load_catalog()["computeResources"][item_id]
     check(saved["nodes"] == 3, "the edited field is saved")
+    check(saved["allocationAccounts"] == 0,
+          f"allocation accounts stay off ({saved['allocationAccounts']!r})")
+    try:
+        admin.save_compute_resource(dict(values, allocationAccounts=2), item_id)
+        refused = False
+    except ValueError:
+        refused = True
+    check(refused, "an allocation-accounts value other than true/false/0/1 is refused")
     check(saved.get("moreSettings") == original["moreSettings"],
           f"the resource's moreSettings survive ({saved.get('moreSettings')!r})")
     check(saved.get("runDirectory") == "/scratch/ecce",
