@@ -48,6 +48,17 @@ CASES = {
     'water_hf_geovib': ('SCF', 'RHF', 'GeoVib', 1, WATER, '', SVP, {}),
 }
 check = Checker()
+# As PropertyInterpreter::processSize counts them; a property row's key is its first all-capitals column.
+DIMENSIONS = {'PropVector': 1, 'PropVecString': 1, 'PropTSVector': 1, 'PropTSVecString': 1, 'PropTSVecVector': 2,
+              'PropTable': 2, 'PropTSTable': 3, 'PropTSVecTable': 3, 'PropVecTable': 3}
+CLASSES = {}
+for _path in (REPO / 'data/client/config/properties', PACK / 'properties/properties'):
+    for _row in _path.read_text().splitlines():
+        _cols = [c for c in _row.split('\t') if c]
+        _cls = [c for c in _cols if c.startswith('Prop')]
+        _keys = [c for c in _cols if re.match(r'^[A-Z][A-Z0-9_]+$', c)]
+        if not _row.startswith('#') and _cls and _keys:
+            CLASSES.setdefault(_keys[0], _cls[0].split('<')[0])
 
 
 def generate(work, case):
@@ -84,9 +95,14 @@ def parse(name):
                 end += 1
             out = subprocess.run([sys.executable, str(PACK / 'parsers' / spec['Script'])], input=''.join(lines[start:end]),
                                  stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
-            for key, values, unit in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:\n(\S+)\nEND', out, re.M | re.S):
+            for key, size, values, unit in re.findall(r'^key: (\w+)\nsize:\n(.*?)\n.*?^values:\n(.*?)\nunits:\n(\S+)\nEND',
+                                                      out, re.M | re.S):
+                # The client refuses a block whose size has fewer numbers than its class has dimensions.
+                if len(size.split()) < DIMENSIONS.get(CLASSES.get(key, ''), 0):
+                    found.setdefault('refused', []).append(key)
                 found.setdefault(key, []).append([float(v) for v in values.split()])
                 found.setdefault('units', {})[key] = unit
+    check(not found.get('refused'), '%s: no block the client would refuse for its size' % name, found.get('refused'))
     return found
 
 
@@ -151,6 +167,15 @@ def main():
     check([len(opt.get(k, [])) for k in ('GEOMTRACE', 'TEVEC', 'EGRADVEC')] == [3, 3, 3],
           'one geometry, energy and gradient for each step', {k: len(v) for k, v in opt.items()})
     check(abs(opt['GEOMTRACE'][0][2] - 0.1173) < 1e-6 and near(opt['TEVEC'], opt['TE'][-1]), 'the steps are paired', opt)
+    # The output of a run through Launch, gensub and psi4_job.py (#1052), whose GEOMTRACE was refused.
+    launched = parse('water_hf_opt_launched')
+    check([len(launched.get(k, [])) for k in ('GEOMTRACE', 'TEVEC', 'EGRADVEC')] == [3, 3, 3]
+          and near(launched.get('TE'), [-75.9612828]), 'launched optimisation: a frame for each step', launched)
+    text = (DATA / 'water_hf_opt_launched.psi4out').read_text()
+    start = text.index('\t Z (Atomic Numbers)')
+    out = subprocess.run([sys.executable, str(PACK / 'parsers/psi4.results')], universal_newlines=True,
+                         input=text[start:text.index('\n\n', start) + 1], stdout=subprocess.PIPE).stdout
+    check('size:\n1 3 3\nrowlabels:\nO H H\n' in out, 'a GEOMTRACE frame is one table of named atoms', out)
     oh = parse('hydroxyl_uhf')
     check(oh.get('SPINMOM') and abs(sum(oh['SPINMOM'][0]) - 1) < 1e-3, 'spin of OH', oh)
     mp2 = parse('ammonia_mp2')
