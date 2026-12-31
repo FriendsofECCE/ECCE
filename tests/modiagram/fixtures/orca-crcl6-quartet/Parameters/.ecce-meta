@@ -2,7 +2,7 @@ BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:chargeFittingName
 BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:coordsys		Y
 BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:ecpName		
 BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:exchangeFittingName		
-BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:gbs-type		element
+BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:gbs-type		simple
 BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:name		def2-svp
 BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:numFunctions		139
 BasisSet.ecce_basisset	http://www.emsl.pnl.gov/ecce:numPrimitives		137

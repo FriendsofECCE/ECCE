@@ -446,6 +446,33 @@ class MoFragments
                                      const vector<string>& elements,
                                      vector<int>& keep);
 
+    /**
+     * How far (Angstrom) a skeleton atom may sit from its symmetry image
+     * and still count as symmetric.  Ligand hydrogens never enter (they
+     * are not in the skeleton), so this only has to absorb the noise of
+     * an unconstrained optimisation (~0.001-0.005 A), while a Jahn-Teller
+     * distortion moves two trans M-L bonds by 0.2-0.4 A and must give
+     * D4h, not Oh.  The one place this tolerance is set (#162).
+     */
+    static const double SKELETON_SYMMETRY_TOLERANCE;
+
+    /** The point group of the skeleton (indices from coordinationSkeleton());
+     *  standardCoords gets the skeleton atoms in that group's standard frame. */
+    static string skeletonGroup(const vector<double>& coords,
+                                const vector<string>& elements,
+                                const vector<int>& skeleton,
+                                vector<double> *standardCoords = 0);
+
+    /**
+     * "CoN6 core: Oh", or for a six-coordinate core in D4h with two bonds
+     * longer (shorter) than the other four, "CuN6 core: D4h, Jahn-Teller
+     * elongated" ("compressed").  Empty when there is no skeleton.
+     */
+    static string skeletonDescription(const vector<double>& coords,
+                                      const vector<string>& elements,
+                                      const vector<int>& skeleton,
+                                      const string& group);
+
     static bool linearGroupName(const vector<double>& coords,
                                 const vector<string>& elements,
                                 string& name);

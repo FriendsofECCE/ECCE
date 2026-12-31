@@ -227,17 +227,27 @@ def main():
                 check(low < -0.6, "Cr(CO)6 unticked: the lower CO σ levels are drawn (lowest %.3f Eh)" % low)
 
             #  --- [Co(NH3)6]3+, BP86: sigma only ----------------------------
-            #  Not checked for the view: with its hydrogens this fixture has no
-            #  inversion centre (each NH3 is turned the same way on +x and -x),
-            #  so no level can be labelled t2g or eg, which the default needs.
-            #  Printed only, until Andy decides whether the donor skeleton's Oh
-            #  labels should count; the charge (54 electrons) is checked.
+            #  The hydrogens break the molecule's symmetry; "octahedral" and
+            #  the d-level labels come from the CoN6 core (decision 7).
             dump, boxes = run(display, data, work, "conh36", CONH36, "DFT/RDFT", failures)
             if check(dump != "", "[Co(NH3)6]3+: the diagram was dumped"):
                 note = field(dump, "note") or ""
                 check("= 54" in note, "[Co(NH3)6]3+: 54 electrons, the charge kept (%s)"
                       % re.findall(r"= \d+", note))
-                print("info  [Co(NH3)6]3+: case %r, deltao %r" % (field(dump, "case"), field(dump, "deltao")))
+                check("CoN6 core: Oh" in dump and "the whole molecule is" in dump,
+                      "[Co(NH3)6]3+: a note names the CoN6 core (Oh) and the whole molecule's group")
+                labels = [f.get("label") or "" for f in levels(dump, "centre")]
+                check(any(l.lower().endswith("t2g") for l in labels) and
+                      any(l.lower().endswith("eg") for l in labels),
+                      "[Co(NH3)6]3+: the d levels are labelled t2g and eg (%s)" % labels)
+                check(field(dump, "case") is not None,
+                      "[Co(NH3)6]3+: opens in the Ligand-field view with no choice made")
+                check(field(dump, "case") == "σ only",
+                      "[Co(NH3)6]3+: the case word is \"σ only\" (got %r)" % field(dump, "case"))
+                d = field(dump, "deltao") or ""
+                check(re.search(r"text=Δo \d+\.\d eV$", d),
+                      "[Co(NH3)6]3+ (DFT): the Δo arrow carries its value in eV (%r)" % d)
+                check(arrowDrawn(boxes), "[Co(NH3)6]3+: the Δo arrow is drawn in the calculation column")
 
             #  --- [CrCl6]3-, UKS BP86 quartet: pi donor ------------------------
             dump, boxes = run(display, data, work, "crcl6", CRCL6, "DFT/UDFT", failures,

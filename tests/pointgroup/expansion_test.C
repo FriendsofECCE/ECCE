@@ -2,6 +2,7 @@
 //  becomes the whole molecule; a whole molecule gets no atoms, wherever it
 //  lies, and one that lost its stored group is C1 with a warning (#1541).
 //  Which of the two it is, is stored with the structure (#1542).
+#include <cctype>
 #include <cmath>
 #include <iostream>
 #include <sstream>
@@ -11,6 +12,7 @@
 #include "dsm/DeckWriter.H"
 #include "tdat/Fragment.H"
 #include "tdat/LinearPointGroup.H"
+#include "tdat/MoFragments.H"
 #include "tdat/SymmetryOps.H"
 #include "tdat/TAtm.H"
 
@@ -230,6 +232,80 @@ static Mol standard(Mol mol)
   return mol;
 }
 
+
+//  Hexaammine on a metal, every NH3 turned differently (no symmetry in the
+//  whole molecule); `stretch` lengthens the two M-N bonds along z.
+static std::vector<std::string> hexaammine(const char* metal, double stretch,
+                                           std::vector<double>& xyz)
+{
+  std::vector<std::string> el(1, metal);
+  xyz.assign(3, 0.0);
+  const double dirs[6][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+  for (int k = 0; k < 6; k++) {
+    const double* u = dirs[k];
+    const double r = 2.0 + (k >= 4 ? stretch : 0.0);
+    double v[3] = {0,0,0}, w[3];
+    v[(k/2 + 1) % 3] = 1.0;
+    w[0] = u[1]*v[2]-u[2]*v[1]; w[1] = u[2]*v[0]-u[0]*v[2]; w[2] = u[0]*v[1]-u[1]*v[0];
+    el.push_back("N");
+    for (int x = 0; x < 3; x++) xyz.push_back(r*u[x]);
+    for (int j = 0; j < 3; j++) {
+      const double phi = (17.0*k + 120.0*j)*std::acos(-1.0)/180;
+      el.push_back("H");
+      for (int x = 0; x < 3; x++)
+        xyz.push_back(r*u[x] + 1.01*(0.334*u[x] + 0.943*(std::cos(phi)*v[x] + std::sin(phi)*w[x])));
+    }
+  }
+  return el;
+}
+
+static std::string upper(std::string s)
+{
+  for (size_t i = 0; i < s.size(); i++) s[i] = (char)std::toupper(s[i]);
+  return s;
+}
+
+//  #162: the ML6 core decides "octahedral", and a Jahn-Teller core is not Oh.
+static void skeletons()
+{
+  std::vector<double> xyz;
+  std::vector<std::string> el = hexaammine("Co", 0.0, xyz);
+  std::vector<int> core;
+  const bool found = MoFragments::coordinationSkeleton(xyz, el, core);
+  check("[Co(NH3)6]3+: the skeleton is Co and six N", found && core.size() == 7);
+  const std::string g = found ? MoFragments::skeletonGroup(xyz, el, core) : "";
+  check("[Co(NH3)6]3+: the CoN6 core is Oh (" + g + ")", upper(g) == "OH");
+  Fragment f;
+  {
+    Mol mol;
+    for (size_t a = 0; a < el.size(); a++)
+      mol.push_back({el[a] == "Co" ? "Co" : el[a] == "N" ? "N" : "H", xyz[3*a], xyz[3*a+1], xyz[3*a+2]});
+    fill(f, mol, "C1");
+  }
+  const std::string whole = SymmetryOps::find(f, 0.01);
+  check("[Co(NH3)6]3+: the whole molecule is not Oh (" + whole + ")", upper(whole) != "OH");
+  const std::string d = MoFragments::skeletonDescription(xyz, el, core, g);
+  check("[Co(NH3)6]3+: described as \"CoN6 core: Oh\" (" + d + ")", d == "CoN6 core: Oh");
+
+  for (int sign = 1; sign >= -1; sign -= 2) {
+    el = hexaammine("Cu", 0.3*sign, xyz);
+    core.clear();
+    const bool ok = MoFragments::coordinationSkeleton(xyz, el, core);
+    const std::string gj = ok ? MoFragments::skeletonGroup(xyz, el, core) : "";
+    const std::string kind = sign > 0 ? "elongated" : "compressed";
+    check("Cu(NH3)6 " + kind + " by 0.3 A: the core is D4h, not Oh (" + gj + ")",
+          upper(gj) == "D4H");
+    const std::string dj = MoFragments::skeletonDescription(xyz, el, core, gj);
+    check("Cu(NH3)6 " + kind + ": described as Jahn-Teller " + kind + " (" + dj + ")",
+          dj == "CuN6 core: D4h, Jahn\xe2\x80\x93Teller " + kind);
+  }
+  //  Noise of an unconstrained optimisation stays Oh.
+  el = hexaammine("Co", 0.003, xyz);
+  core.clear();
+  MoFragments::coordinationSkeleton(xyz, el, core);
+  const std::string gn = MoFragments::skeletonGroup(xyz, el, core);
+  check("[Co(NH3)6]3+ with 0.003 A of noise: still Oh (" + gn + ")", upper(gn) == "OH");
+}
 int main()
 {
   const Mol water = {{"O", 0, 0, 0.1173}, {"H", 0, 0.7572, -0.4692},
@@ -328,6 +404,7 @@ int main()
   stored("water", water, "C2v", false);
   stored("unique part of water", water, "C2v", true);
   subgroups();
+  skeletons();
 
   std::cout << failures << " failures\n";
   return failures != 0;

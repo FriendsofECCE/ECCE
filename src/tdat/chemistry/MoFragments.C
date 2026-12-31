@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -23,6 +24,8 @@ using std::ostringstream;
 #include "tdat/Huckel.H"
 #include "tdat/MoComposition.H"
 #include "tdat/MoFragments.H"
+#include "tdat/Fragment.H"
+#include "tdat/SymmetryOps.H"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -3360,4 +3363,73 @@ bool MoFragments::build(const vector<double>& coords,
       return false;
    }
    return true;
+}
+
+const double MoFragments::SKELETON_SYMMETRY_TOLERANCE = 0.01;
+
+string MoFragments::skeletonGroup(const vector<double>& coords,
+                                  const vector<string>& elements,
+                                  const vector<int>& skeleton,
+                                  vector<double> *standardCoords)
+{
+   if (skeleton.empty()) return "";
+   Fragment bare;
+   for (size_t k = 0; k < skeleton.size(); k++) {
+      const int a = skeleton[k];
+      if (a < 0 || 3*(size_t)a + 2 >= coords.size() || (size_t)a >= elements.size()) return "";
+      const double xyz[3] = { coords[3*a], coords[3*a + 1], coords[3*a + 2] };
+      bare.addAtom(elements[a], xyz);
+   }
+   try {
+      const string g = SymmetryOps::find(bare, SKELETON_SYMMETRY_TOLERANCE);
+      if (standardCoords != 0) {
+         standardCoords->clear();
+         double *xyz = bare.coordinates();
+         if (xyz != 0) standardCoords->assign(xyz, xyz + 3*skeleton.size());
+         delete [] xyz;
+      }
+      return g;
+   } catch (...) {
+      return "";
+   }
+}
+
+string MoFragments::skeletonDescription(const vector<double>& coords,
+                                        const vector<string>& elements,
+                                        const vector<int>& skeleton,
+                                        const string& group)
+{
+   if (skeleton.size() < 2) return "";
+   map<string,int> donors;
+   for (size_t k = 1; k < skeleton.size(); k++) donors[elements[skeleton[k]]]++;
+   ostringstream text;
+   text << elements[skeleton[0]];
+   for (map<string,int>::iterator it = donors.begin(); it != donors.end(); ++it) {
+      text << it->first;
+      if (it->second > 1) text << it->second;
+   }
+   string g = group;
+   if (g.size() > 1) for (size_t i = 1; i < g.size(); i++) g[i] = (char)tolower(g[i]);
+   text << " core: " << g;
+   if (skeleton.size() == 7 && (group == "D4H" || group == "D4h")) {
+      //  Two distances of one kind, four of the other: which pair is apart.
+      vector<double> r;
+      const int m = skeleton[0];
+      for (size_t k = 1; k < skeleton.size(); k++) {
+         const int a = skeleton[k];
+         double d2 = 0.0;
+         for (int x = 0; x < 3; x++) {
+            const double d = coords[3*a + x] - coords[3*m + x];
+            d2 += d*d;
+         }
+         r.push_back(sqrt(d2));
+      }
+      sort(r.begin(), r.end());
+      const double tol = SKELETON_SYMMETRY_TOLERANCE;
+      if (r[3] - r[0] < tol && r[5] - r[4] < tol && r[4] - r[3] > tol)
+         text << ", Jahn\xe2\x80\x93Teller elongated";
+      else if (r[1] - r[0] < tol && r[5] - r[2] < tol && r[2] - r[1] > tol)
+         text << ", Jahn\xe2\x80\x93Teller compressed";
+   }
+   return text.str();
 }
