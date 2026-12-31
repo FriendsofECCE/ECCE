@@ -90,6 +90,8 @@ def main():
         vibrations(lines)
     elif 'Entropy, S' in head:
         thermo(lines)
+    elif 'Sym: GS->ES' in head:
+        excited(lines)
 
 
 def labelled(key, values, unit):
@@ -162,6 +164,58 @@ def thermo(lines):
     sigma = re.search(r'symmetry no\. = (\d+)', text)
     if sigma:
         put('THERMOSIGMA', 1, sigma.group(1), 'NA')
+
+
+def excited(lines):
+    """The four vectors of the UV-Vis panel from tdscf_excitations' table and contributions.
+
+    The contributions number the orbitals within each symmetry; ai.psi4 runs in C1, where
+    those are the MO numbers.  An output with symmetry keeps its states, without transitions.
+    Only the excitations (->) are kept: the de-excitations (<-) of full TD-DFT are small, and the
+    same pair of orbitals twice would be listed twice in the panel.
+    """
+    states, current, spin, restricted = [], None, '', True
+    for line in lines:
+        row = re.match(r'\s+(\d+)\s+\S+->\S+\s+\((\d) \S+\)\s+-?\d+\.\d+\s+(-?\d+\.\d+)\s+-?\d+\.\d+\s+(-?\d+\.\d+)',
+                       line)
+        state = re.match(r'Excited State\s+(\d+)\s+\(', line)
+        squares = re.search(r'Sums of squares: Xssq =\s*(\S+?);?(?:\s+Yssq =\s*(\S+?);)?(?:\s|$)', line)
+        pair = re.match(r'\s+(\d+)([a-z]\S*)\s+(?:\(([ab])\))?\s*(->)\s*(\d+)([a-z]\S*)\s+(?:\([ab]\))?\s+(-?\d+\.\d+)',
+                        line)
+        if row and current is None:
+            states.append(dict(ev=row.group(3), f=row.group(4), mult=row.group(2), trans=[], norm=1.0, c1=True))
+        elif state:
+            n = int(state.group(1)) - 1
+            current = states[n] if n < len(states) else None
+            spin = ''
+        elif line.startswith(('Alpha orbitals', 'Beta orbitals')):
+            restricted, spin = False, line[0].lower()
+        elif squares and current is not None and not spin:
+            x2 = float(squares.group(1))
+            current['norm'] = x2 - (float(squares.group(2)) if squares.group(2) else 0.0)
+        elif pair and current is not None:
+            if pair.group(2) != 'a' or pair.group(6) != 'a':
+                current['c1'] = False
+            occ, vir = pair.group(1), pair.group(5)
+            current['trans'].append('%s%s>%s%s:%s' % (occ, spin, vir, spin, pair.group(7)))
+    if not states:
+        return
+    for s in states:
+        if restricted:
+            # The panel doubles the weights of a "Singlet" or "Triplet" state, for squares that add up to 1/2.
+            word = 'singlet' if s['mult'] == '1' else 'triplet'
+            s['label'] = word.capitalize() if s['norm'] < 0.75 else word
+        else:
+            s['label'] = '-'
+        if not s['c1']:
+            s['trans'] = []
+    rows = ' '.join(str(n + 1) for n in range(len(states)))
+    for key, values, unit in (('EXCIENERGY', [s['ev'] for s in states], 'eV'),
+                              ('EXCIOSC', [s['f'] for s in states], 'f'),
+                              ('EXCISYM', [s['label'] for s in states], None),
+                              ('EXCITRANS', [','.join(s['trans']) or '-' for s in states], None)):
+        print('key: %s\nsize:\n%d\nrowlabels:\n%s\nvalues:\n%s' % (key, len(states), rows, ' '.join(values)))
+        print('units:\n%s\nEND' % unit if unit else 'END')
 
 
 main()

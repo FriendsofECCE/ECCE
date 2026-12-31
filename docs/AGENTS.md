@@ -5669,6 +5669,16 @@ Coupled cluster (`CC:RCCSD`, `CC:RCCSD(T)`, `CC:UCCSD`, `CC:UCCSD(T)`, Energy on
 frozen by default (`ES.Theory.SCF.FreezeCore`). Results, in hartree, from Psi4's variables: `ESCF`, `EMP2` (when
 Psi4 computed it), `CORRELTN` (the CCSD correlation energy), `ECCSD`, `ECCSDTCORR` (the (T) correction, a key of
 the pack, Components group) and `ECCSDTPERT`; `TE` is the highest level. An output made outside ECCE gives none of these.
+Excited states (`SCF:*` and `DFT:*`, Energy or Geometry; `tdscf_excitations` at the final structure):
+`ES.Theory.TDDFT.Use` = 1, `ES.Theory.TDDFT.NStates` (default 10), `ES.Theory.TDDFT.Spin` = `Singlets`, `Triplets`
+or `Singlets and triplets` (N of each; RHF/RDFT only, ignored for UHF/UDFT), `ES.Theory.TDDFT.TDA` = 1 for
+Tamm-Dancoff (CIS with HF), 0 for full TD-DFT/TD-HF. The molecule is run in C1 (`symmetry c1`) so the states
+are the lowest N of every symmetry. TPSS and wB97X-V are refused (Psi4's kernel has no meta-GGA or VV10);
+the setting is ignored for other run types and theories. Results, for the UV/Vis Spectrum panel: `EXCIENERGY`
+(eV), `EXCIOSC` (length form), `EXCISYM` (spin; `-` for UHF/UDFT) and `EXCITRANS` (`occ>vir:coefficient`, 1-based MOs; `a`/`b`
+suffix for an unrestricted reference; the excitations Psi4 prints, coefficient above 0.1, without the
+de-excitations of full TD-DFT). Lower-case `singlet`/`triplet`: Psi4's squares add up to 1. An output
+made outside ECCE in a point group keeps its states but has no `EXCITRANS` (Psi4 numbers orbitals per irrep).
 Basis sets (other theories): a set from Psi4's library is named in the input, per element when the
 elements have different sets (a def2 set brings its core potential); any other set is written out, and must
 then have no core potential. A set for a single atom is refused.

@@ -76,6 +76,17 @@ Skip=0
 End=^\s*$
 [END]
 
+# Excited states (tdscf_excitations): the table of states and the contributions after it.
+# The input closes the block on its own line: while a block is open no other entry
+# begins, so the total energy after it would be lost.
+[EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS]
+Script=psi4.results
+Begin=^\s+#\s+Sym: GS->ES \(Trans\)
+Frequency=last
+Skip=0
+End=^(ECCE excited states end|\*\*\* Psi4 exiting)
+[END]
+
 [SAPTTOT][SAPTELST][SAPTEXCH][SAPTIND][SAPTDISP]
 Script=psi4.results
 Begin=^\s+SAPT Results

@@ -30,6 +30,9 @@ class Psi4(Generator):
         runtype = self.value('RunType') or b'Energy'
         self.geometry = runtype in (b'Geometry', b'GeoVib')
         self.vibration = runtype in (b'Vibration', b'GeoVib')
+        # The dialog greys the choice for other runs and theories; a value left over is not taken.
+        self.td = (self.value('ES.Theory.TDDFT.Use') == b'1' and self.category in (b'SCF', b'DFT')
+                   and runtype in (b'Energy', b'Geometry'))
         self.multiplicity = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
         # The menu holds a word for the multiplicity or its number.
         words = {b'singlet': b'1', b'doublet': b'2', b'triplet': b'3', b'quartet': b'4', b'quintet': b'5'}
@@ -51,8 +54,10 @@ class Psi4(Generator):
             blocks = self.dimer(rows)
         else:
             blocks = [b'%s %s\n' % (self.Charge(), self.multiplicity) + b'\n'.join(rows)]
-        # Psi4 would otherwise move the molecule to a frame of its own.
-        return b'molecule {\n' + b'\n--\n'.join(blocks) + b'\nunits angstrom\nno_com\nno_reorient\n}\n'
+        # Psi4 would otherwise move the molecule to a frame of its own.  With symmetry, tdscf
+        # shares the states out between the irreps instead of finding the lowest ones.
+        c1 = b'symmetry c1\n' if self.td else b''
+        return b'molecule {\n' + b'\n--\n'.join(blocks) + b'\nunits angstrom\nno_com\nno_reorient\n' + c1 + b'}\n'
 
     def dimer(self, rows):
         ids, state = readFragments(self.fragfile)
@@ -102,6 +107,9 @@ class Psi4(Generator):
         if self.geometry:
             lines.append(b'geom_maxiter ' + (self.value('ES.Runtype.GeomOpt.Iterations') or b'50'))
             lines.append(b'g_convergence ' + OPT.get(self.value('ES.Runtype.GeomOpt.Tolerance'), b'gau'))
+        if self.td:
+            # tdscf_excitations reuses the SCF's integrals object, which Psi4 otherwise frees.
+            lines.append(b'save_jk true')
         if self.vibration:
             # Psi4 takes the pressure in Pa.
             lines.append(b't ' + (self.value('ES.Runtype.Vibration.Temperature') or b'298.15'))
@@ -122,8 +130,11 @@ class Psi4(Generator):
         if method is None:
             self.error(b'unknown functional ' + self.value('ES.Theory.DFT.XCFunctionals'))
         run = b'frequency' if self.vibration else b'optimize' if self.geometry else b'energy'
-        # Psi4 moves the molecule to the optimised geometry, where frequency() goes on.
-        first = b"optimize('%s')\n" % method if self.geometry and self.vibration else b''
+        # Psi4 moves the molecule to the optimised geometry, where frequency() goes on;
+        # excited states start from an SCF there.
+        first = b"optimize('%s')\n" % method if self.geometry and (self.vibration or self.td) else b''
+        if self.td:
+            run = b'energy'
         # The last SCF energy of the output is not always the result, so the
         # input prints the total energy itself.
         # The parts of a CC energy end on the blank line that opens the total energy's.
@@ -134,7 +145,32 @@ class Psi4(Generator):
                  % "', '".join(CC_PARTS).encode()) if self.cc else b''
         return first + (b"E, wfn = %s('%s', return_wfn=True)\n"
                         b"oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')\n" % (run, method)
-                        + parts + b"psi4.print_out('\\nECCE total energy = %.10f\\n' % E)")
+                        + parts + self.excited(method) + b"psi4.print_out('\\nECCE total energy = %.10f\\n' % E)")
+
+    def excited(self, method):
+        """tdscf_excitations, then a line that closes psi4.desc's block before the total energy."""
+        if not self.td:
+            return b''
+        if method in (b'tpss', b'wb97x-v'):
+            self.error(b'Psi4 has no excited states for %s (its kernel has no meta-GGA or VV10 functionals)'
+                       % self.value('ES.Theory.DFT.XCFunctionals'))
+        try:
+            n = int(self.value('ES.Theory.TDDFT.NStates') or b'10')
+        except ValueError:
+            n = 0
+        if n < 1:
+            self.error(b'the number of excited states must be a whole number of at least 1')
+        spin = (self.value('ES.Theory.TDDFT.Spin') or b'Singlets').lower()
+        # Psi4 has triplets for a restricted reference only.  'also' shares the
+        # states out between singlets and triplets: 2N gives the N of each that the dialog promises.
+        triplets = b'none'
+        if not self.theory.startswith(b'U'):
+            triplets = b'also' if b'and' in spin else b'only' if spin == b'triplets' else b'none'
+        states = 2 * n if triplets == b'also' else n
+        tda = b'True' if self.value('ES.Theory.TDDFT.TDA') == b'1' else b'False'
+        return (b"from psi4.driver.procrouting.response.scf_response import tdscf_excitations\n"
+                b"tdscf_excitations(wfn, states=%d, triplets='%s', tda=%s)\n"
+                b"psi4.print_out('ECCE excited states end\\n')\n" % (states, triplets, tda))
 
 
 if __name__ == '__main__':
