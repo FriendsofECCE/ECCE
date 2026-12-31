@@ -5,10 +5,14 @@ Each case runs on a throwaway $ECCE_REALUSERHOME; no Apache is needed.
 
     tests/dataserver/admin_access_test.py CASE
 
-CASE is one of: reserved, shares, lock, adduser, module.
+CASE is one of: reserved, shares, lock, adduser, module, lockinput, lockbusy,
+profilestale, recipient, bulk, deleteprofile.
 """
 
 import atexit
+import builtins
+import fcntl
+import json
 import multiprocessing
 import os
 import re
@@ -27,6 +31,7 @@ sys.path.insert(0, str(DATASERVER / "tui"))
 
 from ecce_server_tui import services  # noqa: E402
 from ecce_server_tui.store import Store, StoreError  # noqa: E402
+from ecce_server_tui.profiles import empty_profile  # noqa: E402
 
 failures = []
 
@@ -218,8 +223,318 @@ def case_module():
     check("AuthGroupFile" in access(home, "anna"), "group access is written once the module is loaded")
 
 
+
+
+# --- #1615 review: locking, profile revisions, recipients, bulk import ---
+
+def _lock_free(home):
+    """True when nobody holds admin/.lock (flock conflicts across open files)."""
+    path = home / ".ECCE" / "dataserver" / "admin" / ".lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def _classic_tui(home):
+    os.environ["ECCE_REALUSERHOME"] = str(home)
+    os.environ["ECCE_HOME"] = str(home / "no-ecce-home")
+    from ecce_server_tui.app import ServerTUI
+    return ServerTUI()
+
+
+def case_lockinput():
+    home = make_home({})
+    tui = _classic_tui(home)
+    tui.store.save_profile_definition("lab", empty_profile())
+    seen = {}
+
+    def editor(profile):
+        seen["edit"] = _lock_free(home)
+        profile["jobCreationCodes"].append("NWChem")
+
+    tui.edit_profile(("lab", None), editor)
+    check(seen.get("edit") is True, "the classic TUI does not hold the admin lock while the editor asks questions")
+    check("NWChem" in Store(home).load_profile_definition("lab")["jobCreationCodes"],
+          "the edited profile is saved")
+
+    def racing_editor(profile):
+        free = _lock_free(home)
+        seen["race"] = free
+        if free:   # with the lock held, another Store would block forever
+            other = Store(home)
+            changed = other.load_profile_definition("lab")
+            changed["jobCreationCodes"].append("ORCA")
+            other.save_profile_definition("lab", changed)
+        profile["jobCreationCodes"].append("MOPAC")
+
+    try:
+        tui.edit_profile(("lab", None), racing_editor)
+        refused = False
+    except StoreError:
+        refused = True
+    codes = Store(home).load_profile_definition("lab")["jobCreationCodes"]
+    check(seen.get("race") is True and refused and "ORCA" in codes and "MOPAC" not in codes,
+          f"an edit that raced another administrator is refused, not saved over it ({codes})")
+
+    source = home / "import.json"
+    imported = empty_profile()
+    imported["jobCreationCodes"] = ["CP2K"]
+    source.write_text(json.dumps(imported))
+    answers = iter([str(source), "lab"])
+
+    def fake_input(prompt=""):
+        if "Replace" in prompt:
+            seen["replace"] = _lock_free(home)
+            return "y"
+        return next(answers)
+
+    real_input = builtins.input
+    builtins.input = fake_input
+    try:
+        tui.import_profile()
+    finally:
+        builtins.input = real_input
+    check(seen.get("replace") is True, "the classic TUI does not hold the admin lock at the Replace? prompt")
+    check(Store(home).load_profile_definition("lab")["jobCreationCodes"] == ["CP2K"],
+          "the confirmed import replaces the profile")
+
+
+def case_lockbusy():
+    home = make_home({})
+    Store(home)
+    path = home / ".ECCE" / "dataserver" / "admin" / ".lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    code = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]);"
+            "from ecce_server_tui.store import Store, StoreError\n"
+            "try:\n    Store(Path(sys.argv[2])).load()\n"
+            "except StoreError as exc:\n    print(exc); sys.exit(3)\n")
+    try:
+        result = subprocess.run([sys.executable, "-c", code, str(DATASERVER / "tui"), str(home)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=40)
+        rc, output = result.returncode, result.stdout
+    except subprocess.TimeoutExpired:
+        rc, output = None, "still waiting after 40 s"
+    finally:
+        os.close(fd)
+    check(rc == 3 and "another administrator" in output.lower(),
+          f"a held admin lock gives a clear StoreError after a few seconds ({rc}, {output.strip()!r})")
+
+
+def case_profilestale():
+    home = make_home({})
+    store = Store(home)
+    store.save_profile_definition("lab", empty_profile())
+    stale = store.load_profile_definition("lab")
+    fresh = store.load_profile_definition("lab")
+    fresh["jobCreationCodes"].append("NWChem")
+    store.save_profile_definition("lab", fresh)
+    stale["jobCreationCodes"].append("ORCA")
+    try:
+        store.save_profile_definition("lab", stale)
+        refused = False
+    except StoreError:
+        refused = True
+    codes = store.load_profile_definition("lab")["jobCreationCodes"]
+    check(refused and codes == ["NWChem"], f"a stale profile save is refused ({codes})")
+
+    # The TUI's profile screen re-reads the profile inside the lock and
+    # removes an entry by what it is, not by a list index from earlier.
+    update = getattr(store, "update_profile_definition", None)
+    check(update is not None, "Store has update_profile_definition (reload, apply, save in one lock)")
+    if update:
+        update("lab", lambda profile: profile["jobCreationCodes"].append("ORCA"))
+        codes = store.load_profile_definition("lab")["jobCreationCodes"]
+        check(codes == ["NWChem", "ORCA"], f"update_profile_definition keeps the other change ({codes})")
+
+
+def _fake_mailer(directory):
+    log = directory / "mail-argv.json"
+    script = directory / "sendmail"
+    script.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        f"data = sys.stdin.buffer.read().decode('utf-8', 'replace')\n"
+        f"with open({str(log)!r}, 'a') as f:\n"
+        "    f.write(json.dumps({'argv': sys.argv[1:], 'stdin': data}) + '\\n')\n")
+    script.chmod(0o755)
+    return script, log
+
+
+def _fake_ecce_home(home):
+    bin_dir = home / "ecce-home" / "bin"
+    bin_dir.mkdir(parents=True)
+    adduser = bin_dir / "ecce-dataserver-adduser"
+    adduser.write_text(
+        "#!/bin/sh\ncat >/dev/null\n"
+        "[ \"$1\" = --passwd ] && exit 0\n"
+        "echo \"$2:x\" >> \"$ECCE_REALUSERHOME/.ECCE/dataserver/users\"\n")
+    adduser.chmod(0o755)
+    os.environ["ECCE_REALUSERHOME"] = str(home)
+    return home / "ecce-home"
+
+
+def case_recipient():
+    home = make_home({"anna": ("", "anna")})
+    admin = services.AdminService(home, _fake_ecce_home(home))
+    admin.store.save_profile_definition("lab", empty_profile())
+    mailer, log = _fake_mailer(home)
+    os.environ["ECCE_SENDMAIL"] = str(mailer)
+    os.environ["ECCE_TUI_FROM"] = "ecce@example.org"
+    bad = ["root,student@uni.se", "student@uni.se;root", "Anna <student@uni.se>",
+           "student@uni.se (root)", '"root"@uni.se', "a@b.se, c@d.se"]
+    for address in bad:
+        try:
+            admin.update_user("anna", {"email": address, "groups": [], "profile": "lab"})
+            refused = False
+        except ValueError:
+            refused = True
+        check(refused, f"the dashboard refuses the email address {address!r}")
+    db = admin.store.load()
+    db["users"]["anna"] = {"email": "root,student@uni.se", "groups": [], "profile": "lab"}
+    admin.store.save(db)
+    try:
+        admin.email_user_setup("anna", {"password": "secret1", "passwordAgain": "secret1",
+                                        "clientLocation": "local"})
+        refused = False
+    except ValueError:
+        refused = True
+    check(refused and not log.exists(), "a stored two-recipient address is never handed to sendmail")
+
+    admin.update_user("anna", {"email": "student@uni.se", "groups": [], "profile": "lab"})
+    admin.email_user_setup("anna", {"password": "secret1", "passwordAgain": "secret1",
+                                    "clientLocation": "local"})
+    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    argv = calls[-1]["argv"] if calls else None
+    check(argv == ["-oi", "--", "student@uni.se"],
+          f"sendmail gets exactly one explicit recipient, not -t ({argv})")
+
+    tui = _classic_tui(home)
+    log.unlink(missing_ok=True)
+    ok, _message = tui.email_user_credentials("anna", "root,student@uni.se", "secret1")
+    check(not ok and not log.exists(), "the classic TUI refuses a two-recipient address")
+    ok, message = tui.email_user_credentials("anna", "student@uni.se", "secret1")
+    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    argv = calls[-1]["argv"] if calls else None
+    check(ok and argv == ["-oi", "--", "student@uni.se"],
+          f"the classic TUI also names the one recipient ({argv}, {message!r})")
+
+
+def _bulk_admin(users=None):
+    home = make_home(users or {})
+    admin = services.AdminService(home, _fake_ecce_home(home))
+    admin.store.save_profile_definition("lab", empty_profile())
+    db = admin.store.load()
+    db["groups"]["lab"] = {"profile": "lab", "fileAccess": "none"}
+    admin.store.save(db)
+    return home, admin
+
+
+def _bulk(admin, csv_text):
+    try:
+        admin.bulk_import_users({"csv": csv_text, "groups": ["lab"], "sendEmail": False})
+        return ""
+    except ValueError as exc:
+        return str(exc)
+
+
+def case_bulk():
+    home, admin = _bulk_admin()
+    message = _bulk(admin, "username,password\nanna,pw1\nbert,pw2\necceadm,pw3\n")
+    check("reserved" in message.lower() and admin.list_users() == [],
+          f"a reserved name in row 3 creates nothing ({message!r}, {admin.list_users()})")
+    message = _bulk(admin, "username,password\nanna,pw1\nAnna,pw2\n")
+    check(message and admin.list_users() == [], f"names differing only in case are refused ({message!r})")
+
+    home, admin = _bulk_admin({"carl": ("", "carl")})
+    message = _bulk(admin, "username,password\nanna,pw1\nCARL,pw2\n")
+    check(message and [u["username"] for u in admin.list_users()] == ["carl"],
+          f"a name that exists in another case is refused ({message!r})")
+
+    try:
+        admin.create_user({"username": "bulk", "password": "secret1", "passwordAgain": "secret1",
+                           "groups": ["lab"]})
+        message = ""
+    except ValueError as exc:
+        message = str(exc)
+    check("reserved" in message.lower(), f"'bulk' is a reserved username ({message!r})")
+
+    home, admin = _bulk_admin()
+    calls = []
+    real_sync = services.sync_group_file_access
+
+    def counting_sync(*args, **kwargs):
+        calls.append(1)
+        return real_sync(*args, **kwargs)
+
+    services.sync_group_file_access = counting_sync
+    try:
+        message = _bulk(admin, "username,password\nanna,pw1\nbert,pw2\ncarl,pw3\n")
+    finally:
+        services.sync_group_file_access = real_sync
+    names = [u["username"] for u in admin.list_users()]
+    check(not message and names == ["anna", "bert", "carl"] and
+          set(admin.store.load()["users"]) == {"anna", "bert", "carl"},
+          f"a valid bulk import creates every account ({message!r}, {names})")
+    check(len(calls) == 1, f"bulk import updates the Apache group files once ({len(calls)} times)")
+
+    home, admin = _bulk_admin()
+    statedir = home / ".ECCE" / "dataserver"
+    (statedir / "logs").mkdir()
+    (statedir / "logs" / "httpd.pid").write_text(f"{os.getpid()}\n")
+    (statedir / "httpd.conf").write_text("LoadModule authz_user_module x/mod_authz_user.so\n")
+    message = _bulk(admin, "username,password\nanna,pw1\n")
+    check("restart" in message.lower() and admin.list_users() == [],
+          f"an Apache without mod_authz_groupfile stops the import before any account ({message!r})")
+
+    try:
+        admin.deliver_bulk_user_emails("0" * 32)
+        message = ""
+    except ValueError as exc:
+        message = str(exc)
+    check("exist" in message.lower() and "password" in message.lower(),
+          f"an expired email batch says the accounts exist and need a password ({message!r})")
+
+
+def case_deleteprofile():
+    home = make_home({})
+    store = Store(home)
+    store.save_profile_definition("lab", empty_profile())
+    store.save_profile_definition("solo", empty_profile())
+    db = store.load()
+    db["users"]["anna"] = {"email": "", "groups": [], "profile": "solo"}
+    db["groups"]["g"] = {"profile": "lab", "fileAccess": "none"}
+    store.save(db)
+    delete = getattr(services, "delete_profile", None)
+    check(delete is not None, "services has delete_profile, shared by the TUI")
+    if not delete:
+        return
+    for name, who in (("solo", "anna"), ("lab", "g")):
+        try:
+            delete(store, name)
+            message = ""
+        except ValueError as exc:
+            message = str(exc)
+        check(who in message and store.profile_path(name).is_file(),
+              f"a profile still used by {who} is not deleted ({message!r})")
+    db = store.load()
+    db["users"]["anna"]["profile"] = ""
+    db["groups"]["g"]["profile"] = ""
+    db["profileCatalogs"]["solo"] = {"dataServers": [], "computeResources": []}
+    store.save(db)
+    delete(store, "solo")
+    check(not store.profile_path("solo").exists() and "solo" not in store.load()["profileCatalogs"],
+          "an unused profile and its catalog assignments are deleted together")
+
+
 CASES = {"reserved": case_reserved, "shares": case_shares, "lock": case_lock,
-         "adduser": case_adduser, "module": case_module}
+         "adduser": case_adduser, "module": case_module, "lockinput": case_lockinput,
+         "lockbusy": case_lockbusy, "profilestale": case_profilestale,
+         "recipient": case_recipient, "bulk": case_bulk, "deleteprofile": case_deleteprofile}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in CASES:

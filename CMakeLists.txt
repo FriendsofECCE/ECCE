@@ -3797,8 +3797,10 @@ if(UNIX)
   add_test(NAME dataserver_deprecation_notice
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
   set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
-  # Server administration access rules (#1604): reserved names, shares, lock.
-  foreach(_case reserved shares lock adduser module)
+  # Server administration access rules (#1604, #1615): reserved names, shares,
+  # locking, profile revisions, mail recipients, bulk import.
+  foreach(_case reserved shares lock adduser module lockinput lockbusy profilestale
+                recipient bulk deleteprofile)
     add_test(NAME dataserver_admin_${_case}
              COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/admin_access_test.py ${_case})
     set_tests_properties(dataserver_admin_${_case} PROPERTIES TIMEOUT 120)
