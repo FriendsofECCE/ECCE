@@ -56,14 +56,15 @@ const wxWindowID ID_COLOUR = wxNewId();
 
 //  Choice order of the Analysis control, and the CLI's names for them.
 const char *KEYS[] = { "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity",
-                       "viscosity", "elastic", "heat" };
+                       "viscosity", "elastic", "heat", "chains" };
 const char *LABELS[] = { "Radial distribution g(r)", "Energy terms",
                          "RMSD from the start",
                          "RMSF per atom or residue", "Radius of gyration",
                          "Density profile", "Hydrogen bonds",
                          "Residence time in a shell",
-                         "Ionic conductivity", "Viscosity", "Elastic constants", "Thermal conductivity" };
-const int NKEYS = 12;
+                         "Ionic conductivity", "Viscosity", "Elastic constants", "Thermal conductivity",
+                         "Chain size: Rg and end-to-end distance" };
+const int NKEYS = 13;
 
 //  Not GROMACS: the code's own <code>.mdsystem lists what it has (#1484).
 bool offerOf(IPropCalculation *calc, MdAnalysisRun::Offer& offer)
@@ -377,7 +378,7 @@ void GmxAnalysisPanel::showFields()
   const std::string a = analysis();
   const bool res = a == "residence", rdf = a == "rdf" || res, hb = a == "hbond", en = a == "energy";
   const bool cond = a == "conductivity", visc = a == "viscosity" || a == "heat";
-  const bool grp = a == "rms" || a == "rmsf" || a == "gyrate" || a == "density";
+  const bool grp = a == "rms" || a == "rmsf" || a == "gyrate" || a == "density" || a == "chains";
   //  Rows in Add order: label then control; index 2k and 2k+1.
   const bool rows[] = { rdf || hb || cond, rdf || hb || cond, grp, rdf || cond || visc, a == "density", en,
                         a == "rmsf", hb, a == "rms", true };
@@ -1015,7 +1016,7 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
     number(p_rmax, "--rmax", "The cut-off");
     number(p_bin, "--bin", "The bin width");
   }
-  if (a == "rms" || a == "rmsf" || a == "gyrate" || a == "density") {
+  if (a == "rms" || a == "rmsf" || a == "gyrate" || a == "density" || a == "chains") {
     const std::string g = trim(value(p_group));
     if (g.empty()) problem = "Choose the group.";
     args.push_back("--group"); args.push_back(g);
@@ -1210,7 +1211,7 @@ void GmxAnalysisPanel::redraw()
     text += g.get("selection").str() + ": " + g.get("atoms").str() + " atoms\n";
   for (const MiniJson& c : p_result.get("commands").items())
     text += c.str() + "\n";
-  if (a == "residence" || a == "conductivity" || a == "viscosity" || a == "elastic" || a == "heat" || fromPack(a))
+  if (a == "residence" || a == "conductivity" || a == "viscosity" || a == "elastic" || a == "heat" || a == "chains" || fromPack(a))
     for (const MiniJson& n : p_result.get("notes").items()) text += n.str() + "\n";
   p_results->ChangeValue(U(text));
   p_plot->Refresh();

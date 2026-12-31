@@ -13,6 +13,6 @@ output lammps.lmpout
 pressures lammps_pressures.py
 elastic lammps_elastic.py
 heat lammps_heat.py
-analyses rdf density viscosity elastic heat
+analyses rdf density viscosity elastic heat chains
 describe lammps_mdsystem.py
 novelocities This run saved no velocities (vx vy vz in the dump command), so there is no speed distribution.

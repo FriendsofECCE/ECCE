@@ -5,6 +5,6 @@ code ECCE-MD
 trajectory eccemd.gro
 input eccemd.mdin
 output eccemd.mdout
-analyses rdf energy density
+analyses rdf energy density chains
 reader --eccemd
 novelocities This run saved no velocities, so there is no speed distribution.

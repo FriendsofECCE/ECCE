@@ -12,6 +12,8 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
   ecce-gmxanalysis <calc> rmsf --group SEL [--per residue]
                                                        fluctuation about the average structure
   ecce-gmxanalysis <calc> gyrate --group SEL           radius of gyration
+  ecce-gmxanalysis <calc> chains --group SEL           size of each chain (molecule) of the group:
+                                                       Rg and end-to-end distance vs time
   ecce-gmxanalysis <calc> density --group SEL --axis z number or mass density along an axis
   ecce-gmxanalysis <calc> hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG]
                                                        hydrogen bonds vs time, their lifetime
@@ -38,6 +40,7 @@ gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
 An ECCE-MD calculation has groups, rdf, energy and density, computed by ECCE
 itself without gmx, from all frames of its eccemd.gro. The groups are those of the
 atoms it moved: a hydrogen that belongs to a CH3 or CH4 site is not among them.
+All three codes have chains, from the same program.
 A LAMMPS run (code pack) has groups, rdf and density in the same way, from
 lammps.lammpstrj; "atom" is the atom type of its force field (atom:Ob). A run in
 reduced units, of either code, stays in them; its energies are per bead.
@@ -62,7 +65,7 @@ import sys
 import tempfile
 
 ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity",
-            "viscosity", "elastic", "heat")
+            "viscosity", "elastic", "heat", "chains")
 
 # Standard atomic masses, for atoms whose force field leaves the atomic number out.
 MASSES = [
@@ -1021,6 +1024,44 @@ def do_gyrate(a, calc, gmx, res):
                         "molecules it is the spread of the whole group." % a.group)
 
 
+def chain_sizes(a, run, traj, extra_args, res, atoms, length="nm", time="ps"):
+    """Rg and end-to-end distance of each chain of whole.txt (a molecule's chosen atoms),
+    for GROMACS, ECCE-MD and LAMMPS alike."""
+    rows = run_mdanalysis(run, ["--chains", "whole.txt", "--traj", traj] + window(a) + extra_args)
+    chains, single = [int(w) for w in next(w for w in rows if w[0] == "chains")[1:3]]
+    sizes = [[float(v) for v in w[1:6]] for w in rows if w[0] == "size"]
+    res["groups"] = [{"name": "group", "selection": a.group, "atoms": atoms, "chains": chains}]
+    res["x"] = {"name": "time", "unit": time, "values": [r[0] for r in sizes]}
+    res["series"] = [{"name": "Rg", "unit": length, "values": [r[1] for r in sizes]},
+                     {"name": "end-to-end distance", "unit": length, "values": [r[2] for r in sizes]}]
+    n = float(len(sizes))
+    mean = [sum(r[k] for r in sizes) / n for k in range(1, 5)]
+    spread = [math.sqrt(max(0.0, mean[k + 2] - mean[k] ** 2)) for k in (0, 1)]
+    res["summary"] = [{"name": "chains", "value": chains, "unit": ""},
+                      {"name": "mean Rg", "value": mean[0], "unit": length},
+                      {"name": "s.d. of Rg", "value": spread[0], "unit": length},
+                      {"name": "mean end-to-end distance", "value": mean[1], "unit": length},
+                      {"name": "s.d. of end-to-end distance", "value": spread[1], "unit": length},
+                      {"name": "<Ree²>/<Rg²>", "value": mean[3] / mean[2] if mean[2] > 0 else float("nan"),
+                       "unit": ""}]
+    res["notes"].append("Each molecule of %s is a chain: its mass-weighted radius of gyration and the "
+                        "distance from its first atom in the group to its last, made whole across the box. "
+                        "The curves are the means over the %d chains; mean and s.d. are over chains and "
+                        "frames. <Ree²>/<Rg²> is 6 for an ideal chain and 12 for a rod." % (a.group, chains))
+    if single:
+        res["notes"].append("%d molecules with a single atom in the group are left out." % single)
+
+
+def do_chains(a, calc, gmx, res):
+    extra = {}
+    f, atoms = selection_tool(a, calc, gmx, res, extra)
+    if not a.group:
+        raise Failure("chains needs --group")
+    used = select(atoms, a.group)
+    write_whole(gmx, atoms, extra, used)
+    chain_sizes(a, gmx, f["traj.xtc"], [], res, len(used))
+
+
 def do_density(a, calc, gmx, res):
     f = need(calc, "traj.xtc")
     if not a.group:
@@ -1482,7 +1523,7 @@ def do_hbond(a, calc, gmx, res):
 
 
 # The analyses of the atoms' names and places; hbond and the others need no gmx for them.
-OF_TRAJECTORY = ("rdf", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity")
+OF_TRAJECTORY = ("rdf", "rms", "rmsf", "gyrate", "chains", "density", "hbond", "residence", "conductivity")
 
 
 def needs_gmx(calc, given):
@@ -1522,7 +1563,7 @@ class EcceMd(object):
     in for Gmx where run_mdanalysis needs a scratch directory."""
 
     title = "an ECCE-MD"
-    analyses = ("rdf", "energy", "density", "residence", "conductivity")
+    analyses = ("rdf", "energy", "density", "residence", "conductivity", "chains")
     length, time = "nm", "ps"
     mass = 1.66053906660                    # u/nm^3 to kg/m^3
     densities = {"number": "nm⁻³", "mass": "kg m⁻³"}
@@ -1621,6 +1662,18 @@ class EcceMd(object):
     def do_groups(self, a, res):
         res["groups"] = group_names(self.atoms())
         res["units"] = {"length": self.length, "time": self.time}
+
+    def do_chains(self, a, res):
+        if not a.group:
+            raise Failure("chains needs --group")
+        atoms = self.atoms()
+        used = select(atoms, a.group)
+        self.from_production(a, res)
+        #  No bonds: the code lists none, so a chain goes from one chosen atom to the next.
+        with open(os.path.join(self.work, "whole.txt"), "w") as h:
+            h.write("natoms %d\n" % len(atoms))
+            h.writelines("atom %d %d %.9g\n" % (i, atoms[i - 1][7], atoms[i - 1][4]) for i in used)
+        chain_sizes(a, self, self.trajectory(), self.system, res, len(used), self.length, self.time)
 
     def do_rdf(self, a, res):
         if not a.ref or not a.sel:
@@ -2350,7 +2403,7 @@ def main(argv=None):
     ap.add_argument("--ref", help="rdf: reference group; hbond: first group")
     ap.add_argument("--sel", help="rdf: the group counted around --ref, atoms of the same "
                     "molecule included, as gmx rdf does unless given -excl; hbond: second group")
-    ap.add_argument("--group", help="rms, rmsf, gyrate, density: the group")
+    ap.add_argument("--group", help="rms, rmsf, gyrate, density, chains: the group")
     ap.add_argument("--fit", help="rms, rmsf: the group to fit on (default --group)")
     ap.add_argument("--against", choices=("start", "frame", "average", "calc"), default="start",
                     help="rms: the reference: the start (default), a frame of the run "
