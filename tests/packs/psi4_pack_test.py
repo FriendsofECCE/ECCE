@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Psi4 pack (#1052, frequencies #1613): it builds; ai.psi4 writes the inputs of
+"""The Psi4 pack (#1052, frequencies and coupled cluster #1613): it builds; ai.psi4 writes the inputs of
 tests/packs/psi4 (--write renews them), whose outputs are from Psi4 1.11;
 psi4.desc and psi4.results read those outputs; psi4.expt imports them.
 """
@@ -46,6 +46,12 @@ CASES = {
     'own_basis': ('MP2', 'RMP2', 'Energy', 1, WATER, '', OWN, {'ES.Theory.SCF.Memory': '4'}),
     'water_hf_freq': ('SCF', 'RHF', 'Vibration', 1, WATER, '', SVP, {}),
     'water_hf_geovib': ('SCF', 'RHF', 'GeoVib', 1, WATER, '', SVP, {}),
+    'water_ccsdt_conv': ('CC', 'RCCSD(T)', 'Energy', 1, WATER, '', DZ, {}),
+    'water_ccsdt_df': ('CC', 'RCCSD(T)', 'Energy', 1, WATER, '', DZ, {'ES.Theory.CC.Integrals': 'Density fitting'}),
+    'water_ccsd_cd': ('CC', 'RCCSD', 'Energy', 1, WATER, '', DZ, {'ES.Theory.CC.Integrals': 'Cholesky'}),
+    # Psi4 has no DF coupled cluster for UHF: the choice left over from RHF is not taken.
+    'hydroxyl_uccsdt': ('CC', 'UCCSD(T)', 'Energy', 2, 'O 0.0 0.0 0.0\nH 0.0 0.0 0.97\n', '', DZ,
+                        {'ES.Theory.CC.Integrals': 'Density fitting'}),
 }
 check = Checker()
 # As PropertyInterpreter::processSize counts them; a property row's key is its first all-capitals column.
@@ -189,6 +195,7 @@ def main():
         check('TE' not in parse(name), 'no energy from ' + name)
         check('Psi4 exiting successfully' not in (DATA / (name + '.psi4out')).read_text(), name + ' does not end normally')
     freq_checks(near)
+    cc_checks(near)
     return check.finish()
 
 
@@ -228,6 +235,42 @@ def freq_checks(near):
             subprocess.run([sys.executable, str(PACK / 'parsers/psi4.expt'), str(Path(folder) / (name + '.psi4out'))])
             param = Path(folder) / (name + '.param')
             check(param.exists() and 'RunType:\t%s\n' % run in param.read_text(), 'import of ' + name + ' is ' + run)
+
+
+def cc_checks(near):
+    """CCSD and CCSD(T) energies (#1613): water and OH, cc-pVDZ, frozen core, Psi4 1.11."""
+    for name, kind in (('water_ccsdt_conv', 'pk\ncc_type conv'), ('water_ccsdt_df', 'df\ncc_type df'),
+                       ('water_ccsd_cd', 'cd\ncc_type cd'), ('hydroxyl_uccsdt', 'pk\ncc_type conv')):
+        check('scf_type %s\n' % kind in (DATA / (name + '.psi4in')).read_text(),
+              name + ': SCF and CC take one kind of integrals')
+    parts = ('ESCF', 'EMP2', 'CORRELTN', 'ECCSD', 'ECCSDTCORR', 'ECCSDTPERT')
+    want = {'water_ccsdt_conv': (-76.0267721, -76.2284380, -0.2112327, -76.2380047, -0.0030365, -76.2410412),
+            'water_ccsdt_df': (-76.0267511, -76.2283873, -0.2113543, -76.2381055, -0.0030398, -76.2411452),
+            'hydroxyl_uccsdt': (-75.3938389, -75.5428249, -0.1637029, -75.5575418, -0.0017305, -75.5592723)}
+    for name, values in want.items():
+        got = parse(name)
+        units = got.get('units', {})
+        check(all(near(got.get(k), [v], 2e-7) and units.get(k) == 'Hartree' for k, v in zip(parts, values)),
+              name + ': SCF, MP2, CCSD correlation, CCSD, (T) and CCSD(T) energies in hartree', got)
+        check(near(got.get('TE'), (got.get('ECCSDTPERT') or [[]])[-1], 1e-9),
+              name + ': the total energy is CCSD(T)', got)
+        if all(k in got for k in parts):
+            check(near(got['ECCSD'], [got['ESCF'][-1][0] + got['CORRELTN'][-1][0]], 1e-8)
+                  and near(got['ECCSDTPERT'], [got['ECCSD'][-1][0] + got['ECCSDTCORR'][-1][0]], 1e-8),
+                  name + ': the parts add up', got)
+    cd = parse('water_ccsd_cd')
+    check(near(cd.get('ECCSD'), [-76.2379560], 2e-7) and near(cd.get('TE'), (cd.get('ECCSD') or [[]])[-1], 1e-9)
+          and 'ECCSDTCORR' not in cd and 'ECCSDTPERT' not in cd, 'CCSD alone: no (T)', cd)
+    with tempfile.TemporaryDirectory() as folder:
+        for name, theory, integrals in (('water_ccsdt_df', 'RCCSD(T)', 'Density fitting'),
+                                        ('water_ccsd_cd', 'RCCSD', 'Cholesky'),
+                                        ('hydroxyl_uccsdt', 'UCCSD(T)', 'Conventional')):
+            (Path(folder) / (name + '.psi4out')).write_text((DATA / (name + '.psi4out')).read_text())
+            subprocess.run([sys.executable, str(PACK / 'parsers/psi4.expt'), str(Path(folder) / (name + '.psi4out'))])
+            param = Path(folder) / (name + '.param')
+            text = param.read_text() if param.exists() else ''
+            check('Category:\tCC\nTheory:\t%s\n' % theory in text
+                  and 'ES.Theory.CC.Integrals:\t%s\n' % integrals in text, 'import of ' + name, text)
 
 
 if __name__ == '__main__':

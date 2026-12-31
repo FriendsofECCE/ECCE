@@ -1,0 +1,29 @@
+# test
+memory 2 GB
+
+molecule {
+0 1
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
+units angstrom
+no_com
+no_reorient
+}
+
+set {
+basis cc-pvdz
+reference rhf
+scf_type pk
+cc_type conv
+maxiter 100
+freeze_core true
+}
+
+E, wfn = energy('ccsd(t)', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE energy parts\n')
+for name in ('SCF TOTAL ENERGY', 'MP2 TOTAL ENERGY', 'CCSD CORRELATION ENERGY', 'CCSD TOTAL ENERGY', '(T) CORRECTION ENERGY', 'CCSD(T) TOTAL ENERGY'):
+    if psi4.core.has_variable(name):
+        psi4.print_out('%s = %.10f\n' % (name, psi4.core.variable(name)))
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
