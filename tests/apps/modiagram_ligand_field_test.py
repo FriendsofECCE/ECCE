@@ -236,10 +236,14 @@ def main():
                       % re.findall(r"= \d+", note))
                 check("CoN6 core: Oh" in dump and "the whole molecule is" in dump,
                       "[Co(NH3)6]3+: a note names the CoN6 core (Oh) and the whole molecule's group")
-                labels = [f.get("label") or "" for f in levels(dump, "centre")]
-                check(any(l.lower().endswith("t2g") for l in labels) and
-                      any(l.lower().endswith("eg") for l in labels),
-                      "[Co(NH3)6]3+: the d levels are labelled t2g and eg (%s)" % labels)
+                #  The d levels are the metal-majority ones; "*" or " nb" after
+                #  the irrep is the bonding character, not part of the label.
+                centre = levels(dump, "centre")
+                dlab = sorted(re.sub(r"^\d+|\*$| nb$", "", f.get("label") or "").lower()
+                              for f in centre if float(f.get("shareLeft", 0)) >= 0.5)
+                check(dlab == ["eg", "t2g"],
+                      "[Co(NH3)6]3+: the d levels are labelled t2g and eg (%s; all: %s)"
+                      % (dlab, [f.get("label") or "" for f in centre]))
                 check(field(dump, "case") is not None,
                       "[Co(NH3)6]3+: opens in the Ligand-field view with no choice made")
                 check(field(dump, "case") == "σ only",
