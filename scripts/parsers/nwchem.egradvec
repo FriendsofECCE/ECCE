@@ -34,7 +34,9 @@ for line in source:
         break
     values.extend(split(b" +", line.rstrip(b"\n").strip(b" ")))
 for key in keys:
-    out(b"key: %s\nsize:\n%s 3\nrowlabels:\n" % (key, natom))
+    # TGRADCPVEC is a PropTSVecTable: PropertyInterpreter refuses its block without the leading frame count.
+    size = b"1 %s 3" % natom if key == b"TGRADCPVEC" else b"%s 3" % natom
+    out(b"key: %s\nsize:\n%s\nrowlabels:\n" % (key, size))
     for i in range(1, number(natom, True) + 1):
         out(b"%d " % i)
     out(b"\ncolumnlabels:\nX Y Z\nvalues:\n")
