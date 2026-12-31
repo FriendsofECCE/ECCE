@@ -274,11 +274,22 @@ class Gaussian16(Generator):
     # line with SCRF Read so an empty window adds no blank section. Guess=Cards
     # precedes both and includes the staged file without echo (/N).
     def OrbitalsToCorrelate(self, *args):
-        result = self.WindowSection(*args) + self.SCRFInput()
+        window, freq, scrf = self.WindowSection(*args), self.OptRotSection(), self.SCRFInput()
+        result = window + (b'\n' if window and freq else b'') + freq + (b'\n' if freq and scrf else b'') + scrf
         if self.OrbitalGuessCards():
             result = b'@' + self.OrbitalGuessFile() + b'/N\n' + (b'\n' + result if result else b'')
         self.line = result
         return result
+
+    # CPHF=RdFreq reads its wavelengths from a section of their own, before
+    # the SCRF=Read one; optical rotation asks for the sodium D line.
+    def wantsOptRot(self):
+        return (self.value('RunType') == b'Polarizability' and truth(self.value('ES.Runtype.Polar.OptRot'))
+                and self.value('ES.Runtype.Polar.Method') == b'Analytic Polariz. + Hyperpol.'
+                and self.value('Theory') in (b'RHF', b'UHF', b'RMP2', b'UMP2', b'RMP2(FC)', b'UMP2(FC)', b'RDFT', b'UDFT'))
+
+    def OptRotSection(self):
+        return b'589.3nm\n' if self.wantsOptRot() else b''
 
     def WindowSection(self, *args):
         frozen, excluded = self.value('FrozenCoreValue'), self.value('ExcludedVirtualValue')
@@ -315,7 +326,7 @@ class Gaussian16(Generator):
         if value == b'Vibration':
             return b'Freq' + self.VibOptions()
         if value == b'Polarizability':
-            return b'Polar' + self.PolarOptions(self.value('Theory'), self.value('ES.Runtype.Polar.Method'))
+            return b'Polar' + self.PolarOptions(self.value('Theory'), self.value('ES.Runtype.Polar.Method')) + (b'CPHF=RdFreq ' if self.wantsOptRot() else b'')
         if value == b'Magnetic':
             return b'NMR' + self.NMROptions(self.value('Magnetic.Method'))
         if value == b'localizeMO':
@@ -344,6 +355,8 @@ class Gaussian16(Generator):
         step = self.value('EFieldStepSize')
         if step and (not analytic or method == b'Numerical Polariz.'):
             result += b'Step=%d ' % int(numeric(step) * 10000 + 0.5)
+        if self.wantsOptRot():
+            result += b'OptRot '
         return result + b') '
 
     def AIMOptions(self, *args):
@@ -1119,9 +1132,9 @@ class Gaussian16(Generator):
             self.rigidPoints(template)
         else:
             self.modify(template)
-        if self.SCRFInput() or self.OrbitalGuessCards():
+        if self.SCRFInput() or self.OrbitalGuessCards() or self.wantsOptRot():
             text = Path('tmpfile').read_bytes()
-            for pattern in (rb'\n(?:[ \t]*\n){2,}(?=Eps=)', rb'\n(?:[ \t]*\n){2,}(?=\@guess\.)'):
+            for pattern in (rb'\n(?:[ \t]*\n){2,}(?=Eps=)', rb'\n(?:[ \t]*\n){2,}(?=\@guess\.)', rb'\n(?:[ \t]*\n){2,}(?=589\.3nm\n)'):
                 text = re.sub(pattern, b'\n\n', text, count=1)
             Path('tmpfile').write_bytes(text)
         try:

@@ -741,6 +741,14 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Optical Rotation</name>
+    <group>Electric properties</group>
+    <class>TablePanel</class>
+    <consumer>true</consumer>
+    <property name="OPTROT"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Hyper Polarizability</name>
     <group>Electric properties</group>
     <class>QuadPolePanel</class>

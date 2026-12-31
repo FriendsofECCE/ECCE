@@ -42,6 +42,11 @@ check name=ES.Runtype.Property.EDens label="Electron Density at Nuclei" default=
 check name=ES.Runtype.Property.GIAO label="NMR Shielding (GIAO Method)" default=1 export=1 when="theory==RHF || theory==RDFT"
 check name=ES.Runtype.Property.Hyperfine label="NMR Hyperfine Coupling (Fermi-Contact and Spin-Dipole Expectation Values)" default=1 export=1 when="theory!=RHF && theory!=RDFT && theory!=ROHF && mult>1"
 check name=ES.Runtype.Property.SpinSpin label="NMR Indirect Spin-Spin Coupling" default=1 export=1 when="theory!=RHF && theory!=RDFT && theory!=ROHF && mult==1"
+# Optical rotation (closed shell): one wavelength per run; GIAOs make the
+# length gauge origin independent, as the modified velocity gauge is.
+check name=ES.Runtype.Polar.OptRot label="Optical Rotation [alpha]" default=0 export=1 when="theory==RHF || theory==RDFT"
+float name=ES.Runtype.Polar.OptRotWavelength label="Wavelength:" default=589.3 hard="(0..)" unit=nm export=1 when="theory==RHF || theory==RDFT"
+combo name=ES.Runtype.Polar.OptRotGauge label="Gauge:" choices="Length (GIAO)|Length|Modified velocity" default="Length (GIAO)" export=1 when="theory==RHF || theory==RDFT"
 
 box label="ESP Charge Fitting Grid parameters" cols=2 when="runtype==ESP"
 float name=ES.Runtype.ESP.GridRange label="Grid Range:" default=0.4 soft="[0.25..1]" hard="(0..)" unit=nm export=1

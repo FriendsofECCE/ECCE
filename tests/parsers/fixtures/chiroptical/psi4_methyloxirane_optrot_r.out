@@ -1,0 +1,1755 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+                         Git: Rev {} zzzzzzz 
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Wednesday, 30 December 2026 09:59PM
+
+    Process ID: 635301
+    Host:       host
+    PSIDATADIR: /home/user/opt/psi4-env/share/psi4
+    Memory:     500.0 MiB
+    Threads:    4
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶p̶p̶e̶, d̶d̶x̶,
+                d̶f̶t̶d̶3̶, d̶f̶t̶d̶4̶, dkh, ecpint, einsums, f̶o̶r̶t̶e̶, gauxc, g̶c̶p̶,
+                g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶, i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶,
+                i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶, ooo,
+                o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, pcmsolver, p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶,
+                p̶y̶e̶i̶n̶s̶u̶m̶s̶, r̶e̶s̶p̶, s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶,
+                v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+# (r)-methyloxirane optical rotation, CC2
+memory 4 GB
+molecule {
+0 1
+C      0.000000     0.000000     0.000000
+C      1.470000     0.000000     0.000000
+O      0.725780     1.232130     0.000000
+C      2.256360    -0.288662    -1.250335
+H      1.999412    -0.247194    0.922541
+H     -0.535264    -0.228877    0.917974
+H     -0.535264    -0.228877    -0.917974
+H      3.325957    -0.155264    -1.069181
+H      2.087449    -1.317016    -1.579892
+H      1.955675     0.386040    -2.055949
+units angstrom
+no_com
+no_reorient
+}
+set {
+basis cc-pvdz
+freeze_core true
+gauge both
+omega [589.3, 355, nm]
+}
+properties("cc2", properties=["rotation"])
+--------------------------------------------------------------------------
+
+  Memory set to   3.725 GiB by Python driver.
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on host
+*** at Wed Dec 30 21:59:18 2026
+
+   => Loading Basis Set <=
+
+    Name: CC-PVDZ
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1-2, 4 entry C          line   138 file /home/user/opt/psi4-env/share/psi4/basis/cc-pvdz.gbs 
+    atoms 3      entry O          line   198 file /home/user/opt/psi4-env/share/psi4/basis/cc-pvdz.gbs 
+    atoms 5-10   entry H          line    22 file /home/user/opt/psi4-env/share/psi4/basis/cc-pvdz.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        4 Threads,   3814 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C1
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         C            0.000000000000     0.000000000000     0.000000000000    12.000000000000
+         C            1.470000000000     0.000000000000     0.000000000000    12.000000000000
+         O            0.725780000000     1.232130000000     0.000000000000    15.994914619570
+         C            2.256360000000    -0.288662000000    -1.250335000000    12.000000000000
+         H            1.999412000000    -0.247194000000     0.922541000000     1.007825032230
+         H           -0.535264000000    -0.228877000000     0.917974000000     1.007825032230
+         H           -0.535264000000    -0.228877000000    -0.917974000000     1.007825032230
+         H            3.325957000000    -0.155264000000    -1.069181000000     1.007825032230
+         H            2.087449000000    -1.317016000000    -1.579892000000     1.007825032230
+         H            1.955675000000     0.386040000000    -2.055949000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A =      0.42767  B =      0.11523  C =      0.10129 [cm^-1]
+  Rotational constants: A =  12821.36392  B =   3454.52176  C =   3036.70970 [MHz]
+  Nuclear repulsion =  124.603600669721260
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 32
+  Nalpha       = 16
+  Nbeta        = 16
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-10
+  Density threshold  = 1.00e-10
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: CC-PVDZ
+    Blend: CC-PVDZ
+    Number of shells: 42
+    Number of basis functions: 86
+    Number of Cartesian functions: 90
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                  10
+      Number of AO shells:              42
+      Number of primitives:            118
+      Number of atomic orbitals:        90
+      Number of basis functions:        86
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 4
+
+  Performing in-core PK
+  Using 13998822 doubles for integral storage.
+  We computed 455675 shell quartets total.
+  Whereas there are 408156 unique shell quartets.
+    11.64 percent of shell quartets recomputed by reordering.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:             2861
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              4
+
+  Minimum eigenvalue in the overlap matrix is 3.3635765823E-03.
+  Reciprocal condition number of the overlap matrix is 6.0348991519E-04.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A         86      86 
+   -------------------------
+    Total      86      86
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:  -191.33991891148361   -1.91340e+02   0.00000e+00 
+   @RHF iter   1:  -191.83488029952082   -4.94961e-01   4.26036e-03 ADIIS/DIIS
+   @RHF iter   2:  -191.90594893176194   -7.10686e-02   1.95375e-03 ADIIS/DIIS
+   @RHF iter   3:  -191.91770453053701   -1.17556e-02   5.49953e-04 ADIIS/DIIS
+   @RHF iter   4:  -191.91899483358318   -1.29030e-03   1.74197e-04 ADIIS/DIIS
+   @RHF iter   5:  -191.91912619915587   -1.31366e-04   3.25540e-05 DIIS
+   @RHF iter   6:  -191.91913210919029   -5.91003e-06   7.13534e-06 DIIS
+   @RHF iter   7:  -191.91913247121940   -3.62029e-07   2.31180e-06 DIIS
+   @RHF iter   8:  -191.91913250224056   -3.10212e-08   6.66137e-07 DIIS
+   @RHF iter   9:  -191.91913250643839   -4.19783e-09   1.46148e-07 DIIS
+   @RHF iter  10:  -191.91913250667756   -2.39169e-10   3.88806e-08 DIIS
+   @RHF iter  11:  -191.91913250669370   -1.61435e-11   1.06277e-08 DIIS
+   @RHF iter  12:  -191.91913250669501   -1.30740e-12   2.92692e-09 DIIS
+   @RHF iter  13:  -191.91913250669495    5.68434e-14   7.82175e-10 DIIS
+   @RHF iter  14:  -191.91913250669489    5.68434e-14   2.82385e-10 DIIS
+   @RHF iter  15:  -191.91913250669501   -1.13687e-13   1.02776e-10 DIIS
+   @RHF iter  16:  -191.91913250669467    3.41061e-13   2.90183e-11 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:                                                      
+
+       1A    -20.563314     2A    -11.289597     3A    -11.283343  
+       4A    -11.230374     5A     -1.404676     6A     -1.011819  
+       7A     -0.906324     8A     -0.811522     9A     -0.691865  
+      10A     -0.641047    11A     -0.583625    12A     -0.562759  
+      13A     -0.519883    14A     -0.511386    15A     -0.441566  
+      16A     -0.426571  
+
+    Virtual:                                                              
+
+      17A      0.188713    18A      0.214814    19A      0.221517  
+      20A      0.244700    21A      0.271168    22A      0.271938  
+      23A      0.302635    24A      0.313849    25A      0.394488  
+      26A      0.461328    27A      0.572416    28A      0.604445  
+      29A      0.663548    30A      0.708260    31A      0.740535  
+      32A      0.772090    33A      0.782711    34A      0.802913  
+      35A      0.853235    36A      0.869650    37A      0.882847  
+      38A      0.889829    39A      0.906404    40A      0.931145  
+      41A      0.987625    42A      1.018363    43A      1.095322  
+      44A      1.148203    45A      1.249788    46A      1.305009  
+      47A      1.363198    48A      1.404438    49A      1.517234  
+      50A      1.535821    51A      1.568203    52A      1.647758  
+      53A      1.678155    54A      1.734675    55A      1.772025  
+      56A      1.788891    57A      1.813300    58A      1.884818  
+      59A      1.913560    60A      1.925697    61A      1.938970  
+      62A      1.969200    63A      1.975689    64A      2.038389  
+      65A      2.094230    66A      2.117978    67A      2.150883  
+      68A      2.222146    69A      2.266528    70A      2.316416  
+      71A      2.412603    72A      2.498312    73A      2.558106  
+      74A      2.584994    75A      2.640288    76A      2.755490  
+      77A      2.796420    78A      2.822725    79A      2.893080  
+      80A      2.941611    81A      3.099079    82A      3.197166  
+      83A      3.354670    84A      3.440643    85A      3.595806  
+      86A      3.655092  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [    16 ]
+    NA   [    16 ]
+    NB   [    16 ]
+
+  @RHF Final Energy:  -191.91913250669467
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =            124.6036006697212599
+    One-Electron Energy =                -507.2861259113339543
+    Two-Electron Energy =                 190.7633927349179999
+    Total Energy =                       -191.9191325066946661
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :        -68.8262737           68.9038837            0.0776101
+ Dipole Y            :        -12.8710187           11.9692985           -0.9017202
+ Dipole Z            :         21.2686188          -21.3245975           -0.0559786
+ Magnitude           :                                                    0.9067834
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on host at Wed Dec 30 21:59:22 2026
+Module time:
+	user time   =       9.65 seconds =       0.16 minutes
+	system time =       0.56 seconds =       0.01 minutes
+	total time  =          4 seconds =       0.07 minutes
+Total time:
+	user time   =       9.65 seconds =       0.16 minutes
+	system time =       0.56 seconds =       0.01 minutes
+	total time  =          4 seconds =       0.07 minutes
+ MINTS: Wrapper to libmints.
+   by Justin Turney
+
+   Calculation information:
+      Number of threads:                 4
+      Number of atoms:                  10
+      Number of AO shells:              42
+      Number of SO shells:              42
+      Number of primitives:            118
+      Number of atomic orbitals:        90
+      Number of basis functions:        86
+
+      Number of irreps:                  1
+      Integral cutoff                 1.00e-12
+      Number of functions per irrep: [  86 ]
+
+ OEINTS: Overlap, kinetic, potential, dipole, and quadrupole integrals
+         stored in file 35.
+
+      Computing two-electron integrals...done
+      Computed 6718598 non-zero two-electron integrals.
+        Stored in file 33.
+
+
+*** tstart() called on host
+*** at Wed Dec 30 21:59:25 2026
+
+
+	Wfn Parameters:
+	--------------------
+	Wavefunction         = CC2
+	Number of irreps     = 1
+	Number of MOs        = 86
+	Number of active MOs = 82
+	AO-Basis             = NONE
+	Semicanonical        = false
+	Reference            = RHF
+	Print Level          = 1
+
+	IRREP	# MOs	# FZDC	# DOCC	# SOCC	# VIRT	# FZVR
+	-----	-----	------	------	------	------	------
+	 A	   86	    4	    12	    0	    70	    0
+	Transforming integrals...
+	IWL integrals will be deleted.
+	(OO|OO)...
+	Presorting SO-basis two-electron integrals.
+	Sorting File: SO Ints (nn|nn) nbuckets = 1
+	Constructing frozen core operators
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OO|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OO|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|OO)...
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|OO)...
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	Frozen core energy     =   -210.76906752997041
+
+	Size of irrep 0 of <ab|cd> integrals:     24.010 (MW) /    192.080 (MB)
+	Total:                                    24.010 (MW) /    192.080 (MB)
+
+	Size of irrep 0 of <ia|bc> integrals:      4.116 (MW) /     32.928 (MB)
+	Total:                                     4.116 (MW) /     32.928 (MB)
+
+	Size of irrep 0 of tijab amplitudes:       0.706 (MW) /      5.645 (MB)
+	Total:                                     0.706 (MW) /      5.645 (MB)
+
+	Nuclear Rep. energy          =    124.60360066972126
+	SCF energy                   =   -191.91913250669467
+	One-electron energy          =   -194.48124592628412
+	Two-electron energy          =     88.72758027983960
+	Reference energy             =   -191.91913250669367
+
+*** tstop() called on host at Wed Dec 30 21:59:30 2026
+Module time:
+	user time   =      12.31 seconds =       0.21 minutes
+	system time =       2.08 seconds =       0.03 minutes
+	total time  =          5 seconds =       0.08 minutes
+Total time:
+	user time   =      25.55 seconds =       0.43 minutes
+	system time =       2.85 seconds =       0.05 minutes
+	total time  =         12 seconds =       0.20 minutes
+            **************************
+            *                        *
+            *        CCENERGY        *
+            *                        *
+            **************************
+
+    Nuclear Rep. energy (wfn)     =  124.603600669721260
+    SCF energy          (wfn)     = -191.919132506694666
+    Reference energy    (file100) = -191.919132506693671
+
+    Input parameters:
+    -----------------
+    Wave function   =     CC2
+    Reference wfn   =     RHF
+    Brueckner       =     No
+    Memory (Mbytes) =     4000.0
+    Maxiter         =     50
+    R_Convergence   =     1.0e-07
+    E_Convergence   =     1.0e-08
+    Restart         =     Yes
+    DIIS            =     Yes
+    AO Basis        =     NONE
+    ABCD            =     NEW
+    Cache Level     =     2
+    Cache Type      =     LOW
+    Print Level     =     1
+    Num. of threads =     4
+    # Amps to Print =     10
+    Print MP2 Amps? =     No
+    Analyze T2 Amps =     No
+    Print Pair Ener =     No
+    Local CC        =     No
+    SCS-MP2         =     False
+    SCSN-MP2        =     False
+    SCS-CCSD        =     False
+
+MP2 correlation energy -0.6058362501370171
+                Solving CC Amplitude Equations
+                ------------------------------
+  Iter             Energy              RMS        T1Diag      D1Diag    New D1Diag    D2Diag
+  ----     ---------------------    ---------   ----------  ----------  ----------   --------
+     0        -0.605836250137017    0.000e+00    0.000000    0.000000    0.000000    0.139270
+     1        -0.605627112298548    4.240e-02    0.008655    0.023243    0.023243    0.139270
+     2        -0.610730199521522    1.306e-02    0.009780    0.026211    0.026211    0.141820
+     3        -0.612111466010990    7.746e-03    0.011566    0.033180    0.033180    0.142535
+     4        -0.612066459019109    1.982e-03    0.011904    0.035051    0.035051    0.142496
+     5        -0.612066200342561    9.882e-04    0.012050    0.036241    0.036241    0.142493
+     6        -0.612079244350328    2.398e-04    0.012070    0.036469    0.036469    0.142494
+     7        -0.612082092817239    1.119e-04    0.012075    0.036564    0.036564    0.142494
+     8        -0.612081864494450    2.875e-05    0.012075    0.036579    0.036579    0.142494
+     9        -0.612082069262587    1.166e-05    0.012074    0.036580    0.036580    0.142494
+    10        -0.612081785739123    3.955e-06    0.012075    0.036581    0.036581    0.142494
+    11        -0.612081814271543    1.500e-06    0.012074    0.036581    0.036581    0.142494
+    12        -0.612081799311915    5.159e-07    0.012075    0.036581    0.036581    0.142494
+    13        -0.612081804801446    1.893e-07    0.012075    0.036581    0.036581    0.142494
+    14        -0.612081804487523    7.300e-08    0.012075    0.036581    0.036581    0.142494
+
+    Iterations converged.
+
+
+    Largest TIA Amplitudes:
+             10   5        -0.0175664439
+             10   0        -0.0138877768
+              6   3        -0.0104413341
+              6   7        -0.0102870737
+              4  11         0.0101751786
+             10   8        -0.0092590423
+              9   6        -0.0087380042
+             10   1        -0.0086161876
+              8   6         0.0075238668
+              9   3        -0.0074743651
+
+    Largest TIjAb Amplitudes:
+     11  11   6   6        -0.0196443953
+      6   6   3   3        -0.0169060249
+     10  10  31  31        -0.0156469206
+     11  11   7   7        -0.0154875537
+     11  11  16  16        -0.0149005284
+      6   6  12  12        -0.0126778657
+      6   6  19  19        -0.0121475664
+      7   7  22  22        -0.0115598251
+     11  11   3   3        -0.0113709506
+      8   8   9   9        -0.0112706636
+
+    SCF energy       (wfn)                    = -191.919132506694666
+    Reference energy (file100)                = -191.919132506693671
+
+    Opposite-spin MP2 correlation energy      =   -0.457845960984772
+    Same-spin MP2 correlation energy          =   -0.147990289152245
+    Singles MP2 correlation energy            =   -0.000000000000000
+    MP2 correlation energy                    =   -0.605836250137017
+      * MP2 total energy                      = -192.524968756830702
+    CC2 correlation energy                    =   -0.612081804487523
+      * CC2 total energy                      = -192.531214311181202
+
+
+			**************************
+			*                        *
+			*         CCHBAR         *
+			*                        *
+			**************************
+
+
+			**************************
+			*        CCLAMBDA        *
+			**************************
+
+
+	Nuclear Rep. energy (wfn)     =  124.603600669721260
+	Reference           (wfn)     =                    0
+	SCF energy          (wfn)     = -191.919132506694666
+	Reference energy    (CC_INFO) = -191.919132506693671
+	CC2 energy          (CC_INFO) =   -0.612081804487523
+	Total CC2 energy    (CC_INFO) = -192.531214311181202
+
+	Input parameters:
+	-----------------
+	Maxiter           =     50
+	Convergence       = 1.0e-07
+	Restart           =     No
+	Cache Level       =     2
+	Model III         =     No
+	DIIS              =     Yes
+	AO Basis          =     No
+	ABCD              =     NEW
+	Local CC          =     No
+	Parameters for left-handed eigenvectors:
+	    Irr   Root  Ground-State?    EOM energy        R0
+	  1   0     0        Yes       0.0000000000   1.0000000000
+	Labels for eigenvector 1:
+	LIA 0 -1, Lia 0 -1, LIJAB 0 -1, Lijab 0 -1, LIjAb 0 -1, 2LIjAb - LIjbA 0 -1
+	Deleting old CC_LAMBDA data.
+	Symmetry of left-hand state: A
+	Symmetry of left-hand eigenvector: A
+
+	          Solving Lambda Equations
+	          ------------------------
+	Iter     PseudoEnergy or Norm         RMS  
+	----     ---------------------     --------
+	   0        -0.612319734474573    0.000e+00
+	   1        -0.611885450800152    1.476e-02
+	   2        -0.611496404285492    2.158e-03
+	   3        -0.611419456842637    1.388e-03
+	   4        -0.611386590943200    3.606e-04
+	   5        -0.611382927050764    1.303e-04
+	   6        -0.611382634704898    3.594e-05
+	   7        -0.611382369439873    1.471e-05
+	   8        -0.611382215209353    4.788e-06
+	   9        -0.611382189181019    1.796e-06
+	  10        -0.611382180883546    6.210e-07
+	  11        -0.611382180175583    2.343e-07
+	  12        -0.611382178725359    7.772e-08
+
+	Largest LIA Amplitudes:
+	         10   5        -0.0164082868
+	         10   0        -0.0130004371
+	          4  11         0.0097849871
+	          6   7        -0.0097005454
+	         10   8        -0.0090143748
+	          6   3        -0.0081742273
+	         10   1        -0.0080576068
+	         10   2         0.0071028758
+	          9   6        -0.0066700666
+	          5  11        -0.0064536921
+
+	Largest LIjAb Amplitudes:
+	 11  11   6   6        -0.0195969096
+	  6   6   3   3        -0.0168935336
+	 10  10  31  31        -0.0156387063
+	 11  11   7   7        -0.0154414253
+	 11  11  16  16        -0.0148667110
+	  6   6  12  12        -0.0126755819
+	  6   6  19  19        -0.0121241714
+	  7   7  22  22        -0.0115580042
+	 11  11   3   3        -0.0113272798
+	  8   8   9   9        -0.0112267501
+
+	Iterations converged.
+
+	Overlap <L|e^T> =        0.79397253295
+			**************************
+			*                        *
+			*       ccresponse       *
+			*                        *
+			**************************
+
+	Input parameters:
+	-----------------
+	Property         =    ROTATION
+	Reference wfn    =    RHF
+	Memory (Mbytes)  =    4000.0
+	Cache Level      =    0
+	Print Level      =    1
+	Maxiter          =    50
+	Convergence      =    1.0e-07
+	Restart          =    Allowed
+	DIIS             =    Yes
+	Model III        =    No
+	Linear Model     =    No
+	ABCD             =    NEW
+	Irrep X          =    A
+	Irrep Y          =    A
+	Irrep Z          =    A
+	Irrep RX         =    A
+	Irrep RY         =    A
+	Irrep RZ         =    A
+	Gauge            =    BOTH
+	Applied field  0 =    0.077 E_h (589.30 nm, 2.104 eV, 16969.29 cm-1)
+	Applied field  1 =    0.128 E_h (355.00 nm, 3.493 eV, 28169.01 cm-1)
+	Analyze X2 Amps  =    No
+	Local CC         =    No
+
+
+	Computing P_X-Perturbed Wave Function (0.000 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        15.705138262526
+	   1        18.142393841901    4.710e-01
+	   2        19.803397957761    2.237e-01
+	   3        20.114133520686    6.504e-02
+	   4        20.108777699545    1.871e-02
+	   5        20.114368461153    5.265e-03
+	   6        20.116343926928    2.466e-03
+	   7        20.116167889376    6.169e-04
+	   8        20.116176824156    2.519e-04
+	   9        20.116219791835    7.519e-05
+	  10        20.116196599358    3.380e-05
+	  11        20.116202597225    1.112e-05
+	  12        20.116198011538    3.507e-06
+	  13        20.116198626710    1.401e-06
+	  14        20.116198958456    5.378e-07
+	  15        20.116199223728    2.042e-07
+	-----------------------------------------
+	Converged P_X-Perturbed Wfn to 7.572e-08
+
+	Computing L_X-Perturbed Wave Function (0.000 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        15.663314984591
+	   1        19.115397388113    5.517e-01
+	   2        21.676765006297    2.835e-01
+	   3        21.865647943481    6.836e-02
+	   4        21.898956401499    3.574e-02
+	   5        21.919084534549    1.000e-02
+	   6        21.922439324869    4.742e-03
+	   7        21.921941555458    1.100e-03
+	   8        21.921852782536    4.702e-04
+	   9        21.921839101124    1.218e-04
+	  10        21.921838999060    4.486e-05
+	  11        21.921844936522    1.733e-05
+	  12        21.921839884540    5.394e-06
+	  13        21.921841014998    2.337e-06
+	  14        21.921841672462    8.345e-07
+	  15        21.921842261833    3.697e-07
+	  16        21.921842546184    1.310e-07
+	-----------------------------------------
+	Converged L_X-Perturbed Wfn to 5.672e-08
+
+	Computing P_Y-Perturbed Wave Function (0.000 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        16.330361066986
+	   1        18.121933864327    4.111e-01
+	   2        19.258327634806    1.990e-01
+	   3        19.669196690365    6.891e-02
+	   4        19.666012441771    1.961e-02
+	   5        19.671374731816    6.662e-03
+	   6        19.673484872891    2.881e-03
+	   7        19.673449525337    8.450e-04
+	   8        19.673488397450    2.971e-04
+	   9        19.673551284623    9.935e-05
+	  10        19.673504494259    3.894e-05
+	  11        19.673515358927    1.450e-05
+	  12        19.673511495485    4.195e-06
+	  13        19.673513491422    1.759e-06
+	  14        19.673513650704    6.430e-07
+	  15        19.673513900263    2.656e-07
+	-----------------------------------------
+	Converged P_Y-Perturbed Wfn to 9.988e-08
+
+	Computing L_Y-Perturbed Wave Function (0.000 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        40.786449051724
+	   1        49.017193874613    8.509e-01
+	   2        54.749856560142    3.950e-01
+	   3        55.056043214767    8.704e-02
+	   4        55.066661308958    3.780e-02
+	   5        55.092413348549    1.307e-02
+	   6        55.099964168972    6.649e-03
+	   7        55.099283106864    1.606e-03
+	   8        55.099440056100    6.035e-04
+	   9        55.099475813961    1.975e-04
+	  10        55.099451616392    7.644e-05
+	  11        55.099470519954    2.843e-05
+	  12        55.099463064474    9.030e-06
+	  13        55.099466343109    3.313e-06
+	  14        55.099468440948    1.262e-06
+	  15        55.099469471413    4.549e-07
+	  16        55.099469882821    1.946e-07
+	-----------------------------------------
+	Converged L_Y-Perturbed Wfn to 9.137e-08
+
+	Computing P_Z-Perturbed Wave Function (0.000 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        15.826473247732
+	   1        18.052742176846    4.287e-01
+	   2        19.512774579290    1.884e-01
+	   3        19.655767197380    4.837e-02
+	   4        19.650106315733    1.600e-02
+	   5        19.653743074693    5.509e-03
+	   6        19.655374878693    2.683e-03
+	   7        19.655202203909    6.470e-04
+	   8        19.655199952628    2.120e-04
+	   9        19.655205003735    6.700e-05
+	  10        19.655193602678    2.372e-05
+	  11        19.655197233301    1.047e-05
+	  12        19.655195820164    2.960e-06
+	  13        19.655196628710    1.168e-06
+	  14        19.655196961765    3.409e-07
+	  15        19.655197111649    1.418e-07
+	-----------------------------------------
+	Converged P_Z-Perturbed Wfn to 5.447e-08
+
+	Computing L_Z-Perturbed Wave Function (0.000 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        37.659194042476
+	   1        44.257384156688    7.495e-01
+	   2        48.483543674200    3.512e-01
+	   3        49.172797552712    1.095e-01
+	   4        49.156353653228    3.276e-02
+	   5        49.177438069283    9.731e-03
+	   6        49.182457777625    4.108e-03
+	   7        49.181686532010    1.200e-03
+	   8        49.181902836220    5.362e-04
+	   9        49.181965266681    1.597e-04
+	  10        49.181905006829    6.424e-05
+	  11        49.181906928750    2.220e-05
+	  12        49.181891495634    6.671e-06
+	  13        49.181892526259    2.908e-06
+	  14        49.181893671876    1.015e-06
+	  15        49.181894721318    4.132e-07
+	  16        49.181895206887    1.562e-07
+	-----------------------------------------
+	Converged L_Z-Perturbed Wfn to 5.831e-08
+
+	Computing <<P;L>>_(0.000) tensor.
+
+     CC2 Optical Rotation Tensor (Velocity Gauge): <<P;L>>_(0.000)
+  -------------------------------------------------------------------------
+   Evaluated at omega = 0.00 E_h (Inf nm, 0.0 eV, 0.0 cm-1)
+  -------------------------------------------------------------------------
+
+                   0                     1                     2        
+
+    0     -0.004013145832032     7.096506396660143     3.467922262534331
+    1     -7.051373439234958    -0.029761295375484   -21.869386271345039
+    2     -2.947239046676882    21.599891704709133    -0.037670819458422
+
+	Computing Mu_X-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        26.989136271266
+	   1        33.221797557463    7.850e-01
+	   2        38.079345262800    3.827e-01
+	   3        38.628940137381    8.698e-02
+	   4        38.644660165542    2.596e-02
+	   5        38.663800993295    6.704e-03
+	   6        38.667096712251    2.428e-03
+	   7        38.666697425679    5.537e-04
+	   8        38.666618813347    2.069e-04
+	   9        38.666674467535    6.008e-05
+	  10        38.666643327022    2.254e-05
+	  11        38.666645885437    7.034e-06
+	  12        38.666640714982    1.987e-06
+	  13        38.666640369899    7.261e-07
+	  14        38.666640421667    2.450e-07
+	-----------------------------------------
+	Converged Mu_X-Perturbed Wfn to 8.885e-08
+
+	Computing P_X-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        14.791341239668
+	   1        16.937517104357    4.109e-01
+	   2        18.284336434846    1.781e-01
+	   3        18.485099038688    4.767e-02
+	   4        18.479765891943    1.212e-02
+	   5        18.482619453453    3.123e-03
+	   6        18.483565757755    1.304e-03
+	   7        18.483478171306    2.951e-04
+	   8        18.483484550376    1.078e-04
+	   9        18.483499224452    2.794e-05
+	  10        18.483491271460    1.181e-05
+	  11        18.483492870033    3.589e-06
+	  12        18.483491532727    9.913e-07
+	  13        18.483491679143    3.514e-07
+	  14        18.483491736088    1.254e-07
+	-----------------------------------------
+	Converged P_X-Perturbed Wfn to 4.383e-08
+
+	Computing L_X-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        16.673960912160
+	   1        20.654705343941    6.489e-01
+	   2        24.013414539480    3.678e-01
+	   3        24.375960959075    1.026e-01
+	   4        24.454424565841    6.055e-02
+	   5        24.504522340127    2.008e-02
+	   6        24.514606657870    1.047e-02
+	   7        24.513695069222    2.721e-03
+	   8        24.513599838762    1.314e-03
+	   9        24.513598013128    3.883e-04
+	  10        24.513594824453    1.604e-04
+	  11        24.513627519473    7.309e-05
+	  12        24.513598926632    2.571e-05
+	  13        24.513606748191    1.271e-05
+	  14        24.513611313144    4.802e-06
+	  15        24.513615503558    2.416e-06
+	  16        24.513617632754    8.792e-07
+	  17        24.513618355717    4.313e-07
+	  18        24.513618449595    1.588e-07
+	-----------------------------------------
+	Converged L_X-Perturbed Wfn to 7.286e-08
+
+	Computing Mu_Y-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        21.176319722093
+	   1        24.757580241254    5.864e-01
+	   2        27.252307834879    2.871e-01
+	   3        27.915068048230    8.902e-02
+	   4        27.923396946535    2.382e-02
+	   5        27.938065712245    7.295e-03
+	   6        27.941191058192    2.785e-03
+	   7        27.940876058123    6.570e-04
+	   8        27.940854476151    2.242e-04
+	   9        27.940890911652    6.844e-05
+	  10        27.940851982350    2.287e-05
+	  11        27.940856991398    7.812e-06
+	  12        27.940853249120    2.204e-06
+	  13        27.940854256279    8.157e-07
+	  14        27.940854383769    2.681e-07
+	  15        27.940854554307    1.034e-07
+	-----------------------------------------
+	Converged Mu_Y-Perturbed Wfn to 3.735e-08
+
+	Computing P_Y-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        15.408528274475
+	   1        17.016467932817    3.634e-01
+	   2        17.980937069980    1.603e-01
+	   3        18.262436469680    5.124e-02
+	   4        18.259059650209    1.306e-02
+	   5        18.261891360296    4.012e-03
+	   6        18.262897872233    1.541e-03
+	   7        18.262870016980    4.055e-04
+	   8        18.262887498093    1.304e-04
+	   9        18.262909325338    3.847e-05
+	  10        18.262893451444    1.367e-05
+	  11        18.262896474390    4.781e-06
+	  12        18.262895281514    1.220e-06
+	  13        18.262895784412    4.703e-07
+	  14        18.262895812935    1.555e-07
+	-----------------------------------------
+	Converged P_Y-Perturbed Wfn to 5.726e-08
+
+	Computing L_Y-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        43.715729874334
+	   1        53.276975113668    1.001e+00
+	   2        60.836152512098    5.125e-01
+	   3        61.389482152929    1.273e-01
+	   4        61.431897698717    6.245e-02
+	   5        61.490268758638    2.470e-02
+	   6        61.510562102712    1.408e-02
+	   7        61.509384376707    3.927e-03
+	   8        61.510078149117    1.650e-03
+	   9        61.510242942937    6.107e-04
+	  10        61.510176896424    2.659e-04
+	  11        61.510237987113    1.113e-04
+	  12        61.510201330727    4.086e-05
+	  13        61.510213683752    1.660e-05
+	  14        61.510224807308    7.029e-06
+	  15        61.510231204994    2.750e-06
+	  16        61.510234362677    1.343e-06
+	  17        61.510235417407    7.049e-07
+	  18        61.510235678233    2.835e-07
+	  19        61.510235866585    1.463e-07
+	-----------------------------------------
+	Converged L_Y-Perturbed Wfn to 4.911e-08
+
+	Computing Mu_Z-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        22.639123784561
+	   1        27.631197974452    6.796e-01
+	   2        31.258766700995    3.100e-01
+	   3        31.492902448953    6.472e-02
+	   4        31.502797923498    2.561e-02
+	   5        31.517442055714    7.686e-03
+	   6        31.520542138180    2.922e-03
+	   7        31.519976672949    5.423e-04
+	   8        31.519891788947    1.912e-04
+	   9        31.519908424674    5.844e-05
+	  10        31.519888030816    1.800e-05
+	  11        31.519890770026    7.650e-06
+	  12        31.519887311748    1.685e-06
+	  13        31.519887008105    5.880e-07
+	  14        31.519886969056    1.695e-07
+	-----------------------------------------
+	Converged Mu_Z-Perturbed Wfn to 6.336e-08
+
+	Computing P_Z-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        14.968290418897
+	   1        16.933350554677    3.748e-01
+	   2        18.109482463825    1.509e-01
+	   3        18.203698332349    3.558e-02
+	   4        18.198791340858    1.043e-02
+	   5        18.200621859130    3.230e-03
+	   6        18.201395134895    1.407e-03
+	   7        18.201323016105    3.193e-04
+	   8        18.201319798761    9.302e-05
+	   9        18.201320900143    2.582e-05
+	  10        18.201316778245    8.361e-06
+	  11        18.201317860785    3.237e-06
+	  12        18.201317449475    8.719e-07
+	  13        18.201317668345    3.053e-07
+	-----------------------------------------
+	Converged P_Z-Perturbed Wfn to 8.297e-08
+
+	Computing L_Z-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        40.178991216254
+	   1        47.756207063864    8.747e-01
+	   2        53.102191270685    4.514e-01
+	   3        54.250200987645    1.563e-01
+	   4        54.237973419796    5.246e-02
+	   5        54.281548847133    1.763e-02
+	   6        54.293506553552    8.764e-03
+	   7        54.291388165712    2.960e-03
+	   8        54.292085616931    1.490e-03
+	   9        54.292338202512    4.972e-04
+	  10        54.292132386232    2.151e-04
+	  11        54.292148877095    8.678e-05
+	  12        54.292081056757    3.011e-05
+	  13        54.292087812944    1.422e-05
+	  14        54.292095333875    5.452e-06
+	  15        54.292101699756    2.487e-06
+	  16        54.292105065960    1.021e-06
+	  17        54.292105546938    4.465e-07
+	  18        54.292105599401    1.557e-07
+	-----------------------------------------
+	Converged L_Z-Perturbed Wfn to 7.794e-08
+
+	Computing 1/2 <<Mu;L>>_(0.077) tensor.
+	Computing 1/2 <<P;L>>_(0.077) tensor.
+
+	Computing Mu_X-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        32.087496815952
+	   1        40.822203566768    1.093e+00
+	   2        49.183364372865    6.399e-01
+	   3        50.877133674125    1.768e-01
+	   4        50.962517196952    6.807e-02
+	   5        51.051656001039    2.227e-02
+	   6        51.070431255125    1.012e-02
+	   7        51.068717889089    2.938e-03
+	   8        51.068085439416    1.439e-03
+	   9        51.068753136825    5.124e-04
+	  10        51.068402199181    2.279e-04
+	  11        51.068488362908    9.367e-05
+	  12        51.068402932157    3.260e-05
+	  13        51.068401976577    1.439e-05
+	  14        51.068406517362    5.878e-06
+	  15        51.068413993488    2.638e-06
+	  16        51.068419318551    1.194e-06
+	  17        51.068420270120    5.257e-07
+	  18        51.068420396190    1.950e-07
+	-----------------------------------------
+	Converged Mu_X-Perturbed Wfn to 7.598e-08
+
+	Computing P*_X-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        16.768206763988
+	   1        19.575126516848    5.490e-01
+	   2        21.664473806884    2.888e-01
+	   3        22.179004668298    9.311e-02
+	   4        22.177540173258    3.084e-02
+	   5        22.190014709199    9.767e-03
+	   6        22.194726191077    5.166e-03
+	   7        22.194406778974    1.473e-03
+	   8        22.194416998761    6.808e-04
+	   9        22.194566721863    2.389e-04
+	  10        22.194485069006    1.152e-04
+	  11        22.194512315161    4.304e-05
+	  12        22.194492797533    1.589e-05
+	  13        22.194496495598    7.105e-06
+	  14        22.194498854535    2.932e-06
+	  15        22.194500521857    1.236e-06
+	  16        22.194501350039    5.084e-07
+	  17        22.194501390331    2.265e-07
+	-----------------------------------------
+	Converged P*_X-Perturbed Wfn to 8.176e-08
+
+	Computing L*_X-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        14.791911106140
+	   1        17.827465386376    4.775e-01
+	   2        19.835938972023    2.247e-01
+	   3        19.944485706782    4.830e-02
+	   4        19.959737955110    2.265e-02
+	   5        19.969141209705    5.535e-03
+	   6        19.970518189983    2.407e-03
+	   7        19.970278486742    5.160e-04
+	   8        19.970229419393    1.980e-04
+	   9        19.970220968065    4.631e-05
+	  10        19.970220836834    1.554e-05
+	  11        19.970222408421    5.297e-06
+	  12        19.970221270070    1.499e-06
+	  13        19.970221542701    5.660e-07
+	  14        19.970221671639    1.925e-07
+	-----------------------------------------
+	Converged L*_X-Perturbed Wfn to 7.474e-08
+
+	Computing Mu_Y-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        24.776509945816
+	   1        29.608469909907    7.927e-01
+	   2        33.410074060759    4.668e-01
+	   3        35.119800285649    1.755e-01
+	   4        35.158259980692    5.935e-02
+	   5        35.220813920906    2.393e-02
+	   6        35.239117756370    1.153e-02
+	   7        35.237887803570    3.439e-03
+	   8        35.237881601864    1.487e-03
+	   9        35.238453935522    5.626e-04
+	  10        35.237993051222    2.285e-04
+	  11        35.238095585119    9.462e-05
+	  12        35.238035113413    3.482e-05
+	  13        35.238058914552    1.558e-05
+	  14        35.238063317327    6.488e-06
+	  15        35.238068075195    3.028e-06
+	  16        35.238070936470    1.238e-06
+	  17        35.238071378258    5.613e-07
+	  18        35.238071221465    1.841e-07
+	-----------------------------------------
+	Converged Mu_Y-Perturbed Wfn to 8.522e-08
+
+	Computing P*_Y-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        17.393123174301
+	   1        19.411291432656    4.716e-01
+	   2        20.762632099207    2.531e-01
+	   3        21.389990752622    9.666e-02
+	   4        21.389503622456    3.122e-02
+	   5        21.401003260257    1.203e-02
+	   6        21.405982888646    5.948e-03
+	   7        21.406044784601    2.000e-03
+	   8        21.406154951337    7.910e-04
+	   9        21.406377475947    3.056e-04
+	  10        21.406214205431    1.322e-04
+	  11        21.406260657115    5.326e-05
+	  12        21.406244941731    1.807e-05
+	  13        21.406254666860    8.346e-06
+	  14        21.406255544722    3.483e-06
+	  15        21.406256973533    1.626e-06
+	  16        21.406257586451    6.694e-07
+	  17        21.406257642184    2.993e-07
+	-----------------------------------------
+	Converged P*_Y-Perturbed Wfn to 9.453e-08
+
+	Computing L*_Y-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        38.272449664743
+	   1        45.459876392893    7.359e-01
+	   2        49.943532939301    3.130e-01
+	   3        50.128972597852    6.254e-02
+	   4        50.129348368299    2.440e-02
+	   5        50.142160963809    7.556e-03
+	   6        50.145490339764    3.474e-03
+	   7        50.145153902168    7.501e-04
+	   8        50.145199662088    2.568e-04
+	   9        50.145209211280    7.566e-05
+	  10        50.145199681190    2.673e-05
+	  11        50.145206519716    8.999e-06
+	  12        50.145204652380    2.515e-06
+	  13        50.145205639429    8.405e-07
+	  14        50.145206127496    2.903e-07
+	-----------------------------------------
+	Converged L*_Y-Perturbed Wfn to 9.852e-08
+
+	Computing Mu_Z-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        26.649379044822
+	   1        33.598970851069    9.456e-01
+	   2        39.943115873219    5.206e-01
+	   3        40.690319009347    1.367e-01
+	   4        40.760135578570    7.276e-02
+	   5        40.844180938196    2.829e-02
+	   6        40.866609751717    1.294e-02
+	   7        40.863247026725    3.074e-03
+	   8        40.862738557131    1.402e-03
+	   9        40.863052362308    5.485e-04
+	  10        40.862772487562    2.017e-04
+	  11        40.862838511094    1.058e-04
+	  12        40.862762149017    2.705e-05
+	  13        40.862755014727    1.223e-05
+	  14        40.862754116151    4.550e-06
+	  15        40.862757383973    2.103e-06
+	  16        40.862759553495    8.720e-07
+	  17        40.862760096848    3.655e-07
+	  18        40.862759931048    1.443e-07
+	-----------------------------------------
+	Converged Mu_Z-Perturbed Wfn to 6.508e-08
+
+	Computing P*_Z-Perturbed Wave Function (0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        16.813417316886
+	   1        19.369414608093    4.986e-01
+	   2        21.228717339020    2.417e-01
+	   3        21.461514472970    6.893e-02
+	   4        21.457173451000    2.633e-02
+	   5        21.465490266463    1.036e-02
+	   6        21.469581996933    5.698e-03
+	   7        21.469163880035    1.506e-03
+	   8        21.469188567333    5.756e-04
+	   9        21.469212992064    2.141e-04
+	  10        21.469171908365    8.480e-05
+	  11        21.469187182875    4.356e-05
+	  12        21.469180572600    1.328e-05
+	  13        21.469184575360    6.146e-06
+	  14        21.469186409105    2.139e-06
+	  15        21.469187290707    1.088e-06
+	  16        21.469187581279    4.459e-07
+	  17        21.469187605564    2.199e-07
+	-----------------------------------------
+	Converged P*_Z-Perturbed Wfn to 6.714e-08
+
+	Computing L*_Z-Perturbed Wave Function (-0.077 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        35.481272818754
+	   1        41.302520361332    6.529e-01
+	   2        44.715778307727    2.807e-01
+	   3        45.158149165425    8.018e-02
+	   4        45.143977065522    2.184e-02
+	   5        45.155405643308    5.893e-03
+	   6        45.157812293495    2.153e-03
+	   7        45.157511064161    5.602e-04
+	   8        45.157594766916    2.236e-04
+	   9        45.157614781579    6.062e-05
+	  10        45.157593927597    2.297e-05
+	  11        45.157594241886    7.075e-06
+	  12        45.157589916909    1.863e-06
+	  13        45.157590104700    7.547e-07
+	  14        45.157590305836    2.421e-07
+	-----------------------------------------
+	Converged L*_Z-Perturbed Wfn to 8.904e-08
+
+	Computing 1/2 <<Mu;L*>>_(0.077) tensor.
+	Computing 1/2 <<P*;L*>>_(0.077) tensor.
+	Computing <<P;Mu>>_(0.077) tensor.
+
+            CC2 Optical Rotation Tensor (Length Gauge):
+  -------------------------------------------------------------------------
+   Evaluated at omega = 0.077318 E_h (589.30 nm, 2.104 eV, 16969.29 cm-1)
+  -------------------------------------------------------------------------
+
+                   0                     1                     2        
+
+    0      0.014393716979681     0.826338427719146     0.360127304104086
+    1     -1.035766230194073     0.069963155658700    -2.771538299486240
+    2      0.314623963343976     2.894416714755439    -0.075559811842108
+
+   Specific rotation using length-gauge electric-dipole Rosenfeld tensor.
+	[alpha]_(0.077) =  -25.25635 deg/[dm (g/cm^3)]
+
+          CC2 Optical Rotation Tensor (Velocity Gauge):
+  -------------------------------------------------------------------------
+   Evaluated at omega = 0.077318 E_h (589.30 nm, 2.104 eV, 16969.29 cm-1)
+  -------------------------------------------------------------------------
+
+                   0                     1                     2        
+
+    0     -0.002158192891630     7.158958288711355     3.494635307873408
+    1     -7.129305505045957    -0.026036709891338   -22.074135819031159
+    2     -2.931096612909448    21.810320762641332    -0.043421320312143
+
+   Specific rotation using velocity-gauge electric-dipole Rosenfeld tensor.
+	[alpha]_(0.077) = 2659.28651 deg/[dm (g/cm^3)]
+
+        CC2 Optical Rotation Tensor (Modified Velocity Gauge):
+  -------------------------------------------------------------------------
+   Evaluated at omega = 0.077318 E_h (589.30 nm, 2.104 eV, 16969.29 cm-1)
+  -------------------------------------------------------------------------
+
+                   0                     1                     2        
+
+    0      0.001854952940402     0.062451892051212     0.026713045339077
+    1     -0.077932065810999     0.003724585484146    -0.204749547686120
+    2      0.016142433767434     0.210429057932199    -0.005750500853720
+
+   Specific rotation using modified velocity-gauge Rosenfeld tensor.
+	[alpha]_(0.077) =    6.34826 deg/[dm (g/cm^3)]
+
+   Origin-dependence vector for length-gauge rotation deg/[dm (g/cm^3)]/bohr.
+     Delta_x =  21.23   Delta_y =  -6.22   Delta_z =  22.21
+
+	Computing Mu_X-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        25.664185615613
+	   1        31.318214313624    7.142e-01
+	   2        35.465712606113    3.302e-01
+	   3        35.870613229541    7.158e-02
+	   4        35.880297351315    1.991e-02
+	   5        35.892988038337    4.854e-03
+	   6        35.895048621783    1.643e-03
+	   7        35.894799318212    3.538e-04
+	   8        35.894756096226    1.218e-04
+	   9        35.894784035156    3.359e-05
+	  10        35.894767902651    1.210e-05
+	  11        35.894768832502    3.528e-06
+	  12        35.894766439375    9.363e-07
+	  13        35.894766273343    3.231e-07
+	  14        35.894766276432    1.040e-07
+	-----------------------------------------
+	Converged Mu_X-Perturbed Wfn to 3.547e-08
+
+	Computing P_X-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        14.253946501291
+	   1        16.239785486929    3.782e-01
+	   2        17.424062626130    1.551e-01
+	   3        17.578978541609    3.962e-02
+	   4        17.574205070571    9.365e-03
+	   5        17.576133570117    2.301e-03
+	   6        17.576748142211    8.943e-04
+	   7        17.576692781035    1.916e-04
+	   8        17.576697564627    6.544e-05
+	   9        17.576705305591    1.559e-05
+	  10        17.576701076180    6.310e-06
+	  11        17.576701787821    1.845e-06
+	  12        17.576701141230    4.758e-07
+	  13        17.576701206246    1.567e-07
+	-----------------------------------------
+	Converged P_X-Perturbed Wfn to 5.302e-08
+
+	Computing L_X-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        17.437505484864
+	   1        21.852187179037    7.311e-01
+	   2        25.933980175567    4.453e-01
+	   3        26.531356745102    1.401e-01
+	   4        26.677416578422    9.035e-02
+	   5        26.780359469622    3.451e-02
+	   6        26.804921242425    1.934e-02
+	   7        26.804314281121    5.604e-03
+	   8        26.804535349158    2.953e-03
+	   9        26.804637653071    9.821e-04
+	  10        26.804615444374    4.474e-04
+	  11        26.804749660681    2.311e-04
+	  12        26.804639890178    8.925e-05
+	  13        26.804679377543    4.771e-05
+	  14        26.804698461728    1.898e-05
+	  15        26.804717716758    1.026e-05
+	  16        26.804727502181    3.842e-06
+	  17        26.804730693759    2.061e-06
+	  18        26.804730817056    7.680e-07
+	  19        26.804729900139    4.071e-07
+	  20        26.804729713704    1.688e-07
+	-----------------------------------------
+	Converged L_X-Perturbed Wfn to 9.224e-08
+
+	Computing Mu_Y-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        20.222759578598
+	   1        23.506148284349    5.378e-01
+	   2        25.700902133832    2.496e-01
+	   3        26.207966065325    7.374e-02
+	   4        26.213445393401    1.852e-02
+	   5        26.223397414835    5.285e-03
+	   6        26.225333863784    1.886e-03
+	   7        26.225140024453    4.222e-04
+	   8        26.225126589368    1.354e-04
+	   9        26.225143538298    3.873e-05
+	  10        26.225123727066    1.223e-05
+	  11        26.225125811204    3.978e-06
+	  12        26.225124042655    1.044e-06
+	  13        26.225124459128    3.679e-07
+	  14        26.225124498892    1.142e-07
+	-----------------------------------------
+	Converged Mu_Y-Perturbed Wfn to 4.138e-08
+
+	Computing P_Y-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        14.863050509634
+	   1        16.367595521097    3.371e-01
+	   2        17.237551683887    1.406e-01
+	   3        17.461337100282    4.291e-02
+	   4        17.458239951033    1.023e-02
+	   5        17.460190909100    2.972e-03
+	   6        17.460838149050    1.063e-03
+	   7        17.460818364117    2.629e-04
+	   8        17.460829323874    8.054e-05
+	   9        17.460841071598    2.208e-05
+	  10        17.460832737400    7.372e-06
+	  11        17.460834139932    2.480e-06
+	  12        17.460833542514    5.911e-07
+	  13        17.460833762670    2.161e-07
+	-----------------------------------------
+	Converged P_Y-Perturbed Wfn to 6.758e-08
+
+	Computing L_Y-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        45.936341860717
+	   1        56.593580655416    1.128e+00
+	   2        65.853069907941    6.199e-01
+	   3        66.724919520906    1.699e-01
+	   4        66.820736267193    9.116e-02
+	   5        66.930623148144    4.012e-02
+	   6        66.975085787748    2.488e-02
+	   7        66.974415699517    7.858e-03
+	   8        66.976690408434    3.608e-03
+	   9        66.977242985824    1.471e-03
+	  10        66.977124611649    7.062e-04
+	  11        66.977277649890    3.231e-04
+	  12        66.977155227980    1.323e-04
+	  13        66.977185277745    5.804e-05
+	  14        66.977223509122    2.669e-05
+	  15        66.977249514994    1.124e-05
+	  16        66.977264462489    6.023e-06
+	  17        66.977270312764    3.375e-06
+	  18        66.977272160436    1.476e-06
+	  19        66.977273469247    8.263e-07
+	  20        66.977274015342    3.016e-07
+	  21        66.977274110753    1.395e-07
+	-----------------------------------------
+	Converged L_Y-Perturbed Wfn to 6.858e-08
+
+	Computing Mu_Z-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        21.585352255211
+	   1        26.121784283937    6.183e-01
+	   2        29.212285812493    2.673e-01
+	   3        29.384198203362    5.279e-02
+	   4        29.389614561271    1.921e-02
+	   5        29.398851528036    5.418e-03
+	   6        29.400715822665    1.950e-03
+	   7        29.400379607231    3.437e-04
+	   8        29.400329085163    1.126e-04
+	   9        29.400336039807    3.203e-05
+	  10        29.400325702680    9.451e-06
+	  11        29.400326829263    3.762e-06
+	  12        29.400325306434    8.059e-07
+	  13        29.400325187129    2.645e-07
+	-----------------------------------------
+	Converged Mu_Z-Perturbed Wfn to 7.144e-08
+
+	Computing P_Z-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        14.459448644182
+	   1        16.280064590905    3.454e-01
+	   2        17.311704259902    1.318e-01
+	   3        17.385395288857    2.962e-02
+	   4        17.381175658190    8.100e-03
+	   5        17.382404250480    2.363e-03
+	   6        17.382907655422    9.612e-04
+	   7        17.382866287917    2.110e-04
+	   8        17.382863834417    5.776e-05
+	   9        17.382864192596    1.491e-05
+	  10        17.382861883290    4.583e-06
+	  11        17.382862421866    1.644e-06
+	  12        17.382862219019    4.292e-07
+	  13        17.382862322070    1.422e-07
+	-----------------------------------------
+	Converged P_Z-Perturbed Wfn to 3.800e-08
+
+	Computing L_Z-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        42.076668412759
+	   1        50.451955472684    9.798e-01
+	   2        56.775284070796    5.427e-01
+	   3        58.460965748926    2.041e-01
+	   4        58.464954379117    7.521e-02
+	   5        58.542204887145    2.805e-02
+	   6        58.565836922703    1.569e-02
+	   7        58.561655009823    5.976e-03
+	   8        58.563490103408    3.276e-03
+	   9        58.564261901388    1.204e-03
+	  10        58.563739180759    5.560e-04
+	  11        58.563820387556    2.534e-04
+	  12        58.563607865564    9.736e-05
+	  13        58.563635640726    4.886e-05
+	  14        58.563664996194    2.010e-05
+	  15        58.563690239193    9.944e-06
+	  16        58.563704876130    4.366e-06
+	  17        58.563707192237    2.091e-06
+	  18        58.563707428686    7.674e-07
+	  19        58.563707248637    4.316e-07
+	  20        58.563707071662    2.059e-07
+	-----------------------------------------
+	Converged L_Z-Perturbed Wfn to 9.863e-08
+
+	Computing 1/2 <<Mu;L>>_(0.128) tensor.
+	Computing 1/2 <<P;L>>_(0.128) tensor.
+
+	Computing Mu_X-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        34.265049634636
+	   1        44.205230982406    1.242e+00
+	   2        54.431555645042    7.802e-01
+	   3        57.119519464540    2.374e-01
+	   4        57.284055667502    1.008e-01
+	   5        57.455769451251    3.683e-02
+	   6        57.494872456350    1.818e-02
+	   7        57.492696285181    5.937e-03
+	   8        57.491326861863    3.205e-03
+	   9        57.493187088209    1.268e-03
+	  10        57.492206798609    6.130e-04
+	  11        57.492558133988    2.811e-04
+	  12        57.492288722645    1.055e-04
+	  13        57.492300447519    5.043e-05
+	  14        57.492320394761    2.257e-05
+	  15        57.492352606337    1.097e-05
+	  16        57.492376505426    5.223e-06
+	  17        57.492380976421    2.477e-06
+	  18        57.492381718713    9.746e-07
+	  19        57.492381007892    4.254e-07
+	  20        57.492380845340    1.995e-07
+	  21        57.492380792779    1.084e-07
+	-----------------------------------------
+	Converged Mu_X-Perturbed Wfn to 4.857e-08
+
+	Computing P*_X-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        17.573436736570
+	   1        20.684144250681    6.144e-01
+	   2        23.142171188778    3.483e-01
+	   3        23.895107673653    1.223e-01
+	   4        23.903198474279    4.497e-02
+	   5        23.926636024194    1.577e-02
+	   6        23.935897648099    9.070e-03
+	   7        23.935587903478    2.892e-03
+	   8        23.935605234777    1.464e-03
+	   9        23.935997491785    5.827e-04
+	  10        23.935780476279    2.996e-04
+	  11        23.935868153993    1.259e-04
+	  12        23.935808250313    5.171e-05
+	  13        23.935823608841    2.478e-05
+	  14        23.935833549218    1.090e-05
+	  15        23.935840481554    5.026e-06
+	  16        23.935844230920    2.251e-06
+	  17        23.935844414994    1.084e-06
+	  18        23.935844290174    4.157e-07
+	  19        23.935844113544    1.955e-07
+	-----------------------------------------
+	Converged P*_X-Perturbed Wfn to 8.447e-08
+
+	Computing L*_X-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        14.278172456308
+	   1        17.084288503314    4.375e-01
+	   2        18.817913167710    1.951e-01
+	   3        18.896491052499    3.934e-02
+	   4        18.905862346581    1.727e-02
+	   5        18.911901590403    3.908e-03
+	   6        18.912732913031    1.611e-03
+	   7        18.912583885954    3.316e-04
+	   8        18.912551647128    1.194e-04
+	   9        18.912545991556    2.633e-05
+	  10        18.912545835730    8.358e-06
+	  11        18.912546592454    2.667e-06
+	  12        18.912546124754    7.167e-07
+	  13        18.912546252954    2.490e-07
+	-----------------------------------------
+	Converged L*_X-Perturbed Wfn to 8.189e-08
+
+	Computing Mu_Y-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        26.282030636076
+	   1        31.698999577570    8.904e-01
+	   2        36.103511717211    5.628e-01
+	   3        38.582550902032    2.310e-01
+	   4        38.652830309410    8.603e-02
+	   5        38.768878694577    3.913e-02
+	   6        38.807392842319    2.068e-02
+	   7        38.806401302885    6.984e-03
+	   8        38.806760109334    3.329e-03
+	   9        38.808552227822    1.366e-03
+	  10        38.807268954670    5.999e-04
+	  11        38.807610496648    2.714e-04
+	  12        38.807409504663    1.120e-04
+	  13        38.807496837273    5.460e-05
+	  14        38.807511306342    2.513e-05
+	  15        38.807531278047    1.239e-05
+	  16        38.807543586155    5.309e-06
+	  17        38.807545786644    2.600e-06
+	  18        38.807545110901    9.023e-07
+	  19        38.807544877539    4.824e-07
+	  20        38.807544493053    2.379e-07
+	  21        38.807544442603    1.184e-07
+	-----------------------------------------
+	Converged Mu_Y-Perturbed Wfn to 5.641e-08
+
+	Computing P*_Y-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        18.190750487368
+	   1        20.390368460631    5.214e-01
+	   2        21.911757262890    3.018e-01
+	   3        22.767243616936    1.245e-01
+	   4        22.772540212704    4.426e-02
+	   5        22.793495230469    1.893e-02
+	   6        22.803119614845    1.033e-02
+	   7        22.803648485014    3.906e-03
+	   8        22.803935045828    1.708e-03
+	   9        22.804542440003    7.347e-04
+	  10        22.804119621001    3.401e-04
+	  11        22.804258659348    1.472e-04
+	  12        22.804210399693    5.676e-05
+	  13        22.804242973345    2.834e-05
+	  14        22.804245522480    1.321e-05
+	  15        22.804251166526    6.647e-06
+	  16        22.804253787773    2.912e-06
+	  17        22.804254196940    1.391e-06
+	  18        22.804254216741    4.526e-07
+	  19        22.804254298831    2.367e-07
+	  20        22.804254236968    1.123e-07
+	-----------------------------------------
+	Converged P*_Y-Perturbed Wfn to 5.952e-08
+
+	Computing L*_Y-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        36.796432726398
+	   1        43.411553872655    6.739e-01
+	   2        47.277397424685    2.717e-01
+	   3        47.415875874997    5.134e-02
+	   4        47.413789028292    1.879e-02
+	   5        47.422271235665    5.460e-03
+	   6        47.424345174815    2.362e-03
+	   7        47.424133813117    4.791e-04
+	   8        47.424156172099    1.554e-04
+	   9        47.424160433298    4.298e-05
+	  10        47.424155014039    1.444e-05
+	  11        47.424158729065    4.596e-06
+	  12        47.424157913942    1.191e-06
+	  13        47.424158393209    3.753e-07
+	  14        47.424158598144    1.217e-07
+	-----------------------------------------
+	Converged L*_Y-Perturbed Wfn to 3.989e-08
+
+	Computing Mu_Z-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        28.341627591647
+	   1        36.227776670675    1.075e+00
+	   2        44.073675766446    6.365e-01
+	   3        45.287171738295    1.866e-01
+	   4        45.430284057555    1.112e-01
+	   5        45.608795208848    4.904e-02
+	   6        45.663471028300    2.415e-02
+	   7        45.657278822849    6.521e-03
+	   8        45.656423987301    3.278e-03
+	   9        45.657466031882    1.418e-03
+	  10        45.656568318054    5.684e-04
+	  11        45.656831057492    3.214e-04
+	  12        45.656543620651    8.967e-05
+	  13        45.656523064794    4.510e-05
+	  14        45.656520320228    1.839e-05
+	  15        45.656537351817    9.060e-06
+	  16        45.656548306200    3.898e-06
+	  17        45.656550860841    1.763e-06
+	  18        45.656549546219    7.623e-07
+	  19        45.656548532233    3.705e-07
+	  20        45.656548327361    1.346e-07
+	-----------------------------------------
+	Converged Mu_Z-Perturbed Wfn to 7.246e-08
+
+	Computing P*_Z-Perturbed Wave Function (0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        17.552622455877
+	   1        20.377823687105    5.571e-01
+	   2        22.595371895402    2.901e-01
+	   3        22.933270097715    9.018e-02
+	   4        22.934012536422    3.853e-02
+	   5        22.950065869416    1.691e-02
+	   6        22.958746084197    1.017e-02
+	   7        22.958066539236    2.960e-03
+	   8        22.958214806966    1.282e-03
+	   9        22.958295754588    5.431e-04
+	  10        22.958176866563    2.364e-04
+	  11        22.958223516169    1.348e-04
+	  12        22.958199731809    4.436e-05
+	  13        22.958214115965    2.293e-05
+	  14        22.958220991900    9.146e-06
+	  15        22.958224616408    5.035e-06
+	  16        22.958225704572    2.134e-06
+	  17        22.958225744644    1.109e-06
+	  18        22.958225496825    3.544e-07
+	  19        22.958225439494    1.993e-07
+	-----------------------------------------
+	Converged P*_Z-Perturbed Wfn to 7.604e-08
+
+	Computing L*_Z-Perturbed Wave Function (-0.128 E_h).
+	Iter   Pseudopolarizability       RMS 
+	----   --------------------   -----------
+	   0        34.195814408852
+	   1        39.586872595432    6.006e-01
+	   2        42.581942877457    2.450e-01
+	   3        42.921698636041    6.649e-02
+	   4        42.909598382861    1.717e-02
+	   5        42.917564146905    4.390e-03
+	   6        42.919123239717    1.473e-03
+	   7        42.918954788427    3.592e-04
+	   8        42.919003068288    1.334e-04
+	   9        42.919013560903    3.420e-05
+	  10        42.919002458291    1.248e-05
+	  11        42.919002585504    3.630e-06
+	  12        42.919000554317    8.820e-07
+	  13        42.919000618684    3.413e-07
+	  14        42.919000684858    1.040e-07
+	-----------------------------------------
+	Converged L*_Z-Perturbed Wfn to 3.604e-08
+
+	Computing 1/2 <<Mu;L*>>_(0.128) tensor.
+	Computing 1/2 <<P*;L*>>_(0.128) tensor.
+	Computing <<P;Mu>>_(0.128) tensor.
+
+            CC2 Optical Rotation Tensor (Length Gauge):
+  -------------------------------------------------------------------------
+   Evaluated at omega = 0.128347 E_h (355.00 nm, 3.493 eV, 28169.01 cm-1)
+  -------------------------------------------------------------------------
+
+                   0                     1                     2        
+
+    0      0.033466240297497     1.409140471207711     0.630614740599972
+    1     -1.793511537246402     0.123885000476845    -4.761868838072395
+    2      0.576537383434747     4.974303659755635    -0.127791047991107
+
+   Specific rotation using length-gauge electric-dipole Rosenfeld tensor.
+	[alpha]_(0.128) = -140.87966 deg/[dm (g/cm^3)]
+
+          CC2 Optical Rotation Tensor (Velocity Gauge):
+  -------------------------------------------------------------------------
+   Evaluated at omega = 0.128347 E_h (355.00 nm, 3.493 eV, 28169.01 cm-1)
+  -------------------------------------------------------------------------
+
+                   0                     1                     2        
+
+    0      0.002718778257767     7.273734119359258     3.545786335945514
+    1     -7.276240762068134    -0.018799491979969   -22.454514643591850
+    2     -2.898289651288392    22.200780902173186    -0.054003510277118
+
+   Specific rotation using velocity-gauge electric-dipole Rosenfeld tensor.
+	[alpha]_(0.128) = 2602.39962 deg/[dm (g/cm^3)]
+
+        CC2 Optical Rotation Tensor (Modified Velocity Gauge):
+  -------------------------------------------------------------------------
+   Evaluated at omega = 0.128347 E_h (355.00 nm, 3.493 eV, 28169.01 cm-1)
+  -------------------------------------------------------------------------
+
+                   0                     1                     2        
+
+    0      0.006731924089799     0.177227722699115     0.077864073411182
+    1     -0.224867322833177     0.010961803395515    -0.585128372246810
+    2      0.048949395388490     0.600889197464053    -0.016332690818696
+
+   Specific rotation using modified velocity-gauge Rosenfeld tensor.
+	[alpha]_(0.128) =  -50.53864 deg/[dm (g/cm^3)]
+
+   Origin-dependence vector for length-gauge rotation deg/[dm (g/cm^3)]/bohr.
+     Delta_x =  68.14   Delta_y = -16.97   Delta_z =  66.66
+
+   ------------------------------------------
+       CC2 Length-Gauge Optical Rotation
+   ------------------------------------------
+       Omega           alpha                        Delta
+    E_h      nm   deg/[dm (g/cm^3)]        deg/[dm (g/cm^3)]/bohr
+   -----   ------ ------------------  ----------------------------------
+                                          x           y           z      
+   0.077   589.30       -25.25635      21.22821    -6.22097    22.20800
+   0.128   355.00      -140.87966      68.13824   -16.97156    66.66206
+
+   ------------------------------------------------------
+            CC2 Velocity-Gauge Optical Rotation
+   ------------------------------------------------------
+       Omega           alpha (deg/[dm (g/cm^3)]
+
+    E_h      nm   Velocity-Gauge  Modified Velocity-Gauge
+   -----   ------ --------------  -----------------------
+   0.077   589.30   2659.28651             6.34826
+   0.128   355.00   2602.39962           -50.53864
+
+    Psi4 stopped on: Wednesday, 30 December 2026 10:08PM
+    Psi4 wall time for execution: 0:09:19.11
+
+*** Psi4 exiting successfully. Buy a developer a beer!

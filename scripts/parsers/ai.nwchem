@@ -166,7 +166,28 @@ class NWChem(Generator):
             for key, word in (('Efield', b'efield'), ('EfieldGrad', b'efieldgrad'), ('EDens', b'electrondensity'), ('Hyperfine', b'hyperfine'), ('GIAO', b'shielding'), ('SpinSpin', b'spinspin')):
                 if truth(self.value('ES.Runtype.Property.' + key)):
                     result += b'  ' + word + b'\n'
+            result += self.OptRot()
         return self.setline(b'property\n' + result + b'end' if result else b'')
+
+    # Optical rotation from the linear response at one wavelength (NWChem takes
+    # one frequency per run): beta in the length gauge, origin independent
+    # with GIAOs, or the modified velocity gauge.
+    def OptRot(self):
+        if not truth(self.value('ES.Runtype.Polar.OptRot')) or self.value('Theory') not in (b'RHF', b'RDFT'):
+            return b''
+        try:
+            nm = float(self.value('ES.Runtype.Polar.OptRotWavelength') or b'589.3')
+        except ValueError:
+            nm = 0.0
+        if nm <= 0:
+            self.error(b'the wavelength of the optical rotation is a number in nm, such as 589.3')
+        lines = b'  response 1 %.7f\n' % (45.56335253 / nm)
+        gauge = self.value('ES.Runtype.Polar.OptRotGauge') or b'Length (GIAO)'
+        if gauge == b'Modified velocity':
+            return lines + b'  velocity\n'
+        if gauge not in (b'Length', b'Length (GIAO)'):
+            self.error(b'the gauge of the optical rotation is Length (GIAO), Length or Modified velocity')
+        return lines + b'  orbeta\n' + (b'  giao\n' if gauge == b'Length (GIAO)' else b'')
 
     def ESPfit(self, *args):
         result = b''
