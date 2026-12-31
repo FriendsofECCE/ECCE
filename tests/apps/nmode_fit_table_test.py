@@ -42,7 +42,7 @@ MODE = {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Vibrational Frequencies
 def stretch():
     """The C-O stretch as the table writes it, from the stored VIBFREQ."""
     text = open(os.path.join(CO, "Props", "VIBFREQ")).read()
-    values = re.search(r">([^<]*)<", text).group(1).split()
+    values = re.search(r"<vector[^>]*>([^<]*)<", text).group(1).split()
     return "%.1f" % max(float(v) for v in values)
 
 
