@@ -1,0 +1,4 @@
+# The rows of Preferences > Codes in 9.7.0. Unasked, 9.7.0 offered each of
+# them that was registered on a machine; the first start of a later version
+# ticks those for a user who never chose (CodeChoice::upgradeOnce).
+Codes.Of970:	\ ECCE-QM ORCA Gaussian-16 xTB CREST GROMACS CP2K NWChem MOPAC QuantumESPRESSO MLP Vina

@@ -364,6 +364,11 @@ with the entry **To activate more codes, go to Edit > Preferences...**
 tab with the hidden codes at the top; tick a code and it is offered at once,
 with no restart.
 
+If you used ECCE 9.4 to 9.7 and never chose, the first start of this
+version ticks every code that version offered you, so an upgrade takes
+nothing away; it does this once, and a code you untick afterwards stays
+unticked.
+
 The tick decides only what is offered for a **new** calculation: **File >
 New**, the right-click **New** menu, **Tools > New Calculations in Another
 Code...**, the workflow view's new-step buttons and the Calculation Editor's

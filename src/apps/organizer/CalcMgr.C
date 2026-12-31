@@ -565,6 +565,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
   // This allows imports and local mdprepare invocations before
   // ever running the Job Launcher
   string msg = "";
+  CodeChoice::upgradeOnce();
   RunMgmt::registerLocalMachine(msg);
   s_registerMessage = msg;
   ecceSshTiming("organizer: this machine looked up");
