@@ -7403,6 +7403,18 @@ if(PYTHON3_EXECUTABLE)
       $<TARGET_FILE:getfrag_cpp> $<TARGET_FILE:symops>)
     set_tests_properties(spawn_odd_folders PROPERTIES TIMEOUT 120
       ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=odd;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/odd-home")
+    # The job store started with a list of words; one killed by a signal
+    # still counts as ended (#415).
+    add_test(NAME spawn_jobmaster_words
+      COMMAND ${PYTHON3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/spawn/jobmaster_words_test.py
+              $<TARGET_FILE:eccejobmaster> ${CMAKE_BINARY_DIR}/jobmaster-words)
+    set_tests_properties(spawn_jobmaster_words PROPERTIES TIMEOUT 120)
+    add_test(NAME spawn_jobstore_signal
+      COMMAND ${PYTHON3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/spawn/jobstore_signal_test.py
+              $<TARGET_FILE:eccejobmaster> ${CMAKE_BINARY_DIR}/jobstore-signal)
+    set_tests_properties(spawn_jobstore_signal PROPERTIES TIMEOUT 120)
   endif()
   # tests/backgroundwork: the threads of panels that may close meanwhile.
   add_executable(background_work_check tests/backgroundwork/background_work.C)

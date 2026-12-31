@@ -9,11 +9,9 @@ import re
 import sys
 
 SHELL = {
-    # A command line on purpose: it holds options, "nohup ... &" or a script.
+    # A command line on purpose: it holds options or a script.
     "src/util/genutil/BrowserHelp.C": (1, "the browser command is the user's, with options"),
     "src/apps/launcher/WxLauncherScript.C": (1, "'exec' of a test script"),
-    "src/apps/jobstore/eccejobmaster.C": (1, "nohup and a log file; words quoted by RCommand::quotePath"),
-    "src/comm/commxt/Launch.C": (1, "nohup ... &; starts the job master"),
     "src/comm/commtools/CodePrograms.C": (1, "macOS: asks the login shell for its PATH"),
     # Fixed text, nothing from a user in it.
     "src/apps/gateway/Gateway.C": (2, "stops the session's services"),
@@ -22,9 +20,7 @@ SHELL = {
 
 # Ecce::readCommand and Ecce::runCommand: a command line, on Linux for sh.
 COMMAND = {
-    # Sign-in and job submission; every word goes through a quoting function.
-    "src/comm/rcommand/RCommand.C": (2, "sign-in dialogs; words quoted for each system"),
-    "src/comm/commxt/Launch.C": (3, "sign-in and job id dialogs; words quoted or fixed text"),
+    # None left: the dialogs go through RCommand::runDialog, a list of words.
 }
 
 # wxExecute: a line is split into words by wx, which a quote or, on Linux, a
