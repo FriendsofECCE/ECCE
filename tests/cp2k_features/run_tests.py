@@ -66,6 +66,11 @@ NAW = dict(
     lattice=["10.0 0.0 0.0", "0.0 10.0 0.0", "0.0 0.0 10.0"],
     atoms=[("Na", 1.0, 1.0, 1.0), ("Cl", 5.0, 1.0, 1.0),
            ("O", 3.0, 4.0, 1.0), ("H", 2.0, 4.6, 1.0), ("H", 4.0, 4.6, 1.0)])
+# One water molecule in a box: few basis functions, so few empty orbitals.
+WATER = dict(
+    title="water",
+    lattice=["8.0 0.0 0.0", "0.0 8.0 0.0", "0.0 0.0 8.0"],
+    atoms=[("O", 4.0, 4.0, 4.0), ("H", 4.80, 4.62, 4.0), ("H", 3.30, 4.55, 4.05)])
 
 CHEAP = ["ES.Theory.GPW.Cutoff: 100", "ES.Theory.GPW.RelCutoff: 30"]
 NIO_SPIN = ["ChemSys.Multiplicity: 3", "ES.Theory.GPW.BasisLevel: SZV-MOLOPT-SR-GTH",
@@ -200,6 +205,15 @@ def pdos_tests():
     check("PDOS" not in deck(MGO, "Energy", CHEAP)[0], "not asked for: no &PDOS")
     many = dict(MGO, sites=[], atoms=[("O", 0.1 * i, 0.0, 0.0) for i in range(30)])
     check(deck(many, "Energy", CHEAP + want)[0].count("! ecce-site") == 1, "many sites: by element only")
+    # DZVP: O 13 functions, H 5, Si 13; occupied 4 in water and in the Si cell.
+    text, err, rc = deck(WATER, "Energy", ["ES.Runtype.GPW.Dos: 1"])
+    check(rc == 0 and "NLUMO 19" in section(text, "PDOS") and "room for 19 empty orbitals" in err,
+          "water: the default 50 empty orbitals become the 19 the basis holds, with a warning")
+    text, err, rc = deck(SI, "Energy", CHEAP + ["ES.Runtype.GPW.Dos: 1"])
+    check(rc == 0 and "NLUMO 22" in section(text, "PDOS"), "silicon cell: 22 empty orbitals, not 50")
+    text, err, rc = deck(WATER, "Energy", ["ES.Runtype.GPW.Dos: 1", "ES.Runtype.GPW.DosNLumo: 10"])
+    check(rc == 0 and "NLUMO 10" in section(text, "PDOS") and "empty orbitals" not in err,
+          "water: 10 empty orbitals fit and are kept")
 
 
 def deck_tests():
@@ -613,6 +627,20 @@ def run_tests(work):
               "CP2K ran to the end and converged with the UZH files")
     else:
         print("(d) skipped: BASIS_MOLOPT_UZH/POTENTIAL_UZH are not in %s" % LIB)
+
+    print("(e) water in a box, density of states with the default number of empty orbitals")
+    sub = os.path.join(work, "dos")
+    os.makedirs(sub)
+    text, _, _ = deck(WATER, "Energy", ["ES.Runtype.GPW.Dos: 1"])
+    out, o = run_cp2k(text, sub, "water_dos")
+    check("PROGRAM STOPPED" in o and "[ABORT]" not in o, "CP2K ran to the end (no Cholesky abort after the SCF)")
+    files = sorted(f for f in os.listdir(sub) if f.endswith(".pdos"))
+    rows = [l for l in open(os.path.join(sub, files[0])) if not l.startswith("#")] if files else []
+    check(len(files) == 5 and len(rows) == 23, "one .pdos per element (2) and site (3), 4 occupied + 19 empty orbitals (%s)" % files)
+    proc = subprocess.run([sys.executable, os.path.join(PARSERS, "cp2k.pdos")], input=open(out, "rb").read(),
+                          capture_output=True, cwd=sub, timeout=60)
+    keys = [rec["key"] for rec in sim.parse_parser_output(proc.stdout.decode("utf-8", "replace"))]
+    check("DOS" in keys and "DOSELEMENT" in keys, "cp2k.pdos reads them (%s)" % keys)
 
 
 def main():

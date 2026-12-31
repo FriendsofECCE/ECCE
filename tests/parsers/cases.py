@@ -3393,6 +3393,33 @@ CASES = [
         },
     ),
     dict(
+        #  A water molecule in an 8 A box, the deck ai.cp2k writes with its
+        #  defaults (DZVP-MOLOPT, 400/60 Ry, OT DIIS, BFGS), optimised to
+        #  convergence by CP2K 2025.1: 18 SCFs, 17 trajectory frames, the
+        #  forces of the last step and a restricted Mulliken table.
+        name='cp2k-water-opt',
+        desc='cp2k.desc',
+        fixture='cp2k/water_opt.cp2kout',
+        silent_ok={'LATTICEVEC': 'the cell does not change (#702)'},
+        parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
+        expect={
+            'VERSION': dict(keys={'VERSION': {'values': 'CP2K 2025.1'}}),
+            'TE': dict(blocks=18, keys={
+                'TE': {'values': '-17.220033011275543', 'units': 'Hartree'}}),
+            'CP2KSTARTGEOM': dict(blocks=1, keys={}),
+            'GEOMTRACE][TEVEC': dict(blocks=17, keys={
+                'GEOMTRACE': {'size': '1 3 3', 'rowlabels': '1-O 2-H 3-H',
+                              'columnlabels': 'X Y Z', 'units': 'Angstrom'},
+                'TEVEC': {'values': '-17.2200330113', 'units': 'Hartree'}}),
+            'EGRADVEC': dict(keys={'EGRADVEC': {
+                'size': '3 3', 'units': 'Hartree/Bohr'}}),
+            'MULLIKEN][SPINMOM': dict(keys={
+                'MULLIKEN': {'values': '-0.250510 0.125268 0.125242', 'units': 'e'}}),
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=18, keys={}),
+            'ETIME': dict(blocks=1, keys={'ETIME': {}}),
+        },
+    ),
+    dict(
         #  Synthetic excerpt, not genuine CP2K output: the gap is printed
         #  only with &DFT/&PRINT/&MO EIGENVALUES on, and none of the
         #  captured runs turns it on.  Both spellings across CP2K versions

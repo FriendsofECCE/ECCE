@@ -809,3 +809,11 @@ stopping" (pw.x's wording, kept; the run in reality ends there).
 Gaussian 16 rigid scans written by `ai.gauss16`: H2 (RHF/3-21G, 6 bond
 lengths) and ethane (RHF/STO-3G, 7 torsion angles), one `--Link1--` job per
 structure. Scratch paths, host and user name in the logs were made neutral.
+
+### `cp2k/water_opt.cp2kin` + `.cp2kout`
+
+A real CP2K 2025.1 run (Debian `cp2k`, 4 MPI ranks): one water molecule in an
+8 Å cube, the deck written by `ai.cp2k` with its defaults (RunType Geometry,
+PBE, DZVP-MOLOPT-SR-GTH, 400/60 Ry, OT DIIS, BFGS), as `tests/cp2k_features`'
+`deck()` makes it. Converged in 17 steps. Host, user and run directory in the
+output were made neutral.
