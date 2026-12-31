@@ -103,7 +103,9 @@ users include their data-server username; passwords are never saved in a
 configuration profile. In the web dashboard, **Email login + configuration**
 sets a new password for a selected user and emails the login with the resolved
 JSON client profile attached. This requires a local sendmail-compatible mailer.
-On RHEL 9, Postfix can provide it; ECCE does not require or install Postfix.
+Postfix can provide it; ECCE does not require or install Postfix. The mail goes
+to the user's one saved address only (sendmail is given that address, not the
+message headers), so an address must be a plain `name@example.org`.
 The dashboard also has a **Bulk import CSV** panel. Paste CSV text with a
 `username` heading; optional columns include `email`, `first name`, `last name`,
 `groups`, `profile`, and `password`. Group and profile defaults can be set in
@@ -116,10 +118,19 @@ rows without a password, but those accounts receive random passwords the users
 do not know; an administrator will need to set their passwords later.
 
 If no mailer is configured, install and start Postfix with
-`sudo dnf install postfix` and `sudo systemctl enable --now postfix`. Your
+`sudo apt install postfix` (on RHEL, `sudo dnf install postfix`) and
+`sudo systemctl enable --now postfix`. Your
 site may also require a `relayhost` configuration for outbound mail. Set
 `ECCE_SENDMAIL` to a sendmail-compatible executable path if it is not on the
 dashboard's `PATH`; `ECCE_TUI_FROM` can set the sender address.
+
+The TUI and the dashboard take turns through `admin/.lock` (`flock`) in the
+data-server account's `~/.ECCE/dataserver/admin`. A change made meanwhile by
+another administrator is refused rather than overwritten (reload and make it
+again), and when the lock stays busy for a few seconds the request ends with
+"Another administrator ... is saving a change". On an NFS home, `flock` works
+between machines only when NFS locking (`lockd`) is available; it is
+local-only with the `local_lock=all` mount option.
 
 Removing an account revokes access and keeps its calculations by default.
 The equivalent command is `ecce-dataserver-deluser USER --yes`.

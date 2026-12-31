@@ -52,7 +52,8 @@ def mailer_command(mailer: str, address: str) -> list[str]:
     return [mailer, "-oi", "--", address]
 
 
-RESERVED_USERNAMES = frozenset({"ecceadm"})
+# ecceadm: every .htaccess grants it. bulk: /api/users/bulk is the bulk import.
+RESERVED_USERNAMES = frozenset({"ecceadm", "bulk"})
 _GROUPFILE_MODULE = re.compile(r"(?m)^\s*LoadModule\s+authz_groupfile_module\s")
 
 
@@ -97,6 +98,27 @@ def require_group_file_support(real_home: Path) -> None:
         "The running data server was started before this ECCE version and cannot "
         "read group access yet. Restart the data server first "
         "(ecce-dataserver-stop, then ecce-dataserver-start); nothing was changed.")
+
+
+def delete_profile(store: Store, name: str) -> None:
+    """Delete a profile that no group or user names, with its catalog assignments."""
+    with store.lock():
+        name = store.safe_name(name)
+        path = store.profile_path(name)
+        if not path.is_file():
+            raise ValueError(f"No profile named '{name}'.")
+        db = store.load()
+        users = sorted(user for user, record in db["users"].items() if record.get("profile") == name)
+        groups = sorted(group for group, record in db["groups"].items() if record.get("profile") == name)
+        if users or groups:
+            used = ([("users: " + ", ".join(users))] if users else []) + \
+                   ([("groups: " + ", ".join(groups))] if groups else [])
+            raise ValueError(f"The profile '{name}' is still assigned to " + "; ".join(used) +
+                             ". Assign another profile first.")
+        # Save first: a refused save (StoreError) leaves the profile in place.
+        db["profileCatalogs"].pop(name, None)
+        store.save(db)
+        path.unlink()
 
 
 def _atomic_write(path: Path, contents: str, mode: int) -> None:

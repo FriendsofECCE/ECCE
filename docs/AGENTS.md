@@ -1158,6 +1158,14 @@ account you log in as, so either log in as the data server account or start
 server account is always accepted; an unknown name exits 2) for the account
 that tunnels, as on a central server. Every allowed account can use the
 dashboard if it gets the token (help: server-administration).
+The TUI and the dashboard share `admin/.lock`; a save based on an older
+reading of accounts.json, the catalog or a profile file (sha256 `_revision`) is
+refused with a 400 "changed meanwhile", and a lock busy for more than about
+5 s gives "Another administrator ... is saving a change" (400 on a POST, 500
+on a GET): reload and retry. Usernames `ecceadm` and `bulk` are reserved.
+A bulk import checks every row (reserved names, case-insensitive duplicates, groups, profiles) before it
+creates any account. Email addresses must be one plain addr-spec; sendmail is
+run as `sendmail -oi -- ADDRESS`.
 
 Server commands added with the TUI:
 

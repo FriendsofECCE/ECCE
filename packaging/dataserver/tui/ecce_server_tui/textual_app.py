@@ -18,7 +18,7 @@ from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, 
 from . import app as backend
 from .codes import available_codes as _available_codes
 from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
-from .services import AdminService
+from .services import AdminService, delete_profile
 from .store import Store, StoreError
 
 
@@ -751,18 +751,10 @@ class ProfilesScreen(Screen):
         if not confirmed:
             return
         try:
-            with self.app.store.lock():
-                db = self.app.store.load()
-                assigned = [group for group, record in db["groups"].items() if record.get("profile") == name]
-                if assigned:
-                    self.app.notify("This profile is assigned to: " + ", ".join(assigned), severity="warning")
-                    return
-                self.app.store.profile_path(name).unlink()
-            db["profileCatalogs"].pop(name, None)
-            self.app.store.save(db)
+            delete_profile(self.app.store, name)
             self.refresh_profiles()
             self.app.notify(f"Deleted profile '{name}'.")
-        except OSError as exc:
+        except (OSError, ValueError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not delete profile", severity="error")
 
 
