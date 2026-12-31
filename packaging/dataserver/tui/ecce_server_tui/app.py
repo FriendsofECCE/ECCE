@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import getpass
 import ipaddress
+import copy
 import csv
 import json
 import os
@@ -33,6 +34,9 @@ from .services import ServerCommands, sync_group_file_access
 
 _USER = re.compile(r"^[A-Za-z0-9]+$")
 _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_CHANGED_MEANWHILE = (
+    "The profile '{name}' was changed meanwhile by another administrator "
+    "(the web dashboard or another TUI). Nothing was saved; make the change again.")
 _SETTINGS = (
     "shell", "sourceFile", "allocationCommand", "frontendMachine",
     "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
@@ -657,9 +661,14 @@ class ServerTUI:
 
     def edit_profile(self, selected: tuple[str, dict[str, Any]], editor: Any) -> None:
         name, _effective_profile = selected
+        # The editor asks questions: edit a copy without the lock, then save
+        # only if nobody changed the profile meanwhile.
+        original = self.store.load_profile_definition(name)
+        profile = copy.deepcopy(original)
+        editor(profile)
         with self.store.lock():
-            profile = self.store.load_profile_definition(name)
-            editor(profile)
+            if self.store.load_profile_definition(name) != original:
+                raise StoreError(_CHANGED_MEANWHILE.format(name=name))
             self.store.save_profile_definition(name, profile)
         print(f"Updated profile '{name}'.")
 
@@ -677,9 +686,12 @@ class ServerTUI:
         profile = load_profile(source)
         name = self.store.safe_name(input("Save as profile name: ").strip())
         path = self.store.profile_path(name)
+        existed = path.exists()
+        if existed and input(f"Replace profile '{name}'? [y/N] ").strip().lower() != "y":
+            return
         with self.store.lock():
-            if path.exists() and input(f"Replace profile '{name}'? [y/N] ").strip().lower() != "y":
-                return
+            if path.exists() != existed:
+                raise StoreError(_CHANGED_MEANWHILE.format(name=name))
             self.store.save_profile_definition(name, profile)
         print(f"Imported '{source}' as profile '{name}'.")
 

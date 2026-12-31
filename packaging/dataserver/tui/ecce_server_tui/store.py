@@ -9,6 +9,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,14 @@ class StoreError(ValueError):
 # made meanwhile by the web dashboard or another TUI.
 REVISION_KEY = "_revision"
 CATALOG_REVISION_KEY = "_revision"
+
+# Every hold of the lock is short (nobody holds it across human input), so a
+# few seconds of waiting means something is wrong; say so instead of hanging
+# the dashboard or the TUI.
+LOCK_WAIT_SECONDS = 5.0
+LOCK_BUSY_MESSAGE = (
+    "Another administrator (the web dashboard or another TUI) is saving a "
+    "change. Nothing was changed; try again in a moment.")
 
 
 class Store:
@@ -42,13 +51,27 @@ class Store:
 
     @contextlib.contextmanager
     def lock(self):
-        """Hold admin/.lock, shared by every TUI and dashboard process."""
-        with self._thread_lock:
+        """Hold admin/.lock, shared by every TUI and dashboard process.
+
+        Raises StoreError when another holder keeps it longer than
+        LOCK_WAIT_SECONDS.
+        """
+        deadline = time.monotonic() + LOCK_WAIT_SECONDS
+        if not self._thread_lock.acquire(timeout=LOCK_WAIT_SECONDS):
+            raise StoreError(LOCK_BUSY_MESSAGE)
+        try:
             if self._lock_depth == 0:
                 self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
                 fd = os.open(self.root / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_EX)
+                    while True:
+                        try:
+                            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            break
+                        except BlockingIOError:
+                            if time.monotonic() >= deadline:
+                                raise StoreError(LOCK_BUSY_MESSAGE) from None
+                            time.sleep(0.05)
                 except BaseException:
                     os.close(fd)
                     raise
@@ -61,6 +84,8 @@ class Store:
                 if self._lock_depth == 0 and self._lock_fd is not None:
                     os.close(self._lock_fd)
                     self._lock_fd = None
+        finally:
+            self._thread_lock.release()
 
     def _revision(self) -> str | None:
         try:

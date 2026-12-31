@@ -66,6 +66,14 @@ def _server_url_with_port(url: str, port_text: str) -> str:
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
 
 
+def _guarded(screen: Screen, refresh: Any) -> None:
+    """Run a screen's first load; a busy admin lock is a notice, not a crash."""
+    try:
+        refresh()
+    except (OSError, ValueError, ProfileError, StoreError) as exc:
+        screen.app.notify(str(exc), title="Could not load", severity="error")
+
+
 class EntryDialog(ModalScreen[Optional[dict[str, str]]]):
     """A compact, keyboard-friendly form dialog."""
 
@@ -643,7 +651,7 @@ class ProfilesScreen(Screen):
     def on_mount(self) -> None:
         table = self.query_one("#profiles-table", DataTable)
         table.add_columns("Profile", "Data servers", "Compute resources", "Codes")
-        self.refresh_profiles()
+        _guarded(self, self.refresh_profiles)
 
     def refresh_profiles(self) -> None:
         table = self.query_one("#profiles-table", DataTable)
@@ -787,7 +795,7 @@ class ProfileDetailScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#entries-table", DataTable).add_columns("Name", "Details")
-        self.refresh_profile_entries()
+        _guarded(self, self.refresh_profile_entries)
 
     def refresh_profile_entries(self) -> None:
         self.profile = self.app.store.load_profile_definition(self.profile_name)
@@ -963,7 +971,7 @@ class CatalogScreen(Screen):
     def on_mount(self) -> None:
         self.query_one("#catalog-table", DataTable).add_columns("Name", "Address / host", "Details")
         self.query_one("#use", Button).display = self.select_mode
-        self.refresh_catalog()
+        _guarded(self, self.refresh_catalog)
 
     def refresh_catalog(self) -> None:
         section = self.section
@@ -1376,7 +1384,7 @@ class UsersScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#users-table", DataTable).add_columns("Username", "Email", "Groups", "Client profile")
-        self.refresh_users()
+        _guarded(self, self.refresh_users)
 
     def refresh_users(self) -> None:
         table = self.query_one("#users-table", DataTable)
@@ -1656,7 +1664,7 @@ class GroupsScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#groups-table", DataTable).add_columns("Group", "Client profile", "Members", "Member file access")
-        self.refresh_groups()
+        _guarded(self, self.refresh_groups)
 
     def refresh_groups(self) -> None:
         table = self.query_one("#groups-table", DataTable)
@@ -1789,7 +1797,7 @@ class GroupMembersScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#members-table", DataTable).add_columns("Username", "Email", "Membership")
-        self.refresh_members()
+        _guarded(self, self.refresh_members)
 
     def refresh_members(self) -> None:
         db = self.app.store.load()
