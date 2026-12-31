@@ -123,11 +123,19 @@ def main():
     log = result.log or ""
     seq = [l.split("ECCE_TEST_ORGANIZER: ", 1)[1] for l in log.splitlines()
            if "ECCE_TEST_ORGANIZER: " in l]
+    # Other hook lines (toolsclick's "startApp ...") come between the answers:
+    # pair each step with the next answer that names it; a step without one
+    # does not swallow the answers of the steps after it.
     a = {}
+    at = 0
     for number, line in enumerate(steps):
-        a[number] = seq[number][len(line) + 2:] if number < len(seq) and \
-            seq[number].startswith(line + ": ") else ""
-    print("%d of %d steps answered" % (len(seq), len(steps)))
+        a[number] = ""
+        for k in range(at, len(seq)):
+            if seq[k].startswith(line + ": "):
+                a[number], at = seq[k][len(line) + 2:], k + 1
+                break
+    answered = sum(1 for v in a.values() if v)
+    print("%d of %d steps answered (%d hook lines)" % (answered, len(steps), len(seq)))
     for number, line in enumerate(steps):
         print("  %2d %s -> %s" % (number, line, a[number][:300]))
     check(not result.crashed, "the Organizer did not crash", log)
