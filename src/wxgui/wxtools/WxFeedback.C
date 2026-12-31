@@ -3,6 +3,7 @@
  *
  *
  */
+#include "util/LiveCount.H"
 #include <iostream>
  using std::cout;
  using std::cerr;
@@ -60,6 +61,7 @@ WxFeedback::WxFeedback( ) : WxFeedbackGUI()
 {
    p_timer = 0;
    p_textMenu = 0;
+   p_textEvtHandler = 0;
 }
 
 
@@ -137,6 +139,10 @@ WxFeedback::~WxFeedback()
     delete p_timer;
   }
   delete p_textMenu;
+  // wx does not delete pushed handlers when the window goes.
+  wxWindow *text = FindWindow(ID_TEXTCTRL_FEEDBACK_MSG);
+  if (text) text->RemoveEventHandler(p_textEvtHandler);
+  delete p_textEvtHandler;
 }
 
 int WxFeedback::getSaveId() const
@@ -594,6 +600,7 @@ WxFeedback* WxFeedback::findFeedback(wxWindow *win)
 
 FeedbackTextEvtHandler::FeedbackTextEvtHandler()
 {
+  LiveCount::add("FeedbackTextEvtHandler", 1);
   p_clientData = new wxClientData;
   Connect(wxEVT_CONTEXT_MENU,
           wxContextMenuEventHandler(FeedbackTextEvtHandler::OnContextMenu));
@@ -602,6 +609,7 @@ FeedbackTextEvtHandler::FeedbackTextEvtHandler()
 
 FeedbackTextEvtHandler::~FeedbackTextEvtHandler()
 {
+  LiveCount::add("FeedbackTextEvtHandler", -1);
   Disconnect(wxEVT_CONTEXT_MENU,
              wxContextMenuEventHandler(FeedbackTextEvtHandler::OnContextMenu));
   delete p_clientData;

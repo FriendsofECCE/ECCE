@@ -1,4 +1,5 @@
 #include "wxgui/ForwardMouseEventHandler.H"
+#include "util/LiveCount.H"
 
 
 BEGIN_EVENT_TABLE(ForwardMouseEventHandler, wxEvtHandler)
@@ -10,11 +11,13 @@ ForwardMouseEventHandler::ForwardMouseEventHandler(wxEvtHandler * target)
   : wxEvtHandler()
   , p_target(target)
 {
+  LiveCount::add("ForwardMouseEventHandler", 1);
 }
 
 
 ForwardMouseEventHandler::~ForwardMouseEventHandler()
 {
+  LiveCount::add("ForwardMouseEventHandler", -1);
 }
 
 
