@@ -193,6 +193,11 @@ def main():
                        float(f["occupancy"]) > 0 and float(f["shareLeft"]) >= 0.5]
                 check(len(t2g) == 1 and len(tstar) == 1 and t2g[0]["pairing"] == tstar[0]["pairing"] and
                       int(t2g[0]["pairing"]) >= 0, "Cr(CO)6: t2g and t2g* are one pair")
+                #  A real pi case keeps the calculation's bonding character (decision 9).
+                check(len(t2g) == 1 and t2g[0]["label"] == "2t2g" and t2g[0]["character"] == "BONDING" and
+                      len(tstar) == 1 and tstar[0]["label"] == "3t2g*",
+                      "Cr(CO)6: the labels stay 2t2g (bonding) and 3t2g* (%s)"
+                      % [(f["label"], f.get("character")) for f in t2g + tstar])
                 right = levels(dump, "right")
                 occ = [re.sub(r" \(FO[^)]*\)$", "", f["label"]) for f in right if float(f["occupancy"]) > 0]
                 check(occ and len(occ) == len(set(occ)),
@@ -248,6 +253,23 @@ def main():
                       "[Co(NH3)6]3+: opens in the Ligand-field view with no choice made")
                 check(field(dump, "case") == "σ only",
                       "[Co(NH3)6]3+: the case word is \"σ only\" (got %r)" % field(dump, "case"))
+                check("σ only: calculated t2g" in note,
+                      "[Co(NH3)6]3+: the headline note keeps \"σ only: calculated t2g ... % metal\"")
+                #  Decision 9: sigma only, so the metal t2g (about 5 % N-H) is
+                #  non-bonding as textbooks draw it; eg* (about half ligand) stays.
+                mt2g = [f for f in centre if f.get("irrep", "").lower() == "t2g" and
+                        float(f.get("shareLeft", 0)) >= 0.5]
+                check(len(mt2g) == 1 and mt2g[0].get("character") == "NONBONDING" and
+                      mt2g[0]["label"].endswith("t2g nb") and "*" not in mt2g[0]["label"] and
+                      "*" not in mt2g[0].get("calcLabel", ""),
+                      "[Co(NH3)6]3+: the metal t2g is non-bonding, \"t2g nb\" (%s)"
+                      % [(f["label"], f.get("character"), f.get("shareRight"), f.get("calcLabel")) for f in mt2g])
+                meg = [f for f in centre if f.get("irrep", "").lower() == "eg" and
+                       float(f.get("shareLeft", 0)) >= 0.5]
+                check(len(meg) == 1 and meg[0].get("character") == "ANTIBONDING" and
+                      meg[0]["label"].endswith("eg*"),
+                      "[Co(NH3)6]3+: the metal eg stays antibonding, \"eg*\" (%s)"
+                      % [(f["label"], f.get("character"), f.get("shareRight")) for f in meg])
                 d = field(dump, "deltao") or ""
                 check(re.search(r"text=Δo \d+\.\d eV$", d),
                       "[Co(NH3)6]3+ (DFT): the Δo arrow carries its value in eV (%r)" % d)
@@ -268,6 +290,12 @@ def main():
                 check(len(metal) == 1 and len(partner) == 1,
                       "[CrCl6]3-: the t2g partner (filled, on Cl) is drawn and paired (%s)"
                       % [(f["label"], f.get("pairing"), f.get("shareLeft"), f.get("occupancy")) for f in t2g])
+                #  A real pi case keeps the calculation's character: the metal
+                #  t2g is the antibonding partner of the filled Cl t2g.
+                check(len(metal) == 1 and metal[0].get("character") == "ANTIBONDING" and
+                      metal[0]["label"].endswith("t2g*"),
+                      "[CrCl6]3-: the metal t2g stays antibonding, \"t2g*\" (%s)"
+                      % [(f["label"], f.get("character"), f.get("shareRight")) for f in metal])
                 d = field(dump, "deltao") or ""
                 check(re.search(r"text=Δo \d+\.\d eV$", d),
                       "[CrCl6]3- (DFT): the Δo arrow carries its value in eV (%r)" % d)

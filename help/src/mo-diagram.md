@@ -163,7 +163,10 @@ For an octahedral complex the word beside the title says which case the
 calculation shows, from how much of its t2g is on the metal: **σ only** when at
 least 85 % is, otherwise **π acceptor** when the ligand partner of t2g is empty
 (CO, CN⁻) and **π donor** when it is filled (halides). The text under the
-diagram gives the share. An arrow in the calculation column, between t2g and
+diagram gives the share. In the σ only case a metal d level with less than
+10 % on the ligands is marked non-bonding ("t2g nb"), as textbooks draw it,
+whatever the sign of its small overlap population; π cases keep the
+calculated character ("t2g*"). An arrow in the calculation column, between t2g and
 eg*, marks Δo and is labelled with its value ("Δo 3.9 eV"). For a Hartree–Fock
 calculation the arrow is labelled only "Δo": Hartree–Fock virtual orbitals lie
 far too high and overestimate the gap, and the text under the diagram says so.
