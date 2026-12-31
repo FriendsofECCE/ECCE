@@ -29,6 +29,11 @@ if method.startswith('sapt'):
 elif method in ('scf', 'hf', 'mp2'):
     kind = 'MP2' if method == 'mp2' else 'HF'
     settings += [('Category', 'MP2' if kind == 'MP2' else 'SCF'), ('Theory', ('U' if unrestricted else 'R') + kind)]
+elif method in ('ccsd', 'ccsd(t)'):
+    cc_type = re.search(r'^\s*(?:set\s+)?cc_type\s+(\w+)', deck, re.M | re.I)
+    integrals = {'df': 'Density fitting', 'cd': 'Cholesky'}.get(cc_type.group(1).lower() if cc_type else '', 'Conventional')
+    settings += [('Category', 'CC'), ('Theory', ('U' if unrestricted else 'R') + method.upper()),
+                 ('ES.Theory.CC.Integrals', integrals)]
 else:
     names = {n.lower(): n for n in ('B3LYP', 'BLYP', 'BP86', 'CAM-B3LYP', 'M06-2X', 'PBE', 'PBE0', 'TPSS', 'wB97X-V')}
     settings += [('Category', 'DFT'), ('Theory', 'UDFT' if unrestricted else 'RDFT'),

@@ -5652,6 +5652,12 @@ Psi4 has the dipole derivatives) and `VIB`, all 3N rows with the translations an
 ORCA and ECCE-QM store them; `EZEROPT`, `ETHERM`, `ENTHALPY`, `ENTROPY` (T·S), `EGIBBS` in hartree,
 `THERMOTEMP`, `THERMOPRES` (atm), `THERMOSIGMA`. Temperature and pressure: `ES.Runtype.Vibration.Temperature` (K,
 default 298.15) and `ES.Runtype.Vibration.Pressure` (atm, default 1).
+Coupled cluster (`CC:RCCSD`, `CC:RCCSD(T)`, `CC:UCCSD`, `CC:UCCSD(T)`, Energy only): `ES.Theory.CC.Integrals` =
+`Conventional` (default), `Density fitting` or `Cholesky`; the SCF uses the same kind (`scf_type pk`/`df`/`cd`,
+`cc_type conv`/`df`/`cd`). UCCSD is always conventional (Psi4 has DF/CD CC for RHF only). Core electrons are
+frozen by default (`ES.Theory.SCF.FreezeCore`). Results, in hartree, from Psi4's variables: `ESCF`, `EMP2` (when
+Psi4 computed it), `CORRELTN` (the CCSD correlation energy), `ECCSD`, `ECCSDTCORR` (the (T) correction, a key of
+the pack, Components group) and `ECCSDTPERT`; `TE` is the highest level. An output made outside ECCE gives none of these.
 Basis sets (other theories): a set from Psi4's library is named in the input, per element when the
 elements have different sets (a def2 set brings its core potential); any other set is written out, and must
 then have no core potential. A set for a single atom is refused.

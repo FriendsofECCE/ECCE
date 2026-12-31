@@ -10,6 +10,12 @@ from cpfrag import readFragments
 FUNCTIONALS = {b'B3LYP': b'b3lyp', b'BLYP': b'blyp', b'BP86': b'bp86', b'CAM-B3LYP': b'cam-b3lyp',
                b'M06-2X': b'm06-2x', b'PBE': b'pbe', b'PBE0': b'pbe0', b'TPSS': b'tpss', b'wB97X-V': b'wb97x-v'}
 OPT = {b'Tight': b'gau_tight', b'Loose': b'gau_loose'}
+# Coupled cluster: (scf_type, cc_type).  The SCF takes the same kind of integrals
+# as the correlation, so the reference is the one the correlation is built on.
+CC_INTEGRALS = {b'Conventional': (b'pk', b'conv'), b'Density fitting': (b'df', b'df'), b'Cholesky': (b'cd', b'cd')}
+# The parts of a CC energy, as Psi4 names its variables; psi4.results stores each one printed.
+CC_PARTS = ('SCF TOTAL ENERGY', 'MP2 TOTAL ENERGY', 'CCSD CORRELATION ENERGY', 'CCSD TOTAL ENERGY',
+            '(T) CORRECTION ENERGY', 'CCSD(T) TOTAL ENERGY')
 
 
 class Psi4(Generator):
@@ -20,6 +26,7 @@ class Psi4(Generator):
         self.theory = self.value('Theory') or b'RHF'
         self.category = self.value('Category') or b'SCF'
         self.sapt = self.category == b'SAPT'
+        self.cc = self.category == b'CC'
         runtype = self.value('RunType') or b'Energy'
         self.geometry = runtype in (b'Geometry', b'GeoVib')
         self.vibration = runtype in (b'Vibration', b'GeoVib')
@@ -77,11 +84,20 @@ class Psi4(Generator):
         if spin == b'r' and self.multiplicity != b'1':
             self.error(b'%s is for multiplicity 1; choose the unrestricted theory' % self.theory)
         lines.append(b'reference ' + spin + (b'ks' if self.category == b'DFT' else b'hf'))
-        lines.append(b'scf_type df')
+        if self.cc:
+            # Psi4 has DF and Cholesky CC for an RHF reference only; the dialog offers no choice for UHF.
+            kind = self.value('ES.Theory.CC.Integrals') if spin == b'r' else None
+            kind = kind or b'Conventional'
+            if kind not in CC_INTEGRALS:
+                self.error(b'unknown kind of integrals for coupled cluster: ' + kind)
+            scf, cc = CC_INTEGRALS[kind]
+            lines += [b'scf_type ' + scf, b'cc_type ' + cc]
+        else:
+            lines.append(b'scf_type df')
         lines.append(b'maxiter ' + (self.value('ES.Theory.SCF.ConvergenceIterations') or b'100'))
         if self.value('ES.Theory.SCF.ConvergenceTolerance') == b'Tight':
             lines += [b'e_convergence 1e-8', b'd_convergence 1e-8']
-        if self.category in (b'MP2', b'SAPT'):
+        if self.category in (b'MP2', b'SAPT', b'CC'):
             lines.append(b'freeze_core ' + (b'false' if self.value('ES.Theory.SCF.FreezeCore') == b'0' else b'true'))
         if self.geometry:
             lines.append(b'geom_maxiter ' + (self.value('ES.Runtype.GeomOpt.Iterations') or b'50'))
@@ -100,7 +116,9 @@ class Psi4(Generator):
         if self.sapt:
             return b"energy('sapt0')"
         method = {b'DFT': FUNCTIONALS.get(self.value('ES.Theory.DFT.XCFunctionals') or b'B3LYP'),
-                  b'MP2': b'mp2'}.get(self.category, b'scf')
+                  b'MP2': b'mp2', b'CC': self.theory[1:].lower()}.get(self.category, b'scf')
+        if self.cc and method not in (b'ccsd', b'ccsd(t)'):
+            self.error(b'unknown coupled-cluster theory ' + self.theory)
         if method is None:
             self.error(b'unknown functional ' + self.value('ES.Theory.DFT.XCFunctionals'))
         run = b'frequency' if self.vibration else b'optimize' if self.geometry else b'energy'
@@ -108,9 +126,15 @@ class Psi4(Generator):
         first = b"optimize('%s')\n" % method if self.geometry and self.vibration else b''
         # The last SCF energy of the output is not always the result, so the
         # input prints the total energy itself.
+        # The parts of a CC energy end on the blank line that opens the total energy's.
+        parts = (b"psi4.print_out('\\nECCE energy parts\\n')\n"
+                 b"for name in ('%s'):\n"
+                 b"    if psi4.core.has_variable(name):\n"
+                 b"        psi4.print_out('%%s = %%.10f\\n' %% (name, psi4.core.variable(name)))\n"
+                 % "', '".join(CC_PARTS).encode()) if self.cc else b''
         return first + (b"E, wfn = %s('%s', return_wfn=True)\n"
-                        b"oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')\n"
-                        b"psi4.print_out('\\nECCE total energy = %%.10f\\n' %% E)" % (run, method))
+                        b"oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')\n" % (run, method)
+                        + parts + b"psi4.print_out('\\nECCE total energy = %.10f\\n' % E)")
 
 
 if __name__ == '__main__':

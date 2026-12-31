@@ -1,0 +1,577 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+                         Git: Rev {} zzzzzzz 
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Thursday, 31 December 2026 01:19PM
+
+    Process ID: 3418900
+    Host:       nerdegg
+    PSIDATADIR: /home/andy/opt/psi4-env/share/psi4
+    Memory:     500.0 MiB
+    Threads:    4
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶p̶p̶e̶, d̶d̶x̶,
+                d̶f̶t̶d̶3̶, d̶f̶t̶d̶4̶, dkh, ecpint, einsums, f̶o̶r̶t̶e̶, gauxc, g̶c̶p̶,
+                g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶, i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶,
+                i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶, ooo,
+                o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, pcmsolver, p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶,
+                p̶y̶e̶i̶n̶s̶u̶m̶s̶, r̶e̶s̶p̶, s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶,
+                v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+# test
+memory 2 GB
+
+molecule {
+0 1
+O 0.0 0.0 0.1173
+H 0.0 0.7572 -0.4692
+H 0.0 -0.7572 -0.4692
+units angstrom
+no_com
+no_reorient
+}
+
+set {
+basis cc-pvdz
+reference rhf
+scf_type pk
+cc_type conv
+maxiter 100
+freeze_core true
+}
+
+E, wfn = energy('ccsd(t)', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+psi4.print_out('\nECCE energy parts\n')
+for name in ('SCF TOTAL ENERGY', 'MP2 TOTAL ENERGY', 'CCSD CORRELATION ENERGY', 'CCSD TOTAL ENERGY', '(T) CORRECTION ENERGY', 'CCSD(T) TOTAL ENERGY'):
+    if psi4.core.has_variable(name):
+        psi4.print_out('%s = %.10f\n' % (name, psi4.core.variable(name)))
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
+--------------------------------------------------------------------------
+
+  Memory set to   1.863 GiB by Python driver.
+
+Scratch directory: /tmp/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on nerdegg
+*** at Thu Dec 31 13:19:41 2026
+
+   => Loading Basis Set <=
+
+    Name: CC-PVDZ
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1   entry O          line   198 file /home/andy/opt/psi4-env/share/psi4/basis/cc-pvdz.gbs 
+    atoms 2-3 entry H          line    22 file /home/andy/opt/psi4-env/share/psi4/basis/cc-pvdz.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              RHF Reference
+                        4 Threads,   1907 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c2v
+    Full point group: C2v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 1:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000     0.117300000000    15.994914619570
+         H           -0.000000000000     0.757200000000    -0.469200000000     1.007825032230
+         H            0.000000000000    -0.757200000000    -0.469200000000     1.007825032230
+
+  Running in c2v symmetry.
+
+  Rotational constants: A =     25.39483  B =     14.58680  C =      9.26499 [cm^-1]
+  Rotational constants: A = 761317.86835  B = 437301.38415  C = 277757.39203 [MHz]
+  Nuclear repulsion =    9.189533758593479
+
+  Charge       = 0
+  Multiplicity = 1
+  Electrons    = 10
+  Nalpha       = 5
+  Nbeta        = 5
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is PK.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-08
+  Density threshold  = 1.00e-08
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: CC-PVDZ
+    Blend: CC-PVDZ
+    Number of shells: 12
+    Number of basis functions: 24
+    Number of Cartesian functions: 25
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+  ==> Integral Setup <==
+
+  Using in-core PK algorithm.
+   Calculation information:
+      Number of atoms:                   3
+      Number of AO shells:              12
+      Number of primitives:             32
+      Number of atomic orbitals:        25
+      Number of basis functions:        24
+
+      Integral cutoff                 1.00e-12
+      Number of threads:                 4
+
+  Performing in-core PK
+  Using 90300 doubles for integral storage.
+  We computed 4531 shell quartets total.
+  Whereas there are 3081 unique shell quartets.
+    47.06 percent of shell quartets recomputed by reordering.
+
+  ==> DiskJK: Disk-Based J/K Matrices <==
+
+    J tasked:                  Yes
+    K tasked:                  Yes
+    wK tasked:                  No
+    Memory [MiB]:             1430
+    Schwarz Cutoff:          1E-12
+
+    OpenMP threads:              4
+
+  Minimum eigenvalue in the overlap matrix is 3.2541462975E-02.
+  Reciprocal condition number of the overlap matrix is 1.0329405003E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A1        11      11 
+     A2         2       2 
+     B1         4       4 
+     B2         7       7 
+   -------------------------
+    Total      24      24
+   -------------------------
+
+  ==> Iterations <==
+
+                        Total Energy        Delta E     RMS |[F,P]|
+
+   @RHF iter SAD:   -75.51083558126288   -7.55108e+01   0.00000e+00 
+   @RHF iter   1:   -75.95402794415682   -4.43192e-01   3.03120e-02 DIIS/ADIIS
+   @RHF iter   2:   -76.00730550200198   -5.32776e-02   1.73175e-02 DIIS/ADIIS
+   @RHF iter   3:   -76.02617774642060   -1.88722e-02   2.30153e-03 DIIS/ADIIS
+   @RHF iter   4:   -76.02675167076399   -5.73924e-04   3.69713e-04 DIIS/ADIIS
+   @RHF iter   5:   -76.02677110930406   -1.94385e-05   6.70972e-05 DIIS
+   @RHF iter   6:   -76.02677202752206   -9.18218e-07   1.05149e-05 DIIS
+   @RHF iter   7:   -76.02677205284263   -2.53206e-08   1.45152e-06 DIIS
+   @RHF iter   8:   -76.02677205333957   -4.96939e-10   3.39049e-07 DIIS
+   @RHF iter   9:   -76.02677205337118   -3.16049e-11   5.75659e-08 DIIS
+   @RHF iter  10:   -76.02677205337194   -7.67386e-13   4.74409e-09 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Doubly Occupied:                                                      
+
+       1A1   -20.550538     2A1    -1.336448     1B2    -0.698951  
+       3A1    -0.566543     1B1    -0.493121  
+
+    Virtual:                                                              
+
+       4A1     0.185474     2B2     0.256179     3B2     0.788824  
+       5A1     0.853986     6A1     1.163570     2B1     1.200372  
+       4B2     1.253367     7A1     1.444377     1A2     1.476233  
+       3B1     1.674393     8A1     1.867339     5B2     1.934528  
+       6B2     2.451577     9A1     2.489145     4B1     3.285380  
+       2A2     3.338282    10A1     3.510011    11A1     3.865077  
+       7B2     4.147110  
+
+    Final Occupation by Irrep:
+             A1    A2    B1    B2 
+    DOCC [     3,    0,    1,    1 ]
+    NA   [     3,    0,    1,    1 ]
+    NB   [     3,    0,    1,    1 ]
+
+  @RHF Final Energy:   -76.02677205337194
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              9.1895337585934787
+    One-Electron Energy =                -123.1414094145738005
+    Two-Electron Energy =                  37.9251036026083810
+    Total Energy =                        -76.0267720533719285
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.8094281            0.0000000           -0.8094281
+ Magnitude           :                                                    0.8094281
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on nerdegg at Thu Dec 31 13:19:43 2026
+Module time:
+	user time   =       2.04 seconds =       0.03 minutes
+	system time =       0.19 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
+Total time:
+	user time   =       2.04 seconds =       0.03 minutes
+	system time =       0.19 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
+ MINTS: Wrapper to libmints.
+   by Justin Turney
+
+   Calculation information:
+      Number of threads:                 4
+      Number of atoms:                   3
+      Number of AO shells:              12
+      Number of SO shells:               9
+      Number of primitives:             32
+      Number of atomic orbitals:        25
+      Number of basis functions:        24
+
+      Number of irreps:                  4
+      Integral cutoff                 1.00e-12
+      Number of functions per irrep: [  11    2    4    7 ]
+
+ OEINTS: Overlap, kinetic, potential, dipole, and quadrupole integrals
+         stored in file 35.
+
+      Computing two-electron integrals...done
+      Computed 11412 non-zero two-electron integrals.
+        Stored in file 33.
+
+
+*** tstart() called on nerdegg
+*** at Thu Dec 31 13:19:43 2026
+
+
+	Wfn Parameters:
+	--------------------
+	Wavefunction         = CCSD_T
+	Number of irreps     = 4
+	Number of MOs        = 24
+	Number of active MOs = 23
+	AO-Basis             = NONE
+	Semicanonical        = false
+	Reference            = RHF
+	Print Level          = 1
+
+	IRREP	# MOs	# FZDC	# DOCC	# SOCC	# VIRT	# FZVR
+	-----	-----	------	------	------	------	------
+	 A1	   11	    1	    2	    0	    8	    0
+	 A2	   2	    0	    0	    0	    2	    0
+	 B1	   4	    0	    1	    0	    3	    0
+	 B2	   7	    0	    1	    0	    6	    0
+	Transforming integrals...
+	IWL integrals will be deleted.
+	(OO|OO)...
+	Presorting SO-basis two-electron integrals.
+	Sorting File: SO Ints (nn|nn) nbuckets = 1
+	Constructing frozen core operators
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OO|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OO|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|OO)...
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(OV|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|OO)...
+	Starting first half-transformation.
+	Sorting half-transformed integrals.
+	First half integral transformation complete.
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|OV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	(VV|VV)...
+	Starting second half-transformation.
+	Two-electron integral transformation complete.
+	Frozen core energy     =    -61.31508252608926
+
+	Size of irrep 0 of <ab|cd> integrals:      0.013 (MW) /      0.102 (MB)
+	Size of irrep 1 of <ab|cd> integrals:      0.005 (MW) /      0.037 (MB)
+	Size of irrep 2 of <ab|cd> integrals:      0.005 (MW) /      0.041 (MB)
+	Size of irrep 3 of <ab|cd> integrals:      0.012 (MW) /      0.093 (MB)
+	Total:                                     0.034 (MW) /      0.274 (MB)
+
+	Size of irrep 0 of <ia|bc> integrals:      0.003 (MW) /      0.023 (MB)
+	Size of irrep 1 of <ia|bc> integrals:      0.001 (MW) /      0.007 (MB)
+	Size of irrep 2 of <ia|bc> integrals:      0.001 (MW) /      0.009 (MB)
+	Size of irrep 3 of <ia|bc> integrals:      0.002 (MW) /      0.019 (MB)
+	Total:                                     0.007 (MW) /      0.058 (MB)
+
+	Size of irrep 0 of tijab amplitudes:       0.001 (MW) /      0.005 (MB)
+	Size of irrep 1 of tijab amplitudes:       0.000 (MW) /      0.001 (MB)
+	Size of irrep 2 of tijab amplitudes:       0.000 (MW) /      0.002 (MB)
+	Size of irrep 3 of tijab amplitudes:       0.000 (MW) /      0.003 (MB)
+	Total:                                     0.002 (MW) /      0.012 (MB)
+
+	Nuclear Rep. energy          =      9.18953375859348
+	SCF energy                   =    -76.02677205337194
+	One-electron energy          =    -41.61232035420899
+	Two-electron energy          =     17.71109706833284
+	Reference energy             =    -76.02677205337194
+
+*** tstop() called on nerdegg at Thu Dec 31 13:19:43 2026
+Module time:
+	user time   =       0.21 seconds =       0.00 minutes
+	system time =       0.01 seconds =       0.00 minutes
+	total time  =          0 seconds =       0.00 minutes
+Total time:
+	user time   =       2.36 seconds =       0.04 minutes
+	system time =       0.22 seconds =       0.00 minutes
+	total time  =          2 seconds =       0.03 minutes
+            **************************
+            *                        *
+            *        CCENERGY        *
+            *                        *
+            **************************
+
+    Nuclear Rep. energy (wfn)     =    9.189533758593479
+    SCF energy          (wfn)     =  -76.026772053371943
+    Reference energy    (file100) =  -76.026772053371943
+
+    Input parameters:
+    -----------------
+    Wave function   =     CCSD_T
+    Reference wfn   =     RHF
+    Brueckner       =     No
+    Memory (Mbytes) =     2000.0
+    Maxiter         =    100
+    R_Convergence   =     1.0e-07
+    E_Convergence   =     1.0e-06
+    Restart         =     Yes
+    DIIS            =     Yes
+    AO Basis        =     NONE
+    ABCD            =     NEW
+    Cache Level     =     2
+    Cache Type      =     LOW
+    Print Level     =     1
+    Num. of threads =     4
+    # Amps to Print =     10
+    Print MP2 Amps? =     No
+    Analyze T2 Amps =     No
+    Print Pair Ener =     No
+    Local CC        =     No
+    SCS-MP2         =     False
+    SCSN-MP2        =     False
+    SCS-CCSD        =     False
+
+MP2 correlation energy -0.2016659796562928
+                Solving CC Amplitude Equations
+                ------------------------------
+  Iter             Energy              RMS        T1Diag      D1Diag    New D1Diag    D2Diag
+  ----     ---------------------    ---------   ----------  ----------  ----------   --------
+     0        -0.201665979656293    0.000e+00    0.000000    0.000000    0.000000    0.109487
+     1        -0.206855535673626    2.660e-02    0.004493    0.008604    0.008604    0.116457
+     2        -0.210804799813988    9.371e-03    0.005324    0.009909    0.009909    0.121787
+     3        -0.211212564785881    2.420e-03    0.005803    0.010740    0.010740    0.122984
+     4        -0.211223884771210    5.579e-04    0.005850    0.010960    0.010960    0.123179
+     5        -0.211234907471135    1.658e-04    0.005876    0.011071    0.011071    0.123212
+     6        -0.211233043185321    5.512e-05    0.005885    0.011116    0.011116    0.123205
+     7        -0.211232816818346    1.485e-05    0.005888    0.011131    0.011131    0.123204
+     8        -0.211232691781235    2.563e-06    0.005889    0.011132    0.011132    0.123203
+     9        -0.211232645931040    6.158e-07    0.005889    0.011133    0.011133    0.123203
+    10        -0.211232660134873    1.245e-07    0.005889    0.011133    0.011133    0.123203
+    11        -0.211232658897802    2.653e-08    0.005889    0.011133    0.011133    0.123203
+
+    Iterations converged.
+
+
+    Largest TIA Amplitudes:
+              1   0         0.0074593077
+              3  17         0.0073281423
+              3  13        -0.0059709755
+              1   5         0.0049816173
+              3  15         0.0045374026
+              0   2         0.0042127331
+              0   0        -0.0038197895
+              2  11        -0.0032751434
+              2  10        -0.0030286815
+              1   1        -0.0029993237
+
+    Largest TIjAb Amplitudes:
+      2   2  10  10        -0.0514057213
+      3   3  14  14        -0.0361097919
+      1   1   2   2        -0.0354143384
+      3   3  13  13        -0.0292846776
+      1   2   2  10         0.0286137824
+      2   1  10   2         0.0286137824
+      3   3   1   1        -0.0283719049
+      1   1  14  14        -0.0256594789
+      2   3  10  15        -0.0227948162
+      3   2  15  10        -0.0227948162
+
+    SCF energy       (wfn)                    =  -76.026772053371943
+    Reference energy (file100)                =  -76.026772053371943
+
+    Opposite-spin MP2 correlation energy      =   -0.150949085875675
+    Same-spin MP2 correlation energy          =   -0.050716893780618
+    Singles MP2 correlation energy            =   -0.000000000000000
+    MP2 correlation energy                    =   -0.201665979656293
+      * MP2 total energy                      =  -76.228438033028240
+
+    Opposite-spin CCSD correlation energy     =   -0.165927330572719
+    Same-spin CCSD correlation energy         =   -0.045305328325083
+    Singles CCSD correlation energy           =    0.000000000000000
+    CCSD correlation energy                   =   -0.211232658897802
+      * CCSD total energy                     =  -76.238004712269742
+
+            **************************
+            *                        *
+            *        CCTRIPLES       *
+            *                        *
+            **************************
+
+
+    Wave function   =    CCSD_T
+    Reference wfn   =      RHF
+
+    Nuclear Rep. energy (wfn)                =    9.189533758593479
+    SCF energy          (wfn)                =  -76.026772053371943
+    Reference energy    (file100)            =  -76.026772053371943
+    CCSD energy         (file100)            =   -0.211232658897802
+    Total CCSD energy   (file100)            =  -76.238004712269742
+
+    Number of ijk index combinations:               20
+    Memory available in words               :       250000000
+    Approx. words needed per explicit thread:            2048
+    Number of threads for explicit ijk threading:    4
+
+    MKL num_threads set to 1 for explicit threading.
+
+    (T) energy                                =   -0.003036490742807
+      * CCSD(T) total energy                  =  -76.241041203012557
+
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -0.8094281            0.0000000           -0.8094281
+ Magnitude           :                                                    0.8094281
+
+ ------------------------------------------------------------------------------------
+  Mulliken Charges: (a.u.)
+   Center  Symbol    Alpha    Beta     Spin     Total
+       1     O     4.15303  4.15303  0.00000 -0.30605
+       2     H     0.42349  0.42349  0.00000  0.15303
+       3     H     0.42349  0.42349  0.00000  0.15303
+
+   Total alpha =  5.00000, Total beta =  5.00000, Total charge = -0.00000
+
+
+ECCE energy parts
+SCF TOTAL ENERGY = -76.0267720534
+MP2 TOTAL ENERGY = -76.2284380330
+CCSD CORRELATION ENERGY = -0.2112326589
+CCSD TOTAL ENERGY = -76.2380047123
+(T) CORRECTION ENERGY = -0.0030364907
+CCSD(T) TOTAL ENERGY = -76.2410412030
+
+ECCE total energy = -76.2410412030
+
+    Psi4 stopped on: Thursday, 31 December 2026 01:19PM
+    Psi4 wall time for execution: 0:00:02.98
+
+*** Psi4 exiting successfully. Buy a developer a beer!

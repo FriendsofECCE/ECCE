@@ -1,4 +1,5 @@
-# Psi4 as a code pack (#1052): Energy and Geometry with HF, DFT and MP2, and
+# Psi4 as a code pack (#1052, #1613): energies, geometries and frequencies with HF, DFT
+# and MP2, CCSD and CCSD(T) energies, and
 # SAPT0 for two fragments.  It is a pack only: a build without packs has no
 # trace of it.  docs/adding-a-code.md explains the format.
 pack Psi4

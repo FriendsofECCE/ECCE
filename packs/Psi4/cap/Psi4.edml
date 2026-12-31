@@ -59,11 +59,26 @@
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
   </Theory>
+  <Theory category="CC" name="RCCSD">
+    <runtype>Energy</runtype>
+  </Theory>
+  <Theory category="CC" name="RCCSD(T)">
+    <runtype>Energy</runtype>
+  </Theory>
+  <Theory category="CC" name="UCCSD">
+    <runtype>Energy</runtype>
+  </Theory>
+  <Theory category="CC" name="UCCSD(T)">
+    <runtype>Energy</runtype>
+  </Theory>
   <Theory category="SAPT" name="SAPT0" needsBasis="false">
     <runtype>Energy</runtype>
   </Theory>
   <TheorySummary>
     <item key="ES.Theory.DFT.XCFunctionals" label="Functional"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.CC.Integrals" label="CC Integrals"></item>
   </TheorySummary>
   <TheorySummary>
     <item key="ES.Theory.SAPT.Basis" label="SAPT Basis Set"></item>
