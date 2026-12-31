@@ -134,8 +134,17 @@ def library():
     gmx = next(filter(None, map(shutil.which, ('gmx', 'gmx_mpi', 'gmx_d'))), None)
     if gmx:
         folders.append(Path(gmx).resolve().parent.parent / 'share/gromacs/top')
-    folders += [Path('/usr/share/gromacs/top'), Path('/usr/local/gromacs/share/gromacs/top')]
-    return folders + shipped_library()
+    return folders + share_folders() + shipped_library()
+
+
+def share_folders():
+    """The share folders of an installed GROMACS.  ECCE_GROMACS_SHARE, when set
+    (even empty), replaces them, so a test can stand in for a machine without
+    GROMACS on one that has it."""
+    given = os.environ.get('ECCE_GROMACS_SHARE')
+    if given is not None:
+        return [Path(d) for d in given.split(os.pathsep) if d]
+    return [Path('/usr/share/gromacs/top'), Path('/usr/local/gromacs/share/gromacs/top')]
 
 
 def shipped_library():
