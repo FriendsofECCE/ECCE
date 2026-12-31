@@ -196,6 +196,8 @@ string CodeChoice::codeOfType(ResourceType* type)
 
 bool CodeChoice::typeShown(ResourceType* type)
 {
+  // A seed also names types that no code choice covers (MDStudy, Workflow).
+  if (type && Seed::hidesCode(type->getApplicationType())) return false;
   const string code = codeOfType(type);
   return code.empty() || shown(code);
 }

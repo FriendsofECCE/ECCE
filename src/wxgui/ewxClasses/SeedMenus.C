@@ -80,4 +80,26 @@ void apply(wxMenuBar* bar)
   for (size_t i = 0; i < bar->GetMenuCount(); i++) apply(bar->GetMenu(i));
 }
 
+void check(wxMenu* menu, int id, bool on)
+{
+  if (menu && menu->FindItem(id)) menu->Check(id, on);
+}
+
+void enable(wxMenu* menu, int id, bool on)
+{
+  if (menu && menu->FindItem(id)) menu->Enable(id, on);
+}
+
+void check(wxMenuBar* bar, const wxString& menu, const wxString& label, bool on)
+{
+  const int id = bar ? bar->FindMenuItem(menu, label) : wxNOT_FOUND;
+  if (id != wxNOT_FOUND) bar->Check(id, on);
+}
+
+void enable(wxMenuBar* bar, const wxString& menu, const wxString& label, bool on)
+{
+  const int id = bar ? bar->FindMenuItem(menu, label) : wxNOT_FOUND;
+  if (id != wxNOT_FOUND) bar->Enable(id, on);
+}
+
 }  // namespace SeedMenus

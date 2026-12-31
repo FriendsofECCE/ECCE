@@ -52,6 +52,7 @@ using std::vector;
 
 #include "util/Ecce.H"
 #include "util/Seed.H"
+#include "wxgui/SeedMenus.H"
 #include "util/Spawn.H"
 #include "util/SystemCommandException.H"
 #include "util/MqttLink.H"
@@ -2911,7 +2912,7 @@ void Builder::restoreSettings()
      evt.SetInt(buffer);
      //AddPendingEvent(evt);
      GetEventHandler()->ProcessEvent(evt);
-     p_toolMenu->Check(ID_SHOW_CMD, buffer);
+     SeedMenus::check(p_toolMenu, ID_SHOW_CMD, buffer);
    }
    
    int i;
@@ -3124,8 +3125,7 @@ void Builder::importChemicalSystem(const string& path, wxString type,
       !p_mgr.GetPane(NAME_TOOL_PBC).IsShown()) {
     p_mgr.GetPane(NAME_TOOL_PBC).Show(true);
     pbc->refresh();
-    GetMenuBar()->Check(
-        GetMenuBar()->FindMenuItem("Tools", NAME_TOOL_PBC), true);
+    SeedMenus::check(GetMenuBar(), "Tools", NAME_TOOL_PBC, true);
     updatePanes();
   }
 }
@@ -3932,7 +3932,7 @@ void Builder::updateForAnyEdit()
       }
 
       updatePanes();
-      GetMenuBar()->Check(GetMenuBar()->FindMenuItem("Tools", "Residue Table"), true);
+      SeedMenus::check(GetMenuBar(), "Tools", "Residue Table", true);
    }
 
    // If we went from residues to no residues, the current 
@@ -7449,13 +7449,13 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
      }
 
      updatePanes();
-     GetMenuBar()->Check(GetMenuBar()->FindMenuItem("Tools", "Residue Table"), true);
+     SeedMenus::check(GetMenuBar(), "Tools", "Residue Table", true);
   } else if (frag->numResidues()==0 &&
                p_mgr.GetPane("Residue Table").IsShown()) {
      p_mgr.GetPane("Residue Table").Show(false).Show(false);
 
      updatePanes();
-     GetMenuBar()->Check(GetMenuBar()->FindMenuItem("Tools", "Residue Table"), false);
+     SeedMenus::check(GetMenuBar(), "Tools", "Residue Table", false);
   }
 
   bool symmetryShown = false;
@@ -7469,8 +7469,7 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
       p_mgr.GetPane(NAME_TOOL_SYMMETRY).IsOk() &&
       !p_mgr.GetPane(NAME_TOOL_SYMMETRY).IsShown()) {
      p_mgr.GetPane(NAME_TOOL_SYMMETRY).Show(true);
-     GetMenuBar()->Check(
-         GetMenuBar()->FindMenuItem("Tools", NAME_TOOL_SYMMETRY), true);
+     SeedMenus::check(GetMenuBar(), "Tools", NAME_TOOL_SYMMETRY, true);
      symmetryShown = true;
   }
 
@@ -7482,8 +7481,7 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
       unfoldPane(build);
       p_tabHidden.erase(build.window);
       build.Show(true);
-      GetMenuBar()->Check(
-          GetMenuBar()->FindMenuItem("Tools", NAME_TOOL_BUILD), true);
+      SeedMenus::check(GetMenuBar(), "Tools", NAME_TOOL_BUILD, true);
       symmetryShown = true;   // so that updatePanes() runs below
     }
   }
@@ -7499,8 +7497,7 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
     const bool periodic = code && code->isPeriodic();
     if (!periodic && p_pbcAutoShown) {
       p_mgr.GetPane(NAME_TOOL_PBC).Show(false);
-      GetMenuBar()->Check(
-          GetMenuBar()->FindMenuItem("Tools", NAME_TOOL_PBC), false);
+      SeedMenus::check(GetMenuBar(), "Tools", NAME_TOOL_PBC, false);
       p_pbcAutoShown = false;
       periodicShown = true;
     } else if (periodic && !p_mgr.GetPane(NAME_TOOL_PBC).IsShown()) {
@@ -7509,8 +7506,7 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
       WxVizTool *panel =
           dynamic_cast<WxVizTool*>(p_mgr.GetPane(NAME_TOOL_PBC).window);
       if (panel) panel->refresh();
-      GetMenuBar()->Check(
-          GetMenuBar()->FindMenuItem("Tools", NAME_TOOL_PBC), true);
+      SeedMenus::check(GetMenuBar(), "Tools", NAME_TOOL_PBC, true);
       periodicShown = true;
     }
   }
@@ -7726,12 +7722,12 @@ void Builder::updateMenus()
 {
    Fragment *frag = getSG()->getFragment();
    bool enable = frag->numResidues() > 0;
-   p_editMenu->Enable(ID_SELECT_BACKBONE, enable);
-   p_editMenu->Enable(ID_SELECT_SIDECHAINS, enable);
+   SeedMenus::enable(p_editMenu, ID_SELECT_BACKBONE, enable);
+   SeedMenus::enable(p_editMenu, ID_SELECT_SIDECHAINS, enable);
    // Never greyed: opening it on a structure without residues gives that
    // structure default ones to name (OnToolMenuClick).
-   GetMenuBar()->Enable(GetMenuBar()->FindMenuItem("Tools", "Residue Table"), true);
-   p_toolMenu->Enable(ID_VINA_BOX, vinaJob() != 0);
+   SeedMenus::enable(GetMenuBar(), "Tools", "Residue Table", true);
+   SeedMenus::enable(p_toolMenu, ID_VINA_BOX, vinaJob() != 0);
    p_toolMenu->Enable(ID_FIND_POCKETS, frag->numAtoms() > 0);
    if (p_surfMenuItem) p_surfMenuItem->Enable(frag->numAtoms() > 0);
 }
