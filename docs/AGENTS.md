@@ -5562,6 +5562,17 @@ their images, only the part inside the cell drawn, area and volume per cell; `st
 `cell=1 spheres=<atoms with images>`, and `atoms` stays the cell's atoms. A solid the probe
 cannot enter (dense metals at 1.4 Angstrom) gives area 0 and the cell's volume, with a note in
 the panel; a smaller probe shows the gaps between the atoms.
+**Surface of** (#1555): "all atoms", "the selected atoms", "all but the selected atoms" or
+"the protein" (amino and nucleic acid residues by name, as Tools > Receptor Surface takes
+them; nothing for a structure without residues). Choosing "the selected atoms" or "all but"
+takes the viewer's selection at that moment (atom indices); a frame change, an edit that
+moves atoms or a later click keeps that part, and **Use selection** takes the selection
+again. With nothing selected when chosen, the part taken before stays. Script:
+`molsurface of all|selected|unselected|protein`, `molsurface useselection` (select the atoms
+first with `select`, `select_ligand`, ...), then `molsurface wait`. `state` adds
+`of=<all|selected|unselected|protein> selected=<atoms taken>`; `atoms` is the number in
+the surface. The panel's text says "Of N selected atoms", "Of N atoms, all but the M
+selected" or "Of the protein's N atoms".
 
 ## Hessian of a frequency run (#486)
 A frequency run stores its Hessian as the result `HESSIAN`: the upper triangle

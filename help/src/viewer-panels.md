@@ -138,6 +138,16 @@ stored orbitals in results.h5, which are computed more slowly); a long computati
   a metal, a 1.4 Å ball cannot get between the atoms: there is no surface
   inside the cell, the solid fills it, and the panel says so. A smaller probe
   radius shows the gaps between the atoms.
+  **Surface of** draws the surface of part of the structure: **all atoms**,
+  **the selected atoms**, **all but the selected atoms** (a host without
+  its guest, a surface without the molecule on it) or **the protein** (the
+  amino and nucleic acid residues of a protein structure, without ligand,
+  water and ions). The selected atoms are taken when you choose the entry:
+  stepping through frames or clicking other atoms afterwards keeps the
+  same part. **Use selection** takes the atoms selected now. The area and
+  volume are those of the part alone, and the text says how many atoms it
+  has. Tools > Receptor Surface is a separate surface for docking, with
+  its own colourings.
 
 The selected view's description appears below the controls and in the
 drop-down's tooltip. The drop-down in **MOs** lists orbitals only.

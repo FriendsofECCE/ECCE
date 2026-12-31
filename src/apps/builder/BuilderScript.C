@@ -3888,7 +3888,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         outcome = vinaScriptCommand(w);
       } else if (w[0] == "molsurface" && w.size() >= 2) {
         //  molsurface show molecular|accessible|density | hide | close | probe <A> |
-        //  colour one|element|charge [n] | wait | state.  Area and volume
+        //  colour one|element|charge [n] | of all|selected|unselected|protein |
+        //  useselection | wait | state.  Area and volume
         //  come from the finished surface; "wait" returns when it is done.
         MoPanel *mp = 0;
         SurfacesPanel *sp = 0;
@@ -3919,6 +3920,10 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           if (mp) mp->closedByUser(); else if (sp) sp->closedByUser();
         } else if (w[1] == "probe" && w.size() == 3) {
           if (!mv->setProbe(atof(w[2].c_str()))) outcome = "FAIL: probe radius 0 to 5";
+        } else if (w[1] == "of" && w.size() == 3) {
+          if (!mv->setPart(w[2])) outcome = "FAIL: of selected, unselected, all or protein";
+        } else if (w[1] == "useselection" && w.size() == 2) {
+          mv->useSelection();
         } else if (w[1] == "colour" && w.size() >= 3) {
           if (!mv->setColour(w[2], w.size() > 3 ? atoi(w[3].c_str()) : 1))
             outcome = "FAIL: colour one, element or charge [n]";
@@ -3933,7 +3938,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           };
           st->waitUntil = wxGetLocalTimeMillis() + 60000;
         } else if (w[1] != "state") {
-          outcome = "FAIL: molsurface show|hide|probe|colour|wait|state";
+          outcome = "FAIL: molsurface show|hide|probe|colour|of|useselection|wait|state";
         }
         if (outcome == "ok" && w[1] != "show" && w[1] != "wait") {
           mv = MolSurfaceView::of(p_calculation);

@@ -20,6 +20,7 @@ class Builder;
 class SbColor;
 class SGContainer;
 class SoSeparator;
+class wxButton;
 class wxCheckBox;
 class wxChoice;
 class wxColourPickerCtrl;
@@ -52,9 +53,13 @@ class MolSurfaceView : public wxPanel
     bool setProbe(double angstrom);
     /** "one", "element" or "charge" (n-th charge set, from 1). */
     bool setColour(const std::string& how, int n = 1);
+    /** Which atoms: "all", "selected", "unselected" or "protein" (#1555). */
+    bool setPart(const std::string& part);
+    /** Takes the viewer's selection as the part's atoms ("Use selection"). */
+    void useSelection();
     bool busy() const { return p_job != nullptr; }
     bool measured() const { return p_mesh != nullptr; }   // done, or failed
-    /** One line: shown, kind, probe, colour, area, volume, atoms, busy. */
+    /** One line: shown, kind, probe, colour, area, volume, atoms, of, busy. */
     std::string info() const;
 
   private:
@@ -66,15 +71,21 @@ class MolSurfaceView : public wxPanel
     void report(const wxString& text);
     std::string atomState() const;
     bool cellOf(MolSurface::Cell& cell) const;   // false: no lattice
+    void partChosen();
 
     PropertyPanel *p_host;
     wxCheckBox *p_show;
+    wxChoice *p_part;
+    wxButton *p_useSelection;
     wxChoice *p_colour;
     wxColourPickerCtrl *p_picker;
     wxSpinCtrlDouble *p_probe;
     wxSpinCtrl *p_clear;
     wxStaticText *p_text;
     std::vector<std::string> p_chargeKeys;   // choices 2, 3, ...
+    //  The selection as it was when taken: a frame change or a click on an
+    //  atom afterwards must not change which part has the surface.
+    std::vector<int> p_frozen;
     std::string p_kind, p_state;             // what the shown or running mesh is for
     std::shared_ptr<Job> p_job, p_mesh;      // running; finished
     wxTimer p_timer;

@@ -7,7 +7,9 @@
 
 #include "dsm/IPropCalculation.H"
 #include "tdat/LatticeDef.H"
+#include "tdat/LigandSelect.H"
 #include "tdat/PropVector.H"
+#include "tdat/Residue.H"
 #include "tdat/SurfaceArea.H"
 #include "tdat/TAtm.H"
 #include "tdat/TPerTab.H"
@@ -31,6 +33,7 @@
 #include "viz/SGFragment.H"
 #include "wxviz/SGViewer.H"
 
+#include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choice.h>
 #include <wx/clrpicker.h>
@@ -48,6 +51,21 @@ using std::vector;
 namespace {
 const char *SWITCH = "MolecularSurface";
 std::set<MolSurfaceView*> views;
+
+//  The order of the "Surface of" choice.
+enum Part { ALL, SELECTED, UNSELECTED, PROTEIN };
+const char *PART_NAMES[] = {"all", "selected", "unselected", "protein"};
+
+//  Amino and nucleic acids by residue name, as Tools > Receptor Surface takes them.
+bool inPolymer(TAtm *t)
+{
+  const Residue *r = t->getResidue();
+  if (!r) return false;
+  string name = r->name();
+  name.erase(0, name.find_first_not_of(' '));
+  name.erase(name.find_last_not_of(' ') + 1);
+  return LigandSelect::residueClass(name) == LigandSelect::RES_POLYMER;
+}
 }
 
 const char *MolSurfaceView::MOLECULAR = "Molecular surface";
@@ -58,6 +76,7 @@ struct MolSurfaceView::Job {
   vector<int> element;
   vector<int> atom;               // sphere -> atom of the fragment
   int atoms = 0;                  // of the fragment; spheres add the cell's images
+  int part = ALL, chosen = 0;     // chosen: the frozen selection's atoms
   bool periodic = false;          // area and volume are per cell
   MolSurface::Cell cell;
   double probe = 1.4, spacing = 0.2;
@@ -129,6 +148,17 @@ MolSurfaceView::MolSurfaceView(PropertyPanel *host)
   : wxPanel(host), p_host(host), p_timer(this)
 {
   p_show = new wxCheckBox(this, wxID_ANY, _("Show surface"));
+  p_part = new wxChoice(this, wxID_ANY);
+  p_part->Append(_("all atoms"));
+  p_part->Append(_("the selected atoms"));
+  p_part->Append(_("all but the selected atoms"));
+  p_part->Append(_("the protein"));
+  p_part->SetSelection(ALL);
+  p_part->SetToolTip(_("The selected atoms are taken when chosen and kept through frame "
+      "changes and later clicks; Use selection takes the selection again. "
+      "The protein: the amino and nucleic acid residues"));
+  p_useSelection = new wxButton(this, wxID_ANY, _("Use selection"));
+  p_useSelection->Enable(false);
   p_colour = new wxChoice(this, wxID_ANY);
   p_colour->Append(_("One colour"));
   p_colour->Append(_("By element"));
@@ -152,6 +182,10 @@ MolSurfaceView::MolSurfaceView(PropertyPanel *host)
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
   wxFlexGridSizer *grid = new wxFlexGridSizer(2, 5, 5);
   const int mid = wxALIGN_CENTER_VERTICAL;
+  grid->Add(new wxStaticText(this, wxID_ANY, _("Surface of")), 0, mid);
+  grid->Add(p_part, 0, mid);
+  grid->AddSpacer(0);
+  grid->Add(p_useSelection, 0, mid);
   grid->Add(p_colour, 0, mid);
   grid->Add(p_picker, 0, mid);
   grid->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8("Probe radius (Å)")), 0, mid);
@@ -166,6 +200,8 @@ MolSurfaceView::MolSurfaceView(PropertyPanel *host)
   p_show->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
     if (p_show->GetValue()) show(p_kind); else hide();
   });
+  p_part->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { partChosen(); });
+  p_useSelection->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { useSelection(); });
   p_colour->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { draw(); });
   p_picker->Bind(wxEVT_COLOURPICKER_CHANGED, [this](wxColourPickerEvent&) { draw(); });
   p_clear->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent&) { draw(); });
@@ -211,6 +247,41 @@ bool MolSurfaceView::setProbe(double angstrom)
   return true;
 }
 
+bool MolSurfaceView::setPart(const string& part)
+{
+  for (int k = ALL; k <= PROTEIN; k++)
+    if (part == PART_NAMES[k]) {
+      p_part->SetSelection(k);
+      partChosen();
+      return true;
+    }
+  return false;
+}
+
+//  Choosing a part with selected atoms takes them; with none selected, the
+//  part taken before stays (going from "the selected" to "all but" keeps it).
+void MolSurfaceView::partChosen()
+{
+  const int part = p_part->GetSelection();
+  const bool usesSelection = part == SELECTED || part == UNSELECTED;
+  p_useSelection->Enable(usesSelection);
+  SGContainer *sg = scene();
+  SGFragment *frag = sg ? sg->getFragment() : 0;
+  if (usesSelection && frag && !frag->m_atomHighLight.empty()) p_frozen = frag->m_atomHighLight;
+  if (p_show->GetValue()) start();
+}
+
+void MolSurfaceView::useSelection()
+{
+  SGContainer *sg = scene();
+  SGFragment *frag = sg ? sg->getFragment() : 0;
+  p_frozen = frag ? frag->m_atomHighLight : vector<int>();
+  const int part = p_part->GetSelection();
+  if (part != SELECTED && part != UNSELECTED) p_part->SetSelection(SELECTED);
+  p_useSelection->Enable(true);
+  if (p_show->GetValue()) start();
+}
+
 bool MolSurfaceView::setColour(const string& how, int n)
 {
   int sel = -1;
@@ -227,14 +298,15 @@ string MolSurfaceView::info() const
 {
   const int by = p_colour->GetSelection();
   const string colour = by == 0 ? "one" : by == 1 ? "element" : "charge" + std::to_string(by - 1);
-  char buf[320];
+  char buf[400];
   SGContainer *sg = scene();
   const int drawn = sg ? sg->getPropertySwitch(SWITCH)->getNumChildren() : 0;
   const bool have = p_mesh && !p_mesh->failed;
-  snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f polar=%.2f atoms=%d busy=%d drawn=%d controls=%d",
+  snprintf(buf, sizeof buf, "shown=%d kind=%s probe=%.2f colour=%s area=%.2f volume=%.2f polar=%.2f atoms=%d of=%s selected=%d busy=%d drawn=%d controls=%d",
       p_show->GetValue() ? 1 : 0, p_kind.c_str(), p_probe->GetValue(), colour.c_str(),
       have ? p_mesh->mesh.area : 0.0, have ? p_mesh->mesh.volume : 0.0, have ? p_mesh->polar : 0.0,
-      have ? p_mesh->atoms : 0, p_job ? 1 : 0, drawn, IsShown() ? 1 : 0);
+      have ? p_mesh->atoms : 0, PART_NAMES[p_part->GetSelection()], (int)p_frozen.size(),
+      p_job ? 1 : 0, drawn, IsShown() ? 1 : 0);
   if (have && p_mesh->periodic) {
     const size_t used = strlen(buf);
     snprintf(buf + used, sizeof buf - used, " cell=1 spheres=%d", (int)p_mesh->atom.size());
@@ -265,7 +337,10 @@ void MolSurfaceView::hide()
 //  the atoms, and none of them tells the panels.
 string MolSurfaceView::atomState() const
 {
-  string s = p_kind + "|" + std::to_string(p_probe->GetValue()) + "|";
+  string s = p_kind + "|" + std::to_string(p_probe->GetValue()) + "|" +
+      std::to_string(p_part->GetSelection()) + "|";
+  for (int a : p_frozen) s.append((const char*)&a, sizeof a);
+  s += "|";
   SGContainer *sg = scene();
   SGFragment *frag = sg ? sg->getFragment() : 0;
   for (int a = 0; frag && a < frag->numAtoms(); a++) {
@@ -307,9 +382,18 @@ void MolSurfaceView::start()
   SGContainer *sg = scene();
   SGFragment *frag = sg ? sg->getFragment() : 0;
   auto job = std::make_shared<Job>();
-  for (int a = 0; frag && a < frag->numAtoms(); a++) {
+  job->part = p_part->GetSelection();
+  const int n = frag ? frag->numAtoms() : 0;
+  vector<char> chosen(n, 0);
+  for (int a : p_frozen)
+    if (a >= 0 && a < n) chosen[a] = 1;     // an edit may have removed atoms
+  job->chosen = (int)std::count(chosen.begin(), chosen.end(), 1);
+  for (int a = 0; a < n; a++) {
     TAtm *t = frag->atomRef(a);
     if (t->atomicNumber() <= 0) continue;     // dummy atoms and point charges
+    if ((job->part == SELECTED && !chosen[a]) || (job->part == UNSELECTED && chosen[a]) ||
+        (job->part == PROTEIN && !inPolymer(t)))
+      continue;
     const double *x = t->coordinates();
     job->xyz.insert(job->xyz.end(), x, x + 3);
     job->radius.push_back(surfaceRadius(t->atomicNumber()));
@@ -320,7 +404,10 @@ void MolSurfaceView::start()
     p_job.reset();
     p_mesh.reset();
     draw();
-    report(_("There are no atoms to draw a surface around."));
+    report(job->part == SELECTED ? _("No atoms are selected: select atoms in the viewer, then press Use selection.") :
+           job->part == UNSELECTED ? _("Every atom is selected: no atoms are left.") :
+           job->part == PROTEIN ? _("This structure has no amino or nucleic acid residues.") :
+           _("There are no atoms to draw a surface around."));
     return;
   }
   job->probe = p_probe->GetValue();
@@ -383,10 +470,17 @@ void MolSurfaceView::onTimer(wxTimerEvent&)
         (m.triangles() == 0 ? wxString::FromUTF8(
         "\nThe probe does not get into this solid: there is no surface inside the cell, "
         "and the solid fills it. A smaller probe can show the gaps between the atoms.") : wxString()));
-    else report(wxString::Format(wxString::FromUTF8(
-        "Area %.1f Å², volume %.1f Å³\nPolar (N, O and their H) %.1f Å², apolar %.1f Å²\n"
-        "%d atoms, probe %.2f Å, grid %.2f Å"),
-        m.area, m.volume, p_mesh->polar, m.area - p_mesh->polar, p_mesh->atoms, p_mesh->probe, p_mesh->spacing));
+    else {
+      const int k = p_mesh->atoms;
+      const wxString of = p_mesh->part == SELECTED ? wxString::Format(_("Of %d selected atoms"), k) :
+          p_mesh->part == UNSELECTED ? wxString::Format(_("Of %d atoms, all but the %d selected"), k, p_mesh->chosen) :
+          p_mesh->part == PROTEIN ? wxString::Format(_("Of the protein's %d atoms"), k) :
+          wxString::Format(_("%d atoms"), k);
+      report(wxString::Format(wxString::FromUTF8(
+          "Area %.1f Å², volume %.1f Å³\nPolar (N, O and their H) %.1f Å², apolar %.1f Å²\n"
+          "%s, probe %.2f Å, grid %.2f Å"),
+          m.area, m.volume, p_mesh->polar, m.area - p_mesh->polar, of, p_mesh->probe, p_mesh->spacing));
+    }
   }
   if (atomState() != p_state) start();
 }
