@@ -360,9 +360,6 @@ string EcceShell::sshTerminal(RefMachine* refMachine, const string& shell,
                               const string& pathBase, const string& pathFull,
                               const string& title, const string& cmd)
 {
-  const string machineName = refMachine->fullname();
-  string ret;
-
   // The same login the other operations make; it answers the directory
   // checks and, for a front end, says whether it was forwarded or nested.
   RCommand rcmd(refMachine->fullname(), shell, refMachine->shell(), user,
@@ -374,16 +371,32 @@ string EcceShell::sshTerminal(RefMachine* refMachine, const string& shell,
     p_status = -1;
     return rcmd.commError().c_str();
   }
+  SshMachine m;
+  m.host = refMachine->fullname();
+  m.user = user;
+  m.frontend = refMachine->frontendMachine();
+  m.mshell = refMachine->shell();
+  m.sourceFile = refMachine->sourceFile();
+  return sshTerminal(rcmd, m, pathBase, pathFull, title, cmd);
+}
+
+string EcceShell::sshTerminal(RCommand& rcmd, const SshMachine& m,
+                              const string& pathBase, const string& pathFull,
+                              const string& title, const string& cmd)
+{
+  const string& machineName = m.host;
+  string ret;
+  p_status = 0;
 
   SshTerminal t;
   t.title = title;
-  t.host = refMachine->fullname();
-  t.user = user;
+  t.host = m.host;
+  t.user = m.user;
   t.frontendMode = rcmd.frontEndMode();
   // Over libssh the terminal's ssh has to log in again; over a connection
   // ECCE shares, it rides that login.
   t.sshOptions = rcmd.terminalSshOptions();
-  if (t.frontendMode != "") t.frontend = refMachine->frontendMachine();
+  if (t.frontendMode != "") t.frontend = m.frontend;
 
   string dir, run;
   if (pathBase != "" && pathFull != "") {
@@ -412,8 +425,7 @@ string EcceShell::sshTerminal(RefMachine* refMachine, const string& shell,
   }
 
   string error;
-  t.remoteCommand = remoteCommand(refMachine->shell(), refMachine->sourceFile(),
-                                  dir, run, error);
+  t.remoteCommand = remoteCommand(m.mshell, m.sourceFile, dir, run, error);
   vector<string> argv;
   if (t.remoteCommand == "" || !terminalArgv(t, argv, error) ||
       !spawnDetached(argv, error)) {

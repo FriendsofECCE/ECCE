@@ -31,10 +31,10 @@ SILENT = 8          # s until a login to the silent one is given up
 MANY = 3            # jobs of Reconnect Selected
 LIMIT = 2.0         # s; less than one answer (DELAY)
 LAUNCH_LIMIT = 0.5  # s; a launch asks many times
-RUNS = ("check", "files", "tail", "tail-close", "status", "reconnect",
+RUNS = ("check", "files", "tail", "tail-close", "shell", "status", "reconnect",
         "reconnect-many", "clean", "launch", "launcher", "quit")
-CURED = ("check", "files", "tail", "tail-close", "status", "clean", "launch",
-         "launcher")
+CURED = ("check", "files", "tail", "tail-close", "shell", "status", "clean",
+         "launch", "launcher")
 LAUNCHES = {"launch": "new", "launcher": "panel"}    # action: its calculation
 
 
@@ -74,6 +74,11 @@ class Remote(object):
             h.write("#!/bin/sh\nrank=${OMPI_COMM_WORLD_RANK:-${PMI_RANK:-0}}\n"
                     "[ $# -gt 0 ] && [ $rank = 0 ] && pwd >> %s/started\nexit 0\n" % work)
         os.chmod(program, 0o755)
+        # The terminal of Shell in Run Directory notes its command and ends.
+        self.terminal = os.path.join(work, "terminal")
+        with open(self.terminal, "w") as h:
+            h.write('#!/bin/sh\nprintf "%%s\\n" "$*" >> %s/terminal.log\n' % work)
+        os.chmod(self.terminal, 0o755)
         config = os.path.join(os.path.dirname(machines), "CONFIG." + stalls.MACHINE)
         text = open(config).read()
         with open(config, "w") as h:
@@ -96,7 +101,7 @@ class Remote(object):
             "FAKE_SSH_LOG": self.org.path("ssh.log"),
             "ECCE_SSH_CONNECT_TIMEOUT": str(SILENT),
             "ECCE_SSH_CONTROL_DIR": self.control, "ECCE_ASKPASS": "/bin/false",
-            "ECCE_FEEDBACK_STDERR": "1"}
+            "ECCE_FEEDBACK_STDERR": "1", "ECCE_TERMINAL": self.terminal}
 
     @staticmethod
     def state(folder, value):
@@ -145,6 +150,7 @@ class Remote(object):
             "check": "checkonmachine %s/job" % url,
             "tail": "tail %s student %s/job/nwch.nwout" % (stalls.MACHINE, self.runs),
             "tail-close": "tail-close",
+            "shell": "rmtask %s/job Shell in Calculation Run Directory..." % url,
             "status": "machinestatus %s" % stalls.MACHINE,
             "reconnect": "reconnectjob %s/job" % url,
             "reconnect-many": "reconnectselected " +
@@ -155,6 +161,11 @@ class Remote(object):
             "quit": "close"}[name], 15 if name == "quit" else 2,
             # A launch answers when it has submitted: one slow answer per step.
             600 if name in LAUNCHES else 180)
+        if name == "shell" and self.kind == "slow":   # the terminal starts after the wait
+            log = os.path.join(self.work, "terminal.log")
+            apps.patience.waitFor(lambda: os.path.exists(log), max(DELAY, SILENT) * 4)
+            org.answers[name] += "; terminal: " + (open(log).read().strip()
+                                                   if os.path.exists(log) else "none")
         if name == "status":    # its questions go on; the next action waits for them
             count, end = -1, time.monotonic() + 90
             while count != self.asked() and time.monotonic() < end:
@@ -168,6 +179,13 @@ class Remote(object):
     def close(self):
         self.listener.close()
         shutil.rmtree(self.control, ignore_errors=True)
+
+
+def waited(org, action):
+    """The calls of the action's longest pause, so that a failure names them."""
+    rows = [r for r in org.table if r[0] == action]
+    where = max(rows, key=lambda r: r[1])[2] if rows else []
+    return "".join("\n        " + w[:300] for w in where[:12])
 
 
 def run(kind, names, display, data, work, check):
@@ -219,9 +237,13 @@ def run(kind, names, display, data, work, check):
             limit = LAUNCH_LIMIT if name in LAUNCHES else LIMIT
             check((asked.get(name) or name == "tail-close") and org.worst(name) <= limit,
                   "%s, %s: the window answers within %.1f s" % (kind, name, limit),
-                  "%.2f s, asked %d" % (org.worst(name), asked.get(name, 0)))
+                  "%.2f s, asked %d%s" % (org.worst(name), asked.get(name, 0), waited(org, name)))
 
 
+        if name == "shell" and kind == "slow":
+            said = org.answers.get(name, "")
+            check(said.startswith("ok") and "ssh" in said and stalls.HOST in said,
+                  "slow, shell: the terminal logs in to the machine", said[-300:])
         if name in LAUNCHES:
             jobs, jobid, state = launched.get(name, (-1, "", ""))
             if kind == "slow":
@@ -255,7 +277,8 @@ def main():
     print(isolate.describe(settings))
     os.environ["ECCE_NO_REAP"] = "1"
     os.environ["GTK_THEME"] = "Adwaita"
-    check = checks.Checks(1 + sum(n in CURED for n in names) + sum(n in LAUNCHES for n in names), "remote stalls " + kind)
+    check = checks.Checks(1 + sum(n in CURED for n in names) + sum(n in LAUNCHES for n in names) +
+                          (kind == "slow" and "shell" in names), "remote stalls " + kind)
     work = tempfile.mkdtemp(prefix="farstall-", dir=os.environ.get("ECCE_REALUSERHOME"))
     data = os.path.join(work, "data")
     os.makedirs(os.path.join(data, "users", "local"))

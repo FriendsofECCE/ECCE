@@ -2,7 +2,7 @@
 type: pitfall
 title: "Where the window stops answering: ECCE_STALL_LOG and the pauses found"
 area: services
-paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py, tests/apps/remote_stalls_test.py, src/apps/machbrowser/MachineBrowser.C, src/comm/commtools/TailSource.C, src/wxgui/comm/WxTailWindow.C, src/wxgui/comm/WxCalcImport.C, src/comm/commxt/JobParser.C, tests/apps/large_result_stalls_test.py, tests/apps/import_cancel_test.py, src/apps/builder/Builder.C]
+paths: [src/wxgui/ewxClasses/ewxStallLog.C, src/comm/commtools/EcceShell.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py, tests/apps/remote_stalls_test.py, src/apps/machbrowser/MachineBrowser.C, src/comm/commtools/TailSource.C, src/wxgui/comm/WxTailWindow.C, src/wxgui/comm/WxCalcImport.C, src/comm/commxt/JobParser.C, tests/apps/large_result_stalls_test.py, tests/apps/import_cancel_test.py, src/apps/builder/Builder.C]
 issues: [628]
 ---
 `ECCE_STALL_LOG=<file>` (any ewxApp program) logs every pause of the event
@@ -35,8 +35,13 @@ Measured with 300 calculations and 5 s per remote command:
   Terminate does. The Machine Browser has no nested loop: the worker owns a
   `Query`, a timer looks at it, and a closed window only drops it.
 - A Tail window's source is closed on a worker (up to 3 s of answers).
-- Still ssh on the GUI thread by reading the code: `EcceShell::sshTerminal`
-  (Shell in Run Directory, Tail in a terminal, the shell after Stage Launch),
+- Shell in Run Directory and Tail in a terminal (`CalcMgr::openTerminal`):
+  the login waits as Tail's does, the directory checks and the terminal's
+  start run in the remote work (`EcceShell::sshTerminal` over that login).
+  The terminal may still appear after a Cancel during the checks.
+  Before: 2 answers of the slow machine or more in the window's thread.
+- Still ssh on the GUI thread by reading the code: the shell after Stage
+  Launch and the Launcher's Open Shell (`EcceShell` with its own login),
   `updateCacheFromComputeHost`.
 - `RCommand::execout` output ends its lines in CR LF. An answer of the
   `ECCE_TEST_ORGANIZER` hooks that held a CR (Clean Run Directory's message)
