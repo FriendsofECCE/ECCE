@@ -23,6 +23,7 @@ status 77 (CTest SKIP) without Psi4 (ECCE_PSI4, psi4 on PATH or
 import argparse
 import os
 import re
+import pwd
 import shutil
 import subprocess
 import sys
@@ -54,7 +55,8 @@ def check(ok, what):
 
 def findPsi4(given):
     for path in (given, os.environ.get("ECCE_PSI4"), shutil.which("psi4"),
-                 os.path.expanduser("~/opt/psi4-env/bin/psi4")):
+                 # ctest runs with a scratch HOME, so take the account's own home
+                 os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "opt/psi4-env/bin/psi4")):
         if path and os.access(path, os.X_OK):
             return path
     return ""
