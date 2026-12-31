@@ -137,14 +137,14 @@ Localised localise_occupied(const Molecule& mol, const Basis& basis, const ScfRe
       for (double& v : axis) v /= len;
     }
     double par = 0, perp = 0, stot = 0;
-    std::vector<double> dpop, fpop;  // d and f weight per centre
+    std::vector<std::string> ang;  // per centre: an sp hybrid, or d / f when that weight wins
     for (int c = 0; c < ncentre; ++c) {
       double sp = 0, pp = 0, dd = 0, ff = 0;
       for (const Shell& s : basis.shells()) {
         if (s.atom != o.atoms[c]) continue;
         if (s.l == 0)
           for (int k = 0; k < s.nao; ++k) sp += X(s.ao0 + k, i) * X(s.ao0 + k, i);
-        if (s.l >= 2)
+        if (s.l == 2 || s.l == 3)
           for (int k = 0; k < s.nao; ++k) (s.l == 2 ? dd : ff) += X(s.ao0 + k, i) * X(s.ao0 + k, i);
         if (s.l == 1) {
           const double v[3] = {X(s.ao0, i), X(s.ao0 + 1, i), X(s.ao0 + 2, i)};
@@ -156,32 +156,22 @@ Localised localise_occupied(const Molecule& mol, const Basis& basis, const ScfRe
         }
       }
       stot += sp;
-      dpop.push_back(dd);
-      fpop.push_back(ff);
       double n = pp > 1e-4 ? (sp > 1e-4 ? pp / sp : 99.0) : -1.0;
       if (mol.atoms[o.atoms[c]].Z == 1) n = -1.0;
       o.hybrid_n.push_back(n);
+      // A metal's d (f) share, in a lone pair or its side of a bond, would
+      // otherwise read as an s or p hybrid.
+      ang.push_back(ff > dd && ff > sp + pp ? "f" : dd > sp + pp ? "d" : hyb(n));
     }
     switch (o.kind) {
       case LocOrbital::Core: o.label = "core " + name(o.atoms[0]); break;
       case LocOrbital::LonePair:
-      {
-        // A metal's d (f) electrons would otherwise read as "s" or "p".
-        const double d = dpop[0], f = fpop[0], sp = stot;
-        std::string ang = hyb(o.hybrid_n[0]);
-        double pp = 0;
-        for (const Shell& sh : basis.shells())
-          if (sh.atom == o.atoms[0] && sh.l == 1)
-            for (int k = 0; k < sh.nao; ++k) pp += X(sh.ao0 + k, i) * X(sh.ao0 + k, i);
-        if (f > d && f > sp + pp) ang = "f";
-        else if (d > sp + pp) ang = "d";
-        o.label = "lone pair " + name(o.atoms[0]) + " (" + ang + ")";
-      }
+        o.label = "lone pair " + name(o.atoms[0]) + " (" + ang[0] + ")";
         break;
       case LocOrbital::Bond:
         o.pi = perp > par && perp > stot;
         o.label = std::string(o.pi ? "pi " : "sigma ") + name(o.atoms[0]) + "-" + name(o.atoms[1]);
-        if (!o.pi) o.label += " (" + hyb(o.hybrid_n[0]) + "/" + hyb(o.hybrid_n[1]) + ")";
+        if (!o.pi) o.label += " (" + ang[0] + "/" + ang[1] + ")";
         break;
       default:
         o.label = "delocalised";

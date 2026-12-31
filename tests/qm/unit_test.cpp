@@ -37,9 +37,10 @@
 using namespace qm;
 
 static int fails = 0;
-static void check(bool ok, const std::string& what, double val = 0) {
+static bool check(bool ok, const std::string& what, double val = 0) {
   std::cout << (ok ? "ok    " : "FAIL  ") << what << "  " << val << "\n";
   if (!ok) ++fails;
+  return ok;
 }
 
 // Every kernel set of this build against plain loops, sizes around the
@@ -899,6 +900,39 @@ int main(int argc, char** argv) {
       if (o.kind == LocOrbital::LonePair && o.label == "lone pair Zn1 (d)") ++nd;
     }
     check(nd == 5, "the five 3d orbitals of Zn2+ are labelled (d)", nd);
+    // Cartesian d (six functions, one of them s-like) is labelled the same.
+    Basis bc(m, lib, "6-31G", 0);
+    const ScfResult rc = run_scf(bc, m, so);
+    check(rc.converged, "Zn2+ Cartesian converged");
+    const Localised Lc = localise_occupied(m, bc, rc);
+    int ndc = 0;
+    for (const auto& o : Lc.orb)
+      if (o.kind == LocOrbital::LonePair && o.label == "lone pair Zn1 (d)") ++ndc;
+    check(ndc == 5, "Cartesian 6-31G: the five 3d orbitals of Zn2+ are labelled (d)", ndc);
+  }
+
+  // #1531: a metal's side of a sigma bond made with its d orbitals (TiH4, sd3)
+  // reads (d), not an sp hybrid.
+  {
+    const double c = 1.70 / std::sqrt(3.0) * 1.8897;
+    Molecule m;
+    const double xyz[5][4] = {{22, 0, 0, 0}, {1, c, c, c}, {1, c, -c, -c}, {1, -c, c, -c}, {1, -c, -c, c}};
+    for (const auto& r : xyz) { Atom a; a.Z = static_cast<int>(r[0]); for (int k = 0; k < 3; ++k) a.x[k] = r[k + 1]; m.atoms.push_back(a); }
+    for (int sph = 1; sph >= 0; --sph) {
+      const std::string tag = sph ? " (spherical)" : " (Cartesian)";
+      Basis b(m, lib, "6-31G", sph);
+      ScfOptions so;
+      const ScfResult r = run_scf(b, m, so);
+      check(r.converged, "TiH4 converged" + tag);
+      const Localised L = localise_occupied(m, b, r);
+      int nb = 0;
+      for (const auto& o : L.orb) {
+        std::cout << "      " << o.label << "\n";
+        if (o.kind == LocOrbital::Bond && o.label.rfind("sigma Ti1-H", 0) == 0 &&
+            o.label.size() > 6 && o.label.compare(o.label.size() - 6, 6, " (d/s)") == 0) ++nb;
+      }
+      check(nb == 4, "the four Ti-H bonds of TiH4 read (d/s)" + tag, nb);
+    }
   }
 
   // Open shells: each spin's localised set spans the same occupied space as the
