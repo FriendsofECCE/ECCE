@@ -30,7 +30,7 @@ ADDUSER = DATASERVER / "ecce-dataserver-adduser"
 sys.path.insert(0, str(DATASERVER / "tui"))
 
 from ecce_server_tui import services  # noqa: E402
-from ecce_server_tui.store import Store, StoreError  # noqa: E402
+from ecce_server_tui.store import LOCK_BUSY_MESSAGE, Store, StoreError  # noqa: E402
 from ecce_server_tui.profiles import empty_profile  # noqa: E402
 
 failures = []
@@ -144,12 +144,23 @@ def case_shares():
 
 
 def _writer(home, tag, count):
+    # Two tight save loops can keep the polled flock busy past
+    # LOCK_WAIT_SECONDS on a loaded machine; the busy error says "try again",
+    # so do what a person would. Lost updates are what this case checks.
     store = Store(Path(home))
     for number in range(count):
-        with store.lock():
-            db = store.load()
-            db["users"][f"{tag}{number}"] = {"email": "", "groups": [], "profile": ""}
-            store.save(db)
+        for _attempt in range(20):
+            try:
+                with store.lock():
+                    db = store.load()
+                    db["users"][f"{tag}{number}"] = {"email": "", "groups": [], "profile": ""}
+                    store.save(db)
+                break
+            except StoreError as exc:
+                if str(exc) != LOCK_BUSY_MESSAGE:
+                    raise
+        else:
+            sys.exit(4)
 
 
 def case_lock():
@@ -162,7 +173,9 @@ def case_lock():
     for worker in workers:
         worker.start()
     for worker in workers:
-        worker.join(60)
+        worker.join(100)
+    codes = [worker.exitcode for worker in workers]
+    check(codes == [0, 0], f"both writer processes finish without an error ({codes})")
     users = Store(home).load()["users"]
     check(len(users) == 50, f"two processes saving at once lose nothing ({len(users)} of 50)")
 
