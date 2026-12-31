@@ -98,7 +98,8 @@ class Gpaw(Generator):
             text += b'from ase.optimize import BFGS\n'
         text += b'\natoms = Atoms(%s,\n  positions=[\n    %s],\n' % (symbols, positions)
         if periodic:
-            text += b'  cell=[%s],\n  pbc=True)\n' % b', '.join(b'(%s)' % b', '.join(row) for row in self.cell)
+            text += b'  cell=[%s],\n  pbc=%s)\n' % (b', '.join(b'(%s)' % b', '.join(row) for row in self.cell),
+                                                  b'[True, True, False]' if sjm else b'True')
         else:
             text += b'  pbc=False)\natoms.center(vacuum=%s)\n' % (b'%g' % vacuum)
         spinpol = self.multiplicity > 1

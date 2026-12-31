@@ -136,7 +136,7 @@ def main():
         # Constant electrode potential: the SJM calculator, target = absolute SHE + potential.
         deck = generate(work, CASES['slab_sjm_lcao'])[2]
         check('SJM(' in deck and "'target_potential': 4.44" in deck and 'epsinf=78.36' in deck
-              and 'SJMPower12Potential' in deck and "mode='lcao'" in deck and 'kpts=(2, 2, 1)' in deck,
+              and 'SJMPower12Potential' in deck and 'pbc=[True, True, False]' in deck and "mode='lcao'" in deck and 'kpts=(2, 2, 1)' in deck,
               'the box on: SJM at 4.44 V, water', deck)
         check('SJM' not in generate(work, ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, {}))[2], 'the box off: no SJM')
         more = dict(SJM, **{'ES.Theory.GPAW.SJMPotential': '-0.5', 'ES.Theory.GPAW.SJMSolvent': 'Acetonitrile'})
