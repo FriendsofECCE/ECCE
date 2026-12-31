@@ -49,6 +49,24 @@ Skip=0
 End=^\s*$
 [END]
 
+# Frequency runs.  The vibration block ends on the thermochemistry header, so the
+# thermochemistry entry begins on the line after it.
+[VIBFREQ][VIBIR][VIB]
+Script=psi4.results
+Begin=^\s+==> Harmonic Vibrational Analysis <==
+Frequency=last
+Skip=0
+End=^\s+==> Thermochemistry Components <==
+[END]
+
+[EZEROPT][ETHERM][ENTHALPY][ENTROPY][EGIBBS][THERMOTEMP][THERMOPRES][THERMOSIGMA]
+Script=psi4.results
+Begin=^\s+Entropy, S\s*$
+Frequency=last
+Skip=0
+End=^\s+Total G, Gibbs
+[END]
+
 [SAPTTOT][SAPTELST][SAPTEXCH][SAPTIND][SAPTDISP]
 Script=psi4.results
 Begin=^\s+SAPT Results

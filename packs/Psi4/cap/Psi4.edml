@@ -26,26 +26,38 @@
   <Theory category="SCF" name="RHF">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
   </Theory>
   <Theory category="SCF" name="UHF">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
   </Theory>
   <Theory category="DFT" name="RDFT">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
   </Theory>
   <Theory category="DFT" name="UDFT">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
   </Theory>
   <Theory category="MP2" name="RMP2">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
   </Theory>
   <Theory category="MP2" name="UMP2">
     <runtype>Energy</runtype>
     <runtype>Geometry</runtype>
+    <runtype>Vibration</runtype>
+    <runtype>GeoVib</runtype>
   </Theory>
   <Theory category="SAPT" name="SAPT0" needsBasis="false">
     <runtype>Energy</runtype>

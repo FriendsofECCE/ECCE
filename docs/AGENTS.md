@@ -5591,12 +5591,17 @@ again. Builder hooks for scripts and tests: `ECCE_NMODE_COMPOSITION_GRID`
 
 ## Psi4 (code pack `Psi4`)
 
-Theories `SCF:RHF`, `SCF:UHF`, `DFT:RDFT`, `DFT:UDFT`, `MP2:RMP2`, `MP2:UMP2` (Energy, Geometry) and
+Theories `SCF:RHF`, `SCF:UHF`, `DFT:RDFT`, `DFT:UDFT`, `MP2:RMP2`, `MP2:UMP2` (Energy, Geometry, Vibration, GeoVib) and
 `SAPT:SAPT0` (Energy). SAPT0 needs a structure with exactly two fragments (Tools > Fragments), every atom in
 one of them, closed shells; otherwise the input is not written and the message says why. Its basis set is
 the setting `ES.Theory.SAPT.Basis` (default jun-cc-pVDZ), not ECCE's basis set. Memory
 (`ES.Theory.SCF.Memory`) is in GB for the whole job. Results: `SAPTELST`, `SAPTEXCH`, `SAPTIND`, `SAPTDISP`
-and the sum `SAPTTOT`; a SAPT0 run has no total energy `TE`. There are no orbitals or frequencies.
+and the sum `SAPTTOT`; a SAPT0 run has no total energy `TE`. There are no orbitals.
+Vibration and GeoVib (`frequency()`, after `optimize()` for GeoVib): `VIBFREQ` (cm-1), `VIBIR` (km/mol, when
+Psi4 has the dipole derivatives) and `VIB`, all 3N rows with the translations and rotations first at 0, as
+ORCA and ECCE-QM store them; `EZEROPT`, `ETHERM`, `ENTHALPY`, `ENTROPY` (T·S), `EGIBBS` in hartree,
+`THERMOTEMP`, `THERMOPRES` (atm), `THERMOSIGMA`. Temperature and pressure: `ES.Runtype.Vibration.Temperature` (K,
+default 298.15) and `ES.Runtype.Vibration.Pressure` (atm, default 1).
 Basis sets (other theories): a set from Psi4's library is named in the input, per element when the
 elements have different sets (a def2 set brings its core potential); any other set is written out, and must
 then have no core potential. A set for a single atom is refused.
