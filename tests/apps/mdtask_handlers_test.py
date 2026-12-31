@@ -33,6 +33,23 @@ def counts(o):
     return {c: live.get(c, 0) for c in COUNTED}
 
 
+def hook(o, line, timeout):
+    """The Organizer's answer to a hook line, or "".  Org.ask cannot be used
+    here: its answer regex stops at the first colon, and file:// URLs have one."""
+    want = "ECCE_TEST_ORGANIZER: %s: " % line
+    seen = o.text().count(want)
+    o.send(line)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        text = o.text()
+        if text.count(want) > seen:
+            return text.rsplit(want, 1)[1].split("\n", 1)[0].strip()
+        if o.proc.poll() is not None:
+            break
+        time.sleep(0.3)
+    return ""
+
+
 def scenario(display):
     data, urls = mc.localData(["ecceqm"])
     calc = urls["ecceqm"]
@@ -43,14 +60,14 @@ def scenario(display):
     try:
         if not mc.check(o.ready, "the Organizer answers its hooks", o.text()[-1500:]):
             return
-        made = o.ask("gmximport %s %s" % (project, run), 240) or ""
+        made = hook(o, "gmximport %s %s" % (project, run), 240)
         if not mc.check(made.startswith("ok "), "gmximport: %s" % made, o.text()[-1500:]):
             return
         study = made.split()[1]
         time.sleep(5)               # the monitor stores the rest after the answer
 
         def show(url):
-            answer = o.ask("select " + url, 30)
+            answer = hook(o, "select " + url, 30)
             time.sleep(2)           # the old context panel goes at idle time
             return answer
 
