@@ -58,11 +58,6 @@ class ServerTUI:
         self.ecce_home = Path(os.environ.get("ECCE_HOME", "/opt/ecce")).expanduser().resolve()
         self.store = Store(self.home)
         self.commands = ServerCommands(self.ecce_home)
-        # Reconcile existing managed accounts when the TUI starts so a server
-        # upgrade migrates old per-user username lists to Apache groups.
-        db = self.store.load()
-        self._sync_group_file_access(db)
-        self.store.save(db)
 
     def run(self) -> None:
         while True:
@@ -614,7 +609,7 @@ class ServerTUI:
         print(f"Updated file access policy for '{group}'.")
 
     def _sync_group_file_access(self, db: dict[str, Any]) -> None:
-        sync_group_file_access(self.home, db)
+        sync_group_file_access(self.home, db, self.store.save)
 
     def profiles_menu(self) -> None:
         while True:
@@ -854,7 +849,8 @@ def main() -> int:
         except (ImportError, AttributeError, TypeError) as exc:
             print(
                 "ecce-server-tui: Textual is unavailable or incompatible; using the numbered terminal menu.\n"
-                "For the full-screen interface, install it with: python3 -m pip install --user textual",
+                "For the full-screen interface, install it with: sudo apt install python3-textual\n"
+                "(Fedora/RHEL: sudo dnf install python3-textual)",
                 file=sys.stderr,
             )
             choice = input("Exit to install Textual, or continue with the numbered menu? [e/C]: ").strip().lower()
