@@ -215,6 +215,15 @@ def main():
                   len(numbers(calc, "TEVEC")) == 5 and
                   len(numbers(calc, "GEOMTRACE")) == 5 * 8 * 3,
                   "5 frames, one time each, last at 0.08 ps: %r" % times)
+            # The series MD Summary and the MD plots read, as ECCE-MD's.
+            for key in ("MDPEVEC", "MDKEVEC", "TEMPVEC", "MDTEMPAVG"):
+                check(key in props, "%s present in Props/" % key)
+            if all(key in props for key in ("MDPEVEC", "MDKEVEC", "TEMPVEC")):
+                pe, ke = numbers(calc, "MDPEVEC"), numbers(calc, "MDKEVEC")
+                te, temps = numbers(calc, "TEVEC"), numbers(calc, "TEMPVEC")
+                check(len(pe) == len(ke) == len(temps) == 5 and
+                      all(abs(t - p - k) < 1e-6 for t, p, k in zip(te, pe, ke)),
+                      "per frame: TEVEC = MDPEVEC + MDKEVEC, and a temperature: %r" % temps)
 
         say("--- stopped at the step limit")
         text, rc = deck(NACL, "Geometry",
