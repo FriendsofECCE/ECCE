@@ -1,0 +1,1742 @@
+   This run of MOLCAS is using the pymolcas driver
+
+                             OPE
+                             OPE          NMOL  CASOP  ENMOLC A   SO
+                 OPE        NMOLC        AS  OP EN  MO LC     AS  OP
+                OPENM       OL CA        SO  PE NM  OL CA     SOP EN
+                OP EN      MO   LC       AS  OP ENMOL  CASO   PENMOL
+                OP  EN     MO   LC       AS  OP EN     MO     LC ASO
+               OP   E  NMOL  C  AS       OP  EN MO     LC     AS  OP
+               OP  E   NMO   LC AS        OPEN  MO     LCASOP EN   M
+               O  PEN   MO  LCA  SO
+            OPE   NMO   L   CAS    OP
+        OPENMOL  CASOP     ENMOL   CASOPE
+     OPENMOLCA   SOPENMOLCASOPEN   MOLCASOPE
+    OPENMOLCAS   OP           EN   MOL    CAS
+    OPENMOLCAS       OP  ENM        O     LCA
+    OPENMOLCAS    OPEN  MOLCASO     P  E  NMO
+    OPENMOLCAS     OP               E  N  MOL
+    OPENMOLCA   SO           PENM   O  L  CAS    OPEN    MO    LCAS
+    OPENMOLCA   SOP           ENM   O  L  CAS   OP  EN  MOLC  AS   O
+    OPENMOLCA   SOPE           NM      O  LCA   S      OP  EN MO
+    OPENMOLC                AS         O  PEN   M      OL  CA  SOPE
+    OPENMO        LCASOPE  NMOL        C  ASO   P      ENMOLC     AS
+    OPE     NMO      LCA  SO     P     E   NM   OL  CA SO  PE N   MO
+          OPENMOLCA            SOPE   NMO        LCAS  O    P  ENMO
+     OPENMOLCASOPENMOLCASOPENMOLCASOPENMOLCA
+        OPENMOLCASOPENMOLCASOPENMOLCASOPE
+            OPENMOLCASOPENMOLCASOPENM
+               OPENMOLCASOPENMOLCA        version: v25.02 ?
+                   OPENMOLCASO
+                       OPE                tag:
+
+ OpenMolcas is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License version 2.1.
+ OpenMolcas is distributed in the hope that it will be useful, but it
+ is provided "as is" and without any express or implied warranties.
+ For more details see the full text of the license in the file
+ LICENSE or in <http://www.gnu.org/licenses/>.
+
+                 Copyright (C) The OpenMolcas Authors
+           For the author list and the recommended citation,
+                   consult the file CONTRIBUTORS.md
+
+           *************************************************
+           * pymolcas version py2.29                       *
+           *   build 2f8d777f21d20b08e5f6458b1114f486      *
+           *   (after the EMIL interpreter by V. Veryazov) *
+           *************************************************
+
+
+   ----------------------------------------------------------------------
+  |
+  |           Project: h2co_mscaspt2
+  |    Submitted from: /work/run
+  |      Scratch area: /work/scratch/h2co_mscaspt2
+  |   Save outputs to: /work/run
+  |            Molcas: /usr/share/openmolcas
+  |
+  | Scratch area is empty
+  |
+  |    MOLCAS_DRIVER = /usr/bin/pymolcas
+  |    MOLCAS_NPROCS = 1
+  |    MOLCAS_SOURCE = /usr/share/openmolcas
+  | MOLCAS_STRUCTURE = 0
+  |
+   ----------------------------------------------------------------------
+
+++ ---------   Input file   ---------
+
+>>> EXPORT MOLCAS_MEM = 2048
+
+&GATEWAY
+  Title = test
+  Coord
+  4
+  Angstrom
+  C 0.0 0.0 -0.529
+  O 0.0 0.0 0.677
+  H 0.0 0.935 -1.113
+  H 0.0 -0.935 -1.113
+  Basis = ANO-S-VDZP
+  Group = NoSym
+
+&SEWARD
+
+&SCF
+  Charge = 0
+  Iterations = 100
+
+&RASSCF
+  Charge = 0
+  Spin = 1
+  nActEl = 4 0 0
+  Inactive = 6
+  Ras2 = 3
+  CiRoot = 3 3 1
+
+&CASPT2
+  Multistate = all
+
+>>> COPY $Project.JobMix JOB001
+
+&RASSI
+  EJob
+
+-- ----------------------------------
+
+>>> EXPORT MOLCAS_MEM = 2048
+
+--- Start Module: gateway at Thu Dec 31 17:24:00 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &GATEWAY
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 3980626
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+ Title:
+                                              test                                      
+
+
+++    Symmetry information:
+      ---------------------
+
+                    Character Table for C1 
+
+                             E  
+                    a        1  x, y, xy, Rz, z, xz, Ry, yz, Rx, I
+--
+
+
+++    Basis set information:
+      ----------------------
+
+
+      Basis set label: C.ANO-S...3S2P1D.
+
+      Electronic valence basis set:
+      ------------------
+      Associated Effective Charge   6.000000 au
+      Associated Actual Charge      6.000000 au
+      Nuclear Model: Point charge
+
+      Shell  nPrim  nBasis  Cartesian Spherical Contaminant
+         s      10       3        X                  
+         p       6       2        X                  
+         d       3       1                 X         
+
+
+      Basis set label: O.ANO-S...3S2P1D.
+
+      Electronic valence basis set:
+      ------------------
+      Associated Effective Charge   8.000000 au
+      Associated Actual Charge      8.000000 au
+      Nuclear Model: Point charge
+
+      Shell  nPrim  nBasis  Cartesian Spherical Contaminant
+         s      10       3        X                  
+         p       6       2        X                  
+         d       3       1                 X         
+
+
+      Basis set label: H.ANO-S...2S1P.
+
+      Electronic valence basis set:
+      ------------------
+      Associated Effective Charge   1.000000 au
+      Associated Actual Charge      1.000000 au
+      Nuclear Model: Point charge
+
+      Shell  nPrim  nBasis  Cartesian Spherical Contaminant
+         s       7       2        X                  
+         p       3       1        X                  
+--
+
+
+++    Molecular structure info:
+      -------------------------
+
+                    ************************************************ 
+                    **** Cartesian Coordinates / bohr, angstrom **** 
+                    ************************************************ 
+
+     Center  Label                x              y              z                     x              y              z
+        1      C1               0.000000       0.000000      -0.999665              0.000000       0.000000      -0.529000
+        2      O2               0.000000       0.000000       1.279345              0.000000       0.000000       0.677000
+        3      H3               0.000000       1.766894      -2.103265              0.000000       0.935000      -1.113000
+        4      H4               0.000000      -1.766894      -2.103265              0.000000      -0.935000      -1.113000
+
+                    *************************************** 
+                    *    InterNuclear Distances / bohr    * 
+                    *************************************** 
+
+               1 C1            2 O2            3 H3            4 H4    
+    1 C1       0.000000
+    2 O2       2.279010        0.000000
+    3 H3       2.083230        3.816276        0.000000
+    4 H4       2.083230        3.816276        3.533788        0.000000
+
+                    ******************************************* 
+                    *    InterNuclear Distances / angstrom    * 
+                    ******************************************* 
+
+               1 C1            2 O2            3 H3            4 H4    
+    1 C1       0.000000
+    2 O2       1.206000        0.000000
+    3 H3       1.102398        2.019486        0.000000
+    4 H4       1.102398        2.019486        1.870000        0.000000
+
+                    ************************************** 
+                    *    Valence Bond Angles / degree    * 
+                    ************************************** 
+                          Atom centers                 Phi
+                      2 O2       1 C1       3 H3       121.99
+                      2 O2       1 C1       4 H4       121.99
+                      3 H3       1 C1       4 H4       116.02
+--
+
+
+            Nuclear Potential Energy             31.29761651 au
+
+--- Stop Module: gateway at Thu Dec 31 17:24:01 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /work/run
+
+--- Start Module: seward at Thu Dec 31 17:24:01 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &SEWARD
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 3980632
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+               SEWARD will generate:
+                  Multipole Moment integrals up to order  2
+                  Kinetic Energy integrals
+                  Nuclear Attraction integrals (point charge)
+                  One-Electron Hamiltonian integrals
+                  Velocity integrals
+                  Orbital angular momentum around ( 0.0000  0.0000  0.1409 )
+                  Velocity quadrupole around ( 0.0000  0.0000  0.1409 )
+                  Two-Electron Repulsion integrals
+
+ Title:
+                                              test                                      
+
+
+                   Integrals are discarded if absolute value <: 1.00E-14
+                   Integral cutoff threshold is set to       <: 1.00E-16
+
+            Nuclear Potential Energy             31.29761651 au
+
+
+      Basis set specifications :
+      Symmetry species         a  
+      Basis functions           38
+
+
+      Input file to MOLDEN was generated!
+
+--- Stop Module: seward at Thu Dec 31 17:24:02 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: h2co_mscaspt2.GssOrb h2co_mscaspt2.guessorb.h5 h2co_mscaspt2.guessorb.molden xmldump
+    saved to directory /work/run
+--- Module seward spent 1 second ---
+
+*** symbolic link created: INPORB -> h2co_mscaspt2.GssOrb
+--- Start Module: scf at Thu Dec 31 17:24:02 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                                &SCF
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 3980679
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+++    Input section:
+      --------------
+
+      Header of the integral files:
+      
+       Integrals generated by Gateway/Seward, Thu Dec 31 17:24:01 2026
+
+
+      Cartesian coordinates in angstrom:
+      -----------------------------------------------------
+      No.  Label        X            Y            Z        
+      -----------------------------------------------------
+       1   C1         0.00000000   0.00000000  -0.52900000
+       2   O2         0.00000000   0.00000000   0.67700000
+       3   H3         0.00000000   0.93500000  -1.11300000
+       4   H4         0.00000000  -0.93500000  -1.11300000
+      -----------------------------------------------------
+      Nuclear repulsion energy =   31.29761651
+--
+
+++    Orbital specifications:
+      -----------------------
+
+      Symmetry species               1
+                                     a
+      Frozen orbitals                0
+      Occupied orbitals              8
+      Secondary orbitals            30
+      Deleted orbitals               0
+      Total number of orbitals      38
+      Number of basis functions     38
+--
+
+      Molecular charge                           0.000
+
+++    Optimization specifications:
+      ----------------------------
+
+      SCF Algorithm: Conventional
+      Minimized density differences are used
+      Number of density matrices in core                 5
+      Maximum number of NDDO SCF iterations            100
+      Maximum number of HF SCF iterations              100
+      Threshold for SCF energy change             1.00E-09
+      Threshold for density matrix                1.00E-04
+      Threshold for Fock matrix                   1.50E-04
+      Threshold for linear dependence             1.00E-09
+      Threshold at which DIIS is turned on        1.50E-01
+      Maximum depth in the DIIS procedure                5
+      Maximum depth in the BFGS Hessian update          30
+      Threshold at which QNR/C2DIIS is turned on  7.50E-02
+      Threshold for Norm(delta) (QNR/C2DIIS)      1.00E-03
+      All orbitals punched on: SCFORB
+--
+
+      Input vectors read from INPORB
+      Orbital file label: *Guess orbitals
+
+
+++ Convergence information
+                                   SCF        iterations: Energy and convergence statistics
+
+Iter     Tot. SCF        One-elec.       Two-elec.     Energy      Max Dij or  Max Fij      DNorm      TNorm      AccCon     Time
+         Energy          Energy          Energy        Change      Delta Norm                                                in Sec.
+   1  -113.460826233  -215.357959663    70.599516920   0.00E+00    4.54E-01*   2.04E-01*    5.40E+00   4.91E+01   None         0.
+   2  -113.755507815  -216.772274044    71.719149720  -2.95E-01*   3.70E-01*   1.63E-01*    2.05E+00   4.98E+01   EDIIS        0.
+   3  -113.817821863  -218.208341917    73.092903544  -6.23E-02*   6.30E-02*   6.54E-02*    7.01E-01   5.00E+01   EDIIS        0.
+   4  -113.889738857  -216.874938977    71.687583611  -7.19E-02*   1.75E-02*   1.61E-02*    2.73E-01   4.97E+01   c2DIIS       0.
+   5  -113.894089687  -217.305784129    72.114077932  -4.35E-03*   6.31E-03*   2.99E-03*    4.27E-02   4.98E+01   QNRc2DIIS    0.
+   6  -113.894174979  -217.232369584    72.040578095  -8.53E-05*   4.55E-03*   2.32E-03*    2.02E-02   4.98E+01   QNRc2DIIS    0.
+   7  -113.894206008  -217.250878944    72.059056426  -3.10E-05*   2.01E-03*   6.76E-04*    3.04E-03   4.98E+01   QNRc2DIIS    0.
+   8  -113.894211056  -217.263049825    72.071222259  -5.05E-06*   4.48E-04    1.90E-04*    6.20E-04   4.98E+01   QNRc2DIIS    0.
+   9  -113.894211558  -217.260870185    72.069042117  -5.02E-07*   1.71E-04    6.08E-05     6.06E-04   4.98E+01   QNRc2DIIS    0.
+  10  -113.894211604  -217.260380193    72.068552079  -4.66E-08*   1.67E-05    5.29E-06     1.19E-04   4.98E+01   QNRc2DIIS    0.
+  11  -113.894211605  -217.260399247    72.068571132  -5.48E-10    2.86E-06    1.06E-06     2.10E-05   4.98E+01   QNRc2DIIS    0.
+
+       Convergence after  11 Macro Iterations
+--
+
+ *****************************************************************************************************************************
+ *                                                                                                                           *
+ *                                             SCF/KS-DFT Program, Final results                                             *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                                                                                           *
+ *                                                       Final Results                                                       *
+ *                                                                                                                           *
+ *****************************************************************************************************************************
+
+::    Total SCF energy                               -113.8942116050
+      One-electron energy                            -217.2603992472
+      Two-electron energy                              72.0685711323
+      Nuclear repulsion energy                         31.2976165098
+      Kinetic energy (interpolated)                   113.8874554240
+      Virial theorem                                    1.0000593233
+      Total spin, S(S+1)                                0.0000000000
+      Total spin, S                                     0.0000000000
+      Max non-diagonal density matrix element           0.0000024965
+      Max non-diagonal Fock matrix element              0.0000004286
+
+
+      All orbitals with orbital energies smaller than  E(LUMO)+0.5 are printed
+
+++    Molecular orbitals:
+      -------------------
+
+      Title: SCF orbitals
+
+      Molecular orbitals for symmetry species 1: a  
+
+          Orbital            1         2         3         4         5         6         7         8         9        10    
+          Energy          -20.5734  -11.3559   -1.4120   -0.8751   -0.6987   -0.6579   -0.5417   -0.4469    0.0941    0.1340
+          Occ. No.          2.0000    2.0000    2.0000    2.0000    2.0000    2.0000    2.0000    2.0000    0.0000    0.0000
+
+        1 C1     1s         0.0000    0.9998   -0.0512   -0.0467    0.0000    0.0038    0.0000   -0.0000    0.0000   -0.2481
+        2 C1     2s        -0.0001    0.0006    0.2575    0.4864    0.0000   -0.0551    0.0000   -0.0000    0.0000   -1.7174
+        3 C1     3s         0.0001   -0.0013   -0.0504   -0.0733    0.0000    0.0220    0.0000   -0.0000    0.0000   -0.6356
+        4 C1     2px       -0.0000    0.0000    0.0000    0.0000   -0.0000    0.0000    0.4402    0.0000   -1.0048   -0.0000
+        5 C1     3px       -0.0000   -0.0000    0.0000    0.0000    0.0000    0.0000   -0.0762   -0.0000   -0.5482   -0.0000
+        6 C1     2py        0.0000    0.0000   -0.0000    0.0000    0.4879   -0.0000    0.0000   -0.3121   -0.0000   -0.0000
+        7 C1     3py        0.0000    0.0000   -0.0000    0.0000   -0.1164   -0.0000    0.0000   -0.0213   -0.0000   -0.0000
+        8 C1     2pz       -0.0008    0.0006    0.2030   -0.2007   -0.0000   -0.4385   -0.0000   -0.0000    0.0000    0.5057
+        9 C1     3pz       -0.0002    0.0001   -0.0573    0.0550    0.0000    0.1204   -0.0000   -0.0000    0.0000    0.1702
+       10 C1     3d2-      -0.0000    0.0000   -0.0000    0.0000   -0.0000    0.0000   -0.0000   -0.0000    0.0000   -0.0000
+       11 C1     3d1-       0.0000   -0.0000    0.0000   -0.0000   -0.0079   -0.0000    0.0000    0.1022    0.0000    0.0000
+       12 C1     3d0       -0.0009    0.0006    0.0526   -0.0102   -0.0000   -0.0420   -0.0000   -0.0000    0.0000   -0.0129
+       13 C1     3d1+      -0.0000    0.0000    0.0000   -0.0000   -0.0000    0.0000    0.0631   -0.0000    0.0491   -0.0000
+       14 C1     3d2+      -0.0001   -0.0002    0.0099   -0.0173   -0.0000   -0.0155   -0.0000   -0.0000   -0.0000    0.0636
+       15 O2     1s         1.0002   -0.0004   -0.0319   -0.0065    0.0000    0.0363    0.0000    0.0000   -0.0000    0.0033
+       16 O2     2s         0.0016    0.0003    0.6965   -0.4117    0.0000    0.4782    0.0000    0.0000   -0.0000   -0.0181
+       17 O2     3s         0.0002   -0.0000   -0.0365   -0.0192   -0.0000    0.0788    0.0000    0.0000   -0.0000    0.0099
+       18 O2     2px        0.0000   -0.0000   -0.0000   -0.0000   -0.0000   -0.0000    0.7344   -0.0000    0.7572   -0.0000
+       19 O2     3px        0.0000   -0.0000   -0.0000    0.0000   -0.0000   -0.0000    0.0112    0.0000    0.2992   -0.0000
+       20 O2     2py       -0.0000    0.0000    0.0000    0.0000    0.4718   -0.0000   -0.0000    0.8558    0.0000    0.0000
+       21 O2     3py       -0.0000   -0.0000    0.0000   -0.0000   -0.0239    0.0000    0.0000    0.0619    0.0000    0.0000
+       22 O2     2pz       -0.0013   -0.0006   -0.1493   -0.2064    0.0000    0.6736   -0.0000    0.0000    0.0000   -0.1634
+       23 O2     3pz        0.0007    0.0001    0.0495    0.0171   -0.0000   -0.0607    0.0000   -0.0000    0.0000   -0.0671
+       24 O2     3d2-       0.0000   -0.0000   -0.0000   -0.0000    0.0000   -0.0000    0.0000   -0.0000   -0.0000    0.0000
+       25 O2     3d1-       0.0000    0.0000   -0.0000    0.0000   -0.0236    0.0000   -0.0000   -0.0152   -0.0000   -0.0000
+       26 O2     3d0        0.0003    0.0003    0.0233    0.0083   -0.0000   -0.0337    0.0000    0.0000    0.0000    0.0020
+       27 O2     3d1+      -0.0000   -0.0000   -0.0000    0.0000   -0.0000    0.0000   -0.0400   -0.0000   -0.0034    0.0000
+       28 O2     3d2+      -0.0002    0.0001   -0.0001    0.0032   -0.0000   -0.0008    0.0000    0.0000    0.0000   -0.0027
+       29 H3     1s        -0.0004    0.0008    0.0579    0.2782    0.2731    0.1579   -0.0000   -0.3158   -0.0000    1.0383
+       30 H3     2s        -0.0001    0.0002   -0.0016   -0.0332   -0.0442   -0.0116   -0.0000    0.0221   -0.0000    0.7397
+       31 H3     2px       -0.0000    0.0000    0.0000   -0.0000    0.0000   -0.0000    0.0141    0.0000   -0.0215    0.0000
+       32 H3     2py       -0.0001    0.0000   -0.0072   -0.0310   -0.0172   -0.0147    0.0000    0.0076    0.0000   -0.0307
+       33 H3     2pz       -0.0002    0.0001    0.0101    0.0136    0.0091   -0.0014   -0.0000   -0.0099   -0.0000    0.0272
+       34 H4     1s        -0.0004    0.0008    0.0579    0.2782   -0.2731    0.1579   -0.0000    0.3158    0.0000    1.0383
+       35 H4     2s        -0.0001    0.0002   -0.0016   -0.0332    0.0442   -0.0116    0.0000   -0.0221   -0.0000    0.7397
+       36 H4     2px        0.0000   -0.0000   -0.0000   -0.0000   -0.0000    0.0000    0.0141   -0.0000   -0.0215   -0.0000
+       37 H4     2py        0.0001   -0.0000    0.0072    0.0310   -0.0172    0.0147   -0.0000    0.0076   -0.0000    0.0307
+       38 H4     2pz       -0.0002    0.0001    0.0101    0.0136   -0.0091   -0.0014   -0.0000    0.0099   -0.0000    0.0272
+
+          Orbital           11        12        13        14        15        16    
+          Energy            0.1877    0.2207    0.3124    0.4348    0.5020    0.5525
+          Occ. No.          0.0000    0.0000    0.0000    0.0000    0.0000    0.0000
+
+        1 C1     1s         0.0125    0.0000    0.0000    0.0000   -0.1879    0.1179
+        2 C1     2s         0.1877    0.0000   -0.0000    0.0000   -1.3983    0.2211
+        3 C1     3s         0.0133    0.0000   -0.0000    0.0000   -0.5524   -0.3047
+        4 C1     2px        0.0000   -0.0000   -0.2034    0.0000    0.0000    0.0000
+        5 C1     3px       -0.0000   -0.0000    0.9333   -0.0000   -0.0000    0.0000
+        6 C1     2py        0.0000    0.9692    0.0000    2.4915    0.0000   -0.0000
+        7 C1     3py        0.0000    1.5321    0.0000    1.7020    0.0000   -0.0000
+        8 C1     2pz        1.0103   -0.0000    0.0000   -0.0000    0.2258    0.2510
+        9 C1     3pz        1.0735   -0.0000    0.0000   -0.0000    0.2862   -0.0521
+       10 C1     3d2-      -0.0000    0.0000    0.0000   -0.0000    0.0000   -0.0000
+       11 C1     3d1-      -0.0000   -0.0524   -0.0000   -0.0848   -0.0000   -0.0000
+       12 C1     3d0       -0.0052    0.0000   -0.0000    0.0000   -0.1049    0.2910
+       13 C1     3d1+       0.0000   -0.0000    0.0138   -0.0000    0.0000    0.0000
+       14 C1     3d2+       0.0297    0.0000   -0.0000    0.0000   -0.2834   -0.1537
+       15 O2     1s        -0.1228    0.0000   -0.0000   -0.0000    0.0637   -0.0587
+       16 O2     2s        -0.9417    0.0000   -0.0000   -0.0000    0.4877   -0.3695
+       17 O2     3s        -0.3297    0.0000   -0.0000   -0.0000    0.1295   -0.2287
+       18 O2     2px       -0.0000   -0.0000    0.1462   -0.0000    0.0000   -0.0000
+       19 O2     3px       -0.0000    0.0000    0.0430   -0.0000    0.0000   -0.0000
+       20 O2     2py       -0.0000   -0.2796   -0.0000   -0.6157   -0.0000    0.0000
+       21 O2     3py       -0.0000   -0.2575   -0.0000   -0.1718   -0.0000   -0.0000
+       22 O2     2pz        0.1130    0.0000    0.0000    0.0000   -0.3911    0.3633
+       23 O2     3pz        0.0824    0.0000   -0.0000    0.0000   -0.6069    1.0124
+       24 O2     3d2-       0.0000   -0.0000   -0.0000    0.0000   -0.0000   -0.0000
+       25 O2     3d1-       0.0000    0.0340    0.0000   -0.0208   -0.0000    0.0000
+       26 O2     3d0       -0.0043   -0.0000    0.0000   -0.0000    0.0134   -0.0086
+       27 O2     3d1+       0.0000    0.0000    0.0518    0.0000    0.0000   -0.0000
+       28 O2     3d2+      -0.0011    0.0000    0.0000    0.0000   -0.0231   -0.0134
+       29 H3     1s         0.3442   -0.8077   -0.0000   -2.6450    0.6690    0.4543
+       30 H3     2s         0.1781   -0.3258   -0.0000   -1.5876   -0.0876    0.0306
+       31 H3     2px        0.0000   -0.0000   -0.0829    0.0000    0.0000    0.0000
+       32 H3     2py       -0.0324    0.0558   -0.0000    0.0251    0.1555    0.0110
+       33 H3     2pz        0.0156   -0.0763   -0.0000    0.0455    0.0114   -0.0735
+       34 H4     1s         0.3442    0.8077    0.0000    2.6450    0.6690    0.4543
+       35 H4     2s         0.1781    0.3258    0.0000    1.5876   -0.0876    0.0306
+       36 H4     2px        0.0000    0.0000   -0.0829   -0.0000   -0.0000    0.0000
+       37 H4     2py        0.0324    0.0558    0.0000    0.0251   -0.1555   -0.0110
+       38 H4     2pz        0.0156    0.0763    0.0000   -0.0455    0.0114   -0.0735
+--
+
+
+++    Molecular charges:
+      ------------------
+
+      Mulliken charges per centre and basis function type
+      ---------------------------------------------------
+
+                C1      O2      H3      H4    
+      1s       1.9998  2.0005  0.9042  0.9042
+      2s       0.9987  1.7667  0.0195  0.0195
+      2px      0.6194  1.3084  0.0067  0.0067
+      2pz      0.8085  1.3171  0.0091  0.0091
+      2py      1.0486  1.8832  0.0256  0.0256
+      3s       0.0190 -0.0011  0.0000  0.0000
+      3px     -0.0081  0.0039  0.0000  0.0000
+      3pz      0.0805  0.0087  0.0000  0.0000
+      3py     -0.0063 -0.0341  0.0000  0.0000
+      3d2+     0.0073 -0.0001  0.0000  0.0000
+      3d1+     0.0472  0.0159  0.0000  0.0000
+      3d0      0.0322  0.0138  0.0000  0.0000
+      3d1-     0.1330  0.0075  0.0000  0.0000
+      3d2-     0.0000  0.0000  0.0000  0.0000
+      Total    5.7799  8.2903  0.9649  0.9649
+
+      N-E      0.2201 -0.2903  0.0351  0.0351
+
+      Total electronic charge=   16.000000
+
+      Total            charge=   -0.000000
+--
+
+
+      Input file to MOLDEN was generated!
+
+
+++    Static properties:
+      ------------------
+
+
+      LoProp Charges per center
+
+
+                   C1       O2       H3       H4    
+      Nuclear      6.0000   8.0000   1.0000   1.0000
+      Electronic  -5.7578  -8.4256  -0.9083  -0.9083
+
+      Total        0.2422  -0.4256   0.0917   0.0917
+--
+
+
+++    Natural Bond Order analysis
+      ---------------------------
+      Based on LoProp computed density
+      -------------------------------------------------------------------------------------
+      Atom A       Atom B       Bond Order
+      -------------------------------------------------------------------------------------
+      NBO located      0.996 non-bonded electrons on atom C1        
+      NBO located      0.997 non-bonded electrons on atom O2        
+      NBO located      0.924 non-bonded electrons on atom O2        
+      The remaining    6.407 electrons are to be considered as diffuse
+--
+
+
+++    Molecular properties:
+      ---------------------
+
+      Charge (e):
+                      =   -0.0000
+      Dipole Moment (debye):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0000
+                   X=  4.3390E-16               Y= -5.5909E-15               Z= -2.9433E+00           Total=  2.9433E+00
+      Quadrupole Moment (debye*angstrom):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0745
+                  XX= -1.1974E+01              XY=  5.5364E-16              XZ=  5.9657E-16              YY= -1.1632E+01
+                  YZ=  7.9133E-15              ZZ= -1.1682E+01
+      In traceless form (debye*angstrom)
+                  XX= -3.1735E-01              XY=  8.3046E-16              XZ=  8.9485E-16              YY=  1.9586E-01
+                  YZ=  1.1870E-14              ZZ=  1.2149E-01
+--
+
+
+      Input file to MOLDEN was generated!
+
+ ###############################################################################
+ ###############################################################################
+ ###                                                                         ###
+ ###                                                                         ###
+ ###    WARNING: RunFile label nBas                                          ###
+ ###    was used       79 times                                              ###
+ ###                                                                         ###
+ ###                                                                         ###
+ ###############################################################################
+ ###############################################################################
+--- Stop Module: scf at Thu Dec 31 17:24:04 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: h2co_mscaspt2.LprOrb h2co_mscaspt2.LoProp.molden h2co_mscaspt2.scf.molden h2co_mscaspt2.ScfOrb h2co_mscaspt2.scf.h5 xmldump
+    saved to directory /work/run
+--- Module scf spent 1 second ---
+
+*** symbolic link created: INPORB -> h2co_mscaspt2.ScfOrb
+--- Start Module: rasscf at Thu Dec 31 17:24:04 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &RASSCF
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 3980761
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+ ###############################################################################
+ ###############################################################################
+ ###                                                                         ###
+ ###                                                                         ###
+ ###    WARNING: CHARGE and NACTEL are only compatible if INACTIVE           ###
+ ###    is not given and the symmetry group is C1. Hence the                 ###
+ ###    CHARGE command will be ignored.                                      ###
+ ###                                                                         ###
+ ###                                                                         ###
+ ###############################################################################
+ ###############################################################################
+
+      Header of the ONEINT file:
+      --------------------------
+      
+      Integrals generated by Gateway/Seward, Thu Dec 31 17:24:01 2026
+
+
+      OrdInt status: non-squared
+
+
+      Cartesian coordinates in angstrom:
+      -----------------------------------------------------
+      No.  Label        X            Y            Z        
+      -----------------------------------------------------
+       1   C1         0.00000000   0.00000000  -0.52900000
+       2   O2         0.00000000   0.00000000   0.67700000
+       3   H3         0.00000000   0.93500000  -1.11300000
+       4   H4         0.00000000  -0.93500000  -1.11300000
+      -----------------------------------------------------
+      Nuclear repulsion energy =   31.29761651
+
+++    Wave function specifications:
+      -----------------------------
+
+      Number of closed shell electrons          12
+      Number of electrons in active shells       4
+      Max number of holes in RAS1 space          0
+      Max nr of electrons in RAS3 space          0
+      Number of inactive orbitals                6
+      Number of active orbitals                  3
+      Number of secondary orbitals              29
+      Spin quantum number                      0.0
+      State symmetry                             1
+--
+
+++    Orbital specifications:
+      -----------------------
+
+      Symmetry species                           1
+                                                 a
+      Frozen orbitals                            0
+      Inactive orbitals                          6
+      Active orbitals                            3
+      RAS1 orbitals                              0
+      RAS2 orbitals                              3
+      RAS3 orbitals                              0
+      Secondary orbitals                        29
+      Deleted orbitals                           0
+      Number of basis functions                 38
+--
+
+++    CI expansion specifications:
+      ----------------------------
+
+      Number of CSFs                             6
+      Number of determinants                     6
+      Number of root(s) required                 3
+      Root chosen for geometry opt.              3
+      CI roots used                              1     2     3
+      weights                                0.333 0.333 0.333
+      highest root included in the CI            3
+      max. size of the explicit Hamiltonian      6
+--
+
+++    Optimization specifications:
+      ----------------------------
+
+      RASSCF algorithm: Conventional
+      Maximum number of macro iterations       200
+      Maximum number of SX iterations          100
+      Threshold for RASSCF energy            1.000E-08
+      Threshold for max MO rotation          1.000E-01
+      Threshold for max BLB element          1.000E-04
+      Level shift parameter                  5.000E-01
+      Make Quasi-Newton update
+--
+
+      Orbitals from runfile: scf orbitals
+      The MO-coefficients are taken from scf orbitals on runfile
+
+      Total molecular charge    0.00
+
+      ************************************************************************************************************************
+      *                                                                                                                      *
+      *                                            Wave function control section                                             *
+      *                                                                                                                      *
+      ************************************************************************************************************************
+
+
+                                         RASSCF iterations: Energy and convergence statistics
+                                         ----------------------------------------------------
+
+      Iter CI   SX   CI       RASSCF       Energy    max ROT     max BLB   max BLB  Level Ln srch  Step   QN   Walltime
+          iter iter root      energy       change     param      element    value   shift minimum  type update hh:mm:ss
+ Nr of preliminary CI iterations:   1
+        1   1   19    0  -113.69810850    0.00E+00   8.68E-02    7  19 1  7.01E-02*  0.16   0.00    SX    NO    0:00:00
+        2   1    8    0  -113.71307866   -1.50E-02* -9.01E-02    9  13 1 -2.68E-02*  0.17   0.00    SX    NO    0:00:00
+        3   1    8    0  -113.71880437   -5.73E-03*  4.39E-02    9  13 1 -2.16E-02*  0.16   0.00    SX    NO    0:00:00
+        4   1    7    0  -113.72118276   -2.38E-03* -3.17E-02    9  13 1 -1.52E-02*  0.16   0.00    SX    NO    0:00:00
+        5   1    8    0  -113.72226956   -1.09E-03* -3.34E-02    9  13 1 -1.08E-02*  0.16   2.16    LS   YES    0:00:00
+        6   1    8    0  -113.72282950   -5.60E-04*  3.35E-02    7  19 1  7.07E-03*  0.15   1.32    QN   YES    0:00:00
+        7   1    7    0  -113.72315900   -3.30E-04*  6.47E-03    7  19 1 -2.73E-03*  0.16   1.03    QN   YES    0:00:00
+        8   1    6    0  -113.72319330   -3.43E-05*  3.86E-03    7  19 1 -8.74E-04*  0.16   1.60    LS   YES    0:00:00
+        9   1    6    0  -113.72319891   -5.61E-06*  2.73E-03    8  18 1  6.11E-04*  0.16   1.01    QN   YES    0:00:00
+       10   1    5    0  -113.72320081   -1.89E-06*  2.68E-04    6  17 1 -1.52E-04*  0.16   1.04    QN   YES    0:00:00
+       11   1    5    0  -113.72320087   -5.99E-08* -4.30E-05    7  13 1 -5.22E-05   0.16   1.17    QN   YES    0:00:00
+       12   1    4    0  -113.72320087   -7.60E-09  -2.33E-05    5  18 1  1.22E-05   0.16   1.02    QN   YES    0:00:00
+      Convergence after 12 iterations
+       13   1    4    0  -113.72320087   -4.86E-10  -2.33E-05    6  17 1  6.16E-06   0.16   1.02    QN   YES    0:00:00
+
+      ************************************************************************************************************************
+                                                      Wave function printout:
+                       occupation of active orbitals, and spin coupling of open shells (u,d: Spin up or down)
+      ************************************************************************************************************************
+
+      Note: transformation to natural orbitals
+      has been made, which may change the order of the CSFs.
+
+      printout of CI-coefficients larger than  0.05 for root  1
+      energy=    -113.913778
+      conf/sym  111     Coeff  Weight
+             1  220  -0.86885 0.75490
+             4  u2d  -0.49038 0.24047
+             6  022   0.06627 0.00439
+
+      printout of CI-coefficients larger than  0.05 for root  2
+      energy=    -113.763067
+      conf/sym  111     Coeff  Weight
+             2  2ud   0.99996 0.99992
+
+      printout of CI-coefficients larger than  0.05 for root  3
+      energy=    -113.492757
+      conf/sym  111     Coeff  Weight
+             1  220   0.48849 0.23862
+             3  202   0.05909 0.00349
+             4  u2d  -0.86949 0.75602
+
+      Natural orbitals and occupation numbers for root  1
+      sym 1:   1.934609   1.999532   0.065859
+
+      Natural orbitals and occupation numbers for root  2
+      sym 1:   2.000000   1.000000   1.000000
+
+      Natural orbitals and occupation numbers for root  3
+      sym 1:   1.600027   1.993017   0.406957
+
+      ************************************************************************************************************************
+      *                                                                                                                      *
+      *                                                    Final results                                                     *
+      *                                                                                                                      *
+      ************************************************************************************************************************
+
+
+++    Final optimization conditions:
+      ------------------------------
+
+      Average CI energy                            -113.72320087
+      RASSCF energy for state  3                   -113.49275726
+      Super-CI energy                                -0.00000000
+      RASSCF energy change                           -0.00000000
+      Max change in MO coefficients               2.444E-05
+      Max non-diagonal density matrix element    -2.332E-05
+      Maximum BLB matrix element                  6.159E-06
+      (orbital pair   6,  17 in symmetry   1)
+      Norm of electronic gradient            2.173E-01
+--
+
+
+      Final state energy(ies):
+      ------------------------
+
+::    RASSCF root number  1 Total energy:   -113.91377836
+::    RASSCF root number  2 Total energy:   -113.76306700
+::    RASSCF root number  3 Total energy:   -113.49275726
+
+++    Molecular orbitals:
+      -------------------
+
+      Pseudonatural active orbitals and approximate occupation numbers
+
+
+
+
+      Molecular orbitals for symmetry species 1: a  
+
+
+      Orbital                 1         2         3         4         5         6         7         8         9        10
+      Energy           -20.5927  -11.3504   -1.4345   -0.8769   -0.6800   -0.6740   -0.5035   -0.4005   -0.0190    0.1353
+      Occ. No.           2.0000    2.0000    2.0000    2.0000    2.0000    2.0000    1.6636    1.6642    0.6722    0.0000
+
+     1 C1     1s         0.0000    0.9998   -0.0513   -0.0460    0.0000    0.0012    0.0000   -0.0000   -0.0000   -0.2472
+     2 C1     2s        -0.0001    0.0011    0.2467    0.5033   -0.0000   -0.0200   -0.0000   -0.0000   -0.0000   -1.7033
+     3 C1     3s         0.0001   -0.0013   -0.0503   -0.0688    0.0000    0.0173    0.0000   -0.0000   -0.0000   -0.6355
+     4 C1     2px        0.0000   -0.0000   -0.0000    0.0000   -0.0000   -0.0000    0.1676   -0.0000   -1.0887    0.0000
+     5 C1     3px       -0.0000    0.0000   -0.0000   -0.0000    0.0000    0.0000   -0.1077    0.0000   -0.1959   -0.0000
+     6 C1     2py       -0.0000    0.0000   -0.0000    0.0000    0.5636   -0.0000    0.0000   -0.1930    0.0000    0.0000
+     7 C1     3py        0.0000    0.0000   -0.0000    0.0000   -0.1038    0.0000   -0.0000   -0.0617   -0.0000    0.0000
+     8 C1     2pz       -0.0009    0.0013    0.2037   -0.1671   -0.0000   -0.4433   -0.0000   -0.0000    0.0000    0.5909
+     9 C1     3pz       -0.0002   -0.0001   -0.0598    0.0449    0.0000    0.1219    0.0000    0.0000    0.0000    0.2696
+    10 C1     3d2-      -0.0000   -0.0000   -0.0000    0.0000   -0.0000    0.0000    0.0000   -0.0000    0.0000    0.0000
+    11 C1     3d1-      -0.0000   -0.0000   -0.0000    0.0000   -0.0248    0.0000   -0.0000    0.0958    0.0000   -0.0000
+    12 C1     3d0       -0.0009    0.0007    0.0560   -0.0113   -0.0000   -0.0488   -0.0000    0.0000    0.0000   -0.0096
+    13 C1     3d1+       0.0000   -0.0000    0.0000    0.0000   -0.0000   -0.0000    0.0668   -0.0000    0.0449   -0.0000
+    14 C1     3d2+      -0.0002   -0.0001    0.0066   -0.0171    0.0000   -0.0154   -0.0000   -0.0000   -0.0000    0.0663
+    15 O2     1s         1.0002   -0.0004   -0.0319   -0.0094    0.0000    0.0359    0.0000    0.0000   -0.0000   -0.0076
+    16 O2     2s         0.0017   -0.0004    0.7010   -0.4379    0.0000    0.4584    0.0000    0.0000   -0.0000   -0.0988
+    17 O2     3s         0.0001   -0.0004   -0.0383   -0.0255    0.0000    0.0784    0.0000    0.0000   -0.0000   -0.0192
+    18 O2     2px        0.0000   -0.0000    0.0000    0.0000   -0.0000   -0.0000    0.9098   -0.0000    0.5329   -0.0000
+    19 O2     3px        0.0000   -0.0000    0.0000   -0.0000   -0.0000    0.0000    0.0325    0.0000    0.2209   -0.0000
+    20 O2     2py        0.0000    0.0000    0.0000   -0.0000    0.2243   -0.0000    0.0000    0.9541   -0.0000   -0.0000
+    21 O2     3py        0.0000   -0.0000    0.0000   -0.0000   -0.0382   -0.0000    0.0000    0.0536    0.0000   -0.0000
+    22 O2     2pz       -0.0013   -0.0002   -0.1560   -0.2414    0.0000    0.6624    0.0000   -0.0000   -0.0000   -0.1570
+    23 O2     3pz        0.0008    0.0003    0.0518    0.0228   -0.0000   -0.0626   -0.0000   -0.0000    0.0000   -0.0615
+    24 O2     3d2-       0.0000    0.0000   -0.0000   -0.0000   -0.0000   -0.0000    0.0000   -0.0000    0.0000   -0.0000
+    25 O2     3d1-       0.0000    0.0000   -0.0000   -0.0000   -0.0203    0.0000   -0.0000   -0.0244    0.0000    0.0000
+    26 O2     3d0        0.0003    0.0002    0.0247    0.0122   -0.0000   -0.0358   -0.0000    0.0000    0.0000    0.0015
+    27 O2     3d1+      -0.0000    0.0000   -0.0000   -0.0000    0.0000    0.0000   -0.0370    0.0000    0.0111   -0.0000
+    28 O2     3d2+      -0.0000    0.0000   -0.0001    0.0011    0.0000    0.0002    0.0000    0.0000   -0.0000   -0.0033
+    29 H3     1s        -0.0004    0.0010    0.0551    0.2656    0.3378    0.1732    0.0000   -0.2154    0.0000    1.0653
+    30 H3     2s        -0.0001    0.0002   -0.0013   -0.0329   -0.0517   -0.0139   -0.0000    0.0212    0.0000    0.7557
+    31 H3     2px        0.0000    0.0000    0.0000    0.0000   -0.0000   -0.0000    0.0061    0.0000   -0.0368    0.0000
+    32 H3     2py       -0.0001   -0.0000   -0.0064   -0.0293   -0.0177   -0.0163   -0.0000    0.0016   -0.0000   -0.0337
+    33 H3     2pz       -0.0002    0.0001    0.0104    0.0144    0.0135    0.0001   -0.0000   -0.0083   -0.0000    0.0287
+    34 H4     1s        -0.0004    0.0010    0.0551    0.2656   -0.3378    0.1732    0.0000    0.2154    0.0000    1.0653
+    35 H4     2s        -0.0001    0.0002   -0.0013   -0.0329    0.0517   -0.0139   -0.0000   -0.0212    0.0000    0.7557
+    36 H4     2px        0.0000   -0.0000   -0.0000    0.0000   -0.0000   -0.0000    0.0061    0.0000   -0.0368    0.0000
+    37 H4     2py        0.0001    0.0000    0.0064    0.0293   -0.0177    0.0163    0.0000    0.0016    0.0000    0.0337
+    38 H4     2pz       -0.0002    0.0001    0.0104    0.0144   -0.0135    0.0001   -0.0000    0.0083   -0.0000    0.0287
+--
+
+      Von Neumann Entropy (Root   1) =  0.20889
+
+
+      Mulliken population analysis for root number:  1
+      -----------------------------------------------
+
+
+++    Molecular charges:
+      ------------------
+
+      Mulliken charges per centre and basis function type
+      ---------------------------------------------------
+
+                C1      O2      H3      H4    
+      1s       2.0000  2.0005  0.8823  0.8823
+      2s       1.0099  1.7773  0.0237  0.0237
+      2px      0.7527  1.2007  0.0098  0.0098
+      2pz      0.7879  1.3199  0.0101  0.0101
+      2py      1.0772  1.8849  0.0248  0.0248
+      3s       0.0174 -0.0011  0.0000  0.0000
+      3px     -0.0048 -0.0171  0.0000  0.0000
+      3pz      0.0806  0.0098  0.0000  0.0000
+      3py     -0.0070 -0.0345  0.0000  0.0000
+      3d2+     0.0074 -0.0000  0.0000  0.0000
+      3d1+     0.0338  0.0155  0.0000  0.0000
+      3d0      0.0362  0.0152  0.0000  0.0000
+      3d1-     0.1279  0.0083  0.0000  0.0000
+      3d2-     0.0000  0.0000  0.0000  0.0000
+      Total    5.9192  8.1794  0.9507  0.9507
+
+      N-E      0.0808 -0.1794  0.0493  0.0493
+
+      Total electronic charge=   16.000000
+
+      Total            charge=   -0.000000
+--
+
+
+
+      Expectation values of various properties for root number:  1
+      -----------------------------------------------------------
+
+
+++    Molecular properties:
+      ---------------------
+
+      Charge (e):
+                      =   -0.0000
+      Dipole Moment (debye):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0000
+                   X=  9.3093E-12               Y=  5.9805E-14               Z= -2.4301E+00           Total=  2.4301E+00
+      Quadrupole Moment (debye*angstrom):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0745
+                  XX= -1.2114E+01              XY= -9.3040E-13              XZ=  2.0957E-11              YY= -1.1655E+01
+                  YZ= -3.8524E-14              ZZ= -1.1483E+01
+      In traceless form (debye*angstrom)
+                  XX= -5.4526E-01              XY= -1.3956E-12              XZ=  3.1436E-11              YY=  1.4421E-01
+                  YZ= -5.7787E-14              ZZ=  4.0106E-01
+--
+
+
+      LoProp population analysis for root number:  1
+      -----------------------------------------------
+
+
+++    LoProp analysis:
+      ----------------
+
+
+
+      Input file to MOLDEN was generated!
+
+
+++    Static properties:
+      ------------------
+
+
+      LoProp Charges per center
+
+
+                   C1       O2       H3       H4    
+      Nuclear      6.0000   8.0000   1.0000   1.0000
+      Electronic  -5.8484  -8.3543  -0.8986  -0.8986
+
+      Total        0.1516  -0.3543   0.1014   0.1014
+--
+
+
+      Natural Bond Order analysis for root number:  1
+
+++    Natural Bond Order analysis
+      ---------------------------
+      Based on LoProp computed density
+      -------------------------------------------------------------------------------------
+      Atom A       Atom B       Bond Order
+      -------------------------------------------------------------------------------------
+      NBO located      0.996 non-bonded electrons on atom C1        
+      NBO located      0.997 non-bonded electrons on atom O2        
+      NBO located      0.920 non-bonded electrons on atom O2        
+      The remaining    6.372 electrons are to be considered as diffuse
+--
+
+--
+
+      Von Neumann Entropy (Root   2) =  1.00000
+
+
+      Mulliken population analysis for root number:  2
+      -----------------------------------------------
+
+
+++    Molecular charges:
+      ------------------
+
+      Mulliken charges per centre and basis function type
+      ---------------------------------------------------
+
+                C1      O2      H3      H4    
+      1s       2.0000  2.0005  0.8380  0.8380
+      2s       1.0099  1.7773  0.0205  0.0205
+      2px      1.0928  1.8665  0.0188  0.0188
+      2pz      0.7879  1.3199  0.0108  0.0108
+      2py      1.0667  1.0390  0.0249  0.0249
+      3s       0.0174 -0.0011  0.0000  0.0000
+      3px     -0.0113 -0.0733  0.0000  0.0000
+      3pz      0.0806  0.0098  0.0000  0.0000
+      3py     -0.0037 -0.0276  0.0000  0.0000
+      3d2+     0.0074 -0.0000  0.0000  0.0000
+      3d1+     0.0757  0.0120  0.0000  0.0000
+      3d0      0.0362  0.0152  0.0000  0.0000
+      3d1-     0.0674  0.0092  0.0000  0.0000
+      3d2-     0.0000  0.0000  0.0000  0.0000
+      Total    6.2268  7.9472  0.9130  0.9130
+
+      N-E     -0.2268  0.0528  0.0870  0.0870
+
+      Total electronic charge=   16.000000
+
+      Total            charge=   -0.000000
+--
+
+
+
+      Expectation values of various properties for root number:  2
+      -----------------------------------------------------------
+
+
+++    Molecular properties:
+      ---------------------
+
+      Charge (e):
+                      =   -0.0000
+      Dipole Moment (debye):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0000
+                   X= -6.5634E-12               Y=  5.3155E-14               Z= -8.8537E-01           Total=  8.8537E-01
+      Quadrupole Moment (debye*angstrom):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0745
+                  XX= -1.4815E+01              XY= -1.1442E-12              XZ= -9.4910E-12              YY= -1.0628E+01
+                  YZ= -3.5609E-14              ZZ= -1.2634E+01
+      In traceless form (debye*angstrom)
+                  XX= -3.1840E+00              XY= -1.7164E-12              XZ= -1.4237E-11              YY=  3.0967E+00
+                  YZ= -5.3414E-14              ZZ=  8.7327E-02
+--
+
+
+      LoProp population analysis for root number:  2
+      -----------------------------------------------
+
+
+++    LoProp analysis:
+      ----------------
+
+
+
+      Input file to MOLDEN was generated!
+
+
+++    Static properties:
+      ------------------
+
+
+      LoProp Charges per center
+
+
+                   C1       O2       H3       H4    
+      Nuclear      6.0000   8.0000   1.0000   1.0000
+      Electronic  -6.1882  -8.1400  -0.8359  -0.8359
+
+      Total       -0.1882  -0.1400   0.1641   0.1641
+--
+
+
+      Natural Bond Order analysis for root number:  2
+
+++    Natural Bond Order analysis
+      ---------------------------
+      Based on LoProp computed density
+      -------------------------------------------------------------------------------------
+      Atom A       Atom B       Bond Order
+      -------------------------------------------------------------------------------------
+      NBO located      0.996 non-bonded electrons on atom C1        
+      NBO located      0.997 non-bonded electrons on atom O2        
+      The remaining    6.938 electrons are to be considered as diffuse
+--
+
+--
+
+      Von Neumann Entropy (Root   3) =  0.72996
+
+
+      Mulliken population analysis for root number:  3
+      -----------------------------------------------
+
+
+++    Molecular charges:
+      ------------------
+
+      Mulliken charges per centre and basis function type
+      ---------------------------------------------------
+
+                C1      O2      H3      H4    
+      1s       2.0000  2.0005  0.8820  0.8820
+      2s       1.0099  1.7773  0.0236  0.0236
+      2px      0.4487  1.5333  0.0102  0.0102
+      2pz      0.7879  1.3199  0.0101  0.0101
+      2py      1.0772  1.8794  0.0248  0.0248
+      3s       0.0174 -0.0011  0.0000  0.0000
+      3px     -0.0126 -0.0555  0.0000  0.0000
+      3pz      0.0806  0.0098  0.0000  0.0000
+      3py     -0.0070 -0.0345  0.0000  0.0000
+      3d2+     0.0074 -0.0000  0.0000  0.0000
+      3d1+     0.0716  0.0011  0.0000  0.0000
+      3d0      0.0362  0.0152  0.0000  0.0000
+      3d1-     0.1275  0.0083  0.0000  0.0000
+      3d2-     0.0000  0.0000  0.0000  0.0000
+      Total    5.6447  8.4536  0.9508  0.9508
+
+      N-E      0.3553 -0.4536  0.0492  0.0492
+
+      Total electronic charge=   16.000000
+
+      Total            charge=   -0.000000
+--
+
+
+
+      Expectation values of various properties for root number:  3
+      -----------------------------------------------------------
+
+
+++    Molecular properties:
+      ---------------------
+
+      Charge (e):
+                      =   -0.0000
+      Dipole Moment (debye):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0000
+                   X=  1.4799E-11               Y=  3.5702E-14               Z= -3.1890E+00           Total=  3.1890E+00
+      Quadrupole Moment (debye*angstrom):
+      Origin of the operator (angstrom)=    0.0000    0.0000    0.0745
+                  XX= -1.2733E+01              XY=  9.3142E-13              XZ=  8.0535E-14              YY= -1.1866E+01
+                  YZ= -2.3632E-14              ZZ= -1.3826E+01
+      In traceless form (debye*angstrom)
+                  XX=  1.1270E-01              XY=  1.3971E-12              XZ=  1.2080E-13              YY=  1.4138E+00
+                  YZ= -3.5449E-14              ZZ= -1.5265E+00
+--
+
+
+      LoProp population analysis for root number:  3
+      -----------------------------------------------
+
+
+++    LoProp analysis:
+      ----------------
+
+
+
+      Input file to MOLDEN was generated!
+
+
+++    Static properties:
+      ------------------
+
+
+      LoProp Charges per center
+
+
+                   C1       O2       H3       H4    
+      Nuclear      6.0000   8.0000   1.0000   1.0000
+      Electronic  -5.5749  -8.6226  -0.9013  -0.9013
+
+      Total        0.4251  -0.6226   0.0987   0.0987
+--
+
+
+      Natural Bond Order analysis for root number:  3
+
+++    Natural Bond Order analysis
+      ---------------------------
+      Based on LoProp computed density
+      -------------------------------------------------------------------------------------
+      Atom A       Atom B       Bond Order
+      -------------------------------------------------------------------------------------
+      NBO located      0.996 non-bonded electrons on atom C1        
+      NBO located      0.997 non-bonded electrons on atom O2        
+      NBO located      0.917 non-bonded electrons on atom O2        
+      The remaining    5.830 electrons are to be considered as diffuse
+--
+
+--
+
+
+      Input file to MOLDEN was generated!
+
+
+      Input file to MOLDEN was generated!
+
+
+      Input file to MOLDEN was generated!
+
+
+      Input file to MOLDEN was generated!
+
+      Average orbitals are written to the RASORB file
+      Natural orbitals for root   1 are written to the RASORB.1 file
+      Natural orbitals for root   2 are written to the RASORB.2 file
+      Natural orbitals for root   3 are written to the RASORB.3 file
+      Spin density orbitals for root   1 are written to the SPDORB.1 file
+      Spin density orbitals for root   2 are written to the SPDORB.2 file
+      Spin density orbitals for root   3 are written to the SPDORB.3 file
+
+--- Stop Module: rasscf at Thu Dec 31 17:24:07 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: h2co_mscaspt2.LprOrb h2co_mscaspt2.rasscf.molden.2 h2co_mscaspt2.rasscf.molden.3 h2co_mscaspt2.rasscf.molden h2co_mscaspt2.rasscf.molden.1 h2co_mscaspt2.LoProp.molden
+           h2co_mscaspt2.RasOrb.1 h2co_mscaspt2.RasOrb.2 h2co_mscaspt2.RasOrb.3 h2co_mscaspt2.RasOrb h2co_mscaspt2.rasscf.h5 h2co_mscaspt2.SpdOrb.1 h2co_mscaspt2.SpdOrb.3
+           h2co_mscaspt2.SpdOrb.2 xmldump
+    saved to directory /work/run
+--- Module rasscf spent 2 seconds ---
+
+*** symbolic link created: INPORB -> h2co_mscaspt2.RasOrb
+--- Start Module: caspt2 at Thu Dec 31 17:24:08 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                              &CASPT2
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 3980859
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+++    Wave function specifications:
+      -----------------------------
+
+      Number of closed shell electrons           8
+      Number of electrons in active shells       4
+      Max number of holes in RAS1 space          0
+      Max number of electrons in RAS3 space      0
+      Number of inactive orbitals                4
+      Number of active orbitals                  3
+      Number of secondary orbitals              29
+      Spin quantum number                      0.0
+      State symmetry                             1
+      Number of CSFs                             6
+      Number of CASSCF root(s) available         3
+      CASPT2 state passed to geometry opt.       3
+      A file JOBMIX will be created
+      This is a MULTI-STATE CASSCF reference
+      Number of CI roots used                    3
+      These are:                                 1   2   3
+      Off-diagonal elements of Heff are computed
+--
+
+++    Orbital specifications:
+      -----------------------
+
+      Symmetry species                           1
+                                                 a
+      Frozen orbitals                            2
+      Inactive orbitals                          4
+      Active orbitals                            3
+      Secondary orbitals                        29
+      Deleted orbitals                           0
+      Number of basis functions                 38
+--
+
+++    CASPT2 specifications:
+      ----------------------
+
+      Type of calculation                        MS-CASPT2
+      Fock operator                              state-specific
+      IPEA shift                                 0.25
+      Real shift                                 0.00
+      Imaginary shift                            0.00
+      The input orbitals will be transformed to quasi-canonical
+--
+
+--------------------------------------------------------------------------------
+ Estimated memory requirements:
+  POLY3 :                   250202
+  RHS:                      263038
+  SIGMA :                   270880
+  PRPCTL:                        0
+ Available workspace:    255989312
+
+++ CASPT2 computation for group   1
+
+********************************************************************************
+ Multi-State initialization phase begins for group   1
+--------------------------------------------------------------------------------
+********************************************************************************
+ Compute H0 matrices for state    1
+--------------------------------------------------------------------------------
+--------------------------------------------------------------------------------
+ H0 matrices have been computed.
+
+********************************************************************************
+  CASPT2 EQUATION SOLUTION
+--------------------------------------------------------------------------------
+
+  Total nr of CASPT2 parameters:
+   Before reduction:       25155
+   After  reduction:       23396
+
+ Variance of |WF0>:       1.1151794263
+
+ The contributions to the second order correlation energy in atomic units.
+-----------------------------------------------------------------------------------------------------------------------------
+  IT.      VJTU        VJTI        ATVX        AIVX        VJAI        BVAT        BJAT        BJAI        TOTAL       RNORM  
+-----------------------------------------------------------------------------------------------------------------------------
+   1    -0.000031   -0.001640   -0.019035   -0.032244   -0.008189   -0.040762   -0.097459   -0.095150   -0.294511    0.001301
+   2    -0.000031   -0.001646   -0.019088   -0.032268   -0.008196   -0.040793   -0.097515   -0.095194   -0.294733    0.000068
+   3    -0.000031   -0.001646   -0.019089   -0.032269   -0.008196   -0.040794   -0.097517   -0.095195   -0.294737    0.000005
+-----------------------------------------------------------------------------------------------------------------------------
+
+  FINAL CASPT2 RESULT:
+
+      Reference energy:        -113.9137783579
+      E2 (Non-variational):      -0.2947369103
+      E2 (Variational):          -0.2947368955
+      Total energy:            -114.2085152533
+      Residual norm:              0.0000004525
+      Reference weight:           0.91547
+
+      Contributions to the CASPT2 correlation energy
+      Active & Virtual Only:         -0.0598827178
+      One Inactive Excited:          -0.1298171421
+      Two Inactive Excited:          -0.1050370504
+
+
+++ Denominators, etc.
+--------------------------------------------------------------------------------------------------------------
+ Report on small energy denominators, large coefficients, and large energy contributions.
+CASE  SYMM ACTIVE-MIX  NON-ACTIVE INDICES          DENOMINATOR     RHS VALUE       COEFFICIENT     CONTRIBUTION
+ATVX     1  Mu1.0004  Se1.014                       1.58063461      0.07108704     -0.04429238     -0.00314861
+ATVX     1  Mu1.0005  Se1.014                       1.63518177     -0.05069649      0.03029216     -0.00153571
+ATVX     1  Mu1.0002  Se1.017                       1.30207864      0.03821716     -0.02823933     -0.00107923
+ATVX     1  Mu1.0006  Se1.017                       1.93447558     -0.10387980      0.05337890     -0.00554499
+ATVX     1  Mu1.0004  Se1.023                       2.43185952     -0.07610157      0.03101979     -0.00236065
+AIVX     1  Mu1.0005  In1.003 Se1.019               2.93576701      0.08131044     -0.02735864     -0.00222454
+AIVX     1  Mu1.0003  In1.006 Se1.019               2.05545011     -0.08852133      0.04243117     -0.00375606
+VJAIP    1  Mu1.0001  Se1.021 In1.005 In1.004       2.44446794     -0.06272236      0.02571027     -0.00161261
+BVATP    1  Mu1.0001  Se1.014 Se1.014               1.81595377     -0.05416261      0.03021361     -0.00163645
+BVATM    1  Mu1.0001  Se1.017 Se1.014               2.13686521      0.06325013     -0.02849059     -0.00180203
+--
+
+   (Skipping property calculation,
+    use PROP keyword to activate)
+--
+
+++ CASPT2 computation for group   2
+
+********************************************************************************
+ Multi-State initialization phase begins for group   2
+--------------------------------------------------------------------------------
+********************************************************************************
+ Compute H0 matrices for state    2
+--------------------------------------------------------------------------------
+--------------------------------------------------------------------------------
+ H0 matrices have been computed.
+
+********************************************************************************
+  CASPT2 EQUATION SOLUTION
+--------------------------------------------------------------------------------
+
+  Total nr of CASPT2 parameters:
+   Before reduction:       25155
+   After  reduction:       21540
+
+ Variance of |WF0>:       1.0736309870
+
+ The contributions to the second order correlation energy in atomic units.
+-----------------------------------------------------------------------------------------------------------------------------
+  IT.      VJTU        VJTI        ATVX        AIVX        VJAI        BVAT        BJAT        BJAI        TOTAL       RNORM  
+-----------------------------------------------------------------------------------------------------------------------------
+   1    -0.001528   -0.000000   -0.013019   -0.038895   -0.017553   -0.033482   -0.095741   -0.094598   -0.294816    0.005221
+   2    -0.001536   -0.000000   -0.013001   -0.038958   -0.017726   -0.033526   -0.095908   -0.094700   -0.295356    0.000582
+   3    -0.001536   -0.000000   -0.013014   -0.038971   -0.017729   -0.033531   -0.095924   -0.094707   -0.295412    0.000090
+   4    -0.001536   -0.000000   -0.013013   -0.038969   -0.017730   -0.033530   -0.095920   -0.094704   -0.295402    0.000008
+-----------------------------------------------------------------------------------------------------------------------------
+
+  FINAL CASPT2 RESULT:
+
+      Reference energy:        -113.7630669981
+      E2 (Non-variational):      -0.2954013503
+      E2 (Variational):          -0.2954013906
+      Total energy:            -114.0584683887
+      Residual norm:              0.0000006827
+      Reference weight:           0.90763
+
+      Contributions to the CASPT2 correlation energy
+      Active & Virtual Only:         -0.0465436195
+      One Inactive Excited:          -0.1364245352
+      Two Inactive Excited:          -0.1124331956
+
+
+++ Denominators, etc.
+--------------------------------------------------------------------------------------------------------------
+ Report on small energy denominators, large coefficients, and large energy contributions.
+CASE  SYMM ACTIVE-MIX  NON-ACTIVE INDICES          DENOMINATOR     RHS VALUE       COEFFICIENT     CONTRIBUTION
+VJTU     1  Mu1.0003  In1.005                       1.08103478      0.04077976     -0.03837770     -0.00156503
+ATVX     1  Mu1.0001  Se1.010                       0.27516916      0.00000000     -0.00000000     -0.00000000
+ATVX     1  Mu1.0002  Se1.014                       0.81231394      0.04627176     -0.04506284     -0.00208514
+ATVX     1  Mu1.0001  Se1.017                       0.80601774      0.03585495     -0.04264968     -0.00152920
+ATVX     1  Mu1.0004  Se1.017                       1.39498776     -0.05878245      0.03516305     -0.00206697
+AIVX     1  Mu1.0003  In1.005 Se1.014               1.22403984      0.06946710     -0.05409257     -0.00375765
+AIVX     1  Mu1.0003  In1.004 Se1.016               1.55190423     -0.06552279      0.04258972     -0.00279060
+AIVX     1  Mu1.0003  In1.006 Se1.016               1.37864152     -0.03673143      0.02689864     -0.00098803
+AIVX     1  Mu1.0005  In1.005 Se1.017               1.76991256      0.05191585     -0.02868449     -0.00148918
+AIVX     1  Mu1.0002  In1.006 Se1.019               1.47536554     -0.04796963      0.02616273     -0.00125502
+AIVX     1  Mu1.0003  In1.005 Se1.023               2.05521105     -0.05804219      0.02756023     -0.00159966
+VJAIM    1  Mu1.0001  Se1.019 In1.006 In1.005       1.90431660     -0.05535888      0.02877440     -0.00159292
+BVATP    1  Mu1.0004  Se1.017 Se1.017               2.66916216     -0.10397598      0.03831314     -0.00398365
+BVATM    1  Mu1.0002  Se1.017 Se1.014               2.17136375     -0.05878678      0.02635839     -0.00154953
+BJATM    1  Mu1.0001  In1.005 Se1.021 Se1.016       2.21746822      0.06038212     -0.02722830     -0.00164410
+--
+
+   (Skipping property calculation,
+    use PROP keyword to activate)
+--
+
+++ CASPT2 computation for group   3
+
+********************************************************************************
+ Multi-State initialization phase begins for group   3
+--------------------------------------------------------------------------------
+********************************************************************************
+ Compute H0 matrices for state    3
+--------------------------------------------------------------------------------
+--------------------------------------------------------------------------------
+ H0 matrices have been computed.
+
+********************************************************************************
+  CASPT2 EQUATION SOLUTION
+--------------------------------------------------------------------------------
+
+  Total nr of CASPT2 parameters:
+   Before reduction:       25155
+   After  reduction:       23396
+
+ Variance of |WF0>:       1.2077293372
+
+ The contributions to the second order correlation energy in atomic units.
+-----------------------------------------------------------------------------------------------------------------------------
+  IT.      VJTU        VJTI        ATVX        AIVX        VJAI        BVAT        BJAT        BJAI        TOTAL       RNORM  
+-----------------------------------------------------------------------------------------------------------------------------
+   1    -0.000006   -0.003639   -0.038462   -0.058041   -0.008878   -0.053317   -0.099485   -0.094601   -0.356428    0.002687
+   2    -0.000006   -0.003645   -0.038584   -0.058040   -0.008875   -0.053379   -0.099617   -0.094679   -0.356825    0.000174
+   3    -0.000006   -0.003646   -0.038588   -0.058043   -0.008876   -0.053380   -0.099625   -0.094681   -0.356845    0.000013
+   4    -0.000006   -0.003645   -0.038588   -0.058043   -0.008876   -0.053379   -0.099625   -0.094681   -0.356843    0.000001
+-----------------------------------------------------------------------------------------------------------------------------
+
+  FINAL CASPT2 RESULT:
+
+      Reference energy:        -113.4927572642
+      E2 (Non-variational):      -0.3568432215
+      E2 (Variational):          -0.3568432292
+      Total energy:            -113.8496004934
+      Residual norm:              0.0000000852
+      Reference weight:           0.87174
+
+      Contributions to the CASPT2 correlation energy
+      Active & Virtual Only:         -0.0919676480
+      One Inactive Excited:          -0.1576733586
+      Two Inactive Excited:          -0.1072022148
+
+
+++ Denominators, etc.
+--------------------------------------------------------------------------------------------------------------
+ Report on small energy denominators, large coefficients, and large energy contributions.
+CASE  SYMM ACTIVE-MIX  NON-ACTIVE INDICES          DENOMINATOR     RHS VALUE       COEFFICIENT     CONTRIBUTION
+VJTIP    1  Mu1.0001  In1.004 In1.003               2.01816131      0.05586399     -0.02746874     -0.00153451
+ATVX     1  Mu1.0001  Se1.013                       0.45759932      0.02023523     -0.04876464     -0.00098676
+ATVX     1  Mu1.0003  Se1.013                       0.80095865     -0.02180268      0.02801824     -0.00061087
+ATVX     1  Mu1.0002  Se1.014                       0.69378278     -0.08964080      0.11983275     -0.01074190
+ATVX     1  Mu1.0007  Se1.014                       1.38521412      0.06368870     -0.04568576     -0.00290967
+ATVX     1  Mu1.0001  Se1.017                       0.93902855     -0.08449105      0.08129929     -0.00686906
+ATVX     1  Mu1.0002  Se1.018                       1.00933267     -0.03267329      0.02859751     -0.00093437
+ATVX     1  Mu1.0001  Se1.022                       1.31107068      0.04206616     -0.02848542     -0.00119827
+ATVX     1  Mu1.0002  Se1.023                       1.55027690      0.10163164     -0.06236651     -0.00633841
+ATVX     1  Mu1.0007  Se1.023                       2.24170824     -0.07233196      0.03236124     -0.00234075
+AIVX     1  Mu1.0001  In1.004 Se1.010               0.88061402     -0.03693643      0.04020808     -0.00148514
+AIVX     1  Mu1.0001  In1.005 Se1.012               0.77762048     -0.03341944      0.04248775     -0.00141992
+AIVX     1  Mu1.0001  In1.005 Se1.014               0.99192540      0.03836578     -0.03076626     -0.00118037
+AIVX     1  Mu1.0001  In1.006 Se1.016               1.03920224      0.06170336     -0.05538762     -0.00341760
+AIVX     1  Mu1.0001  In1.003 Se1.019               1.96863124     -0.07839383      0.03794589     -0.00297472
+AIVX     1  Mu1.0001  In1.006 Se1.019               1.19403656      0.10328353     -0.08327901     -0.00860135
+AIVX     1  Mu1.0007  In1.006 Se1.019               1.91594122      0.07831545     -0.04075032     -0.00319138
+AIVX     1  Mu1.0001  In1.004 Se1.020               1.54281501      0.05067221     -0.03142346     -0.00159230
+AIVX     1  Mu1.0001  In1.006 Se1.020               1.27448871     -0.04995783      0.03704592     -0.00185073
+AIVX     1  Mu1.0001  In1.006 Se1.024               1.85750939     -0.05805174      0.02971705     -0.00172513
+AIVX     1  Mu1.0001  In1.003 Se1.026               2.86448827     -0.07801476      0.02626292     -0.00204890
+AIVX     1  Mu1.0001  In1.006 Se1.026               2.08989360      0.07087785     -0.03249418     -0.00230312
+BVATP    1  Mu1.0003  Se1.014 Se1.014               1.64537860      0.04667316     -0.02711371     -0.00126548
+BVATP    1  Mu1.0001  Se1.017 Se1.017               2.11079055      0.09801444     -0.04404020     -0.00431658
+BVATM    1  Mu1.0001  Se1.017 Se1.014               1.84628775     -0.06496537      0.03077394     -0.00199924
+BVATM    1  Mu1.0001  Se1.018 Se1.017               2.16183764      0.06317636     -0.02795933     -0.00176637
+BJATM    1  Mu1.0001  In1.006 Se1.017 Se1.016       2.18192198      0.06328224     -0.02709179     -0.00171443
+--
+
+   (Skipping property calculation,
+    use PROP keyword to activate)
+--
+
+  Total CASPT2 energies:
+::    CASPT2 Root  1     Total energy:   -114.20851525
+::    CASPT2 Root  2     Total energy:   -114.05846839
+::    CASPT2 Root  3     Total energy:   -113.84960049
+
+++ Multi-State CASPT2 section:
+********************************************************************************
+  MULTI-STATE CASPT2 SECTION
+--------------------------------------------------------------------------------
+
+  Output diagonal energies have been shifted. Add   -114.00000000000000     
+
+  Effective Hamiltonian matrix (Symmetric):
+
+                1               2               3
+   1        -0.20851525
+   2         0.00000000     -0.05846839
+   3         0.02178086      0.00000000      0.15039951
+
+       Total MS-CASPT2 energies:
+::    MS-CASPT2 Root  1     Total energy:   -114.20983220
+::    MS-CASPT2 Root  2     Total energy:   -114.05846839
+::    MS-CASPT2 Root  3     Total energy:   -113.84828355
+
+       Eigenvectors:
+            0.99817708      0.00000000      0.06035324
+           -0.00000000      1.00000000      0.00000000
+           -0.06035324     -0.00000000      0.99817708
+
+--
+
+  THE ORIGINAL CI ARRAYS ARE NOW MIXED AS LINEAR
+  COMBINATIONS, GIVEN BY THE EIGENVECTORS.
+  A NEW JOBIPH FILE NAMED 'JOBMIX' IS PREPARED.
+********************************************************************************
+
+++ Mixed CI coefficients:
+  The CI coefficients for the MIXED state nr.   1
+--------------------------------------------------------------------------------
+ CI COEFFICIENTS LARGER THAN  5.00E-02
+  Occupation of active orbitals, and spin coupling
+  of open shells. (u,d: Spin up or down).
+  SGUGA info is (Midvert:IsyUp:UpperWalk/LowerWalk)
+        Conf  SGUGA info        Occupation    Coefficient         Weight
+           1  ( 1:1:   1/   1)   220            -0.896749       0.804158
+           4  ( 2:1:   1/   1)   u2d            -0.437009       0.190977
+           6  ( 3:1:   1/   1)   022             0.068759       0.004728
+
+  The CI coefficients for the MIXED state nr.   2
+--------------------------------------------------------------------------------
+ CI COEFFICIENTS LARGER THAN  5.00E-02
+  Occupation of active orbitals, and spin coupling
+  of open shells. (u,d: Spin up or down).
+  SGUGA info is (Midvert:IsyUp:UpperWalk/LowerWalk)
+        Conf  SGUGA info        Occupation    Coefficient         Weight
+           2  ( 1:1:   2/   1)   2ud             0.999959       0.999918
+
+  The CI coefficients for the MIXED state nr.   3
+--------------------------------------------------------------------------------
+ CI COEFFICIENTS LARGER THAN  5.00E-02
+  Occupation of active orbitals, and spin coupling
+  of open shells. (u,d: Spin up or down).
+  SGUGA info is (Midvert:IsyUp:UpperWalk/LowerWalk)
+        Conf  SGUGA info        Occupation    Coefficient         Weight
+           1  ( 1:1:   1/   1)   220             0.435160       0.189364
+           3  ( 1:1:   3/   1)   202             0.059906       0.003589
+           4  ( 2:1:   1/   1)   u2d            -0.897505       0.805516
+
+--
+
+--- Stop Module: caspt2 at Thu Dec 31 17:24:11 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: xmldump
+    saved to directory /work/run
+--- Module caspt2 spent 3 seconds ---
+
+>>> COPY h2co_mscaspt2.JobMix JOB001
+
+*** symbolic link created: INPORB -> h2co_mscaspt2.RasOrb
+--- Start Module: rassi at Thu Dec 31 17:24:11 2026 ---
+
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+                                               &RASSI
+
+                                   only a single process is used
+                       available to each process: 2.0 GB of memory, 1 thread
+                                            pid: 3981013
+()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()
+
+
+      ********************************************************************************
+      *                                                                              *
+      *                             General data section                             *
+      *                                                                              *
+      ********************************************************************************
+
+   Specific data for JOBIPH file JOB001
+   -------------------------------------
+
+   Header from SEWARD:
+                                                                               
+        Integrals generated by Gateway/Seward, Thu Dec 31 17:24:01 2026        
+
+   CASSCF title (first line only):
+       (No title given)                                                        
+
+  STATE IRREP:                1
+  SPIN MULTIPLICITY:          1
+  ACTIVE ELECTRONS:           4
+  MAX RAS1 HOLES:             0
+  MAX RAS3 ELECTRONS:         0
+  NR OF CONFIG:               6
+ ###############################################################################
+ ###############################################################################
+ ###                                                                         ###
+ ###                                                                         ###
+ ###    WARNING: EJOB used when HEFF is available, possible                  ###
+ ###    extra interaction between states is ignored!                         ###
+ ###                                                                         ###
+ ###                                                                         ###
+ ###############################################################################
+ ###############################################################################
+
+   The following data are common to all the states:
+   ------------------------------------------------
+   (note: frozen counts as inactive, deleted as secondary)
+
+      Nr of irreps: 1
+
+                 Total     No./Irrep 
+      Irrep                  1
+                             a
+
+      INACTIVE       6       6
+      ACTIVE         3       3
+      SECONDARY     29      29
+      BASIS         38      38
+
+      RAS1           0       0
+      RAS2           3       3
+      RAS3           0       0
+
+        MATRIX ELEMENTS WILL BE COMPUTED FOR THE FOLLOWING ONE-ELECTRON OPERATORS, UNLESS ZERO BY SYMMETRY.
+   (Herm=Hermitian, Anti=Antihermitian, Sing=Singlet operator, Trip=Triplet operator)
+     MLTPL  0   1 (HERMSING)     MLTPL  1   1 (HERMSING)     MLTPL  1   2 (HERMSING)
+     MLTPL  1   3 (HERMSING)     MLTPL  2   1 (HERMSING)     MLTPL  2   2 (HERMSING)
+     MLTPL  2   3 (HERMSING)     MLTPL  2   4 (HERMSING)     MLTPL  2   5 (HERMSING)
+     MLTPL  2   6 (HERMSING)     VELOCITY   1 (ANTISING)     VELOCITY   2 (ANTISING)
+     VELOCITY   3 (ANTISING)     ANGMOM     1 (ANTISING)     ANGMOM     2 (ANTISING)
+     ANGMOM     3 (ANTISING)     MLTPV  2   1 (ANTISING)     MLTPV  2   2 (ANTISING)
+     MLTPV  2   3 (ANTISING)     MLTPV  2   4 (ANTISING)     MLTPV  2   5 (ANTISING)
+     MLTPV  2   6 (ANTISING)
+
+       EIGENSTATES OF A SPIN-FREE HAMILTONIAN WILL BE COMPUTED BASED ON:
+
+  a Hamiltonian matrix assumed to be diagonal with energies read from the wavefunction file(s).
+
+  Nr of states:                    3
+
+   State:        1   2   3
+  JobIph:        1   1   1
+ Root nr:        1   2   3
+
+  HAMILTONIAN MATRIX FOR THE ORIGINAL STATES:
+
+  Diagonal, with energies
+   -114.20983220   -114.05846839   -113.84828355
+
+      OVERLAP MATRIX FOR THE ORIGINAL STATES:
+
+  Diagonal, with elements
+      1.00000000      1.00000000      1.00000000
+
+::    RASSI State    1     Total energy:    -114.20983219917598
+::    RASSI State    2     Total energy:    -114.05846838873011
+::    RASSI State    3     Total energy:    -113.84828354755010
+
+
+
+      ****************************************************************************************************
+      *                                                                                                  *
+      *                                         Spin-free section                                        *
+      *                                                                                                  *
+      *                 Note: index according to input order, order according to energy.                 *
+      *                                                                                                  *
+      ****************************************************************************************************
+
+
+
+  SPIN-FREE ENERGIES:
+  (Shifted by EMIN (a.u.) =       -114.2098321992)
+
+ SF State       Relative EMIN(au)   Rel lowest level(eV)    D:o, cm**(-1)
+
+     1             0.0000000000        0.0000000000              0.0000
+     2             0.1513638104        4.1188191097          33220.5165
+     3             0.3615486516        9.8382400061          79350.7570
+
+++ Dipole transition strengths (spin-free states):
+   -----------------------------------------------
+     for osc. strength at least  1.00000000E-05
+
+      From   To        Osc. strength     Einstein coefficients Ax, Ay, Az (sec-1)    Total A (sec-1)
+     -----------------------------------------------------------------------------------------------
+         1    3       4.27423983E-01  2.92412807E-14  1.81478744E-21  1.79516041E+09  1.79516041E+09
+     -----------------------------------------------------------------------------------------------
+--
+
+++ Velocity transition strengths (spin-free states):
+   -------------------------------------------------
+     for osc. strength at least  1.00000000E-05
+
+      From   To        Osc. strength     Einstein coefficients Ax, Ay, Az (sec-1)    Total A (sec-1)
+     -----------------------------------------------------------------------------------------------
+         1    3       4.24265420E-01  7.94558546E-14  8.33391851E-21  1.78189460E+09  1.78189460E+09
+     -----------------------------------------------------------------------------------------------
+--
+
+++ Length and velocity gauge comparison (spin-free states):
+   --------------------------------------------------------
+
+ --------------------------------------------------
+ A comparison between the dipole oscillator strengths in 
+ length and velocity gauge will be performed
+
+     All dipole oscillator differences above the tolerance of   1.00000000E-01  will be printed 
+
+ Due to basis set deficiency these oscillator may be problematic 
+
+ The tolerance is defined as ABS(1-O_l/O_v) 
+ O_l : dipole oscillator strength in length gauge
+ O_p : dipole oscillator strength in velocity gauge
+ --------------------------------------------------
+
+ No problematic oscillator strengths above the tolerance   0.10000000000000001       have been found
+
+--
+
+ Electric-dipole - electric-octupole not included
+ Electric-dipole - magnetic-quadrupole not included
+
+
+      ****************************************************************************************************
+      *                                                                                                  *
+      *                                    Special properties section                                    *
+      *                                                                                                  *
+      ****************************************************************************************************
+
+
+++ I/O STATISTICS
+ 
+  I. General I/O information
+  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+  Unit  Name          Flsize      Write/Read            MBytes           Write/Read
+                      (MBytes)       Calls              In/Out           Time, sec.
+  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+   1  RUNFILE           0.24 .     266/    1445 .      1.9/     10.5 .       0/       0
+   2  ANNI              0.00 .       0/       0 .      0.0/      0.0 .       0/       0
+   3  ONEINT            1.53 .       0/     448 .      0.0/    414.4 .       0/       0
+   4  JOB001            1.20 .       0/      68 .      0.0/      1.2 .       0/       0
+  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+   *  TOTAL             2.96 .     266/    1961 .      1.9/    426.1 .       0/       0
+  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ 
+  II. I/O Access Patterns
+  - - - - - - - - - - - - - - - - - - - -
+  Unit  Name               % of random
+                         Write/Read calls
+  - - - - - - - - - - - - - - - - - - - -
+   1  RUNFILE             28.6/  10.1
+   2  ANNI                 0.0/   0.0
+   3  ONEINT               0.0/  98.2
+   4  JOB001               0.0/  85.3
+  - - - - - - - - - - - - - - - - - - - -
+--
+--- Stop Module: rassi at Thu Dec 31 17:24:13 2026 /rc=_RC_ALL_IS_WELL_ ---
+*** files: h2co_mscaspt2.rassi.h5 xmldump
+    saved to directory /work/run
+--- Module rassi spent 1 second ---
+
+.##################.
+.# Happy landing! #.
+.##################.
+
+    Timing: Wall=11.31 User=3.42 System=0.60

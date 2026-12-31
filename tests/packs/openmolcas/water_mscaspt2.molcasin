@@ -25,4 +25,7 @@
   CiRoot = 2 2 1
 &CASPT2
   Multistate = all
+>>> COPY $Project.JobMix JOB001
+&RASSI
+  EJob
 
