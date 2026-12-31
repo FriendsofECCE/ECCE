@@ -230,6 +230,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A details dialog also runs without a window (NO_GUIValues): no event loop, no timers](details-dialog-values-only-run.md)
 - [NWChem aborts on three offered functionals and rejects its documented dispersion spellings](verify-a-codes-keyword-list-by-running.md)
 - [CP2K 2025.1: a trajectory to the output is FILENAME __STD_OUT__ (not =__STD_OUT__), an unconverged SCF aborts the run, OT line-search rows have no energy change, and three more](cp2k-output-and-input-facts.md)
+- [CP2K PDOS NLUMO above basis functions minus occupied orbitals aborts the run after a converged SCF](cp2k-pdos-nlumo-beyond-the-basis.md)
 - [Retired codes are not maintained; dialog generator probes still cover them](retired-codes-are-not-maintained-and-the.md)
 - [Dialog mappings need behavioral probes and active panel contexts](dialog-generator-probes.md)
 - [A `.desc` entry's `Begin` wording can silently stop matching between versions of the same code](a-desc-entrys-begin-wording-can-silently.md)
