@@ -219,6 +219,14 @@ int main()
   check(rb.size() == 1 && rb[0].title == "Molecular dynamics" && rb[0].bar &&
         has(rb[0].lines, "step 100 of 500"), "a step-counted run (GROMACS)");
   {
+    // NWChem's .prp prints the step in exponent form.
+    JobProgress nw;
+    nw.parse("# seq=1\nmd step=5.00000E+02 time=5.00000E-01\n");
+    vector<JobProgress::Block> nb = nw.running(0);
+    check(nb.size() == 1 && has(nb[0].lines, "step 500") &&
+          !has(nb[0].lines, "E+02"), "an NWChem MD step reads as a whole number");
+  }
+  {
     JobProgress md;
     md.parse("# seq=1\nmd point=5/5\nopt converged=no\n");
     vector<string> ms = md.summary(true);
