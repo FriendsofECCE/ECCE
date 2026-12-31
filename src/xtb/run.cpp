@@ -64,6 +64,16 @@ void writeResult(std::ostream& os, const Molecule& mol, const Options& opt, cons
   for (int i = 0; i < r.orbitalEnergies.size(); ++i)
     os << i + 1 << " " << r.orbitalEnergies[i] << " " << r.occupations[i] << "\n";
   os << "end orbitals\n";
+  // ecce-qm's block: atoms counted from 0, distance in angstrom.
+  const std::streamsize precision = os.precision(4);
+  os << "begin bond_orders mayer  # index index symbol symbol distance(angstrom) order, orders above 0.1\n";
+  for (int a = 0; a < r.bondOrders.rows(); ++a)
+    for (int b = a + 1; b < r.bondOrders.cols(); ++b)
+      if (r.bondOrders(a, b) > 0.1)
+        os << a << " " << b << " " << qm::element_symbol(mol.z[a]) << " " << qm::element_symbol(mol.z[b]) << " "
+           << (mol.xyz.col(a) - mol.xyz.col(b)).norm() * kBohrInAngstrom << " " << r.bondOrders(a, b) << "\n";
+  os << "end bond_orders\n";
+  os.precision(precision);
 }
 struct NoCharges : std::runtime_error {
   using std::runtime_error::runtime_error;
@@ -392,7 +402,9 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     os << "opt_converged " << (res.converged ? 1 : 0) << "\nopt_evaluations " << res.evaluations << "\n";
   }
 
+  opt.bondOrders = true;
   const Result r = settled(mol, opt, state, os);
+  opt.bondOrders = false;
   writeResult(os, mol, opt, r);
   if (!run.xyzFile.empty()) {
     std::ofstream xyz(run.xyzFile);

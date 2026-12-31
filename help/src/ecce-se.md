@@ -41,6 +41,12 @@ calculation takes less than a second.
 The structure can be used as the starting point of an ECCE-QM calculation with
 the same run type, which then requires fewer steps.
 
+**Properties > Population analysis > Bond Orders** lists the Mayer bond order of
+every pair of atoms above 0.1 at the final structure, calculated from the
+GFN2-xTB density. A single bond has an order near 1 and a double bond near 2;
+the C–C bonds of benzene have about 1.4. The box **Show on the bonds in the
+Viewer** writes each order on its bond.
+
 ## Settings
 
 | Where | Setting | Meaning |

@@ -1181,8 +1181,8 @@ name>` chooses one. Bond orders and spin moments moved to the group
 Properties > Population analysis > Bond Orders is the property `BONDORDER`: one row per
 atom pair (`C1-O2`, atoms from 1), columns "Distance (Å)" (three decimals) and
 "Order" (Mayer bond order, two decimals; the stored property keeps four), pairs
-above 0.1, final geometry. The table is read-only. ECCE-QM (`begin bond_orders mayer` in
-its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
+above 0.1, final geometry. The table is read-only. ECCE-QM and ECCE-SE (`begin bond_orders mayer` in
+their output; ECCE-SE's from the GFN2-xTB density, as xTB's `wbo`) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
 ticked in Theory Details. Calculations stored earlier get it when their output
 is parsed again. The box "Show on the bonds in the Viewer" (off when the panel
 opens) writes each order on its bond with two decimals; a number that would
@@ -2153,6 +2153,8 @@ use it to choose a spin state. Keys: `ES.Runtype.ECCESE.Convergence`
 `Water`, ..., `Custom` as in ECCE-QM) and `ES.Theory.ECCESE.Epsilon`; in the input
 `solvent`, `epsilon`, `cavity_scale`, `cavity_points`. The energy difference to the gas
 phase is electrostatic only (`EPCM` is the polarisation energy, not that difference).
+Every run ends with the Mayer bond orders of the final structure (`BONDORDER`, the
+Bond Orders panel; ctest `eccese_bond_orders`).
 
 ECCE-SE transition states (#1547): ECCE-QM's TS search, IRC, held coordinates and
 scan on GFN2-xTB, with ECCE-QM's input words and output blocks (`ts_path`,
