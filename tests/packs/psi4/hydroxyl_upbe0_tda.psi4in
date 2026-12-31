@@ -1,0 +1,27 @@
+# test
+memory 2 GB
+
+molecule {
+0 2
+O 0.0 0.0 0.0
+H 0.0 0.0 0.97
+units angstrom
+no_com
+no_reorient
+symmetry c1
+}
+
+set {
+basis def2-svp
+reference uks
+scf_type df
+maxiter 100
+save_jk true
+}
+
+E, wfn = energy('pbe0', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+from psi4.driver.procrouting.response.scf_response import tdscf_excitations
+tdscf_excitations(wfn, states=4, triplets='none', tda=True)
+psi4.print_out('ECCE excited states end\n')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)

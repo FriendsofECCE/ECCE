@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Psi4 pack (#1052, frequencies and coupled cluster #1613): it builds; ai.psi4 writes the inputs of
+"""The Psi4 pack (#1052; frequencies, coupled cluster and excited states #1613): it builds; ai.psi4 writes the inputs of
 tests/packs/psi4 (--write renews them), whose outputs are from Psi4 1.11;
 psi4.desc and psi4.results read those outputs; psi4.expt imports them.
 """
@@ -31,6 +31,8 @@ OWN = ('basis {\nassign ecce\n[ ecce ]\nspherical\n****\n'
 MIXED = 'basis {\nassign O aug-cc-pvdz\nassign H cc-pvdz\n}\n'
 HI = 'basis {\nassign I def2-tzvp\nassign H def2-svp\n}\n'
 SVP = 'library def2-svp\n'
+H2CO = 'C 0.0 0.0 -0.5297\nO 0.0 0.0 0.6750\nH 0.0 0.9367 -1.1168\nH 0.0 -0.9367 -1.1168\n'
+TD = {'ES.Theory.DFT.XCFunctionals': 'PBE0', 'ES.Theory.TDDFT.Use': '1', 'ES.Theory.TDDFT.NStates': '5'}
 # name: (category, theory, runtype, multiplicity, atoms, fragments, basis, settings)
 CASES = {
     'water_hf': ('SCF', 'RHF', 'Energy', 1, WATER, '', DZ, {}),
@@ -52,8 +54,21 @@ CASES = {
     # Psi4 has no DF coupled cluster for UHF: the choice left over from RHF is not taken.
     'hydroxyl_uccsdt': ('CC', 'UCCSD(T)', 'Energy', 2, 'O 0.0 0.0 0.0\nH 0.0 0.0 0.97\n', '', DZ,
                         {'ES.Theory.CC.Integrals': 'Density fitting'}),
+    # Excited states (#1613): the lowest states in C1; N singlets and N triplets for "Singlets and triplets".
+    'h2co_pbe0_tda': ('DFT', 'RDFT', 'Energy', 1, H2CO, '', SVP, dict(TD, **{'ES.Theory.TDDFT.TDA': '1'})),
+    'h2co_pbe0_tddft_st': ('DFT', 'RDFT', 'Energy', 1, H2CO, '', SVP,
+                           dict(TD, **{'ES.Theory.TDDFT.NStates': '3', 'ES.Theory.TDDFT.Spin': 'Singlets and triplets'})),
+    'water_tdhf_triplets': ('SCF', 'RHF', 'Energy', 1, WATER, '', SVP,
+                            {'ES.Theory.TDDFT.Use': '1', 'ES.Theory.TDDFT.NStates': '3', 'ES.Theory.TDDFT.Spin': 'Triplets'}),
+    # An unrestricted reference has no triplets: the choice left over is not taken.
+    'hydroxyl_upbe0_tda': ('DFT', 'UDFT', 'Energy', 2, 'O 0.0 0.0 0.0\nH 0.0 0.0 0.97\n', '', SVP,
+                           dict(TD, **{'ES.Theory.TDDFT.NStates': '4', 'ES.Theory.TDDFT.TDA': '1',
+                                       'ES.Theory.TDDFT.Spin': 'Singlets and triplets'})),
+    'water_pbe0_opt_td': ('DFT', 'RDFT', 'Geometry', 1, WATER, '', SVP,
+                          dict(TD, **{'ES.Theory.TDDFT.NStates': '3', 'ES.Theory.TDDFT.TDA': '1'})),
 }
 check = Checker()
+WORDS = ("EXCISYM", "EXCITRANS")
 # As PropertyInterpreter::processSize counts them; a property row's key is its first all-capitals column.
 DIMENSIONS = {'PropVector': 1, 'PropVecString': 1, 'PropTSVector': 1, 'PropTSVecString': 1, 'PropTSVecVector': 2,
               'PropTable': 2, 'PropTSTable': 3, 'PropTSVecTable': 3, 'PropVecTable': 3}
@@ -101,12 +116,13 @@ def parse(name):
                 end += 1
             out = subprocess.run([sys.executable, str(PACK / 'parsers' / spec['Script'])], input=''.join(lines[start:end]),
                                  stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
-            for key, size, values, unit in re.findall(r'^key: (\w+)\nsize:\n(.*?)\n.*?^values:\n(.*?)\nunits:\n(\S+)\nEND',
+            for key, size, values, unit in re.findall(r'^key: (\w+)\nsize:\n(.*?)\n.*?^values:\n(.*?)\n(?:units:\n(\S+)\n)?END',
                                                       out, re.M | re.S):
                 # The client refuses a block whose size has fewer numbers than its class has dimensions.
                 if len(size.split()) < DIMENSIONS.get(CLASSES.get(key, ''), 0):
                     found.setdefault('refused', []).append(key)
-                found.setdefault(key, []).append([float(v) for v in values.split()])
+                # EXCISYM and EXCITRANS hold words.
+                found.setdefault(key, []).append([v if key in WORDS else float(v) for v in values.split()])
                 found.setdefault('units', {})[key] = unit
     check(not found.get('refused'), '%s: no block the client would refuse for its size' % name, found.get('refused'))
     return found
@@ -196,6 +212,7 @@ def main():
         check('Psi4 exiting successfully' not in (DATA / (name + '.psi4out')).read_text(), name + ' does not end normally')
     freq_checks(near)
     cc_checks(near)
+    td_checks(near)
     return check.finish()
 
 
@@ -271,6 +288,64 @@ def cc_checks(near):
             text = param.read_text() if param.exists() else ''
             check('Category:\tCC\nTheory:\t%s\n' % theory in text
                   and 'ES.Theory.CC.Integrals:\t%s\n' % integrals in text, 'import of ' + name, text)
+
+
+
+def td_checks(near):
+    """Excited states (#1613): tdscf_excitations, PBE0 or HF/def2-SVP, Psi4 1.11."""
+    decks = {name: (DATA / (name + '.psi4in')).read_text() for name in CASES if 'td' in name}
+    want = {'h2co_pbe0_tda': "states=5, triplets='none', tda=True", 'h2co_pbe0_tddft_st': "states=6, triplets='also', tda=False",
+            'water_tdhf_triplets': "states=3, triplets='only', tda=False", 'hydroxyl_upbe0_tda': "states=4, triplets='none', tda=True",
+            'water_pbe0_opt_td': "states=3, triplets='none', tda=True"}
+    for name, args in want.items():
+        check('tdscf_excitations(wfn, %s)\n' % args in decks[name] and 'symmetry c1\n' in decks[name],
+              name + ': the states asked for, in C1', decks[name])
+    check(re.search(r"optimize\('pbe0'\)\nE, wfn = energy\('pbe0'", decks['water_pbe0_opt_td']),
+          'Geometry: the states at the optimised structure', decks['water_pbe0_opt_td'])
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        # A choice left over from another run type or theory is not taken.
+        for case in (('SCF', 'RHF', 'Vibration', 1, WATER, '', SVP, TD), ('MP2', 'RMP2', 'Energy', 1, WATER, '', SVP, TD)):
+            rc, out, deck = generate(work, case)
+            check(rc == 0 and 'tdscf' not in deck and 'symmetry' not in deck, 'no excited states for ' + case[2] + ' ' + case[1], deck)
+        rc, out, deck = generate(work, ('DFT', 'RDFT', 'Energy', 1, WATER, '', SVP, dict(TD, **{'ES.Theory.DFT.XCFunctionals': 'TPSS'})))
+        check(rc != 0 and 'meta-GGA' in out, 'TPSS excited states: says why not', out)
+    tda = parse('h2co_pbe0_tda')
+    units = tda.get('units', {})
+    check(near(tda.get('EXCIENERGY'), [4.03486, 8.56402, 9.25808, 9.95245, 10.37533], 1e-6)
+          and units.get('EXCIENERGY') == 'eV', 'H2CO TDA: the five lowest states in eV, n -> pi* first', tda)
+    check(near(tda.get('EXCIOSC'), [0.0, 0.1666, 0.0019, 0.0007, 0.0], 1e-6), 'oscillator strengths', tda)
+    # Psi4's squares add up to 1: lower case, so the panel does not double the weights.
+    check((tda.get('EXCISYM') or [[]])[-1] == ['singlet'] * 5, 'five singlets', tda)
+    trans = (tda.get('EXCITRANS') or [[]])[-1]
+    check(len(trans) == 5 and trans[0] == '8>9:0.998596' and trans[3] == '5>11:-0.106550,7>9:0.593761,8>11:0.783896',
+          'the transitions: MO numbers from 1, coefficients', trans)
+    st = parse('h2co_pbe0_tddft_st')
+    check(near(st.get('EXCIENERGY'), [3.16941, 4.00546, 5.25811, 7.74448, 8.53201, 9.16972], 1e-6)
+          and (st.get('EXCISYM') or [[]])[-1] == ['triplet', 'singlet', 'triplet', 'triplet', 'singlet', 'singlet'],
+          'full TD-DFT: three singlets and three triplets, in order of energy', st)
+    check((st.get('EXCITRANS') or [[]])[-1][2:3] == ['7>9:1.017570'], 'the excitation, not the de-excitation', st)
+    trip = parse('water_tdhf_triplets')
+    check(near(trip.get('EXCIENERGY'), [8.28549, 10.22897, 10.34170], 1e-6)
+          and (trip.get('EXCISYM') or [[]])[-1] == ['triplet'] * 3, 'TD-HF: triplets only', trip)
+    oh = parse('hydroxyl_upbe0_tda')
+    trans = (oh.get('EXCITRANS') or [[]])[-1]
+    check(len(trans) == 4 and trans[0] == '4b>5b:0.998666' and trans[2] == '5a>6a:0.427810,4b>6b:-0.900029'
+          and (oh.get('EXCISYM') or [[]])[-1] == ['-'] * 4, 'OH, unrestricted: alpha and beta orbitals, no spin name', oh)
+    opt = parse('water_pbe0_opt_td')
+    check(near(opt.get('EXCIENERGY'), [7.94890, 9.85677, 10.36686], 1e-6) and near(opt.get('TE'), [-76.2763475342], 1e-9)
+          and len(opt.get('GEOMTRACE', [])) > 1, 'Geometry: the steps, then the states; the total energy is still read', opt)
+
+    with tempfile.TemporaryDirectory() as folder:
+        for name, spin, n, tda in (('h2co_pbe0_tddft_st', 'Singlets and triplets', '3', '0'),
+                                   ('water_tdhf_triplets', 'Triplets', '3', '0'),
+                                   ('water_pbe0_opt_td', 'Singlets', '3', '1')):
+            (Path(folder) / (name + '.psi4out')).write_text((DATA / (name + '.psi4out')).read_text())
+            subprocess.run([sys.executable, str(PACK / 'parsers/psi4.expt'), str(Path(folder) / (name + '.psi4out'))])
+            param = Path(folder) / (name + '.param')
+            text = param.read_text() if param.exists() else ''
+            check('ES.Theory.TDDFT.Use:\t1\nES.Theory.TDDFT.NStates:\t%s\nES.Theory.TDDFT.Spin:\t%s\nES.Theory.TDDFT.TDA:\t%s\n'
+                  % (n, spin, tda) in text, 'import of ' + name + ' keeps the excited states', text)
 
 
 if __name__ == '__main__':

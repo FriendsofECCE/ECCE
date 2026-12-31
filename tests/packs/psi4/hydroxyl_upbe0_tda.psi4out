@@ -1,0 +1,520 @@
+
+    -----------------------------------------------------------------------
+          Psi4: An Open-Source Ab Initio Electronic Structure Package
+                               Psi4 1.11 release
+
+                         Git: Rev {} zzzzzzz 
+
+
+    D. G. A. Smith, L. A. Burns, A. C. Simmonett, R. M. Parrish,
+    M. C. Schieber, R. Galvelis, P. Kraus, H. Kruse, R. Di Remigio,
+    A. Alenaizan, A. M. James, S. Lehtola, J. P. Misiewicz, M. Scheurer,
+    R. A. Shaw, J. B. Schriber, Y. Xie, Z. L. Glick, D. A. Sirianni,
+    J. S. O'Brien, J. M. Waldrop, A. Kumar, E. G. Hohenstein,
+    B. P. Pritchard, B. R. Brooks, H. F. Schaefer III, A. Yu. Sokolov,
+    K. Patkowski, A. E. DePrince III, U. Bozkaya, R. A. King,
+    F. A. Evangelista, J. M. Turney, T. D. Crawford, C. D. Sherrill,
+    J. Chem. Phys. 152(18) 184108 (2020). https://doi.org/10.1063/5.0006002
+
+                            Additional Code Authors
+    E. T. Seidl, C. L. Janssen, E. F. Valeev, M. L. Leininger,
+    J. F. Gonthier, R. M. Richard, H. R. McAlexander, M. Saitow, X. Wang,
+    P. Verma, M. H. Lechner, A. Jiang, S. Behnle, A. G. Heide,
+    M. F. Herbst, D. L. Poole, T. Győri, E. C. Mitchell, J. P. Pederson,
+    and A. M. Wallace
+
+             Previous Authors, Complete List of Code Contributors,
+                       and Citations for Specific Modules
+    https://github.com/psi4/psi4/blob/master/codemeta.json
+    https://github.com/psi4/psi4/graphs/contributors
+    https://psicode.org/psi4manual/master/introduction.html#citing-psifour
+
+    -----------------------------------------------------------------------
+
+
+    Psi4 started on: Thursday, 31 December 2026 06:30PM
+
+    Process ID: 91336
+    Host:       nerdegg
+    PSIDATADIR: /home/andy/opt/psi4-env/share/psi4
+    Memory:     500.0 MiB
+    Threads:    4
+    Addons:     a̶d̶c̶c̶, a̶m̶b̶i̶t̶, b̶s̶e̶, c̶c̶t̶3̶, c̶f̶o̶u̶r̶, c̶h̶e̶m̶p̶s̶2̶, c̶p̶p̶e̶, d̶d̶x̶,
+                d̶f̶t̶d̶3̶, d̶f̶t̶d̶4̶, dkh, ecpint, einsums, f̶o̶r̶t̶e̶, gauxc, g̶c̶p̶,
+                g̶d̶m̶a̶, g̶e̶o̶m̶e̶t̶r̶i̶c̶, g̶p̶u̶_̶d̶f̶c̶c̶, i̶n̶t̶e̶g̶r̶a̶t̶o̶r̶x̶x̶,
+                i̶p̶i̶, l̶i̶b̶e̶f̶p̶, m̶d̶i̶, m̶p̶2̶d̶, m̶r̶c̶c̶, ooo,
+                o̶p̶e̶n̶f̶e̶r̶m̶i̶o̶n̶p̶s̶i̶4̶, pcmsolver, p̶s̶i̶4̶f̶o̶c̶k̶c̶i̶, p̶s̶i̶x̶a̶s̶,
+                p̶y̶e̶i̶n̶s̶u̶m̶s̶, r̶e̶s̶p̶, s̶i̶m̶i̶n̶t̶, s̶n̶s̶m̶p̶2̶,
+                v̶2̶r̶d̶m̶_̶c̶a̶s̶s̶c̶f̶
+
+  ==> Input File <==
+
+--------------------------------------------------------------------------
+# test
+memory 2 GB
+
+molecule {
+0 2
+O 0.0 0.0 0.0
+H 0.0 0.0 0.97
+units angstrom
+no_com
+no_reorient
+symmetry c1
+}
+
+set {
+basis def2-svp
+reference uks
+scf_type df
+maxiter 100
+save_jk true
+}
+
+E, wfn = energy('pbe0', return_wfn=True)
+oeprop(wfn, 'DIPOLE', 'MULLIKEN_CHARGES', title='SCF')
+from psi4.driver.procrouting.response.scf_response import tdscf_excitations
+tdscf_excitations(wfn, states=4, triplets='none', tda=True)
+psi4.print_out('ECCE excited states end\n')
+psi4.print_out('\nECCE total energy = %.10f\n' % E)
+--------------------------------------------------------------------------
+
+  Memory set to   1.863 GiB by Python driver.
+
+Scratch directory: /tmp/
+   => Libint2 <=
+
+    Primary   basis highest AM E, G, H:  7, 6, 4
+    Auxiliary basis highest AM E, G, H:  7, 7, 6
+    Onebody   basis highest AM E, G, H:  -, -, -
+    Solid Harmonics ordering:            Gaussian
+
+*** tstart() called on nerdegg
+*** at Thu Dec 31 18:30:27 2026
+
+   => Loading Basis Set <=
+
+    Name: DEF2-SVP
+    Role: ORBITAL
+    Keyword: BASIS
+    atoms 1 entry O          line   130 file /home/andy/opt/psi4-env/share/psi4/basis/def2-svp.gbs 
+    atoms 2 entry H          line    15 file /home/andy/opt/psi4-env/share/psi4/basis/def2-svp.gbs 
+
+
+         ---------------------------------------------------------
+                                   SCF
+               by Justin Turney, Rob Parrish, Andy Simmonett
+                          and Daniel G. A. Smith
+                              UKS Reference
+                        4 Threads,   1907 MiB Core
+         ---------------------------------------------------------
+
+  ==> Geometry <==
+
+    Molecular point group: c1
+    Full point group: C_inf_v
+
+    Geometry (in Angstrom), charge = 0, multiplicity = 2:
+
+       Center              X                  Y                   Z               Mass       
+    ------------   -----------------  -----------------  -----------------  -----------------
+         O            0.000000000000     0.000000000000     0.000000000000    15.994914619570
+         H            0.000000000000     0.000000000000     0.970000000000     1.007825032230
+
+  Running in c1 symmetry.
+
+  Rotational constants: A = ************  B =     17.77739  C =     17.77739 [cm^-1]
+  Rotational constants: A = ************  B = 532952.60546  C = 532952.60546 [MHz]
+  Nuclear repulsion =    4.364348129237113
+
+  Charge       = 0
+  Multiplicity = 2
+  Electrons    = 9
+  Nalpha       = 5
+  Nbeta        = 4
+
+  ==> Algorithm <==
+
+  SCF Algorithm Type is DF.
+  DIIS enabled.
+  MOM disabled.
+  Fractional occupation disabled.
+  Guess Type is SAD.
+  Energy threshold   = 1.00e-06
+  Density threshold  = 1.00e-06
+  Integral threshold = 1.00e-12
+
+  ==> Primary Basis <==
+
+  Basis Set: DEF2-SVP
+    Blend: DEF2-SVP
+    Number of shells: 9
+    Number of basis functions: 19
+    Number of Cartesian functions: 20
+    Spherical Harmonics?: true
+    Max angular momentum: 2
+
+  ==> DFT Potential <==
+
+   => LibXC <=
+
+    Version 7.2.2
+    S. Lehtola, C. Steigemann, M. J. T. Oliveira, and M. A. L. Marques,  SoftwareX 7, 1–5 (2018) (10.1016/j.softx.2017.11.002)
+
+   => Composite Functional: PBE0 <= 
+
+    PBE0 Hyb-GGA Exchange-Correlation Functional
+
+    C. Adamo and V. Barone,  J. Chem. Phys. 110, 6158 (1999) (10.1063/1.478522)
+    M. Ernzerhof and G. E. Scuseria,  J. Chem. Phys. 110, 5029 (1999) (10.1063/1.478401)
+
+    Deriv               =              1
+    GGA                 =           TRUE
+    Meta                =          FALSE
+
+    Exchange Hybrid     =           TRUE
+    MP2 Hybrid          =          FALSE
+
+   => Exchange Functionals <=
+
+    0.7500   Perdew, Burke & Ernzerhof
+
+   => Exact (HF) Exchange <=
+
+    0.2500               HF 
+
+   => Correlation Functionals <=
+
+    1.0000   Perdew, Burke & Ernzerhof
+
+   => LibXC Density Thresholds  <==
+
+    XC_HYB_GGA_XC_PBEH:  1.00E-15 
+
+   => Molecular Quadrature <=
+
+    Radial Scheme          =       TREUTLER
+    Pruning Scheme         =           NONE
+    Nuclear Scheme         =       TREUTLER
+
+    Blocking Scheme        =         OCTREE
+    BS radius alpha        =              1
+    Pruning alpha          =              1
+    Radial Points          =             75
+    Spherical Points       =            302
+    Total Points           =          44030
+    Total Blocks           =            393
+    Max Points             =            256
+    Max Functions          =             19
+    Weights Tolerance      =       1.00E-15
+
+   => Loading Basis Set <=
+
+    Name: (DEF2-SVP AUX)
+    Role: JKFIT
+    Keyword: DF_BASIS_SCF
+    atoms 1 entry O          line   318 file /home/andy/opt/psi4-env/share/psi4/basis/def2-universal-jkfit.gbs 
+    atoms 2 entry H          line    18 file /home/andy/opt/psi4-env/share/psi4/basis/def2-universal-jkfit.gbs 
+
+  ==> Integral Setup <==
+
+  DFHelper Memory: AOs need 0.000 GiB; user supplied 1.373 GiB. 
+  SCF_SUBTYPE=INCORE selected. In-core MEM_DF algorithm will be used.
+  Using in-core AOs.
+
+  ==> MemDFJK: Density-Fitted J/K Matrices <==
+
+    J tasked:                   Yes
+    K tasked:                   Yes
+    wK tasked:                   No
+    OpenMP threads:               4
+    Memory [MiB]:              1405
+    Algorithm:                 Core
+    Schwarz Cutoff:           1E-12
+    Mask sparsity (%):       0.0000
+    Fitting Condition:        1E-10
+
+   => Auxiliary Basis Set <=
+
+  Basis Set: (DEF2-SVP AUX)
+    Blend: DEF2-UNIVERSAL-JKFIT
+    Number of shells: 31
+    Number of basis functions: 95
+    Number of Cartesian functions: 113
+    Spherical Harmonics?: true
+    Max angular momentum: 4
+
+  Cached 100.0% of DFT collocation blocks in 0.024 [GiB].
+
+  Minimum eigenvalue in the overlap matrix is 5.4680130941E-02.
+  Reciprocal condition number of the overlap matrix is 1.7901116911E-02.
+    Using symmetric orthogonalization.
+
+  ==> Pre-Iterations <==
+
+  SCF Guess: Superposition of Atomic Densities via on-the-fly atomic UHF (no occupation information).
+
+   -------------------------
+    Irrep   Nso     Nmo    
+   -------------------------
+     A         19      19 
+   -------------------------
+    Total      19      19
+   -------------------------
+
+  ==> Iterations <==
+
+                           Total Energy        Delta E     RMS |[F,P]|
+
+   @DF-UKS iter SAD:   -75.17931361288277   -7.51793e+01   0.00000e+00 
+   @DF-UKS iter   1:   -75.55197309198796   -3.72659e-01   1.54588e-02 ADIIS/DIIS
+   @DF-UKS iter   2:   -75.55229527712062   -3.22185e-04   1.58717e-02 ADIIS/DIIS
+   @DF-UKS iter   3:   -75.58760157063324   -3.53063e-02   4.54329e-04 ADIIS/DIIS
+   @DF-UKS iter   4:   -75.58765132504173   -4.97544e-05   1.10259e-04 ADIIS/DIIS
+   @DF-UKS iter   5:   -75.58765461685509   -3.29181e-06   3.41436e-05 DIIS
+   @DF-UKS iter   6:   -75.58765517569867   -5.58844e-07   6.43995e-06 DIIS
+   @DF-UKS iter   7:   -75.58765520135317   -2.56545e-08   9.56832e-07 DIIS
+  Energy and wave function converged.
+
+
+  ==> Post-Iterations <==
+
+   Electrons on quadrature grid:
+      Nalpha   =    5.0000000271 ; deviation = 2.711e-08
+      Nbeta    =    4.0000000322 ; deviation = 3.217e-08
+      Ntotal   =    9.0000000593 ; deviation = 5.928e-08 
+
+   @Spin Contamination Metric:   1.978856831E-03
+   @S^2 Expected:                7.500000000E-01
+   @S^2 Observed:                7.519788568E-01
+   @S   Expected:                5.000000000E-01
+   @S   Observed:                5.000000000E-01
+
+    Orbital Energies [Eh]
+    ---------------------
+
+    Alpha Occupied:                                                       
+
+       1A    -19.264627     2A     -1.018333     3A     -0.477132  
+       4A     -0.423157     5A     -0.342226  
+
+    Alpha Virtual:                                                        
+
+       6A      0.069972     7A      0.581695     8A      0.868214  
+       9A      0.897828    10A      0.920986    11A      1.047159  
+      12A      1.400769    13A      1.421076    14A      2.181357  
+      15A      2.574572    16A      2.575767    17A      2.904360  
+      18A      2.961489    19A      3.663363  
+
+    Beta Occupied:                                                        
+
+       1A    -19.237664     2A     -0.941111     3A     -0.448859  
+       4A     -0.314497  
+
+    Beta Virtual:                                                         
+
+       5A     -0.129171     6A      0.079027     7A      0.589831  
+       8A      0.923053     9A      0.938148    10A      0.982087  
+      11A      1.076603    12A      1.419460    13A      1.422358  
+      14A      2.199664    15A      2.661873    16A      2.677101  
+      17A      2.972681    18A      2.984532    19A      3.691132  
+
+    Final Occupation by Irrep:
+              A 
+    DOCC [     4 ]
+    SOCC [     1 ]
+    NA   [     5 ]
+    NB   [     4 ]
+
+  @DF-UKS Final Energy:   -75.58765520135317
+
+   => Energetics <=
+
+    Nuclear Repulsion Energy =              4.3643481292371131
+    One-Electron Energy =                -112.6624355147069423
+    Two-Electron Energy =                  39.3991580634756176
+    DFT Exchange-Correlation Energy =      -6.6887258793589570
+    Empirical Dispersion Energy =           0.0000000000000000
+    VV10 Nonlocal Energy =                  0.0000000000000000
+    Total Energy =                        -75.5876552013531722
+
+  UHF NO Occupations:
+  HONO-2 :    3  A 1.9997923
+  HONO-1 :    4  A 1.9992780
+  HONO-0 :    5  A 1.0000000
+  LUNO+0 :    6  A 0.0007220
+  LUNO+1 :    7  A 0.0002077
+  LUNO+2 :    8  A 0.0000600
+  LUNO+3 :    9  A 0.0000001
+
+
+Computation Completed
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -1.1501153            1.8330343            0.6829191
+ Magnitude           :                                                    0.6829191
+
+ ------------------------------------------------------------------------------------
+
+*** tstop() called on nerdegg at Thu Dec 31 18:30:28 2026
+Module time:
+	user time   =       3.70 seconds =       0.06 minutes
+	system time =       0.30 seconds =       0.01 minutes
+	total time  =          1 seconds =       0.02 minutes
+Total time:
+	user time   =       3.70 seconds =       0.06 minutes
+	system time =       0.30 seconds =       0.01 minutes
+	total time  =          1 seconds =       0.02 minutes
+
+
+Properties will be evaluated at   0.000000,   0.000000,   0.000000 [a0]
+
+Properties computed using the SCF density matrix
+
+
+ Multipole Moments:
+
+ ------------------------------------------------------------------------------------
+     Multipole            Electronic (a.u.)      Nuclear  (a.u.)        Total (a.u.)
+ ------------------------------------------------------------------------------------
+
+ L = 1.  Multiply by 2.5417464519 to convert [e a0] to [Debye]
+ Dipole X            :          0.0000000            0.0000000            0.0000000
+ Dipole Y            :          0.0000000            0.0000000            0.0000000
+ Dipole Z            :         -1.1501153            1.8330343            0.6829191
+ Magnitude           :                                                    0.6829191
+
+ ------------------------------------------------------------------------------------
+  Mulliken Charges: (a.u.)
+   Center  Symbol    Alpha    Beta     Spin     Total
+       1     O     4.60517  3.57719  1.02798 -0.18236
+       2     H     0.39483  0.42281 -0.02798  0.18236
+
+   Total alpha =  5.00000, Total beta =  4.00000, Total charge = -0.00000
+
+
+******************************************************************************************
+**********                               WARNING                                **********
+**********       The names of excited state variables changed between 1.5       **********
+**********     and 1.6. For a quick solution, remove the symmetry specifier     **********
+**********   from the variable name. For full details, see 'Notes on Psivars'   **********
+**********                        in the documentation.                         **********
+******************************************************************************************
+
+
+
+         ---------------------------------------------------------
+                         TDSCF excitation energies                
+                 by Andrew M. James and Daniel G. A. Smith        
+         ---------------------------------------------------------
+
+  ==> Options <==
+
+     Residual threshold  : 1.0000e-04
+     Initial guess       : denominators
+     Reference           : UHF
+     Solver type         : TDA (Davidson)
+
+
+  ==> Requested Excitations <==
+
+      4 singlet states with A symmetry
+
+
+  ==> Seeking the lowest 4 singlet states with A symmetry
+
+                         Generalized Davidson Solver                         
+                               By Ruhee Dcunha                               
+
+  ==> Options <==
+
+    Max number of iterations        = 60   
+    Eigenvector tolerance           = 1.0000e-04
+    Max number of expansion vectors = 800  
+
+  => Iterations <=
+                           Max[D[value]]     Max[|R|]   # vectors
+  DavidsonSolver iter   1:   3.25928e-01  9.81601e-02     16      
+  DavidsonSolver iter   2:   4.45099e-03  9.28668e-03     20      
+  DavidsonSolver iter   3:   3.75718e-05  4.55469e-04     24      
+  DavidsonSolver iter   4:   1.04545e-07  9.57117e-05     27      Converged
+
+******************************************************************************************
+**********                               WARNING                                **********
+**********  Length-gauge rotatory strengths are **NOT** gauge-origin invariant  **********
+******************************************************************************************
+
+                                    Excitation Energy         Total Energy        Oscillator Strength             Rotatory Strength       
+     #   Sym: GS->ES (Trans)        au              eV              au          au (length)    au (velocity)    au (length)    au (velocity) 
+    ---- -------------------- --------------- --------------- --------------- --------------- --------------- --------------- ---------------
+     1        A->A (1 A)       0.01275         0.34688        -75.57491        0.0000          0.0000         -0.0000          0.0000        
+     2        A->A (1 A)       0.16416         4.46695        -75.42350        0.0034          0.0003          0.0000          0.0000        
+     3        A->A (1 A)       0.29396         7.99919        -75.29369        0.0014          0.0101         -0.0000         -0.0000        
+     4        A->A (1 A)       0.32480         8.83823        -75.26286        0.0132          0.0605         -0.0000         -0.0000        
+
+
+
+Contributing excitations
+Only contributions with abs(coeff) > 1.00e-01 will be printed:
+
+Excited State    1 (1 A):   0.01275 au   3574.22 nm f = 0.0000
+Alpha orbitals:
+  Sums of squares: Xssq =  5.178893e-04
+Beta orbitals:
+  Sums of squares: Xssq =  9.994821e-01
+      4a (b) ->   5a (b)    0.998666 (99.733%)
+
+Excited State    2 (1 A):   0.16416 au   277.56 nm f = 0.0034
+Alpha orbitals:
+  Sums of squares: Xssq =  1.583519e-03
+Beta orbitals:
+  Sums of squares: Xssq =  9.984165e-01
+      3a (b) ->   5a (b)   -0.998259 (99.652%)
+
+Excited State    3 (1 A):   0.29396 au   155.00 nm f = 0.0014
+Alpha orbitals:
+  Sums of squares: Xssq =  1.853457e-01
+      5a (a) ->   6a (a)    0.427810 (18.302%)
+Beta orbitals:
+  Sums of squares: Xssq =  8.146543e-01
+      4a (b) ->   6a (b)   -0.900029 (81.005%)
+
+Excited State    4 (1 A):   0.32480 au   140.28 nm f = 0.0132
+Alpha orbitals:
+  Sums of squares: Xssq =  8.146097e-01
+      5a (a) ->   6a (a)   -0.901270 (81.229%)
+Beta orbitals:
+  Sums of squares: Xssq =  1.853903e-01
+      4a (b) ->   6a (b)   -0.430280 (18.514%)
+
+
+******************************************************************************************
+**********                               WARNING                                **********
+**********       The names of excited state variables changed between 1.5       **********
+**********     and 1.6. For a quick solution, remove the symmetry specifier     **********
+**********   from the variable name. For full details, see 'Notes on Psivars'   **********
+**********                        in the documentation.                         **********
+******************************************************************************************
+
+ECCE excited states end
+
+ECCE total energy = -75.5876552014
+
+    Psi4 stopped on: Thursday, 31 December 2026 06:30PM
+    Psi4 wall time for execution: 0:00:02.66
+
+*** Psi4 exiting successfully. Buy a developer a beer!
