@@ -45,8 +45,8 @@ WANT = {
                   'minimisation with many force fields.|experimental', 'LAMMPS'),
     'psi4_es': ('Psi4 #2f6f5e', 'Psi4|Interaction energies split into their parts (SAPT); HF, DFT and MP2.|',
                 'Psi4'),
-    'gpaw_es': ('GPAW #1b6e8c', 'GPAW|Plane waves or atomic orbitals for molecules, solids and surfaces; '
-                'electrodes next.|', 'GPAW'),
+    'gpaw_es': ('GPAW #1b6e8c', 'GPAW|Plane waves, atomic orbitals or a real-space grid; '
+                'electrodes at constant potential.|', 'GPAW'),
     'eccemd_es': ('ECCE-MD #0b7285', 'ECCE-MD|Built-in molecular dynamics for teaching: noble gases, '
                   'water, salt, small molecules; nothing to install.|', 'ECCE-MD'),
     'eccese_es': ('ECCE-SE #8a4b08', 'ECCE-SE|Built-in GFN2-xTB: fast energies, geometries and frequencies '
@@ -58,7 +58,7 @@ Q, SE, PER, MD = ('Molecular quantum chemistry', 'Semi-empirical and tight bindi
                   'Periodic (solids and surfaces)', 'Molecular dynamics')
 CATEGORY = {'ecceqm_es': Q, 'gaussian16_es': Q, 'orca_es': Q, 'nwchem_es': Q, 'psi4_es': Q,
             'xtb_es': SE, 'mopac_es': SE, 'eccese_es': SE,
-            'cp2k_es': PER, 'qe_es': PER, 'eccepw_es': PER,
+            'cp2k_es': PER, 'qe_es': PER, 'eccepw_es': PER, 'gpaw_es': PER,
             'gromacs_md_study': MD, 'gromacs_md_run': MD, 'lammps_es': MD, 'eccemd_es': MD,
             'mlp_es': 'Machine-learned potentials', 'crest_es': 'Conformer search',
             'vina_es': 'Docking'}

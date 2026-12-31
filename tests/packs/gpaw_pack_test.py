@@ -39,17 +39,19 @@ CASES = {
     'si_lcao_opt': ('LCAO', 'Geometry', 1, SI_PUSHED, CELL, {'ES.Runtype.GeomOpt.Iterations': '20'}),
     'o2_triplet_lcao': ('LCAO', 'Energy', 3, 'O 0.0 0.0 0.0\nO 0.0 0.0 1.21\n', None, VACUUM),
     'slab_sjm_lcao': ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, SJM),
+    'slab_sjm_fd': ('FD', 'Energy', 1, SLAB, SLAB_CELL, dict(SJM, **{'ES.Theory.GPAW.GridSpacing': '0.25'})),
     # Lawrencium has no PAW dataset: the way a user's input fails in GPAW itself.
     'wrong_input': ('LCAO', 'Energy', 1, 'Lr 0.0 0.0 0.0\nH 0.0 0.0 1.0\n', None, VACUUM),
 }
 # What the Theory Details dialog shows, in the order it shows it.
 LABELS = ['Functional:', 'Plane-wave cutoff:', 'LCAO basis:',
           'dzp is double-zeta with polarisation, szp single-zeta with polarisation, sz single-zeta.',
+          'Grid spacing:', "A smaller spacing is more accurate and slower; 0.2 is GPAW's default.",
           'k-points (a b c):', 'Smearing width, periodic cell:', 'Used only when the structure has a unit cell.',
           'Smearing width, molecule:', 'Vacuum around the molecule:',
           'The molecule is placed in a box with this much space on every side.', 'Max. Iterations:',
           ' Constant electrode potential', 'Potential vs SHE:', 'Absolute potential of SHE:', 'Solvent:',
-          'Needs LCAO and a periodic slab with vacuum above it. The potential is held by adding or removing '
+          'Needs LCAO or FD and a periodic slab with vacuum above it. The potential is held by adding or removing '
           'electrons, with a counter charge in the solvent.',
           'Only the cavity of water is well tested in GPAW; the other solvents change the permittivity only.']
 check = Checker()
@@ -130,7 +132,9 @@ def main():
                 ('k-points that are not three numbers', ('PW', 'Energy', 1, SI, CELL, {'ES.Theory.GPAW.Kpoints': '2 2'}),
                  'three positive whole numbers'),
                 ('an element it does not know', ('PW', 'Energy', 1, 'Q 0 0 0\n', None, {}), 'unknown element'),
-                ('a theory it does not offer', ('FD', 'Energy', 1, WATER, None, {}), 'unknown theory')):
+                ('a theory it does not offer', ('NAO', 'Energy', 1, WATER, None, {}), 'unknown theory'),
+                ('a grid spacing of zero', ('FD', 'Energy', 1, WATER, None, {'ES.Theory.GPAW.GridSpacing': '0'}),
+                 'grid spacing must be above zero')):
             rc, out, deck = generate(work, case)
             check(rc != 0 and text in out, what + ' says why not', out)
         # Constant electrode potential: the SJM calculator, target = absolute SHE + potential.
@@ -146,8 +150,15 @@ def main():
         rc, out, deck = generate(work, ('LCAO', 'Geometry', 1, SLAB, SLAB_CELL, more))
         check(rc == 0 and "'target_potential': 4.5" in deck and 'epsinf=64.92' in deck and 'BFGS(' in deck,
               'the stored SHE value is used; Geometry works too', out + deck)
+        # FD: a real-space grid, GPAW's default spacing 0.2 Angstrom; it takes SJM as LCAO does.
+        rc, out, deck = generate(work, ('FD', 'Energy', 1, WATER, None, VACUUM))
+        check(rc == 0 and "mode='fd', h=0.2," in deck and 'basis=' not in deck and 'PW(' not in deck, 'FD with the default spacing', out + deck)
+        rc, out, deck = generate(work, ('FD', 'Geometry', 1, SI, CELL, {'ES.Theory.GPAW.GridSpacing': '0.18'}))
+        check(rc == 0 and "mode='fd', h=0.18," in deck and 'BFGS(' in deck and 'pbc=True' in deck, 'FD Geometry of a cell, spacing set', out + deck)
+        deck = generate(work, CASES['slab_sjm_fd'])[2]
+        check('SJM(' in deck and "mode='fd', h=0.25," in deck and 'pbc=[True, True, False]' in deck, 'SJM with FD', deck)
         for what, case, text in (
-                ('plane waves', ('PW', 'Energy', 1, SLAB, SLAB_CELL, SJM), 'LCAO'),
+                ('plane waves', ('PW', 'Energy', 1, SLAB, SLAB_CELL, SJM), 'real-space theory, LCAO or FD'),
                 ('a molecule', ('LCAO', 'Energy', 1, WATER, None, dict(SJM, **VACUUM)), 'unit cell'),
                 ('a solvent it does not know', ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, dict(SJM, **{'ES.Theory.GPAW.SJMSolvent': 'Hexane'})),
                  'unknown solvent')):
@@ -196,7 +207,8 @@ def main():
                                                                                      'gpts: [24, 24, 24]'))
         done = subprocess.run([sys.executable, str(PACK / 'parsers/gpaw.expt'), str(work / 'fd.gpawout')],
                               stdout=subprocess.PIPE, universal_newlines=True)
-        check(done.returncode != 0 and 'PW and LCAO' in done.stdout, 'a finite-difference log is refused', done.stdout)
+        param = (work / 'fd.param').read_text() if done.returncode == 0 else ''
+        check('Theory:\tFD\n' in param and 'GridSpacing' not in param, 'a finite-difference log is imported as FD', done.stdout + param)
 
     def near(got, want, tol=1e-7):
         return bool(got) and len(got[-1][1]) == len(want) and all(abs(a - b) < tol for a, b in zip(got[-1][1], want))
@@ -248,6 +260,24 @@ def main():
     check(near(o2.get('MAGMOM'), [2.000052]) and o2['MAGMOM'][-1][0] == 'muB', 'magnetic moment', o2.get('MAGMOM'))
     check(near(o2.get('EFERMI'), [-0.43546]), 'the first of two Fermi levels', o2.get('EFERMI'))
     check(near(o2.get('TE'), [total('o2_triplet_lcao')[-1]]) and -150.4 < o2['TE'][-1][1][0] < -149.9, 'O2 energy', o2.get('TE'))
+
+    # SJM: the grand potential is the total energy, the canonical one is kept; the values of the last attempt.
+    for name in ('slab_sjm_lcao', 'slab_sjm_fd'):
+        if not (DATA / (name + '.gpawout')).exists():
+            continue
+        sjm = parse(name)
+        ref = printed(name, r'Energy contributions relative to reference atoms: \(reference =')[-1]
+        grand = printed(name, r'^ \(Grand\) extrapolated:')[-1]
+        check(near(sjm.get('TE'), [(ref + grand) / HARTREE]) and sjm['TE'][-1][0] == 'Hartree', name + ': TE is the grand potential', sjm.get('TE'))
+        check(near(sjm.get('ECANON'), [(ref + printed(name, r'^Extrapolated:')[-1]) / HARTREE]), name + ': the canonical energy', sjm.get('ECANON'))
+        check(near(sjm.get('SJMEXCESS'), printed(name, r'^ N \(excess electrons\):')[-1:]) and sjm['SJMEXCESS'][-1][0] == 'e',
+              name + ': excess electrons', sjm.get('SJMEXCESS'))
+        check(near(sjm.get('SJMPOT'), printed(name, r'^ mu \(workfunction, eV\):')[-1:]) and sjm['SJMPOT'][-1][0] == 'V'
+              and abs(sjm['SJMPOT'][-1][1][0] - 4.44) <= 0.01, name + ': the potential reached, 4.44 +/- 0.01 V', sjm.get('SJMPOT'))
+        check('TEVEC' not in sjm and len(sjm.get('GEOMTRACE', [])) == 1 and near(sjm.get('EFERMI'), printed(name, r'^Fermi level:')[-1:]),
+              name + ': no energy per attempt, one frame, the Fermi level', {k: len(v) for k, v in sjm.items()})
+    check(near(parse('slab_sjm_lcao').get('SJMEXCESS'), [-0.058796]), 'the excess electrons of the LCAO fixture')
+    check(all(k not in parse(n) for n in ('h2o_pw', 'si_lcao_opt') for k in ('ECANON', 'SJMEXCESS', 'SJMPOT')), 'no SJM values without SJM')
 
     # The progress lines of the desc against the lines of the logs.
     progress = re.findall(r'^\[PROGRESS\]\nBegin=(.*)$', (PACK / 'parsers/gpaw.desc').read_text(), re.M)
