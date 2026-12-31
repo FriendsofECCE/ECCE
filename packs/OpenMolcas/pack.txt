@@ -1,8 +1,9 @@
-# OpenMolcas as a code pack (#1540): SCF, CASSCF and CASPT2 energies, SCF and
+# OpenMolcas as a code pack (#1540): SCF, CASSCF and CASPT2 energies, the UV-vis
+# spectrum of a state average (RASSI), SCF and
 # CASSCF geometries.  It is a pack only: a build without packs has no trace of
 # it.  docs/adding-a-code.md explains the format.
 pack OpenMolcas
-version 0.1.0
+version 0.2.0
 min_ecce 9.8.0
 pack_only yes
 codes OpenMolcas

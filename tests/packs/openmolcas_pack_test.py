@@ -24,6 +24,9 @@ WATER = 'O 0.0 0.0 0.1173\nH 0.0 0.7572 -0.4692\nH 0.0 -0.7572 -0.4692\n'
 OH = 'O 0.0 0.0 0.0\nH 0.0 0.0 0.97\n'
 MB = {'ES.Theory.OpenMolcas.Basis': 'ANO-S-MB'}
 CAS = dict(MB, **{'ES.Theory.CAS.Electrons': '4', 'ES.Theory.CAS.Orbitals': '4'})
+H2CO = 'C 0.0 0.0 -0.529\nO 0.0 0.0 0.677\nH 0.0 0.935 -1.113\nH 0.0 -0.935 -1.113\n'
+H2CO_CAS = {'ES.Theory.OpenMolcas.Basis': 'ANO-S-VDZP', 'ES.Theory.CAS.Electrons': '4', 'ES.Theory.CAS.Orbitals': '3',
+            'ES.Theory.CAS.Roots': '3'}
 # name: (theory, runtype, multiplicity, atoms, settings)
 CASES = {
     'water_rhf': ('RHF', 'Energy', 1, WATER, MB),
@@ -34,6 +37,10 @@ CASES = {
     'water_caspt2': ('CASPT2', 'Energy', 1, WATER, dict(CAS, **{'ES.Theory.CASPT2.Kind': 'SS-CASPT2'})),
     'water_mscaspt2': ('CASPT2', 'Energy', 1, WATER, dict(CAS, **{'ES.Theory.CAS.Roots': '2',
                                                                   'ES.Theory.CASPT2.Kind': 'MS-CASPT2'})),
+    # Formaldehyde, three states of CASSCF(4,3) (n, pi, pi*): n->pi* is dark, pi->pi* bright.
+    'h2co_sacasscf': ('CASSCF', 'Energy', 1, H2CO, H2CO_CAS),
+    'h2co_mscaspt2': ('CASPT2', 'Energy', 1, H2CO, dict(H2CO_CAS, **{'ES.Theory.CASPT2.Kind': 'MS-CASPT2'})),
+    'h2co_sscaspt2': ('CASPT2', 'Energy', 1, H2CO, dict(H2CO_CAS, **{'ES.Theory.CASPT2.Kind': 'SS-CASPT2'})),
     'wrong_input': ('RHF', 'Energy', 1, WATER, {'ES.Theory.OpenMolcas.Basis': 'NoSuchBasis'}),
 }
 # H2 pulled apart, RHF and CASSCF(2,2)/cc-pVDZ: the textbook case of one configuration failing.
@@ -45,8 +52,11 @@ for _r in H2_BONDS:
                                                      % (_r[0], _r[1:]), H2_CAS)
 # What the Theory Details dialog shows, in the order it shows it.
 LABELS = ['Basis set:', 'Electrons in the active orbitals:', 'Active orbitals:', 'States averaged (equal weights):',
+          'UV-vis spectrum of the states (RASSI)',
           'The other electrons fill doubly occupied (inactive) orbitals; ECCE counts them. '
-          'Theory CASPT2 adds second-order perturbation theory on top of CASSCF.',
+          'Theory CASPT2 adds second-order perturbation theory on top of CASSCF. '
+          'With two or more states, RASSI adds their oscillator strengths for the UV-vis Spectrum '
+          '(with CASPT2 energies for theory CASPT2).',
           'With several states:', 'IPEA shift:', 'Imaginary shift:',
           'The IPEA shift is 0.25 hartree as usual; 0 switches it off.', 'Max. Iterations:', 'Memory, whole job:']
 check = Checker()
@@ -243,6 +253,52 @@ def main():
         check('Theory:\tCASSCF\n' in param and 'ES.Theory.CAS.Electrons:\t2\n' in param
               and 'ES.Theory.CAS.Orbitals:\t2\n' in param and 'ES.Theory.OpenMolcas.Basis:\tcc-pVDZ\n' in param
               and ' H 0.000000 0.000000 3.000000\n' in frag, 'import of H2 CASSCF', param + frag)
+
+    # The UV-vis spectrum from RASSI: excitations from the lowest state in eV, checked against the
+    # total energies printed in hartree, and the length-gauge oscillator strengths.
+    def excitations(name, pattern):
+        energies = printed(name, pattern)
+        return [(e - energies[0]) * 27.211386245988 for e in energies[1:]]
+
+    for name, pattern, bright in (('h2co_sacasscf', r'^::\s+RASSCF root number', 0.491512986),
+                                  ('h2co_mscaspt2', r'^::\s+MS-CASPT2 Root', 0.427423983),
+                                  ('h2co_sscaspt2', r'^::\s+CASPT2 Root', 0.419008140)):
+        got = parse(name)
+        want = excitations(name, pattern)
+        check(near(got.get('EXCIENERGY'), want, 1e-5)
+              and near(got.get('EXCIENERGY'), excitations(name, r'^::\s+RASSI State'), 1e-6),
+              'excitation energies of ' + name + ' in eV', (got.get('EXCIENERGY'), want))
+        check(near(got.get('EXCIOSC'), [0.0, bright], 1e-9), name + ': n->pi* is dark, pi->pi* is bright',
+              got.get('EXCIOSC'))
+        check(3.5 < want[0] < 4.5 and 9 < want[1] < 12, name + ': n->pi* near 4 eV, pi->pi* at 9-12 eV', want)
+        found, ambiguous = stored(name)
+        check(near([found.get('EXCIENERGY', [])], want, 1e-5) and near([found.get('EXCIOSC', [])], [0.0, bright], 1e-9)
+              and not ambiguous and abs(found.get('TE', [0])[0] - printed(name, pattern)[0]) < 1e-7,
+              'job monitor stores the spectrum and keeps the total energy of ' + name, (sorted(found), ambiguous[:2]))
+    ms = parse('water_mscaspt2')
+    check(near(ms.get('EXCIOSC'), [0.00645890854], 1e-9)
+          and near(ms.get('EXCIENERGY'), excitations('water_mscaspt2', r'^::\s+MS-CASPT2 Root'), 1e-5),
+          'one excitation of water', ms.get('EXCIENERGY'))
+    lines = (DATA / 'h2co_sacasscf.molcasout').read_text().splitlines(True)
+    start = next(n for n, line in enumerate(lines) if re.match(r'^\s{20,}&RASSI\s*$', line))
+    block = subprocess.run([sys.executable, str(PACK / 'parsers/openmolcas.results')], input=''.join(lines[start:]),
+                           stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
+    # A vector's size is one number, with a row label for each state.
+    check(all(re.search(r'^key: %s\nsize:\n2\nrowlabels:\n1 2\n' % k, block, re.M)
+              for k in ('EXCIENERGY', 'EXCIOSC', 'EXCISYM'))
+          and re.search(r'^key: EXCISYM\n.*?^values:\nSinglet Singlet\nEND', block, re.M | re.S),
+          'spectrum vectors of two states, both singlets', block)
+    for what, case in (('one state', ('CASSCF', 'Energy', 1, H2CO, dict(H2CO_CAS, **{'ES.Theory.CAS.Roots': '1'}))),
+                       ('the box unticked', ('CASSCF', 'Energy', 1, H2CO,
+                                             dict(H2CO_CAS, **{'ES.Theory.CAS.Spectrum': '0'}))),
+                       ('an SCF', ('RHF', 'Energy', 1, H2CO, H2CO_CAS))):
+        with tempfile.TemporaryDirectory() as folder:
+            rc, out, deck = generate(Path(folder), case)
+        check(rc == 0 and '&RASSI' not in deck, 'no RASSI with ' + what, out + deck)
+    with tempfile.TemporaryDirectory() as folder:
+        rc, out, deck = generate(Path(folder), ('CASSCF', 'Geometry', 1, H2CO, H2CO_CAS))
+    check(rc == 0 and deck.rstrip().endswith('>>> END DO\n&RASSI'), 'the spectrum of an optimisation is at the last geometry',
+          out + deck)
 
     # The dialog says in plain words what each number is.
     shown = re.findall(r'^\s*(?:int|float|combo|check|note)\s.*?label="([^"]*)"',

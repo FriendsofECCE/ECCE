@@ -11,7 +11,8 @@ box label="Active Space" cols=1 when="theory in @MULTI"
 int name=ES.Theory.CAS.Electrons label="Electrons in the active orbitals:" default=2 hard="[1..)" export=1
 int name=ES.Theory.CAS.Orbitals label="Active orbitals:" default=2 hard="[1..)" export=1
 int name=ES.Theory.CAS.Roots label="States averaged (equal weights):" default=1 hard="[1..)" export=1
-note label="The other electrons fill doubly occupied (inactive) orbitals; ECCE counts them. Theory CASPT2 adds second-order perturbation theory on top of CASSCF."
+check name=ES.Theory.CAS.Spectrum label="UV-vis spectrum of the states (RASSI)" default=1 export=1
+note label="The other electrons fill doubly occupied (inactive) orbitals; ECCE counts them. Theory CASPT2 adds second-order perturbation theory on top of CASSCF. With two or more states, RASSI adds their oscillator strengths for the UV-vis Spectrum (with CASPT2 energies for theory CASPT2)."
 
 # The CASPT2 shifts are in hartree, as OpenMolcas reads them.
 box label="CASPT2" cols=1 when="theory==CASPT2"

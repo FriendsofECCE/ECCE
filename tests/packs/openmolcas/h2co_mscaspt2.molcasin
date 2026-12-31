@@ -1,0 +1,32 @@
+* test
+>>> EXPORT MOLCAS_MEM = 2048
+
+&GATEWAY
+  Title = test
+  Coord
+  4
+  Angstrom
+  C 0.0 0.0 -0.529
+  O 0.0 0.0 0.677
+  H 0.0 0.935 -1.113
+  H 0.0 -0.935 -1.113
+  Basis = ANO-S-VDZP
+  Group = NoSym
+
+&SEWARD
+&SCF
+  Charge = 0
+  Iterations = 100
+&RASSCF
+  Charge = 0
+  Spin = 1
+  nActEl = 4 0 0
+  Inactive = 6
+  Ras2 = 3
+  CiRoot = 3 3 1
+&CASPT2
+  Multistate = all
+>>> COPY $Project.JobMix JOB001
+&RASSI
+  EJob
+

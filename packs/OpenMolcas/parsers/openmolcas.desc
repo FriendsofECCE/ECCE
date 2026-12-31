@@ -39,6 +39,17 @@ Skip=0
 End=^\s*$
 [END]
 
+# RASSI, after a state average: the UV-vis spectrum. One block from the module's banner (the
+# input echo is not indented) to the velocity-gauge table, so the multiplicity, the energies of
+# the states and the length-gauge oscillator strengths reach one call.
+[EXCIENERGY][EXCIOSC][EXCISYM]
+Script=openmolcas.results
+Begin=^\s{20,}&RASSI\s*$
+Frequency=last
+Skip=0
+End=^\+\+ Velocity transition strengths
+[END]
+
 # A step's geometry is the one SLAPAF proposes for the next step: it is paired
 # with the energy of the next step, which the table of the next call ends with.
 [GEOMTRACE]
