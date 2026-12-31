@@ -29,6 +29,11 @@ LIMIT = 5.0           # s, Mutter's check-alive-timeout
 SAMPLE = 0.5          # s between the stall log's samples
 DRAWING = re.compile(r"GLRender|ChemDisplay::|SoWxRenderArea::redraw|SoGLRenderAction|libgallium|"
                      r"libGLX|libnvidia")
+#  The 5 s limit depends on the machine: a fast one stays under it at 50,000
+#  atoms even without the repair. These calls cost 4 s of the 8 s pause on a
+#  slower one and should cost nothing, on any machine.
+AVOIDABLE = re.compile(r"GridModel::sort(Grid|Rows)|Builder::atomsOutsideView|UnitCellPanel::hasCell")
+AVOIDABLE_LIMIT = 1.0  # s, two samples
 
 
 def pauses(text):
@@ -90,6 +95,12 @@ def cases(display, work, molecules):
         print("   ", named(call)[:300])
     check(worst[1] < LIMIT, "longest pause outside drawing under %.0f s" % LIMIT,
           "%.1f s of a %.2f s pause" % (worst[1], worst[0]))
+    avoidable = [named(c) for _, _, calls in found for c in calls if AVOIDABLE.search(named(c))]
+    for call in avoidable:
+        print("   avoidable:", call[:300])
+    check(SAMPLE * len(avoidable) < AVOIDABLE_LIMIT,
+          "sorting, the view check and the cell check take under %.0f s" % AVOIDABLE_LIMIT,
+          "%.1f s in %d samples" % (SAMPLE * len(avoidable), len(avoidable)))
 
 
 def main():
