@@ -601,7 +601,7 @@ static std::vector<int> packVersion(const string& manifest)
 // <layer>/<name>/manifest.json), then the packs that come with ECCE. Of a pack
 // that comes with ECCE only one copy is used, the user's or the system's if it
 // is newer: an old download must not outlive an update of ECCE.
-static std::vector<string> packRoots()
+static std::vector<string> packRoots(std::vector<string>* shipped = nullptr)
 {
   namespace fs = ecce::fs;
   std::vector<string> layers;
@@ -667,7 +667,10 @@ static std::vector<string> packRoots()
         if (packVersion(roots[i] + "/manifest.json") > version) { newer = true; i++; }
         else roots.erase(roots.begin() + i);
       }
-      if (!newer) roots.push_back(mine);
+      if (!newer) {
+        roots.push_back(mine);
+        if (shipped) shipped->push_back(mine);
+      }
     }
   }
   return roots;
@@ -808,6 +811,54 @@ std::vector<string> Ecce::codeFragments()
   files.insert(files.end(), builtIn.begin(), builtIn.end());
 #endif
   return files;
+}
+
+#ifdef ECCE_CODE_PACKS
+// The strings of the list `key` of the outermost object of a manifest.json.
+static std::vector<string> manifestList(const string& manifest, const string& key)
+{
+  std::ifstream in(manifest.c_str());
+  const string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::vector<string> out;
+  string at, last;
+  int depth = 0;
+  bool inList = false;
+  for (size_t i = 0; i < text.size(); i++) {
+    const char c = text[i];
+    if (c == '{' || c == '[') {
+      depth++;
+      if (c == '[' && depth == 2 && at == key) inList = true;
+    } else if (c == '}' || c == ']') {
+      if (depth == 2 && inList) break;
+      depth--;
+    } else if (c == ':' && depth == 1) at = last;
+    else if (c == ',' && depth == 1) at.clear();
+    else if (c == '"') {
+      last.clear();
+      for (i++; i < text.size() && text[i] != '"'; i++) {
+        if (text[i] == '\\') i++;
+        if (i < text.size()) last += text[i];
+      }
+      if (inList && depth == 2) out.push_back(last);
+    }
+  }
+  return out;
+}
+#endif
+
+std::vector<string> Ecce::handInstalledCodes()
+{
+  std::vector<string> codes;
+#ifdef ECCE_CODE_PACKS
+  static std::vector<string> shipped;
+  static const std::vector<string> roots = packRoots(&shipped);
+  for (const string& root : roots) {
+    if (std::find(shipped.begin(), shipped.end(), root) != shipped.end()) continue;
+    for (const string& code : manifestList(root + "/manifest.json", "codes"))
+      codes.push_back(code);
+  }
+#endif
+  return codes;
 }
 
 const char* Ecce::ecceDataPath(void)

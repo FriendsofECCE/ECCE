@@ -1928,7 +1928,15 @@ calculations of them are unaffected. The setting is `Codes.Shown` in
 default: ECCE's own programs (`RefMachine::bundledCode`: ECCE-QM, -SE, -MD,
 -PW, MLP) and hand-installed packs, or `Shown:` in
 `$ECCE_HOME/siteconfig/Codes`); `Codes.Offered` holds the codes that had a row
-then, so a code added later follows the default. Every hiding list ends with
+then, so a code added later follows the default. Hand-installed = the pack in use
+comes from the user or system layer (`Ecce::handInstalledCodes`, the manifest's
+`codes`), not `data/client/packs`: a shipped pack with a `<CodeEntry>` (MOPAC,
+Vina, LAMMPS, ORCA...) is hidden until ticked, an installed newer copy of it is
+offered. `Codes.HandInstalled` (marker `packs`) holds the hand-installed codes at
+the last save: one installed since is ticked, one removed since is unticked (also
+when the user ticked it while it was installed), an untick of an installed one
+is kept. Packs are read at start, so the change shows in the next session.
+Test: `apps_packs_handinstalled`. Every hiding list ends with
 `To activate more codes, go to Edit > Preferences...` (editor bar `+N hidden`). Test hooks (Organizer
 `ECCE_TEST_ORGANIZER`): `prefs codes list|all|registered|page [hiddenfirst]|
 tick NAME on|off`; `tests/apps/code_choice_test.py`. One filter:

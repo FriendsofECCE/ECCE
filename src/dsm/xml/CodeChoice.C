@@ -60,12 +60,22 @@ bool CodeChoice::registeredCode(const string& code)
   return !MachinePreferences::itemsForCode(code).empty();
 }
 
+static const char *const kHand = "Codes.HandInstalled";  // packs then
+
+static bool handInstalled(const string& code)
+{
+  static const vector<string> codes = Ecce::handInstalledCodes();
+  return std::find(codes.begin(), codes.end(), code) != codes.end();
+}
+
 // Unasked, only ECCE's own programs are offered: a new user is not met with
-// a dozen codes they do not have. A code whose description says nothing for
-// the lists came with a pack the user installed by hand, which is choice enough.
+// a dozen codes they do not have. A pack installed by hand (user or system
+// layer), or a code whose description says nothing for the lists, is choice
+// enough; the packs that come with ECCE are not.
 static bool shownUnasked(const CodeEntry& e)
 {
-  return !e.given || RefMachine::bundledCode(e.code, "localhost");
+  return !e.given || RefMachine::bundledCode(e.code, "localhost") ||
+         handInstalled(e.code);
 }
 
 // siteconfig/Codes: one line "Shown: ECCE-QM ORCA ...", or "Shown: all".
@@ -125,6 +135,21 @@ vector<string> CodeChoice::shownCodes()
           std::find(v.begin(), v.end(), i.code) == v.end())
         v.push_back(i.code);
     }
+    // The tick goes with a pack installed by hand: installed since the choice
+    // ticks it, removed since takes it away. A choice older than the record
+    // (no "packs" marker) keeps its ticks.
+    vector<string> hand;
+    if (Preferences(PrefLabels::GLOBALPREFFILE).getStringList(kHand, hand) &&
+        !hand.empty() && hand[0] == "packs") {
+      for (const CodeEntry& i : known()) {
+        if (!i.given || RefMachine::bundledCode(i.code, "localhost")) continue;
+        const bool was = std::find(hand.begin(), hand.end(), i.code) != hand.end();
+        const bool now = handInstalled(i.code);
+        auto at = std::find(v.begin(), v.end(), i.code);
+        if (now && !was && at == v.end()) v.push_back(i.code);
+        if (!now && was && at != v.end()) v.erase(at);
+      }
+    }
     return v;
   }
   return defaultShown();
@@ -162,6 +187,10 @@ void CodeChoice::setShown(const vector<string>& codes)
   vector<string> offered;
   for (const CodeEntry& i : known()) offered.push_back(i.code);
   pref.setStringList(kOffered, offered);
+  vector<string> hand(1, "packs");
+  for (const CodeEntry& i : known())
+    if (handInstalled(i.code)) hand.push_back(i.code);
+  pref.setStringList(kHand, hand);
   pref.saveFile();
   if (g_listener) g_listener();
 }
