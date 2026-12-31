@@ -1,6 +1,6 @@
-//  BandPlot (#1188): silicon from ECCE-PW's stored output, and small models of
-//  the cases it does not have.
-//    bandplot_test tests/pw/ecce_golden/si-bands.epwout
+//  BandPlot (#1188): silicon and aluminium from ECCE-PW's stored outputs, and
+//  small models of the cases they do not have.
+//    bandplot_test tests/pw/ecce_golden/si-bands.epwout [aluminium_bands.epwout]
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -9,13 +9,16 @@
 #include "util/BandPlot.H"
 
 static int bad = 0;
-static void check(bool ok, const std::string& what)
+static bool check(bool ok, const std::string& what)
 {
   std::printf("%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) bad++;
+  return ok;
 }
 static bool near(double a, double b, double e = 1e-5) { return std::fabs(a - b) < e; }
 
+//  "Band structure: 51 points, 8 bands, 4 filled" or, for a metal,
+//  "Band structure: 101 points, 6 bands, Fermi level 7.89685 eV".
 static BandPlotInput silicon(const char *file)
 {
   BandPlotInput in;
@@ -23,7 +26,13 @@ static BandPlotInput silicon(const char *file)
   std::string line, word;
   while (std::getline(f, line) && line.compare(0, 15, "Band structure:")) {}
   std::istringstream head(line);
-  while (head >> word) if (word == "points,") head >> in.bands >> word >> in.filled;
+  std::vector<std::string> w;
+  while (head >> word) w.push_back(word);
+  for (size_t i = 0; i + 1 < w.size(); i++) {
+    if (w[i + 1] == "bands,") in.bands = std::atoi(w[i].c_str());
+    if (w[i + 1] == "filled") in.filled = std::atoi(w[i].c_str());
+    if (w[i] == "level") in.fermi = std::atof(w[i + 1].c_str());
+  }
   std::getline(f, line);
   while (std::getline(f, line) && line.compare(0, 3, "End")) {
     std::istringstream s(line);
@@ -51,6 +60,24 @@ static BandPlotInput model(std::vector<double> lower, std::vector<double> upper)
     in.energies.push_back(upper[i]);
   }
   return in;
+}
+
+//  The pieces drawBands() makes of every band, segment by segment.
+struct Drawn { int band, segment; BandPlot::Piece piece; };
+static std::vector<Drawn> drawn(const BandPlot& p)
+{
+  std::vector<Drawn> out;
+  for (int b = 0; b < p.bands(); b++)
+    for (size_t s = 0; s < p.segments().size(); s++) {
+      std::vector<double> x, y;
+      for (int i = p.segments()[s].from; i <= p.segments()[s].to; i++) {
+        x.push_back(p.x(i));
+        y.push_back(p.energy(i, b));
+      }
+      for (const BandPlot::Piece& piece : BandPlot::split(x, y, p.fillLevel(b) - p.zeroEnergy()))
+        out.push_back({b, (int)s, piece});
+    }
+  return out;
 }
 
 int main(int argc, char **argv)
@@ -144,6 +171,37 @@ int main(int argc, char **argv)
   check(cut.size() == 1 && cut[0].filled, "a flat band on the level is filled");
   check(BandPlot::split({0, 1}, {0, 1}, HUGE_VAL).size() == 1 && !BandPlot::split({0, 1}, {0, 1}, -HUGE_VAL)[0].filled &&
         BandPlot::split({}, {}, 0).empty(), "wholly filled, wholly empty, nothing");
+
+  //  What the panel draws: silicon one colour per band, as before #1524.
+  bool whole = true;
+  for (const Drawn& d : drawn(si)) whole = whole && d.piece.filled == (d.band < 4);
+  check(whole && drawn(si).size() == (size_t)si.bands() * si.segments().size(), "Si: every band drawn whole, 4 blue and 4 orange");
+
+  //  Aluminium, the stored example (#1524): bands 2 and 3 cross the Fermi level.
+  if (argc > 2) {
+    const BandPlot al(silicon(argv[2]));
+    check(al.problem().empty() && al.points() == 101 && al.bands() == 6 && al.zero() == BandPlot::FERMI &&
+          near(al.zeroEnergy(), 7.89685) && al.crossing() == std::vector<int>({1, 2}), "Al: 101 points, 6 bands, 2 and 3 cross E_F");
+    check(near(al.fillLevel(), 7.89685) && al.fillLevel(1) == al.fillLevel(), "Al: filled up to the Fermi level, band by band");
+    int pieces[6][2] = {};
+    bool sides = true, meet = true;
+    const std::vector<Drawn> d = drawn(al);
+    for (size_t i = 0; i < d.size(); i++) {
+      const BandPlot::Piece& p = d[i].piece;
+      pieces[d[i].band][p.filled]++;
+      for (double y : p.y) sides = sides && (p.filled ? y <= 1e-12 : y >= -1e-12);
+      //  A change of colour inside one band sits on E_F, and the two pieces share the point.
+      if (i + 1 < d.size() && d[i + 1].band == d[i].band && d[i + 1].segment == d[i].segment && d[i + 1].piece.filled != p.filled)
+        meet = meet && p.y.back() == 0 && d[i + 1].piece.y.front() == 0 && p.x.back() == d[i + 1].piece.x.front();
+    }
+    check(sides, "Al: blue never above E_F, orange never below");
+    check(meet, "Al: each change of colour is at the interpolated crossing, on E_F");
+    check(pieces[0][1] > 0 && pieces[0][0] == 0, "Al: band 1 all blue");
+    check(pieces[1][1] > 0 && pieces[1][0] > 0 && pieces[2][1] > 0 && pieces[2][0] > 0,
+          "Al: bands 2 and 3 blue below E_F and orange above (" + std::to_string(pieces[1][1]) + "/" +
+          std::to_string(pieces[1][0]) + ", " + std::to_string(pieces[2][1]) + "/" + std::to_string(pieces[2][0]) + " pieces)");
+    check(pieces[3][1] + pieces[4][1] + pieces[5][1] == 0 && pieces[3][0] > 0, "Al: bands 4-6 all orange");
+  }
   std::printf(bad ? "%d FAILED\n" : "PASSED\n", bad);
   return bad != 0;
 }

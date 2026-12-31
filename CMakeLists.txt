@@ -3503,7 +3503,8 @@ target_link_libraries(atommap_cli PRIVATE eccetdat ecceutil)
 add_executable(bandplot_test tests/bands/bandplot_test.C)
 target_link_libraries(bandplot_test PRIVATE ecceutil ${XercesC_LIBRARIES})
 add_test(NAME bandplot COMMAND bandplot_test
-         ${CMAKE_SOURCE_DIR}/tests/pw/ecce_golden/si-bands.epwout)
+         ${CMAKE_SOURCE_DIR}/tests/pw/ecce_golden/si-bands.epwout
+         ${CMAKE_SOURCE_DIR}/data/client/examples/genchem/metals-semiconductors-insulators/eccepw-aluminium_bands/aluminium_bands.epwout)
 # NWChem's own .prp and .pmf files (#869). The .prp is from a run, the .pmf
 # files are made from the columns the old plot script read.
 add_executable(nwchem_md_files_test tests/mdanalysis/nwchem_md_files_test.C)
