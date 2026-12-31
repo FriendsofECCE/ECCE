@@ -168,7 +168,7 @@ function loadResourceQueueFields() {
     "resource-queue-gpu-types": "gpuTypes", "resource-queue-request-lines": "requestLines",
     "resource-queue-gpu-request": "gpuRequest",
   };
-  for (const [id, key] of Object.entries(fields)) $(id).value = queue[key] ?? (id.includes("number") || id.includes("processors") || id.includes("cpu") || id.includes("memory") || id.includes("scratch") || id.includes("gpus") ? 0 : "");
+  for (const [id, key] of Object.entries(fields)) $(id).value = queue[key] ?? (id.includes("number") || id.includes("processors") || id.includes("cpu") || id.includes("memory") || id.includes("scratch") ? 0 : "");
 }
 const saveComputeResource = (values, itemId = "") => post(itemId
   ? `/api/catalog/compute-resources/${encodeURIComponent(itemId)}`
@@ -687,10 +687,12 @@ $("resource-queue-save").addEventListener("click", () => {
       minScratch: Number($("resource-queue-min-scratch").value || 0),
       defScratch: Number($("resource-queue-default-scratch").value || 0),
       memUnits: $("resource-queue-memory-units").value,
-      maxGpus: Number($("resource-queue-max-gpus").value || 0),
+      requestLines: $("resource-queue-request-lines").value };
+    // GPU fields only when given: a written maxGpus of 0 zeroes a client's GPUs (#1597).
+    if ($("resource-queue-max-gpus").value.trim() !== "") Object.assign(fields, {
+      maxGpus: Number($("resource-queue-max-gpus").value),
       gpuTypes: $("resource-queue-gpu-types").value,
-      requestLines: $("resource-queue-request-lines").value,
-      gpuRequest: $("resource-queue-gpu-request").value };
+      gpuRequest: $("resource-queue-gpu-request").value });
     if (!fields.name) throw new Error("Queue name is required.");
     const index = queues.findIndex((queue) => queue.name === fields.name);
     if (index < 0) queues.push(fields); else queues[index] = fields;

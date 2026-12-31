@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
-from .profiles import (ProfileError, combine_profiles, empty_profile, load_profile,
-                       normalize_profile, save_profile)
+from .profiles import (VERSION as PROFILE_VERSION, ProfileError, combine_profiles,
+                       empty_profile, load_profile, normalize_profile, save_profile)
 from .codes import available_codes
 from .store import Store, StoreError
 
@@ -983,7 +983,7 @@ class AdminService:
         if entry is None:
             raise ValueError("No compute resource with that ID.")
         candidate = {
-            "format": "ecce-configuration", "version": 2,
+            "format": "ecce-configuration", "version": PROFILE_VERSION,
             "dataServers": [], "computeResources": [entry], "jobCreationCodes": [],
         }
         return normalize_profile(candidate)["computeResources"][0]
@@ -1060,7 +1060,8 @@ class AdminService:
             return self._save_compute_resource(values, item_id)
 
     def _save_compute_resource(self, values: dict[str, Any], item_id: str) -> dict[str, Any]:
-        text_fields = ("name", "host", "vendor", "model", "processor", "queueManager")
+        # The one save path for the web dashboard and the Textual screen.
+        text_fields = ("name", "host", "queueManager")
         if any(not isinstance(values.get(field, ""), str) for field in text_fields):
             raise ValueError("Compute resource text fields must be strings.")
         entry = {field: values.get(field, "") for field in text_fields}
@@ -1078,14 +1079,29 @@ class AdminService:
                 raise ValueError(f"{field} must be a JSON list.")
             entry[field] = values.get(field, [])
 
-        candidate = {
-            "format": "ecce-configuration", "version": 2,
-            "dataServers": [], "computeResources": [entry], "jobCreationCodes": [],
-        }
-        entry = normalize_profile(candidate)["computeResources"][0]
         catalog = self.store.load_catalog()
         if item_id and item_id not in catalog["computeResources"]:
             raise ValueError("The compute resource no longer exists.")
+        # Neither editor shows these (#1286); keep what the client profile set.
+        old = catalog["computeResources"].get(item_id, {}) if item_id else {}
+        for field in ("moreSettings", "runDirectory"):
+            if field in values:
+                entry[field] = values[field]
+            elif field in old:
+                entry[field] = old[field]
+        old_codes = {code["name"]: code for code in old.get("codes", [])}
+        entry["codes"] = [dict(code) if isinstance(code, dict) else code for code in entry["codes"]]
+        for code in entry["codes"]:
+            if not isinstance(code, dict) or not isinstance(code.get("name"), str):
+                continue  # normalize_profile reports it
+            kept = old_codes.get(code["name"]) or {}
+            if "moreSettings" in kept and "moreSettings" not in code:
+                code["moreSettings"] = kept["moreSettings"]
+        candidate = {
+            "format": "ecce-configuration", "version": PROFILE_VERSION,
+            "dataServers": [], "computeResources": [entry], "jobCreationCodes": [],
+        }
+        entry = normalize_profile(candidate)["computeResources"][0]
         for other_id, other in catalog["computeResources"].items():
             if other_id != item_id and other["name"].casefold() == entry["name"].casefold():
                 raise ValueError(f"A compute resource named '{entry['name']}' already exists.")
