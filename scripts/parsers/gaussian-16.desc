@@ -404,7 +404,7 @@ End=\* Total \*
 
 [FERMICON]
 Script=gaussian-16.fermicon
-Begin=Fermi Contact
+Begin=Fermi
 Skip=2
 Frequency=first
 End=-------------------
