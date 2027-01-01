@@ -83,6 +83,8 @@ if(XTB_PYTHON3)
   add_test(NAME eccese_host_guest COMMAND ${XTB_PYTHON3} ${_xtb_tests}/host_guest_test.py $<TARGET_FILE:ecce-se>
            $<$<TARGET_EXISTS:ecce-docksplit>:$<TARGET_FILE:ecce-docksplit>>)
   set_tests_properties(eccese_host_guest PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=2" TIMEOUT 600)
+  add_test(NAME eccese_bond_orders COMMAND ${XTB_PYTHON3} ${_xtb_tests}/bond_orders_test.py $<TARGET_FILE:ecce-se>)
+  set_tests_properties(eccese_bond_orders PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=2" TIMEOUT 300)
   add_test(NAME eccese_ts COMMAND ${XTB_PYTHON3} ${_xtb_tests}/ts_test.py $<TARGET_FILE:ecce-se>)
   set_tests_properties(eccese_ts PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=2" TIMEOUT 120)
 endif()

@@ -32,6 +32,7 @@ struct Options {
   double cavityScale = 1.2;  // of the van der Waals radii
   int cavityPoints = 50;    // of the surface on a carbon atom, others in proportion
   bool gradient = false;
+  bool bondOrders = false;  // Mayer's, of the converged density
 };
 
 struct Result {
@@ -44,6 +45,7 @@ struct Result {
   Eigen::Vector3d dipole{0, 0, 0};  // e bohr, about the origin of the coordinates
   double gap = 0;                   // hartree
   Eigen::Matrix3Xd gradient;        // hartree/bohr, if asked for
+  Eigen::MatrixXd bondOrders;       // atom by atom, upper triangle, if asked for
 };
 
 // Throws std::runtime_error for an element without parameters. state: the
