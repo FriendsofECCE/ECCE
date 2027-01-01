@@ -3592,6 +3592,8 @@ add_test(NAME energy_unit_choice COMMAND energy_unit_choice_test)
 add_executable(atommap_test tests/atommap/atommap_test.C)
 target_link_libraries(atommap_test PRIVATE eccetdat ecceutil)
 add_test(NAME atommap COMMAND atommap_test ${CMAKE_SOURCE_DIR})
+# Fragment links TChartOfNuclides, whose file-static TPerTab reads $ECCE_HOME before main
+set_tests_properties(atommap PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 # Numbers on the bonds (#576)
 add_executable(bondnumbers_test tests/bondnumbers/bondnumbers_test.C)
 target_include_directories(bondnumbers_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -3603,6 +3605,7 @@ add_executable(modellabels_test tests/modellabels/modellabels_test.C)
 target_include_directories(modellabels_test PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(modellabels_test PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
 add_test(NAME modellabels COMMAND modellabels_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(modellabels PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 # Tools > Compare Energies (#573): the wx-free analysis
 add_executable(compare_energies_test tests/compareenergies/compare_energies_test.C
   src/apps/organizer/CompareEnergies.C)
