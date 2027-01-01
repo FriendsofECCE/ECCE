@@ -50,6 +50,56 @@ def link(source, target):
         link(source + "_cpp", target + "_cpp")
 
 
+def _cacheOption(build, name):
+    """The value of a boolean option in the build's CMakeCache.txt, or None."""
+    try:
+        with open(os.path.join(build, "CMakeCache.txt"), errors="replace") as h:
+            for line in h:
+                if line.startswith(name + ":"):
+                    return line.split("=", 1)[1].strip().upper() in ("ON", "TRUE", "YES", "1")
+    except OSError:
+        pass
+    return None
+
+
+def builtInCodes(home, build):
+    """Give a tree install the data/client/config/codes of an ECCE_CODE_PACKS=OFF build.
+
+    Without packs the codes are registered only from that folder, which the
+    install fills from packs/<name>/resource.xml (CMakeLists.txt); the source
+    tree has no such folder, so a tree install would lack NWChem, ORCA, ...
+    data/client and its config/ become folders of links to the tree.
+    """
+    if _cacheOption(build, "ECCE_CODE_PACKS") is not False:
+        return
+    codes = {}
+    for spec in sorted(glob.glob(os.path.join(REPO, "packs", "*", "pack.txt"))):
+        folder = os.path.dirname(spec)
+        keys = {}
+        with open(spec) as h:
+            for line in h:
+                words = line.split("#", 1)[0].split()
+                if len(words) >= 2:
+                    keys[words[0]] = words[1]
+        if keys.get("pack_only") == "yes":
+            continue
+        if "offer" in keys and not _cacheOption(build, keys["offer"]):
+            continue
+        if os.path.exists(os.path.join(folder, "resource.xml")):
+            codes[os.path.basename(folder) + ".xml"] = os.path.join(folder, "resource.xml")
+    client = os.path.join(home, "data", "client")
+    tree = os.path.join(REPO, "data", "client")
+    os.unlink(client)
+    for sub in ("", "config"):
+        os.makedirs(os.path.join(client, sub))
+        for name in os.listdir(os.path.join(tree, sub)):
+            if not (sub == "" and name == "config"):
+                os.symlink(os.path.join(tree, sub, name), os.path.join(client, sub, name))
+    os.makedirs(os.path.join(client, "config", "codes"))
+    for name, source in codes.items():
+        os.symlink(source, os.path.join(client, "config", "codes", name))
+
+
 def treeInstall(state, build):
     """An install directory made only of the build and source trees."""
     home = os.path.join(state, "tree-install")
@@ -81,6 +131,7 @@ def treeInstall(state, build):
     link(os.path.join(REPO, "scripts"), os.path.join(home, "scripts"))
     link(os.path.join(REPO, "data", "admin"), os.path.join(home, "data", "admin"))
     link(os.path.join(REPO, "data", "client"), os.path.join(home, "data", "client"))
+    builtInCodes(home, build)
     link(os.path.join(REPO, "third_party", "minff", "unit_cells"),
          os.path.join(home, "data", "minff", "unit_cells"))
     link(os.path.join(REPO, "packaging", "dataserver", "httpd.conf.ecce"),
