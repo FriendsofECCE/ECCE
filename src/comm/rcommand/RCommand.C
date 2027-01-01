@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <string.h>
+#include <ctype.h> // tolower
 #include <stdarg.h> // va_start
 #include <sys/socket.h>
 
@@ -888,6 +889,23 @@ string RCommand::whereami(void)
   return whereami;
 }
 
+// Host names are case-insensitive (DNS): macOS's uname gives
+// "Name-MacBook.local" while the resolver, and so the registered machine,
+// gives "name-macbook.local". Compares the first n bytes (all when n is npos).
+static bool sameHostPrefix(const string& a, const string& b,
+                           size_t n = string::npos)
+{
+  if (n == string::npos) {
+    if (a.size() != b.size()) return false;
+    n = a.size();
+  }
+  if (a.size() < n || b.size() < n) return false;
+  for (size_t i = 0; i < n; i++)
+    if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i]))
+      return false;
+  return true;
+}
+
 bool RCommand::isRemote(const string& machine, const string& remShell,
                         const string& userName)
 {
@@ -906,16 +924,16 @@ bool RCommand::isRemote(const string& machine, const string& remShell,
     // needs working key-based authentication to yourself for something
     // that should never leave the process. siteconfig/Machines ships such
     // an entry, since a shipped file cannot know the hostname it lands on.
-    bool loopback = (machine=="localhost" ||
-                     machine=="localhost.localdomain" ||
+    bool loopback = (sameHostPrefix(machine, "localhost") ||
+                     sameHostPrefix(machine, "localhost.localdomain") ||
                      machine=="127.0.0.1" || machine=="::1");
 
     if (whereami != "" || loopback)
       localFlag = (loopback || machine=="" || machine=="-f" ||
-                   machine=="system" || machine==whereami ||
+                   machine=="system" || sameHostPrefix(machine, whereami) ||
                    (whereami != "" &&
                     machine.length()>whereami.length() &&
-                    machine.substr(0,whereami.length())==whereami &&
+                    sameHostPrefix(machine, whereami, whereami.length()) &&
                     machine[whereami.length()]=='.'));
 
     if (localFlag)
