@@ -8076,6 +8076,16 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_psi4 PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # #1540, #1545: OpenMolcas and GPAW (code packs) run for real through Launch;
+  # skipped (77) without pymolcas or gpaw.
+  foreach(_code openmolcas gpaw)
+    add_test(NAME launch_${_code}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/${_code}_test.py
+                     --build ${CMAKE_BINARY_DIR}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+    set_tests_properties(launch_${_code} PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  endforeach()
   # #329: CP2K, silicon and a NiO+U optimisation, created and run through
   # Launch in a local data folder; skipped (77) without cp2k.psmp and mpirun.
   add_test(NAME launch_cp2k
