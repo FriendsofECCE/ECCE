@@ -9229,6 +9229,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/slurm_pending_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_slurm_pending PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  # SGE: a suspended, rescheduled or held job is alive; job 12 is not job 120.
+  add_test(NAME launch_sge_states
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/sge_states_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_sge_states PROPERTIES TIMEOUT 600)
   add_test(NAME launch_machines
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/machines_test.py
