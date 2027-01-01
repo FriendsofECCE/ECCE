@@ -17,6 +17,7 @@
 ##scf.convergenceenergy.value##
 ##scf.convergencegradient.value##
 ##scf.convergenceiterations##
+%.7f\n
 %19s
 %20.8f
 %d
@@ -273,6 +274,9 @@ es.runtype.esp.userestraints
 es.runtype.geomopt.
 es.runtype.geomopt.convergence
 es.runtype.geomopt.convergencegradient.value
+es.runtype.polar.optrot
+es.runtype.polar.optrotgauge
+es.runtype.polar.optrotwavelength
 es.runtype.property.
 es.theory.correlorb.frozencorevalue
 es.theory.dft.
@@ -345,6 +349,7 @@ geomopt_convergencegradient
 geovib
 gga
 giao
+giao\n
 gill
 gill96
 gmax
@@ -407,6 +412,7 @@ lattice_vectors\n
 latticevectors
 lc-wpbe
 lee-yang-parr
+length
 level
 levelshiftsize
 levloff
@@ -498,6 +504,7 @@ optimize
 optimized
 optx
 or
+orbeta\n
 os.strerror
 other
 output
@@ -534,8 +541,10 @@ r
 r2scan
 range
 rb
+rdft
 readcnstrntfile
 replace
+response
 restrain
 restraint
 revision:
@@ -651,6 +660,8 @@ u|ro
 v
 value
 vectors
+velocity
+velocity\n
 vib
 vibration
 vs98

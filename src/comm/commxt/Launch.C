@@ -12,6 +12,7 @@
 #include <chrono>
 #include <thread>
 #include <cctype>
+#include <cstring>
 #include <set>
 #include <algorithm>
 #include <cerrno>
@@ -4025,6 +4026,17 @@ bool Launch::startJobStore(const string& importDir)
     //  into it.
     clientCmd += " > " + RCommand::quotePath(p_cache->directory + "/eccejobmaster.log") + " 2>&1 &";
 
+    // eccejobmaster gives the credential handoff 10 s from its start, and a
+    // store without credentials cannot read the calculation.  So the state
+    // writes (several data server requests) and the credentials (the GUI
+    // fetches them on its main thread) come before it is started, not
+    // between its start and the handoff.
+    // Credentials first: should fetching them fail, nothing says "submitted".
+    string credentials = authPipeData ? authPipeData()
+                                      : AuthCache::getCache().pipeData();
+    const ResourceDescriptor::RUNSTATE stateBefore = p_taskjob->getState();
+    updateState();
+
 
 #if (!defined(INSTALL) && defined(DEBUG))
     cout << "Start eccejobmaster with system(" << clientCmd << ")" << endl;
@@ -4068,20 +4080,17 @@ bool Launch::startJobStore(const string& importDir)
     if (status<<8 != 0) {
       ret = false;
       p_lastMessage = "Unable to start eccejobmaster with: " + clientCmd;
+      // Nothing will move a "submitted" calculation on: put back its state.
+      if (stateBefore >= ResourceDescriptor::STATE_CREATED &&
+          stateBefore <= ResourceDescriptor::STATE_READY &&
+          p_taskjob->getState() == ResourceDescriptor::STATE_SUBMITTED)
+        p_taskjob->setState(stateBefore);
     }
 
-    // updateState() used to run unconditionally here, even when
-    // eccejobmaster failed to start -- confirmed live, directly: this
-    // left a calculation stuck showing "submitted" forever after a
-    // failed launch, with no monitoring process actually running to
-    // ever move it out of that state again. Only advance the state on
-    // an eccejobmaster launch that actually succeeded.
-    if (ret)
-      updateState();
-
     // Write the current authentication cache to a pipe for eccejobmaster
-    AuthCache::pipeOutData(pipeName, authPipeData ? authPipeData()
-                                     : AuthCache::getCache().pipeData());
+    if (ret) AuthCache::pipeOutData(pipeName, credentials);
+    if (!credentials.empty())
+      memset(&credentials[0], 0, credentials.size());
   }
 
   return ret;

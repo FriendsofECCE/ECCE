@@ -217,11 +217,17 @@ def propsOf(project):
     found = {}
     for base, dirs, _files in os.walk(project):
         name = os.path.basename(base)
-        if "Props" in dirs:
-            found[name] = set(os.listdir(os.path.join(base, "Props")))
-            dirs[:] = []
-        elif name in COMPUTATIONAL or name in GENCHEM:
-            found[name] = studyProps(base)
+        #  The import builds each calculation as <name>-example-new and renames
+        #  it when complete (StoredCalcCopy.C), so a folder seen here can be
+        #  gone a moment later; the next poll sees it under its final name.
+        try:
+            if "Props" in dirs:
+                found[name] = set(os.listdir(os.path.join(base, "Props")))
+                dirs[:] = []
+            elif name in COMPUTATIONAL or name in GENCHEM:
+                found[name] = studyProps(base)
+                dirs[:] = []
+        except FileNotFoundError:
             dirs[:] = []
     return found
 

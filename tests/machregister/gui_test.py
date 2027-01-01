@@ -159,8 +159,29 @@ class Env:
                      self.root, "script"))
         e.pop("ECCE_REMOTE_SERVER", None)
         e.setdefault("ECCE_REALUSER", "tester")   # the wrappers always set it
+        if e.get("ECCE_PACK_DIRS"):
+            e["ECCE_PACK_DIRS"] = self.packLayers(e["ECCE_PACK_DIRS"])
         e.update(extra or {})
         return e
+
+    def packLayers(self, dirs):
+        """The build's packs laid out as an install has them: those that come
+        with ECCE in the shipped layer, the rest in the user's.  The fixture
+        puts all in one folder, where each would count as installed by hand
+        and be listed without a tick (CodeChoice), GROMACS included."""
+        base = os.path.join(self.root, "packs")
+        layers = [os.path.join(base, n) for n in ("user", "system", "shipped")]
+        if not os.path.isdir(base):
+            with open(os.path.join(REPO, "packs", "preinstalled.txt")) as f:
+                shipped = {l.strip() for l in f if l.strip() and not l.startswith("#")}
+            for d in layers:
+                os.makedirs(d)
+            for src in [d for d in dirs.split(os.pathsep) if os.path.isdir(d)]:
+                for name in os.listdir(src):
+                    dest = os.path.join(layers[2] if name in shipped else layers[0], name)
+                    if not name.startswith(".") and not os.path.lexists(dest):
+                        os.symlink(os.path.join(src, name), dest)
+        return os.pathsep.join(layers)
 
 
 #  Codes that are offered only while their pack is installed (#475); a flag-ON

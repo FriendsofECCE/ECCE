@@ -1241,8 +1241,10 @@ static void updateRunFolderCopy(void)
   keep.push_back("Outputs");
   string err;
   const string parent = tmpStorage + "/.ecce-runcopy";
+  // The end state is stored after this (see leaveRunFolder), so it is given.
   const string root = RunFolderCopy::stage(EcceURL(cpCalcURL), parent, keep,
-                                           RCommand::whereami(), "", err);
+                                           RCommand::whereami(),
+                                           ResourceUtils::stateToString(endState), err);
   bool ok = !root.empty();
   vector<RunFolderCopy::Batch> bs;
   if (ok) bs = RunFolderCopy::batches(root);
@@ -1301,9 +1303,36 @@ static bool endStateStore(int exitStatus)
 }
 
 
+// Done with the run folder before the final state is stored: Reset for Rerun
+// and Launch can follow the moment it shows, and the new job's monitor files
+// go where this store's rm would take them.
+static void leaveRunFolder(void)
+{
+  if (remoteconn == (RCommand*)0) return;
+  if (gKilledLocally) {
+    // A newer store owns the run directory and the login; this one only
+    // lets go of its own stream.
+    remoteconn->stopStream();
+    return;
+  }
+  if (!remoteconn->isOpen()) return;
+  // The monitor stream may still hold the login (a kill message).
+  remoteconn->stopStream();
+  updateRunFolderCopy();
+  (void)remoteconn->exec("\\rm -f eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf "
+                         "eccejobmonitor.propbuf *.desc");
+  delete remoteconn;
+  remoteconn = (RCommand*)0;
+}
+
+
 int cleanup(int exitStatus)
 {
   bool stateStored = true;
+  // Stored before the state, so that a reader never sees a final state
+  // without its reason.
+  bool haveReason = false;
+  string finalReason;
 
   // Before the final state: the Organizer reads the snapshot when the
   // state change arrives.
@@ -1400,21 +1429,10 @@ int cleanup(int exitStatus)
     if (wasComplete && !incomplete.empty())
       endState = ResourceDescriptor::STATE_UNSUCCESSFUL;
 
-    stateStored = endStateStore(exitStatus);
-
-    // special STTR reaction rate study logic to reset the state of all
-    // follow-on tasks to force input file regeneration because it's likely
-    // the chemical system has changed (GEOMTRACE property)
-    Resource* parent =
-              EDSIFactory::getResource(calculation->getURL().getParent());
-    if (parent && endState>=ResourceDescriptor::STATE_COMPLETED &&
-        parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
-      calculation->resetReactionTasks();
-    }
-
+    haveReason = true;
     if (wasComplete && !incomplete.empty()) {
       if (!gMaybeOld.empty()) incomplete += " " + maybeOldNote(3);
-      recordStatusReason(incomplete);
+      finalReason = incomplete;
     } else if (endState == ResourceDescriptor::STATE_UNSUCCESSFUL) {
       // By now interactGetFiles() (called from run(), before cleanup())
       // has already fetched the calc's output files into tmpStorage, so
@@ -1491,16 +1509,15 @@ int cleanup(int exitStatus)
       if (!gMaybeOld.empty())
         reason += " " + maybeOldNote(3);
 
-      recordStatusReason(reason);
+      finalReason = reason;
     } else if ((endState == ResourceDescriptor::STATE_FAILED ||
                 endState == ResourceDescriptor::STATE_SYSTEM_FAILURE) &&
                !gFailReason.empty()) {
-      recordStatusReason(gFailReason + (notStored.empty() ? "" : "  ") +
-                         notStored);
+      finalReason = gFailReason + (notStored.empty() ? "" : "  ") + notStored;
     } else if (endState == ResourceDescriptor::STATE_KILLED) {
       // The reason given with the user's cancel (ecce-terminate --reason);
       // empty when none was given, which clears any earlier text as before.
-      recordStatusReason(calculation->killReason());
+      finalReason = calculation->killReason();
     } else {
       // A normal CREST end can still be a result to question (#831); the
       // state stays Complete (Loaded for an import), the reason is shown as
@@ -1521,7 +1538,26 @@ int cleanup(int exitStatus)
         warn += (warn.empty() ? "" : " ") + maybeOldNote(3);
       string held;
       if (heldValuesCheck(endState, held)) warn = HeldValues::with(warn, held);
-      recordStatusReason(warn);
+      finalReason = warn;
+    }
+  }
+
+  if (haveReason)
+    recordStatusReason(finalReason);
+  if (exitStatus == 0)
+    leaveRunFolder();
+
+  if (endState != ResourceDescriptor::STATE_ILLEGAL) {
+    stateStored = endStateStore(exitStatus);
+
+    // special STTR reaction rate study logic to reset the state of all
+    // follow-on tasks to force input file regeneration because it's likely
+    // the chemical system has changed (GEOMTRACE property)
+    Resource* parent =
+              EDSIFactory::getResource(calculation->getURL().getParent());
+    if (parent && endState>=ResourceDescriptor::STATE_COMPLETED &&
+        parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
+      calculation->resetReactionTasks();
     }
   }
 
@@ -1538,20 +1574,6 @@ int cleanup(int exitStatus)
     WaitingJobs::remove(cpCalcURL);
 
   if (exitStatus == 0) {
-    if (gKilledLocally) {
-      // A newer store owns the run directory and the login; this one only
-      // lets go of its own stream.
-      if (remoteconn != (RCommand*)0)
-        remoteconn->stopStream();
-    } else if (remoteconn != (RCommand*)0 && remoteconn->isOpen()) {
-      // The monitor stream may still hold the login (a kill message).
-      remoteconn->stopStream();
-      updateRunFolderCopy();
-      (void)remoteconn->exec("\\rm -f eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf "
-                             "eccejobmonitor.propbuf *.desc");
-      delete remoteconn;
-    }
-
     exitMessaging();
 
     if (localconn != (RCommand*)0)

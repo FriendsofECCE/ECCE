@@ -3592,6 +3592,8 @@ add_test(NAME energy_unit_choice COMMAND energy_unit_choice_test)
 add_executable(atommap_test tests/atommap/atommap_test.C)
 target_link_libraries(atommap_test PRIVATE eccetdat ecceutil)
 add_test(NAME atommap COMMAND atommap_test ${CMAKE_SOURCE_DIR})
+# Fragment links TChartOfNuclides, whose file-static TPerTab reads $ECCE_HOME before main
+set_tests_properties(atommap PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 # Numbers on the bonds (#576)
 add_executable(bondnumbers_test tests/bondnumbers/bondnumbers_test.C)
 target_include_directories(bondnumbers_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -3603,6 +3605,7 @@ add_executable(modellabels_test tests/modellabels/modellabels_test.C)
 target_include_directories(modellabels_test PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(modellabels_test PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
 add_test(NAME modellabels COMMAND modellabels_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(modellabels PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 # Tools > Compare Energies (#573): the wx-free analysis
 add_executable(compare_energies_test tests/compareenergies/compare_energies_test.C
   src/apps/organizer/CompareEnergies.C)
@@ -4470,6 +4473,16 @@ target_link_libraries(authcache_deferral_test PRIVATE eccercmd
   ${XercesC_LIBRARIES})
 add_test(NAME authcache-deferral COMMAND authcache_deferral_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(authcache-deferral PROPERTIES TIMEOUT 60)
+
+# This computer's name in another case is not a remote host (macOS uname vs
+# the registered, resolver-lowercased name).
+add_executable(host_case_test tests/hostcase/host_case_test.C)
+target_include_directories(host_case_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(host_case_test PRIVATE eccercmd
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME host_case COMMAND host_case_test)
+set_tests_properties(host_case PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 endif()
 
 # tests/tls -- https data-server client (#236): pinned certificate, CA mode
@@ -5376,6 +5389,25 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_examples_upgrade PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Every General Chemistry example opens in the Viewer, for a new user and
+  # after the top-up of a 9.7 copy: the students' first use of ECCE.
+  foreach(_arm fresh upgrade)
+    add_test(NAME apps_genchem_open_${_arm}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/genchem_open_test.py
+                     --arm ${_arm}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(apps_genchem_open_${_arm} PROPERTIES TIMEOUT 7200
+                         SKIP_RETURN_CODE 77 LABELS long)
+  endforeach()
+  # The same top-up for a 9.6.1 user, whose copies carry no stamp (v9.6.1).
+  add_test(NAME apps_genchem_open_upgrade_96
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/genchem_open_test.py
+                   --arm upgrade --from 1d815fb1512f94f51cdbdeb8a979b73d75c9baf8
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_genchem_open_upgrade_96 PROPERTIES TIMEOUT 7200
+                       SKIP_RETURN_CODE 77 LABELS long)
   # A 9.4 user's state (local data, per-user data server, own server) after
   # the upgrade; skips (77) unless ECCE_TEST_OLD_HOME/ECCE_TEST_OLD_WRAPPERS
   # point at an installed 9.4.
@@ -9038,6 +9070,20 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_two_reconnects PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Reset for Rerun + Launch the moment the state is final: the old store
+  # has left the run folder by then.
+  add_test(NAME launch_rerun_at_once
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/rerun_at_once_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  add_test(NAME launch_rerun_at_once_server
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/rerun_at_once_test.py
+                   --build ${CMAKE_BINARY_DIR} --server
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_rerun_at_once launch_rerun_at_once_server
+                       PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # An output file that cannot be copied back is named, not Complete.
   add_test(NAME launch_copy_back_short
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -10351,6 +10397,10 @@ if(UNIX AND PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}_test.py)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
+  # 25 windows of 100 ps, each mdrun on 4 threads: 43-53 min on an idle
+  # machine, so the stretched 900 s left no room, and without PROCESSORS a
+  # parallel ctest put other tests on its cores.
+  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
   set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)

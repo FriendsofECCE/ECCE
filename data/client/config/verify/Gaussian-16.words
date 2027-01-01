@@ -54,6 +54,8 @@ $theory
 3pd
 4-31g
 50-50
+589.3nm\n
+589\.3nm\n
 5d
 6-21g
 6-31++g
@@ -262,6 +264,7 @@ could
 couldn't
 counterpoise
 cp
+cphf
 createcheckpoint
 criticalpoints
 cs
@@ -343,6 +346,7 @@ es.runtype.gradient.method
 es.runtype.irc.
 es.runtype.irc.direction
 es.runtype.polar.method
+es.runtype.polar.optrot
 es.runtype.vibration.
 es.runtype.vibration.anharmonic
 es.runtype.vibration.computeraman
@@ -562,6 +566,7 @@ opbe
 open
 opt
 options:
+optrot
 optx
 or
 orbitalguesscards
@@ -615,6 +620,7 @@ r
 raman
 range
 rccd
+rdfreq
 rdft
 read
 readfc
