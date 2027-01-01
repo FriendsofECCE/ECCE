@@ -120,6 +120,13 @@ JOB_STATE_RUNNING = 0x2
 JOB_STATE_DONE = 0x4
 JOB_STATE_NONE = 0x8
 
+# Slurm states of a job that is still alive: a suspended, held or requeued
+# job (or one whose nodes are still booting) waits, a job being signalled or
+# staged out still runs. Neither may be taken for a finished job.
+SLURM_ALIVE_WAITING = ('SUSPENDED', 'STOPPED', 'CONFIGURING', 'REQUEUED',
+                       'REQUEUE_HOLD', 'REQUEUE_FED', 'RESV_DEL_HOLD')
+SLURM_ALIVE_RUNNING = ('SIGNALING', 'RESIZING', 'STAGE_OUT')
+
 # return values from file checking; cannot conflict with JOB_STATE_*
 FILE_EXISTS_1 = 0x100
 FILE_EXISTS_2 = 0x200
@@ -2131,6 +2138,12 @@ def JobCheck(job_id, q, file_name):
                     status = JOB_STATE_PENDING
                     SlurmQueueSend(job_id_s)
                     break
+                elif state in SLURM_ALIVE_WAITING:
+                    status = JOB_STATE_PENDING
+                    break
+                elif state in SLURM_ALIVE_RUNNING:
+                    status = JOB_STATE_RUNNING
+                    break
                 elif state in ('COMPLETING', 'COMPLETED'):
                     SlurmEndTime(job_id_s)
                     status = JOB_STATE_DONE
@@ -2152,6 +2165,12 @@ def JobCheck(job_id, q, file_name):
                             elif state2 == 'PENDING':
                                 status = JOB_STATE_PENDING
                                 SlurmQueueSend(job_id_s)
+                                break
+                            elif state2 in SLURM_ALIVE_WAITING:
+                                status = JOB_STATE_PENDING
+                                break
+                            elif state2 in SLURM_ALIVE_RUNNING:
+                                status = JOB_STATE_RUNNING
                                 break
                             elif state2 == 'COMPLETING':
                                 status = JOB_STATE_DONE

@@ -121,6 +121,10 @@ class Gpaw(Generator):
             args = [b"mode='fd'", b'h=%g' % spacing]
         args += [b"xc='%s'" % xc]
         if periodic:
+            # The slab of SJM is not periodic along z, and GPAW refuses
+            # k-points along a non-periodic axis.
+            if sjm:
+                kpts = kpts[:2] + [b'1']
             args.append(b'kpts=(%s)' % b', '.join(kpts))
         args += [b'occupations=' + occupations, b'charge=%d' % self.charge]
         if spinpol:
