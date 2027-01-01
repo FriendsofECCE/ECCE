@@ -8157,6 +8157,21 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_mlp PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # ECCE-ML, the real program, through Launch with a small model of the tree;
+  # every MLP run type.  Skipped (77) without ECCE_BUILD_ML.
+  add_test(NAME launch_ecceml
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/ecceml_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_ecceml PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # ECCE-SE through Launch, every run type; skipped (77) without ECCE_OFFER_SE.
+  add_test(NAME launch_eccese
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/eccese_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_eccese PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77)
   # #728: MLP site screening (ecce-sites, ecce-site-screen) through Launch.
   add_test(NAME launch_site_screen
            COMMAND ${PYTHON3_EXECUTABLE}
