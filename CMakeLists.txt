@@ -1757,7 +1757,9 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
           DESTINATION scripts
           COMPONENT client)
   # Every pack's zip (+ .sha256) in build/packs, a build artifact and never in
-  # the package; the packs that come with ECCE (packs/preinstalled.txt), which
+  # the package; in build/packs/downloads those of the packs that do not come
+  # with ECCE and their packs-index.json, the release assets ecce-pack fetches;
+  # the packs that come with ECCE (packs/preinstalled.txt), which
   # the lookup takes from data/client/packs of the install; and the read-side .edml stand-ins that let an old calculation
   # open read-only while its pack is absent (JCode looks there).
   if(PYTHON3_EXECUTABLE)
@@ -1776,6 +1778,8 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
     list(APPEND _packcmds
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs --index
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
+                 ${CMAKE_BINARY_DIR}/packs/downloads --downloads ${CMAKE_BINARY_DIR}/packs
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled ${_without}
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
@@ -9525,6 +9529,13 @@ if(PYTHON3_EXECUTABLE)
     set_tests_properties(packs_cli packs_examples packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
                          TIMEOUT 2400 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
+    # The release assets: each pack that does not come with ECCE installs by
+    # name from their index, and ecce-pack's default index is the release's.
+    add_test(NAME packs_downloads
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/downloads_test.py)
+    set_tests_properties(packs_downloads PROPERTIES TIMEOUT 600 LABELS packs
+                         ENVIRONMENT "ECCE_PACK_DOWNLOADS=${CMAKE_BINARY_DIR}/packs/downloads")
     set_tests_properties(packs_mopac PROPERTIES
                          ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.1.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
     if(NOT WIN32)

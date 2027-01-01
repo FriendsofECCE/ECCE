@@ -190,10 +190,25 @@ def describe(layer, folder, manifest):
 
 # ---- index and download
 
+RELEASES = 'https://github.com/FriendsofECCE/ECCE/releases'
+
+
+def default_index():
+    """The packs-index.json among the assets of this version's release; a
+    build between releases (-dev) has no release, so it takes the latest one's."""
+    version = ecce_version()
+    if version == '0' or version.endswith('-dev'):
+        return RELEASES + '/latest/download/packs-index.json'
+    return '%s/download/v%s/packs-index.json' % (RELEASES, version)
+
+
 def load_index(ctx):
+    # Unset: the release's index. Set but empty: none (an offline site).
     where = os.environ.get('ECCE_PACK_INDEX')
+    if where is None:
+        where = default_index()
     if not where:
-        raise PackError(NETWORK, 'no pack index: set ECCE_PACK_INDEX or install from a zip file')
+        raise PackError(NETWORK, 'no pack index: ECCE_PACK_INDEX is empty; set it or install from a zip file')
     data = fetch_bytes(ctx, where)
     try:
         index = json.loads(data.decode('utf-8'))
@@ -238,6 +253,8 @@ def from_index(ctx, name):
                         % (name, entry['min_ecce'], ecce_version()), name)
     url = str(entry.get('url', ''))
     if not (is_url(url) or os.path.isabs(url) or url.startswith('file://')):
+        if where.startswith('file://'):    # else abspath makes it <cwd>/file:/...
+            where = urllib.request.url2pathname(urllib.parse.urlparse(where).path)
         base = where if is_url(where) else os.path.abspath(where)
         url = urllib.parse.urljoin(base, url) if is_url(base) else os.path.join(os.path.dirname(base), url)
     data = fetch_bytes(ctx, url)

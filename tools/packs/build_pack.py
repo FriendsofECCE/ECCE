@@ -5,6 +5,9 @@
     build_pack.py SPEC --stub OUTDIR     OUTDIR/<code>.edml, the read-side stand-in
     build_pack.py SPEC --list            tree-relative paths of the pack's files
     build_pack.py OUTDIR --index         OUTDIR/packs-index.json for the zips in OUTDIR
+    build_pack.py OUTDIR --downloads PACKSDIR
+                                         OUTDIR: the zips of PACKSDIR for packs that do not
+                                         come with ECCE, and their packs-index.json
     build_pack.py OUTDIR --descriptors SPEC...
                                          OUTDIR/ResourceDescriptor*.xml without those packs' codes
 
@@ -448,6 +451,28 @@ def index(outdir):
     return out
 
 
+def downloads(packsdir, outdir):
+    """OUTDIR anew with the zip (+ .sha256) of every pack not in
+    packs/preinstalled.txt and their packs-index.json: the files to upload as
+    assets of the release, where ecce-pack looks when ECCE_PACK_INDEX is unset."""
+    packsdir, outdir = Path(packsdir), Path(outdir)
+    shutil.rmtree(str(outdir), ignore_errors=True)
+    outdir.mkdir(parents=True)
+    shipped = set(preinstalled())
+    for path in sorted((REPO / 'packs').glob('*/pack.txt')):
+        spec = read_spec(path)
+        if spec['pack'] in shipped:
+            continue
+        name = '%s-%s.zip' % (spec['pack'], spec['version'])
+        if not (packsdir / name).exists():
+            if 'offer' in spec:     # its switch is off in this build
+                continue
+            raise FileNotFoundError('%s: no %s (build the pack first)' % (packsdir, name))
+        for fname in (name, name + '.sha256'):
+            shutil.copy2(str(packsdir / fname), str(outdir / fname))
+    return index(outdir)
+
+
 def stub(spec, outdir):
     """One <code>.edml per code: the read side of its .edml, marked with the pack to install."""
     outdir = Path(outdir)
@@ -491,6 +516,8 @@ def main():
                     help='write OUTDIR (here the first argument)/packs-index.json for its zips')
     ap.add_argument('--preinstalled', action='store_true',
                     help='unpack to OUTDIR (here the first argument) the packs of packs/preinstalled.txt')
+    ap.add_argument('--downloads', metavar='PACKSDIR',
+                    help='copy to OUTDIR (here the first argument) the zips of PACKSDIR of packs that do not come with ECCE, and index them')
     ap.add_argument('--without', nargs='+', default=[], metavar='NAME',
                     help='with --preinstalled: not these packs (an "offer" switch that is off)')
     ap.add_argument('--descriptors', nargs='+', metavar='SPEC',
@@ -499,6 +526,9 @@ def main():
     args = ap.parse_intermixed_args()
     if args.index:
         print(index(args.spec))
+        return 0
+    if args.downloads:
+        print(downloads(args.downloads, args.spec))
         return 0
     if args.preinstalled:
         for path in unpacked(args.spec, args.without):
