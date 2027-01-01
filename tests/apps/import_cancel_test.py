@@ -24,7 +24,11 @@ check = checks.Checks(30, "import cancelled")
 SCAN = os.path.join(HERE, "..", "..", "data", "client", "examples", "computational",
                     "h2-dissociation", "orca-h2_ccsd_scan", "h2_ccsd_scan.out.gz")
 NAME = "cancelled_scan.out"
-COPIES = 4      # of the scan in one output: over 10 s of reading
+# Copies of the scan in one output.  The Cancel window shows only after 1 s of
+# one read, and the ORCA script reads 4 copies in about that, so the import
+# often ended before there was a Cancel to press.  32 keep it reading for
+# several seconds on a fast machine.
+COPIES = 32
 LIMIT = 2.5     # s the window may stand still
 
 
@@ -267,7 +271,7 @@ def run(display, data, work):
                 check(children(project) == before,
                       "the reading that ended later made nothing", str(children(project)))
         # The third begins while the second's reading goes on, with one scan
-        # under the same name: storing four takes minutes.
+        # under the same name: storing all the copies would take minutes.
         with open(output + ".new", "wb") as dst:
             dst.write(scan)
         os.replace(output + ".new", output)
