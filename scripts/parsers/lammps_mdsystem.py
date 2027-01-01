@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Describe a LAMMPS run to ECCE's MD analyses: lammps_mdsystem.py deck [data] [--bonds].
+"""Describe a LAMMPS run to ECCE's MD analyses: lammps_mdsystem.py deck [data] [--bonds] [--charges].
 
 Prints units, time step, temperature and, per atom, type, element, mass and
 molecule, from the deck and its data file (the part of ECCE's decks between the
 ecce-data lines, or the file named by read_data). --bonds adds "bond ID ID" lines
-(ecce-gmxanalysis reads them; mdanalysis does not). The format is in
-include/util/MdSystem.H. It also runs inside the job, on any Python from 3.6."""
+(ecce-gmxanalysis reads them; mdanalysis does not); --charges adds "charge ID Q" lines
+in e, from the Atoms section of the styles charge and full, for the ionic conductivity.
+The format is in include/util/MdSystem.H.
+It also runs inside the job, on any Python from 3.6."""
 import os
 import re
 import sys
@@ -14,6 +16,8 @@ import sys
 STYLES = {'real': (0.1, 100.0, 0.001, 1.0), 'metal': (0.1, 0.1, 1.0, 0.001), 'lj': (1.0, 1.0, 1.0, 0.005)}
 # Columns of the molecule and type in the Atoms section, by atom style.
 COLUMNS = {'atomic': (None, 1), 'charge': (None, 1), 'full': (1, 2), 'molecular': (1, 2), 'bond': (1, 2), 'angle': (1, 2)}
+# Column of the charge, in the styles that have one.
+CHARGE = {'charge': 2, 'full': 3}
 WEIGHTS = {'H': 1.008, 'C': 12.011, 'N': 14.007, 'O': 15.999, 'F': 18.998, 'Na': 22.990, 'Mg': 24.305, 'Al': 26.982,
            'Si': 28.085, 'P': 30.974, 'S': 32.06, 'Cl': 35.45, 'Ar': 39.948, 'K': 39.098, 'Ca': 40.078, 'Ti': 47.867,
            'Mn': 54.938, 'Fe': 55.845, 'Zn': 65.38, 'He': 4.0026, 'Li': 6.94, 'Ne': 20.180, 'Kr': 83.798, 'Xe': 131.29}
@@ -68,8 +72,9 @@ def temperature(fixes):
 
 
 def data(lines, style):
-    """Masses with their labels, (id, type, molecule) of each atom, and the bonds (id, id)."""
-    masses, atoms, bonds, section = {}, [], [], ''
+    """Masses with their labels, (id, type, molecule) of each atom, the bonds (id, id), and
+    the charge of each atom by id ({} when the style has no charges)."""
+    masses, atoms, bonds, charges, section = {}, [], [], {}, ''
     for line in lines[1:]:
         text, _, note = line.partition('#')
         w = text.split()
@@ -86,9 +91,11 @@ def data(lines, style):
         elif section == 'Atoms':
             mol, kind = COLUMNS[style]
             atoms.append((int(w[0]), int(w[kind]), int(w[mol]) if mol else 0))
+            if style in CHARGE:
+                charges[int(w[0])] = float(w[CHARGE[style]])
         elif section == 'Bonds' and len(w) >= 4:
             bonds.append((int(w[2]), int(w[3])))
-    return masses, sorted(atoms), bonds
+    return masses, sorted(atoms), bonds, charges
 
 
 def element(mass):
@@ -101,7 +108,7 @@ def formula(elements):
     return ''.join(e + (str(elements.count(e)) if elements.count(e) > 1 else '') for e in order)
 
 
-def describe(path, datafile=None, bonds=False):
+def describe(path, datafile=None, bonds=False, charges=False):
     with open(path, errors='replace') as handle:
         lines = handle.read().splitlines()
     run = deck(lines)
@@ -119,7 +126,7 @@ def describe(path, datafile=None, bonds=False):
             stop('the data file with the atoms is not here')
         with open(name, errors='replace') as handle:
             rows = handle.read().splitlines()
-    masses, atoms, pairs = data(rows, run['style'])
+    masses, atoms, pairs, q = data(rows, run['style'])
     masses.update(run['mass'])
     if not atoms:
         stop('the data file has no atoms')
@@ -158,11 +165,13 @@ def describe(path, datafile=None, bonds=False):
     # Only on request: mdanalysis refuses a line it does not know.
     if bonds:
         out += ['bond %d %d' % pair for pair in pairs]
+    if charges and len(q) == len(atoms):
+        out += ['charge %d %.10g' % (ident, q[ident]) for ident, _, _ in atoms]
     return '\n'.join(out)
 
 
 if __name__ == '__main__':
-    given = [a for a in sys.argv[1:] if a != '--bonds']
+    given = [a for a in sys.argv[1:] if a not in ('--bonds', '--charges')]
     if not given:
-        stop('usage: lammps_mdsystem.py deck [data] [--bonds]')
-    print(describe(*given[:2], bonds='--bonds' in sys.argv))
+        stop('usage: lammps_mdsystem.py deck [data] [--bonds] [--charges]')
+    print(describe(*given[:2], bonds='--bonds' in sys.argv, charges='--charges' in sys.argv))

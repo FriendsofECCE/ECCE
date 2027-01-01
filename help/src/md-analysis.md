@@ -263,10 +263,12 @@ Choose **Ionic conductivity**, the cations as Cations (for example `atom:NA`)
 and the anions as Anions (`atom:CL`), and the **Temperature** of the run in K.
 An ion of several atoms (nitrate, ammonium) is all its chosen atoms of one
 molecule, followed by their centre of mass. The charge of an ion is taken from
-the run: the sum over its atoms in the topology, and the text area says which
+the run: the sum over its atoms in the topology (GROMACS) or in the data file
+(LAMMPS, atom styles full and charge), and the text area says which
 charges were used (for example "NA +1, CL -1, from the topology"). A force
 field with scaled charges (0.75 to 0.85) gives the formal, rounded charge,
-and the text says so. If the run does not give charges (ECCE-MD, LAMMPS), the
+and the text says so. If the run does not give charges (ECCE-MD, or a LAMMPS
+data file without charges), the
 text says they were assumed, +1 and -1; type the right ones in **Charge of
 cations** and **anions** (a typed charge always wins), for example +2 and -1
 for calcium chloride. The plot is the mean-square displacement

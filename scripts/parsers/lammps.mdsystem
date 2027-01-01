@@ -7,7 +7,9 @@
 # elastic constants of a run that strained its cell, as JSON (md_elastic.py);
 # "heat" what a run for the thermal conductivity printed (md_heat.py); "energies"
 # the thermo table for the energy terms; "bonds yes": the description script
-# gives the bonds (--bonds), which rms, rmsf, gyrate and hbond need.
+# gives the bonds (--bonds), which rms, rmsf, gyrate and hbond need; "charges yes":
+# it gives the charge of each atom (--charges), which the ionic conductivity sums
+# per ion.
 code LAMMPS
 trajectory lammps.lammpstrj
 input lammps.lmpin
@@ -17,6 +19,7 @@ elastic lammps_elastic.py
 heat lammps_heat.py
 energies lammps_energies.py
 bonds yes
+charges yes
 analyses rdf energy rms rmsf gyrate density hbond viscosity elastic heat chains
 describe lammps_mdsystem.py
 novelocities This run saved no velocities (vx vy vz in the dump command), so there is no speed distribution.
