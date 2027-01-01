@@ -111,6 +111,8 @@ def packing():
     gro, placed, _ = parts(lines)
     check(placed[:2] == [("NA", 10), ("CL", 10)] and 0 < placed[2][1] < 2000 and "of the 2000 HE" in "".join(lines)
           and int(gro[1]) == 20 + placed[2][1], "the last kind short: %s" % placed)
+    # A fresh test home has no ~/.cache yet.
+    os.makedirs(os.path.expanduser("~/.cache"), exist_ok=True)
     with tempfile.TemporaryDirectory(dir=os.path.expanduser("~/.cache")) as d:
         rc, out = run([os.path.join(rt.PARSERS, "md.gmxprep")], input=b"SOURCE=box\nBOXN1=300\nBOXRHO=14\n")
         check(rc == 0 and "\nWARN=Only " in out and "\nPLACED=AR " in out, "md.gmxprep packs a box too dense and warns")
