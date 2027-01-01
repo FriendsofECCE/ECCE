@@ -24,6 +24,7 @@ sys.path.insert(0, HERE)
 
 import onejob  # noqa: E402
 from onejob import REPO, check, harness, numbers, same, say  # noqa: E402
+from dock_test import CROWN  # noqa: E402
 
 PARSERS = os.path.join(REPO, "scripts", "parsers")
 OUT = "eccese.seout"
@@ -52,6 +53,11 @@ DA = [("C", [-1.45, 0, 0]), ("C", [-0.70, 1.18, 0]), ("C", [0.70, 1.18, 0]), ("C
       ("H", [-1.24, 0.43, 2.0]), ("H", [-1.24, -1.43, 2.0]), ("H", [1.24, 0.43, 2.0]), ("H", [1.24, -1.43, 2.0])]
 
 
+# 18-crown-6 of tests/launch/dock_test.py with K+ last (the guest, atom 43), 2.5 A
+# above the ring: far enough from every crown atom that ecce-docksplit sees two molecules.
+CROWN_K = [(a, [x, y, z]) for a, x, y, z in CROWN] + [("K", [0.0, 0.0, 2.5])]
+
+
 def da(height, lift=0.0):
     return [(a, [x, y + (lift if i == 4 or i == 5 else 0), height if z == 2.0 else z])
             for i, (a, (x, y, z)) in enumerate(DA)]
@@ -67,12 +73,12 @@ def xyz(atoms, title="x"):
     return "%d\n%s\n" % (len(atoms), title) + "".join("%s %.6f %.6f %.6f\n" % ((a,) + tuple(r)) for a, r in atoms)
 
 
-def deck(folder, atoms, runtype, settings="", product=None):
+def deck(folder, atoms, runtype, settings="", product=None, charge=0):
     """The deck ai.eccese writes, or None and its messages."""
     os.makedirs(folder)
     with open(os.path.join(folder, "x.param"), "w") as h:
-        h.write("title:\tsetest\nCategory:\tSE\nTheory:\tGFN2-xTB\nRunType:\t%s\nCharge:\t0\n"
-                "ES.ChemSys.Multiplicity:\t1\n%s" % (runtype, settings))
+        h.write("title:\tsetest\nCategory:\tSE\nTheory:\tGFN2-xTB\nRunType:\t%s\nCharge:\t%d\n"
+                "ES.ChemSys.Multiplicity:\t1\n%s" % (runtype, charge, settings))
     with open(os.path.join(folder, "x.frag"), "w") as h:
         h.write(frag(atoms))
     if product:
@@ -158,6 +164,35 @@ def ensemble(atoms, least=2):
     return look
 
 
+def stepCoords(url):
+    """The positions of every atom, frame by frame, of the stored GEOMTRACE."""
+    text = onejob.stored(url, "GEOMTRACE")
+    frames = []
+    for step in re.findall(r"<step [^>]*>(.*?)</step>", text, re.S):
+        v = [float(x) for x in re.findall(r"[-+]?\d+\.\d+", step)]
+        frames.append([v[i:i + 3] for i in range(0, len(v) - 2, 3)])
+    return frames
+
+
+def hostGuest(s, url, name, text):
+    atoms = len(CROWN_K)
+    ensemble(atoms, least=1)(s, url, name, text)
+    onejob.haveProps(s, url, name, ["HGEINT", "HGDEPTH"])
+    block = re.search(r"^begin host_guest.*\n(.*?)^end host_guest", text, re.S | re.M)
+    parts = {r.split()[0]: r.split()[1:3] for r in block.group(1).splitlines() if r.strip()} if block else {}
+    check(parts.get("host") == ["1-42", "0"] and parts.get("guest") == ["43", "1"],
+          name + ": the crown is the host and K+ (atom 43, charge 1) the guest", parts)
+    #  Both parts in every frame: all 43 atoms, and the K+ still next to an oxygen of the crown.
+    oxygens = [i for i, (a, _) in enumerate(CROWN_K) if a == "O"]
+    near = [min(math.dist(f[-1], f[i]) for i in oxygens) if len(f) == atoms else 99 for f in stepCoords(url)]
+    check(near and max(near) < 3.5, name + ": K+ within 3.5 A of a crown oxygen in every frame", near)
+    eint, depth, rel = numbers(url, "HGEINT"), numbers(url, "HGDEPTH"), numbers(url, "CONFREL")
+    check(len(eint) == len(rel) and len(depth) == len(rel), name + ": E int and depth for every structure",
+          (eint, depth, rel))
+    check(eint and eint[0] < -20, name + ": K+ is bound strongly in the lowest structure", eint)
+    check(depth and depth[0] > 0, name + ": K+ sits inside the crown in the lowest structure", depth)
+
+
 def protonation(s, url, name, text):
     ensemble(len(AMINOPYRIDINE) + 1)(s, url, name, text)
     block = re.search(r"^begin protonation_sites.*\n(.*?)^end protonation_sites", text, re.S | re.M)
@@ -222,6 +257,8 @@ def main():
     if not onejob.offered(args.build, "ECCE_OFFER_SE"):
         harness.skip("this build does not offer ECCE-SE (cmake -DECCE_OFFER_SE=ON)")
     harness.prerequisites(args.build, ())
+    #  ai.eccese splits a host-and-guest structure with ecce-docksplit.
+    os.environ.setdefault("ECCE_DOCKSPLIT", os.path.join(args.build, "ecce-docksplit"))
     packs = [d for d in os.environ.get("ECCE_PACK_DIRS", "").split(os.pathsep) if d]
     if not check(any(os.path.isdir(os.path.join(d, "ECCE-SE")) for d in packs), "the ECCE-SE pack is in ECCE_PACK_DIRS",
                  packs):
@@ -240,6 +277,10 @@ def main():
         #  The amine N lies above the default window of 120 kJ/mol: 400 keeps it, as in eccese_protonation.
         ("aminopyridine-protonation", AMINOPYRIDINE, "Protonation Sites",
          {"ES.Runtype.ECCESE.ProtonationWindow": 400}, protonation),
+        #  Host and Guest: the guest is the smallest molecule, the K+.
+        ("crown-k-host-guest", CROWN_K, "Conformer Search",
+         {"Charge": 1, "ES.Runtype.ECCESE.ConformerStarts": 4, "ES.Runtype.HostGuest.Analyse": 1,
+          "ES.Runtype.Docking.LigandAtoms": "", "ES.Runtype.Docking.LigandCharge": 1}, hostGuest),
         ("hydroxypyridine-tautomers", HYDROXYPYRIDINE, "Tautomers", {}, ensemble(len(HYDROXYPYRIDINE))),
         ("ammonia-shell", AMMONIA, "Solvation Shell",
          {"ES.Runtype.ECCESE.ShellSolvent": "Water", "ES.Runtype.ECCESE.ShellCount": 3}, shell),
@@ -269,8 +310,10 @@ def main():
                     continue
                 atoms, product = [(a, r) for (a, _), (_, r) in zip(DA, pair[0])], \
                     [(a, r) for (a, _), (_, r) in zip(DA, pair[1])]
+            settings = dict(settings)
+            charge = settings.pop("Charge", 0)
             text, said = deck(os.path.join(work, name), atoms, runtype,
-                              "".join("%s:\t%s\n" % kv for kv in settings.items()), product)
+                              "".join("%s:\t%s\n" % kv for kv in settings.items()), product, charge)
             if not check(text is not None, name + ": ai.eccese wrote the deck", said):
                 continue
             url = onejob.run(s, name, (atoms, None), text, "eccese_es", "ECCE-SE", "eccese.sein", OUT,
