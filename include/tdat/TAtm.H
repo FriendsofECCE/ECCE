@@ -124,6 +124,12 @@ class TAtm
       BehaviorType     getBehaviorType() const;
       int              fragmentId() const { return p_fragmentId; }
       void             fragmentId(int value) { p_fragmentId = value; }
+      // A formal charge (from SMILES; not the partial charge), and the charged
+      // piece (Fragment::addChargePiece) the atom came with.
+      int              formalCharge() const { return p_formalCharge; }
+      void             formalCharge(int value) { p_formalCharge = value; }
+      int              chargePiece() const { return p_chargePiece; }
+      void             chargePiece(int value) { p_chargePiece = value; }
 
       // Bond Information
       const vector<TBond*>&      bondList(void) const;
@@ -243,6 +249,8 @@ class TAtm
       /** See BehaviorType description. */
       BehaviorType p_behavior;
       int p_fragmentId = 0;
+      int p_formalCharge = 0;
+      int p_chargePiece = 0;
       int p_bead = 0;
       unsigned long long p_identity = nextIdentity();
       static unsigned long long nextIdentity();

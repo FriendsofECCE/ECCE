@@ -75,14 +75,30 @@ MatrixXd mayerBondOrders(const Model& model, const MatrixXd& pa, const MatrixXd&
       if (model.atomOf[i] < model.atomOf[j]) out(model.atomOf[i], model.atomOf[j]) += w(i, j);
   return out;
 }
+
+// GFN2 keeps the 4f shell of La-Lu in the core, filled as in the trivalent
+// ion (4f^(Z-57)); its unpaired electrons (Hund's rule) are not in the model.
+int coreUnpaired(const Molecule& mol) {
+  int n = 0;
+  for (int z : mol.z)
+    if (z >= 57 && z <= 71) n += z - 57 <= 7 ? z - 57 : 71 - z;
+  return n;
+}
 }  // namespace
 
 Result iterate(const Model& model, Density& d) {
   const Molecule& mol = model.mol;
   const Options& opt = model.opt;
   const int nelec = int(std::lround(model.n0.sum())) - mol.charge;
-  const int unpaired = mol.unpaired < 0 ? std::abs(nelec) % 2 : mol.unpaired;
-  if (nelec < 0 || unpaired > nelec || (nelec - unpaired) % 2 || (nelec + unpaired) / 2 > model.h0.rows())
+  // The charge and spin given are those of all the electrons. A core can hold
+  // an odd number (Ce, Gd, ...), so the check counts every electron, and the
+  // model carries the unpaired ones its cores do not.
+  int total = -mol.charge;
+  for (int z : mol.z) total += z;
+  const int given = mol.unpaired < 0 ? std::abs(total) % 2 : mol.unpaired;
+  const int unpaired = std::max(0, given - coreUnpaired(mol));
+  if (nelec < 0 || total < 0 || given > total || (total - given) % 2 || unpaired > nelec ||
+      (nelec - unpaired) % 2 || (nelec + unpaired) / 2 > model.h0.rows())
     throw std::runtime_error("this charge and number of unpaired electrons do not fit the molecule");
 
   Result res;

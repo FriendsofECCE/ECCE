@@ -3,7 +3,7 @@ type: map
 title: "The Builder's Refine runs a quick optimiser a pack declares in its <CodeEntry>: stand-in filter, argv[0], discard on change, scratch folder (#1616)"
 area: codereg
 section: "Code packs"
-paths: ["packs/ECCE-SE/resource.xml", "packs/ECCE-SE/pack.txt", "include/dsm/CodeEntry.H", "src/dsm/xml/ResourceDescriptor.C", "src/apps/builder/BuilderRefine.C", "src/apps/builder/MiniPerTab.C", "include/viz/RefineCmd.H", "src/viz/sgcommands/RefineCmd.C", "tests/apps/builder_refine_test.py"]
+paths: ["src/xtb/gfn2.cpp", "src/tdat/chemistry/Fragment.C", "include/tdat/Fragment.H", "include/tdat/TAtm.H", "src/viz/sgcommands/SmilesCmd.C", "tests/apps/builder_refine_charge_test.py", "tests/xtb/lanthanide_spin_test.py", "packs/ECCE-SE/resource.xml", "packs/ECCE-SE/pack.txt", "include/dsm/CodeEntry.H", "src/dsm/xml/ResourceDescriptor.C", "src/apps/builder/BuilderRefine.C", "src/apps/builder/MiniPerTab.C", "include/viz/RefineCmd.H", "src/viz/sgcommands/RefineCmd.C", "tests/apps/builder_refine_test.py"]
 issues: [1616]
 ---
 The Builder knows no code name. A pack's `<CodeEntry>` carries `quickOptimiser`
@@ -35,3 +35,18 @@ gives the first one.
 - Exit status 0 and 2 (not converged) give a result; the last frame of out.xyz
   is read. One undo step: `RefineCmd` is a `FragCloneCmd`, so redo just sets the
   stored coordinates again.
+- **Charge** with a calculation: the fragment's (ChemistryTask sets it from
+  the metadata after restoreMVM). Without one, `Fragment::ownCharge`: a
+  `charge:` line read by `restoreMVM` (top level or fragment_attributes) makes
+  the atoms read one *charge piece* (`TAtm::chargePiece`, `Fragment::
+  p_chargePieces`, ids never reused, nubs left out); pieces travel through
+  copies (undo) and every merge/absorb. A piece counts only when all its atoms
+  are there; a partly deleted one is left out and named in the log line. Other
+  atoms add `TAtm::formalCharge` (set by SMILES), never `partialCharge`: an
+  mvm attr_list or ESP charges must not set the charge. `Fragment::p_charge` is
+  not maintained on add/delete and must not be used for this. Counterpoise
+  fragments (`fragmentId`) were not reused: merges deliberately unassign them.
+- **Lanthanides**: GFN2 keeps 4f in the core (3 valence electrons for La-Lu),
+  so Ce, Gd, ... have an odd core. `{uhf}` counts every electron; ecce-se
+  checks the parity on the full count and gives the model the unpaired
+  electrons minus those of the core's 4f^(Z-57) (`coreUnpaired`, gfn2.cpp).

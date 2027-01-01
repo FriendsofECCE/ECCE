@@ -105,6 +105,7 @@ bool SmilesCmd::addMolecule()
                      m.xyz[i][2] + shift[2]};
       frag->addAtom(m.el[i], c);
       frag->atomRef(n0 + i)->partialCharge(m.charge[i]);
+      frag->atomRef(n0 + i)->formalCharge(m.charge[i]);
    }
    for (const Bond& b : m.bonds)
       new TBond(frag->atomRef(n0 + b.a), frag->atomRef(n0 + b.b), b.order);
@@ -247,6 +248,7 @@ bool SmilesCmd::replaceGroup()
       double c[3] = {xyz[i][0], xyz[i][1], xyz[i][2]};
       frag->addAtom(m.el[i], c);
       frag->atomRef(n0 + cnt)->partialCharge(m.charge[i]);
+      frag->atomRef(n0 + cnt)->formalCharge(m.charge[i]);
       map[i] = n0 + cnt++;
    }
    for (const Bond& b : m.bonds) {
