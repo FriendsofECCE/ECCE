@@ -430,6 +430,10 @@ def oldProject(rev, local, work):
                     extra = [("exampleStamp", stamp), ("createdWith", release),
                              ("currentVersion", release)]
                     note = notes.get(os.path.basename(topic) + "/" + calc, notes.get(calc))
+                    # 9.8 drops the Lewis topic (#577): its untouched copies go with
+                    # the top-up, this one, a student's annotation on it, stays.
+                    if os.path.basename(topic) == LEWIS and calc == CHANGED:
+                        note = "my own note"
                     if note is not None:
                         extra.append(("annotation", note.replace("\\", "\\\\")
                                       .replace("\n", "\\n").replace("\t", "\\t")))
@@ -475,10 +479,7 @@ def upgrade(display, root, data):
     local = os.path.join(data, "users", "local")
     version, made = oldProject(rev, local, os.path.join(root, "old"))
     print("9.7 project from %s: exampleSet %s, %d calculations" % (rev[:9], version, len(made)))
-    # 9.8 no longer ships the Lewis topic (#577): its untouched copies go
-    # with the top-up, a copy the student changed stays with its folder.
     lewis = os.path.join(local, PROJECT, LEWIS)
-    asCopied(os.path.join(lewis, CHANGED), ("annotation", "my own note"))
     prefs = os.path.join(os.environ["ECCE_REALUSERHOME"], ".ECCE")
     os.makedirs(prefs, exist_ok=True)
     with open(os.path.join(prefs, "Organizer"), "a") as f:
