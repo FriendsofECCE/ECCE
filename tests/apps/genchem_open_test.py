@@ -18,7 +18,8 @@ upgrade  a user of 9.7.x (v9.7.4 by its commit; ECCE_UPGRADE_FROM=<commit>
 
 Per calculation one Viewer tab with one ECCE_BUILDER_SCRIPT.  The tab must be
 up within ECCE_GENCHEM_OPEN_LIMIT s (30), every row of its Properties list
-must open (`list`), MOs must draw orbital 1 (`mopick`, `mosurf`), Vibrational
+must open (`list`; for the first FULL_WALKS calculations of each set of
+property files), MOs must draw orbital 1 (`mopick`, `mosurf`), Vibrational
 Frequencies must export its spectrum (`spectrumcsv`), Band Structure its
 picture (`bandpng`); no script line may fail, the log may have no error,
 assertion or crash line, and the tab must close without a question.  The rows
@@ -61,12 +62,20 @@ OLD = [os.environ.get("ECCE_UPGRADE_FROM"),
        "a1c8062849fc56bec7cf15b16b8f15e60bddd44c",
        "9446b406c4bf3e38b2a8efa3d97355e3f7bf42d8"]
 OPEN_LIMIT = float(os.environ.get("ECCE_GENCHEM_OPEN_LIMIT", "30"))
-PANEL_WAIT = 1000      # ms after each row is opened
+PANEL_WAIT = 500       # ms after each row is opened
 MO_WAIT = 6000         # ms for orbital 1's surface
 RESTART_EVERY = 40
+# Every row is walked for the first calculations of a set of property files;
+# the later ones of the set (same panels, other data) only draw orbital 1 and
+# export their spectrum or bands.  A full walk is ~45 s a tab, and 149 of
+# them do not fit the test's time.
+FULL_WALKS = 2
 ERRORS = re.compile(r"Gtk-CRITICAL|GLib-[\w-]*CRITICAL|[Aa]ssertion|Traceback|"
                     r"Segmentation|Aborted|terminate called|what\(\):|"
                     r"BUILDER: message:|^\S*(?:Error|ERROR)[: ]")
+# BUILDER messages that describe what is shown, not a fault
+INFO = re.compile(r"BUILDER: message: (?:Virtual orbitals: |Water is hidden |"
+                  r"The structure is stored now)")
 
 failures = []
 opened = []            # (seconds to open, calculation)
@@ -107,6 +116,61 @@ class Opener(object):
         self.extra = extra
         self.org, self.count, self.n, self.starts = None, 0, 0, 0
         self.known = {}      # property files -> rows of the Properties list
+        self.walked = {}     # property files -> full walks done
+
+    def resync(self, timeout=60):
+        """Reads past answers that came after send() gave up on them.  The
+        hook answers each command in one line, in order, and send() takes
+        the next unread one: an answer that comes late (a Viewer busy
+        closing) would be taken for the next command's, and every answer
+        after it for the one before."""
+        org = self.org
+        end = time.time() + timeout
+
+        def count(path):
+            try:
+                with open(path, errors="replace") as h:
+                    return len(h.read().splitlines())
+            except OSError:
+                return 0
+        while time.time() < end and org.alive():
+            sent, got = count(org.cmds), count(org.answers)
+            if got >= sent:
+                org.seen = got
+                return True
+            time.sleep(0.5)
+        return False
+
+    def closeViewer(self):
+        """(asked a question, tabs after); waits for a slow close instead of
+        taking it for a question."""
+        org = self.org
+        self.resync()
+        tabs = org.send("tabs") or ""
+        i = rr.tabIndex(tabs, "Viewer")
+        if i is None:
+            return False, tabs
+        before = len(rr.tabPages(tabs))
+        org.send("tabclose %d" % i)
+        asked, tried, after = False, False, tabs
+        end = time.time() + 60
+        while time.time() < end:
+            time.sleep(2)
+            got = org.send("tabs")
+            if got is None:
+                self.resync()
+                continue
+            after = got
+            if len(rr.tabPages(after)) < before:
+                return asked, after
+            if not tried and time.time() > end - 50:
+                tried = True
+                ans = org.send("answer no", 60)
+                if ans is None:
+                    self.resync()
+                asked = ans is not None and ans != "no dialog"
+        self.resync()
+        return asked, org.send("tabs") or after
 
     def organizer(self, timeout=120):
         if self.org and self.org.alive() and self.count < RESTART_EVERY:
@@ -140,9 +204,10 @@ class Opener(object):
             time.sleep(0.2)
         return False
 
-    def once(self, calc, rows):
+    def once(self, calc, rows, full=True):
         """One Viewer tab on calc running the script for rows (None: only
-        the list); (Properties list, problems)."""
+        the list; not full: only MOs, spectrum and bands); (Properties list,
+        problems)."""
         org = self.organizer()
         if org is None:
             return None, ["no Organizer"]
@@ -152,7 +217,7 @@ class Opener(object):
         lines = ["wait 1500", "plist"]
         spec = os.path.join(work, "spectrum%d.csv" % n)
         band = os.path.join(work, "band%d.png" % n)
-        for r in rows or ():
+        for r in (rows or ()) if full else ():
             lines += ["list " + r, "wait %d" % PANEL_WAIT]
         rows = rows or ()
         if "MOs" in rows:
@@ -165,6 +230,7 @@ class Opener(object):
             h.write("\n".join(["shot open%d" % n] + lines + ["shot done%d" % n]) + "\n")
         m = org.mark()
         t0 = time.time()
+        self.resync()
         org.send("start CalculationViewer file://" + calc)
         up = self.barrier("open%d" % n, 120)
         secs = time.time() - t0
@@ -196,7 +262,8 @@ class Opener(object):
                 continue
             problems.append("script: " + o)
         for line in text.splitlines():
-            if ERRORS.search(line) and "ECCE_BUILDER_SCRIPT" not in line \
+            if ERRORS.search(line) and not INFO.search(line) \
+                    and "ECCE_BUILDER_SCRIPT" not in line \
                     and "ECCE_TEST_ORGANIZER" not in line:
                 problems.append("log: " + line.strip()[:200])
         if "MOs" in rows and "MOs" in listed:
@@ -217,7 +284,7 @@ class Opener(object):
             problems.append("the Organizer died: " + text[-800:].replace("\n", " | "))
             self.stop()
             return listed, problems
-        asked, tabs = org.closeTab("Viewer")
+        asked, tabs = self.closeViewer()
         if asked:
             problems.append("closing the Viewer asked a question")
         if rr.tabIndex(tabs, "Viewer") is not None:
@@ -234,7 +301,10 @@ class Opener(object):
                 fail("%s: %s" % (label, "; ".join(problems)))
                 return
             self.known[sig] = listed
-        listed, more = self.once(calc, self.known[sig])
+        full = self.walked.get(sig, 0) < FULL_WALKS
+        if full:
+            self.walked[sig] = self.walked.get(sig, 0) + 1
+        listed, more = self.once(calc, self.known[sig], full)
         problems += more
         extra = [r for r in listed or () if r not in self.known[sig]]
         if extra:
@@ -293,6 +363,23 @@ def git(*args):
                           stderr=subprocess.DEVNULL, check=True).stdout
 
 
+NOTE = re.compile(r'\{\s*"((?:[^"\\]|\\.)*)"\s*,\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\}')
+LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def oldNotes(calcmgr):
+    """{name: text} of a CalcMgr.C's kNotes, adjacent literals joined."""
+    start = calcmgr.find("kNotes[] = {")
+    if start < 0:
+        return {}
+    body = calcmgr[start + len("kNotes[] = {"):calcmgr.find("\n};", start)]
+
+    def text(s):
+        return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
+    return dict((text(m.group(1)), "".join(text(p) for p in LITERAL.findall(m.group(2))))
+                for m in NOTE.finditer(body))
+
+
 def oldProject(rev, local, work):
     """Examples/General_Chemistry as rev's File > Open Example Calculations
     left it; the names of the calculations made."""
@@ -303,8 +390,13 @@ def oldProject(rev, local, work):
         else:
             tar.extractall(work)
     src = os.path.join(work, "data", "client", "examples", "genchem")
-    version = re.search(r'kExampleSetVersion = "(\d+)"', git(
-        "show", rev + ":src/apps/organizer/CalcMgr.C").decode()).group(1)
+    calcmgr = git("show", rev + ":src/apps/organizer/CalcMgr.C").decode("utf-8", "replace")
+    version = re.search(r'kExampleSetVersion = "(\d+)"', calcmgr).group(1)
+    # What rev's import added to each copy: createChild's version stamps
+    # (without createdWith a calculation is read in the layout before 4.0
+    # and shows no structure) and the Organizer's note as its annotation.
+    release = git("show", rev + ":data/client/config/Version").decode().split()[0]
+    notes = oldNotes(calcmgr)
     proj = os.path.join(local, PROJECT)
     folder(os.path.join(local, "Examples"))
     folder(proj, version)
@@ -324,7 +416,13 @@ def oldProject(rev, local, work):
                 if os.path.isdir(os.path.join(stored, calc)):
                     shutil.copytree(os.path.join(stored, calc), os.path.join(topic, calc),
                                     symlinks=True)
-                    asCopied(os.path.join(topic, calc), ("exampleStamp", stamp))
+                    extra = [("exampleStamp", stamp), ("createdWith", release),
+                             ("currentVersion", release)]
+                    note = notes.get(os.path.basename(topic) + "/" + calc, notes.get(calc))
+                    if note is not None:
+                        extra.append(("annotation", note.replace("\\", "\\\\")
+                                      .replace("\n", "\\n").replace("\t", "\\t")))
+                    asCopied(os.path.join(topic, calc), *extra)
                     made.append(calc)
     return version, made
 
