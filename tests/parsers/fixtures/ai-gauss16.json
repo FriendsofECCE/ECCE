@@ -5235,6 +5235,26 @@
       "deck.tpl": "JU1lbT0jI01lbW9yeVNpemUjI0dCCiMjQ2hlY2twb2ludEZpbGUjIwojI0cwOVJvdXRlIyMgCgojI2Fubm90YXRpb24jIwoKIyNDaGFyZ2VBbmRNdWx0aXBsaWNpdHkjIyAhIGNoYXJnZSBhbmQgbXVsdGlwbGljaXR5CiMjY2hlbXN5cyMjICAgICAgICAgICAgICAgISBjYXJ0ZXNpYW4gKG9yIHptYXRyaXgpIGdlb21ldHJ5IGxpc3RpbmcKIyNiYXNpcyMjCiMjT3JiaXRhbHNUb0NvcnJlbGF0ZSMjCg==",
       "x.basis": "dXNlUm91dGVDYXJkIFNUTy0zRwo=",
       "x.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuMCAwLjAKTyAwLjAgMC4wIDEuNApIIDAuMCAwLjkgLTAuMwpIIDAuOSAwLjAgMS43Cg==",
+      "x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxCmFubm90YXRpb246IHBhcml0eQpNZW1vcnlTaXplOiAxCk1lbW9yeVNpemU6IDAK"
+    },
+    "name": "setting-MemorySize-3"
+  },
+  {
+    "args": [
+      "-p",
+      "-f",
+      "-b",
+      "-c",
+      "-n",
+      "x",
+      "-t",
+      "deck.tpl"
+    ],
+    "code": "gauss16",
+    "files": {
+      "deck.tpl": "JU1lbT0jI01lbW9yeVNpemUjI0dCCiMjQ2hlY2twb2ludEZpbGUjIwojI0cwOVJvdXRlIyMgCgojI2Fubm90YXRpb24jIwoKIyNDaGFyZ2VBbmRNdWx0aXBsaWNpdHkjIyAhIGNoYXJnZSBhbmQgbXVsdGlwbGljaXR5CiMjY2hlbXN5cyMjICAgICAgICAgICAgICAgISBjYXJ0ZXNpYW4gKG9yIHptYXRyaXgpIGdlb21ldHJ5IGxpc3RpbmcKIyNiYXNpcyMjCiMjT3JiaXRhbHNUb0NvcnJlbGF0ZSMjCg==",
+      "x.basis": "dXNlUm91dGVDYXJkIFNUTy0zRwo=",
+      "x.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuMCAwLjAKTyAwLjAgMC4wIDEuNApIIDAuMCAwLjkgLTAuMwpIIDAuOSAwLjAgMS43Cg==",
       "x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxCmFubm90YXRpb246IHBhcml0eQpNZW1vcnlTaXplOiAxClVzZVN5bW1ldHJ5OiAwCg=="
     },
     "name": "setting-UseSymmetry-0"

@@ -501,11 +501,13 @@ class Orca(Generator):
                 result += b'  triplets true\n'
             result += b'  tda ' + (b'true' if v('ES.Theory.TDDFT.TDA') == b'1' else b'false') + b'\nend\n'
         gb = v('ES.Theory.SCF.MemorySize')
-        if gb:
+        # 0 or empty lets ORCA choose: %maxcore 0 would ask for no memory.
+        if gb and numeric(gb) > 0:
             mem = int(numeric(gb)) if numeric(gb) > 512 else int(numeric(gb) * 1000)
             if numeric(gb) > 512:
                 sys.stderr.buffer.write(b'ai.orca: MemorySize=' + gb + b" is implausible as GB/core; treating it as a legacy MB/core value and writing %%maxcore %d. Re-save this calc's Theory Details to clear it.\n" % mem)
-            result += b'%%maxcore %d\n' % mem
+            if mem > 0:
+                result += b'%%maxcore %d\n' % mem
         scf = b''
         if v('ES.Theory.SCF.ConvergenceIterations'):
             scf += b'  MaxIter ' + v('ES.Theory.SCF.ConvergenceIterations') + b'\n'
