@@ -106,8 +106,10 @@ def main():
         write_xyz(os.path.join(work, "react.xyz"), hcn)
         outs = {}
         for name in ("prod", "guess"):
+            # The matcher finds bonds from covalent radii, read under ECCE_HOME.
             p = subprocess.run([os.path.join(BUILD, "atommap_cli"), "react.xyz",
                                 name + ".xyz", "--write", name + "_out.xyz"], cwd=work,
+                               env=dict(os.environ, ECCE_HOME=ROOT),
                                capture_output=True, text=True)
             print(p.stdout)
             if p.returncode:
