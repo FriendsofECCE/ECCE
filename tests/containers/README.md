@@ -20,6 +20,13 @@ bob's session, the server's services and message delivery alone; the same
 delivery checks against the systemd broker plus start, reload, kill -9
 restart, stop, start.
 
+Groups part (`--only groups`, #1604): on `srv`, the admin services
+(`ecce_server_tui.services`, as the dashboard and TUI use them) create a
+group with read access holding alice and bob; bob then reads alice's file
+over WebDAV but cannot PUT or MKCOL; after bob is removed from the group his
+read is refused again; the groups file is mode 600 and alice still reads her
+own data.
+
 TLS part (`--only tls`, #236): real `ecce -remote` logins over https (8443)
 and MQTT over TLS (8883); the server's plain 8096/8088 closed to the network
 (from a client container); alice's PROPFIND in the access log from her own

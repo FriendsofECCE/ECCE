@@ -69,6 +69,7 @@ LoadModule access_compat_module ##MODULES##/mod_access_compat.so
 LoadModule auth_basic_module    ##MODULES##/mod_auth_basic.so
 LoadModule authn_file_module    ##MODULES##/mod_authn_file.so
 LoadModule authz_user_module    ##MODULES##/mod_authz_user.so
+LoadModule authz_groupfile_module ##MODULES##/mod_authz_groupfile.so
 LoadModule dav_module           ##MODULES##/mod_dav.so
 LoadModule dav_fs_module        ##MODULES##/mod_dav_fs.so
 LoadModule dav_lock_module      ##MODULES##/mod_dav_lock.so
@@ -422,6 +423,14 @@ LogLevel error
     Require all granted
     <Files ecce_htaccess>
       AuthName "Ecce-script"
+      AuthUserFile ##HTTPDROOT##/users
+      AuthType Basic
+      Require valid-user
+    </Files>
+    # Group membership is server-managed. This CGI exposes only the
+    # authenticated user's groups and requires the same realm as DAV.
+    <Files ecce-user-groups>
+      AuthName "Ecce"
       AuthUserFile ##HTTPDROOT##/users
       AuthType Basic
       Require valid-user

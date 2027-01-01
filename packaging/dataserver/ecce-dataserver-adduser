@@ -48,9 +48,29 @@ fi
 # create_account USER PASS FIRST LAST
 # Creates the htpasswd entry (password read from stdin, never argv) and
 # the account's home dir/.htaccess. Returns 1 without doing anything if
-# USER already exists, so callers can report a skip.
+# USER already exists, so callers can report a skip, and 3 (with a message)
+# if USER or a name is not allowed.
 create_account() {
   local userid="$1" password="$2" firstname="$3" lastname="$4"
+
+  # Every user's .htaccess grants ecceadm read/write, so a student must never
+  # be able to take that name.
+  if [ "$userid" = "ecceadm" ]; then
+    echo "ecce-dataserver-adduser: 'ecceadm' is reserved for the server administrator" >&2
+    return 3
+  fi
+  # The names go into AuthName; quotes, backslashes or control characters
+  # there break the user's whole tree with a 500.
+  local name
+  for name in "$firstname" "$lastname"; do
+    if ! LC_ALL=C.UTF-8 bash -c '[[ "$1" =~ ^[[:alnum:]\ .\'"'"'-]+$ ]]' _ "$name"; then
+      echo "ecce-dataserver-adduser: names may contain letters, digits, spaces, hyphens, apostrophes and periods only: '$name'" >&2
+      return 3
+    fi
+  done
+  case "$password" in
+    *$'\r'*) echo "ecce-dataserver-adduser: passwords cannot contain line breaks" >&2; return 3 ;;
+  esac
 
   if [ -f "$STATEDIR/users" ] && grep -q "^${userid}:" "$STATEDIR/users"; then
     return 1
@@ -74,10 +94,10 @@ create_account() {
 #
 #R##R#
 #RW#${userid}#RW#
-AuthName Ecce-${firstname}.${lastname}
+AuthName "Ecce-${firstname}.${lastname}"
 <Limit OPTIONS HEAD GET PUT DELETE PROPFIND PROPPATCH MKCOL COPY MOVE LOCK UNLOCK POST>
 Allow from all
-require user ${userid} ecceadm
+Require user ${userid} ecceadm
 </Limit>
 EOF
   return 0
@@ -159,6 +179,10 @@ if [ "${1:-}" = "--from" ]; then
     if [ "$rc" = "1" ]; then
       echo "skipped $userid (already exists)"
       skipped=$((skipped + 1))
+      continue
+    elif [ "$rc" = "3" ]; then
+      echo "failed line $lineno: '$userid' not allowed"
+      failed=$((failed + 1))
       continue
     elif [ "$rc" != "0" ]; then
       echo "failed line $lineno: htpasswd failed for '$userid'"
@@ -264,6 +288,8 @@ create_account "$userid" "$password" "$firstname" "$lastname"
 rc=$?
 if [ "$rc" = "1" ]; then
   echo "ecce-dataserver-adduser: account '$userid' already exists" >&2
+  exit 1
+elif [ "$rc" = "3" ]; then
   exit 1
 elif [ "$rc" != "0" ]; then
   echo "ecce-dataserver-adduser: htpasswd failed for '$userid'" >&2

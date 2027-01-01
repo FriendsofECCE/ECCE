@@ -18,6 +18,7 @@ from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, 
 from . import app as backend
 from .codes import available_codes as _available_codes
 from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
+from .services import AdminService, delete_profile
 from .store import Store, StoreError
 
 
@@ -63,6 +64,14 @@ def _server_url_with_port(url: str, port_text: str) -> str:
         hostname = f"[{hostname}]"
     netloc = (userinfo + separator if separator else "") + f"{hostname}:{port}"
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+
+
+def _guarded(screen: Screen, refresh: Any) -> None:
+    """Run a screen's first load; a busy admin lock is a notice, not a crash."""
+    try:
+        refresh()
+    except (OSError, ValueError, ProfileError, StoreError) as exc:
+        screen.app.notify(str(exc), title="Could not load", severity="error")
 
 
 class EntryDialog(ModalScreen[Optional[dict[str, str]]]):
@@ -245,6 +254,145 @@ class CodeSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
         self.dismiss(None)
 
 
+class QueueSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
+    """Edit named queues with the same limits exposed by machine registration."""
+
+    BINDINGS = [("escape", "cancel", "Close selection")]
+    NUMBER_FIELDS = ("minProcessors", "maxProcessors", "defProcessors", "maxCPU",
+                     "defRun", "maxMemory", "defMemory", "minScratch", "defScratch")
+    # GPU fields only when given: a written maxGpus of 0 zeroes a client's GPUs (#1597).
+
+    def __init__(self, queues: list[dict[str, Any]]):
+        super().__init__()
+        self.queues = [dict(queue) for queue in queues]
+
+    def compose(self) -> ComposeResult:
+        with Container(id="dialog"):
+            yield Label("Configure queues", classes="dialog-title")
+            yield Static("Choose a queue or enter a new name, then set its limits.")
+            with VerticalScroll(id="form-scroll"):
+                yield Label("Existing queue", classes="field-label")
+                yield Select([(queue["name"], queue["name"]) for queue in self.queues],
+                             prompt="New queue", allow_blank=True, id="queue-choice")
+                for field, title in (("name", "Queue name"),
+                                     ("minProcessors", "Minimum processors"),
+                                     ("maxProcessors", "Maximum processors"),
+                                     ("defProcessors", "Default processors"),
+                                     ("maxCPU", "Maximum wall time (minutes)"),
+                                     ("defRun", "Default wall time (minutes)"),
+                                     ("maxMemory", "Maximum memory (MB)"),
+                                     ("defMemory", "Default memory (MB)"),
+                                     ("minScratch", "Minimum scratch (MB)"),
+                                     ("defScratch", "Default scratch (MB)"),
+                                     ("maxGpus", "Maximum GPUs"),
+                                     ("gpuTypes", "GPU types (space separated)"),
+                                     ("memUnits", "Memory units")):
+                    yield Label(title, classes="field-label")
+                    yield Input(id=f"queue-{field}")
+                yield Label("Queue request lines", classes="field-label")
+                yield TextArea(id="queue-requestLines")
+                yield Label("GPU request", classes="field-label")
+                yield Input(id="queue-gpuRequest")
+            with Horizontal(classes="actions"):
+                yield Button("Add or update queue", variant="primary", id="save-queue")
+                yield Button("Remove queue", id="remove-queue")
+                yield Button("Cancel", id="cancel")
+                yield Button("Done", variant="primary", id="done")
+
+    def on_mount(self) -> None:
+        self._load_queue("")
+
+    def _load_queue(self, name: str) -> None:
+        value = next((queue for queue in self.queues if queue["name"] == name), {})
+        self.query_one("#queue-name", Input).value = value.get("name", "")
+        for field in self.NUMBER_FIELDS:
+            self.query_one(f"#queue-{field}", Input).value = str(value.get(field, 0))
+        self.query_one("#queue-memUnits", Input).value = value.get("memUnits", "")
+        self.query_one("#queue-requestLines", TextArea).text = value.get("requestLines", "")
+        self.query_one("#queue-gpuRequest", Input).value = value.get("gpuRequest", "")
+        gpus = value.get("maxGpus")
+        self.query_one("#queue-maxGpus", Input).value = "" if gpus is None else str(gpus)
+        self.query_one("#queue-gpuTypes", Input).value = value.get("gpuTypes", "")
+
+    @on(Select.Changed, "#queue-choice")
+    def selected_queue(self, event: Select.Changed) -> None:
+        self._load_queue(str(event.value or ""))
+
+    @on(Button.Pressed)
+    def button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel":
+            self.dismiss(None)
+        elif event.button.id == "done":
+            self.dismiss(self.queues)
+        elif event.button.id == "remove-queue":
+            name = str(self.query_one("#queue-choice", Select).value or "")
+            if name:
+                self.queues = [queue for queue in self.queues if queue["name"] != name]
+                self.query_one("#queue-choice", Select).set_options(
+                    [(queue["name"], queue["name"]) for queue in self.queues])
+                self.query_one("#queue-choice", Select).value = Select.BLANK
+                self._load_queue("")
+        elif event.button.id == "save-queue":
+            self.save_queue()
+
+    def save_queue(self) -> None:
+        name = self.query_one("#queue-name", Input).value.strip()
+        if not name:
+            self.app.notify("Queue name is required.", severity="error")
+            return
+        try:
+            queue = {"name": name,
+                     **{field: int(self.query_one(f"#queue-{field}", Input).value or "0")
+                        for field in self.NUMBER_FIELDS},
+                     "memUnits": self.query_one("#queue-memUnits", Input).value,
+                     "requestLines": self.query_one("#queue-requestLines", TextArea).text}
+            gpus = self.query_one("#queue-maxGpus", Input).value.strip()
+            if gpus:
+                queue.update({"maxGpus": int(gpus),
+                              "gpuTypes": self.query_one("#queue-gpuTypes", Input).value,
+                              "gpuRequest": self.query_one("#queue-gpuRequest", Input).value})
+            index = next((index for index, existing in enumerate(self.queues)
+                          if existing["name"] == name), None)
+            if index is None:
+                self.queues.append(queue)
+            else:
+                self.queues[index] = queue
+            self.queues.sort(key=lambda item: item["name"].casefold())
+            choice = self.query_one("#queue-choice", Select)
+            choice.set_options([(item["name"], item["name"]) for item in self.queues])
+            choice.value = name
+        except ValueError:
+            self.app.notify("Queue limits must be whole numbers.", severity="error")
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ComputeResourceSectionsDialog(ModalScreen[Optional[str]]):
+    """Choose which part of a compute definition to edit."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def compose(self) -> ComposeResult:
+        with Container(id="dialog"):
+            yield Label("Configure compute resource", classes="dialog-title")
+            yield Static("Choose a section to edit. Changes are saved together.")
+            yield Button("Resource details", id="details")
+            yield Button("Codes", id="codes")
+            yield Button("Queues", id="queues")
+            yield Button("Free JSON entry", id="json")
+            with Horizontal(classes="actions"):
+                yield Button("Cancel", id="cancel")
+                yield Button("Save resource", variant="primary", id="save")
+
+    @on(Button.Pressed)
+    def button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id if event.button.id != "cancel" else None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 class JobCreationCodeSelectionDialog(ModalScreen[Optional[list[str]]]):
     """Choose job creation codes for a client configuration profile."""
 
@@ -345,7 +493,7 @@ class DataServerDefinitionDialog(ModalScreen[Optional[dict[str, str]]]):
                 ("path", "Certificate PEM file", "~/server.pem")]), self.load_certificate)
         elif action == "generate-certificate":
             self.app.push_screen(ConfirmDialog(
-                "Generate a TLS certificate and private key for this data server? Existing files are preserved. TLS will not be enabled."),
+                "Generate a TLS certificate and private key for this data-server definition? Existing files are preserved. TLS will not be enabled."),
                 self.generate_certificate)
         elif action == "enable-tls":
             self.app.push_screen(EntryDialog("Load a certificate/key pair and enable local TLS", [
@@ -512,19 +660,18 @@ class ProfilesScreen(Screen):
     def on_mount(self) -> None:
         table = self.query_one("#profiles-table", DataTable)
         table.add_columns("Profile", "Data servers", "Compute resources", "Codes")
-        self.refresh_profiles()
+        _guarded(self, self.refresh_profiles)
 
     def refresh_profiles(self) -> None:
         table = self.query_one("#profiles-table", DataTable)
         table.clear()
-        for path in sorted(self.app.store.profiles_dir.glob("*.json")):
-            try:
-                profile = self.app.store.load_profile(path.stem)
-                table.add_row(path.stem, str(len(profile["dataServers"])),
-                              str(len(profile["computeResources"])),
-                              str(len(profile["jobCreationCodes"])), key=path.stem)
-            except (ProfileError, StoreError) as exc:
-                table.add_row(path.stem, "Invalid", "—", str(exc), key=path.stem)
+        for profile in self.app.service.list_profiles():
+            if profile["error"]:
+                table.add_row(profile["name"], "Invalid", "—", profile["error"], key=profile["name"])
+            else:
+                table.add_row(profile["name"], str(profile["dataServers"]),
+                              str(profile["computeResources"]), str(profile["codes"]),
+                              key=profile["name"])
 
     def selected_name(self) -> str | None:
         table = self.query_one("#profiles-table", DataTable)
@@ -573,9 +720,10 @@ class ProfilesScreen(Screen):
         try:
             name = self.app.store.safe_name(values["name"])
             destination = self.app.store.profile_path(name)
-            if destination.exists():
-                raise ValueError(f"Profile '{name}' already exists.")
-            save_profile(destination, empty_profile())
+            with self.app.store.lock():
+                if destination.exists():
+                    raise ValueError(f"Profile '{name}' already exists.")
+                self.app.store.save_profile_definition(name, empty_profile())
             self.refresh_profiles()
             self.app.push_screen(ProfileDetailScreen(name))
         except (ValueError, OSError, ProfileError, StoreError) as exc:
@@ -587,11 +735,13 @@ class ProfilesScreen(Screen):
         try:
             name = self.app.store.safe_name(values["name"])
             destination = self.app.store.profile_path(name)
-            if destination.exists():
-                self.app.notify(f"Profile '{name}' already exists. Delete it or choose another name.", severity="warning")
-                return
             source = Path(values["path"]).expanduser()
-            save_profile(destination, load_profile(source))
+            imported = load_profile(source)
+            with self.app.store.lock():
+                if destination.exists():
+                    self.app.notify(f"Profile '{name}' already exists. Delete it or choose another name.", severity="warning")
+                    return
+                self.app.store.save_profile_definition(name, imported)
             self.refresh_profiles()
             self.app.notify(f"Imported {source} as '{name}'.")
         except (ValueError, OSError, ProfileError, StoreError) as exc:
@@ -609,18 +759,11 @@ class ProfilesScreen(Screen):
     def delete_profile(self, name: str, confirmed: bool) -> None:
         if not confirmed:
             return
-        db = self.app.store.load()
-        assigned = [group for group, record in db["groups"].items() if record.get("profile") == name]
-        if assigned:
-            self.app.notify("This profile is assigned to: " + ", ".join(assigned), severity="warning")
-            return
         try:
-            self.app.store.profile_path(name).unlink()
-            db["profileCatalogs"].pop(name, None)
-            self.app.store.save(db)
+            delete_profile(self.app.store, name)
             self.refresh_profiles()
             self.app.notify(f"Deleted profile '{name}'.")
-        except OSError as exc:
+        except (OSError, ValueError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not delete profile", severity="error")
 
 
@@ -653,10 +796,10 @@ class ProfileDetailScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#entries-table", DataTable).add_columns("Name", "Details")
-        self.refresh_profile_entries()
+        _guarded(self, self.refresh_profile_entries)
 
     def refresh_profile_entries(self) -> None:
-        self.profile = load_profile(self.app.store.profile_path(self.profile_name))
+        self.profile = self.app.store.load_profile_definition(self.profile_name)
         # Resolve once here for validation; retain the direct profile separately
         # so catalog entries stay references instead of becoming copies.
         self.app.store.load_profile(self.profile_name)
@@ -729,21 +872,22 @@ class ProfileDetailScreen(Screen):
             return
         section = "dataServers" if self.section == "servers" else "computeResources"
         try:
-            item = self.app.store.load_catalog()[section][item_id]
-            effective = self.app.store.load_profile(self.profile_name)
-            if any(existing["name"].casefold() == item["name"].casefold()
-                   for existing in effective[section]):
-                self.app.notify("This profile already contains a resource with that name.", severity="warning")
-                return
-            db = self.app.store.load()
-            assignments = db["profileCatalogs"].setdefault(
-                self.profile_name, {"dataServers": [], "computeResources": []})
-            refs = assignments.setdefault(section, [])
-            if item_id in refs:
-                self.app.notify("That catalog item is already assigned to this profile.", severity="warning")
-                return
-            refs.append(item_id)
-            self.app.store.save(db)
+            with self.app.store.lock():
+                item = self.app.store.load_catalog()[section][item_id]
+                effective = self.app.store.load_profile(self.profile_name)
+                if any(existing["name"].casefold() == item["name"].casefold()
+                       for existing in effective[section]):
+                    self.app.notify("This profile already contains a resource with that name.", severity="warning")
+                    return
+                db = self.app.store.load()
+                assignments = db["profileCatalogs"].setdefault(
+                    self.profile_name, {"dataServers": [], "computeResources": []})
+                refs = assignments.setdefault(section, [])
+                if item_id in refs:
+                    self.app.notify("That catalog item is already assigned to this profile.", severity="warning")
+                    return
+                refs.append(item_id)
+                self.app.store.save(db)
             self.refresh_profile_entries()
             self.app.notify("Shared catalog item assigned to this profile.")
         except (OSError, ValueError, ProfileError, StoreError) as exc:
@@ -752,16 +896,26 @@ class ProfileDetailScreen(Screen):
     def save_job_creation_codes(self, selected: list[str] | None) -> None:
         if selected is None:
             return
-        self.profile["jobCreationCodes"] = sorted(set(selected), key=str.casefold)
+        # Apply only what the administrator added or removed in the dialog, so
+        # a code changed meanwhile by another administrator is kept.
+        shown = set(self.profile["jobCreationCodes"])
+        chosen = set(selected)
+
+        def change(profile: dict[str, Any]) -> None:
+            codes = (set(profile["jobCreationCodes"]) - (shown - chosen)) | (chosen - shown)
+            profile["jobCreationCodes"] = sorted(codes, key=str.casefold)
+
         try:
-            self.save()
-        except (ValueError, ProfileError, StoreError) as exc:
+            self.save(change)
+        except (OSError, ValueError, ProfileError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not add code", severity="error")
 
-    def save(self) -> None:
-        normalized = normalize_profile(self.profile)
-        save_profile(self.app.store.profile_path(self.profile_name), normalized)
-        self.refresh_profile_entries()
+    def save(self, change: Any) -> None:
+        """Re-read the profile, apply change and save, inside one lock."""
+        try:
+            self.app.store.update_profile_definition(self.profile_name, change)
+        finally:
+            self.refresh_profile_entries()
         self.app.notify("Profile saved.")
 
     def remove_entry(self) -> None:
@@ -778,20 +932,30 @@ class ProfileDetailScreen(Screen):
         if not confirmed:
             return
         try:
-            source, item_id, _entry = self.visible_entries[row_index]
+            source, item_id, entry = self.visible_entries[row_index]
             if source == "catalog":
-                db = self.app.store.load()
-                section = "dataServers" if self.section == "servers" else "computeResources"
-                refs = db["profileCatalogs"].get(self.profile_name, {}).get(section, [])
-                refs.remove(item_id)
-                self.app.store.save(db)
+                with self.app.store.lock():
+                    db = self.app.store.load()
+                    section = "dataServers" if self.section == "servers" else "computeResources"
+                    refs = db["profileCatalogs"].get(self.profile_name, {}).get(section, [])
+                    refs.remove(item_id)
+                    self.app.store.save(db)
                 self.refresh_profile_entries()
                 self.app.notify("Removed shared catalog item from this profile.")
             else:
                 collection = {"servers": "dataServers", "resources": "computeResources", "codes": "jobCreationCodes"}[self.section]
-                del self.profile[collection][int(item_id)]
-                self.save()
-        except (ValueError, ProfileError) as exc:
+                target = entry["name"] if collection == "jobCreationCodes" else entry
+
+                # Remove the entry the administrator saw, not whatever now
+                # sits at that index of a list another administrator changed.
+                def change(profile: dict[str, Any]) -> None:
+                    if target not in profile[collection]:
+                        raise ValueError(f"'{entry['name']}' was changed or removed meanwhile by "
+                                         "another administrator; the list has been reloaded.")
+                    profile[collection].remove(target)
+
+                self.save(change)
+        except (OSError, ValueError, ProfileError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not remove entry", severity="error")
 
 
@@ -827,23 +991,16 @@ class CatalogScreen(Screen):
     def on_mount(self) -> None:
         self.query_one("#catalog-table", DataTable).add_columns("Name", "Address / host", "Details")
         self.query_one("#use", Button).display = self.select_mode
-        self.refresh_catalog()
+        _guarded(self, self.refresh_catalog)
 
     def refresh_catalog(self) -> None:
-        catalog = self.app.store.load_catalog()
         section = self.section
         table = self.query_one("#catalog-table", DataTable)
         table.clear()
         self.item_ids = []
-        for item_id, entry in sorted(catalog[section].items(), key=lambda pair: pair[1]["name"].casefold()):
-            if section == "dataServers":
-                address = entry["url"]
-                detail = "TLS certificate pinned" if entry.get("tlsCertificatePem") else "System certificate store"
-            else:
-                address = entry["host"]
-                detail = f"{len(entry['codes'])} codes · {len(entry['queues'])} queues"
-            table.add_row(entry["name"], address, detail, key=item_id)
-            self.item_ids.append(item_id)
+        for entry in self.app.service.list_catalog(section):
+            table.add_row(entry["name"], entry["address"], entry["details"], key=entry["id"])
+            self.item_ids.append(entry["id"])
         for button_id in ("catalog-servers", "catalog-resources"):
             self.query_one(f"#{button_id}", Button).variant = (
                 "primary" if button_id.endswith("servers") == (section == "dataServers") else "default")
@@ -899,49 +1056,114 @@ class CatalogScreen(Screen):
             self.app.push_screen(DataServerDefinitionDialog(old),
                                  lambda values: self.save_item(item_id, values, old))
         else:
-            old_codes = {code["name"]: code for code in old.get("codes", [])}
+            self.compute_edit = {
+                "name": old.get("name", ""), "host": old.get("host", ""),
+                "processors": str(old.get("processors", 1)),
+                "nodes": str(old.get("nodes", 0)),
+                "allocation": str(bool(old.get("allocationAccounts", False))).lower(),
+                "queue_manager": self._queue_manager_choice(old.get("queueManager", "None")),
+                "codes": [dict(code) for code in old.get("codes", [])],
+                "queues": [dict(queue) for queue in old.get("queues", [])],
+                "settings": json.dumps(old.get("settings", []), indent=2),
+            }
+            self.app.push_screen(ComputeResourceSectionsDialog(),
+                                 lambda choice: self.compute_section_chosen(item_id, old, choice))
+
+    @staticmethod
+    def _queue_manager_choice(value: Any) -> str:
+        choices = ("None", "Slurm", "PBS", "LSF", "SGE", "LoadLeveler")
+        if isinstance(value, str):
+            return next((choice for choice in choices if choice.casefold() == value.casefold()), "None")
+        return "None"
+
+    def compute_section_chosen(self, item_id: str | None, old: dict[str, Any],
+                               choice: str | None) -> None:
+        if choice is None:
+            return
+        if choice == "save":
+            values = dict(self.compute_edit)
+            values["codes"] = json.dumps(values["codes"])
+            values["queues"] = json.dumps(values["queues"])
+            self.save_item(item_id, values, old)
+        elif choice == "details":
+            self.edit_compute_details(item_id, old)
+        elif choice == "codes":
+            old_codes = {code["name"]: code for code in self.compute_edit["codes"]}
             available_codes = self.available_codes()
             available_codes.extend(sorted(set(old_codes) - set(available_codes)))
             self.app.push_screen(
                 CodeSelectionDialog(available_codes, old_codes),
-                lambda selected: self.edit_compute_details(item_id, old, selected)
-            )
+                lambda selected: self.compute_codes_selected(item_id, old, selected))
+        elif choice == "queues":
+            self.app.push_screen(
+                QueueSelectionDialog(self.compute_edit["queues"]),
+                lambda queues: self.compute_queues_selected(item_id, old, queues))
+        elif choice == "json":
+            self.app.push_screen(EntryDialog("Free JSON entry", [], [
+                ("codes", "Codes JSON list", "[]", json.dumps(self.compute_edit["codes"], indent=2)),
+                ("queues", "Queues JSON list", "[]", json.dumps(self.compute_edit["queues"], indent=2)),
+                ("settings", "Machine settings JSON list", "[]", self.compute_edit["settings"]),
+            ]), lambda values: self.compute_json_saved(item_id, old, values))
+
+    def _return_to_compute_sections(self, item_id: str | None, old: dict[str, Any]) -> None:
+        self.app.push_screen(ComputeResourceSectionsDialog(),
+                             lambda choice: self.compute_section_chosen(item_id, old, choice))
+
+    def compute_codes_selected(self, item_id: str | None, old: dict[str, Any],
+                               selected: list[dict[str, Any]] | None) -> None:
+        if selected is None:
+            self._return_to_compute_sections(item_id, old)
+            return
+        self.compute_edit["codes"] = selected
+        self._return_to_compute_sections(item_id, old)
+
+    def compute_queues_selected(self, item_id: str | None, old: dict[str, Any],
+                                queues: list[dict[str, Any]] | None) -> None:
+        if queues is None:
+            self._return_to_compute_sections(item_id, old)
+            return
+        self.compute_edit["queues"] = queues
+        self._return_to_compute_sections(item_id, old)
+
+    def compute_json_saved(self, item_id: str | None, old: dict[str, Any],
+                           values: dict[str, str] | None) -> None:
+        if values is None:
+            self._return_to_compute_sections(item_id, old)
+            return
+        try:
+            self.compute_edit["codes"] = json.loads(values["codes"] or "[]")
+            self.compute_edit["queues"] = json.loads(values["queues"] or "[]")
+            self.compute_edit["settings"] = values["settings"]
+            self._return_to_compute_sections(item_id, old)
+        except (json.JSONDecodeError, TypeError) as exc:
+            self.app.notify(f"Invalid resource JSON: {exc}", severity="error")
+            self._return_to_compute_sections(item_id, old)
 
     def available_codes(self) -> list[str]:
         return _available_codes(self.app.backend.ecce_home)
 
-    def edit_compute_details(self, item_id: str | None, old: dict[str, Any],
-                             selected: list[dict[str, Any]] | None) -> None:
-        if selected is None:
-            return
-        self.compute_codes = selected
+    def edit_compute_details(self, item_id: str | None, old: dict[str, Any]) -> None:
         fields = [
-            ("name", "Registration name", "Cluster", old.get("name", "")),
-            ("host", "Host or SSH alias", "cluster.example.org", old.get("host", "")),
-            ("vendor", "Vendor (optional)", "Linux", old.get("vendor", "")),
-            ("model", "Model (optional)", "HPC cluster", old.get("model", "")),
-            ("processor", "Processor type (optional)", "AMD EPYC", old.get("processor", "")),
-            ("processors", "Processors per node", "64", str(old.get("processors", 1))),
-            ("nodes", "Nodes", "1", str(old.get("nodes", 0))),
-            ("allocation", "Allocation accounts: true or false", "false", str(old.get("allocationAccounts", False)).lower()),
-            ("queue_manager", "Queue manager (None for unqueued)", "slurm", old.get("queueManager", "None")),
-        ]
-        details = [
-            ("queues", "Queues JSON list", "[]", json.dumps(old.get("queues", []), indent=2)),
-            ("settings", "Machine settings JSON list", "[]", json.dumps(old.get("settings", []), indent=2)),
+            ("name", "Registration name", "Cluster", self.compute_edit["name"]),
+            ("host", "Host or SSH alias", "cluster.example.org", self.compute_edit["host"]),
+            ("processors", "Processors per node", "64", self.compute_edit["processors"]),
+            ("nodes", "Nodes", "1", self.compute_edit["nodes"]),
+            ("allocation", "Allocation accounts: true or false", "false", self.compute_edit["allocation"]),
+            ("queue_manager", "Queue manager", "Choose queue manager", self.compute_edit["queue_manager"],
+             [(manager, manager) for manager in ("None", "Slurm", "PBS", "LSF", "SGE", "LoadLeveler")]),
         ]
         self.app.push_screen(
-            EntryDialog("Edit compute definition" if item_id else "New compute definition", fields, details),
-            lambda values: self.compute_details_saved(item_id, old, values)
-        )
+            EntryDialog("Edit compute details", fields, [
+                ("settings", "Machine settings JSON list", "[]", self.compute_edit["settings"])]),
+            lambda values: self.compute_details_saved(item_id, old, values))
 
     def compute_details_saved(self, item_id: str | None, old: dict[str, Any],
                               values: dict[str, str] | None) -> None:
         if values is None:
+            self._return_to_compute_sections(item_id, old)
             return
-        values = dict(values)
-        values["codes"] = json.dumps(self.compute_codes)
-        self.save_item(item_id, values, old)
+        self.compute_edit.update(values)
+        self._return_to_compute_sections(item_id, old)
 
     def save_item(self, item_id: str | None, values: dict[str, str] | None,
                   old: dict[str, Any]) -> None:
@@ -954,41 +1176,40 @@ class CatalogScreen(Screen):
                 candidate = {"format": "ecce-configuration", "version": 2,
                              "dataServers": [entry], "computeResources": [], "jobCreationCodes": []}
             else:
-                entry = {
-                    "name": values["name"], "host": values["host"], "vendor": values["vendor"],
-                    "model": values["model"], "processor": values["processor"],
+                self.app.service.save_compute_resource({
+                    "name": values["name"], "host": values["host"],
                     "processors": int(values["processors"]), "nodes": int(values["nodes"] or "0"),
                     "allocationAccounts": values["allocation"].lower() in {"true", "1", "yes"},
                     "queueManager": values["queue_manager"] or "None",
                     "codes": json.loads(values["codes"] or "[]"),
                     "queues": json.loads(values["queues"] or "[]"),
                     "settings": json.loads(values["settings"] or "[]"),
-                    # not in this form; kept as the client wrote them
-                    **{k: old[k] for k in ("moreSettings", "runDirectory") if k in old},
-                }
-                candidate = {"format": "ecce-configuration", "version": 2,
-                             "dataServers": [], "computeResources": [entry], "jobCreationCodes": []}
+                }, item_id or "")
+                self.refresh_catalog()
+                self.app.notify("Shared catalog definition saved. Profiles using it will see this update.")
+                return
             entry = normalize_profile(candidate)[self.section][0]
-            catalog = self.app.store.load_catalog()
-            for other_id, other in catalog[self.section].items():
-                if other_id != item_id and other["name"].casefold() == entry["name"].casefold():
-                    raise ValueError(f"A {self.section} catalog entry named '{entry['name']}' already exists.")
-            if item_id:
-                db = self.app.store.load()
-                for profile_name, refs in db["profileCatalogs"].items():
-                    if item_id not in refs.get(self.section, []):
-                        continue
-                    embedded = load_profile(self.app.store.profile_path(profile_name))[self.section]
-                    other_names = {value["name"].casefold() for value in embedded}
-                    other_names.update(
-                        catalog[self.section][other_ref]["name"].casefold()
-                        for other_ref in refs.get(self.section, []) if other_ref != item_id)
-                    if entry["name"].casefold() in other_names:
-                        raise ValueError(
-                            f"'{entry['name']}' would duplicate a resource in profile '{profile_name}'.")
-            item_id = item_id or self.app.store.new_catalog_id()
-            catalog[self.section][item_id] = entry
-            self.app.store.save_catalog(catalog)
+            with self.app.store.lock():
+                catalog = self.app.store.load_catalog()
+                for other_id, other in catalog[self.section].items():
+                    if other_id != item_id and other["name"].casefold() == entry["name"].casefold():
+                        raise ValueError(f"A {self.section} catalog entry named '{entry['name']}' already exists.")
+                if item_id:
+                    db = self.app.store.load()
+                    for profile_name, refs in db["profileCatalogs"].items():
+                        if item_id not in refs.get(self.section, []):
+                            continue
+                        embedded = self.app.store.load_profile_definition(profile_name)[self.section]
+                        other_names = {value["name"].casefold() for value in embedded}
+                        other_names.update(
+                            catalog[self.section][other_ref]["name"].casefold()
+                            for other_ref in refs.get(self.section, []) if other_ref != item_id)
+                        if entry["name"].casefold() in other_names:
+                            raise ValueError(
+                                f"'{entry['name']}' would duplicate a resource in profile '{profile_name}'.")
+                item_id = item_id or self.app.store.new_catalog_id()
+                catalog[self.section][item_id] = entry
+                self.app.store.save_catalog(catalog)
             self.refresh_catalog()
             self.app.notify("Shared catalog definition saved. Profiles using it will see this update.")
         except (OSError, ValueError, KeyError, TypeError, ProfileError, StoreError) as exc:
@@ -997,15 +1218,20 @@ class CatalogScreen(Screen):
     def delete_item(self, item_id: str, confirmed: bool) -> None:
         if not confirmed:
             return
-        db = self.app.store.load()
-        assigned = [profile for profile, refs in db["profileCatalogs"].items()
-                    if item_id in refs.get(self.section, [])]
-        if assigned:
-            self.app.notify("Remove this item from profiles first: " + ", ".join(sorted(assigned)), severity="warning")
+        try:
+            with self.app.store.lock():
+                db = self.app.store.load()
+                assigned = [profile for profile, refs in db["profileCatalogs"].items()
+                            if item_id in refs.get(self.section, [])]
+                if assigned:
+                    self.app.notify("Remove this item from profiles first: " + ", ".join(sorted(assigned)), severity="warning")
+                    return
+                catalog = self.app.store.load_catalog()
+                del catalog[self.section][item_id]
+                self.app.store.save_catalog(catalog)
+        except (KeyError, StoreError) as exc:
+            self.app.notify(str(exc), title="Could not delete catalog definition", severity="error")
             return
-        catalog = self.app.store.load_catalog()
-        del catalog[self.section][item_id]
-        self.app.store.save_catalog(catalog)
         self.refresh_catalog()
         self.app.notify("Deleted shared catalog definition.")
 
@@ -1019,12 +1245,15 @@ class ServerScreen(Screen):
             yield Static("SERVER  /  SERVICE CONTROL", classes="eyebrow")
             yield Label("Data server", classes="page-title")
             yield Static("Commands run as the account that owns this data server.", classes="subtitle")
-            yield Static("Generate, load, or install TLS certificates from a data-server definition in the shared catalog.", classes="hint")
+            yield Static("Generate a certificate here, or load a certificate/key pair to enable TLS for the data server and broker.", classes="hint")
             yield Static("Loading status…", id="status", classes="status-panel")
             with Horizontal(classes="toolbar"):
                 yield Button("Refresh status", id="status-button")
                 yield Button("Start", variant="primary", id="start")
                 yield Button("Stop", variant="error", id="stop")
+            with Horizontal(classes="toolbar"):
+                yield Button("Generate TLS certificate", id="generate-certificate")
+                yield Button("Load certificate/key and enable TLS", id="enable-tls")
                 yield Button("Back", id="back")
         yield Footer()
 
@@ -1035,8 +1264,8 @@ class ServerScreen(Screen):
         return self.app.backend._command(name, *args)
 
     def refresh_status(self) -> None:
-        code, output = self.run_command("ecce-dataserver-status")
-        self.query_one("#status", Static).update(output or ("Status check completed." if code == 0 else "Status check failed."))
+        status = self.app.service.get_status()
+        self.query_one("#status", Static).update(status["message"])
 
     @on(Button.Pressed)
     def action(self, event: Button.Pressed) -> None:
@@ -1051,6 +1280,61 @@ class ServerScreen(Screen):
                                      lambda confirmed: self.execute("ecce-dataserver-stop", (), confirmed))
             else:
                 self.execute("ecce-dataserver-start", (), True)
+        elif action == "generate-certificate":
+            self.app.push_screen(ConfirmDialog(
+                "Generate a TLS certificate and private key, enable TLS, and restart the data server if it is running? Existing files are preserved."),
+                self.generate_certificate)
+        elif action == "enable-tls":
+            self.app.push_screen(EntryDialog("Load a certificate/key pair and enable TLS", [
+                ("cert", "Certificate PEM file", "~/server.pem"),
+                ("key", "Matching private key file", "~/server.key")]), self.confirm_tls)
+
+    def confirm_tls(self, values: dict[str, str] | None) -> None:
+        if not values:
+            return
+        cert = str(Path(values["cert"]).expanduser())
+        key = str(Path(values["key"]).expanduser())
+        try:
+            check = subprocess.run(
+                ["openssl", "x509", "-in", cert, "-noout", "-checkend", "0"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=15, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self.app.notify(f"Could not validate certificate with openssl: {exc}", severity="error")
+            return
+        if check.returncode:
+            detail = check.stderr.decode("utf-8", errors="replace").strip()
+            self.app.notify("Certificate is invalid or expired. " + detail, severity="error")
+            return
+        self.app.push_screen(ConfirmDialog(
+            "Install this certificate/key pair and enable TLS for the data server and broker?"),
+            lambda confirmed: self.install_tls(cert, key, confirmed))
+
+    def install_tls(self, cert: str, key: str, confirmed: bool) -> None:
+        if confirmed:
+            self.execute("ecce-remote-setup", ("--server", "--tls", "--cert", cert, "--key", key), True)
+
+    def generate_certificate(self, confirmed: bool) -> None:
+        if not confirmed:
+            return
+        code, output = self.app.backend.commands.generate_tls()
+        if code and "--force to replace" in output:
+            self.app.push_screen(ConfirmDialog(
+                "A certificate or key already exists. Replace it, enable TLS, and restart the data server if it is running?"),
+                self.replace_certificate)
+            return
+        self.app.notify(output or ("TLS enabled." if code == 0
+                                   else "Certificate generation failed."),
+                        severity="information" if code == 0 else "error", timeout=8)
+        self.refresh_status()
+
+    def replace_certificate(self, confirmed: bool) -> None:
+        if confirmed:
+            code, output = self.app.backend.commands.generate_tls(force=True)
+            self.app.notify(output or ("TLS enabled." if code == 0 else "TLS setup failed."),
+                            severity="information" if code == 0 else "error", timeout=8)
+            self.refresh_status()
 
     def execute(self, command: str, args: tuple[str, ...], confirmed: bool) -> None:
         if not confirmed:
@@ -1121,22 +1405,15 @@ class UsersScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#users-table", DataTable).add_columns("Username", "Email", "Groups", "Client profile")
-        self.refresh_users()
+        _guarded(self, self.refresh_users)
 
     def refresh_users(self) -> None:
-        db = self.app.store.load()
         table = self.query_one("#users-table", DataTable)
         table.clear()
-        for username in sorted(self.app.backend._server_accounts()):
-            record = db["users"].get(username, {})
-            profile = record.get("profile", "")
-            if not profile:
-                profiles = sorted({db["groups"].get(group, {}).get("profile", "")
-                                   for group in record.get("groups", [])} - {""})
-                profile = ", ".join(profiles) if profiles else "—"
-            table.add_row(username, record.get("email") or "—",
-                          ", ".join(record.get("groups", [])) or "—", profile,
-                          key=username)
+        for user in self.app.service.list_users():
+            table.add_row(user["username"], user["email"] or "—",
+                          ", ".join(user["groups"]) or "—", user["profile"] or "—",
+                          key=user["username"])
 
     def selected_user(self) -> str | None:
         table = self.query_one("#users-table", DataTable)
@@ -1408,17 +1685,16 @@ class GroupsScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#groups-table", DataTable).add_columns("Group", "Client profile", "Members", "Member file access")
-        self.refresh_groups()
+        _guarded(self, self.refresh_groups)
 
     def refresh_groups(self) -> None:
-        db = self.app.store.load()
         table = self.query_one("#groups-table", DataTable)
         table.clear()
-        for name, details in sorted(db["groups"].items()):
-            members = [user for user, record in db["users"].items() if name in record.get("groups", [])]
-            policy = {"none": "None", "read": "Read", "readwrite": "Read/write"}.get(
-                details.get("fileAccess", "none"), "None")
-            table.add_row(name, details.get("profile") or "Unassigned", str(len(members)), policy, key=name)
+        policies = {"none": "None", "read": "Read", "readwrite": "Read/write"}
+        for group in self.app.service.list_groups():
+            policy = policies.get(group["fileAccess"], "None")
+            table.add_row(group["name"], group["profile"] or "Unassigned",
+                          str(group["members"]), policy, key=group["name"])
 
     def selected_group(self) -> str | None:
         table = self.query_one("#groups-table", DataTable)
@@ -1542,7 +1818,7 @@ class GroupMembersScreen(Screen):
 
     def on_mount(self) -> None:
         self.query_one("#members-table", DataTable).add_columns("Username", "Email", "Membership")
-        self.refresh_members()
+        _guarded(self, self.refresh_members)
 
     def refresh_members(self) -> None:
         db = self.app.store.load()
@@ -1638,6 +1914,7 @@ class ServerAdminApp(App):
         super().__init__()
         self.backend = backend.ServerTUI()
         self.store: Store = self.backend.store
+        self.service = AdminService(self.backend.home, self.backend.ecce_home)
 
     def on_mount(self) -> None:
         self.push_screen(HomeScreen())

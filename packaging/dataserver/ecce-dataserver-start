@@ -329,6 +329,15 @@ mkdir -p "$STATEDIR/logs" "$STATEDIR/cgi-bin"
 # attempted). Use ecce-dataserver-adduser to actually add an account.
 [ -f "$STATEDIR/users" ] || : > "$STATEDIR/users"
 
+# Apache's group authorization file is maintained by the server TUI. Keep it
+# present before Apache reads per-user .htaccess files that reference it.
+if [ ! -e "$STATEDIR/groups" ]; then
+  (umask 077 && : > "$STATEDIR/groups") || {
+    echo "ecce-dataserver-start: could not create $STATEDIR/groups" >&2
+    exit 1
+  }
+fi
+
 # The password-change CGI is package-managed and refreshed on every start,
 # including when Apache is already running. Requests execute it per
 # invocation, and the handler keeps no state.
@@ -341,6 +350,22 @@ if [ -x "$PASSWORD_CGI_SRC" ]; then
          "$STATEDIR/cgi-bin/ecce-change-password"; then
       rm -f "$STATEDIR/cgi-bin/ecce-change-password.new"
       echo "ecce-dataserver-start: could not install the password-change CGI" >&2
+      exit 1
+    fi
+  fi
+fi
+
+# The Organizer's group filter reads only the authenticated user's server-
+# managed group memberships. Install this CGI beside the password endpoint.
+GROUPS_CGI_SRC="$ECCE_HOME/server/cgi-bin/ecce-user-groups"
+if [ -x "$GROUPS_CGI_SRC" ]; then
+  if ! cmp -s "$GROUPS_CGI_SRC" "$STATEDIR/cgi-bin/ecce-user-groups"; then
+    if ! cp "$GROUPS_CGI_SRC" "$STATEDIR/cgi-bin/ecce-user-groups.new" ||
+       ! chmod 755 "$STATEDIR/cgi-bin/ecce-user-groups.new" ||
+       ! mv -f "$STATEDIR/cgi-bin/ecce-user-groups.new" \
+         "$STATEDIR/cgi-bin/ecce-user-groups"; then
+      rm -f "$STATEDIR/cgi-bin/ecce-user-groups.new"
+      echo "ecce-dataserver-start: could not install the user-groups CGI" >&2
       exit 1
     fi
   fi

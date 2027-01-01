@@ -1489,10 +1489,15 @@ install(PROGRAMS
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-server-tui
         DESTINATION bin
         COMPONENT server)
+install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-server-web
+        DESTINATION bin
+        COMPONENT server)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/packaging/dataserver/tui/ecce_server_tui
         DESTINATION lib
         COMPONENT server)
-install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-change-password
+install(PROGRAMS
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-change-password
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-user-groups
         DESTINATION server/cgi-bin
         COMPONENT server)
 install(FILES ${CMAKE_SOURCE_DIR}/packaging/dataserver/httpd.conf.ecce
@@ -1564,6 +1569,15 @@ export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
 exec \"$ECCE_HOME/bin/ecce-server-tui\" \"$@\"
 ")
 install(PROGRAMS ${_server_tui_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
+
+set(_server_web_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-server-web)
+file(WRITE ${_server_web_wrapper}
+"#!/bin/bash
+${ECCE_HOME_SH}
+export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
+exec \"$ECCE_HOME/bin/ecce-server-web\" \"$@\"
+")
+install(PROGRAMS ${_server_web_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
 
 # The same wrapper for the central-server setup helper, so an
 # administrator can type "ecce-remote-setup <host>" without knowing
@@ -2500,7 +2514,7 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
 # xterm: editing an input file with the default editor (vi) opens it in
 # an xterm (UserEditor.C).
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-gemmi, python3-textual, mosquitto, libaprutil1, xterm, openssl")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-gemmi, python3, mosquitto, libaprutil1, xterm, openssl")
 # NWChem is a real Debian package (confirmed working: /usr/bin/nwchem,
 # symlinked to nwchem.openmpi by the package itself) and the auto-register-
 # this-machine flow (RunMgmt::registerLocalMachine()) defaults new machine
@@ -2512,7 +2526,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-gemmi, python3
 # openssh-client: RCommand drives ssh/scp/sftp for remote machines;
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel, python3-textual")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser, python3-wxgtk4.0")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
@@ -2555,7 +2569,7 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_LICENSE "ECL-2.0")
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
   set(CPACK_RPM_PACKAGE_URL "https://github.com/FriendsofECCE/ECCE")
-  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
+  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3, xterm, mosquitto, apr-util${_coin_rpm}")
   set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox, python3-wxpython4")
   set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
   #  /opt/ecce is ours, but /opt itself is owned by filesystem(5).  Without
@@ -2717,7 +2731,9 @@ if(ECCE_SPLIT_PACKAGES)
   # (launchjob, eccejobmaster, eccejobstore) ship in ecce-client, and a server
   # needs them, so the server brings the client -- GUI libraries included,
   # unused on a headless box. A separate worker package is not warranted.
-  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, python3-textual, ecce-client (= ${_ecce_deb_version})")
+  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, python3, ecce-client (= ${_ecce_deb_version})")
+  # The full-screen server TUI; without it ecce-server-tui falls back to menus.
+  set(CPACK_DEBIAN_SERVER_PACKAGE_RECOMMENDS "python3-textual")
   # ecce-server-tui (9.6.x and older) is part of ecce-server now; Replaces +
   # Breaks make apt remove the old package when ecce-server is upgraded.
   set(CPACK_DEBIAN_SERVER_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION}), ecce-server-tui (<< ${_ecce_deb_version})")
@@ -2748,14 +2764,18 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_SERVER_PACKAGE_NAME "ecce-server")
     set(CPACK_RPM_SERVER_FILE_NAME RPM-DEFAULT)
-    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, python3-textual, ecce-client = ${_ecce_deb_version}")
+    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, python3, ecce-client = ${_ecce_deb_version}")
+    set(CPACK_RPM_SERVER_PACKAGE_RECOMMENDS "python3-textual")
     set(CPACK_RPM_SERVER_PACKAGE_OBSOLETES "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}, ecce-server-tui < ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_PROVIDES "ecce-server-tui = ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/opt")
     set(CPACK_RPM_CLIENT_PACKAGE_AUTOREQ ON)
     set(CPACK_RPM_CLIENT_PACKAGE_PROVIDES "config(ecce-client) = %{version}-%{release}")
-    set(CPACK_RPM_SERVER_PACKAGE_AUTOREQ ON)
+    # The Textual interface is optional and is not available in all RPM
+    # repositories. Keep the server package's runtime dependencies explicit
+    # above instead of auto-generating a hard python3dist(textual) requirement.
+    set(CPACK_RPM_SERVER_PACKAGE_AUTOREQ OFF)
     set(CPACK_RPM_PACKAGE_AUTOPROV OFF)
   endif()
 endif()
@@ -4482,6 +4502,18 @@ if(UNIX)
   add_test(NAME dataserver_deprecation_notice
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
   set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
+  # Server administration access rules (#1604, #1615): reserved names, shares,
+  # locking, profile revisions, mail recipients, bulk import.
+  foreach(_case reserved shares lock adduser module lockinput lockbusy profilestale
+                recipient bulk deleteprofile dashsave)
+    add_test(NAME dataserver_admin_${_case}
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/admin_access_test.py ${_case})
+    set_tests_properties(dataserver_admin_${_case} PROPERTIES TIMEOUT 120)
+  endforeach()
+  # The server web dashboard's token, Host and peer checks (#1604).
+  add_test(NAME dataserver_dashboard_web
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/dashboard_web_test.py)
+  set_tests_properties(dataserver_dashboard_web PROPERTIES TIMEOUT 60)
 endif()
 # tests/apps refuses an install built from another commit (#1317).
 add_test(NAME apps_install_guard
