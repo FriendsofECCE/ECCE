@@ -150,6 +150,55 @@ def fragments_check(work):
     print('PASS Gaussian 16 counterpoise: TE/ESCF and orbitals of the complex, fragments left out')
 
 
+def archive_check(work):
+    """An Energy run takes TE/ESCF from the archive, whose HF= is the last
+    fragment's in a Counterpoise= job: the stored values must be the complex's."""
+    complex_, ghosts, owns = -383.912742028, (-307.486154137, -76.4139992259), \
+        (-307.485463415, -76.4094816253)
+    total = complex_ - sum(ghosts) + sum(owns)
+    frag = ' Counterpoise: doing calculation for fragment   %d using the basis set of the %s\n'
+    log = (' ----------------------------------\n'
+           ' #P rB3LYP/def2SVP 6D 10F Counterpoise=2 NoSymm\n'
+           ' ----------------------------------\n'
+           ' Counterpoise: doing full-system calculation.\n' + step(complex_, 30) +
+           frag % (1, 'full-system, NewBq=T') + step(ghosts[0], 25) +
+           frag % (2, 'full-system, NewBq=T') + step(ghosts[1], 5) +
+           frag % (1, 'fragment.') + step(owns[0], 25) +
+           frag % (2, 'fragment.') + step(owns[1], 5) +
+           ' Counterpoise corrected energy = %19.12f\n' % total +
+           '                   BSSE energy = %19.12f\n' % (sum(owns) - sum(ghosts)) +
+           '              sum of fragments = %19.12f\n' % sum(owns) +
+           '           complexation energy =     -11.17 kcal/mole (raw)\n'
+           '           complexation energy =      -7.90 kcal/mole (corrected)\n'
+           ' 1\\1\\GINC-NODE\\SP\\RB3LYP\\def2SVP\\C6H8O2\\USER\\01-Jan-2027\\0\\\\#P rB3LYP/def2SVP 6D 10F Counter\n'
+           ' poise=2 NoSymm\\\\dimer\\\\0,1\\O,0.,0.,0.\\\\Version=ES64L-G16RevC.01\\HF=%.7f\\RMSD=1.0e-09\\PG=C01 [X(O1)]\\\\@\n'
+           % owns[1] +
+           ' Job cpu time:       0 days  0 hours  1 minutes  2.0 seconds.\n'
+           ' Normal termination of Gaussian 16.\n')
+    path = work / 'cp_archive.log'
+    path.write_text(log)
+    desc = read_desc(str(PARSERS / 'gaussian-16.desc'))
+    result = replay(desc, str(path))
+    assert not result.ambiguous, result.ambiguous
+    store = work / 'cp_archive'
+    store.mkdir()
+    scripts = ('gaussian-16.routeflag', 'gaussian-16.energy', 'gaussian-16.db',
+               'gaussian-16.counterpoise')
+    stored = {}
+    # The monitor runs the parsers in log order; a later value replaces an earlier one.
+    for block in sorted((b for b in result.blocks if b.delivered and b.entry.script in scripts),
+                        key=lambda b: b.begin_line):
+        out, err, rc = run_parser(str(PARSERS), block.entry, block,
+                                  ('.', 'Energy', 'SCF', 'DFT', '0'), workdir=str(store))
+        assert rc == 0, err
+        stored.update((r['key'], float(r['flat']['values'])) for r in parse_parser_output(out)
+                      if r['key'] in ('TE', 'ESCF', 'ECPTOTAL'))
+    assert set(stored) == {'TE', 'ESCF', 'ECPTOTAL'}, stored
+    assert abs(stored['TE'] - complex_) < 1e-8 and abs(stored['ESCF'] - complex_) < 1e-8, stored
+    assert abs(stored['ECPTOTAL'] - total) < 1e-9, stored
+    print('PASS Gaussian 16 counterpoise Energy run: TE/ESCF of the complex, not the archive')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--offline', action='store_true')
@@ -204,6 +253,7 @@ def main():
         print('PASS Gaussian 16 decks: fragment tags/states, sparse IDs, disabled option, validation')
         parser_check(work)
         fragments_check(work)
+        archive_check(work)
 
 
 if __name__ == '__main__':

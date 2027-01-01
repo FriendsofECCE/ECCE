@@ -48,7 +48,11 @@ def is_te(name, line):
 line = sys.stdin.buffer.readline()[:-1]
 saved = line
 irc = bool(re.search('IRC', runtype, re.ASCII | re.I))
-if not re.search('Geo|Transition State|IRC', runtype, re.ASCII | re.I):
+# In a Counterpoise= job (flag from gaussian-16.routeflag) the fragment steps
+# never reach this script, so its energies are the complex's; the archive's
+# are the last fragment's and gaussian-16.db leaves them out.
+counterpoise = os.path.exists(os.path.join(key, 'g16Counterpoise'))
+if not counterpoise and not re.search('Geo|Transition State|IRC', runtype, re.ASCII | re.I):
     sys.exit(0)
 energy = b''
 
