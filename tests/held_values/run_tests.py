@@ -193,6 +193,16 @@ def off(got, want, n):
     return min(d, 360 - d) if n == 4 else d
 
 
+def runnable(path):
+    """An executable that is the program: Debian and Ubuntu desktops have the GNOME
+    screen reader, a Python script, at /usr/bin/orca, and it gives no output."""
+    if not path or not os.access(path, os.X_OK):
+        return False
+    with open(path, "rb") as f:
+        first = f.readline(200)
+    return not (first.startswith(b"#!") and b"python" in first)
+
+
 def main():
     args, keep, only, table = sys.argv[1:], None, None, False
     if "--keep" in args:
@@ -204,7 +214,7 @@ def main():
     fails = 0
     for code in args or CODES:
         _, _, name, places, run, last, done = CODES[code]
-        exe = next((p for p in (shutil.which(name),) + places if p and os.access(p, os.X_OK)), None)
+        exe = next((p for p in (shutil.which(name),) + places if runnable(p)), None)
         if exe is None:
             print("skip %s is not installed: whether it holds values is not asked" % name)
             continue
