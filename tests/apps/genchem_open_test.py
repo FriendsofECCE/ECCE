@@ -423,9 +423,9 @@ def oldProject(rev, local, work):
                     for d, _, files in os.walk(os.path.join(topic, calc)):
                         for f in files:
                             if f.endswith(".gz"):
-                                with gzip.open(os.path.join(d, f)) as src, \
+                                with gzip.open(os.path.join(d, f)) as packed, \
                                         open(os.path.join(d, f[:-3]), "wb") as out:
-                                    shutil.copyfileobj(src, out)
+                                    shutil.copyfileobj(packed, out)
                                 os.remove(os.path.join(d, f))
                     extra = [("exampleStamp", stamp), ("createdWith", release),
                              ("currentVersion", release)]
