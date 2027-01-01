@@ -47,10 +47,12 @@ def monitors(home, names):
         except OSError:
             continue
         if ("ECCE_HOME=%s\0" % home).encode() in env and exe in names:
-            found[int(entry)] = parent
+            found[int(entry)] = (parent, exe)
     #  A monitor forks a copy of itself that hands the login to its store and
-    #  lives until the store has read it: not a second monitor.
-    return [pid for pid, parent in found.items() if parent not in found]
+    #  lives until the store has read it: not a second monitor.  The store
+    #  itself is a child of eccejobmaster (no sh between them): it counts.
+    return [pid for pid, (parent, exe) in found.items()
+            if parent not in found or found[parent][1] != exe]
 
 
 def main():

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""A job store killed by a signal counts as ended (status 0) and is not
-started again; one that exits with an error is (#415).  This is what
-system("nohup ... > log 2>&1") gave, since sh and nohup exec the store, so
-the test passes before and after the store stopped going through sh.
+"""A job store killed by a signal is started again, with status 128 + the
+signal, as one that exits with an error is (#415).  This is what
+system("nohup ... > log 2>&1") gave: sh did not exec the store and reported
+the signal as 128 + it, so the test passes before and after the store
+stopped going through sh.
 jobstore_signal_test.py ECCEJOBMASTER SCRATCH"""
 import os
 import shutil
@@ -51,11 +52,13 @@ def run(master, scratch, ending):
 
 master, scratch = sys.argv[1], sys.argv[2]
 n, log = run(master, scratch, "kill -TERM $$")
-check(n == 1, "a store killed by SIGTERM is not started again (ran %d times)" % n)
-check("eccejobstore exited with status value 0" in log,
-      "and counts as status 0: %s" % log[-400:])
+check(n == 2, "a store killed by SIGTERM is started again (ran %d times)" % n)
+check("eccejobstore exited with status value 143" in log,
+      "and its status is 143: %s" % log[-400:])
 n, log = run(master, scratch, "kill -KILL $$")
-check(n == 1, "nor one killed by SIGKILL (ran %d times)" % n)
+check(n == 2, "and one killed by SIGKILL (ran %d times)" % n)
+check("eccejobstore exited with status value 137" in log,
+      "with status 137: %s" % log[-400:])
 n, log = run(master, scratch, "exit 7")
 check(n == 2, "a store that exits with 7 is started again (ran %d times)" % n)
 check("eccejobstore exited with status value 7" in log,
