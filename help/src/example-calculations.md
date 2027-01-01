@@ -20,7 +20,9 @@ calculations show the run state "Imported" and take a few seconds to be read.
 
 Choosing a set that is already in `Examples` again adds the topics and
 calculations that a newer version has added to it, and keeps everything that
-is there.
+is there. It also removes your copy of an example that the new version no
+longer ships, but only if you have not run or changed it; a topic folder
+left empty by this is removed too. A copy that is yours stays, with its folder.
 
 Each set is divided into topics, which are projects of their own:
 `Examples/<Set>/<Topic>/<calculation>`. Project names have no spaces, so a

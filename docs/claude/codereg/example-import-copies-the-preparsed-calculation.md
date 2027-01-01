@@ -68,7 +68,10 @@ always parses.
   `CalcMgr` takes it again with `StoredCalcCopy::seal` after the Organizer's
   note and the workflow join, so a note the user clears is a change. A
   recorded fingerprint that differs is final: keep. A copy of an earlier
-  release (the list) needs exactly the note when the example has one. A hidden file in a local
+  release (the list) matches a line whole (its note then, which that
+  release's stored copies carry too; #1434: 9.8 rewrote eight diatomics'
+  notes and kept every 9.7 copy of them while it demanded today's note),
+  or by its files with today's note. A hidden file in a local
   copy (FileEDSI does not list dot names, removal takes them) keeps it too.
   Copies of 9.4.0 to 9.8.0-beta.1 have none and are looked up in
   `data/client/examples/earlier-copies.txt`, written by
@@ -109,3 +112,16 @@ always parses.
   archive's size and time at each access: one may be added, replaced or removed
   while ECCE runs. It reads plain and DEFLATE entries and skips folder entries.
   Test: `ctest -R stored_files` (no GUI).
+
+- **An example a later set drops** (9.8 dropped topic Lewis structures and
+  resonance, #577): the top-up removes its untouched copy. There is no
+  stored source to compare with, so the list
+  `data/client/examples/dropped-examples.txt` (`<topic folder> <calc>
+  <identity>`, identity as the last shipping release gave it) names the
+  candidates and `StoredCalcCopy::unchangedSinceCopied` decides: no launch
+  data, and the recorded fingerprint, or a whole line of `earlier-copies.txt`
+  (no note of "today" is allowed for, so a copy with any added note is kept).
+  A removal goes through the EDSI like the copy does; an emptied topic folder
+  (listCollection empty) is removed, anything left keeps it. Add a line there
+  whenever an example or topic leaves a set. Tests: `example_copy`,
+  `apps_genchem_open_upgrade` (a changed copy and its folder stay).

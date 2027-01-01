@@ -534,10 +534,12 @@ bool untouched(const EcceURL& calc, const string& srcDir,
       return false;
     }
     // An earlier release gave its note after the copy, over the shipped
-    // annotation: with a note, the copy must carry exactly that note.
+    // annotation.  Its stored copies carry that same note, so a copy with
+    // the note of then matches the line whole; one with today's note
+    // (a note that did not change since) matches it by its files.
     auto same = [&](const string& then) {
       return !now.empty() && then.compare(0, files.size(), files) == 0 &&
-             (note.empty() ? then == now : text == note);
+             (then == now || (!note.empty() && text == note));
     };
     if (earlier) {
       const string key = identity.substr(identity.rfind('/') + 1) + " " + files;
@@ -560,6 +562,46 @@ bool untouched(const EcceURL& calc, const string& srcDir,
     return false;
   }
   return sameFiles(calc, srcDir, true, why);
+}
+
+bool unchangedSinceCopied(const EcceURL& calc, const string& identity,
+                          string& why, const std::set<string>* earlier)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
+  vector<MetaDataResult> mine;
+  if (!edsi || !allProperties(*edsi, mine)) {
+    why = "cannot be read";
+    return false;
+  }
+  bool stamped = false;
+  string made;
+  static const char *const launched[] = {"job_jobid", "job_path", "startdate",
+    "completiondate", "launch_rundir", "launch_machine", "launch_user"};
+  for (const MetaDataResult& m : mine) {
+    if (m.name == ecceKey("exampleStamp")) stamped = !m.value.empty();
+    if (m.name == ecceKey("exampleFingerprint")) made = m.value;
+    for (const char *l : launched)
+      if (m.name == ecceKey(l) && !m.value.empty()) {
+        why = "it was run";
+        return false;
+      }
+  }
+  // "" when a hidden file is in it or it cannot be read: kept
+  const string now = fingerprint(calc, identity);
+  if (now.empty()) {
+    why = "cannot be compared";
+    return false;
+  }
+  if (stamped && !made.empty()) {
+    if (now == made) return true;
+    why = "changed since it was copied";
+    return false;
+  }
+  // No note of then to allow for: only the whole line of an earlier release
+  const string key = identity.substr(identity.rfind('/') + 1) + " ";
+  if (earlier && earlier->count(key + now)) return true;
+  why = "not known as a copy ECCE made";
+  return false;
 }
 
 bool seal(const EcceURL& calc, const string& identity)

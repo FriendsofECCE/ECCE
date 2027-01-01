@@ -11375,6 +11375,69 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
       }
     }
   }
+  // Copies of examples this set no longer ships go, when they are still
+  // what ECCE copied (same test as for a replacement); a topic folder that
+  // is empty then goes too.  Only inside this set's project.
+  if (topUp) {
+    struct Dropped { string folder, calc, identity; };
+    vector<Dropped> dropped;
+    {
+      std::ifstream in((dir + "../dropped-examples.txt").c_str());
+      string line;
+      while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream f(line);
+        Dropped d;
+        if (f >> d.folder >> d.calc >> d.identity &&
+            d.identity.compare(0, set->id.size() + 1, set->id + "/") == 0 &&
+            d.folder.find('/') == string::npos && d.calc.find('/') == string::npos)
+          dropped.push_back(d);
+      }
+    }
+    std::set<string> touchedFolders;
+    for (const Dropped &d : dropped) {
+      bool shipped = false;
+      for (const ExampleTopic &topic : set->topics)
+        if (!topic.name.empty() && treeName(topic.name) == d.folder)
+          for (const ExampleOut &ex : topic.outputs)
+            if (ex.calc == d.calc) shipped = true;
+      if (shipped) continue;
+      Resource *folder = childOf(proj, d.folder);
+      Resource *old = childOf(folder, d.calc);
+      if (!old) continue;
+      string why;
+      if (!StoredCalcCopy::unchangedSinceCopied(old->getURL(), d.identity, why,
+                                                &earlier)) {
+        cerr << "Organizer: example kept: " << d.calc << " (" << why
+             << ", no longer shipped)" << endl;
+        continue;
+      }
+      // The tree's items point at the resources: drop them first.
+      WxResourceTreeItemData *node = findNode(folder->getURL(), false, false);
+      if (node) p_treeCtrl->DeleteChildren(node->GetId());
+      if (!old->remove()) continue;
+      cerr << "Organizer: example removed: " << d.calc
+           << " (no longer shipped)" << endl;
+      touchedFolders.insert(d.folder);
+      if (node) p_treeCtrl->refresh(node);
+    }
+    for (const string &name : touchedFolders) {
+      bool shipped = false;
+      for (const ExampleTopic &topic : set->topics)
+        if (!topic.name.empty() && treeName(topic.name) == name) shipped = true;
+      Resource *folder = childOf(proj, name);
+      if (shipped || !folder) continue;
+      std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(folder->getURL()));
+      vector<ResourceResult> left;
+      if (!edsi || !edsi->listCollection(left) || !left.empty()) continue;
+      WxResourceTreeItemData *node = findNode(proj->getURL(), false, false);
+      if (node) p_treeCtrl->DeleteChildren(node->GetId());
+      if (folder->remove()) {
+        cerr << "Organizer: example topic removed: " << name << endl;
+        if (node) p_treeCtrl->refresh(node);
+      }
+    }
+  }
   // Steps imported by an older build lack the "!key" roles of workflow.txt
   // (the Rate box needs them); fill in what is unset, nothing else.
   if (topUp) {
