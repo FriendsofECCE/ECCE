@@ -148,7 +148,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
   opt.gradient = true;
   if (mol.unpaired < 0) {  // the output names the multiplicity
     int electrons = -mol.charge;
-    for (int z : mol.z) electrons += z;  // the core holds an even number
+    for (int z : mol.z) electrons += z;  // all of them, the cores included
     mol.unpaired = std::abs(electrons) % 2;
   }
   os << "# ecce-se output, in ecce-qm's format version 1\n"
