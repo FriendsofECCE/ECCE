@@ -32,6 +32,7 @@ without an install or Xvfb; the upgrade arm also without the history of the
 repository.
 """
 import argparse
+import gzip
 import io
 import os
 import re
@@ -416,6 +417,14 @@ def oldProject(rev, local, work):
                 if os.path.isdir(os.path.join(stored, calc)):
                     shutil.copytree(os.path.join(stored, calc), os.path.join(topic, calc),
                                     symlinks=True)
+                    # rev's copy unpacked a shipped X.gz to X (StoredCalcCopy copy)
+                    for d, _, files in os.walk(os.path.join(topic, calc)):
+                        for f in files:
+                            if f.endswith(".gz"):
+                                with gzip.open(os.path.join(d, f)) as src, \
+                                        open(os.path.join(d, f[:-3]), "wb") as out:
+                                    shutil.copyfileobj(src, out)
+                                os.remove(os.path.join(d, f))
                     extra = [("exampleStamp", stamp), ("createdWith", release),
                              ("currentVersion", release)]
                     note = notes.get(os.path.basename(topic) + "/" + calc, notes.get(calc))
