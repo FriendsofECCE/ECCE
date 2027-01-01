@@ -95,6 +95,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Upgrade from 9.7.0, before the code packs, and going back: what is compared, what 9.7.0 cannot read](upgrade-from-9-7-and-back.md)
 - [The place of a code in ECCE's lists is its <ListPlace>, not a name in C++ (#475)](place-of-a-code-in-the-lists-475.md)
 - [A pack that grows: new LAMMPS theories live in the LAMMPS pack; potential files are named in the manifest, never carried (#475, #1177)](code-pack-growing-lammps-475.md)
+- [The Builder's Refine runs a quick optimiser a pack declares in its <CodeEntry>: stand-in filter, argv[0], discard on change, scratch folder (#1616)](quick-optimiser-a-pack-offers-1616.md)
 - [The shared docking layer (#682, #455): receptor/ligand split in the .param, a pose ensemble as GEOMTRACE + POSESCORE, best-N through ScanPoint](docking-layer-receptor-ligand-pose-ensemble-682.md)
 - [LAMMPS: a one-file deck with the atoms after quit, settings in fixed units, a pack only (#1171, #1173)](lammps-code-registration-1171.md)
 - [LAMMPS with ClayFF and MINFF: converted from the GROMACS topology; atomipy types water hydrogens as hydroxyl (#1172)](lammps-clayff-minff-from-the-gromacs-topology-1172.md)

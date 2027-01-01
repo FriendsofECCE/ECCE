@@ -8,6 +8,8 @@
     <ListPlace group="semiempirical" order="5"/>
     <ListPlace list="workflow" order="8"/>
     <CodeEntry colour="#8a4b08" state="core"
+               quickOptimiser="ecce-se {xyz} --opt --chrg {charge} --uhf {uhf} --xyz {out}"
+               quickOptimiserName="GFN2-xTB" quickOptimiserMaxZ="86"
                text="Built-in GFN2-xTB: fast energies, geometries and frequencies of molecules, H to Rn; nothing to install."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>

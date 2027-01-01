@@ -1293,6 +1293,26 @@ vector<CodeEntry> ResourceDescriptor::getCodes(const string& list)
 
 
 /**
+ * The first code with a quick optimiser, among the types the project holds
+ * (as getCodes: the stand-in of a pack that is not installed is no code).
+ */
+CodeEntry ResourceDescriptor::getQuickOptimiser()
+{
+  std::set<string> offered;
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    if (p_resources[i]->getName() != "project") continue;
+    vector<ResourceType*> in = p_resources[i]->getContains();
+    for (size_t k = 0; k < in.size(); k++) offered.insert(in[k]->getName());
+  }
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    const CodeEntry& e = p_resources[i]->getCodeEntry();
+    if (!e.quickOptimiser.empty() && offered.count(e.typeName)) return e;
+  }
+  return CodeEntry();
+}
+
+
+/**
  * The place of a code in a list: that of the first of its types with an
  * entry for this list, else of the first with an entry for every list (an
  * MD code has several types).

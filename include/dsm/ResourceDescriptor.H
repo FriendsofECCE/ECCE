@@ -221,6 +221,9 @@ class ResourceDescriptor
     ListPlace getListPlace(const string& applicationType, const string& list);
     // The codes of the list "workflow" or "preferences", in its order.
     vector<CodeEntry> getCodes(const string& list);
+    // The first installed code that declares a quick optimiser (the Builder's
+    // Refine); an entry with an empty quickOptimiser when there is none.
+    CodeEntry getQuickOptimiser();
     ResourceType *getResourceType(TNode *tnode);
     ResourceType *getResourceType(ResourceDescriptor::RESOURCETYPE resourceRt,
                                   ResourceDescriptor::CONTENTTYPE resourceCt,

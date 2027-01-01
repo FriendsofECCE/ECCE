@@ -34,6 +34,14 @@ struct CodeEntry
   // The code has a run type that refines a stored conformer ensemble
   // (Follow-up Calculations > Refine Ensemble).
   bool refinesEnsemble = false;
+  // A command line for a quick geometry optimisation of one molecule, with
+  // the words {xyz} {out} {charge} {uhf} (the Builder's Refine button);
+  // empty: the code offers none.  The program's first word is a name in
+  // $ECCE_HOME/bin.  Elements above quickOptimiserMaxZ (0: no limit) have no
+  // parameters in it.
+  std::string quickOptimiser;
+  std::string quickOptimiserName;
+  int quickOptimiserMaxZ = 0;
   unsigned char r = 0x86, g = 0x8e, b = 0x96;  // a step without a colour
 
   // Not empty: why the code has no workflow button or no row in Preferences.
@@ -60,6 +68,9 @@ struct CodeEntry
     e.experimental = text("state", "") == "experimental";
     e.mdTrajectory = text("mdTrajectory", "") == "true";
     e.refinesEnsemble = text("refinesEnsemble", "") == "true";
+    e.quickOptimiser = text("quickOptimiser", "");
+    e.quickOptimiserName = text("quickOptimiserName", "");
+    e.quickOptimiserMaxZ = std::atoi(text("quickOptimiserMaxZ", "0").c_str());
     e.noWorkflow = text("noWorkflow", "");
     e.noPreferences = text("noPreferences", "");
     const std::string c = text("colour", "");

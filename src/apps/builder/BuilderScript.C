@@ -71,6 +71,12 @@
 //    bondkind covalent|metal     the kind of bond Bond mode makes
 //    toolbar bond                press the Bond button of the mode toolbar
 //    clean                       the viewer's Clean command
+//    refine                      the Refine button: a quick optimisation by the
+//                                optimiser a code pack declares; waits for it and
+//                                prints `BUILDER: refine applied|refused|failed|
+//                                cancelled|discarded MESSAGE`
+//    refinestate                 `BUILDER: refinestate enabled=0|1 tip=TEXT`
+//    refinecancel                the Stop of a running Refine
 //    bonddipoles on [KEY] | off  Dipole Moment panel: bond dipoles, logs the table
 //    key escape                  what the Esc key does with the view focused
 //    dclick A                    a double-click on the last atom of element A
@@ -1542,6 +1548,20 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
       } else if (w[0] == "clean") {
         //  The Clean command of the viewer's menu, with its default settings.
         execute(new CleanCmd("Force Field Clean", getSG(), 0));
+      } else if (w[0] == "refine") {
+        //  Like the button; the script waits for the outcome line.
+        startRefine(false);
+        if (refineBusy()) {
+          st->busy = [this]() { return refineBusy(); };
+          st->waitUntil = wxGetLocalTimeMillis() + 300000;
+        }
+      } else if (w[0] == "refinestate") {
+        const wxButton *button = p_pertab ? p_pertab->refineButton() : 0;
+        fprintf(stderr, "BUILDER: refinestate enabled=%d tip=%s\n",
+                button && button->IsEnabled() ? 1 : 0,
+                button ? (const char*)button->GetToolTipText().ToUTF8() : "");
+      } else if (w[0] == "refinecancel") {
+        cancelRefine();
       } else if (w[0] == "selectnub" && w.size() == 2 && frag) {
         //  The first Nub on the last atom of element A.
         TAtm *last = 0;

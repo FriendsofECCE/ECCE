@@ -195,6 +195,15 @@ void MiniPerTab::CreateControls()
   Connect(ViewerEvtHandler::ID_CLEAN_COORD, wxEVT_COMMAND_BUTTON_CLICKED,
           wxCommandEventHandler(MiniPerTab::OnCleanClick));
 
+  //  Clean is the instant force field; Refine asks the optimiser a code
+  //  pack declares (Builder::startRefine).
+  p_refineButton = new ewxButton(this, ID_REFINE, "Refine", wxDefaultPosition,
+                                 wxDefaultSize, wxBU_EXACTFIT);
+  htopSizer->Add(p_refineButton, 0, wxCENTER|wxALL, 2);
+  p_refineButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+    if (p_refineHandler) p_refineHandler();
+  });
+
   //  Same row: Delete, and the periodic table for an element none of the
   //  buttons has.
   ewxButton *del = new ewxButton(this, wxID_REMOVE, "Delete",
