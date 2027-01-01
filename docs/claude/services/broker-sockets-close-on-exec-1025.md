@@ -8,7 +8,8 @@ issues: [1025]
 ---
 glibc `system()` and a plain `fork()`+`execv()` close no descriptors, so a
 child gets every socket its parent has that lacks `FD_CLOEXEC`.
-`Launch::startJobStore` starts eccejobmaster with `system("nohup ... &")`
+`Launch::startJobStore` starts eccejobmaster with `Spawn::start` (posix_spawn,
+which closes nothing either; it was `system("nohup ... &")` before #415)
 and `EcceShell::spawnDetached` dup2s only 0-2 before `execv`. When the broker
 ran in the same process with inheritable sockets, eccejobmaster and terminal
 windows kept its listening socket and every accepted client open. After

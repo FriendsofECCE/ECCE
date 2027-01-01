@@ -54,8 +54,8 @@ failed after the submit.
   so a `VAR=value` prefix is taken for the program name ("nohup: failed to
   run command 'ECCE_SSH_MASTER_REQUIRE=...'"), and the job sat at submitted.
   The prefix goes through `RCommand::withEnv` (`env`, shipped in the
-  bundle's `usr/bin`). Linux and macOS start it with `system()`, where the
-  shell reads the prefix. Test: `ctest -R transport_detached_env`.
+  bundle's `usr/bin`). Linux and macOS start it with `Spawn::start`, the
+  variable in `Options::env` (#415). Test: `ctest -R transport_detached_env`.
 - **Pitfall.** `tests/transport/sshd/build_test.sh` and `frontend_test.sh`
   compile `SshTransport.C` by hand: they need `SshMaster.C` too.
 - **Test.** `ECCE_MONLOGIN_SINGLE_ONLY=1 tests/transport/sshd/monitor_login_test.sh`
