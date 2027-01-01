@@ -12,7 +12,7 @@ Usage: ecce_displace.py <modes-file> (--mode N | --imaginary)
 The stored vectors are Cartesian displacements of any normalisation, so the
 mode is scaled until its largest atom displacement is A Angstrom.  Without
 --amplitude it is 0.1, or 0.6 for a soft mode (below 200 cm-1; with
---imaginary, when the softest imaginary mode is).  --imaginary sums every mode with a negative frequency, each scaled to
+--imaginary, when the softest imaginary mode is).  --imaginary sums every mode below -1 cm-1, each scaled to
 A first, and rescales the sum the same way.  --sign both gives two
 structures.  Modes are numbered from 1; a mode with all-zero vectors is
 refused.
@@ -21,6 +21,14 @@ import argparse
 import json
 import math
 import sys
+
+# As VibFrequency::isImaginary: NWChem stores the translations and rotations
+# as tiny values of either sign (-1.1e-05), which are not imaginary modes.
+IMAG_THRESHOLD = 1.0
+
+
+def imaginary(f):
+    return f < -IMAG_THRESHOLD
 
 
 def read_modes(path):
@@ -63,7 +71,7 @@ def scaled(vec, amplitude):
 def direction(modes, freqs, which, amplitude):
     """-> (vector with largest atom displacement = amplitude, description)."""
     if which is None:
-        idx = [i for i, f in enumerate(freqs) if f < 0]
+        idx = [i for i, f in enumerate(freqs) if imaginary(f)]
         if not idx:
             raise ValueError("no imaginary mode")
         tot = None
@@ -79,7 +87,7 @@ def direction(modes, freqs, which, amplitude):
     if not 1 <= which <= len(modes):
         raise ValueError("mode %d does not exist (1..%d)" % (which, len(modes)))
     f = freqs[which - 1]
-    fs = "%di" % round(-f) if f < 0 else "%d" % round(f)
+    fs = "%di" % round(-f) if imaginary(f) else "%d" % round(f)
     return scaled(modes[which - 1], amplitude), "mode %d (%s cm-1)" % (which, fs)
 
 
@@ -96,7 +104,7 @@ def default_amplitude(freqs, which):
     point again; 0.6 A reached the minimum in both directions (#1072).
     """
     if which is None:
-        soft = [-f for f in freqs if f < 0]
+        soft = [-f for f in freqs if imaginary(f)]
         f = min(soft) if soft else SOFT_BELOW
     elif 1 <= which <= len(freqs):
         f = abs(freqs[which - 1])
