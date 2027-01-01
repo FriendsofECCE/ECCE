@@ -5408,6 +5408,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_genchem_open_upgrade_96 PROPERTIES TIMEOUT 7200
                        SKIP_RETURN_CODE 77 LABELS long)
+  # The common case: no copy changed, so all six Lewis copies and the topic
+  # folder go (a1c806284 = 9.7.4).
+  add_test(NAME apps_genchem_open_upgrade_untouched
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/genchem_open_test.py
+                   --arm upgrade --untouched
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_genchem_open_upgrade_untouched PROPERTIES TIMEOUT 7200
+                       SKIP_RETURN_CODE 77 LABELS long)
   # A 9.4 user's state (local data, per-user data server, own server) after
   # the upgrade; skips (77) unless ECCE_TEST_OLD_HOME/ECCE_TEST_OLD_WRAPPERS
   # point at an installed 9.4.
