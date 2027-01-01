@@ -58,6 +58,11 @@ def main():
              os.path.join(work, "tmp"), "--display", "133"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         text = run.stdout.decode(errors="replace")
+        # shots.py refuses a stale or missing install with 77; that is a skip
+        # here too, not a broken driver.
+        if run.returncode == SKIP:
+            print(text[-800:].strip())
+            return SKIP
         problems = []
         if run.returncode:
             problems.append("shots.py failed: " + text[-800:])
