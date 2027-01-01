@@ -45,7 +45,7 @@ names the line.
 | `frozen_core` | `true` or `false`: MP2 leaves the core orbitals out of the correlation | `true` |
 | `mp2_density_fitting` | `auto`, `true` or `false`: MP2 with a correlation-fitting set (RI-MP2); `auto` uses one when the basis has a set made for it | `auto` |
 | `maxiter` | whole number | 150 |
-| `runtype` | `energy`, `gradient`, `optimize` (or `opt`), `frequency` (or `freq`), `optfreq` (optimise, then frequencies at the optimised geometry), `refine_energy` or `refine_opt` (an `ensemble` block: single points or optimisations of every member, see Refining an ensemble below) | `energy` |
+| `runtype` | `energy`, `gradient`, `optimize` (or `opt`), `frequency` (or `freq`), `optfreq` (optimise, then frequencies at the optimised geometry), `ts` (transition-state search), `irc`, `refine_energy` or `refine_opt` (an `ensemble` block: single points or optimisations of every member, see Refining an ensemble below) | `energy` |
 | `maxsteps` | whole number: geometry optimisation steps (energy and gradient evaluations) | 100 |
 | `opt_conv` | `normal` or `tight`: optimisation convergence criteria | `normal` |
 | `polarizability` | `true` or `false`: also compute the static polarizability tensor at the final geometry, by finite field (six more SCF calculations; see below) | `false` |

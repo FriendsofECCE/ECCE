@@ -36,7 +36,8 @@ More: [Running codes on Linux](running-codes-on-linux.md).
 
 **Good for** crystals, metals and surfaces, where the atoms repeat without
 end. **Try** bulk silicon, two atoms in a cell; it runs in seconds. **Look
-at** the total energy, −45.6784 Hartree, and at how it changes with the
+at** the total energy (−45.6784 Hartree in the walkthrough; there is no
+finished example of it) and at how it changes with the
 cutoff and the k-points. **Common mistake:** trusting a result before that
 check. More: [Your first Quantum ESPRESSO calculation](qe-first-calculation.md).
 

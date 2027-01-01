@@ -70,7 +70,7 @@ a numerical gradient.
 ## Polarizability and NEB paths
 
 In the ORCA Runtype Details, **Properties > Polarizability** works for every
-run type: it adds `%elprop Polar 1` and the static polarizability tensor
+run type except Conformer Search (GOAT), which has no Properties box: it adds `%elprop Polar 1` and the static polarizability tensor
 appears under Properties > Polarizability (atomic units).
 
 The run types **Transition State (NEB)**, **(NEB-CI)** and **(NEB-TS)** take

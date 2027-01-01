@@ -340,8 +340,8 @@ levels off in the last steps, and the gradient falls towards zero.
 To also compute vibrational frequencies, repeat the tutorial with a second
 calculation:
 
-1. In the project, select `water-opt` and choose **Edit > New from
-   This > Duplicate**. Or create a new calculation as in step 2.
+1. In the project, select `water-opt` and choose **Edit > Duplicate**.
+   Or create a new calculation as in step 2.
 2. In the Electronic Structure Editor, choose `GeoVib` in **Runtype:**.
    `GeoVib` optimises the geometry and then computes the frequencies.
    **Edit > Duplicate** copies the calculation with its structure and
@@ -452,7 +452,7 @@ menu item closes the panel. Each fragment has one row:
 - **Charge** and **Multipl.** (multiplicity: the number of unpaired electrons
   plus 1) are the state of this fragment alone. Only values that fit its number
   of electrons are offered,
-- **Down** makes its unpaired electrons point opposite to the others,
+- **Spin down** makes its unpaired electrons point opposite to the others,
 - **×** removes the fragment. Its atoms stay in the molecule.
 
 Example: the copper(II) dimer [Cu₂Cl₆]²⁻. Each half is CuCl₃⁻ with one unpaired
@@ -492,7 +492,7 @@ the orbitals of another calculation are read, and for reaction-path searches
 - **Mulliken Spin Moments** (Properties, Population analysis) gives spin up minus spin down
   on each atom. In the state asked for, one copper is clearly positive and the
   other clearly negative. All zeros means the closed-shell solution.
-- **S\*\*2** (Properties, Summary): 0 is the closed-shell solution, near 1 is one
+- **⟨S²⟩** (Properties, Summary): 0 is the closed-shell solution, near 1 is one
   electron up on one ion and one down on the other, and 2 is the triplet. For
   Gaussian 16 it is the value before annihilation.
 

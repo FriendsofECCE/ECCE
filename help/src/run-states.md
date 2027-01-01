@@ -40,13 +40,15 @@ the bottom of the Organizer.
   ended and the calculation still says Running, ECCE could not write to the
   calculation's folder or data server (disk full, no write permission, server
   not reachable). It tries for a minute; after that the job is read again at
-  the next login, or at once with **Run Mgmt > Reconnect Selected...**.
+  the next login, or at once with **Run Mgmt > Reconnect Job Monitoring**
+  (**Reconnect Selected...** for several calculations).
 - **Running?**: the job was running when ECCE last heard from it, and the
   connection to the machine is lost for the moment.
 - **Waiting for Login**: ECCE stopped following the job (ECCE was closed,
   or the login to the machine lapsed). The job itself may still be running
   or may have finished. At the next login ECCE takes it up again; **Run
-  Mgmt > Reconnect Selected...** does it at once. See
+  Mgmt > Reconnect Job Monitoring** does it at once (**Reconnect Selected...**
+  for several). See
   [Reconnect Selected](reconnect-selected.md).
 
 ## After the job
