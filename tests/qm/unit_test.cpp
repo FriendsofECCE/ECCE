@@ -1056,6 +1056,10 @@ int main(int argc, char** argv) {
       check(path.size() >= 5 && std::fabs(std::fabs(x) - 1.0) < 0.05 && why.find("minimum reached") != std::string::npos,
             "irc runs from a flat TS to the minimum (" + std::to_string(path.size()) + " points: " + why + ")", x);
     }
+    IrcOptions automatic;
+    check(irc_ceiling(automatic, 14) == 190 && irc_ceiling(opt, 14) == 40 && std::string(irc_end_word("x: minimum reached")) == "minimum"
+          && std::string(irc_end_word("ceiling of points reached")) == "ceiling",
+          "irc ceiling: (5 + atoms)/step points unless set", irc_ceiling(automatic, 14));
   }
   // Implicit solvent (CPCM).  Born ion: a charge in the middle of one sphere
   // has the energy -(1 - 1/eps) Z^2 / (2R) exactly; eps -> 1 gives nothing; the
