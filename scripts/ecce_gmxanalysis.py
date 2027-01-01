@@ -2151,18 +2151,19 @@ class Described(EcceMd):
 
     def atoms(self):
         more = ["--bonds"] if self.offer.get("bonds") == "yes" else []
+        more += ["--charges"] if self.offer.get("charges") == "yes" else []
         r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["describe"]),
                             self.need("input")] + more, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if r.returncode != 0:
             why = r.stderr.decode("utf-8", "replace").strip().splitlines()
             raise Failure(why[-1] if why else "the input of this run cannot be read")
-        # Bonds are for this script only: mdanalysis refuses lines it does not know.
+        # Bonds and charges are for this script only: mdanalysis refuses lines it does not know.
         lines = r.stdout.decode("utf-8", "replace").splitlines()
         path = os.path.join(self.work, "run.mdsystem")
         with open(path, "w") as h:
-            h.write("".join(l + "\n" for l in lines if not l.startswith("bond ")))
+            h.write("".join(l + "\n" for l in lines if not l.startswith(("bond ", "charge "))))
         self.system = ["--system", path]
-        out, seen, numbers, place, pairs = [], {}, {}, {}, []
+        out, seen, numbers, place, pairs, charge = [], {}, {}, {}, [], {}
         for w in (line.split() for line in lines):
             if w[:1] == ["step"]:
                 self.step = float(w[1])
@@ -2175,8 +2176,21 @@ class Described(EcceMd):
                 out.append((w[6], w[6], w[2], w[3], float(w[4]), index, 0, mol, 1))
             elif w[:1] == ["bond"] and len(w) == 3:
                 pairs.append((w[1], w[2]))
+            elif w[:1] == ["charge"] and len(w) == 3:
+                charge[w[1]] = float(w[2])
         self.bonds = [(place[i], place[j]) for i, j in pairs if i in place and j in place]
+        # All or nothing: an ion with some charges missing would get a wrong sum.
+        self.q = None
+        if place and all(i in charge for i in place):
+            self.q = [0.0] * len(out)
+            for i, k in place.items():
+                self.q[k] = charge[i]
         return out
+
+    def charges(self):
+        if not hasattr(self, "q"):
+            self.atoms()
+        return self.q
 
 
 def stored_steps(calc, name):

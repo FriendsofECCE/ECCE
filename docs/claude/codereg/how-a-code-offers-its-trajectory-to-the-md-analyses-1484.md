@@ -71,3 +71,9 @@ on an older host runs the same script. `--whole`, `--gyrate` and `--hbonds` take
 for the units; `--rmsd`/`--rmsf` read the whole .trr, already in nm. `energy` of a code
 comes from its `energies` script (`term NAME KIND`, `row TIME ...` in ECCE's units), shared
 with ECCE-MD through `EcceMd.energy_result`.
+
+**Ion charges for `conductivity`** come the same way: `charges yes` in the .mdsystem makes
+`Described.atoms` pass `--charges`, the script prints `charge ID Q` (LAMMPS: the Atoms column
+of styles full and charge), those lines are cut out of `run.mdsystem` too, and
+`Described.charges()` hands them to `EcceMd.ions`, which sums them per molecule. Without
+the key, or with any atom uncharged, the charges stay None and +1/-1 are ASSUMED.
