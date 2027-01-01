@@ -564,6 +564,46 @@ bool untouched(const EcceURL& calc, const string& srcDir,
   return sameFiles(calc, srcDir, true, why);
 }
 
+bool unchangedSinceCopied(const EcceURL& calc, const string& identity,
+                          string& why, const std::set<string>* earlier)
+{
+  std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(calc));
+  vector<MetaDataResult> mine;
+  if (!edsi || !allProperties(*edsi, mine)) {
+    why = "cannot be read";
+    return false;
+  }
+  bool stamped = false;
+  string made;
+  static const char *const launched[] = {"job_jobid", "job_path", "startdate",
+    "completiondate", "launch_rundir", "launch_machine", "launch_user"};
+  for (const MetaDataResult& m : mine) {
+    if (m.name == ecceKey("exampleStamp")) stamped = !m.value.empty();
+    if (m.name == ecceKey("exampleFingerprint")) made = m.value;
+    for (const char *l : launched)
+      if (m.name == ecceKey(l) && !m.value.empty()) {
+        why = "it was run";
+        return false;
+      }
+  }
+  // "" when a hidden file is in it or it cannot be read: kept
+  const string now = fingerprint(calc, identity);
+  if (now.empty()) {
+    why = "cannot be compared";
+    return false;
+  }
+  if (stamped && !made.empty()) {
+    if (now == made) return true;
+    why = "changed since it was copied";
+    return false;
+  }
+  // No note of then to allow for: only the whole line of an earlier release
+  const string key = identity.substr(identity.rfind('/') + 1) + " ";
+  if (earlier && earlier->count(key + now)) return true;
+  why = "not known as a copy ECCE made";
+  return false;
+}
+
 bool seal(const EcceURL& calc, const string& identity)
 {
   vector<MetaDataResult> stamp(1);

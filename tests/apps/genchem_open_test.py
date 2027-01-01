@@ -58,6 +58,8 @@ from examples_topup_test import asCopied, folder, exampleSetVersion   # noqa: E4
 SKIP = 77
 PROJECT = "Examples/General_Chemistry"
 SHIPPED = os.path.join(REPO, "data", "client", "examples", "genchem")
+LEWIS = "Lewis_structures_and_resonance"
+CHANGED = "CH2_triplet"
 # v9.7.4; 9.7.0 (tests/packs/old_97.py) when a clone lacks it
 OLD = [os.environ.get("ECCE_UPGRADE_FROM"),
        "a1c8062849fc56bec7cf15b16b8f15e60bddd44c",
@@ -473,6 +475,10 @@ def upgrade(display, root, data):
     local = os.path.join(data, "users", "local")
     version, made = oldProject(rev, local, os.path.join(root, "old"))
     print("9.7 project from %s: exampleSet %s, %d calculations" % (rev[:9], version, len(made)))
+    # 9.8 no longer ships the Lewis topic (#577): its untouched copies go
+    # with the top-up, a copy the student changed stays with its folder.
+    lewis = os.path.join(local, PROJECT, LEWIS)
+    asCopied(os.path.join(lewis, CHANGED), ("annotation", "my own note"))
     prefs = os.path.join(os.environ["ECCE_REALUSERHOME"], ".ECCE")
     os.makedirs(prefs, exist_ok=True)
     with open(os.path.join(prefs, "Organizer"), "a") as f:
@@ -495,6 +501,17 @@ def upgrade(display, root, data):
         short = sorted(c for c, n in ex.GENCHEM.items() if not set(n) <= got.get(c, set()))
         if short:
             fail("the top-up left examples incomplete", ", ".join(short))
+        left = sorted(c for c in os.listdir(lewis) if not c.startswith(".")) \
+            if os.path.isdir(lewis) else None
+        if left != [CHANGED]:
+            fail("the top-up left %r in the dropped Lewis topic, expected only the "
+                 "changed %s" % (left, CHANGED), op.org.logText()[-1500:])
+        log = op.org.logText() if op.org else ""
+        for calc in ("BH3", "CN_anion", "N2O", "NO3_anion", "O3"):
+            if "Organizer: example removed: %s (no longer shipped)" % calc not in log:
+                fail("the log does not say that %s was removed" % calc)
+        if "example kept: %s" % CHANGED not in log:
+            fail("the log does not say that %s was kept" % CHANGED)
         now = currentStamps()
         pick, topics, counts = [], set(), {"old": 0, "current": 0, "parsed": 0}
         for calc in viewable(proj):
@@ -512,7 +529,7 @@ def upgrade(display, root, data):
         for line in re.findall(r"^Organizer: example (?:kept|not refreshed).*$", log, re.M):
             print("      " + line, flush=True)
         # A copy 9.7 made and nobody touched is replaced where the set still
-        # ships that example; only those of dropped topics and examples stay.
+        # ships that example; the copies of dropped examples went above.
         places = shippedPlaces()
         stale = sorted(label(c, proj) for c in viewable(proj)
                        if label(c, proj) in places and meta(c, "exampleStamp")

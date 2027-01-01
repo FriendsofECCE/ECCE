@@ -1,0 +1,7 @@
+# <topic folder> <calc> <identity of the last release that shipped it>: examples a later set no longer ships; a top-up removes an untouched copy (StoredCalcCopy::unchangedSinceCopied)
+Lewis_structures_and_resonance BH3 genchem/lewis-structures-and-resonance/ecceqm-BH3/BH3
+Lewis_structures_and_resonance CH2_triplet genchem/lewis-structures-and-resonance/ecceqm-CH2_triplet/CH2_triplet
+Lewis_structures_and_resonance CN_anion genchem/lewis-structures-and-resonance/ecceqm-CN_anion/CN_anion
+Lewis_structures_and_resonance N2O genchem/lewis-structures-and-resonance/ecceqm-N2O/N2O
+Lewis_structures_and_resonance NO3_anion genchem/lewis-structures-and-resonance/ecceqm-NO3_anion/NO3_anion
+Lewis_structures_and_resonance O3 genchem/lewis-structures-and-resonance/ecceqm-O3/O3

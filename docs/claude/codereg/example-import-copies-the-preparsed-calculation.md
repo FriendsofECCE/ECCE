@@ -112,3 +112,16 @@ always parses.
   archive's size and time at each access: one may be added, replaced or removed
   while ECCE runs. It reads plain and DEFLATE entries and skips folder entries.
   Test: `ctest -R stored_files` (no GUI).
+
+- **An example a later set drops** (9.8 dropped topic Lewis structures and
+  resonance, #577): the top-up removes its untouched copy. There is no
+  stored source to compare with, so the list
+  `data/client/examples/dropped-examples.txt` (`<topic folder> <calc>
+  <identity>`, identity as the last shipping release gave it) names the
+  candidates and `StoredCalcCopy::unchangedSinceCopied` decides: no launch
+  data, and the recorded fingerprint, or a whole line of `earlier-copies.txt`
+  (no note of "today" is allowed for, so a copy with any added note is kept).
+  A removal goes through the EDSI like the copy does; an emptied topic folder
+  (listCollection empty) is removed, anything left keeps it. Add a line there
+  whenever an example or topic leaves a set. Tests: `example_copy`,
+  `apps_genchem_open_upgrade` (a changed copy and its folder stay).

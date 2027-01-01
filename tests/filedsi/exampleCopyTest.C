@@ -385,6 +385,38 @@ int main(int argc, char **argv)
     check(!StoredCalcCopy::untouched(url, now, ID, "", why, &earlier),
           "kept: an edited unstamped copy");
 
+    // A copy of an example the set no longer ships has no source to compare
+    // with: its own fingerprint or the list decides.
+    fresh();
+    check(StoredCalcCopy::unchangedSinceCopied(url, ID, why),
+          "a stamped copy is unchanged", why);
+    const string dropped = calc + " " + StoredCalcCopy::fingerprint(url, ID);
+    put(dir + "/.ecce-meta", line("annotation", "mine"), true);
+    why.clear();
+    check(!StoredCalcCopy::unchangedSinceCopied(url, ID, why) && !why.empty(),
+          "kept: a stamped copy with the user's annotation", why);
+    fresh();
+    {
+      string meta = slurp(dir + "/.ecce-meta"), out, l;
+      std::istringstream in(meta);
+      while (std::getline(in, l))
+        if (l.find("exampleFingerprint") == string::npos &&
+            l.find("exampleStamp") == string::npos)
+          out += l + "\n";
+      put(dir + "/.ecce-meta", out);
+    }
+    why.clear();
+    check(!StoredCalcCopy::unchangedSinceCopied(url, ID, why),
+          "kept: an unstamped copy not in the list", why);
+    std::set<string> droppedList = {dropped};
+    why.clear();
+    check(StoredCalcCopy::unchangedSinceCopied(url, ID, why, &droppedList),
+          "an unstamped copy in the list is unchanged", why);
+    put(dir + "/.ecce-meta", line("job_jobid", "4711"), true);
+    why.clear();
+    check(!StoredCalcCopy::unchangedSinceCopied(url, ID, why, &droppedList),
+          "kept: a listed copy that was run", why);
+
     // The fingerprint tools/examples/earlier_copies.py takes of a shipped
     // tree is the one of its copy.
     copyThen();

@@ -54,6 +54,14 @@ namespace StoredCalcCopy {
   bool untouched(const EcceURL& calc, const std::string& srcDir,
                  const std::string& identity, const std::string& note,
                  std::string& why, const std::set<std::string>* earlier = 0);
+  // The same test for a copy of an example the set no longer ships, so there
+  // is no stored source to compare with: never run, and exactly what ECCE
+  // copied, by the fingerprint it recorded or one in earlier (whole line)
+  // taken with the identity the last release that shipped it gave.  In
+  // doubt false, with the reason in why.
+  bool unchangedSinceCopied(const EcceURL& calc, const std::string& identity,
+                            std::string& why,
+                            const std::set<std::string>* earlier = 0);
   // "<identity, files, properties> <annotation>" hashes of a calculation:
   // every file's content and every resource's properties count, but not
   // viewing it (reviewed), ECCE's own bookkeeping, nor the picture the
