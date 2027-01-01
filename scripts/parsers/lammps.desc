@@ -51,10 +51,21 @@ Lines=1
 [END]
 
 # "Force max component initial, final = 0.0893 1.1e-06" after a minimisation.
+# Every one: the last before [ELASTICSTART] is kept.
 [FMAX]
 Script=lammps.fmax
 Begin=Force max component initial, final =
-Frequency=last
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# The strained cells of the elastic constants follow; lammps.fmax stores no
+# force after this line (a new first name: the client finds scripts by it).
+[ELASTICSTART]
+Script=lammps.fmax
+Begin=^# ecce-elastic\s
+Frequency=first
 Skip=0
 Lines=1
 [END]

@@ -10,7 +10,9 @@ issues: [1540]
 - SLAPAF prints the whole "Energy Statistics" table at every step, so the last row of each print is the
   new step. The geometry printed in the same call is the *next* one, so step k+1's energy belongs to
   geometry k; the starting geometry has no entry in `GEOMTRACE`, and `TEVEC` skips step 1 to keep the
-  two vectors the same length. The converged call prints "final structure", not "next iteration".
+  two vectors the same length. The converged call prints "final structure", not "next iteration": it is
+  the last frame, with the energy &LAST_ENERGY computes there (the TE); that energy block comes later,
+  so the frame leaves `molcasFinalFrame` in the parse directory for it.
 - `TE` and the three energy keys come from different scripts because the first name of a `.desc` entry
   picks the script and a script only sees the matched line.
 - The echo of the input in the output indents modules inside `>>> DO WHILE`, which `openmolcas.expt` allows for.

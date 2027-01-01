@@ -199,6 +199,16 @@ Frequency=first
 End=Dipole strengths \(DS\)
 [END]
 
+# How the anharmonic analysis numbers the modes, for gaussian-16.vibalpha
+# (a side file: its block cannot see this table).  No table with
+# Print=NMOrder=AscNoIrrep, where the numbering is already the harmonic one.
+[ANHARMORDER]
+Script=gaussian-16.anharmorder
+Begin=is reported in the present equivalency table
+Frequency=first
+End=^\s*$
+[END]
+
 # The vibration-rotation constants alpha of an anharmonic job (the
 # Vibration-Rotation Coupling tick asks for more of the same analysis).
 # The cm-1 table only: End is the MHz copy that follows it.

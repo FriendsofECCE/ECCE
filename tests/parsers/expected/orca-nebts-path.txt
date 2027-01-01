@@ -474,14 +474,7 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
   Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
   begins=4 delivered=4 buffered_away=0
   block 1: begin-line=846 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
-    key: SCFITERVEC
-      size: 1
-      values: 2
-      units: NA
-    key: SCFCONVVEC
-      size: 1
-      values: 1
-      units: NA
+    (script emitted no property)
   block 2: begin-line=1361 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
     key: SCFITERVEC
       size: 1
@@ -501,12 +494,5 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
       values: 1
       units: NA
   block 4: begin-line=2178 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
-    key: SCFITERVEC
-      size: 1
-      values: 3
-      units: NA
-    key: SCFCONVVEC
-      size: 1
-      values: 1
-      units: NA
+    (script emitted no property)
 
