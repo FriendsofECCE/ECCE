@@ -10342,6 +10342,10 @@ if(UNIX AND PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}_test.py)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
+  # 25 windows of 100 ps, each mdrun on 4 threads: 43-53 min on an idle
+  # machine, so the stretched 900 s left no room, and without PROCESSORS a
+  # parallel ctest put other tests on its cores.
+  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
   set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
