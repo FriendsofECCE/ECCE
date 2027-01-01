@@ -2,7 +2,7 @@
 """Builder: Refine, a quick optimisation by the optimiser a code pack offers (#1616).
 
     tests/apps/builder_refine_test.py [--build DIR] [--se ECCE-SE] [--keep]
-Headless through ECCE_BUILDER_SCRIPT, three Builder runs:
+Headless through ECCE_BUILDER_SCRIPT, four Builder runs:
   1. a distorted water (O-H 1.15 and 0.80 A, 120 degrees): `refine` must bring
      both O-H bonds to the GFN2-xTB length (0.96 +- 0.02 A), and one Edit > Undo
      must give back the old coordinates exactly (one undoable step);
@@ -10,6 +10,8 @@ Headless through ECCE_BUILDER_SCRIPT, three Builder runs:
      so Refine refuses, names the element and changes nothing;
   3. no pack at all (ECCE_PACK_DIRS of three empty folders): no quick optimiser
      is offered, the button is disabled and `refine` refuses.
+  4. an H changed to Cl while a slowed optimiser runs: the result is
+     discarded, the coordinates stay.
 
 Exit status 77 (skip) without Xvfb, the built Builder or ecce-se.
 """
@@ -175,6 +177,26 @@ def main():
         done = re.findall(r"BUILDER: refine (\w+)(.*)", text)
         check(bool(done) and done[0][0] == "refused",
               "without a pack refine refuses (%s)" % (done,))
+
+        # 4. An element changed in place while the optimiser runs keeps every
+        #    coordinate: the result is for the old molecule and must be dropped.
+        #    A slower optimiser leaves time for the change.
+        slow = os.path.join(s.home, "bin", "ecce-se")
+        os.remove(slow)
+        with open(slow, "w") as f:
+            f.write("#!/bin/sh\nsleep 4\nexec '%s' \"$@\"\n" % se)
+        os.chmod(slow, 0o755)
+        car = os.path.join(s.state, "water.car")
+        text = eb.runBuilder(s, env, wrappers, "changed",
+                             ["wait 3000", "coordsraw", "refine nowait", "wait 500",
+                              "setelement 2 Cl", "refinewait", "wait 500",
+                              "coordsraw", "quit"], structure=car)
+        done = re.findall(r"BUILDER: refine (\w+)(.*)", text)
+        check(bool(done) and done[0][0] == "discarded",
+              "H changed to Cl during Refine: the result is discarded (%s)" % (done,))
+        dumps = blocks(text)
+        check(len(dumps) == 2 and dumps[0] == dumps[1],
+              "the discarded refine leaves the coordinates (%d dumps)" % len(dumps))
     finally:
         if display:
             display.__exit__(None, None, None)
