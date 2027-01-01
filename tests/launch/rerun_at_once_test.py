@@ -17,6 +17,7 @@ Exit status 77 (CTest SKIP) without the built binaries.
 """
 
 import argparse
+import glob
 import os
 import shutil
 import sys
@@ -42,7 +43,7 @@ echo '  **** **** ******  **  PROGRAM ENDED AT   2026-01-01 00:00:01.000'
 
 SLOW_RM = """#!/bin/sh
 case " $* " in *" eccejobmonitor.conf "*)
-  echo "$PWD" >> "%s"
+  echo "$(date +%%T.%%N) $PWD" >> "%s"
   sleep 4;;
 esac
 exec /bin/rm "$@"
@@ -60,6 +61,21 @@ def slowRm(s, log):
         h.write(SLOW_RM % log)
     os.chmod(own, 0o755)
     return bindir
+
+
+def showLogs(s, runs, launchOut):
+    """What the stores and the run folder say, for a run that went wrong."""
+    say("  ---- launch output\n" + launchOut[-1500:])
+    for log in sorted(glob.glob(os.path.join(s.state, "tmp", "**", "atonce__*", "eccejob*.log*"),
+                                recursive=True), key=os.path.getmtime):
+        with open(log, errors="replace") as h:
+            say("  ---- %s\n%s" % (log, h.read()[-2500:]))
+    for top, _, names in os.walk(runs):
+        say("  ---- %s: %s" % (top, " ".join(sorted(names))))
+    rmlog = os.path.join(s.state, "slow-rm.log")
+    if os.path.exists(rmlog):
+        with open(rmlog) as h:
+            say("  ---- slow rm calls\n" + h.read())
 
 
 def untilFinal(s, url, seconds=180):
@@ -90,6 +106,8 @@ def main():
     os.chmod(code, 0o755)
     rmlog = os.path.join(s.state, "slow-rm.log")
     slowBin = slowRm(s, rmlog)
+    #  Every run's store log stays, to show which run did what on a failure.
+    os.environ["ECCE_JOB_LOGMODE"] = "yes"
     s.registerMachine("localhost", "Shell", {"CP2K": code}, config={"qmgrPath": slowBin})
     deck = os.path.join(s.state, "a.cp2kin")
     with open(deck, "w") as h:
@@ -119,8 +137,11 @@ def main():
             s.check(state in want, "run %d ended as %s %s" % (round, state, why))
             if round == 1:
                 s.check(why != "", "the reason is there with the state")
-            s.check(not left, "run %d: the store was done with the run folder when "
+            ordered = s.check(not left, "run %d: the store was done with the run folder when "
                     "the state showed (left: %s)" % (round, left))
+            say("  run %d: %s at %s" % (round, state, time.strftime("%H:%M:%S")))
+            if state not in want or not ordered:
+                showLogs(s, runs, out)
             if round == 3 or state not in want:
                 break
             rc, out = s.driver("rerun", url)
