@@ -751,9 +751,13 @@ Count=fq
 Progress=freq real={fq_real} imaginary={fq_imag}
 [END]
 
+# The block opens at the first fragment step, so the fragments' SCF energies,
+# orbitals and populations reach no other entry: TE, ESCF, ORBOCC and the rest
+# stay those of the full complex, the structure the calculation shows.  A
+# trimmed log with the summary alone opens it at the summary.
 [EINTCP][EINTRAW][EBSSE][CPTABLE]
 Script=gaussian-16.counterpoise
-Begin=Counterpoise corrected energy
+Begin=Counterpoise: doing calculation for fragment|Counterpoise corrected energy
 Frequency=last
 End=complexation energy.*\(corrected\)
 [END]

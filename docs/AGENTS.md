@@ -2705,7 +2705,11 @@ then fragment charge/multiplicity pairs. Stored fragment IDs are mapped in
 first-atom order. `ES.Runtype.CounterpoiseOwn` is unused for Gaussian 16;
 `EINTCP`, `EINTRAW`, `EBSSE` and `CPTABLE` are always read from its native
 counterpoise summary in the one job. `EINTCP` is the corrected interaction
-energy, not the corrected total energy. NBO (`UseNBO`) is left out of a
+energy; `ECPTOTAL` is Gaussian's "Counterpoise corrected energy" (the corrected
+total), shown in the Energies panel's Counterpoise group. `TE`, `ESCF` and the
+orbitals are those of the full complex in its own basis (the job's first SCF):
+the descriptor's counterpoise block opens at the first fragment step, so no
+fragment energy or orbital set replaces them. NBO (`UseNBO`) is left out of a
 counterpoise input with an `ai.gauss16 note [Counterpoise=]` in Verify, since
 Gaussian stops in l607 on the ghost-atom fragments (#1574); `verifyinput -c
 Gaussian-16` accepts the per-fragment charge pairs and `(Fragment=n)` tags,

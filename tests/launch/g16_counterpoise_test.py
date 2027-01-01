@@ -2,6 +2,8 @@
 """Gaussian 16 native counterpoise decks and stored water-dimer log (#1091).
 
 --offline checks decks and replays the fixture through the monitor descriptor.
+--offline also replays a log with the fragment steps: only the full complex gives
+TE, ESCF and the orbitals.
 --run-g16 EXE runs the generated B3LYP/def2-SVP deck and writes a trimmed fixture.
 Run under the site's compute scheduler when using --run-g16.
 """
@@ -70,7 +72,7 @@ def parser_check(work, path=FIXTURE):
                                   ('.', 'Energy', 'DFT', 'B3LYP', '0'), workdir=str(work))
         assert rc == 0, err
         records = {r['key']: r['flat'] for r in parse_parser_output(out)}
-    assert set(records) == {'EINTCP', 'EINTRAW', 'EBSSE', 'CPTABLE'}, records
+    assert set(records) == {'ECPTOTAL', 'EINTCP', 'EINTRAW', 'EBSSE', 'CPTABLE'}, records
     log = path.read_text()
     raw, corrected = map(float, re.search(
         r'complexation energy =\s*([-\d.]+) kcal/mole \(raw\)\s*'
@@ -80,7 +82,7 @@ def parser_check(work, path=FIXTURE):
     fragments = float(re.search(r'sum of fragments =\s*([-\d.]+)', log).group(1))
     for key, want, tol in [('EINTRAW', total - fragments - bsse, 1e-10),
                            ('EINTCP', total - fragments, 1e-10),
-                           ('EBSSE', bsse, 1e-10)]:
+                           ('EBSSE', bsse, 1e-10), ('ECPTOTAL', total, 1e-10)]:
         assert records[key]['units'] == 'Hartree'
         assert abs(float(records[key]['values']) - want) < tol, key
     assert abs(float(records['EINTRAW']['values']) * 627.5094740631 - raw) < 0.0051
@@ -90,7 +92,63 @@ def parser_check(work, path=FIXTURE):
                                 input=log[:log.index('complexation energy')],
                                 capture_output=True, text=True, check=True)
     assert not incomplete.stdout, 'an incomplete summary must not publish properties'
-    print('PASS Gaussian 16 descriptor/parser: EINTCP, EINTRAW, EBSSE, CPTABLE')
+    print('PASS Gaussian 16 descriptor/parser: ECPTOTAL, EINTCP, EINTRAW, EBSSE, CPTABLE')
+
+
+def step(energy, occupied):
+    """One SCF step as Gaussian prints it: energy, orbital symmetries, charges."""
+    return (' SCF Done:  E(RB3LYP) =  %.9f     A.U. after   10 cycles\n'
+            ' Orbital symmetries:\n'
+            '       Occupied  %s\n'
+            '       Virtual   (A) (A)\n'
+            ' The electronic state is 1-A.\n'
+            ' Mulliken charges:\n'
+            '               1\n'
+            '     1  O   -0.650000\n'
+            ' Condensed to atoms (all electrons):\n' % (energy, ' '.join(['(A)'] * occupied)))
+
+
+def fragments_check(work):
+    """The fragment steps of a Counterpoise= job reach no entry but the
+    counterpoise one, so the stored energies and orbitals are the complex's."""
+    summary = FIXTURE.read_text()
+    summary = summary[summary.index(' Counterpoise corrected energy'):]
+    summary = summary[:summary.index('(corrected)') + len('(corrected)')] + '\n'
+    total = float(re.search(r'Counterpoise corrected energy =\s*([-\d.]+)', summary).group(1))
+    bsse = float(re.search(r'BSSE energy =\s*([-\d.]+)', summary).group(1))
+    full = total - bsse      # Counterpoise=2: corrected = E(complex) + BSSE
+    first = ' Counterpoise: doing calculation for fragment   1 using the basis set of the full-system, NewBq=T\n'
+    log = (' Counterpoise: doing full-system calculation.\n' + step(full, 10) + first +
+           step(-76.36, 5) +
+           ' Counterpoise: doing calculation for fragment   2 using the basis set of the fragment.\n' +
+           step(-76.35, 5) + summary + ' Normal termination of Gaussian 16.\n')
+    path = work / 'cp_fragments.log'
+    path.write_text(log)
+    fragLine = log.splitlines().index(first.rstrip('\n')) + 1
+    desc = read_desc(str(PARSERS / 'gaussian-16.desc'))
+    result = replay(desc, str(path))
+    assert not result.ambiguous, result.ambiguous
+    late, energies, cp = [], [], None
+    for entry in desc.live_entries():
+        for block in result.delivered_for(entry):
+            if entry.script == 'gaussian-16.counterpoise':
+                cp = block
+            elif block.begin_line > fragLine:
+                late.append('%s at line %d' % (entry.type, block.begin_line))
+            elif entry.script == 'gaussian-16.energy':
+                out, err, rc = run_parser(str(PARSERS), entry, block,
+                                          ('.', 'Energy', 'DFT', 'B3LYP', '0'), workdir=str(work))
+                energies += [float(r['flat']['values']) for r in parse_parser_output(out)
+                             if r['key'] in ('ESCF', 'TE')]
+    assert not late, 'fragment steps reached other entries: %s' % late
+    assert energies and all(abs(e - full) < 1e-6 for e in energies), energies
+    assert cp is not None, 'the counterpoise block was not delivered'
+    out, err, rc = run_parser(str(PARSERS), [e for e in desc.live_entries()
+                                             if e.script == 'gaussian-16.counterpoise'][0],
+                              cp, ('.', 'Energy', 'DFT', 'B3LYP', '0'), workdir=str(work))
+    records = {r['key']: r['flat'] for r in parse_parser_output(out)}
+    assert rc == 0 and abs(float(records['ECPTOTAL']['values']) - total) < 1e-10, records
+    print('PASS Gaussian 16 counterpoise: TE/ESCF and orbitals of the complex, fragments left out')
 
 
 def main():
@@ -146,6 +204,7 @@ def main():
         assert result.returncode != 0 and 'at least two fragments' in result.stderr
         print('PASS Gaussian 16 decks: fragment tags/states, sparse IDs, disabled option, validation')
         parser_check(work)
+        fragments_check(work)
 
 
 if __name__ == '__main__':

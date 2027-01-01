@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # The complexation lines have only two decimals in kcal/mol. The total and
 # fragment sum preserve Hartree precision for both interaction energies.
+# The block holds the fragment steps too (gaussian-16.desc); only the
+# summary lines are read.
 from gaussian_16_parse import stdin, search, re, number, emit
 
 patterns = [rb"Counterpoise corrected energy\s*=\s*", rb"BSSE energy\s*=\s*",
@@ -17,7 +19,7 @@ if all(v is not None for v in values):
     total, bsse, fragments, _, _ = values
     cp = total - fragments
     unc = cp - bsse
-    for key, v in [("EINTCP", cp), ("EINTRAW", unc), ("EBSSE", bsse)]:
+    for key, v in [("ECPTOTAL", total), ("EINTCP", cp), ("EINTRAW", unc), ("EBSSE", bsse)]:
         emit(key, "%.10f" % v, "Hartree")
     cells = ["%s %.2f kJ/mol (%.2f kcal/mol)" % (label, v * 2625.499638, v * 627.5094740631)
              for label, v in [("dE_raw", unc), ("BSSE", bsse), ("dE_CP", cp)]]

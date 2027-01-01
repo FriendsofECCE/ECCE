@@ -164,6 +164,7 @@ Energy		Rotational Symmetry Number (code's)	THERMOSIGMA	NA		PropValue	Thermochem
 # solvation free energy.
 # Counterpoise (#1091): dE_CP = E_AB(AB) - sum E_X(AB); the raw energy and the
 # BSSE need the monomers in their own basis as well.
+Energy		Counterpoise-corrected Energy		ECPTOTAL	Energy		PropValue	Counterpoise
 Energy		Counterpoise-corrected Interaction Energy	EINTCP		Energy		PropValue	Counterpoise
 Energy		Raw Interaction Energy			EINTRAW		Energy		PropValue	Counterpoise
 Energy		Basis-Set Superposition Error (BSSE)	EBSSE		Energy		PropValue	Counterpoise
