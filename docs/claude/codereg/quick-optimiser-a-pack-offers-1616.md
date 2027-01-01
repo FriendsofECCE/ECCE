@@ -24,8 +24,9 @@ gives the first one.
   on PATH. The template is split on whitespace and whole words are replaced, so
   there is no shell and no quoting; the program runs with the scratch folder as
   its working directory, started only with `ewxExecute`.
-- **The result is discarded if the structure changed meanwhile** (atom count or
-  any coordinate): Refine runs in the background and the Builder stays usable,
+- **The result is discarded if the structure changed meanwhile** (atom count,
+  any coordinate, any element or the charge: the Build tool changes H to Cl
+  in place, coordinates kept): Refine runs in the background and the Builder stays usable,
   and coordinates from a different structure must never land on this one. The
   script line is `BUILDER: refine discarded ...`.
 - **Scratch folder**: `refine-*` under `Ecce::realUserPrefPath()/tmp`, removed
