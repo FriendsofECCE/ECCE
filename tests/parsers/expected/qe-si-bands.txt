@@ -150,7 +150,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
 
 [BANDPATH][BANDS][BANDSBETA][BANDFILL][BANDFILLBETA][BANDGAP]  Script=qe.bands  Freq=last  Skip=0  Lines=-
   Begin=^ECCE band structure:
-  End=^\s+Writing output data file
+  End=^\s+Writing (?:output data file|\S+ to output data dir)
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=295 fed=1146 rc=0 first-fed='ECCE band structure: L 1 G 11 X 21 W 31 K 41 G 51'
     key: BANDFILL
