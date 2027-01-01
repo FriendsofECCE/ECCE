@@ -8703,6 +8703,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_umbrella_panel PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # The whole umbrella workflow through real launches and the Builder's
+  # panels, on a small ion pair (about 10 min on four threads).
+  add_test(NAME apps_gromacs_umbrella_walk
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/gromacs_umbrella_walk_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_gromacs_umbrella_walk PROPERTIES TIMEOUT 2400 PROCESSORS 4
+                       SKIP_RETURN_CODE 77 LABELS long)
   # Stepping and playing a geometry trace (GROMACS box, ORCA optimisation)
   # keeps a zoomed-in camera; skipped (77) without Xvfb.
   add_test(NAME apps_trace_camera
