@@ -5,6 +5,7 @@ that ends later touches nothing, and a file of the same name can be imported aga
 The same when the window is closed instead, and by a program started afresh.
 
 import_cancel_test.py organizer|builder"""
+import glob
 import gzip
 import os
 import re
@@ -24,7 +25,10 @@ check = checks.Checks(30, "import cancelled")
 SCAN = os.path.join(HERE, "..", "..", "data", "client", "examples", "computational",
                     "h2-dissociation", "orca-h2_ccsd_scan", "h2_ccsd_scan.out.gz")
 NAME = "cancelled_scan.out"
-COPIES = 4      # of the scan in one output: over 10 s of reading
+# Copies of the scan in one output.  The Cancel window shows only after 1 s of
+# one read; the ORCA script takes about 0.5 s per copy on beryllium, so 8 keep
+# it reading for some seconds without making every import of the test long.
+COPIES = 8
 LIMIT = 2.5     # s the window may stand still
 
 
@@ -63,11 +67,24 @@ def scripts():
     return [line for line in readers() if "grep" not in line]
 
 
+PRESSED = "BUILDER: Cancel pressed"
+
+
+def importLines(log):
+    """The Builder's own account of its last imports."""
+    return " | ".join([line for line in log.splitlines()
+                       if PRESSED in line or "BUILDER: import ended" in line
+                       or "BUILDER: message" in line
+                       or re.search(r"ECCE_BUILDER_SCRIPT: (importcalc|cancelwait|importend)", line)][-8:])
+
+
 def jobFolders():
-    found = []
-    for top in {os.environ.get("ECCE_REALUSERHOME"), os.environ.get("TMPDIR")} - {None}:
-        for folder, names, _ in os.walk(top):
-            found += [os.path.join(folder, n) for n in names if NAME[:-4] in n and "__" in n]
+    """The import's folders, in TempStorage's <tmp>/ecce_<user>/jobs only.
+    A walk of all of $TMPDIR took over 90 s on a cold disk: the Builder's
+    `shot go1` timed out meanwhile and began the import before the test."""
+    tops = {os.environ.get("ECCE_TMPDIR") or os.environ.get("TMPDIR") or "/tmp", "/tmp"}
+    found = [path for top in tops for path in glob.glob(os.path.join(top, "ecce_*", "jobs", "*"))
+             if NAME[:-4] in os.path.basename(path) and "__" in os.path.basename(path)]
     return sorted(set(found))
 
 
@@ -214,11 +231,14 @@ def run(display, data, work):
             way.answers()
         else:
             way.reached("go1")
+        standing = time.monotonic()
         org.collect("start")
         before = children(project)
         folders = jobFolders()
         # As soon as the window shows; then while the code's script reads.
         for stage, there in (("first", None), ("script", scripts)):
+            pressed = _display.appLog().count(PRESSED)
+            began = time.monotonic()
             way.begin()
             if there:
                 check(until(there, 60), "the import's script reads", str(readers()))
@@ -227,6 +247,15 @@ def run(display, data, work):
             if there:
                 check(bool(there()), "it was cancelled while that script ran", str(readers()))
             answer = way.end()
+            if program == "builder":
+                # Without a press the import ended before its window showed,
+                # and every check below would blame the import for the test.
+                log = _display.appLog()
+                check(log.count(PRESSED) > pressed,
+                      "Cancel was pressed before the import ended (%s)" % stage,
+                      # Over 90 s at go1 and the script went on without the test.
+                      "%.1f s, %.0f s after go1; %s" % (time.monotonic() - began,
+                                                        began - standing, importLines(log)))
             check("cancel" in answer.lower(), "the import says so (%s)" % stage, answer)
             check(children(project) == before,
                   "nothing half-made stays in the project (%s)" % stage,
@@ -247,7 +276,7 @@ def run(display, data, work):
                 check(children(project) == before,
                       "the reading that ended later made nothing", str(children(project)))
         # The third begins while the second's reading goes on, with one scan
-        # under the same name: storing four takes minutes.
+        # under the same name: storing all the copies would take minutes.
         with open(output + ".new", "wb") as dst:
             dst.write(scan)
         os.replace(output + ".new", output)
