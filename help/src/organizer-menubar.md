@@ -355,8 +355,10 @@ over these settings, and the tab says so.
 Codes you have not ticked are hidden when you make a new calculation. Until
 you choose, only ECCE's own programs are ticked (ECCE-QM, ECCE-SE, ECCE-MD,
 ECCE-PW and the machine-learned potentials). The code packs that come with
-ECCE (MOPAC, AutoDock Vina, LAMMPS, ORCA and others) stay hidden until you
-tick them. A code pack you install yourself with `ecce-pack install`, or one
+ECCE (MOPAC, LAMMPS, ORCA and others) and AutoDock Vina stay hidden until you
+tick them. Psi4, OpenMolcas and GPAW are code packs to download: `ecce-pack
+install Psi4` fetches one from the release page. A code pack you install
+yourself with `ecce-pack install`, or one
 the administrator installs for every account, is ticked by the install: it
 is offered in **File > New** the next time ECCE starts. Removing that pack
 takes the tick away again; a pack you untick stays unticked. Each list that
@@ -386,9 +388,10 @@ machine. This tab lists every supported code, hidden or not, grouped by
 type under a heading each and alphabetical within a group:
 
 - **Molecular quantum chemistry**: ECCE-QM (built in; nothing to install),
-  Gaussian 16, NWChem, ORCA, Psi4.
+  Gaussian 16, NWChem, ORCA; Psi4 and OpenMolcas once installed.
 - **Semi-empirical and tight binding**: ECCE-SE, MOPAC, xTB.
-- **Periodic (solids and surfaces)**: CP2K, ECCE-PW, Quantum ESPRESSO.
+- **Periodic (solids and surfaces)**: CP2K, ECCE-PW, Quantum ESPRESSO; GPAW
+  once installed.
 - **Molecular dynamics**: ECCE-MD, GROMACS, LAMMPS.
 - **Machine-learned potentials**: MLP (MACE).
 - **Conformer search**: CREST.

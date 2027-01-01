@@ -4183,7 +4183,20 @@ OUTDIR --index` for any folder of zips). With
 what can be installed and `ecce-pack install MOPAC` takes the zip the index
 names, checked against its SHA-256. Test: `packs_index`.
 
-Environment: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
+**Packs to download.** The packs not in `packs/preinstalled.txt` (now Psi4,
+OpenMolcas, GPAW) are in no package. The build copies their zips and
+`.sha256` into `<build>/packs/downloads/` with a `packs-index.json` of their
+own (`build_pack.py OUTDIR --downloads PACKSDIR`; CI artifact
+`ecce-pack-downloads`); those files are uploaded as assets of the release.
+With `ECCE_PACK_INDEX` unset, `ecce-pack available` and `ecce-pack install
+Psi4` read
+`https://github.com/FriendsofECCE/ECCE/releases/download/v<version>/packs-index.json`,
+and a `-dev` build reads `.../releases/latest/download/packs-index.json`;
+`ECCE_PACK_INDEX=` (empty) turns the index off. AutoDock Vina is built in,
+not a pack. Test: `packs_downloads`.
+
+Environment: `ECCE_PACK_INDEX` (URL, `file://` URL or local `packs-index.json`;
+unset: the release's, see above),
 `ECCE_PACK_DIRS` (user and system folders, `:`-separated; a third entry replaces
 the packs that come with ECCE, to test a missing one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
 `~/.ECCE/logs/packs.log`. Tests: `ctest -L packs`; failing ones labelled
