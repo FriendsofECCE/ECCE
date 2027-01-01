@@ -1184,6 +1184,7 @@ class Builder: public BuilderGUI,
       wxString p_refineDir;
       string p_refineName;
       int p_refineCharge = 0;
+      string p_refineNote;      // what the charge of the last Refine left out
       vector<string> p_refineElements;
       vector<double> p_refineStart;
       void refineTick();

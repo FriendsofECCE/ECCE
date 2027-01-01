@@ -332,6 +332,7 @@ Fragment *SmilesBatch::structure(const string& smiles, int& charge, string& why)
     const double c[3] = {m.xyz[i][0], m.xyz[i][1], m.xyz[i][2]};
     frag->addAtom(m.el[i], c);
     frag->atomRef((int)i)->partialCharge(m.charge[i]);
+    frag->atomRef((int)i)->formalCharge(m.charge[i]);
     charge += m.charge[i];
   }
   // The orders the Builder's Clean derives (CleanCmd), so UFF types the

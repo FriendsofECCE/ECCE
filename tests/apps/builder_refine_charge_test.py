@@ -7,7 +7,10 @@ Headless through ECCE_BUILDER_SCRIPT, Builders with no calculation:
   2. the same ion put in with Add Structure (library + click), and imported
      beside a water (the charges add);
   3. methylammonium from SMILES, C[NH3+] (the formal charges);
-  4. a water: no charge of its own, refined as neutral.
+  4. a water: no charge of its own, refined as neutral;
+  5. the charge follows the atoms still there: ion + SMILES add up, a deleted
+     ion takes its charge along (undo brings it back), a partly deleted one
+     is left out and said; charge: 0 wins over partial charges.
 Each Refine must be applied, and its line must name the charge it used:
 "Refined with GFN2-xTB (charge −2)." Before, a library ion went to the
 optimiser as neutral.
@@ -41,12 +44,10 @@ def charge(text):
     """The outcome of the refine and the charge its line names ('-2', '+1', '0')."""
     done = re.findall(r"BUILDER: refine (\w+) (.*)", text)
     if not done:
-        return None, None
-    m = re.search(r"\(charge ([^,)]*)", done[0][1])
-    q = m.group(1) if m else None
-    if q is not None:
-        q = q.replace("−", "-").replace("â\u0088\u0092", "-")
-    return done[0][0], q
+        return None, None, ""
+    line = done[0][1].replace("−", "-").replace("â\u0088\u0092", "-")
+    m = re.search(r"\(charge ([^,;)]*)", line)
+    return done[0][0], m.group(1) if m else None, line
 
 
 def main():
@@ -89,6 +90,16 @@ def main():
         # Away from the origin, where an imported structure is placed.
         away = os.path.join(s.state, "away.car")
         rt.writeCar(away, [(e, x + 8.0, y, z) for e, x, y, z in rt.WATER])
+        neutral = os.path.join(s.state, "neutral.mvm")
+        with open(neutral, "w") as f:
+            f.write("title: water\ntype: molecule\ncharge: 0\nnum_atoms: 3\n"
+                    "atom_info: symbol cart\natom_list:\n")
+            for e, x, y, z in rt.WATER:
+                f.write("%s %.6f %.6f %.6f\n" % (e, x, y, z))
+            f.write("attr_list:\n")
+            for q in (-1.2, 0.1, 0.1):
+                f.write("%9.6f%4d%4d%4d%4d\n" % (q, 0, 0, 0, 0))
+            f.write("num_bonds: 2\nbond_info: order\nbond_list:\n1 2 1\n1 3 1\n")
 
         cases = [
             ("file", "[MoO4]2- opened from its library file", "-2",
@@ -102,12 +113,35 @@ def main():
              ["wait 3000", "smiles C[NH3+]", "wait 500", "refine", "wait 500", "quit"], None),
             ("water", "a water with no charge of its own", "0",
              ["wait 3000", "refine", "wait 500", "quit"], water),
+            # The charge follows the atoms still there.
+            ("mixed", "[MoO4]2- and C[NH3+] together", "-1",
+             ["wait 3000", "select -1", "library %s MoO4_2-" % FOLDER, "libatom -1",
+              "click", "wait 500", "smiles C[NH3+]", "wait 500", "refine", "wait 500",
+              "quit"], None),
+            ("deleted", "the imported ion deleted again", "0",
+             ["wait 3000", "import " + ION, "wait 500", "select 4 5 6 7 8",
+              "delete menu viewer", "wait 500", "refine", "wait 500", "quit"], away),
+            ("undone", "the deletion of the ion undone", "-2",
+             ["wait 3000", "import " + ION, "wait 500", "select 4 5 6 7 8",
+              "delete menu viewer", "wait 500", "undo", "wait 500", "refine", "wait 500",
+              "quit"], away),
+            ("unimported", "the import undone", "0",
+             ["wait 3000", "import " + ION, "wait 500", "undo", "wait 500", "refine",
+              "wait 500", "quit"], away),
+            ("partly", "an oxygen of the ion deleted: its charge left out, and said", "0",
+             ["wait 3000", "import " + ION, "wait 500", "select 5", "delete menu viewer",
+              "wait 500", "refine", "wait 500", "quit"], away),
+            # charge: 0 is the charge; partial charges never count.
+            ("neutral", "charge: 0 with partial charges summing to -1", "0",
+             ["wait 3000", "refine", "wait 500", "quit"], neutral),
         ]
         for name, what, want, lines, structure in cases:
             text = eb.runBuilder(s, env, wrappers, name, lines, structure=structure)
-            outcome, q = charge(text)
-            if not check(outcome == "applied" and q == want,
-                         "%s: refined with charge %s (%s, %s)" % (what, want, outcome, q)):
+            outcome, q, line = charge(text)
+            ok = outcome == "applied" and q == want
+            if name == "partly":
+                ok = ok and "-2" in line and "left out" in line
+            if not check(ok, "%s: refined with charge %s (%s, %s)" % (what, want, outcome, line)):
                 rt.tail(text)
     finally:
         if display:

@@ -2270,9 +2270,12 @@ Bond Orders panel; ctest `eccese_bond_orders`).
 
 Builder Refine (#1616): the **Refine** button beside Clean runs a quick optimisation
 of the Builder's structure, in the background. Charge: the open calculation's; without
-one, the structure's own (a Structure Library `.mvm` with a top-level `charge:` line,
-which Add Structure and opening the file now keep, else the sum of the atoms' formal
-charges from SMILES), else 0. Unpaired electrons: the calculation's multiplicity, else
+one, the charge that follows the atoms still there (`Fragment::ownCharge`): each
+structure read with a `charge:` line (a Structure Library `.mvm`, opened, imported or
+put in with Add Structure) counts while all its atoms are there, plus the formal
+charges of the other atoms (from SMILES); partial charges never count. A partly deleted
+ion's charge is left out and the line says so (`(charge 0; the charge −2 of a partly
+deleted ion was left out)`). Unpaired electrons: the calculation's multiplicity, else
 the lowest the electron count allows. The `applied` line names the charge:
 `Refined with GFN2-xTB (charge −2).` The Builder stays usable while it runs (the button
 reads Stop meanwhile); it applies

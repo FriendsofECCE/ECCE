@@ -3,7 +3,6 @@
 /// in the background; the result is one undoable step.
 
 #include <cctype>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -151,15 +150,6 @@ string lastLines(const string& text, int n)
   return out;
 }
 
-/// The sum of the atoms' charges when it is a whole number: a structure from
-/// SMILES holds its formal charges there.
-int formalCharge(SGFragment *frag)
-{
-  double sum = 0;
-  for (size_t i = 0; i < frag->numAtoms(); i++) sum += frag->atomRef(i)->partialCharge();
-  return std::fabs(sum - std::round(sum)) < 1.e-3 ? (int)std::lround(sum) : 0;
-}
-
 /// "−6", "+3", "0", with a real minus sign.
 string signedCharge(int q)
 {
@@ -290,11 +280,15 @@ void Builder::startRefine(bool interactive)
     }
   }
 
-  //  A calculation's charge is the fragment's. Without one, the structure's
-  //  own: the charge its file gave, else the sum of its formal charges.
+  //  A calculation's charge is the fragment's. Without one, the charge
+  //  follows the atoms still there (Fragment::ownCharge), never partial charges.
   int charge = frag->charge();
-  if (charge == 0 && !dynamic_cast<ICalculation*>(p_calculation)) charge = formalCharge(frag);
+  vector<int> dropped;
+  if (!dynamic_cast<ICalculation*>(p_calculation)) charge = frag->ownCharge(&dropped);
   const int uhf = unpairedElectrons(frag->numElectrons() + frag->charge() - charge);
+  p_refineNote.clear();
+  for (int q : dropped)
+    p_refineNote += "; the charge " + signedCharge(q) + " of a partly deleted ion was left out";
 
   //  A folder of its own under the user's ECCE home, removed when done.
   const wxString base = wxString::FromUTF8(Ecce::realUserPrefPath()) + "/tmp";
@@ -395,6 +389,6 @@ void Builder::refineTick()
     endRefine("failed", "The structure was not changed.");
     return;
   }
-  endRefine("applied", "Refined with " + name + " (charge " + signedCharge(p_refineCharge) +
+  endRefine("applied", "Refined with " + name + " (charge " + signedCharge(p_refineCharge) + p_refineNote +
                        (status == 2 ? ", not fully converged)." : ")."));
 }
