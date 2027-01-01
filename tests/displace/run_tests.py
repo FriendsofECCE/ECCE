@@ -136,6 +136,31 @@ def main():
         check("%s an explicit amplitude wins" % code,
               rc == 0 and res["results"][0]["note"].startswith("displaced +0.20 Å"), res)
 
+        #  A translation or rotation stored as a tiny negative number, as
+        #  NWChem prints them (-1.1e-05): not an imaginary mode, so neither
+        #  summed in nor a reason for the soft push.
+        rigid = [i for i, f in enumerate(freqs) if abs(f) < 1.0]
+        if rigid:
+            tiny = list(freqs)
+            tiny[rigid[0]] = -1.1e-05
+            tpath = os.path.join(tmp, code + "-rigid.modes")
+            out3, fi = [], 0
+            for ln in lines:
+                if len(ln.split()) == 1 and "." in ln and fi < len(tiny):
+                    ln = repr(tiny[fi]); fi += 1
+                out3.append(ln)
+            open(tpath, "w").write("\n".join(out3) + "\n")
+            rc, res = run(tpath, "--imaginary", "--sign", "-")
+            ok = rc == 0
+            if ok:
+                diff = [[c - x for c, x in zip(ca, xa)]
+                        for ca, xa in zip(res["results"][0]["coords"], xyz)]
+                err = max(abs(d - w) for da, wa in zip(diff, want) for d, w in zip(da, wa))
+            check("%s a -1e-5 rigid mode is not imaginary: the same 2-mode push at 0.10 A"
+                  % code, ok and err < 1e-5
+                  and res["results"][0]["note"].startswith(
+                      "displaced -0.10 Å along all 2 imaginary modes"), res)
+
         rc, _ = run(path, "--mode", "99")
         check("%s bad mode refused" % code, rc != 0)
     print("FAILED: %s" % ", ".join(fails) if fails else "all passed")

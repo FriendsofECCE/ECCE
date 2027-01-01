@@ -53,8 +53,8 @@ place, and the run takes minutes instead of seconds.
    click **Primitive Cell**. The cell now has 2 atoms, a, b and c are 3.84 Å
    (5.43 divided by √2) and the three angles 60°. Save.
 2. In **Runtype Details**, under **Band Structure**, tick **Bands along a path**.
-   Leave **Path** empty: ECCE knows the path of a cubic lattice (Γ, X, L, ...)
-   and takes the one that suits the cell. For another lattice, type one in the
+   Leave **Path** empty: ECCE knows the path of a cubic, tetragonal, hexagonal or orthorhombic
+   lattice (Γ, X, L, ...) and takes the one that suits the cell. For another lattice, type one in the
    form `G 0 0 0; X 0.5 0 0`.
 3. Launch, then open **Band Structure** from the **Properties** list; see
    [Band structure](band-structure.md).
@@ -232,16 +232,16 @@ J. Comput. Chem. 2011, 32, 1456.
    **Generate**, then **Primitive Cell**. 1 atom is left.
 2. In **Theory Details** choose **Smearing (metal)** under Occupations, tick
    **Spin polarised** under Spin and set **Start moment** to 2.2 (Bohr magnetons
-   per atom; 0 keeps the value for each element: Fe 3, Co 2, Ni 1, Mn 4, Cr 3,
-   O 1, others 0.5). Set a `Monkhorst-Pack grid` of 8 x 8 x 8: the moment needs it, on
+   per atom, applied to Fe, Co, Ni, Mn, Cr and O only; 0 keeps the value for each element: Fe 3, Co 2, Ni 1, Mn 4, Cr 3,
+   O 1; all other elements always start from 0.5). Set a `Monkhorst-Pack grid` of 8 x 8 x 8: the moment needs it, on
    4 x 4 x 4 it comes out as 2.47.
 3. Run it. The result is the moment of iron, about 2.2 Bohr magnetons per atom,
    stored as the properties `TOTALMAG` (total) and `ABSMAG` (absolute) in
-   Bohr magnetons per cell.
+   Bohr magnetons per cell, shown under Summary, **Magnetisation**.
 
-**Fix the total moment** holds the cell at a given moment. A multiplicity above 1
-in the calculation switches spin on by itself, with the total moment
-multiplicity - 1 (O2 as a triplet: 2). The density of states is
+**Fix the total moment** holds the cell at a given moment. A multiplicity above 2,
+or a doublet that is not a metal with an odd number of electrons, switches spin on by itself, with the total moment
+multiplicity - 1 (O₂ as a triplet: 2). The density of states is
 stored for both spins and as their sum. Bands (and the k-point levels) are stored for spin up, the majority
 spin; the spin-down levels are in the output file.
 

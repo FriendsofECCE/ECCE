@@ -20,6 +20,7 @@ line as `ECCE band structure:` in front of it, which is where the `BANDPATH`/`BA
 - The user's `QuantumESPRESSOCommand` must contain `$inFile` and `$outFile`; gensub fails with a sentence if not.
 - An SCF that stops early with status 0 must fail the job, or the second run reads a missing density.
 - Not tried without a real pw.x: tetrahedra occupations, a Gamma-only SCF followed by bands, other pw.x versions.
+- The band and DOS blocks end at the line pw.x writes when it saves its data: "Writing output data file" in 6.x, "Writing all to output data dir" in 7.x. A block that never sees its End is dropped at the end of the file, so a new wording loses every band property silently.
 - Tests: `tests/parsers/ai_qe_test.py` (input), `tests/parsers/qe_bands_test.py`, `tests/launch/qe_bands_gensub_test.py`,
   `tests/parsers/qe_dos_test.py` (also against dos.x 6.7).
 - `dos.x` with tetrahedra cuts the cells along another diagonal than ECCE (the shortest), so the curves differ on a coarse grid.

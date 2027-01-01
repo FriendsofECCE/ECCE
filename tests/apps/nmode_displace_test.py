@@ -4,8 +4,8 @@
     tests/apps/nmode_displace_test.py
 
 A Builder opens the Gaussian 16 water frequency calculation (the only
-fixture with stored normal modes) with the frequencies of modes 1 and 3
-negated, so there are two imaginary modes.  The panel's displace action runs
+fixture with stored normal modes) with mode 3 negated (one imaginary mode)
+and mode 1 stored as -1.1e-05, as NWChem stores a translation: not imaginary.  The panel's displace action runs
 for a real mode (row 1, which also checks the row index), an imaginary mode
 and all imaginary modes.  For each new calculation the test compares:
 
@@ -120,9 +120,10 @@ def verify(log, work, src):
                   u.rsplit("/", 1)[0] == url.rsplit("/", 1)[0] and u != url, (u, url))
             check(tag + " #%d keeps the settings of the frequencies" % k,
                   vibkeys == "1", vibkeys)
-            #  The source searched for a transition state. Off all its
-            #  imaginary modes the way is downhill; off one of two it isn't.
-            wanted = "Minimum" if scene.startswith("all") else "Transition"
+            #  The source searched for a transition state. Off its one
+            #  imaginary mode the way is downhill (the -1e-5 mode does not
+            #  count); along a real mode it is still the search wanted.
+            wanted = "Transition" if scene.startswith("1 ") else "Minimum"
             check(tag + " #%d looks for a %s" % (k, wanted), find == wanted, find)
 
 
@@ -141,7 +142,9 @@ def main():
     vf = os.path.join(src, "Props", "VIBFREQ")
     text = open(vf).read()
     freqs = floats(re.search(r">([^<]*)</vector>", text).group(1))
-    new = "  ".join(repr(-f if i != 1 else f) for i, f in enumerate(freqs))
+    #  Mode 1 as NWChem stores a translation (-1.1e-05): not imaginary.
+    freqs = [-1.1e-05] + freqs[1:2] + [-f for f in freqs[2:]]
+    new = "  ".join(repr(f) for f in freqs)
     open(vf, "w").write(re.sub(r">[^<]*</vector>", ">" + new + "</vector>", text))
     with open(os.path.join(src, "Parameters", "SetupParams"), "a") as h:
         h.write("ES.Runtype.GeomOpt.SearchFor|Transition State||1|1|menu_input\n")

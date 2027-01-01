@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ECCE-SE tautomers (#1586): 2-hydroxypyridine in the gas phase.
+"""ECCE-SE tautomers (#1586): 2-hydroxypyridine and imidazole in the gas phase.
 
     tautomer_test.py ecce-se
 CREST's --tautomerize finds the hydroxy form (H on O) and the 2-pyridone form
@@ -38,6 +38,16 @@ def hydrogens_on(atoms, heavy):
     return sum(1 for s, p in atoms if s == 'H' and math.dist(p, atoms[heavy - 1][1]) < 1.25)
 
 
+def accounted(text, name):
+    # Every candidate is listed or counted under one of the reasons to drop it.
+    count = lambda key: int((re.search(r'^%s (\d+)$' % key, text, re.M) or [0, -99])[1])
+    dropped = sum(count(k) for k in ('conformer_duplicates', 'conformer_above_window', 'conformer_bonds_changed',
+                                     'conformer_not_converged', 'tautomer_unmoved'))
+    check(count('tautomer_candidates') == dropped + count('conformers_found'),
+          name + ': every candidate is listed or counted as dropped',
+          (count('tautomer_candidates'), dropped, count('conformers_found')))
+
+
 with tempfile.TemporaryDirectory(prefix='eccese_taut_') as work:
     rows = '\n'.join('%s %s %s %s' % a for a in ATOMS)
     Path(work, 'gas.sein').write_text('runtype tautomerize\ntaut_window 120\ngeometry\n%s\nend\n' % rows)
@@ -66,4 +76,24 @@ with tempfile.TemporaryDirectory(prefix='eccese_taut_') as work:
     check(re.search(r'^charge 0$', text, re.M) and re.search(r'^runtype tautomerize$', text, re.M), 'neutral, runtype named')
     charges = re.search(r'^begin atoms.*\n([\s\S]*?)^end atoms', text, re.M).group(1).splitlines()
     check(abs(sum(float(l.split()[-1]) for l in charges)) < 1e-3, 'the lowest structure is neutral')
+    accounted(text, '2-hydroxypyridine')
+
+# Imidazole: the hydrogen atom from N1 on N3 is the given form again, by symmetry.
+IMIDAZOLE = [('C', .94046, -.76002, .00196), ('C', -.39443, -1.08824, .00232), ('N', -1.17169, .04100, .00478),
+             ('C', -.32497, 1.04466, .00526), ('N', .96904, .60713, .00197), ('H', 1.83949, -1.35909, .00114),
+             ('H', -.83770, -2.07575, .00128), ('H', -.58524, 2.09461, .00790), ('H', 1.79240, 1.19328, .00029)]
+with tempfile.TemporaryDirectory(prefix='eccese_taut_') as work:
+    rows = '\n'.join('%s %s %s %s' % a for a in IMIDAZOLE)
+    Path(work, 'imid.sein').write_text('runtype tautomerize\ntaut_window 400\ngeometry\n%s\nend\n' % rows)
+    done = subprocess.run([sys.argv[1], 'imid.sein'], cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    text = done.stdout.decode().replace('\r\n', '\n')
+    check(done.returncode == 0, 'imidazole: it runs', text[-300:])
+    if not done.returncode:
+        accounted(text, 'imidazole')
+        relative = [float(x[1]) for x in re.findall(r'^(\d+) -\S+ (\S+) \S+ \d \S+$', text, re.M)]
+        found = re.search(r'^begin tautomers.*\n([\s\S]*?)^end tautomers', text, re.M)
+        moves = [tuple(int(x) for x in l.split()[:3]) for l in found.group(1).splitlines()] if found else []
+        check(all(abs(a - b) > 0.01 for a, b in zip(relative, relative[1:])),
+              'imidazole: forms that the symmetry makes equal count once', list(zip(moves, relative)))
+        check(moves[:1] == [(1, 0, 0)], 'imidazole: the given form is the lowest, listed as such', moves)
 sys.exit(1 if failed else 0)

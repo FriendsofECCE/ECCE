@@ -137,6 +137,15 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Magnetisation</name>
+    <group>Summary</group>
+    <class>KeyValuePropertyPanel</class>
+    <consumer>true</consumer>
+    <property name="TOTALMAG"/>
+    <property name="ABSMAG"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>ES Calculation Info</name>
     <group>Summary</group>
     <class>CalcEdPropertyPanel</class>

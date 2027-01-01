@@ -7,7 +7,8 @@ issues: [327]
 ---
 A library is a directory of `.mvm` files (`#` starts a comment); the top-level
 directories fill the Libraries drop-down, sub-directories are folders in the
-list. The reader keeps atoms and bonds only: `charge:` is not read and there is
+list. The reader keeps atoms, bonds and the top-level `charge:` (the ion's total
+charge; its atoms carry it as a charge piece, which Refine counts, #1616). There is
 no spin multiplicity, so a triplet (O2) is set in the Calculation Editor.
 Files with no bonds (`num_bonds: 0`) are fine. Lay a diatomic along x: the
 preview looks down z and shows one atom if the bond is along z.

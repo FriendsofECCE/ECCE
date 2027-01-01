@@ -75,6 +75,9 @@
 //                                optimiser a code pack declares; waits for it and
 //                                prints `BUILDER: refine applied|refused|failed|
 //                                cancelled|discarded MESSAGE`
+//    refine nowait / refinewait  start it and go on; wait for it later
+//    setelement N SYM            atom N (from 1) becomes SYM in place, as the
+//                                Build tool does for an atom of the same shape
 //    refinestate                 `BUILDER: refinestate enabled=0|1 tip=TEXT`
 //    refinecancel                the Stop of a running Refine
 //    bonddipoles on [KEY] | off  Dipole Moment panel: bond dipoles, logs the table
@@ -1548,10 +1551,11 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
       } else if (w[0] == "clean") {
         //  The Clean command of the viewer's menu, with its default settings.
         execute(new CleanCmd("Force Field Clean", getSG(), 0));
-      } else if (w[0] == "refine") {
-        //  Like the button; the script waits for the outcome line.
-        startRefine(false);
-        if (refineBusy()) {
+      } else if (w[0] == "refine" || w[0] == "refinewait") {
+        //  Like the button; the script waits for the outcome line, or with
+        //  "nowait" goes on while it runs and "refinewait" waits later.
+        if (w[0] == "refine") startRefine(false);
+        if (refineBusy() && !(w.size() == 2 && w[1] == "nowait")) {
           st->busy = [this]() { return refineBusy(); };
           st->waitUntil = wxGetLocalTimeMillis() + 300000;
         }
@@ -1562,6 +1566,18 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
                 button ? (const char*)button->GetToolTipText().ToUTF8() : "");
       } else if (w[0] == "refinecancel") {
         cancelRefine();
+      } else if (w[0] == "setelement" && w.size() == 3 && frag) {
+        //  The Build tool on an atom of the same shape: element only, in place.
+        const int n = atoi(w[1].c_str()) - 1;
+        if (n < 0 || n >= (int)frag->numAtoms()) {
+          outcome = "FAIL: no such atom";
+        } else {
+          TAtm tmp(w[2].c_str());
+          TAtm *a = frag->atomRef(n);
+          a->atomicSymbol(w[2].c_str());
+          a->atomicNumber(tmp.atomicNumber());
+          a->atomName(tmp.atomName().c_str());
+        }
       } else if (w[0] == "selectnub" && w.size() == 2 && frag) {
         //  The first Nub on the last atom of element A.
         TAtm *last = 0;

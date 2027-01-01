@@ -111,6 +111,13 @@ class Fragment
       void charge(const int& value);
       const Counterpoise::States& fragmentStates() const { return p_fragmentStates; }
       void fragmentStates(const Counterpoise::States& states) { p_fragmentStates = states; }
+      // A structure read with a charge (a library ion) marks its atoms as one
+      // piece, so the charge goes with them through merges, undo and deletes.
+      void addChargePiece(int charge, size_t firstAtom);
+      // The charge the atoms bring without a calculation: that of each piece
+      // whose atoms are all there, plus the formal charges of the other atoms.
+      // dropped: the charges of pieces only partly there, left out.
+      int ownCharge(std::vector<int>* dropped = 0) const;
       // Site operations that made this structure, one line each: the words a
       // person reads, then " => ", then the `pbc sites` command that repeats it.
       const std::vector<std::string>& siteHistory() const { return p_siteHistory; }
@@ -413,6 +420,10 @@ class Fragment
       string                         p_name;
       int                            p_charge;
       Counterpoise::States            p_fragmentStates;
+      struct ChargePiece { int charge; size_t atoms; };
+      std::map<int, ChargePiece>      p_chargePieces;
+      void adoptChargePieces(const Fragment& other)
+      { p_chargePieces.insert(other.p_chargePieces.begin(), other.p_chargePieces.end()); }
       std::vector<std::string>        p_siteHistory;
       LengthUnit                     p_lengthUnit = ANGSTROM;
       string                         p_pointGroup;

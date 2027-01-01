@@ -825,6 +825,7 @@ bool Model::build(string& error)
       it.hard = substitute(L.get("hard"), argv);
       it.exportFlag = atoi(L.get("export", "0").c_str());
       it.exp = L.get("exp", "0") == "1";
+      it.width = atoi(L.get("width", "0").c_str());
       it.startDisabled = L.get("start_disabled", "0") == "1";
       it.enableIf = L.get("enable_if");
       it.showIf = L.get("show_if");
