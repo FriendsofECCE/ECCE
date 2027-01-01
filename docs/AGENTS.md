@@ -133,8 +133,8 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
 `umbrellafind` `umbrellapage` `umbrellarunall` `umbrellaruns` `umbrellashot`
 `umbrellastate` `umbrellawham` `undolabel` `unitcell` `uvvis` `vector`
-`vibnote` `vibvisible` `viewer` `viewpos` `vinabox` `vinaboxinfo` `vinaligandinfo` `wait`
-`watershell` `xrd`
+`vibnote` `vibvisible` `viewer` `viewpos` `vinabox` `vinaboxinfo`
+`vinaligandinfo` `wait` `watershell` `xrd`
 
 Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
 
