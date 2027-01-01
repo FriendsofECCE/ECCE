@@ -38,13 +38,11 @@ class Spawn
       // The exit status.  As from a shell: 127 when the program could not be
       // started, 128 + the signal when it was killed by one.  -1 on a time-out.
       int         status;
-      // The signal that killed it, 0 if it exited (always 0 on Windows).
-      int         termSignal;
       bool        started;
       bool        timedOut;
       std::string out, err;       // what was captured
       std::string problem;        // why it did not start, or the time-out
-      Result() : status(127), termSignal(0), started(false), timedOut(false) {}
+      Result() : status(127), started(false), timedOut(false) {}
       bool ok() const { return started && status == 0; }
     };
 
