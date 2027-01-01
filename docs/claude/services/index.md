@@ -71,6 +71,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Windows stream pipes are always blocking: peek before read on the GUI thread](windows-stream-pipes-block.md)
 - [Windows: a file being read cannot be replaced: a state change was lost](windows-replace-while-read-1479.md)
 - [What the job store does when the calculation cannot be written](job-store-write-failures-1479.md) — state retried a minute then recorded for catch-up; lost results make it unsuccessful
+- [The job store leaves the run folder before the final state](job-store-leaves-run-folder-before-final-state.md) — reason and rm before endStateStore; a Rerun + Launch follows at once
 - [Windows: the session broker, and the Organizer starts the tools](windows-session-and-tool-start.md)
 - [Windows ssh.exe prints CRLF: ssh -G picked OpenSSH for every host, the monitor then failed with ENOSYS (#1384)](windows-ssh-g-crlf-1384.md)
 - [A Python helper's output on Windows: \r\n, the ANSI code page, and .exe on its own programs (#1528)](windows-python-helper-output-1528.md)
