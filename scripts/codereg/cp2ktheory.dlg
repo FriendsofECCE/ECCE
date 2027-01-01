@@ -26,37 +26,43 @@ note label="   Basis sets for $nBasis elements, potentials for $nPot elements fo
 note label="   The library files cannot be read here (they may only exist on\n   the compute host).  ai.cp2k will refuse to write the input file\n   unless it can read both." show_if="!(nBasis>=0 && nPot>=0)"
 
 # A blank basis or potential: ai.cp2k picks it; a blank file: the ones above.
+# A table with one header row: a label in every cell made the dialog 1581 px.
 box label="Per-element Basis and Potential" cols=5
-text name=ES.Theory.GPW.KindElement1 label="Element:" export=1
-text name=ES.Theory.GPW.KindBasis1 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement1"
-text name=ES.Theory.GPW.KindBasisFile1 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement1"
-text name=ES.Theory.GPW.KindPotential1 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement1"
-text name=ES.Theory.GPW.KindPotentialFile1 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement1"
-text name=ES.Theory.GPW.KindElement2 label="Element:" export=1
-text name=ES.Theory.GPW.KindBasis2 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement2"
-text name=ES.Theory.GPW.KindBasisFile2 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement2"
-text name=ES.Theory.GPW.KindPotential2 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement2"
-text name=ES.Theory.GPW.KindPotentialFile2 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement2"
-text name=ES.Theory.GPW.KindElement3 label="Element:" export=1
-text name=ES.Theory.GPW.KindBasis3 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement3"
-text name=ES.Theory.GPW.KindBasisFile3 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement3"
-text name=ES.Theory.GPW.KindPotential3 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement3"
-text name=ES.Theory.GPW.KindPotentialFile3 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement3"
-text name=ES.Theory.GPW.KindElement4 label="Element:" export=1
-text name=ES.Theory.GPW.KindBasis4 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement4"
-text name=ES.Theory.GPW.KindBasisFile4 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement4"
-text name=ES.Theory.GPW.KindPotential4 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement4"
-text name=ES.Theory.GPW.KindPotentialFile4 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement4"
-text name=ES.Theory.GPW.KindElement5 label="Element:" export=1
-text name=ES.Theory.GPW.KindBasis5 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement5"
-text name=ES.Theory.GPW.KindBasisFile5 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement5"
-text name=ES.Theory.GPW.KindPotential5 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement5"
-text name=ES.Theory.GPW.KindPotentialFile5 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement5"
-text name=ES.Theory.GPW.KindElement6 label="Element:" export=1
-text name=ES.Theory.GPW.KindBasis6 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement6"
-text name=ES.Theory.GPW.KindBasisFile6 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement6"
-text name=ES.Theory.GPW.KindPotential6 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement6"
-text name=ES.Theory.GPW.KindPotentialFile6 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement6"
+note label="Element"
+note label="Basis"
+note label="Basis file"
+note label="Potential"
+note label="Potential file"
+text name=ES.Theory.GPW.KindElement1 width=50 export=1
+text name=ES.Theory.GPW.KindBasis1 width=170 export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindBasisFile1 width=140 export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindPotential1 width=130 export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindPotentialFile1 width=140 export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindElement2 width=50 export=1
+text name=ES.Theory.GPW.KindBasis2 width=170 export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindBasisFile2 width=140 export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindPotential2 width=130 export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindPotentialFile2 width=140 export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindElement3 width=50 export=1
+text name=ES.Theory.GPW.KindBasis3 width=170 export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindBasisFile3 width=140 export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindPotential3 width=130 export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindPotentialFile3 width=140 export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindElement4 width=50 export=1
+text name=ES.Theory.GPW.KindBasis4 width=170 export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindBasisFile4 width=140 export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindPotential4 width=130 export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindPotentialFile4 width=140 export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindElement5 width=50 export=1
+text name=ES.Theory.GPW.KindBasis5 width=170 export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindBasisFile5 width=140 export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindPotential5 width=130 export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindPotentialFile5 width=140 export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindElement6 width=50 export=1
+text name=ES.Theory.GPW.KindBasis6 width=170 export=1 enable_if="ES.Theory.GPW.KindElement6"
+text name=ES.Theory.GPW.KindBasisFile6 width=140 export=1 enable_if="ES.Theory.GPW.KindElement6"
+text name=ES.Theory.GPW.KindPotential6 width=130 export=1 enable_if="ES.Theory.GPW.KindElement6"
+text name=ES.Theory.GPW.KindPotentialFile6 width=140 export=1 enable_if="ES.Theory.GPW.KindElement6"
 
 box label="Plane-Wave Grid" cols=2
 float name=ES.Theory.GPW.Cutoff label="Cutoff:" unit=Ry default=400.0 hard="(0..)" soft="[100..1200]" export=1
