@@ -3,7 +3,7 @@ type: map
 title: "MLP (MACE) stage 2B: ecce-mlp-driver (C++) runs the optimisers, cell filter, MD and vibrations; Python only evaluates the network; ASE is the test reference (#728)"
 area: codereg
 section: "Getting a calculation set up (the \"code registration\" system)"
-paths: ["src/mlp", "scripts/ecce-mlp", "scripts/ecce-mlp-setup", "scripts/parsers/mlp.desc", "scripts/parsers/mlp.geomtrace", "scripts/parsers/ai.mlp", "scripts/codereg/mlpruntype.py", "data/client/cap/MLP.edml", "scripts/gensub", "src/apps/machregister/WxMachineRegisterTools.C", "tests/mlp/driver_test.py"]
+paths: ["src/mlp", "scripts/ecce-mlp", "scripts/ecce-mlp-setup", "scripts/parsers/mlp.desc", "scripts/parsers/mlp.geomtrace", "scripts/parsers/mlp.mdstep", "scripts/parsers/ai.mlp", "scripts/codereg/mlpruntype.py", "data/client/cap/MLP.edml", "scripts/gensub", "src/apps/machregister/WxMachineRegisterTools.C", "tests/mlp/driver_test.py"]
 issues: [728]
 ---
 - **Entry point unchanged.** gensub still inlines `scripts/ecce-mlp` and runs
@@ -44,8 +44,13 @@ issues: [728]
   path needs no Python packages; `emt` still goes through the worker (ASE).
 - **MD frames carry `time:` (ps)**; `mlp.geomtrace` turns it into TIMEVEC,
   same length as GEOMTRACE/TEVEC per frame, which is what the MD step plots
-  use for their time axis. Run type name in the EDML is "Molecular
-  Dynamics" (as xTB); `ai.mlp` writes `runtype=MD`. Every saved frame is a
+  use for their time axis. TEVEC of an MD run is the total energy, from the
+  `MD step` line before each frame (`mlp.mdstep`, with MDPEVEC, MDKEVEC, TEMPVEC
+  and the closing MDTEMPAVG), not the frame's `energy:`, which is the potential:
+  MD Summary labels TEVEC "Total Energy" and shows a dynamics run only when
+  MDKEVEC exists. A run killed between the two lines leaves TEVEC one
+  longer than GEOMTRACE, and the results.h5 series skip it. Run type name in
+  the EDML is "Molecular Dynamics" (as xTB); `ai.mlp` writes `runtype=MD`. Every saved frame is a
   stored property, so `every` must keep frames to thousands.
 - **NVT is Bussi velocity rescaling** applied after each full Verlet step;
   Ndf = 3N − 3 (COM momentum removed at the start and conserved).

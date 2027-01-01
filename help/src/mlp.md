@@ -353,8 +353,12 @@ The output has one line per saved frame with the time, the potential,
 kinetic and total energy and the temperature, and at the end the mean
 temperature and the drift of the total energy (eV per atom per ps). In ECCE
 the Builder's Geometry Trace plays the trajectory, and the energy plot is
-against time in ps. The cell is fixed during MD; atoms that leave the cell
-are not wrapped back, so molecules stay whole.
+against time in ps. **MD Summary** gives the final and the mean potential,
+kinetic and total energy and temperature with their standard deviations, as
+for ECCE-MD and GROMACS; the mean temperature is the one of the output, over
+every step, and the other means are over the saved frames. The energy of an
+MD frame is its total energy. The cell is fixed during MD; atoms that leave
+the cell are not wrapped back, so molecules stay whole.
 
 ## The input file
 

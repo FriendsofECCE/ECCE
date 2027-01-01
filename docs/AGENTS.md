@@ -3732,6 +3732,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   `pbc="T T T"`) and a result that is not a number are errors too, with either
   program. `WARNING: the temperature reached ...` after an MD run: do not use
   the results.
+  An MLP Molecular Dynamics run stores, per saved frame at `TIMEVEC`, `TEVEC`
+  (the total energy), `MDPEVEC`, `MDKEVEC` (Hartree) and `TEMPVEC` (K), and
+  `MDTEMPAVG`, the driver's mean over every step; MD Summary and the MD plots
+  read them as for ECCE-MD.
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so
   both must be installed.
 
