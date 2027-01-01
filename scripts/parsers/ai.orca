@@ -177,9 +177,7 @@ class Orca(Generator):
     # fail, and fail late -- after the job reached a queue.
     # The "<orbital basis>/C" spelling is the convention for both families
     # ECCE offers here, def2-* and cc-pV*Z. Emitted only when needed, because
-    # an unnecessary AuxC is harmless but noisy, and only when the orbital
-    # basis is a name rather than an explicit set (an explicit basis has no
-    # name to append "/C" to).
+    # an unnecessary AuxC is harmless but noisy.
     #  Anything whose correlation goes through RI needs a
     #  correlation-fitting basis. Two families do:
     #
@@ -195,13 +193,34 @@ class Orca(Generator):
     #  Verified against ORCA 6.1.1 by running each without an AuxC basis:
     #  DLPNO-MP2 and DLPNO-CCSD(T) both die with exit 55, exactly as the
     #  double hybrids do, while plain MP2 and CCSD(T) run fine.
+    #  The basis name plus /C is written only when the ORCA library has that
+    #  set for every element in the structure (AuxCElements). Otherwise, for
+    #  another basis family, an element outside the set, or an explicit
+    #  %basis such as ECCE writes for ECP atoms (I, Pd, Pt) and which has no
+    #  name, it is AutoAux, which ORCA builds for any element.
     def AuxCBasisToken(self, *args):
-        if self.explicit or not self.basis_name:
+        if self.explicit and not self.basis.strip() or not self.explicit and not self.basis_name:
             return b''
         needed = self.IsDoubleHybrid(self.value('ES.Theory.DFT.XCFunctionals')) if self.value('Category') == b'DFT' else self.value('Theory').startswith(b'DLPNO-')
-        result = self.basis_name + b'/C' if needed else b''
+        result = b''
+        if needed:
+            z = {symbol.encode(): number for number, symbol in number_to_symbol.items()}
+            covered = self.AuxCElements(self.basis_name) if not self.explicit else set()
+            zs = {z[symbol] for symbol, _ in self.atoms if symbol in z}
+            result = self.basis_name + b'/C' if zs and zs <= covered else b'AutoAux'
         self.line = result
         return result
+
+    #  Elements with a /C set of the same name in the ORCA library. Kept
+    #  narrow on purpose: AutoAux for a covered element costs a little time,
+    #  a /C name ORCA lacks stops the job.
+    def AuxCElements(self, name):
+        name = name.lower()
+        if name in (b'def2-svp', b'def2-tzvp', b'def2-tzvpp', b'def2-qzvpp'):
+            return set(range(1, 87)) - set(range(57, 72))
+        if name in (b'cc-pvdz', b'cc-pvtz', b'cc-pvqz', b'aug-cc-pvdz', b'aug-cc-pvtz', b'aug-cc-pvqz'):
+            return {1, 2} | set(range(5, 11)) | set(range(13, 19)) | set(range(31, 37))
+        return set()
 
     # Which functionals in orcatheory.py's list are double hybrids, i.e. have
     # an MP2 correlation component. Kept as an explicit set rather than a
