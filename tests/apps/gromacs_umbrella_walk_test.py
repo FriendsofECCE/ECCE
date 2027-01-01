@@ -40,6 +40,10 @@ PAIR = ("REMARK Na+ Cl- at contact\n"
         "ATOM      2 CL    CL      2       2.800   0.000   0.000  1.00  0.00          CL\n"
         "END\n")
 SLOW = 10.0      # s: a GUI command that takes longer is reported
+# what a student picks on the MD Analysis page for each analysis
+SETS = {"energy": [], "density": ["gmxa set group residue:SOL"],
+        "rms": ["gmxa set group residue:CL"],
+        "rdf": ["gmxa set ref residue:NA", "gmxa set sel residue:SOL & element:O"]}
 
 
 def where(u):
@@ -140,6 +144,8 @@ def main():
     harness.link(os.path.join(REPO, "scripts", "ecce_umbrella.py"),
                  os.path.join(s.home, "bin", "ecce-umbrella"))
     harness.link(os.path.join(build, "mdanalysis"), os.path.join(s.home, "bin", "mdanalysis"))
+    harness.link(os.path.join(REPO, "scripts", "ecce_gmxanalysis.py"),
+                 os.path.join(s.home, "bin", "ecce-gmxanalysis"))
     gw = os.path.join(REPO, "packaging", "gateway")
     for name in os.listdir(gw):
         if name.startswith("ecce-"):
@@ -190,9 +196,13 @@ def main():
             top = glob.glob(os.path.join(where(prep), "Outputs", "*.gmxtop"))
             mols = open(top[0]).read().split("[ molecules ]")[-1].split() if top else []
             say("  molecules: %s" % " ".join(mols))
-            check("NA" in mols and "CL" in mols and "SOL" in mols, "Prepare: Na+, Cl- and water")
-            gro = glob.glob(os.path.join(rundirs["prepare"], "**", "*.gro"), recursive=True)
-            say("  run folder .gro: %s" % [os.path.relpath(g, rundirs["prepare"]) for g in gro][:6])
+            # Merge chains (the default) makes the two ions one molecule "Ion"
+            gro = glob.glob(os.path.join(where(prep), "Outputs", "*.gro"))
+            res = [l[5:10].strip() for l in open(gro[0]).read().splitlines()[2:-1]] if gro else []
+            say("  residues: NA %d, CL %d, SOL %d" % (res.count("NA"), res.count("CL"),
+                                                     res.count("SOL") // 3))
+            check("SOL" in mols and res.count("NA") == 1 and res.count("CL") == 1,
+                  "Prepare: one Na+, one Cl- and water")
         ok = ok and launch(s, opt, "Optimize")
         ok = ok and launch(s, equil, "Equilibrate")
         ok = ok and launch(s, pull, "Dynamics (pull)", 3600)
@@ -206,6 +216,10 @@ def main():
         props = sorted(os.listdir(os.path.join(where(pull), "Props"))) \
             if os.path.isdir(os.path.join(where(pull), "Props")) else []
         say("  pull properties: %s" % " ".join(props))
+        for key in ("MDPEAVG", "MDTEMPAVG"):
+            p = os.path.join(where(pull), "Props", key)
+            if os.path.exists(p):
+                say("  ECCE %s: %s" % (key, re.sub(r"<[^>]*>|\s+", " ", open(p).read())[-120:]))
         if not ok:
             return 1
         check("PULLDIST" in props and "PULLFORCE" in props, "the pull run has Pull Force")
@@ -221,13 +235,17 @@ def main():
 
         # --- the windows ------------------------------------------------------
         text, shots, sl = timed(s, display, env, wrappers, ["-context", pull],
-                                ["wait 6000", "shot pull", "umbrellapage", "umbrellafind 0.1 0.3 1.1",
+                                ["wait 6000", "shot pull", "umbrellapage", "umbrellafind 0.05 0.25 1.1",
                                  "wait 500", "shot windows", "umbrellarunall 1000 5000", "umbrellaruns",
                                  "wait 500", "shot runall", "quit"], png, "w1-windows", panel)
         slow += sl
         say("  " + "\n  ".join(l for l in text.splitlines() if l.startswith("BUILDER: umbrella")))
         m = re.search(r"BUILDER: umbrellafind ok windows=(\d+)", text)
         check(m and int(m.group(1)) >= 6, "Find windows listed windows: %s" % (m.group(1) if m else "none"))
+        runs = re.findall(r"BUILDER: umbrellaruns (.*)", text)
+        made = len(runs[-1].split(" | ")) if runs else 0
+        check(m and made == int(m.group(1)), "Run all windows made the %s windows Find windows "
+              "listed, over the same range: %d" % (m.group(1) if m else "?", made))
         cands = [d for d in glob.glob(os.path.join(where(study), "*-windows*")) if os.path.isdir(d)]
         if not check(cands, "Run all windows made <pull>-windows: %s" % cands):
             return 1
@@ -281,7 +299,7 @@ def main():
         # --- MD Analysis on the pull run ---------------------------------------
         lines = ["wait 6000", "gmxa wait", "gmxa state"]
         for kind in ("energy", "density", "rms", "rdf"):
-            lines += ["gmxa analysis " + kind, "gmxa run", "gmxa wait", "gmxa state",
+            lines += ["gmxa analysis " + kind] + SETS[kind] + ["gmxa run", "gmxa wait", "gmxa state",
                       "gmxa dump " + os.path.join(png, "gmxa-%s.txt" % kind), "wait 500",
                       "shot " + kind]
         text, shots, sl = timed(s, display, env, wrappers, ["-context", pull], lines + ["quit"],
@@ -289,13 +307,25 @@ def main():
                                                      "ECCE_OPEN_PANEL": "MD Analysis"})
         slow += sl
         states = [l for l in text.splitlines() if l.startswith("BUILDER: gmxa ")]
-        say("  " + "\n  ".join(l[:400] for l in states))
+        say("  " + "\n  ".join(l[:900] for l in states))
         for kind in ("energy", "density", "rms", "rdf"):
             d = os.path.join(png, "gmxa-%s.txt" % kind)
             body = open(d).read() if os.path.exists(d) else ""
             say("  gmxa dump %s: %d lines; head: %s" % (kind, len(body.splitlines()),
                                                       " / ".join(body.splitlines()[:4])[:300]))
             check(len(body.splitlines()) > 3, "MD Analysis %s has data" % kind)
+        tpr = glob.glob(os.path.join(rundirs["pull"], "**", "*.tpr"), recursive=True)
+        xtc = glob.glob(os.path.join(rundirs["pull"], "**", "*.xtc"), recursive=True)
+        if tpr and xtc:
+            out = os.path.join(s.state, "gmx-rdf.xvg")
+            subprocess.run([gmx, "rdf", "-f", xtc[0], "-s", tpr[0], "-o", out, "-ref", "resname NA",
+                            "-sel", "resname SOL and name OW"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.STDOUT, timeout=300)
+            g = [l.split() for l in open(out) if l[:1] not in "#@" and l.strip()] \
+                if os.path.exists(out) else []
+            if g:
+                top = max(g, key=lambda p: float(p[1]))
+                say("  gmx rdf Na-OW: highest g(r) %.2f at %.3f nm" % (float(top[1]), float(top[0])))
         text, _, sl = timed(s, display, env, wrappers, ["-context", study],
                             ["wait 6000", "shot study", "quit"], png, "w4-study", {})
         check(not slow, "no GUI command took over %g s: %s" % (SLOW, slow))
