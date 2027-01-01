@@ -4031,10 +4031,11 @@ bool Launch::startJobStore(const string& importDir)
     // writes (several data server requests) and the credentials (the GUI
     // fetches them on its main thread) come before it is started, not
     // between its start and the handoff.
-    const ResourceDescriptor::RUNSTATE stateBefore = p_taskjob->getState();
-    updateState();
+    // Credentials first: should fetching them fail, nothing says "submitted".
     string credentials = authPipeData ? authPipeData()
                                       : AuthCache::getCache().pipeData();
+    const ResourceDescriptor::RUNSTATE stateBefore = p_taskjob->getState();
+    updateState();
 
 
 #if (!defined(INSTALL) && defined(DEBUG))
