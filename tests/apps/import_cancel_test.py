@@ -5,6 +5,7 @@ that ends later touches nothing, and a file of the same name can be imported aga
 The same when the window is closed instead, and by a program started afresh.
 
 import_cancel_test.py organizer|builder"""
+import glob
 import gzip
 import os
 import re
@@ -25,10 +26,9 @@ SCAN = os.path.join(HERE, "..", "..", "data", "client", "examples", "computation
                     "h2-dissociation", "orca-h2_ccsd_scan", "h2_ccsd_scan.out.gz")
 NAME = "cancelled_scan.out"
 # Copies of the scan in one output.  The Cancel window shows only after 1 s of
-# one read, and the ORCA script reads 4 copies in about that, so the import
-# often ended before there was a Cancel to press.  32 keep it reading for
-# several seconds on a fast machine.
-COPIES = 32
+# one read; the ORCA script takes about 0.5 s per copy on beryllium, so 8 keep
+# it reading for some seconds without making every import of the test long.
+COPIES = 8
 LIMIT = 2.5     # s the window may stand still
 
 
@@ -79,10 +79,12 @@ def importLines(log):
 
 
 def jobFolders():
-    found = []
-    for top in {os.environ.get("ECCE_REALUSERHOME"), os.environ.get("TMPDIR")} - {None}:
-        for folder, names, _ in os.walk(top):
-            found += [os.path.join(folder, n) for n in names if NAME[:-4] in n and "__" in n]
+    """The import's folders, in TempStorage's <tmp>/ecce_<user>/jobs only.
+    A walk of all of $TMPDIR took over 90 s on a cold disk: the Builder's
+    `shot go1` timed out meanwhile and began the import before the test."""
+    tops = {os.environ.get("ECCE_TMPDIR") or os.environ.get("TMPDIR") or "/tmp", "/tmp"}
+    found = [path for top in tops for path in glob.glob(os.path.join(top, "ecce_*", "jobs", "*"))
+             if NAME[:-4] in os.path.basename(path) and "__" in os.path.basename(path)]
     return sorted(set(found))
 
 
@@ -229,6 +231,7 @@ def run(display, data, work):
             way.answers()
         else:
             way.reached("go1")
+        standing = time.monotonic()
         org.collect("start")
         before = children(project)
         folders = jobFolders()
@@ -250,7 +253,9 @@ def run(display, data, work):
                 log = _display.appLog()
                 check(log.count(PRESSED) > pressed,
                       "Cancel was pressed before the import ended (%s)" % stage,
-                      "%.1f s; %s" % (time.monotonic() - began, importLines(log)))
+                      # Over 90 s at go1 and the script went on without the test.
+                      "%.1f s, %.0f s after go1; %s" % (time.monotonic() - began,
+                                                        began - standing, importLines(log)))
             check("cancel" in answer.lower(), "the import says so (%s)" % stage, answer)
             check(children(project) == before,
                   "nothing half-made stays in the project (%s)" % stage,
