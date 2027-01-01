@@ -2,7 +2,7 @@
 type: map
 title: ".dlg grammar and the engine behind it: what each line means and which Python behaviour it reproduces"
 area: codereg
-paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "scripts/codereg/nedtheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/grammar_fragment.dlgi", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
+paths: ["tests/dialogs/width_test.py", "src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "scripts/codereg/nedtheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/grammar_fragment.dlgi", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
 issues: [411, 1277, 1340, 1483]
 ---
 Engine: `src/wxgui/details/` = `DetailsRules` (line parser, expressions, ranges,
@@ -63,7 +63,7 @@ the literal text sent; write it as Python would (`1.0`).
 **Other attributes:** combo `choices_if="cond => choice; cond => choice"` (every
 true one is added after `choices`, once, when the dialog is built; a
 `filecount` above the combo may be used, one with a literal `dir` or a setting
-above it, which then has its default), `dep_before=NAME` (run this rule before NAME's), `hard_if="cond => [lo..hi]"`, float `exp=1` (power of ten only), `start_disabled=1` (the Python widget is Enable(False)'d in its constructor, so its line is sent first, before the initial dump).
+above it, which then has its default), `dep_before=NAME` (run this rule before NAME's), `hard_if="cond => [lo..hi]"`, float `exp=1` (power of ten only), `start_disabled=1` (the Python widget is Enable(False)'d in its constructor, so its line is sent first, before the initial dump). text/float `width=N` (the field's width in px; 240 for text, 80 for a number otherwise).
 
 **Behaviours copied from the wx widgets, easy to lose:** combo/number/text/
 calcpick report a change of enabled state as an edit (line sent after a nested
@@ -123,6 +123,11 @@ whenever the field was emptied, the engine defaults once.
 A `note` label takes `\n` for a line break, and any `$name` that is not an argv
 name follows the settings and counts live (`$nBasis elements`; a name with dots
 cannot be written there). `note label=" "` is an empty cell (AddSpace).
+A note wraps only when it is wider than both the settings (notes hidden) and
+660 px (or `minwidth`), at the widest of those: a note that fits keeps the
+Python layout, which `dialogs_native` compares pixel for pixel on the ECCE-QM
+pilot. ctest `details_width` fails when any .dlg
+wants more than 1000 px in any of its .edml contexts.
 
 Not done yet: no C++ hook registry.
 
