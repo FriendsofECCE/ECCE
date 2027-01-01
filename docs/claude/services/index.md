@@ -71,6 +71,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Windows stream pipes are always blocking: peek before read on the GUI thread](windows-stream-pipes-block.md)
 - [Windows: a file being read cannot be replaced: a state change was lost](windows-replace-while-read-1479.md)
 - [What the job store does when the calculation cannot be written](job-store-write-failures-1479.md) — state retried a minute then recorded for catch-up; lost results make it unsuccessful
+- [The job store leaves the run folder before the final state](job-store-leaves-run-folder-before-final-state.md) — reason and rm before endStateStore; a Rerun + Launch follows at once
 - [Windows: the session broker, and the Organizer starts the tools](windows-session-and-tool-start.md)
 - [Windows ssh.exe prints CRLF: ssh -G picked OpenSSH for every host, the monitor then failed with ENOSYS (#1384)](windows-ssh-g-crlf-1384.md)
 - [A Python helper's output on Windows: \r\n, the ANSI code page, and .exe on its own programs (#1528)](windows-python-helper-output-1528.md)
@@ -144,6 +145,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A Windows drive colon in a file URL parsed as host:port: every command-line request refused (#1289)](drive-colon-taken-for-port-1289.md)
 - [AuthCache: an ssh password only for its own host[:port] and user, also under the job store's LAST_URL (#791)](authcache-ssh-own-host-only.md)
 - [AuthCache::pipeIn removes only its own FIFO or AuthPipe.* temp file, never a path the caller passed (#1060)](authcache-pipe-removes-only-its-own.md)
+- [eccejobmaster waits 10 s for its credentials from its start: nothing slow between Spawn and pipeOutData](jobmaster-credential-handoff-10s.md)
 - [A copy-back from a host that cannot be asked "succeeded" with nothing copied and stored a 0-byte output; sizes now checked, Complete needs the normal-end line (#732)](copy-back-unreachable-host-732.md)
 - [A cancelled job's program outlived scancel (linuxproc, job shell died on TERM); TERM trapped, run directory swept after the cancel (#855)](terminate-leaves-program-running-855.md)
 - [Offload hosts: 6 physical cores, memory not enforced by Slurm; overlapping builds swapped NerdEgg to a standstill (2026-11-07)](offload-hosts-memory-overload-2026-11-07.md)
