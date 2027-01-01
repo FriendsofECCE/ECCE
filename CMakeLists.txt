@@ -10494,9 +10494,15 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
   # 25 windows of 100 ps, each mdrun on 4 threads: 43-53 min on an idle
-  # machine, so the stretched 900 s left no room, and without PROCESSORS a
-  # parallel ctest put other tests on its cores.
-  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+  # machine. Beside other tests its mdrun threads lose their cores and it never
+  # finishes inside the stretched limit, so the full run goes alone and with
+  # the long tests; the suite runs the same pipeline with short windows.
+  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4
+                       RUN_SERIAL TRUE LABELS long)
+  add_test(NAME gromacs_md_umbrella_quick
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/gromacs_md/umbrella_test.py --quick)
+  set_tests_properties(gromacs_md_umbrella_quick PROPERTIES TIMEOUT 1200 PROCESSORS 4
+                       SKIP_RETURN_CODE 77)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
   set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
@@ -10660,7 +10666,8 @@ if(TEST gromacs_own_wham)
                "ECCE_NUMERICS=set:$<TARGET_FILE:ecce-numerics>")
 endif()
 # Nor is mdanalysis: these would take that of an ECCE installed on the computer.
-foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella)
+foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella
+           gromacs_md_umbrella_quick)
   if(TEST ${_t})
     set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                  "ECCE_MDANALYSIS=set:$<TARGET_FILE:mdanalysis>")
