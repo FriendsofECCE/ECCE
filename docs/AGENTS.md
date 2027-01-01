@@ -2296,6 +2296,14 @@ from a marked coordinate (Geometry relaxed, Energy rigid). Hessian from gradient
 at every TS step up to 40 atoms (`ts_hessian_every` in the input). Exit status 1
 when the stationary point has not exactly one imaginary frequency. Diels-Alder
 butadiene + ethene: C-C 2.32 A, -394 cm-1 (B3LYP-D3BJ/def2-TZVP 2.24 A, -531 cm-1).
+From two ends without a guess, ECCE-SE holds the bonds made or broken at values
+stepped from each end towards the other, relaxes the rest (the `# path:` line names
+them and the end), and starts from the top of the lower of the two paths; ends that
+differ in conformation too are fine. A reacting pair more than 3.5 times its covalent
+length apart at either end gives `ts_warning the ends are too far apart`: give
+conformers with the reacting atoms about 3 to 3.5 A apart, or a guess. Claisen, allyl
+vinyl ether from the chair-nearest conformers: chair, C1-C6 1.94 A, O3-C4 1.59 A,
+-494 cm-1, 21 kcal/mol above that reactant.
 
 ECCE-SE conformer search (#1535): `runtype="Conformer Search"`, keys
 `ES.Runtype.ECCESE.ConformerWindow` (kJ/mol, 25) and

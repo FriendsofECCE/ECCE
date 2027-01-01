@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "tscheck.hpp"
 #include "vibration.hpp"
 
 namespace qm {
@@ -223,6 +224,36 @@ TsPath interpolate_path(const Molecule& reactant, const Molecule& product, int i
   for (int k = 1; k < images; ++k) out.images.push_back(superpose(out.images.back(), with_coords(reactant, x[k])));
   for (int k = 0; k < images; ++k) x[k] = to_vec(out.images[k]);
   out.s = lengths(x);
+  return out;
+}
+
+TsPath path_through(const std::vector<Molecule>& images) {
+  TsPath out;
+  std::vector<Vec> x;
+  for (const Molecule& m : images) {
+    out.images.push_back(out.images.empty() ? m : superpose(out.images.back(), m));
+    x.push_back(to_vec(out.images.back()));
+  }
+  out.s = lengths(x);
+  return out;
+}
+
+std::vector<ReactionBond> reaction_bonds(const Molecule& reactant, const Molecule& product) {
+  std::vector<ReactionBond> out;
+  const Vec r = to_vec(reactant), p = to_vec(product);
+  const int n = static_cast<int>(reactant.atoms.size());
+  for (int i = 0; i < n; ++i)
+    for (int j = i + 1; j < n; ++j) {
+      ReactionBond b;
+      b.i = i;
+      b.j = j;
+      b.reactant = pair_distance(r, i, j);
+      b.product = pair_distance(p, i, j);
+      b.covalent = (covalent_radius_angstrom(reactant.atoms[i].Z) + covalent_radius_angstrom(reactant.atoms[j].Z)) /
+                   kBohrToAngstrom;
+      const double lo = std::min(b.reactant, b.product), hi = std::max(b.reactant, b.product);
+      if (lo < 1.3 * b.covalent && hi > 1.6 * b.covalent) out.push_back(b);
+    }
   return out;
 }
 

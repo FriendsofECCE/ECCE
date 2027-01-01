@@ -25,6 +25,9 @@ namespace {
 // Of the charges while the geometry moves; the last energy uses the tight one.
 const double kLooseTolerance = 1e-6;
 const double kHessianStep = 0.005;  // bohr
+// A bond made or broken longer than this times its covalent sum at either end:
+// the ends are too far apart for a path that holds the reacting bonds.
+const double kFarBond = 3.5;
 
 
 void setPositions(Molecule& m, const qm::Molecule& from) {
@@ -338,15 +341,94 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
         os << "ts_start guess\n";
         tsOpt.ts_direction = qm::path_direction(reactant, product, tsStart);
       } else {
-        const qm::TsPath path = qm::interpolate_path(reactant, product, run.tsImages);
-        const int n = int(path.images.size());
-        std::vector<double> energy;
-        qm::write_progress_path(os, 0, n);
-        for (int k = 0; k < n; ++k) {
-          state.resize(0);  // each point from no charges: those of the last one can lead astray
-          energy.push_back(evaluate(path.images[k]).energy);
-          qm::write_progress_path(os, k + 1, n);
+        // The bonds made or broken are held at values stepped from one end
+        // towards the other while everything else relaxes, once from each end.
+        // Ends that also differ in conformation keep the start's through such a
+        // path; an interpolated path turns it unrelaxed, and its highest point
+        // is then a rotation rather than the reaction.
+        const std::vector<qm::ReactionBond> bonds = qm::reaction_bonds(reactant, product);
+        const auto name = [&](int i) { return qm::element_symbol(reactant.atoms[i].Z) + std::to_string(i + 1); };
+        std::string far, held, start;
+        for (const qm::ReactionBond& b : bonds) {
+          held += (held.empty() ? "" : ", ") + name(b.i) + "-" + name(b.j);
+          const bool made = b.reactant > b.product;
+          const double longest = std::max(b.reactant, b.product);
+          // Past this, the held path folds the chain through strained
+          // structures and its top is no guess of the saddle point.
+          if (longest > kFarBond * b.covalent && far.empty()) {
+            char w[600];
+            std::snprintf(w, sizeof w,
+                          "the ends are too far apart: %s and %s, bonded in the %s, are %.2f A apart in the %s. "
+                          "Give both ends in conformations where the reacting atoms face each other (about 3 to 3.5 A "
+                          "apart), or a TS guess; a saddle point found from these ends is unlikely to be the one of this reaction",
+                          name(b.i).c_str(), name(b.j).c_str(), made ? "product" : "reactant", longest * kBohrInAngstrom,
+                          made ? "reactant" : "product");
+            far = w;
+          }
         }
+        if (!far.empty()) os << "ts_warning " << far << "\n";
+        const int images = run.tsImages;
+        qm::TsPath path;
+        std::vector<double> energy;
+        if (!bonds.empty() && far.empty()) {
+          double best = 0;
+          int done = 0;
+          qm::write_progress_path(os, 0, 2 * (images - 1));
+          for (int side = 0; side < 2; ++side) {
+            const bool fromReactant = side == 0;
+            std::vector<qm::Molecule> way{fromReactant ? reactant : product};
+            state.resize(0);
+            std::vector<double> e{evaluate(way[0]).energy};
+            for (int k = 1; k < images; ++k) {
+              qm::OptOptions hold = geo;
+              // The last image is the other end as this path reaches it, relaxed freely.
+              for (const qm::ReactionBond& b : bonds) {
+                if (k == images - 1) continue;
+                // A long bond counts from twice the covalent sum: the way
+                // from farther out is bending, not the reaction.
+                const double cap = 2 * b.covalent;
+                const double a = std::min(fromReactant ? b.reactant : b.product, cap);
+                const double z = std::min(fromReactant ? b.product : b.reactant, cap);
+                qm::GeoConstraint c;
+                c.kind = qm::GeoConstraint::Bond;
+                c.atoms[0] = b.i;
+                c.atoms[1] = b.j;
+                c.has_value = true;
+                c.value = a + (z - a) * k / (images - 1);
+                hold.constraints.push_back(c);
+              }
+              const qm::OptResult res = qm::optimize_geometry(way.back(), hold, evaluate, [](const qm::OptStep&) {});
+              way.push_back(res.mol);
+              e.push_back(evaluate(res.mol).energy);
+              qm::write_progress_path(os, ++done, 2 * (images - 1));
+            }
+            if (!fromReactant) {
+              std::reverse(way.begin(), way.end());
+              std::reverse(e.begin(), e.end());
+            }
+            const qm::TsPath p = qm::path_through(way);
+            const qm::PathTop t = qm::path_top(p, e);
+            if (t.barrier && (path.images.empty() || e[t.highest] < best)) {
+              best = e[t.highest];
+              path = p;
+              energy = e;
+              start = fromReactant ? "reactant" : "product";
+            }
+          }
+          if (!path.images.empty())
+            os << "# path: " << held << " held at values stepped from the " << start
+               << ", the rest relaxed (the lower of the paths from either end)\n";
+        }
+        if (path.images.empty()) {
+          path = qm::interpolate_path(reactant, product, images);
+          qm::write_progress_path(os, 0, images);
+          for (int k = 0; k < images; ++k) {
+            state.resize(0);  // each point from no charges: those of the last one can lead astray
+            energy.push_back(evaluate(path.images[k]).energy);
+            qm::write_progress_path(os, k + 1, images);
+          }
+        }
+        const int n = int(path.images.size());
         qm::write_ts_path(os, path.images, path.s, energy);
         const qm::PathTop top = qm::path_top(path, energy);
         if (!top.barrier) {

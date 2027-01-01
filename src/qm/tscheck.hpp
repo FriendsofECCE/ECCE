@@ -9,6 +9,9 @@
 
 namespace qm {
 
+// Covalent radius in angstrom; 1.5 beyond the table.
+double covalent_radius_angstrom(int Z);
+
 // Warnings, empty when the saddle looks right.  start and end have no dummy
 // atoms and the same atom order; vib belongs to end (imaginary mode first).
 //  * the imaginary mode must move the followed coordinate: ts_follow when
