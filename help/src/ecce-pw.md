@@ -237,7 +237,7 @@ J. Comput. Chem. 2011, 32, 1456.
    4 x 4 x 4 it comes out as 2.47.
 3. Run it. The result is the moment of iron, about 2.2 Bohr magnetons per atom,
    stored as the properties `TOTALMAG` (total) and `ABSMAG` (absolute) in
-   Bohr magnetons per cell.
+   Bohr magnetons per cell, shown under Summary, **Magnetisation**.
 
 **Fix the total moment** holds the cell at a given moment. A multiplicity above 1
 in the calculation switches spin on by itself, with the total moment

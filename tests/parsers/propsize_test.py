@@ -91,7 +91,8 @@ def fixture_sets():
             ('gromacs.desc', 'gromacs', None), ('mopac.desc', 'mopac', None),
             ('nwchem.desc', 'nwchem', None), ('qe.desc', 'qe', None), ('xtb.desc', 'xtb', None),
             ('crest.desc', 'crest_mlp', r'^crest'), ('mlp.desc', 'crest_mlp', r'^mlp'),
-            ('ecceimport0.1.desc', 'ecceimport', None), ('ecceimport0.2.desc', 'ecceimport', None)]
+            ('ecceimport0.1.desc', 'ecceimport', None), ('ecceimport0.2.desc', 'ecceimport', None),
+            ('eccepw.desc', os.path.join(REPO, 'tests', 'pw', 'ecce_golden'), r'\.epwout$')]
     sets = []
     for desc, sub, pattern in plan:
         todo = [(f, case_args.get((desc, f)) or VARIANTS) for f in files(os.path.join(FIXTURES, sub), pattern)]
