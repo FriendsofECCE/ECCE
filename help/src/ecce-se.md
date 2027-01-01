@@ -288,7 +288,11 @@ hydrogen atom on a nitrogen, oxygen or sulfur atom of that cation is taken off,
 the added proton included. A structure is kept if its heavy atoms have the same
 bonds as in the molecule, if a hydrogen atom sits on another atom than in the
 molecule, and if it is within the energy window; the molecule itself is listed
-too. Equal structures count once. The output lists, under `tautomers`, the atom
+too. Equal structures count once, also when the symmetry makes them equal (in
+imidazole, the hydrogen atom moved from one nitrogen to the other gives the
+form that was given). Every structure tried is either listed or counted in the
+output under the reason it was dropped (`tautomer_unmoved`: no hydrogen atom
+moved). The output lists, under `tautomers`, the atom
 that gave up a hydrogen atom and the atom that took it for each structure.
 
 For 2-hydroxypyridine the run finds the hydroxy form and 2-pyridone (the

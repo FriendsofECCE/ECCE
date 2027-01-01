@@ -28,8 +28,8 @@ output blocks, so `GEOMTRACE` and `CONFREL` come from the same `begin conformer`
 * **`Graph ==` compares bond lists by atom number**, so two protonated
   structures with the proton on symmetric atoms (C2/C6 of pyridine) never compare
   equal that way; compare `kind` multisets and match with the two-graph
-  `matchRmsd`. The tautomer search still uses `Graph ==` for its duplicates.
+  `matchRmsd` (`sameStructure`, used by protonation sites and tautomers).
 * **The drop counters are not reset between the rough and the tight pass**: a
   start dropped by the rough one (acetamide's C-protonation) would vanish from
   the counts; candidates = duplicates + above window + bonds changed + not
-  converged + found.
+  converged + found (tautomers: + `tautomer_unmoved`).
