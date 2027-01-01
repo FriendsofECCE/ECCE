@@ -10863,5 +10863,72 @@
       "absent/deck.tpl"
     ],
     "debug": false
+  },
+  {
+    "name": "auxc-explicit-basis",
+    "code": "orca",
+    "files": {
+      "x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClRoZW9yeTogRExQTk8tTVAyCg==",
+      "x.frag": "IyBmcmFnCm51bV9hdG9tczogMgp0aXRsZTogSDIgIyB0aXRsZQphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6CkggMCAwIDAKSCAwIDAgMC43NAo=",
+      "x.basis": "JWJhc2lzCk5ld0dUTyBIClMgMQoxIDEuMCAxLjAKZW5kCmVuZAo=",
+      "deck.tpl": "IyNPUkNBUm91dGUjIwojI09SQ0FCbG9ja3MjIwojI09SQ0FCYXNpcyMjCiogeHl6ICMjQ2hhcmdlQW5kTXVsdGlwbGljaXR5IyMKIyNjaGVtc3lzIyMKKgo="
+    },
+    "args": [
+      "-p",
+      "-f",
+      "-b",
+      "-c",
+      "-n",
+      "x",
+      "-t",
+      "deck.tpl"
+    ],
+    "debug": false
+  },
+  {
+    "name": "auxc-pople",
+    "code": "orca",
+    "files": {
+      "x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClRoZW9yeTogRExQTk8tTVAyCg==",
+      "x.frag": "IyBmcmFnCm51bV9hdG9tczogMgp0aXRsZTogSDIgIyB0aXRsZQphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6CkggMCAwIDAKSCAwIDAgMC43NAo=",
+      "x.basis": "dXNlUm91dGVDYXJkIDYtMzFHKgo=",
+      "deck.tpl": "IyNPUkNBUm91dGUjIwojI09SQ0FCbG9ja3MjIwojI09SQ0FCYXNpcyMjCiogeHl6ICMjQ2hhcmdlQW5kTXVsdGlwbGljaXR5IyMKIyNjaGVtc3lzIyMKKgo=",
+      "neb_product.xyz": "cHJvZHVjdAo=",
+      "neb_guess.xyz": "Z3Vlc3MK"
+    },
+    "args": [
+      "-p",
+      "-f",
+      "-b",
+      "-c",
+      "-n",
+      "x",
+      "-t",
+      "deck.tpl"
+    ],
+    "debug": false
+  },
+  {
+    "name": "auxc-cc-pvdz",
+    "code": "orca",
+    "files": {
+      "x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxClRoZW9yeTogRExQTk8tTVAyCg==",
+      "x.frag": "IyBmcmFnCm51bV9hdG9tczogMgp0aXRsZTogSDIgIyB0aXRsZQphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6CkggMCAwIDAKSCAwIDAgMC43NAo=",
+      "x.basis": "dXNlUm91dGVDYXJkIGNjLXBWRFoK",
+      "deck.tpl": "IyNPUkNBUm91dGUjIwojI09SQ0FCbG9ja3MjIwojI09SQ0FCYXNpcyMjCiogeHl6ICMjQ2hhcmdlQW5kTXVsdGlwbGljaXR5IyMKIyNjaGVtc3lzIyMKKgo=",
+      "neb_product.xyz": "cHJvZHVjdAo=",
+      "neb_guess.xyz": "Z3Vlc3MK"
+    },
+    "args": [
+      "-p",
+      "-f",
+      "-b",
+      "-c",
+      "-n",
+      "x",
+      "-t",
+      "deck.tpl"
+    ],
+    "debug": false
   }
 ]

@@ -22,7 +22,7 @@
 #BSUB -q debug
 #BSUB -n 1
 #BSUB -W 0:30
-#BSUB -M 2000
+#BSUB -M 2000MB
 #BSUB -P proj1
 #BSUB -o gold.out
 #BSUB -e gold.err

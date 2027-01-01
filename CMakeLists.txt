@@ -3772,6 +3772,20 @@ if(XVFB_RUN_FOR_GRIDVIEW)
                    $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
+# tests/units -- the Thermodynamics panel stores its limits in kJ/mol
+# whatever unit family the field shows; needs a display.
+add_executable(thermo_panel_units_test tests/units/thermo_panel_units_test.C)
+target_compile_definitions(thermo_panel_units_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(thermo_panel_units_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(thermo_panel_units_test PRIVATE ${ECCE_MDED_LINK}
+  ${wxWidgets_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME thermo_panel_units
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:thermo_panel_units_test>)
+  set_tests_properties(thermo_panel_units PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+endif()
+
 # tests/queues -- the window that asks for user name, project and run
 # directory after Load Configuration... (#1286).
 add_executable(personal_settings_dialog_test tests/queues/personal_settings_dialog_test.C)
@@ -9229,6 +9243,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/slurm_pending_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_slurm_pending PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  # SGE: a suspended, rescheduled or held job is alive; job 12 is not job 120.
+  add_test(NAME launch_sge_states
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/sge_states_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_sge_states PROPERTIES TIMEOUT 600)
   add_test(NAME launch_machines
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/machines_test.py
