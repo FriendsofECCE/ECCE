@@ -285,8 +285,8 @@ Reference:
 
 26. [Difference and experimental spectra](ir-spectrum-difference-experiment.md):
    zoom to a range, the difference curve of two calculations, an imported
-   absorbance or transmittance spectrum, the CSV export, and circular
-   dichroism (ECD and VCD).
+   absorbance or transmittance spectrum, the CSV export, circular
+   dichroism (ECD and VCD) and optical rotation.
 
 40. [Joined IRCs](irc-path-joined.md): a reaction over several steps in one
    IRC Path plot, what each hill means and which step is rate-determining.

@@ -100,3 +100,36 @@ forms a sample is.
 To see the mirror image, calculate it in the same folder and choose it under
 **Compare**. One spectrum is then shown at a time; the buttons in the corner of
 the plot switch between UV-vis and ECD, or between IR and VCD.
+
+## Optical rotation
+
+The specific rotation [α] is the angle by which a chiral substance turns the
+plane of linearly polarised light, in deg dm⁻¹ (g/mL)⁻¹. It is usually quoted
+at the sodium D line, 589.3 nm, as [α]D. The mirror image gives the same
+value with the opposite sign.
+
+In a Gaussian 16 calculation with run type **Polarizability** and the
+**Analytic Polariz. + Hyperpol.** method, tick **Optical rotation ([alpha]D,
+589.3 nm)** in the run-type details. The input then asks for
+`OptRot` and `CPHF=RdFreq` at 589.3 nm. The **Optical Rotation** panel
+(Electric properties) lists [α] with the wavelength in its first column. The
+option is available for HF, DFT and MP2, where the analytic polarizability
+exists. [α] depends strongly on the basis set and on the conformation, so a
+basis with diffuse functions and, for a flexible molecule, an average over
+conformers are needed before the value is compared with a measurement.
+
+Psi4 (as a code pack) calculates [α] with CC2: theory **RCC2**, run type
+**Property**. Its run-type details take several wavelengths (`589.3 355`) and the
+gauge; the panel then has one row per wavelength and a column for each gauge,
+`[alpha](length)` and `[alpha](MVG)`. The Psi4 help page says more.
+
+NWChem calculates it with HF or DFT (RHF, RDFT), run type **Property**: tick
+**Optical Rotation [alpha]** in the run-type details and choose the wavelength,
+one per calculation, and the gauge. NWChem prints the optical rotation tensor β;
+ECCE turns its average into [α] = 1.343·10⁻⁴ β ν̃² / M (β in atomic units, ν̃
+in cm⁻¹, M in g/mol).
+
+The column name says which gauge a value is in. In the length gauge the value
+depends on where the origin of the coordinates lies, unless gauge-including
+atomic orbitals are used (`[alpha](length,GIAO)`, NWChem's default here); the
+modified velocity gauge (`[alpha](MVG)`) does not depend on it.

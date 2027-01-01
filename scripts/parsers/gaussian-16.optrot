@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+# Specific rotation [alpha] (Polar=OptRot) as a table: one row per wavelength,
+# "static" when no CPHF=RdFreq wavelengths were read. Gaussian prints the
+# wavelength in Angstrom; the row label is in nm, as the input asks for it.
+# A label seen again starts a new job step, and only the last step is kept.
+from gaussian_16_parse import stdin, search, output
+
+rows = []
+for line in stdin:
+    m = search(rb"\[Alpha\]\s*\(\s*([\d.]+)\s*A\)\s*=\s*(\S+)\s+deg", line)
+    if m:
+        label = b"%gnm" % (float(m[1]) / 10.0)
+    else:
+        m = search(rb"\[Alpha\]D\s*\(static\)\s*=\s*(\S+)\s+deg", line)
+        if not m:
+            continue
+        label = b"static"
+    value = m[m.lastindex]
+    if any(r[0] == label for r in rows):
+        rows = []
+    rows.append((label, value))
+
+if rows:
+    output(b"key: OPTROT\nsize:\n%d 1\nrowlabels:\n" % len(rows)
+           + b" ".join(r[0] for r in rows)
+           + b"\ncolumnlabels:\n[alpha]\nvalues:\n"
+           + b" ".join(r[1] for r in rows)
+           + b"\nunits:\ndeg*mL/(dm*g)\nEND\n")

@@ -229,6 +229,13 @@ class Ged16RunTypePanel(EccePanel):
                                               label = "Electric Field Step Size:")
             polarSizer.AddWidget(self.efstepInput)
 
+            # Optical rotation needs the analytic (CPHF) polarizability.
+            self.optRot = EcceCheckBox(self,
+                                       label = " Optical rotation ([alpha]D, 589.3 nm)",
+                                       name = "ES.Runtype.Polar.OptRot",
+                                       default = 0)
+            polarSizer.AddWidget(self.optRot)
+
             self.panelSizer.Add(polarSizer)
 
         if EcceGlobals.RunType in FREQ_RUNTYPES:
@@ -460,8 +467,12 @@ class Ged16RunTypePanel(EccePanel):
                             self.hessian.GetValue() in ("Valence Force Field", "")):
                 self.hessian.SetSelection(self.hessianChoice.index("Calculate"))
         if EcceGlobals.RunType == "Polarizability":
-            self.efstepInput.Enable(self.polarMethod.GetValue() !=
-                                    "Analytic Polariz. + Hyperpol.")
+            analytic = (self.polarMethod.GetValue() ==
+                        "Analytic Polariz. + Hyperpol.")
+            self.efstepInput.Enable(not analytic)
+            self.optRot.Enable(analytic)
+            if not analytic:
+                self.optRot.SetValue(0)
         #  vibMethod.Enable() runs this before fdStep exists (ROMP2 and
         #  other numerical-only theories); the dialog died there.
         if EcceGlobals.RunType in FREQ_RUNTYPES and hasattr(self, "fdStep"):

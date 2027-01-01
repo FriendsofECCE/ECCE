@@ -179,6 +179,29 @@ class NedRunTypePanel(EccePanel):
                                             label = "NMR Shielding (GIAO Method)",
                                             export = 1)
                 propertySizer.AddWidget(self.giaoTog)
+                # Optical rotation: one wavelength per run; GIAOs make the
+                # length gauge origin independent.
+                self.optRotTog = EcceCheckBox(self,
+                                              name = "ES.Runtype.Polar.OptRot",
+                                              default = 0,
+                                              label = "Optical Rotation [alpha]",
+                                              export = 1)
+                propertySizer.AddWidget(self.optRotTog)
+                self.optRotWave = EcceFloatInput(self,
+                                                 default = 589.3,
+                                                 name = "ES.Runtype.Polar.OptRotWavelength",
+                                                 hardRange = "(0..)",
+                                                 unit = "nm",
+                                                 label = "Wavelength:",
+                                                 export = 1)
+                propertySizer.AddWidget(self.optRotWave)
+                self.optRotGauge = EcceComboBox(self,
+                                                choices = ["Length (GIAO)", "Length", "Modified velocity"],
+                                                name = "ES.Runtype.Polar.OptRotGauge",
+                                                default = 0,
+                                                label = "Gauge:",
+                                                export = 1)
+                propertySizer.AddWidget(self.optRotGauge)
             elif (EcceGlobals.Theory != "ROHF"):
                 if (EcceGlobals.SpinMultiplicity > 1):
                     self.hyperTog = EcceCheckBox(self,
