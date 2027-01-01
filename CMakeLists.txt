@@ -8076,6 +8076,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_psi4 PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # #1613: a Psi4 GeoVib of water through Launch; the frequencies, IR
+  # intensities and thermochemistry stored as the output prints them.
+  add_test(NAME launch_psi4_freq
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/psi4_freq_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_psi4_freq PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   # #1540, #1545: OpenMolcas and GPAW (code packs) run for real through Launch;
   # skipped (77) without pymolcas or gpaw.
   foreach(_code openmolcas gpaw)
