@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every General Chemistry example opens in the Viewer, headless.
 
-    tests/apps/genchem_open_test.py --arm fresh|upgrade   (ECCE_TEST_HOME, ECCE_TEST_WRAPPERS)
+    tests/apps/genchem_open_test.py --arm fresh|upgrade [--untouched]   (ECCE_TEST_HOME, ECCE_TEST_WRAPPERS)
 
 The students of the Foundations lab open these examples and look at them;
 they do not run them.
@@ -15,7 +15,9 @@ upgrade  a user of 9.7.x (v9.7.4 by its commit; ECCE_UPGRADE_FROM=<commit>
          (its stored copies, topics, exampleSet and preference), then the
          first start tops it up (#1434).  Every copy still of the old
          version is opened, and one current copy per topic: the other current
-         ones are the files the fresh arm opens.
+         ones are the files the fresh arm opens.  --untouched: no copy was
+         changed, the common case: all six Lewis copies and their topic
+         folder go.
 
 Per calculation one Viewer tab with one ECCE_BUILDER_SCRIPT.  The tab must be
 up within ECCE_GENCHEM_OPEN_LIMIT s (30), every row of its Properties list
@@ -70,6 +72,7 @@ PANEL_WAIT = 500       # ms after each row is opened
 MO_WAIT = 6000         # ms for orbital 1's surface
 RESTART_EVERY = 40
 FROM = None         # --from: that release only
+UNTOUCHED = False   # --untouched: no copy changed before the first 9.8 start
 # Every row is walked for the first calculations of a set of property files;
 # the later ones of the set (same panels, other data) only draw orbital 1 and
 # export their spectrum or bands.  A full walk is ~45 s a tab, and 149 of
@@ -445,7 +448,8 @@ def oldProject(rev, local, work):
                     note = notes.get(os.path.basename(topic) + "/" + calc, notes.get(calc))
                     # 9.8 drops the Lewis topic (#577): its untouched copies go with
                     # the top-up, this one, a student's annotation on it, stays.
-                    if os.path.basename(topic) == LEWIS and calc == CHANGED:
+                    if os.path.basename(topic) == LEWIS and calc == CHANGED \
+                            and not UNTOUCHED:
                         note = "my own note"
                     if note is not None:
                         extra.append(("annotation", note.replace("\\", "\\\\")
@@ -517,14 +521,20 @@ def upgrade(display, root, data):
             fail("the top-up left examples incomplete", ", ".join(short))
         left = sorted(c for c in os.listdir(lewis) if not c.startswith(".")) \
             if os.path.isdir(lewis) else None
-        if left != [CHANGED]:
-            fail("the top-up left %r in the dropped Lewis topic, expected only the "
-                 "changed %s" % (left, CHANGED), op.org.logText()[-1500:])
+        want = None if UNTOUCHED else [CHANGED]
+        if left != want:
+            fail("the top-up left %r in the dropped Lewis topic, expected %r" % (left, want),
+                 op.org.logText()[-1500:])
         log = op.org.logText() if op.org else ""
-        for calc in ("BH3", "CN_anion", "N2O", "NO3_anion", "O3"):
+        gone = ("BH3", "CN_anion", "N2O", "NO3_anion", "O3") + \
+            (("CH2_triplet",) if UNTOUCHED else ())
+        for calc in gone:
             if "Organizer: example removed: %s (no longer shipped)" % calc not in log:
                 fail("the log does not say that %s was removed" % calc)
-        if "example kept: %s" % CHANGED not in log:
+        if UNTOUCHED:
+            if "Organizer: example topic removed: %s" % LEWIS not in log:
+                fail("the log does not say that the %s topic was removed" % LEWIS)
+        elif "example kept: %s" % CHANGED not in log:
             fail("the log does not say that %s was kept" % CHANGED)
         now = currentStamps()
         pick, topics, counts = [], set(), {"old": 0, "current": 0, "parsed": 0}
@@ -562,11 +572,14 @@ def upgrade(display, root, data):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--arm", choices=("fresh", "upgrade"), default="fresh")
+    parser.add_argument("--untouched", action="store_true",
+                        help="upgrade arm: no copy changed before the first start")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--from", dest="rev", help="the old release, only that one")
     args, rest = parser.parse_known_args()
-    global FROM
+    global FROM, UNTOUCHED
     FROM = args.rev
+    UNTOUCHED = args.untouched
     box = {}
 
     def checkApp(display, name, results, verbose=False):
@@ -589,7 +602,7 @@ def main():
                                              for s, c in slow))
         print("%d Viewer tabs opened, %d problems" % (len(opened), len(failures)))
         if failures:
-            results.fail("genchem_open_" + args.arm, "; ".join(failures[:30]))
+            results.fail("genchem_open_" + args.arm + ("_untouched" if UNTOUCHED else ""), "; ".join(failures[:30]))
 
     run_tests.checkApp = checkApp
     sys.argv = [sys.argv[0], "--app", "organizer", "--budget", "6600"] + rest

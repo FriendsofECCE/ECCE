@@ -124,4 +124,6 @@ always parses.
   A removal goes through the EDSI like the copy does; an emptied topic folder
   (listCollection empty) is removed, anything left keeps it. Add a line there
   whenever an example or topic leaves a set. Tests: `example_copy`,
-  `apps_genchem_open_upgrade` (a changed copy and its folder stay).
+  `apps_genchem_open_upgrade` and `_upgrade_96` (a changed copy and its
+  folder stay), `apps_genchem_open_upgrade_untouched` (nothing changed: all
+  six Lewis copies and the folder go).
