@@ -317,7 +317,7 @@ bool NModePanel::Create(IPropCalculation *calculation,
       col->Add(p_grid, 1, wxEXPAND);
       p_zeroCheck = new wxCheckBox(this, wxID_ANY,
                                    _("Show translations and rotations"));
-      p_zeroCheck->SetToolTip(_("The rows near 0 cm-1: the whole molecule "
+      p_zeroCheck->SetToolTip(wxString::FromUTF8("The rows near 0 cm⁻¹: the whole molecule "
                                 "moves or turns, no bond vibrates."));
       p_zeroCheck->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
          showZeroRows();

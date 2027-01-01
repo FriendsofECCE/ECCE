@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
 #include "util/Ecce.H"
+#include "util/Filesystem.H"
 #include "util/PreferenceLabels.H"
 #include "util/Preferences.H"
 
@@ -239,7 +239,7 @@ const vector<Entry>& seeds()
   string error;
   readSeeds(string(Ecce::ecceDataPath()) + "/client/config/seed-table.txt",
             true, g_seeds, error);
-  namespace fs = std::filesystem;
+  namespace fs = ecce::fs;
   for (const string& dir : localDirs()) {
     std::error_code ec;
     vector<string> files;
@@ -282,7 +282,7 @@ string format(const Entry& e)
 
 string saveLocal(Entry entry, string& error)
 {
-  namespace fs = std::filesystem;
+  namespace fs = ecce::fs;
   std::error_code ec;
   fs::create_directories(localDir(), ec);
   reload();

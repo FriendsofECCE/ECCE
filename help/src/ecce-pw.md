@@ -112,7 +112,7 @@ holds only metal atoms.
 
 The run type **Vibration** calculates the frequencies and the modes with the
 period of the cell (the Gamma point of the phonons). **GeoVib** relaxes the
-structure first. The atoms are displaced by 0.01 Angstrom, and the change of
+structure first. The atoms are displaced by 0.01 Å, and the change of
 the forces gives the second derivatives of the energy. The space group decides
 which atoms are displaced and in which directions.
 
