@@ -10,7 +10,8 @@ path's energies and structures (PTMO/PTORB hold the TS, then the backward
 and forward end), opens the MOs and IRC Path panels and selects the TS
 (point 4 of 7), both ends (points 1 and 7) and two points between.  Checked:
 at those three the MOs panel lists that point's stored orbital energies; at
-the others it lists none and the note says ORCA gives none there.  Exit status 77 (skip) without Xvfb, import or the binaries.
+the others it lists none and the note says ORCA gives none there, with no
+warning that the calculation has no orbital energies.  Exit status 77 (skip) without Xvfb, import or the binaries.
 """
 import argparse
 import os
@@ -163,6 +164,10 @@ def main():
             lines, png, "orcaircmo", {"ECCE_PANEL_MODE": "detail"})
         check("segmentation" not in text.lower(), "no crash in the Builder log")
         check("menu item" not in text, "the script opened the property panels")
+        # The note says which points have orbitals; a warning that the
+        # calculation has none would contradict it.
+        check("has no orbital energies" not in text,
+              "a point without orbitals: no 'no orbital energies' warning")
         notes = re.findall(r"BUILDER: monote (.*)", text)
         if len(notes) != len(steps) or text.count("BUILDER: mostate\n") != len(steps):
             say(text[-3000:])
@@ -207,6 +212,8 @@ def main():
              "ircclick %d" % TS] + look + ["mopick 6"] + look + ["ircclick 1"] + look +
             ["ircclick 0"] + look + ["quit"],
             png, "orcaircmo3", {"ECCE_PANEL_MODE": "detail"})
+        check("has no orbital energies" not in text,
+              "MOs opened before any point is selected: no 'no orbital energies' warning")
         st = surfaces(text)
         say("surfaces: %s" % st)
         check(len(st) == 4, "every surface state was reported")

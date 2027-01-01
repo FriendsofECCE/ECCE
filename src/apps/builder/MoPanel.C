@@ -1032,9 +1032,12 @@ bool MoPanel::rebuildTable()
       //  Missing or unreadable (a stored vector whose length is not its
       //  row count reads as null): say so in the panel.  No
       //  INTERNALEXCEPTION here: INSTALL is never defined, so it threw,
-      //  and nothing above a panel catches it.
-      getFW().showMessage("This calculation has no orbital energies, so "
-            "orbitals cannot be computed.", false/*warning*/);
+      //  and nothing above a panel catches it.  An ORCA IRC has orbitals
+      //  at some points only: with none of them selected the panel's point
+      //  note says which to pick, and "no orbital energies" would be false.
+      if (!(expt->hasPointOrbitals() && expt->orbitalsAtSomePointsOnly()))
+         getFW().showMessage("This calculation has no orbital energies, so "
+               "orbitals cannot be computed.", false/*warning*/);
       p_isValid = false;
       return false;
    }
