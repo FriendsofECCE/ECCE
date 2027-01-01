@@ -1185,6 +1185,7 @@ class Builder: public BuilderGUI,
       string p_refineName;
       vector<string> p_refineElements;
       vector<double> p_refineStart;
+      int p_refineCharge = 0;
       void refineTick();
       void endRefine(const string& outcome, const string& message);
       void discardRefine();
