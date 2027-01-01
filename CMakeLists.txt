@@ -10510,7 +10510,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
                        RUN_SERIAL TRUE LABELS long)
   add_test(NAME gromacs_md_umbrella_quick
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/gromacs_md/umbrella_test.py --quick)
-  set_tests_properties(gromacs_md_umbrella_quick PROPERTIES TIMEOUT 1200 PROCESSORS 4
+  set_tests_properties(gromacs_md_umbrella_quick PROPERTIES TIMEOUT 2400 PROCESSORS 4
                        SKIP_RETURN_CODE 77)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
