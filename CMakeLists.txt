@@ -3482,7 +3482,11 @@ add_test(NAME metal_clean COMMAND metal_clean_test)
 add_executable(crowded_clean_test tests/metal_bonds/crowded_clean_test.C)
 target_link_libraries(crowded_clean_test PRIVATE eccetdat ecceutil)
 add_test(NAME crowded_clean COMMAND crowded_clean_test)
-set_tests_properties(metal_clean crowded_clean PROPERTIES
+# #1616: Clean on complexes read from an MVM file without bond records.
+add_executable(clean_metal_table_test tests/metal_bonds/clean_metal_table_test.C)
+target_link_libraries(clean_metal_table_test PRIVATE eccetdat ecceutil)
+add_test(NAME clean_metal_table COMMAND clean_metal_table_test)
+set_tests_properties(metal_clean crowded_clean clean_metal_table PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 set_tests_properties(metal_bonds PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
