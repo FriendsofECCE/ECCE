@@ -17,9 +17,14 @@ Where GROMACS is missing, **Run** is grey for these and the line at the bottom
 of the panel says why.
 
 For runs of ECCE-MD and LAMMPS the panel offers the analyses ECCE makes itself,
-without `gmx`: the radial distribution and the density profile, the chain size, and for
-ECCE-MD the energy terms. It reads the trajectory that ECCE fetched with the run
-(`eccemd.gro` or `lammps.lammpstrj`; at most 500 MB).
+without `gmx`: the radial distribution, the density profile, the chain size and the
+energy terms, and for LAMMPS also the RMSD, the RMSF, the radius of gyration and
+the hydrogen bonds. It reads the trajectory that ECCE fetched with the run
+(`eccemd.gro` or `lammps.lammpstrj`; at most 500 MB); the energy terms come from
+the table in the output (`eccemd.mdout`, `lammps.lmpout`). For LAMMPS the
+hydrogens of a donor, and molecules made whole, come from the bonds in the run's data; the
+RMSD, RMSF, radius of gyration and hydrogen bonds need real units (not a bead
+model), and with **From** empty they leave out the equilibration.
 
 ## Using the panel
 
@@ -52,7 +57,7 @@ averages) and the GROMACS commands that were run, and can be copied.
   width** the resolution, 0.002 nm unless set.
   With **From** empty, this analysis and the density profile leave out the
   equilibration of an ECCE-MD or LAMMPS run; 0 includes it.
-  The energy terms of an ECCE-MD run show the whole run, but their averages start
+  The energy terms of an ECCE-MD or LAMMPS run show the whole run, but their averages start
   at production: **From** then shows that start and the line of averages says it
   ("Averages from 20 ps"); 0 averages the whole run.
 - **Energy terms**: temperature, pressure, density, the energies and every other
@@ -67,12 +72,17 @@ averages) and the GROMACS commands that were run, and can be copied.
   the numbers and the exported table; it is the same setting as in the other
   energy plots. They are energies of the whole box, not per molecule. A bead
   model with reduced units keeps them, without a unit.
+  Of a LAMMPS run the terms are those of its table: temperature, potential,
+  kinetic and total energy, pressure, volume and density, in the same units as a
+  GROMACS run (kJ/mol, K, bar, nm³, kg m⁻³); a run in reduced units gives its
+  energies per atom, as LAMMPS prints them.
 - **RMSD**: the mass-weighted root-mean-square deviation of the **Group** from
   a reference, after a least-squares fit on the same group. **Compared with**
   chooses the reference: the start of the run, a frame of the run (give its
   time in ps), the average structure (the mean of the frames fitted on the
   start), or the starting structure of another calculation with the same atoms
-  (give its folder). The plot and the CSV name the reference. For a protein of
+  (give its folder). The plot and the CSV name the reference. Another
+  calculation can be compared with only for GROMACS runs. For a protein of
   several chains see [Several chains](#several-chains).
 - **Chain size: Rg and end-to-end distance**: every molecule of the Group is
   a chain, for instance a polymer, a peptide or a lipid. For each frame the

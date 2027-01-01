@@ -53,9 +53,9 @@ void usage()
     "         from the sums over all energy steps; then the time and values of every frame\n"
     "       mdanalysis --gro names.txt --traj file N:FILE.gro ...\n"
     "         writes those frames; names.txt has RESIDUE RESNAME NAME per atom\n"
-    "       mdanalysis --whole atoms.txt --traj file --out out.trr [--first]\n"
+    "       mdanalysis --whole atoms.txt --traj file [--system run.mdsystem] --out out.trr [--first]\n"
     "         the atoms chosen, their molecules whole and followed through the box\n"
-    "       mdanalysis --gyrate atoms.txt --traj file [--from ps] [--to ps]\n"
+    "       mdanalysis --gyrate atoms.txt --traj file [--system run.mdsystem] [--from ps] [--to ps]\n"
     "         atoms.txt: natoms N, atom INDEX MOLECULE MASS, bond I J,\n"
     "         pull GROUP INDEX MOLECULE MASS (the two groups a pull holds apart)\n"
     "       mdanalysis --chains atoms.txt --traj file [--system run.mdsystem] [--from ps] [--to ps]\n"
@@ -92,7 +92,7 @@ void usage()
     "         [--ref-frame ps | --ref-average] [--from ps] [--to ps]\n"
     "RMSD (nm) per frame after a fit on the reference: the first frame of start.trr,\n"
     "the first frame at or after a time of the trajectory, or the average structure.\n"
-    "       mdanalysis --hbonds sites.txt --traj file.trr|file.xtc\n"
+    "       mdanalysis --hbonds sites.txt --traj file [--system run.mdsystem]\n"
     "         [--distance nm] [--angle degrees] [--pairs N] [--no-pbc]\n"
     "         [--from ps] [--to ps]\n"
     "hydrogen bonds: number per frame, correlation and lifetime, and the N most\n"
@@ -100,7 +100,7 @@ void usage()
     "\"acceptor side atom\"; atoms from 0, side 1 or 2 for a group, 3 for both.\n");
 }
 
-int runHbonds(const std::string& list, const std::string& traj, const HbondOptions& opt)
+int runHbonds(const std::string& list, const MdSource& traj, const HbondOptions& opt)
 {
   HbondSites sites;
   HbondResult r;
@@ -285,7 +285,7 @@ int runRmsf(const std::string& list, const std::string& ref, const std::string& 
 }
 }
 
-static int runWhole(const std::string& list, const std::string& traj, bool gyrate,
+static int runWhole(const std::string& list, const MdSource& traj, bool gyrate,
                     bool firstOnly, const std::string& out, double from, double to)
 {
   MdWholeAtoms atoms;
@@ -445,12 +445,19 @@ static int run(int argc, char **argv)
     else { usage(); return 2; }
   }
   if (!edr.empty()) return runEnergy(edr, terms, from, to);
+  MdSystem sys;
+  const bool described = !system.empty();
+  if (described && (traj.empty() || !readMdSystem(system, traj, sys, err)))
+    return traj.empty() ? (usage(), 2) : fail(err);
+  //  The lists of atoms number them by id; a described run gives its units.
+  MdSource byId = described ? sys.source : MdSource(traj);
+  byId.order.clear();
   if (frames || !groNames.empty() || !wholeList.empty() || !gyrateList.empty()) {
     if (traj.empty() || (!groNames.empty() && picks.empty()) || (!wholeList.empty() && outPath.empty())) { usage(); return 2; }
     if (frames) return runFrames(traj);
     if (!groNames.empty()) return runGro(groNames, traj, picks);
     const bool gyrate = !gyrateList.empty();
-    return runWhole(gyrate ? gyrateList : wholeList, traj, gyrate, firstOnly, outPath, from, to);
+    return runWhole(gyrate ? gyrateList : wholeList, byId, gyrate, firstOnly, outPath, from, to);
   }
   if (!rmsdList.empty()) {
     if (traj.empty() || (ref.empty() && rd.reference != RmsdOptions::Frame)) { usage(); return 2; }
@@ -466,12 +473,8 @@ static int run(int argc, char **argv)
     if (traj.empty()) { usage(); return 2; }
     hb.from = from;
     hb.to = to;
-    return runHbonds(hbondList, traj, hb);
+    return runHbonds(hbondList, byId, hb);
   }
-  MdSystem sys;
-  const bool described = !system.empty();
-  if (described && (traj.empty() || !readMdSystem(system, traj, sys, err)))
-    return traj.empty() ? (usage(), 2) : fail(err);
   if (!residenceList.empty()) {
     if (traj.empty()) { usage(); return 2; }
     MdSource source = described ? sys.source : MdSource(traj);

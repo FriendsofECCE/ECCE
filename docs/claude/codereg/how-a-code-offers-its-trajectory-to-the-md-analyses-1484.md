@@ -2,7 +2,7 @@
 type: map
 title: "How a code offers its trajectory to the shared MD analyses: <code>.mdsystem and a description script; which GROMACS analyses still call gmx (#1484)"
 area: codereg
-paths: ["include/util/MdSystem.H", "src/util/mdanalysis", "src/apps/mdanalysis/mdanalysis.C", "scripts/ecce_gmxanalysis.py", "scripts/parsers/lammps.mdsystem", "scripts/parsers/lammps_mdsystem.py", "scripts/parsers/lammps_job.py", "scripts/parsers/ai.lammps", "tests/lammps/analysis_test.py", "tests/mdanalysis/rdf_density_oracle.py"]
+paths: ["include/util/MdSystem.H", "src/util/mdanalysis", "src/apps/mdanalysis/mdanalysis.C", "scripts/ecce_gmxanalysis.py", "scripts/parsers/lammps.mdsystem", "scripts/parsers/lammps_mdsystem.py", "scripts/parsers/lammps_job.py", "scripts/parsers/ai.lammps", "tests/lammps/analysis_test.py", "tests/lammps/shared_analyses_test.py", "scripts/parsers/lammps_energies.py", "tests/mdanalysis/rdf_density_oracle.py"]
 issues: [1484, 1181, 1030]
 ---
 Analyses are written once, in `src/util/mdanalysis`. They need four things of a
@@ -63,7 +63,11 @@ and are named by formula, so a topology's names (`residue:SOL`) do not select th
 The other analyses keep needing the file: they follow atoms from frame to frame. Of the
 examples, NaCl dissolving and Trp-cage stored frames without a box and stay without g(r).
 
-**Still gmx** (`do_*` in `ecce_gmxanalysis.py`): `energy`, `rms`, `gyrate`; `rmsf` and `hbond` use gmx only for whole molecules
-and the topology. Next to move: `gyrate` and `rms`, small
-functions that need whole molecules, which would give them to LAMMPS too.
-`energy` reads GROMACS' binary .edr; LAMMPS needs its thermo rows instead.
+**LAMMPS runs share `rms`, `rmsf`, `gyrate`, `hbond`** (the module `do_*` functions):
+`Described.selection` stands in for `selection_tool`/`topology`, with the bonds from
+`lammps_mdsystem.py --bonds` (asked for by `bonds yes` in the .mdsystem). The bond lines
+are cut out of `run.mdsystem`: `readMdSystem` refuses a key it does not know, and the job
+on an older host runs the same script. `--whole`, `--gyrate` and `--hbonds` take `--system`
+for the units; `--rmsd`/`--rmsf` read the whole .trr, already in nm. `energy` of a code
+comes from its `energies` script (`term NAME KIND`, `row TIME ...` in ECCE's units), shared
+with ECCE-MD through `EcceMd.energy_result`.

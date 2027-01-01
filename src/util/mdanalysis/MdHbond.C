@@ -224,7 +224,7 @@ void correlate(std::vector<Sample>& s, HbondResult& out)
 
 }  // namespace
 
-bool hydrogenBonds(const std::string& traj, const HbondSites& sites,
+bool hydrogenBonds(const MdSource& traj, const HbondSites& sites,
                    const HbondOptions& opt, HbondResult& out, std::string& error)
 {
   out = HbondResult();
@@ -261,9 +261,9 @@ bool hydrogenBonds(const std::string& traj, const HbondSites& sites,
       const double eps = 1e-6 * (1 + std::fabs(fr.time));
       if (!all && fr.time < opt.from - eps) continue;
       if (!all && fr.time > opt.to + eps) break;
-      if (fr.x.empty()) { error = traj + " has no positions"; return false; }
+      if (fr.x.empty()) { error = traj.path + " has no positions"; return false; }
       if (fr.natoms != sites.natoms) {
-        error = traj + " has " + std::to_string(fr.natoms) + " atoms and the topology " +
+        error = traj.path + " has " + std::to_string(fr.natoms) + " atoms and the topology " +
                 std::to_string(sites.natoms);
         return false;
       }

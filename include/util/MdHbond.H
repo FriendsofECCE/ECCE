@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "util/MdTrajectory.H"
+
 /**
  * Hydrogen bonds of a trajectory: the number per frame, the donor-hydrogen-
  * acceptor pairs with their occupancy, and the lifetime.  The criterion is that
@@ -77,7 +79,7 @@ struct HbondResult
    int stride = 1;               ///< one in "stride" hydrogens in the correlation
 };
 
-bool hydrogenBonds(const std::string& traj, const HbondSites& sites,
+bool hydrogenBonds(const MdSource& traj, const HbondSites& sites,
                    const HbondOptions& options, HbondResult& out,
                    std::string& error);
 
