@@ -8205,6 +8205,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_ecceml PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # The same with the published model medium-mpa-0: water Energy + Geometry,
+  # silicon MD.  Skipped (77) when its file is not already in ~/.cache/mace.
+  add_test(NAME launch_ecceml_mace
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/ecceml_mace_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_ecceml_mace PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77 LABELS long)
   # ECCE-SE through Launch, every run type; skipped (77) without ECCE_OFFER_SE.
   add_test(NAME launch_eccese
            COMMAND ${PYTHON3_EXECUTABLE}

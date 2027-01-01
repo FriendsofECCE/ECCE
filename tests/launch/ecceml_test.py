@@ -33,6 +33,9 @@ OUT = "mlp.mlpout"
 EV = 1.0 / 27.211386245988
 CELL = [[0, 2.75, 2.75], [2.75, 0, 2.75], [2.75, 2.75, 0]]
 SILICON = ([("Si", [0, 0, 0]), ("Si", [1.42, 1.35, 1.40])], CELL)
+#  With this made-up model SILICON is already within Fmax 0.01: an optimisation
+#  from it stops at its first frame.  This one is pushed off it, so it takes steps.
+DISPLACED = ([("Si", [0, 0, 0]), ("Si", [1.25, 1.50, 1.32])], CELL)
 WATER = ([("O", [0, 0, 0]), ("H", [0.98, 0.05, 0]), ("H", [-0.2, 0.97, 0.02])], None)
 
 
@@ -100,7 +103,20 @@ def geometry(s, url, name, text):
     steps, energies = onejob.frames(url), numbers(url, "TEVEC")
     check(steps > 1 and len(energies) == steps and len(numbers(url, "LATTICEVEC")) == 9 * steps,
           "%s: %d frames, each with its energy and cell" % (name, steps), (energies, len(numbers(url, "LATTICEVEC"))))
-    check(energies and energies[-1] <= energies[0], name + ": the energy did not go up", energies)
+    check(energies and energies[-1] < energies[0], name + ": the energy went down", energies)
+
+
+def geometryMinimal(s, url, name, text):
+    """Converged at its first frame: that frame is stored as the trace (the final
+    structure), but a one-step GEOMTRACE is left out of the property list, as
+    for every code (PropertyTask::propertyNames)."""
+    common(s, url, name, text, ["TEVEC", "LATTICEVEC", "EGRADVEC"])
+    check("Optimisation converged" in text, name + ": the optimisation converged")
+    trace = numbers(url, "GEOMTRACE")
+    check(onejob.frames(url) == 1 and len(numbers(url, "TEVEC")) == 1 and len(numbers(url, "LATTICEVEC")) == 9,
+          name + ": one frame stored, with its energy and cell", (onejob.frames(url), numbers(url, "TEVEC")))
+    bond = [b - a for a, b in zip(trace[:3], trace[3:])]
+    check(len(trace) == 6 and same(bond, SILICON[0][1][1], 1e-5), name + ": the stored frame is the structure given", trace)
 
 
 def vibration(s, url, name, text):
@@ -131,7 +147,8 @@ MD = ("ES.Runtype.MD.Ensemble:\tNVT\nES.Runtype.MD.Steps:\t40\nES.Runtype.MD.Eve
 JOBS = [
     ("silicon-energy", SILICON, "Energy", "", "", energy),
     ("silicon-energy-d3", SILICON, "Energy", "ES.Theory.MLP.Dispersion:\t1\n", "pbe", energyD3),
-    ("silicon-geometry", SILICON, "Geometry", "ES.Runtype.GeomOpt.Fmax:\t0.01\n", "", geometry),
+    ("silicon-geometry", DISPLACED, "Geometry", "ES.Runtype.GeomOpt.Fmax:\t0.001\n", "", geometry),
+    ("silicon-geometry-minimal", SILICON, "Geometry", "ES.Runtype.GeomOpt.Fmax:\t0.01\n", "", geometryMinimal),
     ("water-vibration", WATER, "Vibration", "", "", vibration),
     ("silicon-md", SILICON, "Molecular Dynamics", MD, "", dynamics),
 ]
