@@ -153,6 +153,16 @@ ShellResult growShell(const Molecule& given, const std::string& solventName, int
   if (count > 0)
     os << "shell_mean_binding " << std::setprecision(3)
        << (cluster.energy - soluteEnergy - count * free.energy) * kKjPerHartree / count << "\n";
+  // The cluster has other atoms than the calculation's structure, and a
+  // one-step geometry trace is not listed; an ensemble of one is, so the
+  // Viewer shows the cluster, as for CREST's cluster growth.
+  os << "begin conformer 1 relative_kcal 0.0000  # index symbol x y z (angstrom)\n" << std::setprecision(10);
+  for (int i = 0; i < cluster.mol.size(); ++i) {
+    os << i + 1 << " " << qm::element_symbol(cluster.mol.z[i]);
+    for (int c = 0; c < 3; ++c) os << " " << cluster.mol.xyz(c, i) * kBohrInAngstrom;
+    os << "\n";
+  }
+  os << "end conformer\n";
   result.cluster = cluster.mol;
   return result;
 }

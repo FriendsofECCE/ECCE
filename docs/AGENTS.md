@@ -2360,8 +2360,10 @@ rough then tight optimisation of the whole cluster; a placement in which a
 molecule's bonds changed is dropped. The final structure (solute first, then the
 solvent molecules), `TE` and `MULLIKEN` are those of the cluster. Output:
 `shell_step k energy binding` (kJ/mol against the previous cluster and a free
-solvent molecule), the `solvation_shell` table and `shell_mean_binding`; no
-Conformers panel. Test: `eccese_solvation_shell`.
+solvent molecule), the `solvation_shell` table, `shell_mean_binding` and the
+cluster as `begin conformer 1`, stored as a one-structure `Props/GEOMTRACE` and
+`Props/CONFREL` (0), which the Viewer shows. Tests: `eccese_solvation_shell`,
+`launch_eccese`.
 
 ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
 tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,

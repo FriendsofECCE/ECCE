@@ -33,7 +33,7 @@ BUTANE = [("C", [-1.9, .1, 0]), ("C", [-.6, -.7, 0]), ("C", [.6, .25, 0]), ("C",
           ("H", [-2.77, -.56, 0]), ("H", [-1.95, .74, .88]), ("H", [-1.95, .74, -.88]), ("H", [-.57, -1.34, .88]),
           ("H", [-.57, -1.34, -.88]), ("H", [.57, .89, .88]), ("H", [.57, .89, -.88]), ("H", [2.77, .11, 0]),
           ("H", [1.95, -1.19, .88]), ("H", [1.95, -1.19, -.88])]
-# 2-aminopyridine (the ring N takes the proton) and 2-hydroxypyridine (the
+# 4-aminopyridine (the ring N takes the proton) and 2-hydroxypyridine (the
 # pyridone form): the molecules of tests/xtb/protonation_test.py and tautomer_test.py.
 AMINOPYRIDINE = [("N", [0, -1.39, 0]), ("C", [1.2037, -.695, 0]), ("C", [1.2037, .695, 0]), ("C", [0, 1.39, 0]),
                  ("C", [-1.2037, .695, 0]), ("C", [-1.2037, -.695, 0]), ("N", [0, 2.75, 0]),
@@ -158,6 +158,14 @@ def ensemble(atoms, least=2):
     return look
 
 
+def protonation(s, url, name, text):
+    ensemble(len(AMINOPYRIDINE) + 1)(s, url, name, text)
+    block = re.search(r"^begin protonation_sites.*\n(.*?)^end protonation_sites", text, re.S | re.M)
+    sites = [int(r.split()[1]) for r in block.group(1).splitlines() if r.strip()] if block else []
+    say("  sites %s at %s kcal/mol" % (sites, numbers(url, "CONFREL")))
+    check(sites[:1] == [1] and 7 in sites[1:], name + ": ring N lowest, amine N higher", sites)
+
+
 def shell(s, url, name, text):
     onejob.haveProps(s, url, name, ["TE", "GEOMTRACE", "MULLIKEN"])
     energyIsOutput(url, name, text)
@@ -229,7 +237,9 @@ def main():
         ("water-geovib", WATER, "GeoVib", {}, geovib),
         ("butane-conformers", BUTANE, "Conformer Search", {"ES.Runtype.ECCESE.ConformerStarts": 40},
          ensemble(len(BUTANE))),
-        ("aminopyridine-protonation", AMINOPYRIDINE, "Protonation Sites", {}, ensemble(len(AMINOPYRIDINE) + 1)),
+        #  The amine N lies above the default window of 120 kJ/mol: 400 keeps it, as in eccese_protonation.
+        ("aminopyridine-protonation", AMINOPYRIDINE, "Protonation Sites",
+         {"ES.Runtype.ECCESE.ProtonationWindow": 400}, protonation),
         ("hydroxypyridine-tautomers", HYDROXYPYRIDINE, "Tautomers", {}, ensemble(len(HYDROXYPYRIDINE))),
         ("ammonia-shell", AMMONIA, "Solvation Shell",
          {"ES.Runtype.ECCESE.ShellSolvent": "Water", "ES.Runtype.ECCESE.ShellCount": 3}, shell),

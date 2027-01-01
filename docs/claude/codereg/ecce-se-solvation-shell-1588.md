@@ -12,9 +12,12 @@ issues: [1588, 1585]
 * **The explicit solvent is `shell_solvent`, not `solvent`**: `solvent` is the
   implicit (CPCM) model that the optimiser carries, so both can be set at once.
   `nsolv` is the number of molecules; `conf_seed` seeds the placements.
-* **The result is one cluster, not an ensemble**: the structure and the results
-  (`begin atoms`, `TE`, `MULLIKEN`) are the last cluster, solute atoms first.
-  There is no `begin conformer`, so no Conformers panel.
+* **The result is one cluster, written as an ensemble of one**: the results
+  (`begin atoms`, `TE`, `MULLIKEN`) are the last cluster, solute atoms first,
+  and so is `begin conformer 1`. Without that block the cluster was not stored:
+  a `begin geometry` would be a one-step GEOMTRACE, which PropertyTask leaves
+  out of the list unless CONFREL makes it an ensemble; a trace cannot grow step
+  by step either (one row count per PropTSVecTable).
 * **A placement is kept only if the bond graph is the previous cluster plus the
   solvent's own** (`bondGraph` equality); a proton that moved to the solute is
   dropped. If all ten fail the run stops with a message.
