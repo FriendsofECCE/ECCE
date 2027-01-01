@@ -8707,6 +8707,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_umbrella_panel PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # The whole umbrella workflow through real launches and the Builder's
+  # panels, on a small ion pair (about 10 min on four threads).
+  add_test(NAME apps_gromacs_umbrella_walk
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/gromacs_umbrella_walk_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_gromacs_umbrella_walk PROPERTIES TIMEOUT 2400 PROCESSORS 4
+                       SKIP_RETURN_CODE 77 LABELS long)
   # Stepping and playing a geometry trace (GROMACS box, ORCA optimisation)
   # keeps a zoomed-in camera; skipped (77) without Xvfb.
   add_test(NAME apps_trace_camera
@@ -10498,9 +10507,15 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
   # 25 windows of 100 ps, each mdrun on 4 threads: 43-53 min on an idle
-  # machine, so the stretched 900 s left no room, and without PROCESSORS a
-  # parallel ctest put other tests on its cores.
-  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+  # machine. Beside other tests its mdrun threads lose their cores and it never
+  # finishes inside the stretched limit, so the full run goes alone and with
+  # the long tests; the suite runs the same pipeline with short windows.
+  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4
+                       RUN_SERIAL TRUE LABELS long)
+  add_test(NAME gromacs_md_umbrella_quick
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/gromacs_md/umbrella_test.py --quick)
+  set_tests_properties(gromacs_md_umbrella_quick PROPERTIES TIMEOUT 2400 PROCESSORS 4
+                       SKIP_RETURN_CODE 77)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
   set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
@@ -10664,7 +10679,8 @@ if(TEST gromacs_own_wham)
                "ECCE_NUMERICS=set:$<TARGET_FILE:ecce-numerics>")
 endif()
 # Nor is mdanalysis: these would take that of an ECCE installed on the computer.
-foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella)
+foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella
+           gromacs_md_umbrella_quick)
   if(TEST ${_t})
     set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                  "ECCE_MDANALYSIS=set:$<TARGET_FILE:mdanalysis>")
