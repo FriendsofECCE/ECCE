@@ -116,7 +116,8 @@ def fingerprint(entries, read, identity):
             if name.endswith(".gz"):
                 name = name[:-3]
                 data = gzip.decompress(data)
-            if not rel and name == "Thumbnail.jpeg":
+            # the rendered picture (StoredCalcCopy.C thumbnail())
+            if name == "Thumbnail.jpeg" and rel in ("", "Parameters/"):
                 continue
             lines.append("f\t%s%s\t%x:%d" % (rel, name,
                                                zlib.crc32(data) & 0xFFFFFFFF, len(data)))

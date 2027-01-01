@@ -243,10 +243,18 @@ bool emptyFolder(const EcceURL& url)
          sameProps(url, vector<MetaDataResult>());
 }
 
-// True if every file below url is the shipped one, its content and its
-// properties; a file the shipped copy lacks is the user's.  Only the
-// picture the viewer renders at the top may be there besides.
-bool sameFiles(const EcceURL& url, const string& srcDir, bool top,
+// The picture the viewer renders after the copy, not the user's: it is
+// written to the configuration folder (ChemistryTask::setThumbnail), so
+// every copy that was ever shown has Parameters/Thumbnail.jpeg.
+bool thumbnail(const string& rel, const string& name)
+{
+  return name == "Thumbnail.jpeg" && (rel.empty() || rel == "Parameters/");
+}
+
+// True if every file below url (rel below the calculation) is the shipped
+// one, its content and its properties; a file the shipped copy lacks is the
+// user's.  Only the rendered picture may be there besides.
+bool sameFiles(const EcceURL& url, const string& srcDir, const string& rel,
                string& why)
 {
   std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(url));
@@ -275,10 +283,11 @@ bool sameFiles(const EcceURL& url, const string& srcDir, bool top,
         why = "the properties of " + name + " differ";
         return false;
       }
-      if (!sameFiles(r.url, srcDir + "/" + name, false, why)) return false;
+      if (!sameFiles(r.url, srcDir + "/" + name, rel + name + "/", why))
+        return false;
       continue;
     }
-    if (top && name == "Thumbnail.jpeg") continue;
+    if (thumbnail(rel, name)) continue;
     const bool gz = !have(name) && have(name + ".gz");
     if (!gz && !have(name)) {
       why = name + " was added";
@@ -355,7 +364,7 @@ bool fileLines(const EcceURL& url, const string& rel, vector<string>& lines)
       if (!ok || !fileLines(r.url, rel + name + "/", lines)) return false;
       continue;
     }
-    if (rel.empty() && name == "Thumbnail.jpeg") continue;
+    if (thumbnail(rel, name)) continue;
     std::ostringstream mine;
     std::unique_ptr<EDSI> file(EDSIFactory::getEDSI(r.url));
     if (!file || !file->getDataSet(mine)) return false;
@@ -561,7 +570,7 @@ bool untouched(const EcceURL& calc, const string& srcDir,
     why = "annotation changed";
     return false;
   }
-  return sameFiles(calc, srcDir, true, why);
+  return sameFiles(calc, srcDir, "", why);
 }
 
 bool unchangedSinceCopied(const EcceURL& calc, const string& identity,
