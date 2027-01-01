@@ -9029,6 +9029,20 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_two_reconnects PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Reset for Rerun + Launch the moment the state is final: the old store
+  # has left the run folder by then.
+  add_test(NAME launch_rerun_at_once
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/rerun_at_once_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  add_test(NAME launch_rerun_at_once_server
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/rerun_at_once_test.py
+                   --build ${CMAKE_BINARY_DIR} --server
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_rerun_at_once launch_rerun_at_once_server
+                       PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # An output file that cannot be copied back is named, not Complete.
   add_test(NAME launch_copy_back_short
            COMMAND ${PYTHON3_EXECUTABLE}
