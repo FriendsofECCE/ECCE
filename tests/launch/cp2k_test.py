@@ -10,7 +10,7 @@ with what the Organizer and Builder read stored in the calculation:
   * silicon, ENERGY_FORCE: TE, EWVEC, DELTAE, MULLIKEN, HIRSHFELD, EGRADVEC,
     ETIME, with TE equal to the energy in the stored output;
   * NiO, UKS multiplicity 3, U on Ni, GEO_OPT stopped after 3 steps:
-    GEOMTRACE with 3 frames, TEVEC of the same length, SPINMOM adding up to
+    GEOMTRACE with the start and 3 frames, TEVEC of the same length, SPINMOM adding up to
     the total spin the output prints, and the progress messages the job store
     relays (#284) numbered in order, ending with the optimisation stage.
 
@@ -190,10 +190,14 @@ def main():
                 frames = re.findall(r"^\s+i =\s+(\d+), E =\s+(\S+)\s*$", out, re.M)
                 check(len(frames) == 3, "the output has 3 trajectory frames")
                 tev = numbers(calc, "TEVEC")
-                check(len(tev) == 3 and all(abs(a - float(b[1])) < 1e-9 for a, b in zip(tev, frames)),
-                      "TEVEC %s equals the frame energies" % tev)
+                # The trace starts with the starting structure and its first energy,
+                # then one entry per trajectory frame.
+                first = re.findall(r"ENERGY\| Total FORCE_EVAL \( QS \) energy [\[(](?:hartree|a\.u\.)[\])]:?\s+(\S+)", out)
+                check(len(tev) == len(frames) + 1 and first and abs(tev[0] - float(first[0])) < 1e-9
+                      and all(abs(a - float(b[1])) < 1e-9 for a, b in zip(tev[1:], frames)),
+                      "TEVEC %s is the start energy, then the frame energies" % tev)
                 geo = numbers(calc, "GEOMTRACE")
-                check(len(geo) == 3 * 2 * 3, "GEOMTRACE has 3 frames of 2 atoms (%d numbers)" % len(geo))
+                check(len(geo) == 4 * 2 * 3, "GEOMTRACE has the start and 3 frames of 2 atoms (%d numbers)" % len(geo))
                 spin = numbers(calc, "SPINMOM")
                 tot = re.findall(r"# Total charge and spin\s+\S+\s+\S+\s+\S+\s+(\S+)", out)
                 check(spin and tot and abs(sum(spin) - float(tot[-1])) < 1e-6 and abs(float(tot[-1]) - 2) < 1e-3,
