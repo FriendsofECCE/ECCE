@@ -3772,6 +3772,20 @@ if(XVFB_RUN_FOR_GRIDVIEW)
                    $<TARGET_FILE:xyplot_clamp_test>)
 endif()
 
+# tests/units -- a value from another unit family (MD Prepare's box defaults
+# in Angstrom) lands in the family the field shows; needs a display.
+add_executable(text_unit_default_test tests/units/text_unit_default_test.C)
+target_compile_definitions(text_unit_default_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(text_unit_default_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(text_unit_default_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
+  eccetdat ecceutil)
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME text_unit_default
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:text_unit_default_test>)
+  set_tests_properties(text_unit_default PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+endif()
+
 # tests/queues -- the window that asks for user name, project and run
 # directory after Load Configuration... (#1286).
 add_executable(personal_settings_dialog_test tests/queues/personal_settings_dialog_test.C)
@@ -9229,6 +9243,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/slurm_pending_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_slurm_pending PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  # A CONFIGURING or SUSPENDED Slurm job is alive, not finished.
+  add_test(NAME launch_slurm_alive_states
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/slurm_alive_states_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_slurm_alive_states PROPERTIES TIMEOUT 300)
   add_test(NAME launch_machines
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/machines_test.py

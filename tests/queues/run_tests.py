@@ -357,6 +357,8 @@ def goldenSuite(args, rep):
             rep.done()
         snippetCases(g, rep, args)
         spacedRunDir(g, rep)
+        spacedJobName(g, rep)
+        unevenNodes(g, rep)
         requestLines(g, rep)
         threadsPerRank(g, rep)
         realParsers(g, rep, args)
@@ -417,6 +419,36 @@ def spacedRunDir(g, rep):
     rep.check(not bare, "no line names it unquoted%s" % (": %r" % bare[:3] if bare else ""))
     for prob in notShell(text):
         rep.check(False, prob)
+    rep.done()
+
+
+def spacedJobName(g, rep):
+    """A calculation name with a space: the -N/-J job name directives get it
+    with '_' for the space, never as two words the scheduler rejects."""
+    rep.row("golden", "pbs/sge/lsf", "-", "calculation name with a space")
+    for mgr, want in (("pbs", "#PBS -N my_calc"), ("sge", "#$ -N my_calc"),
+                      ("lsf", "#BSUB -J my_calc")):
+        try:
+            text = g.script(mgr, "mopac", PROFILES["basic"], name="my calc")
+        except RuntimeError as exc:
+            rep.check(False, str(exc))
+            continue
+        rep.check(want in text.splitlines(), "%s: %s" % (mgr, want))
+    rep.done()
+
+
+def unevenNodes(g, rep):
+    """6 processors on 4 nodes: the per-node count is whole (2), never 1.5."""
+    rep.row("golden", "pbs/moab", "-", "processors not a multiple of nodes")
+    p = dict(PROFILES["multi"], nodes=4, procs=6)
+    for mgr, want in (("pbs", "#PBS -l select=4:ncpus=2"), ("moab", "#MSUB -l nodes=4:ppn=2")):
+        try:
+            text = g.script(mgr, "nwchem", p, name="uneven")
+        except RuntimeError as exc:
+            rep.check(False, str(exc))
+            continue
+        rep.check(want in text.splitlines(), "%s: %s%s" % (
+            mgr, want, "" if want in text else " (got %r)" % [l for l in text.splitlines() if "ppn" in l or "ncpus" in l]))
     rep.done()
 
 
