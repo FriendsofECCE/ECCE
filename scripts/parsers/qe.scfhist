@@ -3,16 +3,25 @@
 # step of a relax or vc-relax), for the Geometry Step Plots (#706).
 #     convergence has been achieved in  10 iterations
 #     convergence NOT achieved after 100 iterations: stopping
+# The first SCF of a relaxation is of the start structure, which is no frame
+# of the trace (qe.energy): leaving it out keeps step n here step n of TEVEC.
 
+import os
 import re
 import sys
 
 from xtb_parse import configure_streams, scalar
 
 configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
 m = re.search(r"convergence (has been achieved in|NOT achieved after)\s+(\d+)\s+iterations",
               sys.stdin.read(), re.ASCII)
 if m:
-    scalar("SCFITERVEC", m.group(2), "NA")
-    scalar("SCFCONVVEC", "1" if m.group(1).startswith("has") else "0", "NA")
+    start = os.path.join(key, "qeStash.SCFSTART")
+    if re.search(r"geom", runtype, re.IGNORECASE) and not os.path.exists(start):
+        with open(start, "wb") as stream:
+            stream.write(b"1\n")
+    else:
+        scalar("SCFITERVEC", m.group(2), "NA")
+        scalar("SCFCONVVEC", "1" if m.group(1).startswith("has") else "0", "NA")

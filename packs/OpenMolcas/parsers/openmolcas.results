@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Turns a block of an OpenMolcas output into ECCE results; its first line says which."""
+import os
 import re
 import sys
 
@@ -17,6 +18,21 @@ def table(key, column, values, unit):
 def energy(line):
     found = re.search(r'(-?\d+\.\d+)\s*$', line)
     return found.group(1) if found else None
+
+
+# The parse directory (the job monitor's first argument) and the theory (its fourth).
+KEY = sys.argv[1] if len(sys.argv) > 1 else '.'
+THEORY = sys.argv[4] if len(sys.argv) > 4 else ''
+# The final-structure frame leaves this for the energy block of &LAST_ENERGY, which
+# comes later in the output, to add that energy as the frame's TEVEC.
+FINAL = os.path.join(KEY, 'molcasFinalFrame')
+
+
+def final_energy(value, ours):
+    """ours: this block holds the theory's own energy (the SCF is not a CASSCF's)."""
+    if ours and os.path.exists(FINAL):
+        os.remove(FINAL)
+        put('TEVEC', 1, value, 'Hartree')
 
 
 SPINS = {1: 'Singlet', 2: 'Doublet', 3: 'Triplet', 4: 'Quartet', 5: 'Quintet', 6: 'Sextet'}
@@ -60,6 +76,7 @@ def main():
             return
         put('ESCF', 1, value, 'Hartree')
         put('TE', 1, value, 'Hartree')
+        final_energy(value, THEORY not in ('CASSCF', 'CASPT2'))
     elif 'Final state energy' in head or 'CASPT2 energies' in head:
         values = [energy(l) for l in lines if l.startswith('::')]
         if values:
@@ -67,6 +84,7 @@ def main():
             table(key, 'CASSCF' if key == 'MCSTATES' else 'CASPT2', values, 'Hartree')
             put('ECAS' if key == 'MCSTATES' else 'ECASPT2', 1, values[0], 'Hartree')
             put('TE', 1, values[0], 'Hartree')
+            final_energy(values[0], key == 'CASPT2STATES' or THEORY != 'CASPT2')
     elif 'occupation numbers' in head:
         values = []
         for line in lines[1:]:
@@ -87,6 +105,8 @@ def main():
             names = [re.match(r'[A-Za-z]+', r[0]).group(0).capitalize() for r in rows]
             put('GEOMTRACE', '1 %d 3' % len(rows), '\n'.join(' '.join(r[1:]) for r in rows), 'Angstrom',
                 'rowlabels:\n%s\ncolumnlabels:\nX Y Z\n' % ' '.join(names))
+            if 'final structure' in head:
+                open(FINAL, 'w').close()
     elif 'Energy Statistics' in head:
         steps = [l.split() for l in lines[1:] if re.match(r'\s+\d+\s+-?\d+\.\d{8}\s', l)]
         # Step 1 belongs to the starting geometry, which has no row of GEOMTRACE.

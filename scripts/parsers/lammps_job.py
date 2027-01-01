@@ -15,8 +15,9 @@ NOT_CONVERGED = (('Stopping criterion = max iterations', None, LAST), ('Stopping
 # At most 101 frames are read back, every n-th and the last; the whole
 # trajectory stays in the run directory.  A dump counts steps, so the time step
 # (ps) goes first, if the input has one constant step in physical units.  The exit status is LAMMPS' own.
+# The thermo table of ai.lammps has 21 columns (15 before the pressure tensor).
 TIMESTEP = """ecceTimeStep() {
-  awk 'FNR != NR && NF != 15 { next }
+  awk 'FNR != NR && NF != 15 && NF != 21 { next }
     $1 == "units" { ps = $2 == "real" ? 0.001 : $2 == "metal" ? 1 : 0; unit = ps }
     $1 == "timestep" { n++; ps *= $2 }
     $1 == "run" { run = 1 }

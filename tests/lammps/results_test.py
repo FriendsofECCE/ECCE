@@ -87,6 +87,28 @@ def properties(folder, runtype):
     return found
 
 
+def elastic_force(top):
+    """The largest force left by a minimisation with elastic constants is the
+    relaxed structure's, not that of the last strained cell after it."""
+    desc = sim.read_desc(str(PARSERS / 'lammps.desc'))
+    log = top / 'elastic.lmpout'
+    log.write_text('LAMMPS (4 Feb 2025)\nunits metal\nminimize 0 1e-08 1000 100000\n'
+                   '  Force max component initial, final = 0.5 0.001\n# ecce-elastic 0K strain 0.001\n' +
+                   'minimize 0 1e-10 1000 100000\n  Force max component initial, final = 0.2 0.0002\n' * 3)
+    replay = sim.replay(desc, str(log))
+    work = top / 'elastic'
+    work.mkdir()
+    blocks = sorted(((b.begin_line, e, b) for e in desc.table.values() if e.script and 'file' not in e.rules
+                     for b in replay.delivered_for(e)), key=lambda t: t[0])
+    forces = []
+    for _, entry, block in blocks:      # in file order, as the monitor sends them
+        out, err, rc = sim.run_parser(str(PARSERS), entry, block, ('.', MIN, 'FF', 'EAM', '0'), str(work))
+        check(not rc and not err, '%s ran cleanly' % entry.script, err or rc)
+        forces += [float(r['sections']['values'][0]) for r in sim.parse_parser_output(out) if r['key'] == 'FMAX']
+    check(close(forces[-1:], [0.001 * 96.48533212 * 10]), 'elastic constants: the largest force of the relaxed cell',
+          forces)
+
+
 def frames(path):
     out = []
     for block in Path(path).read_text().split('ITEM: TIMESTEP\n')[1:]:
@@ -207,6 +229,7 @@ def main():
             shutil.copytree(str(kept), str(top / ('kept-' + name)))
             verify(top / ('kept-' + name), name, False)
         drift()
+        elastic_force(top)
         progress(top / 'kept-npt', ['md point=600/600', 'gmx-temp step=600', 'temp='], r'done=yes')
         progress(top / 'kept-min', ['cg point=', '/5000', 'converged=yes'], r'done=yes', 'gmx-temp')
         if shutil.which('lmp'):

@@ -80,6 +80,8 @@ def parse(name):
     """{key: [values of each block]}, with openmolcas.desc's own patterns."""
     lines = (DATA / (name + '.molcasout')).read_text().splitlines(True)
     found = {}
+    # Each block by itself, in a directory of its own: no side file reaches another block.
+    scratch = tempfile.TemporaryDirectory(prefix='ecce-molcas-parse-')
     for entry in re.findall(r'^\[(?!PROGRESS|END)\w+\].*?^\[END\]', (PACK / 'parsers/openmolcas.desc').read_text(), re.M | re.S):
         spec = dict(re.findall(r'^(\w+)=(.*)$', entry, re.M))
         starts = [n for n, line in enumerate(lines) if re.search(spec['Begin'], line)]
@@ -91,8 +93,26 @@ def parse(name):
                     end += 1
                 end += 1
             out = subprocess.run([sys.executable, str(PACK / 'parsers' / spec['Script'])], input=''.join(lines[start:end]),
-                                 stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
+                                 stdout=subprocess.PIPE, universal_newlines=True, check=True,
+                                 cwd=tempfile.mkdtemp(dir=scratch.name)).stdout
             for key, values, unit in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:\n(\S+)\nEND', out, re.M | re.S):
+                found.setdefault(key, []).append([float(v) for v in values.split()])
+    scratch.cleanup()
+    return found
+
+
+def delivered(name, runtype, theory):
+    """{key: [values of each block]} as the job monitor sends the blocks to one parse
+    directory, with the client's arguments: side files pass from block to block."""
+    result = replay(read_desc(str(PACK / 'parsers/openmolcas.desc')), str(DATA / (name + '.molcasout')))
+    # Blocks sent as they come first, then the held-back ones at the end, in desc order.
+    order = sorted((b for b in result.blocks if b.delivered),
+                   key=lambda b: (b.buffered, b.entry.line if b.buffered else b.begin_line))
+    found = {}
+    with tempfile.TemporaryDirectory(prefix='ecce-molcas-replay-') as work:
+        for block in order:
+            out = run_parser(str(PACK / 'parsers'), block.entry, block, ('.', runtype, 'X', theory, '0'), work)[0]
+            for key, values in re.findall(r'^key: (\w+)\n.*?^values:\n(.*?)\nunits:', out, re.M | re.S):
                 found.setdefault(key, []).append([float(v) for v in values.split()])
     return found
 
@@ -193,12 +213,18 @@ def main():
 
     opt = parse('water_rhf_opt')
     text = (DATA / 'water_rhf_opt.molcasout').read_text()
-    steps = len(opt['TEVEC'])
-    check(steps == 3 and len(opt['GEOMTRACE']) == 3, 'a step for each geometry but the first', {k: len(v) for k, v in opt.items()})
-    check(abs(opt['TEVEC'][-1][0] - -75.93617814) < 1e-8 and abs(opt['TEVEC'][0][0] - -75.93570554) < 1e-8,
-          'the energies are those of steps 2 to 4', opt['TEVEC'])
-    check(len(opt['GEOMTRACE'][0]) == 9 and abs(opt['GEOMTRACE'][-1][2] - 0.145973) < 1e-6, 'the geometries are in Angstrom',
-          opt['GEOMTRACE'])
+    trace = delivered('water_rhf_opt', 'Geometry', 'RHF')
+    check(len(trace['TEVEC']) == 4 and len(trace['GEOMTRACE']) == 4, 'a step for each geometry but the first, and the final structure',
+          {k: len(v) for k, v in trace.items()})
+    check(abs(trace['TEVEC'][-2][0] - -75.93617814) < 1e-8 and abs(trace['TEVEC'][0][0] - -75.93570554) < 1e-8,
+          'the energies are those of steps 2 to 4', trace['TEVEC'])
+    check(len(trace['GEOMTRACE'][0]) == 9 and abs(trace['GEOMTRACE'][-2][2] - 0.145973) < 1e-6, 'the geometries are in Angstrom',
+          trace['GEOMTRACE'])
+    # The converged step moves the atoms a little more; &LAST_ENERGY's energy there is the TE.
+    check(abs(trace['GEOMTRACE'][-1][2] - 0.145895) < 1e-6 and abs(trace['GEOMTRACE'][-1][4] - 0.832074) < 1e-6
+          and trace['TEVEC'][-1] == trace['TE'][-1] and abs(trace['TE'][-1][0] - -75.9361781488) < 1e-9,
+          'the last frame is the final structure, with the energy of &LAST_ENERGY', (trace['GEOMTRACE'][-1], trace['TEVEC'][-1]))
+    check('TEVEC' not in delivered('water_rhf', 'Energy', 'RHF'), 'no trace energy for a single point')
     # GEOMTRACE is a series of tables: a size without the frame count ("3 3") is refused by
     # the client without a word, and the row labels name the elements (as cp2k.geomtrace).
     lines = text.splitlines(True)
@@ -211,7 +237,9 @@ def main():
           and opt['TE'][-1][0] < opt['ESCF'][-1][0] + 1e-9, 'the energy of the last SCF, at the optimised geometry', opt)
     check(abs(opt['TE'][-1][0] - -75.9361781488) < 1e-9, 'the optimised energy', opt['TE'])
     copt = parse('water_casscf_opt')
-    check(near(copt.get('TE'), [-75.94994836]) and len(copt['GEOMTRACE']) == len(copt['TEVEC']) > 1, 'CASSCF optimisation', copt)
+    ctrace = delivered('water_casscf_opt', 'Geometry', 'CASSCF')
+    check(near(copt.get('TE'), [-75.94994836]) and len(ctrace['GEOMTRACE']) == len(ctrace['TEVEC']) > 1
+          and near(ctrace['TEVEC'], [-75.94994836]), 'CASSCF optimisation, the last frame at the CASSCF energy', ctrace)
 
     # The progress lines of the desc against the lines of the output.
     progress = re.findall(r'^\[PROGRESS\]\nBegin=(.*)$', (PACK / 'parsers/openmolcas.desc').read_text(), re.M)
