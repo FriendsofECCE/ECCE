@@ -42,7 +42,7 @@ PAIR = ("REMARK Na+ Cl- at contact\n"
 SLOW = 10.0      # s: a GUI command that takes longer is reported
 # what a student picks on the MD Analysis page for each analysis
 SETS = {"energy": [], "density": ["gmxa set group residue:SOL"],
-        "rms": ["gmxa set group residue:CL"],
+        "rms": ["gmxa set group residue:SOL"],   # the fit needs three atoms or more
         "rdf": ["gmxa set ref residue:NA", "gmxa set sel residue:SOL & element:O"]}
 
 
@@ -313,7 +313,9 @@ def main():
             body = open(d).read() if os.path.exists(d) else ""
             say("  gmxa dump %s: %d lines; head: %s" % (kind, len(body.splitlines()),
                                                       " / ".join(body.splitlines()[:4])[:300]))
-            check(len(body.splitlines()) > 3, "MD Analysis %s has data" % kind)
+            # one line per curve: "name|x y;x y;..."
+            check(any(";" in l for l in body.splitlines() if not l.startswith("#")),
+                  "MD Analysis %s has data" % kind)
         tpr = glob.glob(os.path.join(rundirs["pull"], "**", "*.tpr"), recursive=True)
         xtc = glob.glob(os.path.join(rundirs["pull"], "**", "*.xtc"), recursive=True)
         if tpr and xtc:
