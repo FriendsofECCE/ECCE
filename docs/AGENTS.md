@@ -2300,6 +2300,7 @@ always follow), plus `ES.Runtype.TS.Mode` and `ES.Runtype.TS.Follow` (`bond 1 5`
 `runtype="Transition State (Two Ends)"` takes the product picked as for ECCE-QM
 (`ES.Runtype.TS.Images`, 9); `runtype="IRC"` with `ES.Runtype.IRC.MaximumStepsValue`
 (0, automatic: each direction runs to a minimum, at most (5 + atoms)/step points;
+a small gradient on a still-falling soft tail is finished by an optimisation whose minimum is the last point;
 a number is the ceiling; the output has `irc_end forward|backward minimum|ceiling|stopped`),
 `.StepSize`, `.Direction`. Held coordinates come from the Builder (Geometry), a scan
 from a marked coordinate (Geometry relaxed, Energy rigid). Hessian from gradients

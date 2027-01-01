@@ -2,7 +2,7 @@
 type: map
 title: "ECCE-QM IRC (#452 stage 2): runtype irc, Gonzalez-Schlegel, output keys the IRC panel reads"
 area: codereg
-paths: ["src/qm/irc.cpp", "src/qm/main.cpp", "src/qm/output.cpp", "scripts/parsers/ecceqm.desc", "scripts/parsers/ecceqm.parse", "scripts/parsers/ai.ecceqm", "scripts/parsers/verifyinput", "scripts/codereg/ecceqmruntype.py", "tests/qm/irc_test.py", "tests/qm/irc_offset_test.py", "tests/qm/irc_sn2_test.py"]
+paths: ["src/qm/irc.cpp", "src/qm/main.cpp", "src/qm/output.cpp", "scripts/parsers/ecceqm.desc", "scripts/parsers/ecceqm.parse", "scripts/parsers/ai.ecceqm", "scripts/parsers/verifyinput", "scripts/codereg/ecceqmruntype.py", "tests/qm/irc_test.py", "tests/qm/irc_offset_test.py", "tests/qm/irc_sn2_test.py", "tests/xtb/irc_size_test.py"]
 issues: [452, 764]
 ---
 `runtype irc` starts from the editor's structure as the transition state:
@@ -16,7 +16,9 @@ is the ceiling; `irc_end forward minimum|ceiling|stopped` in the output), `irc_d
 A direction ends at rms/max gradient 5e-4/2e-3 (ORCA's) once the gradient
 has also fallen to half the largest one met on the path and the last step
 lowered the energy by under 1e-6 Eh (a slowly falling plateau is not a
-minimum, #764), when the energy rises or the downhill direction turns back
+minimum, #764; with irc_max_points 0 that plateau is instead optimised with
+`IrcOptions::finish` and the minimum appended: the Claisen tail falls ~4e-5 Eh a
+point and would need hundreds more, `tests/xtb/irc_size_test.py`), when the energy rises or the downhill direction turns back
 (both bracket a minimum), or at the point limit; neither stop applies before
 5 points. Trap (#764): a start a little off the saddle (another program's TS,
 rounded coordinates) with a soft heavy-atom mode puts the saddle more than one

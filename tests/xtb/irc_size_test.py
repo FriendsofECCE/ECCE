@@ -87,12 +87,14 @@ with tempfile.TemporaryDirectory(prefix='eccese_irc_size_') as work:
         for p, e in ((paths[0], energies[0]), (paths[-1], energies[-1])):
             xyz = [[float(v) for v in r.split()[2:5]] for r in p.strip().split('\n')]
             tips.append((math.dist(xyz[0], xyz[5]), math.dist(xyz[2], xyz[3]), e, list(zip(sym, xyz))))
+        # The minima that optimisations from anywhere on either branch reach; the
+        # soft torsional tail leading to them is optimised, not walked.
         tips.sort(key=lambda t: -t[0])   # the reactant end has C1 and C6 apart
-        for (c16, o34, e, atoms), name, want in zip(tips, ('reactant', 'product'), ((4.31, 1.42), (1.54, 3.87))):
-            check(abs(c16 - want[0]) < 0.05 and abs(o34 - want[1]) < 0.05,
+        for (c16, o34, e, atoms), name, want in zip(tips, ('reactant', 'product'), ((5.03, 1.41), (1.53, 4.37))):
+            check(abs(c16 - want[0]) < 0.1 and abs(o34 - want[1]) < 0.1,
                   '%s end: C1-C6 %.2f, O3-C4 %.2f A (expected %.2f, %.2f)' % (name, c16, o34, *want))
             rc, opt = run(work, 'opt_' + name, head % 'optimize' + geometry(atoms))
             gap = (e - energy(opt)) * HARTREE_KCAL if rc == 0 else float('inf')
-            check(abs(gap) < 1.0, '%s end: %.2f kcal/mol above its optimised structure' % (name, gap), opt[-300:])
+            check(abs(gap) < 0.1, '%s end: %.2f kcal/mol above its optimised structure' % (name, gap), opt[-300:])
 print('FAILED' if failures else 'all passed')
 sys.exit(1 if failures else 0)

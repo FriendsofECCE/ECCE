@@ -252,7 +252,9 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     const auto walk = [&](int sign, std::vector<qm::IrcPoint>& into) {
       std::string why;
       state.resize(0);
-      qm::irc_path(ts, H0, sign, run.ircOptions, evaluate, hessian, [&](const qm::IrcPoint& p) {
+      qm::IrcOptions irc = run.ircOptions;
+      irc.finish = geo;   // the soft tail optimised as an optimize run would
+      qm::irc_path(ts, H0, sign, irc, evaluate, hessian, [&](const qm::IrcPoint& p) {
         into.push_back(p);
         qm::write_irc_table(os, table());
         qm::write_progress_irc(os, ++done, total);

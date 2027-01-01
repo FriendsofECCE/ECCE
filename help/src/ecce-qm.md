@@ -109,7 +109,10 @@ transition-state search runs out of steps, raise **Max. geometry steps** in
 **Runtype Details** (100; in a relaxed scan the limit holds for each point), or
 start a new calculation from the last geometry. For an IRC, **Max points per
 direction** is 0 (automatic): each direction runs until it reaches a minimum, at
-most (5 + number of atoms) bohr·√amu; a number sets that ceiling instead.
+most (5 + number of atoms) bohr·√amu; where the gradient is already small but
+the energy still falls slowly (a soft torsion), the rest is a geometry
+optimisation and its minimum is the last point. A number sets the ceiling
+instead and the path is followed step by step all the way.
 
 The **Runtype Details** of a Transition State (Opt-TS) search have three
 settings for a hard start, such as a point from a relaxed scan:

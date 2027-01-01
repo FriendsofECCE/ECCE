@@ -317,7 +317,9 @@ static int run_one(qm::Input& in, qm::BasisLibrary& lib, std::ostream& os, const
       std::string why;
       std::vector<qm::PointOrbitals>& orb = sign > 0 ? fwd_orb : back_orb;
       look = true;  // the other side ended in its own state
-      qm::irc_path(in.mol, H0, sign, in.irc, evaluate, hess, [&](const qm::IrcPoint& p) {
+      qm::IrcOptions irc = in.irc;
+      irc.finish = in.opt;   // the soft tail optimised as an optimize run would
+      qm::irc_path(in.mol, H0, sign, irc, evaluate, hess, [&](const qm::IrcPoint& p) {
         into.push_back(p);
         if (!same(at_full, p.mol)) evaluate(p.mol);
         if (in.point_orbitals) orb.push_back(qm::point_orbitals(r));

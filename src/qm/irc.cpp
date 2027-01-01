@@ -246,9 +246,31 @@ std::vector<IrcPoint> irc_path(const Molecule& ts, const Mat& Hcart, int sign, c
     y = q; cur = eq; g = gq;
     peak_rms = std::max(peak_rms, pt.rms_grad);
     if (pt.rms_grad <= opt.rms_grad && pt.max_grad <= opt.max_grad && static_cast<int>(path.size()) >= opt.min_points &&
-        pt.rms_grad <= 0.5 * peak_rms && drop < opt.flat_energy) {
-      if (why) *why = "gradient below threshold: minimum reached";
-      break;
+        pt.rms_grad <= 0.5 * peak_rms) {
+      if (drop < opt.flat_energy) {
+        if (why) *why = "gradient below threshold: minimum reached";
+        break;
+      }
+      if (opt.max_points == 0) {
+        // Still falling with a small gradient: a soft tail, optimised to its end.
+        OptOptions fin = opt.finish;
+        fin.constraints.clear();
+        const OptResult r = optimize_geometry(pt.mol, fin, eval, [](const OptStep&) {});
+        IrcPoint end;
+        end.mol = r.mol;
+        end.energy = r.energy;
+        s_total += sign * (P * (weighted_coords(r.mol, sm) - y)).norm();
+        end.s = s_total;
+        OptEval er;
+        er.grad = r.grad;
+        cart_norms(er, end.rms_grad, end.max_grad);
+        path.push_back(end);
+        if (on_point) on_point(end);
+        if (why)
+          *why = r.converged ? "gradient below threshold, the soft tail optimised: minimum reached"
+                             : "gradient below threshold, the optimisation of the soft tail did not converge";
+        break;
+      }
     }
   }
   if (why && unconverged > 0)

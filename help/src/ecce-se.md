@@ -88,10 +88,13 @@ start for a refinement with a density functional.
 - **IRC.** From a transition state, the path is followed downhill in both
   directions until each reaches a minimum. **Max points per direction** is 0
   (automatic) by default: the path may then be as long as (5 + number of atoms)
-  bohr·√amu, which for allyl vinyl ether (14 atoms) is 190 points of 0.1. A
-  number sets the ceiling instead. The output says for each direction whether
-  it reached a minimum or the ceiling (`irc_end forward minimum`). The Viewer
-  shows the path as for ECCE-QM.
+  bohr·√amu, which for allyl vinyl ether (14 atoms) is 190 points of 0.1; where
+  the gradient is already small but the energy still falls slowly (a soft
+  torsion), the rest is a geometry optimisation and its minimum is the last
+  point. A number sets the ceiling instead, and the path is followed step by
+  step all the way. The output says for each direction whether it reached a
+  minimum or the ceiling (`irc_end forward minimum`). The Viewer shows the path
+  as for ECCE-QM.
 
 The Hessian is calculated from gradients at every step up to 40 atoms, and only at
 the start for larger molecules.

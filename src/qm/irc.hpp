@@ -21,6 +21,11 @@ struct IrcOptions {
   double tol_rms = 1e-4, tol_max = 3e-4;    // constrained optimisation: gradient across the sphere
   int min_points = 5;      // no gradient or energy stop before this many points
   int hessian_every = 0;   // recompute the Hessian every n points (0: Bofill updates only)
+  // max_points 0 only: a path whose gradient is below rms_grad/max_grad while
+  // the energy still falls (a soft torsion) would creep to its minimum far
+  // beyond the ceiling, so the rest is optimised with these and the minimum
+  // is the last point.
+  OptOptions finish;
 };
 
 struct IrcPoint {
@@ -32,7 +37,8 @@ struct IrcPoint {
 
 // Points per direction at most: max_points when set, else enough for a path
 // of (5 + atoms) bohr*sqrt(amu).  The way to a minimum lengthens with the
-// atoms that move; the 14-atom Claisen rearrangement needs about 15.
+// atoms that move; the 14-atom Claisen rearrangement needs about 10 before
+// its torsional tail, which IrcOptions::finish covers.
 int irc_ceiling(const IrcOptions& opt, int atoms);
 
 // "minimum", "ceiling" or "stopped", from the reason irc_path gives.
