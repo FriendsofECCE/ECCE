@@ -223,7 +223,9 @@ def test_reduced(program, top):
 
 def test_refusals(program, top):
     folder = top / 'gas'
-    check('not available for a LAMMPS run' in tool(program, folder, 'gyrate', '--group', 'all').get('error', ''), 'an analysis LAMMPS runs do not have')
+    # Every analysis is offered now; comparing with another calculation is for GROMACS runs.
+    check('GROMACS' in tool(program, folder, 'rms', '--group', 'all', '--against', 'calc', '--refcalc', str(folder)).get('error', ''),
+          'rms against another calculation is refused')
     text = (folder / 'lammps.lmpin').read_text()
     for change, why in ((('run 1000', 'minimize 0 0 9 9'), 'minimisation'), (('units metal', 'units si'), 'unit style')):
         (folder / 'lammps.lmpin').write_text(text.replace(*change))

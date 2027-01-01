@@ -9366,6 +9366,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/analysis_test.py
                    --program $<TARGET_FILE:mdanalysis>)
   set_tests_properties(lammps_analysis PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+  # Energy terms, rms, rmsf, gyrate and hbond of a stored LAMMPS run, shared with GROMACS.
+  add_test(NAME lammps_shared_analyses
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/shared_analyses_test.py
+                   --program $<TARGET_FILE:mdanalysis>)
+  set_tests_properties(lammps_shared_analyses PROPERTIES TIMEOUT 300)
   # The class example's input and script (#1177); the run itself takes hours.
   add_test(NAME lammps_example
            COMMAND ${PYTHON3_EXECUTABLE}

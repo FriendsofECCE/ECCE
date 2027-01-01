@@ -5,7 +5,9 @@
 # what "analyses" lists. "pressures" prints the pressure tensor against time
 # from the output, for the viscosity (include/util/MdViscosity.H); "elastic" the
 # elastic constants of a run that strained its cell, as JSON (md_elastic.py);
-# "heat" what a run for the thermal conductivity printed (md_heat.py).
+# "heat" what a run for the thermal conductivity printed (md_heat.py); "energies"
+# the thermo table for the energy terms; "bonds yes": the description script
+# gives the bonds (--bonds), which rms, rmsf, gyrate and hbond need.
 code LAMMPS
 trajectory lammps.lammpstrj
 input lammps.lmpin
@@ -13,6 +15,8 @@ output lammps.lmpout
 pressures lammps_pressures.py
 elastic lammps_elastic.py
 heat lammps_heat.py
-analyses rdf density viscosity elastic heat chains
+energies lammps_energies.py
+bonds yes
+analyses rdf energy rms rmsf gyrate density hbond viscosity elastic heat chains
 describe lammps_mdsystem.py
 novelocities This run saved no velocities (vx vy vz in the dump command), so there is no speed distribution.

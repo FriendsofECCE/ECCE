@@ -742,9 +742,12 @@ def tpr_of(calc):
 
 
 def selection_tool(a, calc, gmx, res, extra):
-    f = need(calc, "traj.xtc")
+    described = isinstance(gmx, Described)
+    f = None if described else need(calc, "traj.xtc")
     if not a.group and not a.ref:
         raise Failure("%s needs --group" % a.analysis)
+    if described:
+        return gmx.selection(a, res, extra)
     return f, topology(calc, gmx, extra)
 
 
@@ -766,8 +769,9 @@ def write_whole(gmx, atoms, extra, used):
 
 
 def whole_frames(gmx, traj, out, first=False):
+    # A described run (LAMMPS) gives the units of its trajectory; the .trr is in nm and ps.
     run_mdanalysis(gmx, ["--whole", "whole.txt", "--traj", traj, "--out", out]
-                   + (["--first"] if first else []))
+                   + (["--first"] if first else []) + getattr(gmx, "system", []))
 
 
 def start_from_tpr(gmx, tpr, ndx, dest):
@@ -1010,7 +1014,8 @@ def do_gyrate(a, calc, gmx, res):
     res["groups"] = [{"name": "group", "selection": a.group, "atoms": len(used)}]
     write_whole(gmx, atoms, extra, used)
     rows = [[float(v) for v in w[1:]] for w in
-            run_mdanalysis(gmx, ["--gyrate", "whole.txt", "--traj", f["traj.xtc"]] + window(a))
+            run_mdanalysis(gmx, ["--gyrate", "whole.txt", "--traj", f["traj.xtc"]] + window(a)
+                           + getattr(gmx, "system", []))
             if w[0] == "rg"]
     res["x"] = {"name": "time", "unit": "ps", "values": [r[0] for r in rows]}
     res["series"] = [{"name": name, "unit": "nm", "values": [r[k + 1] for r in rows]}
@@ -1423,7 +1428,8 @@ def viscosity(a, run, res, time, unit, heat=False):
 
 
 def do_hbond(a, calc, gmx, res):
-    f = need(calc, "traj.xtc")
+    described = isinstance(gmx, Described)
+    f = None if described else need(calc, "traj.xtc")
     ref = a.ref or a.group
     if not ref:
         raise Failure("hbond needs --ref")
@@ -1432,7 +1438,10 @@ def do_hbond(a, calc, gmx, res):
     if a.pairs < 0:
         raise Failure("--pairs cannot be negative")
     top = {}
-    atoms = topology(calc, gmx, top)
+    if described:
+        f, atoms = gmx.selection(a, res, top)
+    else:
+        atoms = topology(calc, gmx, top)
     first = set(i - 1 for i in select(atoms, ref))
     second = set(i - 1 for i in select(atoms, a.sel)) if a.sel else first
     res["groups"] = [{"name": "first", "selection": ref, "atoms": len(first)}]
@@ -1451,7 +1460,8 @@ def do_hbond(a, calc, gmx, res):
     for w in run_mdanalysis(gmx, ["--hbonds", "sites.txt", "--traj", f["traj.xtc"],
                                   "--distance", "%.10g" % a.distance, "--angle",
                                   "%.10g" % a.angle, "--pairs", str(a.pairs)] +
-                            (["--no-pbc"] if top["pbc"] == "no" else []) + window(a)):
+                            (["--no-pbc"] if top["pbc"] == "no" else []) + window(a) +
+                            getattr(gmx, "system", [])):
         if w[0] == "frame":
             times.append(float(w[1]))
             counts.append(int(w[2]))
@@ -1952,12 +1962,28 @@ class EcceMd(object):
         if beads:
             heads = heads[:-1]
         names = [n.upper() if n == "lj" else n.capitalize() for n in heads[2:]]
+        units, scales = [], []
+        for head in heads[2:]:
+            if beads:
+                units.append(self.REDUCED.get(head, "ε"))
+                scales.append(1 / beads if units[-1] == "ε" else 1)
+            else:
+                units.append(self.UNITS.get(head, pretty_unit("kJ/mol")))
+                scales.append(1000 if head == "density" else 1)   # g/cm^3 to kg/m^3
+        table = [[r[1]] + [s * x for s, x in zip(scales, r[2:])] for r in rows]
+        self.energy_result(a, res, names, units, table)
+        if beads and a.terms:
+            res["notes"].append("Reduced Lennard-Jones units; energies are per bead.")
+
+    def energy_result(self, a, res, names, units, rows):
+        """The energy analysis of a table, for every code that has one: the names
+        and units of its terms, and rows of [time, value of each term]."""
         res["terms"] = names
         if not a.terms:
             res["notes"].append("%d terms; choose some with --terms" % len(names))
             return
-        rows = [r for r in rows if (a.begin is None or r[1] >= a.begin - 1e-6) and
-                (a.end is None or r[1] <= a.end + 1e-6)]
+        rows = [r for r in rows if (a.begin is None or r[0] >= a.begin - 1e-6) and
+                (a.end is None or r[0] <= a.end + 1e-6)]
         if not rows:
             raise Failure("the run has no energies in this time")
         # The curve keeps the equilibration; only the averages start at production
@@ -1967,29 +1993,21 @@ class EcceMd(object):
         if start:
             res["begin"] = start
         res["averages_from"] = first
-        time = [r[1] for r in rows]
+        time = [r[0] for r in rows]
         res["x"] = {"name": "time", "unit": self.time, "values": time}
         res["series"], res["summary"] = [], []
         for want in (t.strip() for t in a.terms.split(",") if t.strip()):
             k = next((i for i, n in enumerate(names) if n.lower() == want.lower()), None)
             if k is None:
                 raise Failure("the run has no term '%s' (it has: %s)" % (want, ", ".join(names)))
-            if beads:
-                unit = self.REDUCED.get(heads[k + 2], "ε")
-                scale = 1 / beads if unit == "ε" else 1
-            else:
-                unit = self.UNITS.get(heads[k + 2], pretty_unit("kJ/mol"))
-                scale = 1000 if heads[k + 2] == "density" else 1   # g/cm^3 to kg/m^3
-            v = [scale * r[k + 2] for r in rows]
-            res["series"].append({"name": names[k], "unit": unit, "values": v})
+            v = [r[k + 1] for r in rows]
+            res["series"].append({"name": names[k], "unit": units[k], "values": v})
             kept = [i for i, t in enumerate(time) if t >= first - 1e-6] or list(range(len(time)))
             res["summary"].append(dict(statistics([time[i] for i in kept], [v[i] for i in kept]),
-                                       name=names[k], unit=unit))
+                                       name=names[k], unit=units[k]))
         res["notes"].append("Averages over the rows of the output's table; the error estimate is "
                             "that of the means of five blocks, the drift a least-squares line's "
                             "change from start to end.")
-        if beads:
-            res["notes"].append("Reduced Lennard-Jones units; energies are per bead.")
 
 
 class Described(EcceMd):
@@ -2074,19 +2092,78 @@ class Described(EcceMd):
             h.writelines(l for l in lines if not l.startswith("note "))
         viscosity(a, self, res, "ps", "W/(m K)", heat=True)
 
+    def do_energy(self, a, res):
+        """The code's script gives the table in ECCE's units: "units", "production",
+        "term NAME KIND" and "row TIME VALUE..." lines."""
+        if "energies" not in self.offer:
+            raise Failure("%s run gives no energies against time" % self.title)
+        r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["energies"]),
+                            self.need("output")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode != 0:
+            why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise Failure(why[-1] if why else "the output of this run cannot be read")
+        names, kinds, rows, start = [], [], [], []
+        for w in (l.split() for l in r.stdout.decode("utf-8", "replace").splitlines()):
+            if w[:2] == ["units", "lj"]:
+                self.reduce()
+            elif w[:1] == ["production"]:
+                start.append(float(w[1]))
+            elif w[:1] == ["term"] and len(w) == 3:
+                names.append(w[1])
+                kinds.append(w[2])
+            elif w[:1] == ["row"] and len(w) == len(names) + 2:
+                rows.append([float(x) for x in w[1:]])
+        if not rows:
+            raise Failure("the output of this run has no table of energies against time")
+        reduced = self.length != "nm"
+        units = [(self.REDUCED.get(k, "ε") if reduced else self.UNITS.get(k, pretty_unit("kJ/mol")))
+                 for k in kinds]
+        self.production = lambda: start[0] if start else None
+        self.energy_result(a, res, names, units, rows)
+        if reduced and a.terms:
+            res["notes"].append("Reduced Lennard-Jones units; energies are per atom.")
+
+    def selection(self, a, res, extra):
+        """For the analyses GROMACS runs have too (rms, rmsf, gyrate, hbond): the
+        trajectory and the atoms, their molecules and bonds in extra as topology()
+        gives them. They follow atoms in nm and ps."""
+        atoms = self.atoms()
+        if self.length != "nm":
+            raise Failure("%s needs a run in real units, not reduced Lennard-Jones units; "
+                          "for a bead model use the chain size" % a.analysis)
+        extra.update(molecule=[at[7] for at in atoms], bonds=self.bonds, pbc="xyz")
+        self.from_production(a, res)
+        return {"traj.xtc": self.trajectory()}, atoms
+
+    def do_rms(self, a, res):
+        if a.against == "calc":
+            raise Failure("--against calc compares GROMACS runs; choose start, frame or average")
+        do_rms(a, self.calc, self, res)
+
+    def do_rmsf(self, a, res):
+        do_rmsf(a, self.calc, self, res)
+
+    def do_gyrate(self, a, res):
+        do_gyrate(a, self.calc, self, res)
+
+    def do_hbond(self, a, res):
+        do_hbond(a, self.calc, self, res)
+
     def atoms(self):
+        more = ["--bonds"] if self.offer.get("bonds") == "yes" else []
         r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["describe"]),
-                            self.need("input")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                            self.need("input")] + more, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if r.returncode != 0:
             why = r.stderr.decode("utf-8", "replace").strip().splitlines()
             raise Failure(why[-1] if why else "the input of this run cannot be read")
-        text = r.stdout.decode("utf-8", "replace")
+        # Bonds are for this script only: mdanalysis refuses lines it does not know.
+        lines = r.stdout.decode("utf-8", "replace").splitlines()
         path = os.path.join(self.work, "run.mdsystem")
         with open(path, "w") as h:
-            h.write(text)
+            h.write("".join(l + "\n" for l in lines if not l.startswith("bond ")))
         self.system = ["--system", path]
-        out, seen, numbers = [], {}, {}
-        for w in (line.split() for line in text.splitlines()):
+        out, seen, numbers, place, pairs = [], {}, {}, {}, []
+        for w in (line.split() for line in lines):
             if w[:1] == ["step"]:
                 self.step = float(w[1])
             if w[:2] == ["units", "reduced"]:
@@ -2094,7 +2171,11 @@ class Described(EcceMd):
             elif w[:1] == ["atom"]:
                 index = seen[w[5]] = seen.get(w[5], -1) + 1
                 mol = numbers.setdefault(w[5], len(numbers) + 1)
+                place[w[1]] = len(out)
                 out.append((w[6], w[6], w[2], w[3], float(w[4]), index, 0, mol, 1))
+            elif w[:1] == ["bond"] and len(w) == 3:
+                pairs.append((w[1], w[2]))
+        self.bonds = [(place[i], place[j]) for i, j in pairs if i in place and j in place]
         return out
 
 

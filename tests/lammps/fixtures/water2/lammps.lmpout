@@ -1,0 +1,31 @@
+LAMMPS (4 Feb 2025)
+units real
+atom_style full
+read_data lammps.data
+timestep 1
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz
+thermo 50
+# ecce-stage minimise
+minimize 0 1e-6 100 1000
+   Step          PotEng         Press          Fnorm          Fmax
+         0   -18            120            3.2            1.1
+        10   -19.5          80             0.4            0.1
+Loop time of 0.001 on 1 procs for 10 steps with 6 atoms
+reset_timestep 0
+dump trajectory all custom 100 lammps.lammpstrj id element xu yu zu
+fix integrate all nvt temp 300 300 100
+# ecce-stage equilibrate before step 100
+run 100
+   Step          Time           Temp          PotEng         KinEng         TotEng         Press          Volume        Density           Lx             Ly             Lz             Xy             Xz             Yz
+         0  0 300 -20 1.5 -18.5 100 8000 0.0045 20 20 20 0 0 0
+        50  50 310 -20.5 1.6 -18.9 110 8000 0.0045 20 20 20 0 0 0
+       100  100 290 -21 1.4 -19.6 90 8000 0.0045 20 20 20 0 0 0
+Loop time of 0.002 on 1 procs for 100 steps with 6 atoms
+# ecce-stage production from step 100
+run 100
+   Step          Time           Temp          PotEng         KinEng         TotEng         Press          Volume        Density           Lx             Ly             Lz             Xy             Xz             Yz
+       100  100 290 -21 1.4 -19.6 90 8000 0.0045 20 20 20 0 0 0
+       150  150 305 -20 1.5 -18.5 95 8000 0.0045 20 20 20 0 0 0
+       200  200 295 -19 1.5 -17.5 105 8000 0.0045 20 20 20 0 0 0
+Loop time of 0.002 on 1 procs for 100 steps with 6 atoms
+Total wall time: 0:00:00
