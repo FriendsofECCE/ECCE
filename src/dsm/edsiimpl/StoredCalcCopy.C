@@ -534,10 +534,12 @@ bool untouched(const EcceURL& calc, const string& srcDir,
       return false;
     }
     // An earlier release gave its note after the copy, over the shipped
-    // annotation: with a note, the copy must carry exactly that note.
+    // annotation.  Its stored copies carry that same note, so a copy with
+    // the note of then matches the line whole; one with today's note
+    // (a note that did not change since) matches it by its files.
     auto same = [&](const string& then) {
       return !now.empty() && then.compare(0, files.size(), files) == 0 &&
-             (note.empty() ? then == now : text == note);
+             (then == now || (!note.empty() && text == note));
     };
     if (earlier) {
       const string key = identity.substr(identity.rfind('/') + 1) + " " + files;

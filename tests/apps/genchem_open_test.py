@@ -441,6 +441,21 @@ def currentStamps():
     return found
 
 
+def shippedPlaces():
+    """"<Topic>/<calc>" of every stored example the set ships now."""
+    found = set()
+    for line in open(os.path.join(SHIPPED, "set.txt")).read().splitlines()[2:]:
+        if "|" not in line or line.startswith("#"):
+            continue
+        tdir, title = line.split("|", 1)
+        for example in os.listdir(os.path.join(SHIPPED, tdir)):
+            stored = os.path.join(SHIPPED, tdir, example, "stored")
+            for calc in os.listdir(stored) if os.path.isdir(stored) else ():
+                if os.path.isdir(os.path.join(stored, calc)):
+                    found.add(title.replace(" ", "_") + "/" + calc)
+    return found
+
+
 def upgrade(display, root, data):
     rev = oldRelease()
     if rev is None:
@@ -454,10 +469,13 @@ def upgrade(display, root, data):
     with open(os.path.join(prefs, "Organizer"), "a") as f:
         f.write("Organizer.ExampleSet:\t%s\n" % version)
     proj = os.path.join(local, PROJECT)
-    op = Opener(display, root, data, {"ECCE_NO_EXAMPLE_IMPORT": ""})
+    # ECCE_DIAG: the top-up names each copy it keeps and why; the opens
+    # after it run as a student's do.
+    op = Opener(display, root, data, {"ECCE_NO_EXAMPLE_IMPORT": "", "ECCE_DIAG": "1"})
     try:
         if op.organizer(900) is None:
             return None
+        op.extra = {"ECCE_NO_EXAMPLE_IMPORT": ""}
         end = time.time() + 900
         while time.time() < end and meta(proj, "exampleSet") != exampleSetVersion():
             time.sleep(3)
@@ -481,6 +499,17 @@ def upgrade(display, root, data):
                 topics.add(topic)
         print("after the top-up: %(current)d current copies, %(old)d of 9.7 kept, "
               "%(parsed)d parsed" % counts, flush=True)
+        log = op.org.logText() if op.org else ""
+        for line in re.findall(r"^Organizer: example (?:kept|not refreshed).*$", log, re.M):
+            print("      " + line, flush=True)
+        # A copy 9.7 made and nobody touched is replaced where the set still
+        # ships that example; only those of dropped topics and examples stay.
+        places = shippedPlaces()
+        stale = sorted(label(c, proj) for c in viewable(proj)
+                       if label(c, proj) in places and meta(c, "exampleStamp")
+                       and meta(c, "exampleStamp") not in now.get(os.path.basename(c), ()))
+        if stale:
+            fail("the top-up kept untouched 9.7 copies of examples it ships", ", ".join(stale))
         print("opening %d calculations" % len(pick), flush=True)
         for calc in pick:
             op.check(calc, label(calc, proj))

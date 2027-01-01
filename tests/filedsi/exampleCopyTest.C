@@ -365,14 +365,21 @@ int main(int argc, char **argv)
     why.clear();
     check(StoredCalcCopy::untouched(url, now, ID, "", why, &earlier),
           "an unstamped copy in the list is untouched", why);
-    // ECCE gave its note after such a copy: without it the user cleared it
+    // The release gave its note over the copy, and its stored copies carry
+    // that note: the annotation of then is ECCE's even where today's note
+    // is another (what a 9.7 copy of a rewritten note looks like).
     why.clear();
-    check(!StoredCalcCopy::untouched(url, now, ID, "ECCE's note", why, &earlier),
-          "kept: a listed copy without ECCE's note", why);
+    check(StoredCalcCopy::untouched(url, now, ID, "ECCE's note", why, &earlier),
+          "a listed copy with the annotation of then is untouched", why);
     put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
     why.clear();
     check(StoredCalcCopy::untouched(url, now, ID, "ECCE's note", why, &earlier),
           "a listed copy with ECCE's note is untouched", why);
+    put(dir + "/.ecce-meta", line("annotation", "mine"), true);
+    why.clear();
+    check(!StoredCalcCopy::untouched(url, now, ID, "ECCE's note", why, &earlier),
+          "kept: a listed copy with the user's annotation", why);
+    put(dir + "/.ecce-meta", line("annotation", "ECCE's note"), true);
     put(dir + "/Parameters/chemsys.mvm", "\n", true);
     why.clear();
     check(!StoredCalcCopy::untouched(url, now, ID, "", why, &earlier),
