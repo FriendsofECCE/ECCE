@@ -107,6 +107,8 @@ def treeInstall(state, build):
     link(os.path.join(REPO, "scripts"), os.path.join(home, "scripts"))
     link(os.path.join(REPO, "data", "admin"), os.path.join(home, "data", "admin"))
     link(os.path.join(REPO, "data", "client"), os.path.join(home, "data", "client"))
+    import harness  # the OFF build's code registrations (ECCE_CODE_PACKS)
+    harness.builtInCodes(home, build)
     link(os.path.join(REPO, "packaging", "dataserver", "httpd.conf.ecce"),
          os.path.join(home, "server", "httpd-conf", "httpd.conf.ecce"))
 

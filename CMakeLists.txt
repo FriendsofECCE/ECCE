@@ -4473,6 +4473,16 @@ target_link_libraries(authcache_deferral_test PRIVATE eccercmd
   ${XercesC_LIBRARIES})
 add_test(NAME authcache-deferral COMMAND authcache_deferral_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(authcache-deferral PROPERTIES TIMEOUT 60)
+
+# This computer's name in another case is not a remote host (macOS uname vs
+# the registered, resolver-lowercased name).
+add_executable(host_case_test tests/hostcase/host_case_test.C)
+target_include_directories(host_case_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(host_case_test PRIVATE eccercmd
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+  ${XercesC_LIBRARIES})
+add_test(NAME host_case COMMAND host_case_test)
+set_tests_properties(host_case PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 endif()
 
 # tests/tls -- https data-server client (#236): pinned certificate, CA mode
@@ -10370,6 +10380,10 @@ if(UNIX AND PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}_test.py)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
+  # 25 windows of 100 ps, each mdrun on 4 threads: 43-53 min on an idle
+  # machine, so the stretched 900 s left no room, and without PROCESSORS a
+  # parallel ctest put other tests on its cores.
+  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
   set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)

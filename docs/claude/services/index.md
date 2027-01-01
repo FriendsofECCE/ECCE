@@ -189,3 +189,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Report a Problem: bash 3.2 on macOS, everything masked (#1100)](report-a-problem-1100.md) — a case label inside `$( )` needs its opening parenthesis; two copies of the masking rules
 - [A module missing on a node](module-missing-on-a-node-stops-the-job.md) — noted when it fails, the job stops only if the program is not found; `module` can fail with status 0; the line texts are shared by gensub and JobFailureReason.H
 - [A space in a file URL passed to an Organizer script hook](hook-url-space-1596.md) — write %20; `hookURL()` in CalcMgr.C decodes it, EcceURL does not (#1596)
+- [This computer's host name in another case is this computer](host-name-case-is-local.md) — macOS uname is mixed case, the registered name lowercase; `isRemote()` ignores case
