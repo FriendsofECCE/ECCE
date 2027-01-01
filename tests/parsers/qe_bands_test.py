@@ -82,6 +82,12 @@ def main():
         found = properties(cut)
         check(found.get('TE') == si['TE'] and found.get('KEIGEN') == si['KEIGEN'],
               'without a highest level in the output the energy is still read')
+        # pw.x 7.x closes a run with other words; the band block must still end there.
+        cut.write_text(text.replace('     Writing output data file ./si.save/',
+                                    '     Writing all to output data dir ./si.save/ :'))
+        found = properties(cut)
+        check(all(found.get(key) == si[key] for key in ('BANDS', 'BANDPATH', 'BANDGAP')),
+              'pw.x 7.x: the bands are read', sorted(found))
         spin = properties(QE / 'nio_u.pwout')
         check('KEIGEN' not in spin and 'TE' in spin and numbers(spin, 'EFERMI') == [14.5512], 'spin-polarized: energy and Fermi level only')
     print('FAILED: %s' % '; '.join(failures) if failures else 'PASSED')

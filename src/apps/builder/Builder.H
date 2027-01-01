@@ -1187,6 +1187,7 @@ class Builder: public BuilderGUI,
       string p_refineNote;      // what the charge of the last Refine left out
       vector<string> p_refineElements;
       vector<double> p_refineStart;
+      int p_refineFragCharge = 0;  // the fragment's own charge when Refine started
       void refineTick();
       void endRefine(const string& outcome, const string& message);
       void discardRefine();

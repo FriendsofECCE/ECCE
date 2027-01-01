@@ -40,7 +40,8 @@ DIFFERENT = {
                    "drags the edge of the column beside the view",
     "display": "Builder script: `display info` goes to the log; scene script: "
                "`display info NAME` writes a file, and `display open` exists",
-    "measure": "atoms from 1 in the Builder script, from 0 in the scene script",
+    "measure": "atoms from 1 in the Builder script; in the scene script `measure I J` counts "
+               "from 1, `measure dist|angle|torsion I J [K [L]]` from 0",
     "mosurf": "Builder script: to the log; scene script: `mosurf NAME` writes a file",
     "rotate": "about the world axis; the two turn the camera itself in a different order",
     "rotatex": "as `rotate`",

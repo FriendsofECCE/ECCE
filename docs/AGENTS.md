@@ -87,7 +87,7 @@ Both scripts, but not the same thing (each script keeps its own meaning):
 - `cmd`: the Builder script also fits the view afterwards.
 - `columnwidth`: the Builder script sets the width of the Properties pane; the scene script drags the edge of the column beside the view.
 - `display`: Builder script: `display info` goes to the log; scene script: `display info NAME` writes a file, and `display open` exists.
-- `measure`: atoms from 1 in the Builder script, from 0 in the scene script.
+- `measure`: atoms from 1 in the Builder script; in the scene script `measure I J` counts from 1, `measure dist|angle|torsion I J [K [L]]` from 0.
 - `mosurf`: Builder script: to the log; scene script: `mosurf NAME` writes a file.
 - `rotate`: about the world axis; the two turn the camera itself in a different order.
 - `rotatex`: as `rotate`.
@@ -1280,7 +1280,7 @@ atoms, ChemDisplay draws spheres and cylinders as batches with fewer facets
 and Gouraud lighting; `PlaybackControl` reports each tick through
 `playbackmotion::report` (`wxgui/PlaybackMotion.H`), the viewers redraw in full
 0.5 s after the last one, and picture export holds `ChemDisplay::FullQuality`.
-Builder script: `gtplay <ms> [delay]`, `gtmark <name>` (a marker in the
+Builder scene: `gtplay <ms> [delay]`, `gtmark <name>` (a marker in the
 `ECCE_FRAME_TIMING` file). Test: `tests/apps/traj_playback_timing_test.py`
 (playing frame at most half the time of one at rest).
 
@@ -1438,7 +1438,7 @@ variable `ECCE_FRAGMENTS` is 2 or more; the Calculation Editor sets it.
 
 Check the result: `SPINMOM` (Mulliken spin per atom, up minus down; panel
 **Mulliken Spin Moments**) has opposite signs on the two ions, and `S2`
-(panel **S\*\*2**; Gaussian: before annihilation) is near 1 for one electron on each, not
+(panel **⟨S²⟩**; Gaussian: before annihilation) is near 1 for one electron on each, not
 0 (closed shell). ORCA and Gaussian 16 store both for every unrestricted run
 that prints them; calculations finished before this have `SPINMOM` only after
 an import of their output.
@@ -1978,7 +1978,7 @@ Calling the dashboard API from a script (`ecce_server_tui/web.py`): send
 `Host: 127.0.0.1:<port>`; `localhost` is refused with 403. On Linux the
 connection must come from the dashboard's own Unix user (checked through
 `/proc/net/tcp` on accept); others are closed without an answer. POST bodies
-are `application/json` objects of at most 32 KiB. Every `/api` error,
+are `application/json` objects of at most 32 KiB (300 KiB for the bulk user import, `/api/users/bulk`). Every `/api` error,
 401/403/404/405/413/415/400/500, has a JSON body `{"error": "..."}`; a 500
 names the operation and the cause, with the traceback on the dashboard's
 stderr. `/api/status` answers 200 with `ok: false` when
@@ -2352,7 +2352,10 @@ the structures (proton = last atom) and the results (`TE`, `MULLIKEN`) carry
 charge + 1, and the import gives the new charge. Results as for the conformer
 search: `Props/GEOMTRACE` and `Props/CONFREL` (kcal/mol), lowest first; the
 output's `protonation_sites` block names the atom that took the proton for each
-rank. Test: `eccese_protonation`.
+rank, then (fourth column, comma-separated) all atoms whose sites the symmetry
+makes equal to it, counted once. protonation_candidates = conformer_duplicates +
+conformer_above_window + conformer_bonds_changed + conformer_not_converged +
+conformers_found. Test: `eccese_protonation`.
 
 ECCE-SE tautomers (#1586): `runtype="Tautomers"` (input `runtype tautomerize`, or
 `ecce-se FILE.xyz --tautomerize [KJ/MOL]`), key `ES.Runtype.ECCESE.TautomerWindow`
@@ -2364,7 +2367,10 @@ charge of the molecule and a hydrogen atom on another atom than in the input
 order of the input. Results as for the conformer search (`Props/GEOMTRACE`,
 `Props/CONFREL`), lowest first; the output's `tautomers` block gives, for each
 rank, the atom that lost the hydrogen atom and the atom that took it (`0 0`: the
-form that was given). Test: `eccese_tautomers`.
+form that was given). Forms that the symmetry makes equal count once.
+tautomer_candidates = conformer_duplicates + conformer_above_window +
+conformer_bonds_changed + conformer_not_converged + tautomer_unmoved (no hydrogen
+atom moved) + conformers_found. Test: `eccese_tautomers`.
 
 ECCE-SE solvation shell (#1588): `runtype="Solvation Shell"` (input `runtype
 solvate`, or `ecce-se FILE.xyz --solvate [N] [--shell-solvent NAME]`), keys
@@ -2814,7 +2820,7 @@ first, no nubs, the charge only in the comment line: Cyclopentadienyl,
 Pentamethylcyclopentadienyl, Indenyl, Benzene, Hexamethylbenzene, p_Cymene, Tropylium,
 Cyclooctatetraenide, Allyl, Butadiene, Cyclooctadiene, Norbornadiene,
 Dibenzylideneacetone, Ethene, Acetylene, Diphenylacetylene, 2_Butyne. The metal is placed
-2.05 A from ring and chain carbons, 2.08 A from six- and seven-rings (iron; other metals by the
+2.05 A from ring and chain carbons, 2.08 A from six- and seven-rings, 2.11 A from a lone C=C (iron; other metals by the
 covalent radius), and Clean keeps these lengths (`metalPiLength`). A new one goes into
 `tests/structlib/pi_ligand_check.py` too.
 
@@ -4080,14 +4086,14 @@ to. Other variables: the `ENVIRONMENT.md` file next to this one.
 test: `tests/packs/example-foo`, `packs_example_foo`). Nothing in ECCE's own tree changes.
 
 On by default (`-DECCE_CODE_PACKS=OFF`: every code is built in except LAMMPS,
-which is then absent, and nothing below applies). **CP2K, CREST, Gaussian 16
-(pack `G16`), the retired Gaussian 09 and 03/98 (`G09`, `G03`), LAMMPS, MLP, MOPAC, NWChem, ORCA, Quantum ESPRESSO and xTB come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
+which is then absent, and nothing below applies). **CP2K, CREST, ECCE-MD, ECCE-PW, ECCE-SE, Gaussian 16
+(pack `G16`), the retired Gaussian 09 and 03/98 (`G09`, `G03`), GROMACS, LAMMPS, MARTINI, MLP, MOPAC, NWChem, ORCA, Quantum ESPRESSO and xTB come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
 `ecce`; the list is `packs/preinstalled.txt`), so nothing has to be installed.
 Of such a pack one copy is used: the user's or the system's if it is newer,
 else ECCE's (`in_use` in `list`). `remove` refuses one (7) and removes only a
 copy of your own; `install` of the same version does nothing (0), of an older
-one is refused (7); `update` puts a newer one into the user folder. Gaussian-03,
--98 and -09 are packs to install. `tools/packs/package_check.py ECCE_HOME`
+one is refused (7); `update` puts a newer one into the user folder.
+`tools/packs/package_check.py ECCE_HOME`
 checks an unpacked package. A pack is a zip with
 `manifest.json` holding the files of one code (format and layout:
 `docs/claude/codereg/code-pack-manifest-format-475.md`). Search order for a
@@ -4619,14 +4625,17 @@ Preferences local data folder, default `%USERPROFILE%\ecce-local`).
 Exit codes of these four: 0 everything done; 1 something was not done; 2 no
 running ECCE session; 3 the Organizer is busy with a Launch Selected batch
 (try again later); 4 no answer within the time limit (it may have been
-carried out: check before repeating); 64 usage error.
+carried out: check before repeating); 5 the Organizer ended before answering;
+64 usage error.
 
 ### ecce-launch
 
-    ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] [gpus=N[:TYPE]] <calculation>...
+    ecce-launch [--accept-large-qm] [--move] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] [gpus=N[:TYPE]] <calculation>...
 
 Submits Ready calculations with the rules of **Run Mgmt > Launch Selected**,
-using the settings stored in each calculation unless overridden. `on=` and
+using the settings stored in each calculation unless overridden. `--move on=M`
+instead moves a Submitted calculation whose Slurm job is still pending: the job
+is cancelled and submitted on M (a refusal prints "not moved: ..."). `on=` and
 `profile=` choose a registered machine and allocation profile; `queue=` and
 `wall=` replace the stored values. A queue on a machine for which ECCE knows no
 scheduler is refused ("ECCE knows no scheduler on MACHINE"): the job would run
@@ -4708,7 +4717,7 @@ overrides its launch machine. Output: `name: rerun as new`, optionally
 `, job id N`, or `name: not rerun: reason`. A launch failure identifies the
 copy that was made and leaves it available. Other calculations still proceed.
 Exit codes, as ecce-move: 0 all done, 1 any refusal, 2 no running
-session, 4 no answer in time (may have been carried out; check before repeating), 64 usage. Local data paths and data-server URLs only.
+session, 4 no answer in time (may have been carried out; check before repeating), 5 the Organizer ended before answering, 64 usage. Local data paths and data-server URLs only.
 
     ecce-rerun project/killed-job
     ecce-rerun on=localhost launch project/finished-job
@@ -4792,7 +4801,8 @@ not an error when the folder already exists. Output: `path: created`,
 `-p`, missing parent, invalid name, outside the data folder, inside a
 calculation); with `--json` an array of `{"path", "ok", "created", "url"}` or
 `{"path", "ok": false, "reason"}`. Exit codes as ecce-move: 0 all done, 1 any
-refusal, 2 no running session, 4 no answer in time, 64 usage.
+refusal, 2 no running session, 4 no answer in time, 5 the Organizer ended
+before answering, 64 usage.
 
     ecce-mkdir -p proj/series/step-1
     ecce-move proj/calc-1 proj/series/step-1
@@ -4858,7 +4868,8 @@ starts `sh -c` on the arguments joined with spaces (quote for the remote
 shell), prints the command's output and error output unchanged on stdout and
 stderr and exits with its exit code; the time limit is 60 s by default
 (`--timeout`), exit 124 then. Output is cut at 256 KiB each. Refusals go to
-stderr, exit 65; 2: no ECCE; 3, 4, 5 as for `ecce-fetch`; 64: usage. Each
+stderr, exit 65; 2: no ECCE; 3: the Organizer is busy with a Launch Selected
+batch; 4: no answer in time; 5: the Organizer ended before answering; 64: usage. Each
 request, and each refusal, is added to the calculation's run log.
 
     ecce-machine-put [--force] [--mkdir] <machine> <file> ... <directory>
@@ -5202,7 +5213,7 @@ into it. In a script:
   `<pull>-windows-2` with all windows.
 - Running it again (Reset for Rerun, then `ecce-launch`) and Reconnect keep the
   finished windows' results and compute only the others, from their checkpoints
-  if the run folder is still there. Duplicate for Rerun computes all of them.
+  if the run folder is still there. **Duplicate** computes all of them.
   Re-Parse Outputs refuses it, as any GROMACS run.
 - `arrived short` in the status names a window's file that was not stored:
   Reconnect or launch again, which copies it without computing.
@@ -5240,7 +5251,7 @@ Organizer, so ECCE has to be running. Output: `ok: <workflow URL>` or
     ecce-xrd fibre STRUCTURE [--select LIST] [--axis auto|selection|x,y,z] [--transform auto|helical|finite] [--map film|rz] [--out FILE]... [--json] ...
     ecce-xrd powder STRUCTURE [--source cu|mo|co] [--tt-min D] [--tt-max D] [--fwhm D] [--measured FILE] [--table FILE.csv] [--out FILE]... [--json] ...
     ecce-xrd reflection STRUCTURE H K L [--source cu|mo|co] [--wavelength A] [--B A2] [--ions none|auto|K=1,Cl=-1] [--out FILE] [--json]
-    ecce-xrd factors [--species Na+,Cl-,O2-] [--source cu|mo|co] [--wavelength A] [--tt-min D] [--tt-max D] [--step D] [--out FILE.csv] [--json]
+    ecce-xrd factors [STRUCTURE] [--ions none|auto|K=1,Cl=-1] [--species Na+,Cl-,O2-] [--source cu|mo|co] [--wavelength A] [--tt-min D] [--tt-max D] [--step D] [--out FILE.csv] [--json]
     ecce-xrd debye STRUCTURE [--select LIST] [--source cu|mo|co] [--wavelength A] [--no-doublet] [--tt-min D] [--tt-max D] [--step D] [--B A2] [--measured FILE] [--out FILE]... [--json]
     ecce-xrd layer STRUCTURE (--zone h=N|k=N|l=N | --normal U V W [--offset N]) [--resolution D] [--out FILE]... [--json] ...
     ecce-xrd frame STRUCTURE [--source cu|mo|co] [--phi D] [--osc D] [--distance MM] [--label N] [--out FILE]... [--json] ...
@@ -5277,7 +5288,7 @@ a space group works too; `absent` true with `reason` null means that the atoms
 cancel without such an operation (222 of diamond). h k l belong to the cell in
 the file: a primitive cell has other indices than the conventional one.
 
-`--ions` (powder, reflection, layer, frame) swaps the neutral-atom form factors
+`--ions` (powder, reflection, layer, frame, factors) swaps the neutral-atom form factors
 for those of ions: `auto` reads the charge from the file (CIF type symbol such
 as `Na1+`, `O2-`; PDB columns 79-80), `K=1,Cl=-1` types it, `none` is the default.
 Table: Li+, Na+, K+, Mg2+, Ca2+, O2-, F-, Cl-, Br- (IT92 via gemmi); any other

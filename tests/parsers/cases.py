@@ -483,13 +483,15 @@ CASES = [
                              'units': 'KM/Mole'},
             }),
             # The vibration-rotation constants alpha (#1530): one row per
-            # mode, one column per rotational axis, in cm-1.
+            # mode, one column per rotational axis, in cm-1.  Rows in the
+            # harmonic numbering: Q1 is the bend (1795.8), which Gaussian's
+            # anharmonic analysis calls mode 2 (its alpha_A is negative).
             'VIBALPHA': dict(keys={
                 'VIBALPHA': {'size': '3 3',
                              'rowlabels': 'Q1 Q2 Q3',
                              'columnlabels': 'A(y) B(z) C(x)',
-                             'values': '0.16758 0.21026 0.10976 -2.90176 '
-                                       '-0.03445 0.10798 0.81126 0.05774 '
+                             'values': '-2.90176 -0.03445 0.10798 0.16758 '
+                                       '0.21026 0.10976 0.81126 0.05774 '
                                        '0.09576',
                              'units': 'cm-1'},
             }),
@@ -3903,6 +3905,8 @@ KNOWN_SILENT_SCRIPTS = {
                              'stores the step as not converged (#706).',
     'qe.frametime': 'Only stashes the time of an MD frame; qe.geomtrace '
                     'publishes it with the positions (#153).',
+    'gaussian-16.anharmorder': 'Only leaves the anharmonic mode numbering for '
+                               'gaussian-16.vibalpha.',
     'gaussian-16.routeflag': 'Only leaves a flag file for gaussian-16.excited '
                              'and gaussian-16.energy (Opt TD, #521).',
     'gaussian-16.null': 'A deliberate no-op; the entry exists only to consume '

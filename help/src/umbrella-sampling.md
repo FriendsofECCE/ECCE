@@ -102,7 +102,7 @@ reason when it failed. It follows the job while it runs.
 - With other settings (the number of steps, for example), all windows are run
   from the beginning, in a new calculation; the results of the earlier one are
   kept, and ECCE names it. To compute the same windows once
-  more, use **Duplicate for Rerun**.
+  more, use **Duplicate** (right-click menu or Edit menu).
 - **Reconnect** keeps the finished windows too.
 - When a file of a finished window does not arrive whole, ECCE does not store
   it. The message of the calculation names the file, and the table shows the

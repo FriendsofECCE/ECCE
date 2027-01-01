@@ -4,7 +4,7 @@ After ECCE has been closed, restarted or has lost its connection to a
 compute machine, a calculation can be left in the state **Waiting for Login**,
 or **Submitted** or **Running** without anything following the job. **Run
 Mgmt > Reconnect Selected...** in the Organizer reconnects several such
-calculations in one step. It does the same as **Run Mgmt > Reconnect** (or the
+calculations in one step. It does the same as **Run Mgmt > Reconnect Job Monitoring** (or the
 **Reconnect** button of the Progress box) does for one calculation.
 
 ## Reconnecting

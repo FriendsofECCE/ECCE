@@ -2614,7 +2614,7 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
       f << "modes " << nm << "\n";
       for (int m = 0; m < nm; m++) {
          f << vec->value(m) << "\n";
-         if (vec->value(m) < 0) imaginary++;
+         if (VibFrequency::isImaginary(vec->value(m))) imaginary++;
          for (int a = 0; a < nat; a++)
             f << vib->value(m, a, 0) << " " << vib->value(m, a, 1) << " "
               << vib->value(m, a, 2) << "\n";
@@ -2697,7 +2697,7 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
          //  would climb back. Off one of several imaginary modes it is still
          //  the search that is wanted.
          GUIValue *find = g->get("ES.Runtype.GeomOpt.SearchFor");
-         if (find && (mode < 0 || (imaginary == 1 && vec->value(mode) < 0)))
+         if (find && (mode < 0 || (imaginary == 1 && VibFrequency::isImaginary(vec->value(mode)))))
             find->setValue(string("Minimum"));
          ic->guiparams(g);
          delete g;

@@ -8,12 +8,22 @@ from gaussian_16_parse import stdin, search, emit, number, sys, re
 if len(sys.argv) < 3 or not search(rb"Energy", sys.argv[2].encode(), re.I):
     sys.exit(0)
 points = []  # [kind, value, energy, geometry rows]
-prev, inside = b"", False
+inside = False
+# Gaussian wraps a title over 70 columns onto indented lines, which can put
+# the marker's value on a line of its own: the lines between two dash lines
+# are read as one title (a continuation line's first space is the break).
+title = None
 for line in stdin:
-    m = search(rb"^\s+.*\becce-rigid-scan\s+(\w+)\s+(-?\d+(?:\.\d*)?)\s*$", line)
-    if m and search(rb"^\s+-{10,}\s*$", prev):
-        points.append([m[1], number(m[2]), None, None])
-    prev = line
+    if search(rb"^\s+-{10,}\s*$", line):
+        m = title and search(rb"\becce-rigid-scan\s+(\w+)\s+(-?\d+(?:\.\d*)?)\s*$", b"".join(title))
+        if m:
+            points.append([m[1], number(m[2]), None, None])
+        title = []
+    elif title is not None:
+        text = line.rstrip(b"\r\n")
+        title.append(text[1:] if title else text)
+        if len(title) > 6:
+            title = None
     if not points:
         continue
     cur = points[-1]

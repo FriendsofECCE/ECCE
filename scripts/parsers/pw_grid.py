@@ -55,7 +55,7 @@ def recommend(cell, atoms, metal):
             grid.append(max(1, math.ceil(round(reach / height, 2))))
     if len(empty) == 3:
         return grid, 'a molecule in a box: Gamma point only'
-    why = '%s: points at most %s per Å apart' % (('metal', '0.13') if metal else ('insulator', '0.32'))
+    why = '%s: points at most %.2f per Å apart' % ('metal' if metal else 'insulator', 2 * math.pi / reach)
     if empty:
         why += '; empty space along ' + ' and '.join(empty)
     return grid, why

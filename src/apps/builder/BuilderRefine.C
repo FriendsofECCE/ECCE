@@ -98,6 +98,14 @@ vector<double> coordinatesOf(SGFragment *frag)
   return xyz;
 }
 
+vector<string> symbolsOf(SGFragment *frag)
+{
+  vector<string> out;
+  for (size_t i = 0; i < frag->numAtoms(); i++)
+    out.push_back(frag->atomRef(i)->atomicSymbol());
+  return out;
+}
+
 string lower(string s)
 {
   for (char& c : s) c = (char)std::tolower((unsigned char)c);
@@ -341,6 +349,7 @@ void Builder::startRefine(bool interactive)
   p_refineCharge = charge;
   p_refineElements = elements;
   p_refineStart = xyz;
+  p_refineFragCharge = frag->charge();
   if (!p_refineTimerBound) {
     p_refineTimerBound = true;
     p_refineTimer.SetOwner(this, wxWindow::NewControlId());   // the script timer shares this owner
@@ -378,8 +387,11 @@ void Builder::refineTick()
     return;
   }
   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  //  An element or charge changed in place keeps every coordinate, and the
+  //  result is then for another molecule (H changed to Cl keeps C-H 1.09 A).
   if (!frag || frag->numAtoms() != p_refineElements.size() ||
-      coordinatesOf(frag) != p_refineStart) {
+      coordinatesOf(frag) != p_refineStart || symbolsOf(frag) != p_refineElements ||
+      frag->charge() != p_refineFragCharge) {
     endRefine("discarded",
               "The structure changed while Refine ran; the result was not applied.");
     return;
