@@ -138,7 +138,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
 
 [DOS][DOSALPHA][DOSBETA][VALENCETOP][CONDUCTIONBOTTOM]  Script=qe.bands  Freq=last  Skip=0  Lines=-
   Begin=^ECCE density of states:
-  End=^\s+Writing output data file
+  End=^\s+Writing (?:output data file|\S+ to output data dir)
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=919 fed=1043 rc=0 first-fed='ECCE density of states: 8 8 8 0.2'
     key: DOS
