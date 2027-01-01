@@ -260,6 +260,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ORCA 6.1.1: no orca_scf next to orca (Find), and the Intel Mac build needs macOS 12.3](orca-6-companion-file-and-macos-minimum.md)
 - [Example calculations ship as program outputs; File > Open Example Calculations imports a fresh copy (and MOPAC has an importer)](example-calculations-are-outputs-not-stored-calcs.md)
 - [Example import copies a pre-parsed calculation; the parse is the fallback (#448)](example-import-copies-the-preparsed-calculation.md)
+- [A copied example's thumbnail is Parameters/Thumbnail.jpeg: the top-up must ignore it there (#1434)](example-copy-thumbnail-is-in-parameters.md)
 - [Example notes are keyed by calculation name; a repeated name takes the wrong note (#784)](example-notes-are-keyed-by-calc-name.md)
 - [An example workflow step that failed to import was lost silently and stayed lost (#954)](example-workflow-step-lost-stays-lost-954.md)
 - [A property stored with no values is an empty element; reading one used to end the app (#429)](an-empty-stored-property-element-crashed-its-reader.md)

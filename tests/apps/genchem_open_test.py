@@ -10,7 +10,8 @@ fresh    a new user: File > Open Example Calculations > General Chemistry
          (the `examples genchem` hook); every calculation with results is
          opened.
 upgrade  a user of 9.7.x (v9.7.4 by its commit; ECCE_UPGRADE_FROM=<commit>
-         for another): Examples/General_Chemistry as that version copied it
+         for another; --from REV for that one only, the 9.6 arm):
+         Examples/General_Chemistry as that version copied it
          (its stored copies, topics, exampleSet and preference), then the
          first start tops it up (#1434).  Every copy still of the old
          version is opened, and one current copy per topic: the other current
@@ -68,6 +69,7 @@ OPEN_LIMIT = float(os.environ.get("ECCE_GENCHEM_OPEN_LIMIT", "30"))
 PANEL_WAIT = 500       # ms after each row is opened
 MO_WAIT = 6000         # ms for orbital 1's surface
 RESTART_EVERY = 40
+FROM = None         # --from: that release only
 # Every row is walked for the first calculations of a set of property files;
 # the later ones of the set (same panels, other data) only draw orbital 1 and
 # export their spectrum or bands.  A full walk is ~45 s a tab, and 149 of
@@ -353,8 +355,11 @@ def fillAndOpen(op, local):
         op.check(calc, label(calc, proj))
 
 
+THUMB = os.path.join(HERE, "fixtures", "calc-water-vib", "Parameters", "Thumbnail.jpeg")
+
+
 def oldRelease():
-    for rev in OLD:
+    for rev in [FROM] if FROM else OLD:
         if rev and subprocess.run(["git", "cat-file", "-e", rev + "^{commit}"], cwd=REPO,
                                   stderr=subprocess.DEVNULL).returncode == 0:
             return rev
@@ -399,6 +404,9 @@ def oldProject(rev, local, work):
     # (without createdWith a calculation is read in the layout before 4.0
     # and shows no structure) and the Organizer's note as its annotation.
     release = git("show", rev + ":data/client/config/Version").decode().split()[0]
+    # 9.6 and earlier did not stamp their copies
+    stamped = "exampleStamp" in git("show", rev + ":src/dsm/edsiimpl/StoredCalcCopy.C").decode(
+        "utf-8", "replace") + calcmgr
     notes = oldNotes(calcmgr)
     proj = os.path.join(local, PROJECT)
     folder(os.path.join(local, "Examples"))
@@ -427,8 +435,13 @@ def oldProject(rev, local, work):
                                         open(os.path.join(d, f[:-3]), "wb") as out:
                                     shutil.copyfileobj(packed, out)
                                 os.remove(os.path.join(d, f))
-                    extra = [("exampleStamp", stamp), ("createdWith", release),
-                             ("currentVersion", release)]
+                    # the picture the Viewer rendered after the copy
+                    params = os.path.join(topic, calc, "Parameters")
+                    if os.path.isdir(params):
+                        shutil.copyfile(THUMB, os.path.join(params, "Thumbnail.jpeg"))
+                    extra = [("createdWith", release), ("currentVersion", release)]
+                    if stamped:
+                        extra.append(("exampleStamp", stamp))
                     note = notes.get(os.path.basename(topic) + "/" + calc, notes.get(calc))
                     # 9.8 drops the Lewis topic (#577): its untouched copies go with
                     # the top-up, this one, a student's annotation on it, stays.
@@ -474,11 +487,11 @@ def shippedPlaces():
 def upgrade(display, root, data):
     rev = oldRelease()
     if rev is None:
-        print("SKIP: no 9.7 commit in this clone (ECCE_UPGRADE_FROM)")
+        print("SKIP: no %s in this clone" % (FROM or "9.7 commit (ECCE_UPGRADE_FROM)"))
         return SKIP
     local = os.path.join(data, "users", "local")
     version, made = oldProject(rev, local, os.path.join(root, "old"))
-    print("9.7 project from %s: exampleSet %s, %d calculations" % (rev[:9], version, len(made)))
+    print("old project from %s: exampleSet %s, %d calculations" % (rev[:9], version, len(made)))
     lewis = os.path.join(local, PROJECT, LEWIS)
     prefs = os.path.join(os.environ["ECCE_REALUSERHOME"], ".ECCE")
     os.makedirs(prefs, exist_ok=True)
@@ -532,11 +545,12 @@ def upgrade(display, root, data):
         # A copy 9.7 made and nobody touched is replaced where the set still
         # ships that example; the copies of dropped examples went above.
         places = shippedPlaces()
+        # Unstamped: a copy of 9.6 or earlier, which made no stamp.
         stale = sorted(label(c, proj) for c in viewable(proj)
-                       if label(c, proj) in places and meta(c, "exampleStamp")
+                       if label(c, proj) in places
                        and meta(c, "exampleStamp") not in now.get(os.path.basename(c), ()))
         if stale:
-            fail("the top-up kept untouched 9.7 copies of examples it ships", ", ".join(stale))
+            fail("the top-up kept untouched old copies of examples it ships", ", ".join(stale))
         print("opening %d calculations" % len(pick), flush=True)
         for calc in pick:
             op.check(calc, label(calc, proj))
@@ -549,7 +563,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--arm", choices=("fresh", "upgrade"), default="fresh")
     parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--from", dest="rev", help="the old release, only that one")
     args, rest = parser.parse_known_args()
+    global FROM
+    FROM = args.rev
     box = {}
 
     def checkApp(display, name, results, verbose=False):
