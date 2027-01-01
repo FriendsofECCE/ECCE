@@ -125,7 +125,7 @@ jobs:
         run: tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.deb
 
       # ecce-qm is in the client package, stripped, and gives ORCA's energies.
-      - name: ecce-qm in the package
+      - name: ecce-qm and the commit (BuildId) in the package
         run: |
           d=$(mktemp -d)
           ls -l build-cmake/*.deb
@@ -135,6 +135,7 @@ jobs:
           file "$q" || true
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
           python3 tools/packs/package_check.py "$(dirname "$q")/.."
+          tests/packaging/build-id.sh "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -214,7 +215,7 @@ jobs:
         run: tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.deb
 
       # ecce-qm is in the client package, stripped, and gives ORCA's energies.
-      - name: ecce-qm in the package
+      - name: ecce-qm and the commit (BuildId) in the package
         run: |
           d=$(mktemp -d)
           ls -l build-cmake/*.deb
@@ -224,6 +225,7 @@ jobs:
           file "$q" || true
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
           python3 tools/packs/package_check.py "$(dirname "$q")/.."
+          tests/packaging/build-id.sh "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -291,7 +293,7 @@ jobs:
           command -v cpio >/dev/null || dnf install -y cpio
           tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.rpm
 
-      - name: ecce-qm in the client rpm
+      - name: ecce-qm and the commit (BuildId) in the client rpm
         run: |
           w=$PWD
           d=$(mktemp -d)
@@ -302,6 +304,7 @@ jobs:
           ls -l "$q"
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
           python3 tools/packs/package_check.py "$(dirname "$q")/.."
+          tests/packaging/build-id.sh "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -358,7 +361,7 @@ jobs:
           command -v cpio >/dev/null || dnf install -y cpio
           tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.rpm
 
-      - name: ecce-qm in the client rpm
+      - name: ecce-qm and the commit (BuildId) in the client rpm
         run: |
           w=$PWD
           d=$(mktemp -d)
@@ -369,6 +372,7 @@ jobs:
           ls -l "$q"
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
           python3 tools/packs/package_check.py "$(dirname "$q")/.."
+          tests/packaging/build-id.sh "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -571,6 +575,9 @@ jobs:
       # may name the runner's build tree or library prefix.
       - name: No build paths in ECCE.app
         run: tests/packaging/no-build-paths.sh /Users/runner dist/ECCE.app
+
+      - name: The commit (BuildId) in ECCE.app
+        run: tests/packaging/build-id.sh dist/ECCE.app/Contents/Resources/ecce
 
       # Oldest macOS the bundle can run on (#133): the step fails when any
       # Mach-O needs more than the deployment target or is not this runner's arch.
@@ -776,6 +783,11 @@ jobs:
         run: |
           cmake --install build > install.log 2>&1 || { tail -30 install.log; exit 1; }
           ls stage/ecce stage/ecce/bin
+
+      # The MSI and the zip are made from this tree.
+      - name: The commit (BuildId) in the installed tree
+        shell: msys2 {0}
+        run: tests/packaging/build-id.sh stage/ecce
 
       # The shell the job scripts run with, next to the apps (#133).
       - name: Bundle the POSIX shell
