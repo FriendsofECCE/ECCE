@@ -5379,6 +5379,17 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_examples_upgrade PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Every General Chemistry example opens in the Viewer, for a new user and
+  # after the top-up of a 9.7 copy: the students' first use of ECCE.
+  foreach(_arm fresh upgrade)
+    add_test(NAME apps_genchem_open_${_arm}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/genchem_open_test.py
+                     --arm ${_arm}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(apps_genchem_open_${_arm} PROPERTIES TIMEOUT 7200
+                         SKIP_RETURN_CODE 77 LABELS long)
+  endforeach()
   # A 9.4 user's state (local data, per-user data server, own server) after
   # the upgrade; skips (77) unless ECCE_TEST_OLD_HOME/ECCE_TEST_OLD_WRAPPERS
   # point at an installed 9.4.
