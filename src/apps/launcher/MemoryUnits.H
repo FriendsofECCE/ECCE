@@ -27,6 +27,14 @@ namespace MemoryUnits
     {
         return gb * MB_PER_GB;
     }
+
+    //  The largest whole GB within a queue's MB limit: rounded down, so the
+    //  request (GB x 1000 MB) never exceeds the node and the scheduler
+    //  refuses it. A limit under 1 GB leaves only 0 (no amount asked).
+    inline unsigned int maxGB(unsigned int limitMB)
+    {
+        return limitMB / MB_PER_GB;
+    }
 }
 
 #endif
