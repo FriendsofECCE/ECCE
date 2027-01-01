@@ -145,6 +145,7 @@ void DetailsPanel::build()
     const string& k = it.kind;
     if (k == "note" || k == "filenote") {
       wxStaticText *t = new wxStaticText(this, wxID_ANY, wxString::FromUTF8(it.label));
+      w.note = t->GetLabel();
       if (!it.compare.empty())   // a hint: quieter than the settings
         t->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
       w.w = t;
@@ -266,6 +267,37 @@ void DetailsPanel::build()
   }
   if (model_.minWidth) top->SetMinSize(wxSize(model_.minWidth, -1));
   SetSizer(top);
+  wrapNotes();
+}
+
+// A long note laid out as one line made a dialog wider than a laptop screen.
+// Notes wrap at the width the settings need, at least 400 and at most 660 px,
+// so a short dialog keeps a readable paragraph and none outgrows the screen.
+void DetailsPanel::wrapNotes()
+{
+  std::vector<wxWindow*> notes;
+  for (W& w : w_)
+    if (!w.note.empty() && w.w->IsShown()) notes.push_back(w.w);
+  for (wxWindow *n : notes) n->Hide();
+  const int settings = GetSizer()->GetMinSize().x;
+  for (wxWindow *n : notes) n->Show();
+  noteWidth_ = std::min(std::max(settings, FromDIP(400)),
+                        std::max(FromDIP(660), model_.minWidth));
+  for (W& w : w_)
+    if (!w.note.empty()) {
+      wxString text = w.note;
+      w.note.clear();
+      setNote(w, text);
+    }
+}
+
+void DetailsPanel::setNote(W& w, const wxString& text)
+{
+  if (w.note == text) return;
+  w.note = text;
+  wxStaticText *t = static_cast<wxStaticText*>(w.w);
+  t->SetLabel(text);
+  if (noteWidth_ > 0) t->Wrap(noteWidth_);
 }
 
 void DetailsPanel::buildFooter()
@@ -354,8 +386,7 @@ void DetailsPanel::itemUpdated(int i)
     }
     c->SetStringSelection(wxString::FromUTF8(it.value));
   } else if (k == "note" || k == "filenote") {
-    wxString l = wxString::FromUTF8(it.label);
-    if (w.w->GetLabel() != l) w.w->SetLabel(l);
+    setNote(w, wxString::FromUTF8(it.label));
   } else if (k == "int") {
     wxSpinCtrl *s = (wxSpinCtrl*)w.w;
     if (s->GetValue() != atoi(it.value.c_str()))

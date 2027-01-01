@@ -2,7 +2,7 @@
 type: map
 title: ".dlg grammar and the engine behind it: what each line means and which Python behaviour it reproduces"
 area: codereg
-paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "scripts/codereg/nedtheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/grammar_fragment.dlgi", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
+paths: ["tests/dialogs/width_test.py", "src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "scripts/codereg/nedtheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/grammar_fragment.dlgi", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
 issues: [411, 1277, 1340, 1483]
 ---
 Engine: `src/wxgui/details/` = `DetailsRules` (line parser, expressions, ranges,
@@ -123,6 +123,9 @@ whenever the field was emptied, the engine defaults once.
 A `note` label takes `\n` for a line break, and any `$name` that is not an argv
 name follows the settings and counts live (`$nBasis elements`; a name with dots
 cannot be written there). `note label=" "` is an empty cell (AddSpace).
+A note wraps at the width the settings need (the notes hidden), at least 400
+and at most 660 px or `minwidth`; ctest `details_width` fails when any .dlg
+wants more than 1000 px in any of its .edml contexts.
 
 Not done yet: no C++ hook registry.
 
