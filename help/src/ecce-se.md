@@ -251,7 +251,11 @@ other than by the new X-H bond (for example when the proton moved to another ato
 or a bond broke), if it is above the energy window, or if it is the same
 structure as a lower one: sites that the symmetry of the molecule makes equal
 count once. The output lists the atom that took the proton for each
-structure under `protonation_sites`.
+structure under `protonation_sites`, followed by all the atoms whose sites the
+symmetry makes equal to it (in pyridine, the two carbon atoms next to the
+nitrogen share one row that names both). Every
+site tried is either listed or counted in the output under the reason it was
+dropped.
 
 For 4-aminopyridine, the ring nitrogen is the lowest site, in the gas phase and
 in water, and the amine nitrogen is higher; a window of 120 kJ/mol may not reach

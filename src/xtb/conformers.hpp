@@ -41,6 +41,8 @@ std::string bondChanges(const Molecule& mol, const Graph& before, const Graph& a
 // Smallest RMSD (angstrom, all atoms) over the exchanges of like atoms that
 // put every atom within 0.5 angstrom; negative if none does. mirror: b is reflected.
 double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirror);
+// The same with a and b numbered differently (ga, gb: their graphs, of one shape).
+double matchRmsd(const Molecule& a, const Molecule& b, const Graph& ga, const Graph& gb, bool mirror);
 Eigen::Vector3d rotationalConstants(const Molecule& mol);  // cm-1, descending, for comparisons; 0: linear
 
 struct SearchOptions {

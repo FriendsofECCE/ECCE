@@ -2344,7 +2344,10 @@ the structures (proton = last atom) and the results (`TE`, `MULLIKEN`) carry
 charge + 1, and the import gives the new charge. Results as for the conformer
 search: `Props/GEOMTRACE` and `Props/CONFREL` (kcal/mol), lowest first; the
 output's `protonation_sites` block names the atom that took the proton for each
-rank. Test: `eccese_protonation`.
+rank, then (fourth column, comma-separated) all atoms whose sites the symmetry
+makes equal to it, counted once. protonation_candidates = conformer_duplicates +
+conformer_above_window + conformer_bonds_changed + conformer_not_converged +
+conformers_found. Test: `eccese_protonation`.
 
 ECCE-SE tautomers (#1586): `runtype="Tautomers"` (input `runtype tautomerize`, or
 `ecce-se FILE.xyz --tautomerize [KJ/MOL]`), key `ES.Runtype.ECCESE.TautomerWindow`

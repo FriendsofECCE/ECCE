@@ -18,9 +18,18 @@ output blocks, so `GEOMTRACE` and `CONFREL` come from the same `begin conformer`
 * **A structure is kept only if its bonds are the molecule's plus the new X-H**
   (`bondGraph` equality); a proton that moved on is dropped and counted in
   `conformer_bonds_changed`.
-* **Equal sites are removed after the optimisation** (same bond graph, energy,
-  rotational constants and `matchRmsd`), not before: the lone-pair direction of
+* **Equal sites are removed after the optimisation** (same atom kinds as a multiset, energy,
+  rotational constants and `matchRmsd` with each side's own graph, rotation or mirror),
+  not before: the lone-pair direction of
   two symmetric atoms need not be the same start.
 * The default window is 120 kJ/mol (ECCE-SE's windows are kJ/mol); CREST's is
   30 kcal/mol. A weakly basic site such as the amine N of 4-aminopyridine can lie
   outside it; the test uses 400.
+* **`Graph ==` compares bond lists by atom number**, so two protonated
+  structures with the proton on symmetric atoms (C2/C6 of pyridine) never compare
+  equal that way; compare `kind` multisets and match with the two-graph
+  `matchRmsd`. The tautomer search still uses `Graph ==` for its duplicates.
+* **The drop counters are not reset between the rough and the tight pass**: a
+  start dropped by the rough one (acetamide's C-protonation) would vanish from
+  the counts; candidates = duplicates + above window + bonds changed + not
+  converged + found.
