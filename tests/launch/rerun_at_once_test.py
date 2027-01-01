@@ -6,8 +6,10 @@ a new launch puts its own monitor there at once, and an old store that still
 removes its monitor files then takes the new job's with them (the new monitor
 dies, the job waits). The reason of an Incomplete job is there with the state.
 
-The store's `rm` of its monitor files is made slow (4 s, through the session's
-PATH) so that the order shows every time, not only on a busy machine.
+The store's `rm` of its monitor files is made slow (4 s) so that the order
+shows every time, not only on a busy machine. The login puts the machine's
+own folders (RefMachine::shellPathFor, always /bin first) before PATH, so the
+slow rm goes in the registration's qmgrPath, which comes first of them.
 
     tests/launch/rerun_at_once_test.py [--build DIR] [--server] [--keep]
 
@@ -50,18 +52,14 @@ FINAL = ("completed", "unsuccessful", "failed", "killed", "system_failure", "wai
 
 
 def slowRm(s, log):
-    """$ECCE_HOME/scripts, first on the session's PATH, gets a slow rm."""
-    scripts = os.path.join(s.home, "scripts")
-    real = os.path.realpath(scripts)
-    if os.path.islink(scripts):
-        os.unlink(scripts)
-        os.mkdir(scripts)
-        for name in os.listdir(real):
-            os.symlink(os.path.join(real, name), os.path.join(scripts, name))
-    own = os.path.join(scripts, "rm")
+    """A folder with only a slow rm in it, for the machine's qmgrPath."""
+    bindir = os.path.join(s.state, "slow-rm")
+    os.makedirs(bindir, exist_ok=True)
+    own = os.path.join(bindir, "rm")
     with open(own, "w") as h:
         h.write(SLOW_RM % log)
     os.chmod(own, 0o755)
+    return bindir
 
 
 def untilFinal(s, url, seconds=180):
@@ -91,8 +89,8 @@ def main():
         h.write(CODE % (flag, flag))
     os.chmod(code, 0o755)
     rmlog = os.path.join(s.state, "slow-rm.log")
-    slowRm(s, rmlog)
-    s.registerMachine("localhost", "Shell", {"CP2K": code})
+    slowBin = slowRm(s, rmlog)
+    s.registerMachine("localhost", "Shell", {"CP2K": code}, config={"qmgrPath": slowBin})
     deck = os.path.join(s.state, "a.cp2kin")
     with open(deck, "w") as h:
         h.write("&GLOBAL\n  RUN_TYPE ENERGY\n&END GLOBAL\n")
