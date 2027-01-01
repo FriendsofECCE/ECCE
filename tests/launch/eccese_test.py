@@ -24,7 +24,12 @@ sys.path.insert(0, HERE)
 
 import onejob  # noqa: E402
 from onejob import REPO, check, harness, numbers, same, say  # noqa: E402
-from dock_test import CROWN  # noqa: E402
+# tests/apps has a dock_test.py too and onejob puts it first on the path.
+import importlib.util  # noqa: E402
+_spec = importlib.util.spec_from_file_location("launch_dock_test", os.path.join(HERE, "dock_test.py"))
+_dock = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_dock)
+CROWN = _dock.CROWN
 
 PARSERS = os.path.join(REPO, "scripts", "parsers")
 OUT = "eccese.seout"
