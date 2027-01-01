@@ -8798,6 +8798,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_refine PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # How long Clean and Refine take for 10 to 100 atoms (#1616): a measurement,
+  # run by hand (ctest -R apps_refine_timing), so labelled manual and long.
+  add_test(NAME apps_refine_timing
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/refine_timing_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_refine_timing PROPERTIES TIMEOUT 3000
+                       SKIP_RETURN_CODE 77 LABELS "manual;long")
   # Build > Solvate: water round methanol, saved and undone (#1118).
   add_test(NAME apps_builder_solvate
            COMMAND ${PYTHON3_EXECUTABLE}

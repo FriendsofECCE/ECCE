@@ -3,6 +3,7 @@
 /// in the background; the result is one undoable step.
 
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -36,6 +37,9 @@ using std::vector;
 namespace {
 
 const size_t MANY_ATOMS = 300;    // above, the optimiser may take minutes
+
+//  When Refine was pressed, for the script's `refinetime` line.
+std::chrono::steady_clock::time_point refinePressed;
 
 }
 
@@ -169,6 +173,7 @@ bool Builder::refineOffered(string& tip)
 void Builder::endRefine(const string& outcome, const string& message)
 {
   p_refineTimer.Stop();
+  const int steps = p_refineProc ? p_refineProc->steps : 0;
   if (p_refineProc) {
     if (p_refineProc->done) {
       delete p_refineProc;
@@ -194,8 +199,13 @@ void Builder::endRefine(const string& outcome, const string& message)
   }
   string text = message;
   for (char& c : text) if (c == '\n') c = ' ';
-  if (getenv("ECCE_BUILDER_SCRIPT"))
+  if (getenv("ECCE_BUILDER_SCRIPT")) {
+    //  From the press to the structure shown, as the user waits for it.
+    fprintf(stderr, "BUILDER: refinetime %.3f steps=%d\n",
+            std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                          refinePressed).count(), steps);
     fprintf(stderr, "BUILDER: refine %s %s\n", outcome.c_str(), text.c_str());
+  }
   if (p_refineInteractive) {
     if (outcome == "applied") wxLogMessage("%s", wxString::FromUTF8(text.c_str()));
     else showMessage(text, true);
@@ -230,6 +240,7 @@ void Builder::startRefine(bool interactive)
 {
   p_refineInteractive = interactive;
   if (p_refineProc) return;
+  refinePressed = std::chrono::steady_clock::now();
   auto refuse = [&](const string& why) { endRefine("refused", why); };
 
   const CodeEntry opt = ResourceDescriptor::getResourceDescriptor().getQuickOptimiser();

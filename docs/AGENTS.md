@@ -2281,7 +2281,9 @@ replaced; the first word is a program in `$ECCE_HOME/bin`), `quickOptimiserName`
 (shown in the tooltip) and `quickOptimiserMaxZ` (0: no limit). No installed pack
 with one: the button is disabled. Script: `refine` (waits, then prints
 `BUILDER: refine applied|refused|failed|cancelled|discarded MESSAGE`), `refinestate`
-(`enabled=` and `tip=`), `refinecancel`.
+(`enabled=` and `tip=`), `refinecancel`; `refine` also prints `BUILDER: refinetime SECONDS
+steps=N` (press to structure shown) and `clean` prints `BUILDER: cleantime SECONDS`.
+Timings for 10 to 100 atoms: ctest `apps_refine_timing` (labels manual;long).
 
 ECCE-SE transition states (#1547): ECCE-QM's TS search, IRC, held coordinates and
 scan on GFN2-xTB, with ECCE-QM's input words and output blocks (`ts_path`,

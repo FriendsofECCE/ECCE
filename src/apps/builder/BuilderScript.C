@@ -1546,8 +1546,12 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         }
         delete all;
       } else if (w[0] == "clean") {
-        //  The Clean command of the viewer's menu, with its default settings.
+        //  The Clean command of the viewer's menu, with its default settings.  It runs
+        //  in the foreground, so the seconds it took are printed.
+        const auto started = std::chrono::steady_clock::now();
         execute(new CleanCmd("Force Field Clean", getSG(), 0));
+        fprintf(stderr, "BUILDER: cleantime %.3f\n", std::chrono::duration<double>(
+                    std::chrono::steady_clock::now() - started).count());
       } else if (w[0] == "refine") {
         //  Like the button; the script waits for the outcome line.
         startRefine(false);
