@@ -22,6 +22,19 @@ TAKES = {'ECCE-QM', 'GAMESS-UK', 'Gaussian-03', 'Gaussian-09', 'Gaussian-16',
 # fixed atoms never reached the GAMESS-UK input
 NEW = {'LAMMPS': (('Geometry', 'Molecular Dynamics'), 'bond, angle, torsion'),
        'GAMESS-UK': (('Geometry', 'GeoVib'), 'fixed')}
+# Codes newer than the old rule, with the reasons they give; ai.eccese writes
+# the held coordinates for a Geometry run only.
+LATER = {'ECCE-SE': {
+    'GeoVib': 'not used by a GeoVib run (frequencies need an unconstrained minimum)',
+    'Transition State*': 'not used by a transition-state search',
+    'IRC': 'not used by an IRC'}}
+
+
+def later_answer(code, runtype):
+    for pattern, reason in LATER[code].items():
+        if runtype == pattern or (pattern.endswith('*') and runtype.startswith(pattern[:-1])):
+            return reason
+    return 'used' if runtype == 'Geometry' else not_used_text(runtype)
 
 
 def not_used_text(runtype):
@@ -65,14 +78,15 @@ def main():
         got = answers(text('ConstraintKinds'), text('ConstraintRuntypes'),
                       text('ConstraintsNotUsed'), names)
         runtypes, left = NEW.get(code, (None, ''))
-        want = {n: old_answer(code, n) if runtypes is None else
+        want = {n: later_answer(code, n) if code in LATER else
+                old_answer(code, n) if runtypes is None else
                 'used' if n in runtypes else not_used_text(n) for n in names}
         want['leftOut'] = left
         kinds = text('ConstraintKinds')
         if not kinds:
             print('FAIL %s: no ConstraintKinds' % code)
             bad += 1
-        if (kinds != 'none') != (code in TAKES or code in NEW):
+        if (kinds != 'none') != (code in TAKES or code in NEW or code in LATER):
             print('FAIL %s: ConstraintKinds is %r' % (code, kinds))
             bad += 1
         for n in want:
