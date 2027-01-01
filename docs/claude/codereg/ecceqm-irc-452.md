@@ -10,8 +10,9 @@ Hessian there (the one frequency runs use), then each direction leaves along
 the imaginary mode, Gonzalez-Schlegel steps in mass-weighted Cartesians
 (constrained minimum on a sphere of radius step/2 about a pivot half a step
 downhill, Bofill-updated Hessian, translation and rotation projected out).
-Keywords: `irc_step` (0.1 bohr*sqrt(amu)), `irc_max_points` (20 per
-direction), `irc_direction both|forward|backward`, `irc_hessian_every`.
+Keywords: `irc_step` (0.1 bohr*sqrt(amu)), `irc_max_points` (0 per
+direction: to a minimum under `irc_ceiling`, (5 + atoms)/step points; a number
+is the ceiling; `irc_end forward minimum|ceiling|stopped` in the output), `irc_direction both|forward|backward`, `irc_hessian_every`.
 A direction ends at rms/max gradient 5e-4/2e-3 (ORCA's) once the gradient
 has also fallen to half the largest one met on the path and the last step
 lowered the energy by under 1e-6 Eh (a slowly falling plateau is not a
@@ -34,7 +35,7 @@ the mode is positive; the sign of an eigenvector means nothing.
   in the middle). `begin irc_table` is rewritten after every point
   (`Frequency=last`), the `irc_geometry` blocks come once at the end, in path
   order; an aborted run has the table but no structures.
-* Progress box: `progress irc point=k/N` (N = directions * max points; k is the
+* Progress box: `progress irc point=k/N` (N = directions * irc_ceiling; k is the
   real count. A final line adds `ended: forward 33 points, <reason>; ...`). The stage is named `irc`.
 * A Run type named `IRC`, like ORCA's; not offered for a single atom. No
   constraints or dummy atoms. Step, max points and direction are in the

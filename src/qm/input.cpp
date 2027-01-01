@@ -509,8 +509,8 @@ Input parse_input(std::istream& in) {
   if (r.runtype == RunType::IRC) {
     if (!r.opt.constraints.empty() || r.mol.without_dummies().atoms.size() != r.mol.atoms.size())
       throw Error("runtype irc takes no constraints and no dummy atoms");
-    if (r.irc.step <= 0 || r.irc.max_points < 1 || r.irc.hessian_every < 0)
-      throw Error("irc_step must be positive, irc_max_points at least 1 and irc_hessian_every not negative");
+    if (r.irc.step <= 0 || r.irc.max_points < 0 || r.irc.hessian_every < 0)
+      throw Error("irc_step must be positive, irc_max_points 0 (automatic) or more and irc_hessian_every not negative");
   }
   if (r.opt.ts_mode < 0) throw Error("ts_mode must be 1 or more");
   if (r.opt.has_ts_follow) {

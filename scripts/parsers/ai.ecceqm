@@ -84,8 +84,11 @@ class EcceQM(Generator):
         if rt in REFINE_RUNTYPES and window and numeric(window) > 0:
             lines.append(b'refine_window ' + window)
         if rt == b'IRC':
-            lines.extend([b'irc_max_points ' + (v('ES.Runtype.IRC.MaximumStepsValue') or b'20'),
-                          b'irc_step ' + (v('ES.Runtype.IRC.StepSize') or b'0.1'),
+            # 0 or empty: the engine runs to a minimum, its ceiling set by the size.
+            points = v('ES.Runtype.IRC.MaximumStepsValue').strip()
+            if points.isdigit() and int(points) > 0:
+                lines.append(b'irc_max_points ' + points)
+            lines.extend([b'irc_step ' + (v('ES.Runtype.IRC.StepSize') or b'0.1'),
                           b'irc_direction ' + (v('ES.Runtype.IRC.Direction').lower() or b'both')])
             every = v('ES.Runtype.IRC.HessianEvery')
             if every and numeric(every) > 0:

@@ -69,7 +69,8 @@
 //   irc_hessian_every <n>        runtype irc: reaction path from the transition
 //                                state in the editor, Gonzalez-Schlegel steps of
 //                                x bohr*sqrt(amu) (0.1), at most n points per
-//                                direction (20), Hessian updated (0) or
+//                                direction (0: until a minimum, with a ceiling
+//                                from the size), Hessian updated (0) or
 //                                recomputed every n points
 //   ts_hessian_every <n>         ts: recompute the Hessian every n steps
 //                                (default 1 where the Hessian is analytic,

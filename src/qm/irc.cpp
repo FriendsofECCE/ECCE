@@ -94,6 +94,17 @@ void bofill(Mat& H, const Vec& s, const Vec& dg) {
 
 }  // namespace
 
+int irc_ceiling(const IrcOptions& opt, int atoms) {
+  if (opt.max_points > 0) return opt.max_points;
+  return static_cast<int>(std::ceil((5.0 + atoms) / opt.step - 1e-9));
+}
+
+const char* irc_end_word(const std::string& why) {
+  if (why.find("minimum reached") != std::string::npos) return "minimum";
+  if (why.find("ceiling") != std::string::npos) return "ceiling";
+  return "stopped";
+}
+
 std::vector<IrcPoint> irc_path(const Molecule& ts, const Mat& Hcart, int sign, const IrcOptions& opt,
                                const std::function<OptEval(const Molecule&)>& eval,
                                const std::function<Mat(const Molecule&)>& hessian,
@@ -143,7 +154,7 @@ std::vector<IrcPoint> irc_path(const Molecule& ts, const Mat& Hcart, int sign, c
   Vec g = mw_grad(cur);
   double s_total = 0;
   double peak_rms = 0;   // largest gradient met on the path: a minimum is where it has fallen
-  if (why) *why = "max points";
+  if (why) *why = "ceiling of points reached";
 
   // A start structure off the saddle (another program's or level's TS) makes
   // the two branches leave from a slope, and both can run into the same
@@ -167,7 +178,8 @@ std::vector<IrcPoint> irc_path(const Molecule& ts, const Mat& Hcart, int sign, c
   Vec last_step = sign * mode;   // the way the path went last; a reversal means it turned back
   int unconverged = 0;
 
-  for (int k = 0; k < opt.max_points; ++k) {
+  const int ceiling = irc_ceiling(opt, N);
+  for (int k = 0; k < ceiling; ++k) {
     if (k > 0 && opt.hessian_every > 0 && k % opt.hessian_every == 0)
       H = P * weight_hessian(hessian(to_molecule(y)), sm) * P;
     double len = opt.step;

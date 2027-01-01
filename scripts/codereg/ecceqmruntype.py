@@ -113,11 +113,11 @@ class EcceqmRunTypePanel(EccePanel):
         if EcceGlobals.RunType == "IRC":
             ircSizer = EcceBoxSizer(self, label="Reaction Path", cols=1)
             self.ircSteps = EcceSpinCtrl(self,
-                                         hardRange="[1..)",
-                                         softRange="[1..200]",
+                                         hardRange="[0..)",
+                                         softRange="[0..500]",
                                          name="ES.Runtype.IRC.MaximumStepsValue",
-                                         default=20,
-                                         label="Max points per direction:",
+                                         default=0,
+                                         label="Max points per direction (0: automatic):",
                                          export=1)
             ircSizer.AddWidget(self.ircSteps)
             #  The step is a real number; a spin control takes whole numbers only.
