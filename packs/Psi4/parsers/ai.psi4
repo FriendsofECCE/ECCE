@@ -16,6 +16,8 @@ CC_INTEGRALS = {b'Conventional': (b'pk', b'conv'), b'Density fitting': (b'df', b
 # The parts of a CC energy, as Psi4 names its variables; psi4.results stores each one printed.
 CC_PARTS = ('SCF TOTAL ENERGY', 'MP2 TOTAL ENERGY', 'CCSD CORRELATION ENERGY', 'CCSD TOTAL ENERGY',
             '(T) CORRECTION ENERGY', 'CCSD(T) TOTAL ENERGY')
+# Psi4's GAUGE for each choice of the Optical Rotation box.
+GAUGES = {b'Length': b'length', b'Modified velocity': b'velocity'}
 
 
 class Psi4(Generator):
@@ -33,6 +35,8 @@ class Psi4(Generator):
         # The dialog greys the choice for other runs and theories; a value left over is not taken.
         self.td = (self.value('ES.Theory.TDDFT.Use') == b'1' and self.category in (b'SCF', b'DFT')
                    and runtype in (b'Energy', b'Geometry'))
+        self.optrot = (self.category == b'CC' and runtype == b'Property'
+                       and self.value('ES.Runtype.Polar.OptRot') != b'0')
         self.multiplicity = self.value('ES.ChemSys.Multiplicity') or self.value('ChemSys.Multiplicity') or b'1'
         # The menu holds a word for the multiplicity or its number.
         words = {b'singlet': b'1', b'doublet': b'2', b'triplet': b'3', b'quartet': b'4', b'quintet': b'5'}
@@ -89,7 +93,10 @@ class Psi4(Generator):
         if spin == b'r' and self.multiplicity != b'1':
             self.error(b'%s is for multiplicity 1; choose the unrestricted theory' % self.theory)
         lines.append(b'reference ' + spin + (b'ks' if self.category == b'DFT' else b'hf'))
-        if self.cc:
+        if self.theory == b'RCC2':
+            # CC2 linear response wants the exact integrals of the SCF.
+            lines.append(b'scf_type pk')
+        elif self.cc:
             # Psi4 has DF and Cholesky CC for an RHF reference only; the dialog offers no choice for UHF.
             kind = self.value('ES.Theory.CC.Integrals') if spin == b'r' else None
             kind = kind or b'Conventional'
@@ -115,14 +122,35 @@ class Psi4(Generator):
             lines.append(b't ' + (self.value('ES.Runtype.Vibration.Temperature') or b'298.15'))
             atm = float(self.value('ES.Runtype.Vibration.Pressure') or b'1')
             lines.append(b'p %g' % (atm * 101325))
+        if self.optrot:
+            lines += self.rotation()
         # No df_basis_* for a block: Psi4 then takes the fitting set of each element's
         # named set and def2-universal-jkfit / def2-qzvpp-ri for the written-out ones.
         own = self.basis + b'\n\n' if self.basis.startswith(b'basis {') else b''
         return own + b'set {\n' + b'\n'.join(lines) + b'\n}\n'
 
+    def rotation(self):
+        waves = (self.value('ES.Runtype.Polar.OptRotWavelengths') or b'589.3').replace(b',', b' ').split()
+        try:
+            if not waves or min(float(w) for w in waves) <= 0:
+                raise ValueError
+        except ValueError:
+            self.error(b'the wavelengths of the optical rotation are numbers in nm, such as 589.3 355')
+        gauge = GAUGES.get(self.value('ES.Runtype.Polar.OptRotGauge'), b'both')
+        return [b'gauge ' + gauge, b'omega [' + b', '.join(waves) + b', nm]']
+
     def Task(self, *args):
         if self.sapt:
             return b"energy('sapt0')"
+        if self.theory == b'RCC2':
+            # [alpha] at each wavelength of omega, in the gauges of GAUGE.
+            # The line after it closes the block psi4.desc reads; the energy
+            # line cannot, as it starts the energy's own block.
+            run = (b"properties('cc2', properties=['rotation'], return_wfn=True)\n"
+                   b"psi4.print_out('\\nECCE optical rotation done\\n')") if self.optrot \
+                else b"energy('cc2', return_wfn=True)"
+            return (b"E, wfn = %s\n"
+                    b"psi4.print_out('\\nECCE total energy = %%.10f\\n' %% E)" % run)
         method = {b'DFT': FUNCTIONALS.get(self.value('ES.Theory.DFT.XCFunctionals') or b'B3LYP'),
                   b'MP2': b'mp2', b'CC': self.theory[1:].lower()}.get(self.category, b'scf')
         if self.cc and method not in (b'ccsd', b'ccsd(t)'):

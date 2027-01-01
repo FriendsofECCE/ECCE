@@ -298,6 +298,15 @@ Frequency=last
 End=Job cpu
 [END]
 
+# Specific rotation per wavelength (Polar=OptRot, #878); a later job step's
+# block replaces the earlier one.
+[OPTROT]
+Script=gaussian-16.optrot
+Begin=Molar Mass =.*\[Alpha\]
+Frequency=last
+End=End of Minotr F\.D\. properties
+[END]
+
 [POLARIZ2][HYPERPOL1]
 Script=gaussian-16.db
 Begin= 1\\1\\GINC

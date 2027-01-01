@@ -43,8 +43,8 @@ WANT = {
     # New with the element: LAMMPS had neither; ECCE-MD and -PW have no old place in Preferences.
     'lammps_es': ('LAMMPS #c2185b', 'LAMMPS|Classical and reactive molecular dynamics and '
                   'minimisation with many force fields.|experimental', 'LAMMPS'),
-    'psi4_es': ('Psi4 #2f6f5e', 'Psi4|Interaction energies split into their parts (SAPT); HF, DFT, MP2, CCSD(T) '
-                'and excited states (TD-DFT).|',
+    'psi4_es': ('Psi4 #2f6f5e', 'Psi4|Interaction energies split into their parts (SAPT); HF, DFT, MP2, CCSD(T), '
+                'excited states (TD-DFT) and optical rotation (CC2).|',
                 'Psi4'),
     'openmolcas_es': ('OpenMolcas #5b4a8a', 'OpenMolcas|CASSCF and CASPT2 for molecules one configuration cannot '
                       'describe: excited states, bonds breaking.|', 'OpenMolcas'),
@@ -75,6 +75,7 @@ def check(what, got, want):
     else:
         failures.append(what)
         print('FAIL %s\n  got  %s\n  want %s' % (what, got, want))
+    return got == want
 
 
 def shown(program, types, order=False):

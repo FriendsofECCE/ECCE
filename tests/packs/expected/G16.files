@@ -42,6 +42,7 @@ parsers/gaussian-16.mulliken
 parsers/gaussian-16.npa
 parsers/gaussian-16.null
 parsers/gaussian-16.octapole
+parsers/gaussian-16.optrot
 parsers/gaussian-16.orbocc
 parsers/gaussian-16.quadpole
 parsers/gaussian-16.rigidscan

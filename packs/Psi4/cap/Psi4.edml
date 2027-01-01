@@ -71,6 +71,10 @@
   <Theory category="CC" name="UCCSD(T)">
     <runtype>Energy</runtype>
   </Theory>
+  <Theory category="CC" name="RCC2">
+    <runtype>Energy</runtype>
+    <runtype>Property</runtype>
+  </Theory>
   <Theory category="SAPT" name="SAPT0" needsBasis="false">
     <runtype>Energy</runtype>
   </Theory>
