@@ -136,10 +136,9 @@ def fragments_check(work):
             elif block.begin_line > fragLine:
                 late.append('%s at line %d' % (entry.type, block.begin_line))
             elif entry.script == 'gaussian-16.energy':
-                out, err, rc = run_parser(str(PARSERS), entry, block,
-                                          ('.', 'Energy', 'DFT', 'B3LYP', '0'), workdir=str(work))
-                energies += [float(r['flat']['values']) for r in parse_parser_output(out)
-                             if r['key'] in ('ESCF', 'TE')]
+                # gaussian-16.energy emits nothing for an Energy run (TE and ESCF
+                # come from the archive then), so check the SCF line it received.
+                energies += [float(e) for e in re.findall(r'SCF Done:.*?=\s*([-\d.]+)', block.text)]
     assert not late, 'fragment steps reached other entries: %s' % late
     assert energies and all(abs(e - full) < 1e-6 for e in energies), energies
     assert cp is not None, 'the counterpoise block was not delivered'

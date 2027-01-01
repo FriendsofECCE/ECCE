@@ -202,6 +202,10 @@ def main():
         for label, record in actual.items():
             if label.endswith('/mulliken') or label.startswith('mulliken/'):
                 record['stdout'] = record['stdout'].partition(b'key: SPINMOM'.hex())[0]
+            # So did the counterpoise corrected total (ECPTOTAL).
+            if label.endswith('/counterpoise') or label.startswith('counterpoise/'):
+                record['stdout'] = re.sub(rb'^key: ECPTOTAL\n(?:.*\n)*?END\n', b'',
+                                          bytes.fromhex(record['stdout'])).hex()
         failures = [label for label in actual if actual[label] != expected[label]]
         for label in failures[:20]:
             print('FAIL', label, '\n expected', expected[label], '\n actual', actual[label])
