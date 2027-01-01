@@ -183,7 +183,7 @@ def hostGuest(s, url, name, text):
     atoms = len(CROWN_K)
     ensemble(atoms, least=1)(s, url, name, text)
     onejob.haveProps(s, url, name, ["HGEINT", "HGDEPTH"])
-    block = re.search(r"^begin host_guest.*\n(.*?)^end host_guest", text, re.S | re.M)
+    block = re.search(r"^begin host_guest[^\n]*\n(.*?)^end host_guest", text, re.S | re.M)
     parts = {r.split()[0]: r.split()[1:3] for r in block.group(1).splitlines() if r.strip()} if block else {}
     check(parts.get("host") == ["1-42", "0"] and parts.get("guest") == ["43", "1"],
           name + ": the crown is the host and K+ (atom 43, charge 1) the guest", parts)
@@ -200,7 +200,7 @@ def hostGuest(s, url, name, text):
 
 def protonation(s, url, name, text):
     ensemble(len(AMINOPYRIDINE) + 1)(s, url, name, text)
-    block = re.search(r"^begin protonation_sites.*\n(.*?)^end protonation_sites", text, re.S | re.M)
+    block = re.search(r"^begin protonation_sites[^\n]*\n(.*?)^end protonation_sites", text, re.S | re.M)
     sites = [int(r.split()[1]) for r in block.group(1).splitlines() if r.strip()] if block else []
     say("  sites %s at %s kcal/mol" % (sites, numbers(url, "CONFREL")))
     check(sites[:1] == [1] and 7 in sites[1:], name + ": ring N lowest, amine N higher", sites)
