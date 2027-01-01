@@ -726,6 +726,13 @@ void VibAnalysis::describe(const VibInput& in, VibResult& out)
       topo.nbr[b].push_back(a);
       topo.order[pair<int,int>(std::min(a,b), std::max(a,b))] = bonds[k].order;
    }
+   //  A diatomic's one vibration is its stretch, whether or not the radii
+   //  see a bond: H2+ and He2+ are longer than the radii allow.
+   if (N == 2 && topo.nbr[0].empty()) {
+      topo.nbr[0].push_back(1);
+      topo.nbr[1].push_back(0);
+      topo.order[pair<int,int>(0, 1)] = 1.0;
+   }
    for (size_t a = 0; a < N; a++) std::sort(topo.nbr[a].begin(), topo.nbr[a].end());
 
    const Vec& x = in.coords;

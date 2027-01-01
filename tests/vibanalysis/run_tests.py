@@ -299,6 +299,17 @@ def main():
     check(turned is not None and all(m["irrep"] == "-" and m["label"] == "-" for m in turned[2]),
           "a structure turned against its modes is not labelled (%s)" % (turned and turned[1]))
 
+    #  H2+ and He2+ are longer than the covalent radii allow a bond, and the
+    #  stored structure has none; their one vibration is still the stretch.
+    diatomics = os.path.join(REPO, "data/client/examples/genchem/molecular-orbitals-of-diatomics")
+    for sym, stem in (("H", "H2_cation"), ("He", "He2_cation")):
+        fixture = os.path.join(diatomics, "ecceqm-" + stem, stem + ".qmout")
+        text, _sym, _freqs = extract.modes_file(fixture, "ecceqm.desc", "GeoVib", [sym, sym])
+        got = run(cli, env, text, stem)
+        vib = [m["label"] for m in (got[2] if got else []) if abs(m["freq"]) >= 10]
+        check(vib == [NU + "(" + sym + sym + ")"],
+              "%s: the one vibration is %s(%s%s) (got %s)" % (stem, NU, sym, sym, vib))
+
     #  The same molecule gives the same irreps whichever code's modes it gets.
     h2o = [v for k, v in table.items() if k.startswith("H2O")]
     labels = {tuple(sorted(m["irrep"] for m in v[1] if abs(m["freq"]) >= 10)) for v in h2o}
