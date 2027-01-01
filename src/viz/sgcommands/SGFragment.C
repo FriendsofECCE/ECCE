@@ -2829,7 +2829,11 @@ void SGFragment::addFragment(const string& type,
    TAtm *mainNub, *mainAtom, *fragAtom, *fragNub;
    if (fragconatom==-1 || bondingAtoms(tmpfrag, conatom,fragconatom,
             &mainNub,&mainAtom, &fragAtom, &fragNub)) {
+      // An added ion brings its charge; an empty structure takes it as its
+      // own.
+      const bool wasEmpty = numAtoms() == 0;
       mergeFragment(tmpfrag, conatom, fragconatom, x, y, z);
+      if (tmpfrag.charge() != 0) charge(wasEmpty ? tmpfrag.charge() : charge() + tmpfrag.charge());
       // Is this really needed????
       for (int idx=tmpfrag.numAtoms()-1; idx>=0; idx--) {
          tmpfrag.removeAtom(idx);

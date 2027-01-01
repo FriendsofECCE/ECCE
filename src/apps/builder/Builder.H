@@ -1183,6 +1183,7 @@ class Builder: public BuilderGUI,
       bool p_refineInteractive = false;
       wxString p_refineDir;
       string p_refineName;
+      int p_refineCharge = 0;
       vector<string> p_refineElements;
       vector<double> p_refineStart;
       void refineTick();

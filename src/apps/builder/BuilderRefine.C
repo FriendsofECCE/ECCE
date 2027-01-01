@@ -3,6 +3,7 @@
 /// in the background; the result is one undoable step.
 
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -17,6 +18,7 @@
 #include <wx/utils.h>
 
 #include "dsm/CodeEntry.H"
+#include "dsm/ICalculation.H"
 #include "dsm/ResourceDescriptor.H"
 #include "tdat/Fragment.H"
 #include "tdat/TAtm.H"
@@ -149,6 +151,21 @@ string lastLines(const string& text, int n)
   return out;
 }
 
+/// The sum of the atoms' charges when it is a whole number: a structure from
+/// SMILES holds its formal charges there.
+int formalCharge(SGFragment *frag)
+{
+  double sum = 0;
+  for (size_t i = 0; i < frag->numAtoms(); i++) sum += frag->atomRef(i)->partialCharge();
+  return std::fabs(sum - std::round(sum)) < 1.e-3 ? (int)std::lround(sum) : 0;
+}
+
+/// "−6", "+3", "0", with a real minus sign.
+string signedCharge(int q)
+{
+  return q < 0 ? "\xE2\x88\x92" + std::to_string(-q) : q > 0 ? "+" + std::to_string(q) : "0";
+}
+
 }
 
 bool Builder::refineOffered(string& tip)
@@ -273,8 +290,11 @@ void Builder::startRefine(bool interactive)
     }
   }
 
-  const int charge = frag->charge();
-  const int uhf = unpairedElectrons(frag->numElectrons());
+  //  A calculation's charge is the fragment's. Without one, the structure's
+  //  own: the charge its file gave, else the sum of its formal charges.
+  int charge = frag->charge();
+  if (charge == 0 && !dynamic_cast<ICalculation*>(p_calculation)) charge = formalCharge(frag);
+  const int uhf = unpairedElectrons(frag->numElectrons() + frag->charge() - charge);
 
   //  A folder of its own under the user's ECCE home, removed when done.
   const wxString base = wxString::FromUTF8(Ecce::realUserPrefPath()) + "/tmp";
@@ -324,6 +344,7 @@ void Builder::startRefine(bool interactive)
   process->pid = pid;
   p_refineProc = process;
   p_refineName = name;
+  p_refineCharge = charge;
   p_refineElements = elements;
   p_refineStart = xyz;
   if (!p_refineTimerBound) {
@@ -374,5 +395,6 @@ void Builder::refineTick()
     endRefine("failed", "The structure was not changed.");
     return;
   }
-  endRefine("applied", "Refined with " + name + (status == 2 ? " (not fully converged)." : "."));
+  endRefine("applied", "Refined with " + name + " (charge " + signedCharge(p_refineCharge) +
+                       (status == 2 ? ", not fully converged)." : ")."));
 }

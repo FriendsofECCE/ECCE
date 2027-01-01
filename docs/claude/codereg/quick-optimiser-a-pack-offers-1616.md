@@ -3,7 +3,7 @@ type: map
 title: "The Builder's Refine runs a quick optimiser a pack declares in its <CodeEntry>: stand-in filter, argv[0], discard on change, scratch folder (#1616)"
 area: codereg
 section: "Code packs"
-paths: ["packs/ECCE-SE/resource.xml", "packs/ECCE-SE/pack.txt", "include/dsm/CodeEntry.H", "src/dsm/xml/ResourceDescriptor.C", "src/apps/builder/BuilderRefine.C", "src/apps/builder/MiniPerTab.C", "include/viz/RefineCmd.H", "src/viz/sgcommands/RefineCmd.C", "tests/apps/builder_refine_test.py"]
+paths: ["src/xtb/gfn2.cpp", "src/tdat/chemistry/Fragment.C", "src/viz/sgcommands/SGFragment.C", "tests/apps/builder_refine_charge_test.py", "tests/xtb/lanthanide_spin_test.py", "packs/ECCE-SE/resource.xml", "packs/ECCE-SE/pack.txt", "include/dsm/CodeEntry.H", "src/dsm/xml/ResourceDescriptor.C", "src/apps/builder/BuilderRefine.C", "src/apps/builder/MiniPerTab.C", "include/viz/RefineCmd.H", "src/viz/sgcommands/RefineCmd.C", "tests/apps/builder_refine_test.py"]
 issues: [1616]
 ---
 The Builder knows no code name. A pack's `<CodeEntry>` carries `quickOptimiser`
@@ -35,3 +35,12 @@ gives the first one.
 - Exit status 0 and 2 (not converged) give a result; the last frame of out.xyz
   is read. One undo step: `RefineCmd` is a `FragCloneCmd`, so redo just sets the
   stored coordinates again.
+- **Charge**: the fragment's (a calculation keeps its charge there). A Builder
+  with no calculation has only what the structure brought: the mvm `charge:`
+  line (read by `restoreMVM`, added on merge by `SGFragment::addFragment`) or
+  the formal charges SMILES puts in `partialCharge`. Before, a library ion was
+  refined as neutral with no sign of it; the `applied` line now names the charge.
+- **Lanthanides**: GFN2 keeps 4f in the core (3 valence electrons for La-Lu),
+  so Ce, Gd, ... have an odd core. `{uhf}` counts every electron; ecce-se
+  checks the parity on the full count and gives the model the unpaired
+  electrons minus those of the core's 4f^(Z-57) (`coreUnpaired`, gfn2.cpp).

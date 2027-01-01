@@ -2269,8 +2269,13 @@ Every run ends with the Mayer bond orders of the final structure (`BONDORDER`, t
 Bond Orders panel; ctest `eccese_bond_orders`).
 
 Builder Refine (#1616): the **Refine** button beside Clean runs a quick optimisation
-of the Builder's structure, with the Builder's charge and unpaired electrons, in the
-background (the Builder stays usable; the button reads Stop meanwhile) and applies
+of the Builder's structure, in the background. Charge: the open calculation's; without
+one, the structure's own (a Structure Library `.mvm` with a top-level `charge:` line,
+which Add Structure and opening the file now keep, else the sum of the atoms' formal
+charges from SMILES), else 0. Unpaired electrons: the calculation's multiplicity, else
+the lowest the electron count allows. The `applied` line names the charge:
+`Refined with GFN2-xTB (charge −2).` The Builder stays usable while it runs (the button
+reads Stop meanwhile); it applies
 the result as one Edit > Undo step. It is refused for a periodic structure, open
 bonds or dummies, and elements the optimiser has no parameters for (ECCE-SE: above
 Rn), and asks first above 300 atoms. If the structure is edited while it runs, the

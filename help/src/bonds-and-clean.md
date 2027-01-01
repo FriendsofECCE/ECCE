@@ -67,10 +67,16 @@ bond lengths and angles of the electronic structure right, for example for
 metal complexes, charged species and unusual bonding. Use it after Clean, or
 instead of it, before a calculation.
 
-The charge and the number of unpaired electrons are those of the Builder: the
-charge of the structure, and the spin multiplicity of the open calculation
-(otherwise zero or one unpaired electron, from the electron count). Refine
-runs in the background. The Builder stays usable, the button reads **Stop**
+The charge is that of the structure: the charge of the open calculation, or,
+without one, the charge the structure brought with it, as an ion from the
+Structure Library (the charge of [MoO₄]²⁻ is −2) or the sum of the formal
+charges of a SMILES. A structure with no charge of its own is refined as
+neutral. The number of unpaired electrons is that of the spin multiplicity of
+the open calculation, otherwise the lowest the electron count allows (zero or
+one). The log line of a finished Refine names the charge it used, for example
+"Refined with GFN2-xTB (charge −2)."
+
+Refine runs in the background. The Builder stays usable, the button reads **Stop**
 while it runs, and its tooltip shows the optimisation step. **Stop** ends it
 and changes nothing. A finished Refine is one step: **Edit > Undo** gives
 back the old coordinates exactly, and **Edit > Redo** the refined ones. If it

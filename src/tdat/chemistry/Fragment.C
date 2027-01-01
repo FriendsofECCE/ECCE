@@ -6851,8 +6851,10 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
       string key = STLUtil::stripKey(line);
       if (STLUtil::compareString(key,"title") == 0) {
         p_name = line;
-//      } else if (key.compareTo("charge", string::ignoreCase) == 0) {
-//        p_charge = atof(line.c_str());
+      } else if (STLUtil::compareString(key,"charge") == 0) {
+        // The Structure Library gives an ion's total charge here; records
+        // read onto atoms already there add theirs.
+        p_charge = (offset > 0 ? p_charge : 0) + atoi(line.c_str());
       } else if (STLUtil::compareString(key,"lattice_vectors") == 0) {
          lattice = new LatticeDef(1.,1.,1.,90.,90.,90.);
          double x,y,z;
