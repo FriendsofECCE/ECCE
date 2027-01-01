@@ -4922,6 +4922,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_units_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  # A rigid scan whose title Gaussian wraps onto a second line (#818).
+  add_test(NAME parsers_g16_rigid_title
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_rigid_title_test.py)
+
   add_test(NAME parsers_g03_b_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g03_b_bytes_test.py
