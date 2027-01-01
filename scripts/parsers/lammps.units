@@ -6,8 +6,9 @@ import re
 import sys
 
 folder = sys.argv[1] if len(sys.argv) > 1 else '.'
-if os.path.exists(os.path.join(folder, 'lammpsLoopTime')):
-    os.remove(os.path.join(folder, 'lammpsLoopTime'))
+for name in ('lammpsLoopTime', 'lammpsElastic'):
+    if os.path.exists(os.path.join(folder, name)):
+        os.remove(os.path.join(folder, name))
 found = re.search(r'^units\s+(\w+)', sys.stdin.read())
 if found:
     with open(os.path.join(folder, 'lammpsUnits'), 'w') as handle:

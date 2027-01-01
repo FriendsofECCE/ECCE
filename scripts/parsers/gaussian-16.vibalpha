@@ -10,20 +10,22 @@
 #                      A(y)           B(z)           C(x)
 #      Q(     1)        0.16758        0.21026        0.10976
 #
-#   emitted as VIBALPHA: one row per normal mode Q, one column per axis.
+#   emitted as VIBALPHA: one row per normal mode Q (harmonic numbering, as
+#   VIBFREQ), one column per axis.
 #
 # Command line parameters:
-#   . <runtype> <category> <theory> <open shells>   (unused)
+#   <key> <runtype> <category> <theory> <open shells>   (key: the side-file dir)
 #
 ###############################################################################
 
+import os
 import re
 import sys
 from xtb_parse import configure_streams
 
 configure_streams()
 
-axes, rows, values = [], [], []
+axes, rows = [], []
 for line in sys.stdin.buffer:
     if not axes:
         found = re.findall(rb"\b([ABC]\([xyz]\))", line, re.ASCII)
@@ -35,12 +37,28 @@ for line in sys.stdin.buffer:
         cells = m[2].split()
         if len(cells) != len(axes):
             break
-        rows.append(b"Q" + m[1])
-        values.extend(cells)
+        rows.append((m[1], cells))
     elif rows:
         break
+
+# The rows are in the anharmonic analysis's numbering; put them in the
+# harmonic one (VIBFREQ's rows) with gaussian-16.anharmorder's table.  Without
+# a table (Print=NMOrder=AscNoIrrep) the two numberings are the same.
+order = os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "g16AnharmOrder")
+try:
+    with open(order, "rb") as stream:
+        pairs = [p.split(b":") for p in stream.read().split()]
+    os.remove(order)
+except OSError:
+    pairs = []
+harmonic = {a: h for h, a in pairs}
+if sorted(harmonic) == sorted(n for n, _ in rows) and \
+        sorted(int(h) for h in harmonic.values()) == list(range(1, len(rows) + 1)):
+    rows = sorted(((harmonic[n], cells) for n, cells in rows), key=lambda r: int(r[0]))
+
 if rows:
     sys.stdout.buffer.write(
         b"key: VIBALPHA\nsize:\n%d %d\nrowlabels:\n" % (len(rows), len(axes))
-        + b" ".join(rows) + b"\ncolumnlabels:\n" + b" ".join(axes)
-        + b"\nvalues:\n" + b" ".join(values) + b"\nunits:\ncm-1\nEND\n")
+        + b" ".join(b"Q" + n for n, _ in rows) + b"\ncolumnlabels:\n" + b" ".join(axes)
+        + b"\nvalues:\n" + b" ".join(c for _, cells in rows for c in cells)
+        + b"\nunits:\ncm-1\nEND\n")

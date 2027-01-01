@@ -5,7 +5,12 @@
 #   *           SCF CONVERGED AFTER   9 CYCLES          *
 # The success banner has the count on the line after SUCCESS (orca.desc).
 #   *           SCF NOT CONVERGED AFTER 125 CYCLES      *
+# Only an SCF of a structure sent to the trace is a step: the same marker
+# orca.energy gates TEVEC on (it removes it, so only look here).  The TS
+# optimisation of NEB-TS prints no structure in its first cycle and final
+# evaluation, and those SCFs would shift every later step.
 
+import os
 import re
 import sys
 
@@ -13,8 +18,9 @@ from xtb_parse import configure_streams, scalar
 
 configure_streams()
 
+key = sys.argv[1] if len(sys.argv) > 1 else ""
 m = re.search(r"SCF (NOT )?CONVERGED AFTER\s+(\d+)\s+CYCLES",
               sys.stdin.read(), re.ASCII)
-if m:
+if m and os.path.exists(os.path.join(key, "orcaTraceStep")):
     scalar("SCFITERVEC", m.group(2), "NA")
     scalar("SCFCONVVEC", "0" if m.group(1) else "1", "NA")
