@@ -83,8 +83,8 @@ The membrane is warmed to 323 K, and the box starts to find its size.
 
 1. When Optimize is completed, select **Equilibrate** and click **GROMACS MD
    Dynamics Editor**.
-2. On the **Dynamics** page, check **Data Collection Steps:** `100000` and
-   **Time Step** `0.01` ps. That is 1 ns.
+2. On the **Run control** page, check **Steps:** `100000` and
+   **Time step:** `10` fs. That is 1 ns.
 3. Click **Launch...**, then **Launch**.
 
 The pressure is held at 1 bar, along the membrane and across it separately.
@@ -95,8 +95,8 @@ measure what you put in.
 
 1. When Equilibrate is completed, select **Dynamics** and click **GROMACS MD
    Dynamics Editor**.
-2. On the **Dynamics** page, check **Data Collection Steps:** `1500000` and
-   **Time Step** `0.02` ps. That is 30 ns.
+2. On the **Run control** page, check **Steps:** `1500000` and
+   **Time step:** `20` fs. That is 30 ns.
 3. Click **Launch...**.
 4. Set **Processors:** to `4`, if the computer has them.
 5. Click **Launch**.

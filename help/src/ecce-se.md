@@ -393,7 +393,7 @@ H -0.240  0.930  0.000
 end
 ```
 
-`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `protonate`, `tautomerize`, `ts` or
+`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `protonate`, `tautomerize`, `solvate` (the Solvation Shell run type), `ts` or
 `irc`; coordinates are in Å. The keywords and blocks of the transition-state search,
 the IRC, held coordinates and scans are those of ECCE-QM: `reactant`, `product`,
 `constraints` and `scan` blocks, `ts_mode`, `ts_follow`, `ts_images`,
