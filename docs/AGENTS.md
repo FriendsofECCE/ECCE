@@ -5215,7 +5215,8 @@ into it. In a script:
   Reconnect or launch again, which copies it without computing.
   `arrived damaged` names any job's file whose copy is larger than the host's.
 - Builder script, Pull Force panel open: `umbrellarunall <eq> <prod> [open]`
-  (range from the page's fields; `open`: with the Launcher) and `umbrellaruns`,
+  (range from the page's fields, which `umbrellafind <spacing> [<from> <to>]`
+  fills as a person would; `open`: with the Launcher) and `umbrellaruns`,
   the table as `number;distance;state;progress;reason;calculation`, rows
   separated by ` | `.
 - State of each window without a window open: the calculation's property
