@@ -128,9 +128,11 @@ def main():
             ("unimported", "the import undone", "0",
              ["wait 3000", "import " + ION, "wait 500", "undo", "wait 500", "refine",
               "wait 500", "quit"], away),
+            # The deletion leaves an open bond on Mo, which Refine refuses
+            # until it is filled, as a user would with Add Hydrogens.
             ("partly", "an oxygen of the ion deleted: its charge left out, and said", "0",
              ["wait 3000", "import " + ION, "wait 500", "select 5", "delete menu viewer",
-              "wait 500", "refine", "wait 500", "quit"], away),
+              "wait 500", "cmd addh", "wait 500", "refine", "wait 500", "quit"], away),
             # charge: 0 is the charge; partial charges never count.
             ("neutral", "charge: 0 with partial charges summing to -1", "0",
              ["wait 3000", "refine", "wait 500", "quit"], neutral),
