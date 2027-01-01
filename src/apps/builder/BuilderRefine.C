@@ -349,7 +349,7 @@ void Builder::startRefine(bool interactive)
   p_refineCharge = charge;
   p_refineElements = elements;
   p_refineStart = xyz;
-  p_refineCharge = charge;
+  p_refineFragCharge = frag->charge();
   if (!p_refineTimerBound) {
     p_refineTimerBound = true;
     p_refineTimer.SetOwner(this, wxWindow::NewControlId());   // the script timer shares this owner
@@ -391,7 +391,7 @@ void Builder::refineTick()
   //  result is then for another molecule (H changed to Cl keeps C-H 1.09 A).
   if (!frag || frag->numAtoms() != p_refineElements.size() ||
       coordinatesOf(frag) != p_refineStart || symbolsOf(frag) != p_refineElements ||
-      frag->charge() != p_refineCharge) {
+      frag->charge() != p_refineFragCharge) {
     endRefine("discarded",
               "The structure changed while Refine ran; the result was not applied.");
     return;

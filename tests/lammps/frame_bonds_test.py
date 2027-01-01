@@ -91,6 +91,18 @@ def main():
         found = counted(elements, frame[1])
         check(+found == +want[step], 'LAMMPS\' own molecules at step %d' % step, (found, want[step]))
     check(want[40000]['H2O'] > 0 or want[40000]['H2'] < 40, 'the run did react')
+
+    # A run continued with another time step: its frame times go on from the
+    # first row of ai.lammps' thermo table (21 columns), 5 ps at step 5000.
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        (folder / 'in').write_text('units metal\ntimestep 0.002\nrun 1000\n')
+        (folder / 'out').write_text('   Step Time Temp PotEng KinEng TotEng Press Volume Density Lx Ly Lz Xy Xz Yz'
+                                    ' Pxx Pyy Pzz Pxy Pxz Pyz\n      5000   5' + ' 1' * 19 + '\n')
+        script = lammps_job.TIMESTEP.replace('@inFile@', 'in').replace('@outFile@', 'out') + 'ecceTimeStep\n'
+        done = subprocess.run(['sh', '-c', script], cwd=str(folder), stdout=subprocess.PIPE,
+                              universal_newlines=True, check=True)
+    check(done.stdout.strip() == 'ECCE-TRAJ timestep 0.002 -5', 'a continued run keeps its time', done.stdout)
     check(max(longest(f[0], f[1]) for f in frames) < 2.2, 'no bond is drawn across the box')
 
     # Without bond orders: the stored run, by distances.
