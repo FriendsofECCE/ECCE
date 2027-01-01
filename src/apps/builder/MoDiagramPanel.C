@@ -4726,7 +4726,7 @@ void MoDiagramPanel::buildOnce()
       const int hi = std::min((int)lv.size(), homo + 7);
       lv = vector<MoLevel>(lv.begin() + lo, lv.begin() + hi);
     }
-    tiers.summary += " \xC2\xB7 frontier levels, HOMO\xE2\x88\x925 to LUMO+5: the "
+    tiers.summary += " \xC2\xB7 frontier levels, HOMO\xE2\x88\x92" "5 to LUMO+5: the "
         "correlation diagram is drawn for up to six atoms other than hydrogen, a "
         "symmetric molecule or a picked atom";
   }
