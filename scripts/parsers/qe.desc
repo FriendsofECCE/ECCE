@@ -160,7 +160,7 @@ Script=qe.bands
 Begin=^ECCE band structure:
 Frequency=last
 Skip=0
-End=^\s+Writing output data file
+End=^\s+Writing (?:output data file|\S+ to output data dir)
 [END]
 
 # The last run of a density of states, likewise.
@@ -169,7 +169,7 @@ Script=qe.bands
 Begin=^ECCE density of states:
 Frequency=last
 Skip=0
-End=^\s+Writing output data file
+End=^\s+Writing (?:output data file|\S+ to output data dir)
 [END]
 
 # The same run followed by the projections on atoms, which need its levels (#704).

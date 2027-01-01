@@ -43,6 +43,7 @@ struct Item {
   int exportFlag = 0;
   bool startDisabled = false;                // disabled when built (wx Enable(False) in the constructor)
   bool exp = false;                          // float: power of ten only
+  int width = 0;                             // text/float field, px; 0 = the default
   int box = -1;
   // ligandpick: the setting it fills; ligandpick/filenote: the side file's
   // suffix (restore file + "." + file), written by the Calculation Editor

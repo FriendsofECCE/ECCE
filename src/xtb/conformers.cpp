@@ -521,15 +521,22 @@ Eigen::Vector3d rotationalConstants(const Molecule& m) {
   return i.unaryExpr([](double x) { return x > 1e-3 ? 16.857629 / (x * kBohrInAngstrom * kBohrInAngstrom) : 0.0; });
 }
 
-double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirror) {
+double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirror) { return matchRmsd(a, b, g, g, mirror); }
+
+double matchRmsd(const Molecule& a, const Molecule& b, const Graph& ga, const Graph& gb, bool mirror) {
   const int n = a.size();
   Eigen::Matrix3Xd x = a.xyz * kBohrInAngstrom, y = b.xyz * kBohrInAngstrom;
   x.colwise() -= x.rowwise().mean().eval();
   y.colwise() -= y.rowwise().mean().eval();
-  if (n < 3) return n < 2 || !(g == bondGraph(b)) ? 0 : std::fabs((x.col(0) - x.col(1)).norm() - (y.col(0) - y.col(1)).norm()) / 2;
+  if (b.size() != n) return -1;
+  if (n < 3) return n < 2 || !(ga == bondGraph(b)) ? 0 : std::fabs((x.col(0) - x.col(1)).norm() - (y.col(0) - y.col(1)).norm()) / 2;
   const double reach = 0.5;  // angstrom
-  std::map<int, std::vector<int>> members;
-  for (int i = 0; i < n; ++i) members[g.kind[i]].push_back(i);
+  // members: the atoms of a by kind; like: the atoms of b of that kind (the
+  // kinds are numbered the same way in two graphs of one shape).
+  std::map<int, std::vector<int>> members, like;
+  for (int i = 0; i < n; ++i) members[ga.kind[i]].push_back(i);
+  for (int i = 0; i < n; ++i) like[gb.kind[i]].push_back(i);
+  const Graph& g = ga;
   // Three atoms fix the position: those with the fewest like atoms, far from one line.
   std::vector<int> order(n);
   for (int i = 0; i < n; ++i) order[i] = i;
@@ -555,10 +562,10 @@ double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirr
   };
   double least = -1;
   Eigen::Matrix3Xd p(3, 3), q(3, 3), moved(3, n), other(3, n);
-  for (int i : members[g.kind[t[0]]])
-    for (int j : members[g.kind[t[1]]]) {
+  for (int i : like[g.kind[t[0]]])
+    for (int j : like[g.kind[t[1]]]) {
       if (j == i || apart(t[0], t[1], i, j)) continue;
-      for (int k : members[g.kind[t[2]]]) {
+      for (int k : like[g.kind[t[2]]]) {
         if ((k == j) != line || k == i || apart(t[0], t[2], i, k) || apart(t[1], t[2], j, k)) continue;
         const int u[3] = {i, j, k};
         for (int c = 0; c < 3; ++c) { p.col(c) = x.col(t[c]); q.col(c) = y.col(u[c]); }
@@ -571,7 +578,7 @@ double matchRmsd(const Molecule& a, const Molecule& b, const Graph& g, bool mirr
         for (int e = 0; e < n && ok; ++e) {
           int near = -1;
           double d = 2 * reach;
-          for (int f : members[g.kind[e]])
+          for (int f : like[g.kind[e]])
             if (!used[f] && (x.col(e) - moved.col(f)).norm() < d) { d = (x.col(e) - moved.col(f)).norm(); near = f; }
           if ((ok = near >= 0)) { used[near] = true; other.col(e) = y.col(near); }
         }
@@ -987,6 +994,25 @@ void parallelLoop(std::ostream& os, const char* stage, int n, const std::functio
   if (error) std::rethrow_exception(error);
 }
 
+// Whether o is a structure already kept, by the symmetry of the molecule. A
+// hydrogen atom on another, equal atom changes the atom numbers, so the bond
+// lists never compare equal: the kinds are compared as multisets, and the match
+// uses each structure's own graph, by rotation or by a mirror plane.
+bool sameStructure(const Conformer& kept, const Eigen::Vector3d& keptConstants, const Graph& keptGraph,
+                   const Optimised& o, const Eigen::Vector3d& constants, const Graph& g) {
+  if (std::fabs(o.energy - kept.energy) * kKjPerHartree > 2 * kSameEnergy) return false;
+  if (((constants - keptConstants).array().abs() > 0.03 * keptConstants.array()).any()) return false;
+  std::vector<int> a = g.kind, b = keptGraph.kind;
+  std::sort(a.begin(), a.end());
+  std::sort(b.begin(), b.end());
+  if (a != b) return false;
+  for (bool mirror : {false, true}) {
+    const double same = matchRmsd(kept.mol, o.mol, keptGraph, g, mirror);
+    if (same >= 0 && same < kSameRmsd) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 std::vector<Conformer> protonationSites(const Molecule& given, double window, const Optimiser& optimise,
@@ -1033,8 +1059,8 @@ std::vector<Conformer> protonationSites(const Molecule& given, double window, co
   for (std::size_t i = 0; i < found.size(); ++i) if (usable(found[i], atoms[i])) keep.push_back(int(i));
   std::vector<Optimised> fine(keep.size());
   loop("tight", int(keep.size()), [&](int k) { fine[k] = optimise(found[keep[k]].mol, false); });
-  changed = 0;
-  failed = 0;
+  // The counts go on: a start dropped by the rough optimisation never reaches
+  // the tight one, and every candidate has to be accounted for.
   std::vector<std::pair<Optimised, int>> good;
   for (std::size_t k = 0; k < fine.size(); ++k) if (usable(fine[k], atoms[keep[k]])) good.emplace_back(fine[k], atoms[keep[k]]);
   if (good.empty()) throw std::runtime_error("no protonated structure kept the bonds of the molecule" +
@@ -1043,25 +1069,24 @@ std::vector<Conformer> protonationSites(const Molecule& given, double window, co
 
   std::vector<Conformer> out;
   std::vector<Eigen::Vector3d> constants;
+  std::vector<Graph> graphs;
+  std::vector<std::vector<int>> equal;  // of each kept site, it and the atoms the symmetry makes equal to it
   for (const auto& [o, atom] : good) {
     if ((o.energy - good[0].first.energy) * kKjPerHartree > window) { ++high; continue; }
     const Eigen::Vector3d b = rotationalConstants(o.mol);
     const Graph gi = bondGraph(o.mol);
-    bool known = false;
-    for (std::size_t k = 0; k < out.size() && !known; ++k) {
-      if ((o.energy - out[k].energy) * kKjPerHartree > 2 * kSameEnergy) continue;
-      if (((b - constants[k]).array().abs() > 0.03 * constants[k].array()).any()) continue;
-      if (!(gi == bondGraph(out[k].mol))) continue;
-      const double same = matchRmsd(out[k].mol, o.mol, gi, false);
-      known = same >= 0 && same < kSameRmsd;
-    }
-    if (known) { ++twice; continue; }  // a site that the symmetry makes equal to another
+    int known = -1;
+    for (std::size_t k = 0; k < out.size() && known < 0; ++k)
+      if (sameStructure(out[k], constants[k], graphs[k], o, b, gi)) known = int(k);
+    if (known >= 0) { ++twice; equal[known].push_back(atom); continue; }
     Conformer c;
     c.mol = o.mol;
     c.energy = o.energy;
     c.site = atom;
     out.push_back(c);
     constants.push_back(b);
+    graphs.push_back(gi);
+    equal.push_back({atom});
   }
   double sum = 0;
   for (Conformer& c : out) {
@@ -1071,9 +1096,13 @@ std::vector<Conformer> protonationSites(const Molecule& given, double window, co
   for (Conformer& c : out) c.population /= sum;
   os << "conformer_duplicates " << twice << "\nconformer_above_window " << high << "\nconformer_bonds_changed "
      << changed << "\nconformer_not_converged " << failed << "\nconformers_found " << out.size() << "\n";
-  os << "begin protonation_sites  # rank atom symbol (the atom that took the proton)\n";
-  for (std::size_t k = 0; k < out.size(); ++k)
-    os << k + 1 << " " << out[k].site + 1 << " " << qm::element_symbol(out[k].mol.z[out[k].site]) << "\n";
+  os << "begin protonation_sites  # rank atom symbol equal_atoms (the atom that took the proton; all atoms the symmetry makes equal sites)\n";
+  for (std::size_t k = 0; k < out.size(); ++k) {
+    std::sort(equal[k].begin(), equal[k].end());
+    os << k + 1 << " " << out[k].site + 1 << " " << qm::element_symbol(out[k].mol.z[out[k].site]) << " ";
+    for (std::size_t e = 0; e < equal[k].size(); ++e) os << (e ? "," : "") << equal[k][e] + 1;
+    os << "\n";
+  }
   os << "end protonation_sites\n";
   writeConformers(os, out);
   return out;
@@ -1170,7 +1199,7 @@ std::vector<Conformer> tautomers(const Molecule& given, double window, const Opt
   for (std::size_t i = 0; i < coarse.size(); ++i) if (usable(coarse[i], i == 0)) keep.push_back(int(i));
   std::vector<Optimised> fine(keep.size());
   loop("tight", int(keep.size()), [&](int k) { fine[k] = optimise(coarse[keep[k]].mol, false); });
-  failed = changed = same = 0;
+  // The counts go on, as for protonation sites.
   std::vector<std::pair<Optimised, bool>> good;
   for (std::size_t k = 0; k < fine.size(); ++k) if (usable(fine[k], keep[k] == 0)) good.emplace_back(fine[k], keep[k] == 0);
   if (good.empty()) throw std::runtime_error("no tautomer kept the heavy-atom bonds of the molecule" +
@@ -1179,19 +1208,20 @@ std::vector<Conformer> tautomers(const Molecule& given, double window, const Opt
 
   std::vector<Conformer> out;
   std::vector<Eigen::Vector3d> constants;
+  std::vector<Graph> graphs;
   for (const auto& [o, parent] : good) {
     if ((o.energy - good[0].first.energy) * kKjPerHartree > window) { ++high; continue; }
     const Eigen::Vector3d b = rotationalConstants(o.mol);
     const Graph gi = bondGraph(o.mol);
-    bool known = false;
-    for (std::size_t k = 0; k < out.size() && !known; ++k) {
-      if ((o.energy - out[k].energy) * kKjPerHartree > 2 * kSameEnergy) continue;
-      if (((b - constants[k]).array().abs() > 0.03 * constants[k].array()).any()) continue;
-      if (!(gi == bondGraph(out[k].mol))) continue;
-      const double close = matchRmsd(out[k].mol, o.mol, gi, false);
-      known = close >= 0 && close < kSameRmsd;
+    int known = -1;
+    for (std::size_t k = 0; k < out.size() && known < 0; ++k)
+      if (sameStructure(out[k], constants[k], graphs[k], o, b, gi)) known = int(k);
+    if (known >= 0) {
+      ++twice;
+      // A hydrogen atom that moved to a symmetric place gives the given form again.
+      if (parent) out[known].site = out[known].source = -1;
+      continue;
     }
-    if (known) { ++twice; continue; }
     Conformer c;
     c.mol = o.mol;
     c.energy = o.energy;
@@ -1206,6 +1236,7 @@ std::vector<Conformer> tautomers(const Molecule& given, double window, const Opt
     }
     out.push_back(c);
     constants.push_back(b);
+    graphs.push_back(gi);
   }
   double sum = 0;
   for (Conformer& c : out) {
@@ -1214,7 +1245,7 @@ std::vector<Conformer> tautomers(const Molecule& given, double window, const Opt
   }
   for (Conformer& c : out) c.population /= sum;
   os << "conformer_duplicates " << twice << "\nconformer_above_window " << high << "\nconformer_bonds_changed "
-     << changed << "\nconformer_not_converged " << failed << "\nconformers_found " << out.size() << "\n";
+     << changed << "\nconformer_not_converged " << failed << "\ntautomer_unmoved " << same << "\nconformers_found " << out.size() << "\n";
   os << "begin tautomers  # rank from_atom to_atom from_symbol to_symbol (the hydrogen atom that moved; 0 for the given form)\n";
   for (std::size_t k = 0; k < out.size(); ++k) {
     const Conformer& c = out[k];

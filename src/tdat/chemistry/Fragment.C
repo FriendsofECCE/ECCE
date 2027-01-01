@@ -239,6 +239,7 @@ Fragment& Fragment::operator=(const Fragment& frag)
       charge(frag.charge());
       lengthUnit(frag.lengthUnit());
       fragmentStates(frag.fragmentStates());
+      p_chargePieces = frag.p_chargePieces;
       pointGroup(frag.pointGroup());
       useSymmetry(frag.useSymmetry());
       setMainDisplayStyle(frag.getMainDisplayStyle());
@@ -403,6 +404,7 @@ void Fragment::merge(const Fragment& frag)
   joinLengthUnit(frag);
 
   addAtoms(frag.p_atoms);
+  adoptChargePieces(frag);
   if (numAtoms == 0) {
     p_fragmentStates = frag.p_fragmentStates;
     p_siteHistory = frag.p_siteHistory;
@@ -453,6 +455,7 @@ void Fragment::absorbAtoms(Fragment& frag, bool clear)
 {
 
   joinLengthUnit(frag);
+  adoptChargePieces(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
     p_siteHistory = frag.p_siteHistory;
@@ -482,6 +485,7 @@ void Fragment::absorb(Fragment& frag, bool clear)
 {
 
   joinLengthUnit(frag);
+  adoptChargePieces(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
     p_siteHistory = frag.p_siteHistory;
@@ -527,6 +531,7 @@ void Fragment::absorb(Fragment& tmpfrag,
                       TAtm *at, bool normalOrder)
 {
   joinLengthUnit(tmpfrag);
+  adoptChargePieces(tmpfrag);
   if (numAtoms() == 0) {
     p_fragmentStates = tmpfrag.p_fragmentStates;
     p_siteHistory = tmpfrag.p_siteHistory;
@@ -4378,6 +4383,7 @@ void Fragment::clearState()
   p_charge = 0;
   p_lengthUnit = ANGSTROM;
   p_fragmentStates.clear();
+  p_chargePieces.clear();
   p_siteHistory.clear();
   p_pointGroup = "C1";
   p_useSymmetry = false;
@@ -6841,6 +6847,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   vector<char> bufStore;
   bool setEnvInd = true;
   LatticeDef *lattice = 0;
+  bool chargeGiven = false;   // a charge: line, for the piece of these atoms
+  int givenCharge = 0;
   while (!infile.eof() && !error && infile.good()) {
     string line;
     readRecordLine(infile, bufStore, 1023);
@@ -6851,8 +6859,12 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
       string key = STLUtil::stripKey(line);
       if (STLUtil::compareString(key,"title") == 0) {
         p_name = line;
-//      } else if (key.compareTo("charge", string::ignoreCase) == 0) {
-//        p_charge = atof(line.c_str());
+      } else if (STLUtil::compareString(key,"charge") == 0) {
+        // The Structure Library gives an ion's total charge here; records
+        // read onto atoms already there add theirs.
+        givenCharge = atoi(line.c_str());
+        chargeGiven = true;
+        p_charge = (offset > 0 ? p_charge : 0) + givenCharge;
       } else if (STLUtil::compareString(key,"lattice_vectors") == 0) {
          lattice = new LatticeDef(1.,1.,1.,90.,90.,90.);
          double x,y,z;
@@ -6917,7 +6929,8 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         key = STLUtil::stripKey(line);
         while(STLUtil::compareString(key,"end_fragment_attributes") !=0) {
           if (STLUtil::containsString(key,"charge")) {
-            p_charge = atoi(line.c_str());
+            p_charge = givenCharge = atoi(line.c_str());
+            chargeGiven = true;
           }
           if (STLUtil::containsString(key,"first_solvent_atom_index")) {
             p_firstSolventAtomIndex = atoi(line.c_str());
@@ -7340,6 +7353,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   if (mult != 1.0) adjustCoordinates(mult);
   if (genBonds) generateBondOrders();
   if (setEnvInd) setEnvIndices();
+  if (chargeGiven && numAtoms() > offset) addChargePiece(givenCharge, offset);
 
   return (!error && numAtoms() > 0);
 }
@@ -8470,6 +8484,40 @@ double Fragment::getTotalCharge()
   }
   charge(ret);
   return ret;
+}
+
+void Fragment::addChargePiece(int charge, size_t firstAtom)
+{
+  //  Numbers are never reused, so pieces of different structures stay apart
+  //  when they are put together.
+  static std::atomic<int> last(0);
+  const int id = ++last;
+  //  Open bonds are left out: bonding the piece on replaces them.
+  size_t atoms = 0;
+  for (size_t i = firstAtom; i < p_atoms.size(); i++)
+    if (!p_atoms[i]->isNub()) {
+      p_atoms[i]->chargePiece(id);
+      atoms++;
+    }
+  p_chargePieces[id] = ChargePiece{charge, atoms};
+}
+
+int Fragment::ownCharge(std::vector<int>* dropped) const
+{
+  std::map<int, size_t> present;
+  int sum = 0;
+  for (const TAtm* atom : p_atoms) {
+    if (atom->chargePiece() && p_chargePieces.count(atom->chargePiece()))
+      present[atom->chargePiece()]++;
+    else
+      sum += atom->formalCharge();
+  }
+  for (const auto& entry : present) {
+    const ChargePiece& piece = p_chargePieces.at(entry.first);
+    if (entry.second == piece.atoms) sum += piece.charge;
+    else if (dropped && piece.charge != 0) dropped->push_back(piece.charge);
+  }
+  return sum;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

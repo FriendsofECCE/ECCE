@@ -1103,6 +1103,8 @@ add_executable(details_unit_test tests/details/details_unit_test.cpp)
 target_link_libraries(details_unit_test PRIVATE ecce-details-core)
 add_executable(details_grow_test tests/details/details_grow_test.cpp)
 target_link_libraries(details_grow_test PRIVATE ecce-details-wx)
+add_executable(details_width_test tests/details/details_width_test.cpp)
+target_link_libraries(details_width_test PRIVATE ecce-details-wx)
 install(TARGETS ecce-dialog RUNTIME DESTINATION bin COMPONENT client)
 
 # --- wx + GL apps ---
@@ -4922,6 +4924,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_units_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  # A rigid scan whose title Gaussian wraps onto a second line (#818).
+  add_test(NAME parsers_g16_rigid_title
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_rigid_title_test.py)
+
   add_test(NAME parsers_g03_b_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g03_b_bytes_test.py
@@ -5050,6 +5057,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs/grow_test.py
                    $<TARGET_FILE:details_grow_test>)
   set_tests_properties(details_grow PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+  # No .dlg dialog is wider than a laptop screen (a one-line note made
+  # OpenMolcas Theory 1584 px).
+  add_test(NAME details_width
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs/width_test.py
+                   $<TARGET_FILE:details_width_test>)
+  set_tests_properties(details_width PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
   # The native ecce-dialog against the wxPython dialog for ECCE-QM Theory
   # Details: same settings sent, same pixels (tests/dialogs/native_test.py).
@@ -8892,6 +8907,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_refine PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # Refine with the structure's own charge: library ion, SMILES (#1616).
+  add_test(NAME apps_builder_refine_charge
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_refine_charge_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_refine_charge PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # Build > Solvate: water round methanol, saved and undone (#1118).
   add_test(NAME apps_builder_solvate

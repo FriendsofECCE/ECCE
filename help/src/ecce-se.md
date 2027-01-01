@@ -251,7 +251,11 @@ other than by the new X-H bond (for example when the proton moved to another ato
 or a bond broke), if it is above the energy window, or if it is the same
 structure as a lower one: sites that the symmetry of the molecule makes equal
 count once. The output lists the atom that took the proton for each
-structure under `protonation_sites`.
+structure under `protonation_sites`, followed by all the atoms whose sites the
+symmetry makes equal to it (in pyridine, the two carbon atoms next to the
+nitrogen share one row that names both). Every
+site tried is either listed or counted in the output under the reason it was
+dropped.
 
 For 4-aminopyridine, the ring nitrogen is the lowest site, in the gas phase and
 in water, and the amine nitrogen is higher; a window of 120 kJ/mol may not reach
@@ -284,7 +288,11 @@ hydrogen atom on a nitrogen, oxygen or sulfur atom of that cation is taken off,
 the added proton included. A structure is kept if its heavy atoms have the same
 bonds as in the molecule, if a hydrogen atom sits on another atom than in the
 molecule, and if it is within the energy window; the molecule itself is listed
-too. Equal structures count once. The output lists, under `tautomers`, the atom
+too. Equal structures count once, also when the symmetry makes them equal (in
+imidazole, the hydrogen atom moved from one nitrogen to the other gives the
+form that was given). Every structure tried is either listed or counted in the
+output under the reason it was dropped (`tautomer_unmoved`: no hydrogen atom
+moved). The output lists, under `tautomers`, the atom
 that gave up a hydrogen atom and the atom that took it for each structure.
 
 For 2-hydroxypyridine the run finds the hydroxy form and 2-pyridone (the
@@ -393,7 +401,7 @@ H -0.240  0.930  0.000
 end
 ```
 
-`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `protonate`, `tautomerize`, `ts` or
+`runtype` is `energy`, `optimize`, `frequency`, `optfreq`, `conformers`, `protonate`, `tautomerize`, `solvate` (the Solvation Shell run type), `ts` or
 `irc`; coordinates are in Å. The keywords and blocks of the transition-state search,
 the IRC, held coordinates and scans are those of ECCE-QM: `reactant`, `product`,
 `constraints` and `scan` blocks, `ts_mode`, `ts_follow`, `ts_images`,

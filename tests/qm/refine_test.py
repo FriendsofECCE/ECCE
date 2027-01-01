@@ -80,6 +80,9 @@ def main():
         check(re.search(r"^refine_failed 4 \S", out, re.M) is not None, "%s: no refine_failed 4 line" % runtype)
         check("progress refine member=4/4" in out, "%s: no progress line for the last member" % runtype)
         check(len(re.findall(r"^energy_total ", out, re.M)) == 1, "%s: the run's own energy_total is not written once" % runtype)
+        # GEOMTRACE takes both block kinds: one frame per conformer only if no opt steps are echoed.
+        check(not re.search(r"^(begin geometry|energy_step) ", out, re.M),
+              "%s: optimisation steps echoed, so the trace has more frames than the conformer table" % runtype)
         if not t:
             continue
         check(abs(t[0]["kj"]) < 1e-9 and abs(sum(r["pop"] for r in t) - 1) < 2e-3,

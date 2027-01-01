@@ -12,8 +12,9 @@ The diagonalisation-only fields are disabled while OT is on:
 - **Broyden history** (8 by default) is the number of previous iterations
   the Broyden mixer keeps, CP2K's `NBROYDEN`.
 - **Added MOs** (0 by default) is the number of unoccupied orbitals CP2K
-  computes beyond the occupied ones, its `ADDED_MOS` keyword; 0 leaves the
-  keyword unwritten, and a non-zero value is written with or without
+  computes beyond the occupied ones, its `ADDED_MOS` keyword; with 0, ECCE writes 1 when the
+  HOMO-LUMO gap is printed, 20 when smearing is on, and nothing otherwise;
+  a non-zero value is written with or without
   smearing.
 
 - **Print HOMO-LUMO gap** makes CP2K print the molecular-orbital eigenvalues

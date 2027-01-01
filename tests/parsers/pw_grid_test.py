@@ -54,6 +54,9 @@ check('graphene, a slab', grid(hexagonal(2.46, 15), CARBON, True), [17, 17, 1])
 check('water in a box, across the edge', grid(cubic(10), WATER), [1, 1, 1])
 check('a large crystal', grid(cubic(26), [('X', 2.0 * i, 2.0 * i, 2.0 * i) for i in range(13)]), [1, 1, 1])
 check('the slab says why', 'empty space along c' in recommend(hexagonal(2.46, 15), [a[1:] for a in CARBON], True)[1], True)
+# The stated spacing is the one the grid keeps: 2 pi / 36 and 2 pi / 20 per Å.
+check('a metal says 0.17', 'at most 0.17 per' in recommend(hexagonal(2.46, 15), [a[1:] for a in CARBON], True)[1], True)
+check('an insulator says 0.31', 'at most 0.31 per' in recommend(hexagonal(2.46, 6.7), [a[1:] for a in CARBON], False)[1], True)
 try:
     recommend([[1, 0, 0], [2, 0, 0], [0, 0, 1]], [[0, 0, 0]], False)
     check('a flat cell', 'accepted', 'refused')

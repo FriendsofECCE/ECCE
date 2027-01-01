@@ -17,6 +17,7 @@
 #include <wx/utils.h>
 
 #include "dsm/CodeEntry.H"
+#include "dsm/ICalculation.H"
 #include "dsm/ResourceDescriptor.H"
 #include "tdat/Fragment.H"
 #include "tdat/TAtm.H"
@@ -149,6 +150,12 @@ string lastLines(const string& text, int n)
   return out;
 }
 
+/// "−6", "+3", "0", with a real minus sign.
+string signedCharge(int q)
+{
+  return q < 0 ? "\xE2\x88\x92" + std::to_string(-q) : q > 0 ? "+" + std::to_string(q) : "0";
+}
+
 }
 
 bool Builder::refineOffered(string& tip)
@@ -273,8 +280,15 @@ void Builder::startRefine(bool interactive)
     }
   }
 
-  const int charge = frag->charge();
-  const int uhf = unpairedElectrons(frag->numElectrons());
+  //  A calculation's charge is the fragment's. Without one, the charge
+  //  follows the atoms still there (Fragment::ownCharge), never partial charges.
+  int charge = frag->charge();
+  vector<int> dropped;
+  if (!dynamic_cast<ICalculation*>(p_calculation)) charge = frag->ownCharge(&dropped);
+  const int uhf = unpairedElectrons(frag->numElectrons() + frag->charge() - charge);
+  p_refineNote.clear();
+  for (int q : dropped)
+    p_refineNote += "; the charge " + signedCharge(q) + " of a partly deleted ion was left out";
 
   //  A folder of its own under the user's ECCE home, removed when done.
   const wxString base = wxString::FromUTF8(Ecce::realUserPrefPath()) + "/tmp";
@@ -324,6 +338,7 @@ void Builder::startRefine(bool interactive)
   process->pid = pid;
   p_refineProc = process;
   p_refineName = name;
+  p_refineCharge = charge;
   p_refineElements = elements;
   p_refineStart = xyz;
   if (!p_refineTimerBound) {
@@ -374,5 +389,6 @@ void Builder::refineTick()
     endRefine("failed", "The structure was not changed.");
     return;
   }
-  endRefine("applied", "Refined with " + name + (status == 2 ? " (not fully converged)." : "."));
+  endRefine("applied", "Refined with " + name + " (charge " + signedCharge(p_refineCharge) + p_refineNote +
+                       (status == 2 ? ", not fully converged)." : ")."));
 }

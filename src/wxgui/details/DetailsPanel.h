@@ -49,7 +49,11 @@ private:
   struct W {
     wxWindow *w = 0, *w2 = 0;
     wxStaticText *lab = 0, *unitLab = 0;
+    wxString note;                 // a note's text before it is wrapped
   };
+  int noteWidth_ = 0;              // notes wrap here; 0 = not yet known
+  void setNote(W& w, const wxString& text);
+  void wrapNotes();
   Model& model_;
   wxWindow *frame_;
   std::function<void()> onClose_, onLayout_;

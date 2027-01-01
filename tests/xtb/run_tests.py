@@ -11,10 +11,23 @@ ENERGY, GAP, CHARGE, FORCE = 1e-8, 1e-4, 1e-5, 1e-6  # hartree, eV, e, hartree/b
 
 with open(HERE + "/reference.json") as f:
     cases = json.load(f)["cases"]
+LANTHANIDES = "La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu".split()
+
+
+def core_unpaired(path):
+    """xtb's --uhf counts the valence electrons and ecce-se's all of them, so
+    the 4f^n core of La-Lu adds its unpaired electrons (Hund's rule)."""
+    with open(path) as f:
+        rows = [l.split() for l in f.read().split("\n")[2:]]
+    n = [LANTHANIDES.index(r[0]) for r in rows if r and r[0] in LANTHANIDES]
+    return sum(k if k <= 7 else 14 - k for k in n)
+
+
 bad = 0
 for name, ref in cases.items():
+    uhf = ref["uhf"] + core_unpaired(HERE + "/molecules/" + ref["file"])
     p = subprocess.run([sys.argv[1], HERE + "/molecules/" + ref["file"], "--chrg", str(ref["charge"]),
-                        "--uhf", str(ref["uhf"]), "--grad"],
+                        "--uhf", str(uhf), "--grad"],
                        stdout=subprocess.PIPE, text=True)
     head, _, tail = p.stdout.partition("atomic charges")
     got = {m.group(1): float(m.group(2)) for m in re.finditer(r"^(\S.*?)\s{2,}(-?\d+\.\d+)", head, re.M)}

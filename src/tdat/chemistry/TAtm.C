@@ -890,6 +890,8 @@ void TAtm::shallowCopy(const TAtm* atm)
    setMass(atm->getMass());
    setBehaviorType(atm->getBehaviorType());
    fragmentId(atm->fragmentId());
+   formalCharge(atm->formalCharge());
+   chargePiece(atm->chargePiece());
 }
 
 

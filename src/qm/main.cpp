@@ -662,6 +662,21 @@ void write_refined(std::ostream& os, const std::vector<Refined>& out) {
   }
 }
 
+// The lowest member's output without its optimisation steps: the parser makes
+// a GEOMTRACE frame of every geometry block, and the Conformers panel needs
+// exactly one frame per conformer (otherwise the final structure is the last step).
+std::string without_opt_steps(const std::string& text) {
+  std::istringstream in(text);
+  std::string line, out;
+  bool skip = false;
+  while (std::getline(in, line)) {
+    if (line.compare(0, 9, "opt_step ") == 0) skip = true;
+    if (!skip) out += line + "\n";
+    if (line == "end gradient") skip = false;
+  }
+  return out;
+}
+
 int refine_ensemble(qm::Input& in, qm::BasisLibrary& lib, std::ostream& os, const std::string& molden,
                     const std::string& results, bool verbose) {
   // The window is measured on the energies the source gave.
@@ -730,7 +745,7 @@ int refine_ensemble(qm::Input& in, qm::BasisLibrary& lib, std::ostream& os, cons
     return rc_last == kNotConverged ? kNotConverged : 2;
   }
   std::stable_sort(done.begin(), done.end(), [](const Refined& a, const Refined& b) { return a.energy < b.energy; });
-  os << best_text;
+  os << without_opt_steps(best_text);
   write_refined(os, done);
   return 0;
 }
