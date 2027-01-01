@@ -836,3 +836,11 @@ The same two molecules, NWChem 7.2.3, B3LYP/6-31G*, `property; response 1
 4 MPI processes, about one minute each. Host name made neutral. Exercises the
 OPTROT part of `nwchem.thermo`: beta = 0.02036, 0.04190 and -0.00308 au for
 (R), sign flipped for (S).
+
+### `cp2k/water_opt.cp2kin` + `.cp2kout`
+
+A real CP2K 2025.1 run (Debian `cp2k`, 4 MPI ranks): one water molecule in an
+8 Å cube, the deck written by `ai.cp2k` with its defaults (RunType Geometry,
+PBE, DZVP-MOLOPT-SR-GTH, 400/60 Ry, OT DIIS, BFGS), as `tests/cp2k_features`'
+`deck()` makes it. Converged in 17 steps. Host, user and run directory in the
+output were made neutral.

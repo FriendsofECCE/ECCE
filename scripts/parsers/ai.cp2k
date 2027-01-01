@@ -57,6 +57,8 @@ class CP2K(Generator):
         self.kindBasis = {}
         self.kindPotential = {}
         self.kindPotentialFile = {}
+        self.kindBasisFile = {}
+        self.sphericalCache = {}
         self.basisFilesInDeck = []
 
     # ECCE atom tags can carry a suffix ("C1", "Ow"); a CP2K kind here is the
@@ -119,13 +121,64 @@ class CP2K(Generator):
         members = {}
         for atom, site in enumerate(self.sites(), 1):
             members.setdefault(site, []).append(b'%d' % atom)
+        nlumo = self.value('ES.Runtype.GPW.DosNLumo') or b'50'
+        room = self.virtualOrbitals()
+        if room is not None and re.fullmatch(rb'\s*\d+\s*', nlumo) and int(nlumo) > room:
+            sys.stderr.buffer.write(b'ai.cp2k warning: the basis has room for %d empty orbitals; the density of states uses %d, not %s.\n' % (room, room, nlumo.strip(WS)))
+            nlumo = b'%d' % room
         lines = [b'    &PDOS', b'      ! ecce-dos ' + self.numOr('ES.Runtype.GPW.DosWidth', b'0.2'),
-                 b'      NLUMO ' + (self.value('ES.Runtype.GPW.DosNLumo') or b'50')]
+                 b'      NLUMO ' + nlumo]
         for site, atoms in members.items():
             lines += [b'      &LDOS', b'        ! ecce-site ' + site]
             lines += [b'        LIST ' + b' '.join(atoms[i:i + 10]) for i in range(0, len(atoms), 10)]
             lines += [b'      &END LDOS']
         return lines + [b'    &END PDOS']
+
+    # PDOS NLUMO beyond the empty orbitals the basis can hold makes CP2K abort
+    # after the SCF (Cholesky failure in its OT eigensolver): a small molecule
+    # in a box has far fewer than the default 50.  Basis functions minus the
+    # occupied alpha orbitals, from the library entries; None if unknown.
+    def virtualOrbitals(self):
+        charge = self.value('Charge')
+        nbf, nel = 0, -int(charge) if re.fullmatch(rb'\s*-?\d+\s*', charge) else 0
+        for tag, _ in self.atoms:
+            el = self.normalizeSymbol(tag)
+            q, count = self.qOf(self.kindPotential.get(el, b'')), self.sphericalFunctions(el)
+            if q is None or count is None:
+                return None
+            nbf, nel = nbf + count, nel + q
+        unpaired = int(self.multiplicity()) - 1 if self.unrestricted() else nel % 2
+        return max(nbf - (nel + unpaired + 1) // 2, 0)
+
+    # Spherical functions of an element's basis entry: after the set count,
+    # each set line reads n lmin lmax nexp and one shell count per l.
+    def sphericalFunctions(self, el):
+        name = self.kindBasis.get(el)
+        if not name:
+            return None
+        if (el, name) not in self.sphericalCache:
+            path = self.libraryPath(self.kindBasisFile.get(el, self.basisFileName()))
+            try:
+                lines = [l for l in Path(os.fsdecode(path)).read_bytes().split(b'\n')
+                         if l.strip(WS) and not l.lstrip(WS).startswith(b'#')]
+            except OSError:
+                lines = []
+            count = None
+            for i, line in enumerate(lines):
+                words = line.split()
+                if len(words) < 2 or words[0] != el or name not in words[1:]:
+                    continue
+                try:
+                    k, count = i + 2, 0
+                    for _ in range(int(lines[i + 1].split()[0])):
+                        head = [int(w) for w in lines[k].split()]
+                        count += sum((2 * l + 1) * n for l, n in zip(range(head[1], head[2] + 1), head[4:]))
+                        k += 1 + head[3]
+                except (IndexError, ValueError):
+                    count = None
+                break
+            self.sphericalCache[(el, name)] = count
+        return self.sphericalCache[(el, name)]
 
     def unrestricted(self):
         return numeric(self.multiplicity()) > 1 or bool(re.search(rb'unrestricted', self.value('ES.Theory.GPW.SpinType'), re.I))
@@ -318,6 +371,7 @@ class CP2K(Generator):
             if op and not found:
                 sys.stderr.buffer.write(b'ai.cp2k warning: ' + pot + b' is not an ' + el + b' entry of ' + ppath + b'; CP2K will stop unless it is defined elsewhere.\n')
             self.kindBasis[el], self.kindPotential[el], self.kindPotentialFile[el] = basis, pot, pfile
+            self.kindBasisFile[el] = bfile
         if problems:
             self.error(b'no basis set and potential for\n  ' + b'\n  '.join(problems) + b'\n  Choose another Basis level, or name them in Theory Details ->\n  Per-element Basis and Potential.', 255)
 

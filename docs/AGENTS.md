@@ -4471,7 +4471,7 @@ site and shell, `Element/Site/shell` (`Mg/Mg1/s`; the site is the CIF label, els
 keeps its elements; runs before 9.8 have `Mg` or `Fe1` alone), in states per eV and cell. Their sum is a
 little below `DOS` (states outside the atomic orbitals). A failure of `projwfc.x` is one line in `ecce.submit.log`; the job does not fail.
 `bandcsv` adds the columns `<label> per eV` (with spin also `<label> spin up per eV`, `<label> spin down per eV`).
-CP2K, run type Energy: `ES.Runtype.GPW.Dos: 1`, `.DosNLumo` (empty orbitals, -1: all) and `.DosWidth` (eV) write `&PDOS` with one `&LDOS`
+CP2K, run type Energy: `ES.Runtype.GPW.Dos: 1`, `.DosNLumo` (empty orbitals, -1: all; a number above what the basis holds, basis functions minus occupied orbitals, is lowered to it with an `ai.cp2k warning`, since CP2K would abort after the SCF) and `.DosWidth` (eV) write `&PDOS` with one `&LDOS`
 per site; the same properties come from the `.pdos` files, also those of a deck written by hand (by kind). CP2K splits every orbital
 completely, so the parts add up to the total. ECCE-PW: `ES.Runtype.ECCEPW.DosByElement: 1` (with `.Dos: 1`; input `dos_projected yes`, `dos_sites NAME...` one name per atom)
 stores the same properties with every shell; the output has the last column `none` (what no orbital holds, not stored), the states of each atom and
