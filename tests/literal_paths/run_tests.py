@@ -24,6 +24,7 @@ ALLOW = [
     ("src/util/genutil/TempStorage.C", '"/tmp"', "the fallback of systemTempDir itself"),
     ("src/viz/sgcommands/SGContainer.C", "/tmp/test.rgb", "test node of the legacy SG commands"),
     ("src/tdat/chemistry/DockFragmentIO.C", '"/tmp"', "still to be changed, with the docking work"),
+    ("src/apps/builder/BuilderRefine.C", 'realUserPrefPath()) + "/tmp"', "a folder under the user's ECCE home, not the system /tmp"),
     ("src/dsm/dav/test/", "/tmp", "manual test programs, not built into ECCE"),
     ("src/dsm/xml/test/", "/tmp", "manual test programs"),
     ("src/dsm/edsiimpl/test/", "/tmp", "manual test programs"),

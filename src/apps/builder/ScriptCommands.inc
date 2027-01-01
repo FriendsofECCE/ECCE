@@ -494,6 +494,7 @@
 {"vibstep", SCENE_SCRIPT},
 {"vibunfocus", SCENE_SCRIPT},
 {"vibvector", SCENE_SCRIPT},
+{"vibvisible", TAB_SCRIPT},
 {"viewall", BOTH_SCRIPTS},
 {"viewer", TAB_SCRIPT},
 {"viewpos", TAB_SCRIPT},
