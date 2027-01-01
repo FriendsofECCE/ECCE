@@ -63,6 +63,17 @@ def scripts():
     return [line for line in readers() if "grep" not in line]
 
 
+PRESSED = "BUILDER: Cancel pressed"
+
+
+def importLines(log):
+    """The Builder's own account of its last imports."""
+    return " | ".join([line for line in log.splitlines()
+                       if PRESSED in line or "BUILDER: import ended" in line
+                       or "BUILDER: message" in line
+                       or re.search(r"ECCE_BUILDER_SCRIPT: (importcalc|cancelwait|importend)", line)][-8:])
+
+
 def jobFolders():
     found = []
     for top in {os.environ.get("ECCE_REALUSERHOME"), os.environ.get("TMPDIR")} - {None}:
@@ -219,6 +230,8 @@ def run(display, data, work):
         folders = jobFolders()
         # As soon as the window shows; then while the code's script reads.
         for stage, there in (("first", None), ("script", scripts)):
+            pressed = _display.appLog().count(PRESSED)
+            began = time.monotonic()
             way.begin()
             if there:
                 check(until(there, 60), "the import's script reads", str(readers()))
@@ -227,6 +240,13 @@ def run(display, data, work):
             if there:
                 check(bool(there()), "it was cancelled while that script ran", str(readers()))
             answer = way.end()
+            if program == "builder":
+                # Without a press the import ended before its window showed,
+                # and every check below would blame the import for the test.
+                log = _display.appLog()
+                check(log.count(PRESSED) > pressed,
+                      "Cancel was pressed before the import ended (%s)" % stage,
+                      "%.1f s; %s" % (time.monotonic() - began, importLines(log)))
             check("cancel" in answer.lower(), "the import says so (%s)" % stage, answer)
             check(children(project) == before,
                   "nothing half-made stays in the project (%s)" % stage,
