@@ -1239,7 +1239,17 @@ bool FragUtil::load( istream& is,
    if (STLUtil::compareString(type,string("XYZ"))==0) {
       ret = frag->restoreXYZ(is,mult,genBOs);
    } else if (STLUtil::compareString(type,string("MVM"))==0) {
+      const bool wasEmpty = frag->numAtoms() == 0;
       ret = frag->restoreMVM(is,mult,genBOs);
+      //  An MVM file with atoms but no bond records (written by hand or by
+      //  a script) is bonded by distance, as an XYZ file is: with no bonds
+      //  Clean treats every ligand as a non-bonded clash and throws it off.
+      if (ret && wasEmpty && frag->numAtoms() > 1 && frag->numBonds() == 0 &&
+          frag->numBeads() == 0) {
+         frag->addCovalentBonds(true);
+         frag->generateShapes();
+         frag->setEnvIndices();
+      }
    } else if (STLUtil::compareString(type,string("CAR"))==0) {
       ret = frag->restoreCAR(is,mult,genBOs);
    } else if (STLUtil::compareString(type,string("GRO"))==0) {
