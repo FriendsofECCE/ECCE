@@ -4,6 +4,11 @@
 
 #ifdef OIV_COIN
 #include <Inventor/SbColor.h>
+#include <Inventor/elements/SoGLCacheContextElement.h>
+#include <Inventor/misc/SoContextHandler.h>
+#ifdef __APPLE__
+#include <OpenGL/OpenGL.h>
+#endif
 #endif
 #include "inv/ChemKit/ChemDisplayParam.H"
 #include "inv/SoWx/SoWx.H"
@@ -339,7 +344,7 @@ SoWxRenderArea::SoWxRenderArea(wxWindow * parent,
   // wxString rather than a raw "const char *" (implicit conversion still
   // applies).
   : wxGLCanvas(parent, id, resolveGLAttributes(attribList), pos, size, style, name, palette),
-    p_glContext(NULL)
+    p_glContext(NULL), p_cacheContext(0)
 {
   // GLWidget stuff
   p_glModes = SO_GLX_RGB | SO_GLX_DOUBLE | SO_GLX_ZBUFFER | SO_GLX_OVERLAY;
@@ -362,6 +367,18 @@ SoWxRenderArea::SoWxRenderArea(wxWindow * parent,
   // wx3.x wxGLCanvas no longer implicitly creates/owns a GL context (that
   // was wx2.8 behavior) - we must create and manage one explicitly now.
   p_glContext = new wxGLContext(this);
+  if (!p_glContext->IsOK()) {
+    std::cerr << "ECCE viewer: no OpenGL context for this canvas; it stays blank" << std::endl;
+    delete p_glContext;
+    p_glContext = NULL;
+  }
+#ifdef OIV_COIN
+  //  Every canvas has its own, unshared GL context, so each must be its own
+  //  Coin cache context: under one shared id, the display lists, shader
+  //  programs and glGetString() strings Coin keeps for one context are used
+  //  in the others, and dangle once that context is gone.
+  p_cacheContext = SoGLCacheContextElement::getUniqueCacheContext();
+#endif
 
   constructorCommon(getMouseInput, getKeyboardInput, buildNow);
 
@@ -389,6 +406,17 @@ SoWxRenderArea::~SoWxRenderArea()
   // if (overlayMapColors != NULL)
   //   free(overlayMapColors);
   
+#ifdef OIV_COIN
+  //  Coin frees a context's caches and glue only while it is current; if it
+  //  cannot be made current they stay behind, under an id never reused.
+  if (p_glContext != NULL && p_cacheContext != 0 && SetCurrent(*p_glContext)) {
+    SoContextHandler::destructingContext(p_cacheContext);
+#ifdef __APPLE__
+    //  Nothing may find the deleted context still current.
+    CGLSetCurrentContext(NULL);
+#endif
+  }
+#endif
   if (p_glContext != NULL)
     delete p_glContext;
 
@@ -1316,7 +1344,9 @@ void SoWxRenderArea::redraw()
   if (exceedsCap(this, &capped))
     return;
 
-  SetCurrent(*p_glContext);
+  //  Drawing with no current context renders into whichever one is current.
+  if (!SetCurrent(*p_glContext))
+    return;
   //  The toolkit paints this canvas whenever anything around it changes.  A
   //  large scene that is on screen, or one about to change, is not drawn
   //  again for that (#343).
@@ -1616,8 +1646,9 @@ void SoWxRenderArea::initGraphic()
   p_sceneMgr->reinitialize();
   p_sceneMgr->setRGBMode(isRGBMode());
 
-  //  SoGLRenderAction *ra = p_sceneMgr->getGLRenderAction();
-  //  ra->setCacheContext(getDisplayListShareGroup(getNormalContext()));
+#ifdef OIV_COIN
+  p_sceneMgr->getGLRenderAction()->setCacheContext(p_cacheContext);
+#endif
 
 }
 
@@ -1631,6 +1662,9 @@ void SoWxRenderArea::initOverlayGraphic()
 {
   p_overlaySceneMgr->reinitialize();
   p_overlaySceneMgr->setRGBMode(false);
+#ifdef OIV_COIN
+  p_overlaySceneMgr->getGLRenderAction()->setCacheContext(p_cacheContext);
+#endif
 
 }
 

@@ -274,6 +274,8 @@ private:
   // just owns a window, and the context is a separate object we must create
   // and manage explicitly.
   wxGLContext * p_glContext;
+  // Coin cache context id of p_glContext (0 with the vendored Inventor).
+  uint32_t p_cacheContext;
 
   SoWxMouse * p_mouseDevice;
   SoWxKeyboard * p_keyboardDevice;
