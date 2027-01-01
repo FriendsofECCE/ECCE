@@ -4316,7 +4316,9 @@ Prepare, Optimize or Dynamics on the machine ECCE runs on (topology and `.gro`).
 field files are looked for in that folder, then in an installed GROMACS (`GMXLIB`, `GMXDATA`,
 `gmx` on the PATH, `/usr/share/gromacs/top`), then in the copy that comes with ECCE
 (`$ECCE_HOME/data/gromacs-top`: GROMACS 2025.2's fifteen force fields, unchanged), so GROMACS
-need not be installed (#1550; test `lammps_shipped_ff`). `ES.Theory.LAMMPS.Constraints` is
+need not be installed (#1550; tests `lammps_shipped_ff`, `lammps_molecular`). `ECCE_GROMACS_SHARE`, when
+set (even empty), replaces the share folders (`:`-separated); empty, with `gmx` off the PATH and
+`GMXLIB`/`GMXDATA` unset, it makes a machine with GROMACS behave as one without. `ES.Theory.LAMMPS.Constraints` is
 `h-bonds` (default, for 2 fs) or `none`; water is always rigid, except while minimising.
 The calculation's own structure is ignored and replaced by the prepared atoms at the
 launch. `ES.Theory.LAMMPS.PreparedCutoffs` = `as in the GROMACS run (.mdp)` (what the dialog starts with)
