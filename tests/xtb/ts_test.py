@@ -93,6 +93,16 @@ def atoms(out, block='atoms', first=3):
     return [[float(x) for x in r.split()[first:first + 3]] for r in rows if r.strip()]
 
 
+def torsion(p0, p1, p2, p3):
+    sub = lambda a, b: [x - y for x, y in zip(a, b)]
+    cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+    b1, b2, b3 = sub(p1, p0), sub(p2, p1), sub(p3, p2)
+    n1, n2 = cross(b1, b2), cross(b2, b3)
+    m = cross(n1, [x / math.sqrt(dot(b2, b2)) for x in b2])
+    return math.degrees(math.atan2(dot(m, n2), dot(n1, n2)))
+
+
 def imaginary(got):
     return [float(f) for f in got.get('VIBFREQ', [[]])[-1] if float(f) < 0]
 
@@ -161,6 +171,30 @@ with tempfile.TemporaryDirectory(prefix='eccese_ts_') as work:
     ch = [math.dist(*[[float(v) for v in r.split()[2:5]] for r in p.strip().split('\n')][0::2]) for p in (path[0], path[-1])]
     check(rc == 0 and len(got.get('IRCGEOM', [])) == len(path) > 10 and len(got.get('IRCENERGY', [[]])[-1]) == len(path)
           and min(ch) < 1.1 < 2.0 < max(ch), 'IRC from HNC to HCN, read as the Viewer reads it', (rc, ch, out[-300:]))
+    # Claisen rearrangement of allyl vinyl ether (C1-C6 forms, O3-C4 breaks)
+    # from the conformers nearest the chair, each optimised on its own: their
+    # torsions differ, and the search must still end at the chair saddle.
+    ENDS = Path(__file__).resolve().parent / 'ts_ends'
+    block = lambda name, f: name + '\n' + '\n'.join((ENDS / f).read_text().splitlines()[2:]) + '\nend\n'
+    rc, out, got = run(work, 'claisen', head % 'ts' + block('reactant', 'claisen-reactant-chair.xyz')
+                       + block('product', 'claisen-product-chair.xyz'))
+    ts = atoms(out)
+    d = (math.dist(ts[0], ts[5]), math.dist(ts[2], ts[3]))
+    e_r = float((ENDS / 'claisen-reactant-chair.xyz').read_text().splitlines()[1].split()[1])
+    e_ts = float(re.findall(r'^energy_total (\S+)', out, re.M)[-1]) if 'energy_total' in out else 0.0
+    barrier = (e_ts - e_r) * 627.5095
+    # A chair: the six ring torsions alternate in sign (a boat has two near zero).
+    ring = [torsion(*(ts[(i + k) % 6] for k in range(4))) for i in range(6)]
+    chair = all(abs(t) > 30 and t * ring[(i + 1) % 6] < 0 for i, t in enumerate(ring))
+    check(rc == 0 and len(imaginary(got)) == 1 and 1.7 < d[0] < 2.4 and 1.5 < d[1] < 2.3 and chair and 12 < barrier < 35
+          and 'ts_note the imaginary mode leads' in out and 'ts_warning' not in out,
+          'Claisen from chair-nearest ends: C1-C6 %.2f, O3-C4 %.2f A, barrier %.1f kcal/mol, ring torsions %s'
+          % (*d, barrier, ' '.join('%.0f' % t for t in ring)), (rc, imaginary(got), out[-600:]))
+    # Extended conformers: the reacting atoms more than 5 A apart are named.
+    rc, out, _ = run(work, 'claisen_far', head % 'ts' + 'maxsteps 1\n' + block('reactant', 'claisen-reactant-extended.xyz')
+                     + block('product', 'claisen-product-extended.xyz'))
+    check('ts_warning the ends are too far apart: C1 and C6' in out, 'Claisen from extended ends: too far apart, said so',
+          out[:1500])
     # What ecce-se refuses.
     for wrong in ('runtype ts\nconstraints\nbond 1 2\nend\n', 'runtype frequency\nscan\nbond 1 2 1 2 3\nend\n',
                   'runtype energy\nreactant\nC 0 0 0\nend\nproduct\nC 1 0 0\nend\n'):

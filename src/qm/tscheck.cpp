@@ -4,16 +4,17 @@
 #include <sstream>
 
 namespace qm {
-namespace {
 
 // Covalent radii (angstrom) for the main-group and first-row transition
 // elements; anything else gets 1.5.
-double covalent_radius(int Z) {
+double covalent_radius_angstrom(int Z) {
   static const double r[] = {0, 0.31, 0.28, 1.28, 0.96, 0.84, 0.76, 0.71, 0.66, 0.57, 0.58, 1.66, 1.41, 1.21, 1.11,
                              1.07, 1.05, 1.02, 1.06, 2.03, 1.76, 1.70, 1.60, 1.53, 1.39, 1.39, 1.32, 1.26, 1.24,
                              1.32, 1.22, 1.22, 1.20, 1.19, 1.20, 1.20, 1.16};
   return Z >= 1 && Z < static_cast<int>(sizeof r / sizeof *r) ? r[Z] : 1.5;
 }
+
+namespace {
 
 double dist_ang(const Molecule& m, int i, int j) {
   double s = 0;
@@ -74,7 +75,7 @@ std::vector<std::string> check_saddle(const Molecule& start, const Molecule& end
   std::vector<Bond> bonds;
   for (int i = 0; i < n; ++i)
     for (int j = i + 1; j < n; ++j) {
-      const double sum = covalent_radius(end.atoms[i].Z) + covalent_radius(end.atoms[j].Z);
+      const double sum = covalent_radius_angstrom(end.atoms[i].Z) + covalent_radius_angstrom(end.atoms[j].Z);
       const double d0 = dist_ang(start, i, j), d1 = dist_ang(end, i, j);
       if (d0 < 1.5 * sum && d1 > 2.0 * sum)
         out.push_back("the bond " + label(end, i) + "-" + label(end, j) + " is broken in the saddle found (" +

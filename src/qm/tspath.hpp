@@ -34,6 +34,17 @@ struct TsPath {
 // with the images kept evenly spaced.  images >= 3.
 TsPath interpolate_path(const Molecule& reactant, const Molecule& product, int images);
 
+// The images in a common frame, each superposed on the one before, with s.
+TsPath path_through(const std::vector<Molecule>& images);
+
+// A bond made or broken between the ends: shorter than 1.3x the covalent sum
+// at one end and longer than 1.6x it at the other.  Lengths in bohr.
+struct ReactionBond {
+  int i = 0, j = 0;
+  double reactant = 0, product = 0, covalent = 0;
+};
+std::vector<ReactionBond> reaction_bonds(const Molecule& reactant, const Molecule& product);
+
 struct PathTop {
   int highest = 0;          // image with the highest energy (0-based)
   bool barrier = false;     // false: the highest image is one of the ends

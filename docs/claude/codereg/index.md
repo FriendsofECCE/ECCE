@@ -161,6 +161,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-SE's conformer search: torsion starts, one thread per start, and what makes two structures one conformer (#1535)](ecce-se-conformer-search-1535.md)
 - [ECCE-SE protonation sites: where the proton goes, what is dropped, and the charge of the result (#1585)](ecce-se-protonation-sites-1585.md)
 - [ECCE-SE tautomers: protonate, then deprotonate; what counts as a tautomer and the atom order (#1586)](ecce-se-tautomers-1586.md)
+- [ECCE-SE TS from two ends: the path holds the reacting bonds, it does not interpolate conformations (#1547)](ecce-se-ts-two-ends-holds-reacting-bonds.md)
 - [ECCE-SE solvation shell: the input words, the growth and what the output holds (#1588)](ecce-se-solvation-shell-1588.md)
 - [ECCE-SE ring conformers: which rings are puckered, how substituents follow, and how the starts are shared (#1587)](ecce-se-ring-conformers-1587.md)
 - [ECCE-SE transition states, IRC and scans: ECCE-QM's library, ECCE-SE's own driver (#1547)](ecce-se-transition-states-1547.md)
