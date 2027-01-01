@@ -8839,6 +8839,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_refine_timing PROPERTIES TIMEOUT 3000
                        SKIP_RETURN_CODE 77 LABELS "manual;long")
+  # Clean and Refine on inorganic and organometallic compounds, and ECCE-SE
+  # on one species per element H..Rn (#1616): a measurement, run by hand.
+  add_test(NAME apps_refine_table
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/refine_table_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_refine_table PROPERTIES TIMEOUT 5400
+                       SKIP_RETURN_CODE 77 LABELS "manual;long")
   # Build > Solvate: water round methanol, saved and undone (#1118).
   add_test(NAME apps_builder_solvate
            COMMAND ${PYTHON3_EXECUTABLE}
