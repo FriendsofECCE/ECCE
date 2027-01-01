@@ -9309,6 +9309,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/shared_analyses_test.py
                    --program $<TARGET_FILE:mdanalysis>)
   set_tests_properties(lammps_shared_analyses PROPERTIES TIMEOUT 300)
+  # Ionic conductivity of a stored LAMMPS run: the data file's charges, Mg2+ with q^2 = 4.
+  add_test(NAME lammps_conductivity
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/conductivity_test.py
+                   --program $<TARGET_FILE:mdanalysis>)
+  set_tests_properties(lammps_conductivity PROPERTIES TIMEOUT 300)
   # The class example's input and script (#1177); the run itself takes hours.
   add_test(NAME lammps_example
            COMMAND ${PYTHON3_EXECUTABLE}
