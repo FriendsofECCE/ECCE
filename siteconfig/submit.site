@@ -54,7 +54,9 @@
 #    $scratchDir  - scratch directory
 #    $inFile      - name of input file
 #    $outFile     - name of output file
-#    $memory      - memory limit
+#    $memory      - memory limit per node, MB (Slurm --mem is per node)
+#    $jobMemory   - $memory x $nodes: the whole job (PBS, Moab mem=)
+#    $taskMemory  - $jobMemory / $totalprocs: each process (LSF -M)
 #    $ecceDir     - location of ecce directory on server
 #    $submitFile  - name of submit script
 #    $g98         - registered path for Gaussian98
@@ -127,7 +129,7 @@ PBS {
 #PBS -q $queue
 #PBS -l select=$nodes:ncpus=$ppn
 #PBS -l walltime=$wallTime
-#PBS -l mem=$memorymb
+#PBS -l mem=$jobMemorymb
 #PBS -A $account
 #PBS -j oe
 #PBS -o pbs.out
@@ -139,7 +141,7 @@ LSF {
 #BSUB -q $queue
 #BSUB -n $totalprocs
 #BSUB -W $wallHrMin
-#BSUB -M $memory
+#BSUB -M $taskMemoryMB
 #BSUB -P $account
 #BSUB -o $submitFile.out
 #BSUB -e $submitFile.err
@@ -150,7 +152,7 @@ Moab {
 #MSUB -q $queue
 #MSUB -l nodes=$nodes:ppn=$ppn
 #MSUB -l walltime=$wallTime
-#MSUB -l mem=$memorymb
+#MSUB -l mem=$jobMemorymb
 #MSUB -A $account
 #MSUB -j oe
 #MSUB -o moab.out

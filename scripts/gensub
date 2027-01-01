@@ -728,7 +728,14 @@ class Gensub:
         if match:
             h, m, s = map(int, match.groups())
             vals['wallSeconds'] = h*3600+m*60+s
-        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 scratchSpace submitFile mdSystemName mdCalcName gpuType gpus').split()
+        # The Launcher's memory is per node (MB). PBS and Moab take mem= for
+        # the whole job, LSF -M for each process: the same amount per node
+        # becomes $jobMemory and $taskMemory.
+        mem, nodes, procs = (number(pstr(v[k])) for k in ('memory', 'nodes', 'totalprocs'))
+        if mem > 0:
+            vals['jobMemory'] = pint(mem * nodes)
+            vals['taskMemory'] = pint(mem * nodes // procs) if procs > 0 else ''
+        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 jobMemory taskMemory scratchSpace submitFile mdSystemName mdCalcName gpuType gpus').split()
         original = text.split('\n')
         for key in names:
             text = re.sub(r'\$'+key, lambda m: pstr(vals.get(key, '')), text, flags=0 if key == 'host' else re.I | re.ASCII)
