@@ -8099,9 +8099,10 @@ if(PYTHON3_EXECUTABLE)
                      --build ${CMAKE_BINARY_DIR}
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
     set_tests_properties(launch_live_store PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
-    # ECCE-PW (#1189), ECCE-MD (#1181) and a GROMACS preparation run by LAMMPS
-    # (#1482); skipped (77) with ECCE_OFFER_PW or ECCE_OFFER_MD off, without lmp.
-    foreach(_job eccepw eccemd lammps_prepared)
+    # ECCE-PW (#1189), ECCE-MD (#1181), a GROMACS preparation run by LAMMPS
+    # (#1482) and a water box built in ECCE, minimised and run as a liquid with its
+    # MD Analysis (9.8.0); skipped (77) with ECCE_OFFER_PW or ECCE_OFFER_MD off, without lmp.
+    foreach(_job eccepw eccemd lammps_prepared lammps_liquid)
       add_test(NAME launch_${_job}
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/${_job}_test.py
