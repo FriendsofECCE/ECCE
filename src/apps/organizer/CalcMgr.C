@@ -9455,7 +9455,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "60";
+const char *const kExampleSetVersion = "61";
 
 string treeName(string s)
 {
@@ -10097,8 +10097,10 @@ static const struct { const char *name, *text; } kNotes[] = {
      "l 9 (the LUMO, the pi* orbital, perpendicular to it): it has no height"
      " because the two orbitals do not overlap, so its oscillator strength i"
      "s 0. The first band with height is state 2 at 8.20 eV (151 nm, f = 0.1"
-     "7), from orbital 8 into orbital 10, a diffuse orbital of carbon s and "
-     "hydrogen s functions rather than pi*; the pi to pi* excitation (orbita"
+     "7), from orbital 8 into orbital 10, a compact valence orbital of carbo"
+     "n s and hydrogen s functions rather than pi*. The def2-SVP basis has n"
+     "o diffuse functions, so the n to 3s Rydberg state, measured near 7.1 e"
+     "V, needs a basis such as aug-cc-pVTZ. The pi to pi* excitation (orbita"
      "l 7 into 9) is mixed into state 4 at 9.70 eV with f = 0.007. The table"
      " lists the triplets after the singlets: n to pi* lies at 3.35 eV, 0.7 "
      "eV below its singlet, and pi to pi* (7 into 9) at 5.97 eV; triplets ha"
