@@ -244,6 +244,7 @@ public:
     static const wxWindowID ID_TAKE_COORDS;
     static const wxWindowID ID_SAVE_THUMB;
     static const wxWindowID ID_SAVE_IMAGE;
+    static const wxWindowID ID_RAYTRACE_IMAGE;
     static const wxWindowID ID_EXPORT_STRUCTURE;
     static const wxWindowID ID_SUPPORT;
     static const wxWindowID ID_MODE_PREV;

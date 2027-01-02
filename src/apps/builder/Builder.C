@@ -246,6 +246,8 @@ using std::vector;
 #include "wxviz/VizStyleChooser.H"
 #include "tdat/DisplayDescriptor.H"
 #include "wxviz/PovrayCmd.H"
+#include "wxviz/RayTraceScene.H"
+#include "RayTraceOptionsDialog.H"
 #include "wxviz/RenderFileCmd.H"
 #include "wxviz/SelectionPanel.H"
 
@@ -310,6 +312,7 @@ IMPLEMENT_CLASS( Builder, BuilderGUI )
 
 BEGIN_EVENT_TABLE( Builder, BuilderGUI )
     EVT_MENU( ID_SAVE_IMAGE, Builder::OnSaveImageClick )
+    EVT_MENU( ID_RAYTRACE_IMAGE, Builder::OnRayTraceImageClick )
     EVT_MENU( ID_EXPORT_STRUCTURE, Builder::OnExportStructureClick )
     EVT_MENU( ID_MODE_SELECT, Builder::OnModeClick )
     EVT_MENU( ID_MODE_ROTATE, Builder::OnModeClick )
@@ -6943,11 +6946,45 @@ void Builder::processSave()
 
 
 /**
+ * The ray-traced image's options; the last choices are offered again in
+ * this session.  False when cancelled.
+ */
+static bool askRayTraceOptions(wxWindow *parent, const wxSize& view, const SbColor& bg,
+                               raytrace::Options& opt)
+{
+  static raytrace::Options last;
+  static bool lastWhite = false, first = true;
+  if (first) {
+    last.width = std::min(4000, std::max(16, 2 * view.GetWidth()));
+    last.height = std::min(4000, std::max(16, 2 * view.GetHeight()));
+    first = false;
+  }
+  RayTraceOptionsDialog dlg(parent, last, lastWhite);
+  if (dlg.ShowModal() != wxID_OK) return false;
+  last = dlg.options();
+  lastWhite = dlg.white();
+  opt = last;
+  opt.background = lastWhite ? raytrace::Vec3(1, 1, 1) : raytrace::Vec3(bg[0], bg[1], bg[2]);
+  return true;
+}
+
+
+/**
  * Method invoked by FragmentExportDialog.
  */
 bool Builder::writeFragmentToImageFile(SFile *file, wxString type, wxString ext)
 {
   bool ret = true;
+
+  if (type.StartsWith("Ray-traced")) {
+    raytrace::Options opt;
+    if (!askRayTraceOptions(this, p_viewer->GetSize(), p_viewer->getBackgroundColor(), opt))
+      return false;
+    string msg;
+    ret = rayTraceImage(file->path(), opt, msg);
+    if (!ret) showMessage("Ray-traced image: " + msg, true);
+    return ret;
+  }
 
   if (type.StartsWith("POV-Ray")) {
     WxPovrayOptionsDialog po(this);
@@ -7130,6 +7167,57 @@ void Builder::OnSaveImageClick(wxCommandEvent& event)
   wxSize size = p_viewer->GetSize();
   if (!imageOnFineSurface(path, size.GetWidth(), size.GetHeight(), white, factor))
     showMessage(VizRender::msg(), true);
+}
+
+
+bool Builder::rayTraceImage(const string& path, const raytrace::Options& opt, string& msg)
+{
+  raytrace::Stats stats;
+  auto render = [&]() { return RayTraceScene::image(p_viewer, path, opt, msg, &stats); };
+  wxBusyCursor busy;
+  const wxSize view = p_viewer->GetSize();
+  const double over = std::max((double)opt.width / std::max(1, view.GetWidth()),
+                               (double)opt.height / std::max(1, view.GetHeight()));
+  const int factor = std::min(4, std::max(1, (int)std::floor(over + 0.25)));
+  bool ok = false, done = false;
+  if (factor > 1 && p_calculation != 0) {
+    set<PropertyPanel*> panels =
+        PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this);
+    for (set<PropertyPanel*>::iterator it = panels.begin(); it != panels.end() && !done; ++it)
+      if (MoPanel *mo = dynamic_cast<MoPanel*>(*it)) {
+        ok = mo->renderOnFineGrid(factor, render);
+        done = true;
+      }
+  }
+  if (!done) ok = render();
+  fprintf(stderr, "BUILDER: raytrace %dx%d %s: %zu primitives, %d samples a pixel, "
+          "%d threads, %.2f s%s%s\n", opt.width, opt.height, raytrace::qualityName(opt.quality),
+          stats.primitives, stats.samplesPerPixel, stats.threads, stats.seconds,
+          msg.empty() ? "" : "; ", msg.c_str());
+  return ok;
+}
+
+
+/**
+ * File > Ray-traced Image (PNG)...: the 3-D view drawn by ECCE's own ray
+ * tracer, with shadows and ambient occlusion; nothing to install.
+ */
+void Builder::OnRayTraceImageClick(wxCommandEvent&)
+{
+  raytrace::Options opt;
+  if (!askRayTraceOptions(this, p_viewer->GetSize(), p_viewer->getBackgroundColor(), opt))
+    return;
+  ExportFileDialog fd(this, _("Ray-traced Image"),
+                      p_calculation ? p_calculation->getURL().getFilePathTail() : string(),
+                      "image", "PNG files (*.png)|*.png");
+  if (fd.ShowModal() != wxID_OK) return;
+  wxFileName fn(fd.GetPath());
+  if (fn.GetExt().empty()) fn.SetExt("png");
+  string msg;
+  if (!rayTraceImage(string(fn.GetFullPath().ToUTF8()), opt, msg))
+    showMessage("Ray-traced image: " + msg, true);
+  else if (!msg.empty())
+    showMessage("Ray-traced image: " + msg, false);
 }
 
 

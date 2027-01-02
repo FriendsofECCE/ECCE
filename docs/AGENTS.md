@@ -119,12 +119,12 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom`
 `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra` `polymer`
 `popup` `poses` `progress` `propchange` `propertyitem` `pullcsv` `quit`
-`receptor` `refine` `refinecancel` `refinestate` `refinewait` `replacegroup`
-`replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
-`rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
-`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
-`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
-`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`raytrace` `receptor` `refine` `refinecancel` `refinestate` `refinewait`
+`replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
+`rotamers` `rotationfields` `rows` `rxnenergies` `save` `saveimagemenu`
+`savemenu` `savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare`
+`scancsv` `scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng`
+`scanrow` `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
 `selectbonds` `selectelem` `selection` `selectnub` `setelement` `sethome`
 `showh` `showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
@@ -1003,6 +1003,28 @@ everywhere for the orthographic camera, in the focal plane only for the
 perspective one (it moves the camera along its axis); the shorter window side
 counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
+
+`raytrace <path.png> [W H] [draft|good|best] [white] [outline] [noshadow] [noao]`
+(Builder script, `ECCE_BUILDER_SCRIPT`; a scene script hands it over) is File >
+Ray-traced Image (PNG)... with its dialog answered: ECCE's own ray tracer
+(`src/util/genutil/RayTracer.C`; no POV-Ray or any other program) draws the
+view in the viewer's camera (perspective or orthographic). Atoms and bonds are
+exact spheres and cylinders in the styles, radii and colours on show (atom
+opacity too), read from the ChemDisplay nodes; surfaces, polyhedra, arrows and
+cell-image spheres come from the scene graph (`src/wxviz/viewer/RayTraceScene.C`),
+lines (cell edges, mesh surfaces) as thin cylinders in their plain colour.
+Shading: a key light at the upper left with hard shadows (transparent surfaces
+let part of the light through), ambient occlusion, a fill light from the
+camera; jittered supersampling with 1, 4 or 9 samples a pixel for draft, good,
+best; `outline` draws black lines where the depth jumps. Without W H the size is
+the view's; the background is the view's unless `white`. Not drawn: text and
+labels, residue styles (ribbons, tubes), the selection highlight. A picture
+larger than the view recomputes the shown orbital/density on a finer grid first,
+as Save Image does. Log line: `BUILDER: raytrace WxH QUALITY: N primitives, S
+samples a pixel, T threads, X s`. The picture does not depend on the number of
+threads (random numbers come from the pixel). File > Save As... offers the same
+as the type "Ray-traced image (*.png)". Tests: `raytrace_unit` (the renderer on
+scenes with known pixels) and `tests/apps/raytrace_test.py` (the water example).
 
 Layer Builder (`ECCE_BUILDER_SCRIPT`): `pbclayer <field> <value>` sets a field (layers, spacing, shifta, shiftb, ion1/ion2/ion3 with ion1n, ion1q, ion1min and likewise 2 and 3, water, watermin, seed); `pbcpress layers` presses Build Layers. Three ion rows. Test: `tests/apps/pbc_layers_test.py`.
 

@@ -110,6 +110,9 @@ bool SaveExperimentAsDialog::Create(wxWindow *parent)
   p_imageIndex = p_bitmapCombo->GetCount();
   p_bitmapCombo->Append("POV-Ray (*.pov)", ewxBitmap("camera16.xpm"),
                         new wxStringClientData("pov"));
+  // ECCE's own ray tracer (Builder::writeFragmentToImageFile): nothing to install.
+  p_bitmapCombo->Append("Ray-traced image (*.png)", ewxBitmap("camera16.xpm"),
+                        new wxStringClientData("png"));
   if (!getenv("ECCE_NO_VIZIMAGES")) {
     p_bitmapCombo->Append("JPEG (*.jpg,*.jpeg)", ewxBitmap("camera16.xpm"),
                           new wxStringClientData("jpg|jpeg"));

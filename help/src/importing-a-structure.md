@@ -629,6 +629,37 @@ Pictures saved with ECCE 9.6.0 to 9.7.2, mostly at 1x and 2x, can lack small
 atoms: those narrower than about 1 % of the picture, for example in a large
 protein, a crystal or a box of solvent. Save such a picture again.
 
+## Ray-traced pictures
+
+**File > Ray-traced Image (PNG)...** draws the 3-D view with ECCE's own ray
+tracer, in the manner of PyMOL's `ray`: atoms are exact spheres and bonds exact
+cylinders, the key light from the upper left casts shadows, crevices and
+contacts are darkened by ambient occlusion, and edges are smoothed by several
+samples per pixel. Nothing has to be installed, and the picture is the same on
+Linux, Windows and macOS. The dialog asks for:
+
+- **Width** and **Height** in pixels (twice the size of the view to begin with;
+  the camera is the view's, so a different shape shows more or less at the
+  sides).
+- **Quality**: Draft (one sample per pixel, for a quick look), Good (four) or
+  Best (nine, slow for large pictures).
+- **Shadows**, **Ambient occlusion** and **Black outlines** (lines where one
+  object lies in front of another, or against the background).
+- **White background**; otherwise the background of the view.
+
+The picture follows the view: the display style, radii and colours of the
+atoms, their opacity, orbital and density surfaces with their transparency,
+coordination polyhedra, vibration arrows and the unit cell. Text and labels,
+ribbons and tubes of residue styles, and the highlight of selected atoms are
+not drawn. A picture larger than the view recomputes the orbital or density
+on show on a finer grid, as Save Image does. The Builder waits while the
+picture is drawn: a few seconds for a small molecule at Good.
+**File > Save As...** offers the same as the type "Ray-traced image", saved
+into a project.
+
+POV-Ray files (**File > Save As...**, type POV-Ray) are still written for
+those who render with POV-Ray themselves.
+
 ## Next steps
 
 To run a calculation yourself, continue with [Machines](machines.md) and

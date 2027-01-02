@@ -2,6 +2,7 @@
 #define _BUILDER_H_
 
 namespace PocketFinder { struct Result; }
+namespace raytrace { struct Options; }
 class RefineProcess;
 #include <functional>
 #include <deque>
@@ -567,6 +568,7 @@ class Builder: public BuilderGUI,
       virtual void OnSaveasClick( wxCommandEvent& event );
       virtual void OnSaveThumbClick( wxCommandEvent& event );
       void OnSaveImageClick( wxCommandEvent& event );
+      void OnRayTraceImageClick( wxCommandEvent& event );
       virtual void OnDumpsgClick( wxCommandEvent& event );
       virtual void quitMenuItemClickCB( wxCommandEvent& event );
 
@@ -861,6 +863,11 @@ class Builder: public BuilderGUI,
       void rebuildSurfacesMenu(MoPanel *mo);
       bool imageOnFineSurface(const std::string& path, int w, int h, bool white, int factor,
                                SGViewer *viewer = 0);
+      //  A PNG drawn by ECCE's own ray tracer (opt.background already set); the
+      //  orbital or density on show is recomputed on a finer grid for a picture
+      //  larger than the view.  msg: why not, or what was left out.
+      bool rayTraceImage(const std::string& path, const raytrace::Options& opt,
+                         std::string& msg);
       void collapseLog();
       bool paneWanted(const wxAuiPaneInfo& pane) const;
       string layoutPrefix() const;

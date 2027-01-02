@@ -361,6 +361,7 @@
 {"ptree", SCENE_SCRIPT},
 {"pullcsv", TAB_SCRIPT},
 {"quit", TAB_SCRIPT},
+{"raytrace", TAB_SCRIPT},
 {"receptor", TAB_SCRIPT},
 {"redo", BOTH_SCRIPTS},
 {"redraws", SCENE_SCRIPT},

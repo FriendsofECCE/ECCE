@@ -7621,6 +7621,11 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(background_work_check PRIVATE ecceutil)
   add_test(NAME background_work COMMAND background_work_check)
   set_tests_properties(background_work PROPERTIES TIMEOUT 60)
+  # tests/raytrace: the ray tracer on scenes with known pictures (pixel checks).
+  add_executable(raytrace_unit_check tests/raytrace/raytrace_unit.C
+                 src/util/genutil/RayTracer.C)
+  add_test(NAME raytrace_unit COMMAND raytrace_unit_check)
+  set_tests_properties(raytrace_unit PROPERTIES TIMEOUT 120)
   add_test(NAME spawn_shell_calls
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/spawn/shell_calls_test.py)
@@ -10450,6 +10455,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/pbc_layers
     apps/pbc_sites
     apps/quiet_terminal
+    apps/raytrace
     apps/saveas
     apps/saveimage
     apps/spin_ao
