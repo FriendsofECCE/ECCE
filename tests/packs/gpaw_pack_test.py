@@ -143,6 +143,11 @@ def main():
               and 'SJMPower12Potential' in deck and 'pbc=[True, True, False]' in deck and "mode='lcao'" in deck and 'kpts=(2, 2, 1)' in deck,
               'the box on: SJM at 4.44 V, water', deck)
         check('SJM' not in generate(work, ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, {}))[2], 'the box off: no SJM')
+        # The dialog's default k-points (2 2 2), and none at all, on an SJM slab: no k-points along z.
+        for kp in ({'ES.Theory.GPAW.Kpoints': '2 2 2'}, {}):
+            more = dict({'ES.Theory.GPAW.SJM': '1', 'ES.Theory.GPAW.SJMPotential': '0.0'}, **kp)
+            rc, out, deck = generate(work, ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, more))
+            check(rc == 0 and 'kpts=(2, 2, 1)' in deck, 'SJM slab with k-points %s: kpts=(2, 2, 1)' % (kp or 'unset'), out + deck)
         more = dict(SJM, **{'ES.Theory.GPAW.SJMPotential': '-0.5', 'ES.Theory.GPAW.SJMSolvent': 'Acetonitrile'})
         rc, out, deck = generate(work, ('LCAO', 'Energy', 1, SLAB, SLAB_CELL, more))
         check(rc == 0 and "'target_potential': 3.94" in deck and 'epsinf=35.94' in deck, 'potential and solvent reach the script', out + deck)
