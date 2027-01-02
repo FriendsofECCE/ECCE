@@ -43,6 +43,7 @@
 #include "viz/NewFragmentCmd.H"
 
 #include "wxviz/PovrayCmd.H"
+#include "wxviz/RayTraceScene.H"
 #include "wxviz/RenderFileCmd.H"
 #include "wxviz/TrajectoryReaderNWChem.H"
 #include "wxviz/TrajectoryReaderXyz.H"
@@ -70,9 +71,9 @@ static const char *CONFIG_FORCES = "/Trajectory/Forces";
 static const int DEFAULT_WIDTH = 640;
 static const int DEFAULT_HEIGHT = 480;
 static const wxString FORMAT_ALL_CHOICES[] = {
-        "JPEG", "GIF", "TIFF", "PNG", "POV-Ray"
+        "JPEG", "GIF", "TIFF", "PNG", "Ray-traced PNG", "POV-Ray"
 };
-static size_t FORMAT_ALL_CHOICES_SIZE = 5;
+static size_t FORMAT_ALL_CHOICES_SIZE = 6;
 static const wxString FORMAT_NOIMAGE_CHOICES[] = {
         "POV-Ray"
 };
@@ -1188,6 +1189,8 @@ void TrajectoryPanel::SaveIt()
     outpath = path + ".gif";
   } else if (format == "POV-Ray") {
     outpath = path + ".pov";
+  } else if (format == "Ray-traced PNG") {
+    outpath = path + ".png";
   } else {
     outpath = rgbpath;
   }
@@ -1205,6 +1208,22 @@ void TrajectoryPanel::SaveIt()
   if (p_model.outputFileSize != "Viewer") {
     width = p_model.outputWidth;
     height = p_model.outputHeight;
+  }
+  if (format == "Ray-traced PNG") {
+    //  ECCE's own ray tracer at Good quality on the viewer's background:
+    //  no RGB file and no converter in between.
+    raytrace::Options opt;
+    opt.width = width;
+    opt.height = height;
+    opt.background = raytrace::Vec3(color[0], color[1], color[2]);
+    RayTraceScene::Run run;
+    run.parent = this;
+    std::string err;
+    if (!RayTraceScene::image(&viewer, outpath.ToStdString(), opt, err, 0, &run) &&
+        !run.cancelled)
+      wxLogError("Unable to draw the ray-traced frame %s:\n%s", outpath,
+                 wxString::FromUTF8(err.c_str()));
+    return;
   }
   Command * cmd;
   if (format == "POV-Ray") {

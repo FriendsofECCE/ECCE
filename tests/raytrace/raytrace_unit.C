@@ -159,6 +159,26 @@ int main()
   const Px m = at(img, W, W / 2, H / 2);
   check(m.r > 50 && m.g > 50 && m.b < 60, "a half-transparent pane blends with the ball " + str(m));
 
+  // A wide transparent pane between the key light and the ball casts no
+  // shadow and hides no sky: the ball looks the same with shadows and
+  // ambient occlusion on, as a viewer lobe never darkens what is behind it.
+  Scene sw = ballScene(false, W, H);
+  sw.triangles.clear();
+  pane.alpha = 0.5f;
+  pane.p[0] = Vec3(-20, -20, 2); pane.p[1] = Vec3(20, -20, 2); pane.p[2] = Vec3(0, 20, 2);
+  sw.triangles.push_back(pane);
+  std::vector<unsigned char> lit, flat;
+  o = draft(W, H);
+  o.shadows = true;
+  o.ambientOcclusion = true;
+  render(sw, o, lit);
+  o.shadows = false;
+  o.ambientOcclusion = false;
+  render(sw, o, flat);
+  const Px pl = at(lit, W, W / 2 - 10, H / 2 - 10), pf = at(flat, W, W / 2 - 10, H / 2 - 10);
+  check(std::abs(pl.r - pf.r) + std::abs(pl.g - pf.g) + std::abs(pl.b - pf.b) <= 30,
+        "a transparent pane casts no shadow on the ball " + str(pl) + " vs " + str(pf));
+
   // A cylinder across the view, in front of the ball.
   Scene sc = ballScene(false, W, H);
   Cylinder cy;

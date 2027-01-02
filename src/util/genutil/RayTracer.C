@@ -180,8 +180,8 @@ private:
   bool closest(const Ray &r, float tmax, Hit &hit, int skipType, unsigned skipIndex) const;
   bool hitPrim(const Prim &p, const Ray &r, float tmax, Hit &hit) const;
   Surface surfaceAt(const Ray &r, const Hit &h) const;
-  float transmittance(const Vec3 &p, const Vec3 &dir, float tmax, int skipType,
-                      unsigned skipIndex) const;
+  float alphaOf(const Hit &h) const;
+  bool opaqueHit(Ray r, float tmax, Hit &hit, int skipType, unsigned skipIndex) const;
   Vec3 shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng) const;
   Ray primaryRay(float u, float v) const;
   Vec3 trace(Ray r, Rng &rng, float *firstT) const;
@@ -518,25 +518,34 @@ Surface Tracer::surfaceAt(const Ray &r, const Hit &h) const
   return s;
 }
 
-float Tracer::transmittance(const Vec3 &p, const Vec3 &dir, float tmax, int skipType,
-                            unsigned skipIndex) const
+float Tracer::alphaOf(const Hit &h) const
 {
-  float T = 1;
-  Ray r{p, dir};
-  for (int layer = 0; layer < 8; layer++) {
+  return h.type == SPHERE ? p_scene.spheres[h.index].alpha
+       : (h.type == CYLINDER ? p_scene.cylinders[h.index].alpha
+                             : p_scene.triangles[h.index].alpha);
+}
+
+// The first opaque primitive along r.  Transparent ones (orbital lobes, see-
+// through atoms) are passed: they cast no shadow and hide no sky, as in the
+// viewer, where a lobe never darkens what lies behind it.
+bool Tracer::opaqueHit(Ray r, float tmax, Hit &hit, int skipType, unsigned skipIndex) const
+{
+  float travelled = 0;
+  for (int layer = 0; layer < 16; layer++) {
     Hit h;
-    if (!closest(r, tmax, h, skipType, skipIndex)) return T;
-    const float a = h.type == SPHERE ? p_scene.spheres[h.index].alpha
-                  : (h.type == CYLINDER ? p_scene.cylinders[h.index].alpha
-                                        : p_scene.triangles[h.index].alpha);
-    T *= 1 - a;
-    if (T < 0.02f) return 0;
+    if (!closest(r, tmax, h, skipType, skipIndex)) return false;
+    if (alphaOf(h) >= 0.99f) {
+      hit = h;
+      hit.t += travelled;
+      return true;
+    }
     r.o = r.o + r.d * h.t;
+    travelled += h.t;
     if (tmax < INF) tmax -= h.t;
     skipType = h.type;
     skipIndex = h.index;
   }
-  return T;
+  return false;
 }
 
 Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng) const
@@ -546,7 +555,8 @@ Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng) const
   // A primitive never shadows itself from the lit side; skipping it avoids
   // speckles where a ray grazes its own surface.
   float lit = std::max(0.0f, dot(s.n, p_key));
-  if (lit > 0 && p_opt.shadows) lit *= transmittance(from, p_key, INF, h.type, h.index);
+  Hit sh;
+  if (lit > 0 && p_opt.shadows && opaqueHit(Ray{from, p_key}, INF, sh, h.type, h.index)) lit = 0;
   float ao = 1;
   if (p_aoSamples > 0) {
     const Vec3 a = std::fabs(s.n.x) > 0.9f ? Vec3(0, 1, 0) : Vec3(1, 0, 0);
@@ -561,12 +571,9 @@ Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng) const
       const Vec3 d = normalize(t1 * (std::cos(phi) * sr) + t2 * (std::sin(phi) * sr) +
                                s.n * std::sqrt(std::max(0.0f, 1 - r2)));
       Hit oh;
-      if (closest(Ray{from, d}, p_aoDist, oh, h.type, h.index)) {
-        const float a2 = oh.type == SPHERE ? p_scene.spheres[oh.index].alpha
-                       : (oh.type == CYLINDER ? p_scene.cylinders[oh.index].alpha
-                                              : p_scene.triangles[oh.index].alpha);
+      if (opaqueHit(Ray{from, d}, p_aoDist, oh, h.type, h.index)) {
         // Near occluders count fully, those at the end of the range less.
-        occ += a2 * (1 - 0.5f * oh.t / p_aoDist);
+        occ += 1 - 0.5f * oh.t / p_aoDist;
       }
     }
     ao = 1 - occ / p_aoSamples;

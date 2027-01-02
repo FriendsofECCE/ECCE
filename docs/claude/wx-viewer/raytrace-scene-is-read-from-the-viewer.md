@@ -42,3 +42,6 @@ from a worker. Random numbers come from the pixel, so the
 picture does not depend on the thread count (the unit test compares 1 and 3).
 A picture larger than the view goes through `MoPanel::renderOnFineGrid` like
 Save Image.
+Transparent primitives (alpha < 0.99) cast no shadow and occlude no ambient
+light (`Tracer::opaqueHit`): a lobe shadowing the lobe behind it drew a faint
+extra circle and darkened the inner lobe, which the viewer never shows.

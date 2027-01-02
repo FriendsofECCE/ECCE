@@ -634,7 +634,8 @@ protein, a crystal or a box of solvent. Save such a picture again.
 **File > Ray-traced Image (PNG)...** draws the 3-D view with ECCE's own ray
 tracer, in the manner of PyMOL's `ray`: atoms are exact spheres and bonds exact
 cylinders, the key light from the upper left casts shadows, crevices and
-contacts are darkened by ambient occlusion, and edges are smoothed by several
+contacts are darkened by ambient occlusion (transparent orbital and density
+surfaces cast no shadows, as in the view), and edges are smoothed by several
 samples per pixel. Nothing has to be installed, and the picture is the same on
 Linux, Windows and macOS. The dialog asks for:
 
@@ -657,7 +658,8 @@ on show on a finer grid, as Save Image does. A picture that takes longer
 than half a second shows its progress, and **Cancel** stops it without
 writing a file.
 **File > Save As...** offers the same as the type "Ray-traced image", saved
-into a project.
+into a project. The Trajectory panel's output **Format** "Ray-traced PNG" draws
+each saved frame this way, at Good quality on the background of the view.
 
 POV-Ray files (**File > Save As...**, type POV-Ray) are still written for
 those who render with POV-Ray themselves.

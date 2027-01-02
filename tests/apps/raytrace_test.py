@@ -10,6 +10,11 @@ through the Builder-script command "raytrace" on the water example:
               command over: the lobes are in the picture, and the 1200 x 900
               picture at good quality reports its time (log line
               "BUILDER: raytrace ...").
+  bonds       ethene and benzene from SMILES in an empty Builder, ball and
+              stick, before and after Options > Advanced > Show Bond Orders
+              Used by Clean: one run of drawn pixels across the C=C, then two,
+              in the ray-traced picture and the viewer's, with the carbons
+              where the viewer projects them (atompos).
 
 Same installed tree and isolation as saveimage_test.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without them.  The pictures are kept in
@@ -49,6 +54,81 @@ raytrace {out}/homo-good.png 1200 900 good white
 saveimage {out}/homo-viewer.png 1 white
 raytrace {out}/homo-ray.png good white
 """
+
+
+BONDS = """wait 3000
+background 1 1 1
+smiles {smiles}
+wait 1500
+style Ball And Stick
+viewpos 0 0
+atompos 1
+atompos 2
+raytrace {out}/{name}-single-ray.png good white
+menu Options|Show Bond Orders Used by Clean
+wait 1000
+saveimage {out}/{name}-viewer.png 1 white
+raytrace {out}/{name}-ray.png good white
+quit
+"""
+
+
+def runsAcross(path, a, b):
+    """Separate runs of drawn (not white) pixels met along the line through
+    the middle of a-b, across it, over half the a-b distance."""
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = (dx * dx + dy * dy) ** 0.5
+    if length < 10:
+        return -1
+    px, py = -dy / length, dx / length
+    runs, inside = 0, False
+    steps = int(length)
+    for k in range(-steps // 2, steps // 2 + 1):
+        x, y = int(round(mx + px * k * 0.5)), int(round(my + py * k * 0.5))
+        if not (0 <= x < im.size[0] and 0 <= y < im.size[1]):
+            continue
+        drawn = not white(*im.getpixel((x, y)))
+        if drawn and not inside:
+            runs += 1
+        inside = drawn
+    return runs
+
+
+def checkBonds(out, log, name):
+    """Ethene: one bond cylinder across the C=C before Show Bond Orders,
+    two after, in the ray-traced picture and the viewer's; the carbons sit
+    where the viewer puts them."""
+    p = []
+    origin = re.findall(r"BUILDER: viewpos 0 at (-?\d+) (-?\d+)", log)
+    atoms = re.findall(r"BUILDER: atompos \d at (-?\d+) (-?\d+)", log)
+    if not origin or len(atoms) < 2:
+        return ["no atom positions in the log"]
+    ox, oy = int(origin[0][0]), int(origin[0][1])
+    a, b = [(int(x) - ox, int(y) - oy) for x, y in atoms[:2]]
+    try:
+        single = runsAcross(os.path.join(out, name + "-single-ray.png"), a, b)
+        double = runsAcross(os.path.join(out, name + "-ray.png"), a, b)
+        view = runsAcross(os.path.join(out, name + "-viewer.png"), a, b)
+        from PIL import Image
+        im = Image.open(os.path.join(out, name + "-ray.png")).convert("RGB")
+        carbons = [im.getpixel(q) for q in (a, b)
+                   if 0 <= q[0] < im.size[0] and 0 <= q[1] < im.size[1]]
+    except OSError as e:
+        return ["missing picture: %s" % e]
+    print("      %s: C at %s %s; runs across C=C: single %d, double %d, viewer %d; "
+          "ray pixels at C %s" % (name, a, b, single, double, view, carbons))
+    if view != 2:
+        p.append("the viewer does not draw two cylinders (%d runs)" % view)
+    if single != 1:
+        p.append("the single-bond picture has %d runs across C=C" % single)
+    if double != 2:
+        p.append("the ray-traced double bond has %d runs, not 2" % double)
+    if len(carbons) != 2 or any(white(*c) for c in carbons):
+        p.append("the carbons are not where the viewer draws them")
+    return p
 
 
 def counts(path, tests):
@@ -202,6 +282,28 @@ def main():
                 print("\n".join(l for l in log.splitlines()
                                 if "SCENE" in l or "FAIL" in l or "raytrace" in l)[-2000:])
                 results.fail("raytrace_orbital", "; ".join(problems))
+
+            # Multiple bonds in an empty Builder: ethene checked, benzene
+            # kept as a picture.
+            for mol, smiles in (("ethene", "C=C"), ("benzene", "c1ccccc1")):
+                script = os.path.join(folder, "bonds-" + mol)
+                with open(script, "w") as h:
+                    h.write(BONDS.format(out=out, name=mol, smiles=smiles))
+                result = apps.run(display, "builder", windowTimeout=240, settle=300,
+                                  env={"ECCE_BUILDER_SCRIPT": script})
+                log = result.log or ""
+                if mol != "ethene":
+                    continue
+                problems = checkBonds(out, log, mol)
+                if "FAIL" in log:
+                    problems.append("a script command failed")
+                print("%s  raytrace double bond%s" % ("ok  " if not problems else "FAIL",
+                                                      "" if not problems else ": " + "; ".join(problems)))
+                if problems:
+                    print("\n".join(l for l in log.splitlines()
+                                    if "SCRIPT" in l or "FAIL" in l or "raytrace" in l
+                                    or "pos " in l)[-2000:])
+                    results.fail("raytrace_double_bond", "; ".join(problems))
             keep(out)
         finally:
             restore()
