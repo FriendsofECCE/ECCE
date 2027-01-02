@@ -23,9 +23,13 @@ files](ecce-qm-files.md).
 | Density functional | SVWN (Slater exchange with VWN5 correlation, the local density approximation), PBE, the meta-GGAs r²SCAN and TPSS, B3LYP, PBE0, the meta-hybrid TPSSh, and the range-separated CAM-B3LYP, wB97X and LC-wPBE, each restricted, unrestricted (UKS) or restricted open shell (ROKS) |
 
 In the Calculation Editor, **Theory** selects HF, DFT or MP2, and **Theory Details**
-selects the functional and, for a molecule that is not a closed shell, whether
-the orbitals are restricted open shell (the default) or unrestricted. A closed
-shell molecule always uses restricted orbitals. A range-separated functional
+selects the functional and, under **Open shells**, whether the orbitals are
+**Restricted** (the default: RHF/RKS for a singlet, ROHF/ROKS for an open
+shell) or **Unrestricted** (UHF/UKS). A singlet is restricted by default, and
+unrestricted can be chosen; an unrestricted singlet usually falls back to the
+restricted solution unless it starts from broken symmetry (the
+**Broken-symmetry singlet** box, below). ECCE keeps the choice that is stored.
+A range-separated functional
 is worth it for charge-transfer excitations, anions and long chains; it has no
 density fitting or D3(BJ) in ECCE-QM, and needs twice the memory.
 
@@ -322,7 +326,8 @@ comes out too high. For a singlet, tick **Broken-symmetry singlet** under
 only). ECCE-QM then also looks for an unrestricted solution in which the alpha
 and beta electrons occupy different orbitals, and keeps it if its energy is
 lower. If none is lower, the closed-shell result is kept and the output says so
-(`broken_symmetry`).
+(`broken_symmetry`). Ticking the box chooses **Unrestricted**, because the
+search needs unrestricted orbitals; choosing **Restricted** unticks it.
 
 - **<S2>** (shown as `s_squared`; the ideal value is `s_squared_ideal`, 0 for a
   singlet) tells which one you got. 0 means closed shell. About 1 means a
@@ -473,7 +478,7 @@ diradical; the output then says so, and Tamm-Dancoff still works.
 
 For an open shell (a radical or a triplet), choose **Unrestricted** under **Open
 shells**; the setting is grey until you do. You get one list of states and no
-choice of spin. With Tamm-Dancoff the **Label** column of the table shows <S²> of
+choice of spin, and so does an unrestricted singlet. With Tamm-Dancoff the **Label** column of the table shows <S²> of
 each state: about 0.75 is a doublet, about 2 a triplet, and a value well above
 that of the ground state is a mixture that you should not trust. A
 broken-symmetry singlet also gives one list.

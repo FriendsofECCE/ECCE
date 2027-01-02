@@ -190,9 +190,9 @@ class EcceQM(Generator):
     def BrokenSymmetry(self):
         return self.value('ES.Theory.ECCEQM.BrokenSymmetry') == b'1' and self.Multiplicity() == b'1'
 
-    # Prefix u for unrestricted orbitals. Without it the engine uses restricted
-    # singlets and restricted open-shell (ROHF/ROKS) otherwise.  "Unrestricted"
-    # left over from an open shell would mix the singlet and triplet states of a closed one.
+    # Prefix u for unrestricted orbitals, for every multiplicity. Without it the
+    # engine uses restricted singlets and restricted open-shell (ROHF/ROKS)
+    # otherwise. A broken-symmetry singlet is always unrestricted.
     def Method(self, category=b'', theory=b''):
         if category == b'DFT':
             functional = self.value('ES.Theory.DFT.XCFunctionals') or b'B3LYP'
@@ -209,7 +209,7 @@ class EcceQM(Generator):
             return (b'u' if self.Multiplicity() != b'1' or self.BrokenSymmetry() else b'') + b'mp2'
         else:
             self.error(b"unsupported theory '" + category + b'/' + theory + b"'.\n  Supported: HF, DFT, MP2")
-        unrestricted = self.value('ES.Theory.ECCEQM.Unrestricted') == b'1' and not (self.ExcitedStates() and self.Multiplicity() == b'1')
+        unrestricted = self.value('ES.Theory.ECCEQM.Unrestricted') == b'1'
         return (b'u' if unrestricted or self.BrokenSymmetry() else b'') + method
 
     # The supported run types and the engine keyword each maps to.

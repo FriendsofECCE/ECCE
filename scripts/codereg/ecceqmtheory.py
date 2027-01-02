@@ -58,6 +58,8 @@ class EcceUnrestrictedRadio(wx.RadioButton):
         return self.save != self.GetValue()
 
     def OnChanges(self, event):
+        # Either button reports the setting, which only this one exports.
+        event.SetEventObject(self)
         self.parent.OnChanges(event)
 
     def ExportSetting(self):
@@ -116,26 +118,26 @@ class EcceqmTheoryPanel(EccePanel):
             mp2Sizer.AddWidget(note)
             self.panelSizer.Add(mp2Sizer)
 
-        # Open-shell systems use restricted open-shell orbitals (ROHF/ROKS)
-        # unless "Unrestricted" is chosen; a singlet is closed-shell unless
-        # the broken-symmetry box is ticked (ai.ecceqm writes guess_mix).
+        # Restricted by default for every multiplicity, as in Gaussian and
+        # ORCA; MP2 keeps the choice greyed (an open-shell MP2 is UMP2).  The
+        # broken-symmetry box (ai.ecceqm writes guess_mix) needs Unrestricted.
         # Two radio buttons so the default is visible, not an unticked box.
         orbSizer = EcceBoxSizer(self, label="Open shells", cols=1)
         self.restricted = wx.RadioButton(self,
-                                         label="Restricted open-shell (ROHF/ROKS)",
+                                         label="Restricted (RHF/RKS; ROHF/ROKS for open shells)",
                                          style=wx.RB_GROUP)
         self.unrestricted = EcceUnrestrictedRadio(self, self.restricted,
                                                   label="Unrestricted (UHF/UKS)",
                                                   name="ES.Theory.ECCEQM.Unrestricted")
         self.closedNote = wx.StaticText(self,
-                                        label="Closed shell (RHF/RKS), unless a lower open one is looked for:")
+                                        label="An unrestricted singlet usually falls back to the restricted solution, unless:")
         self.broken = EcceCheckBox(self,
                                    label=" Broken-symmetry singlet (diradical, stretched bond)",
                                    name="ES.Theory.ECCEQM.BrokenSymmetry",
                                    default=False,
                                    export=1)
         self.brokenNote = wx.StaticText(self,
-                                        label="Keeps an unrestricted (UHF/UKS) solution if it is lower in energy.")
+                                        label="Starts from broken symmetry; keeps that solution if it is lower in energy.")
         orbSizer.AddWidget(self.restricted)
         orbSizer.AddWidget(self.unrestricted)
         orbSizer.AddWidget(self.closedNote)
@@ -217,7 +219,7 @@ class EcceqmTheoryPanel(EccePanel):
                                             export=1)
             excSizer.AddWidget(self.stateMethod)
             excSizer.AddWidget(wx.StaticText(self,
-                                             label="Open shells: unrestricted only, one list of states. No solvent, no IVO orbitals."))
+                                             label="Unrestricted (needed for an open shell): one list of states. No solvent, no IVO orbitals."))
             self.panelSizer.Add(excSizer)
         # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
         # without a suitable fitting set.
@@ -250,12 +252,29 @@ class EcceqmTheoryPanel(EccePanel):
 
         self.AddButtons()
 
+    def OnChanges(self, event):
+        # The onedit rules of the .dlg, on an edit only: broken symmetry needs
+        # unrestricted orbitals, so each choice follows the other.
+        also = None
+        source = event.GetEventObject() if event is not None else None
+        if source is self.broken and self.broken.GetValue() and not self.unrestricted.GetValue():
+            self.unrestricted.SetValue(True)
+            also = self.unrestricted
+        elif source is self.unrestricted and not self.unrestricted.GetValue() and self.broken.GetValue():
+            self.broken.SetValue(False)
+            also = self.broken
+        EccePanel.OnChanges(self, event)
+        if also is not None:
+            e = wx.CommandEvent()
+            e.SetEventObject(also)
+            EccePanel.OnChanges(self, e)
+
     def CheckDependency(self):
         openShell = EcceGlobals.SpinMultiplicity > 1
         mp2 = EcceGlobals.Category == "MP2"
         # An open-shell MP2 is always unrestricted (ai.ecceqm writes ump2).
-        self.restricted.Enable(openShell and not mp2)
-        self.unrestricted.Enable(openShell and not mp2)
+        self.restricted.Enable(not mp2)
+        self.unrestricted.Enable(not mp2)
         self.virtuals.Enable(not mp2)
         self.solvent.Enable(not mp2)
         self.broken.Enable(not openShell)
@@ -276,7 +295,8 @@ class EcceqmTheoryPanel(EccePanel):
             self.excited.Enable(offered)
             self.nStates.Enable(wanted)
             # Unrestricted orbitals give one list of states, whatever their spin.
-            self.stateSpin.Enable(wanted and not openShell and not self.broken.GetValue())
+            self.stateSpin.Enable(wanted and not openShell and not self.unrestricted.GetValue() and
+                                  not self.broken.GetValue())
             self.stateMethod.Enable(wanted)
         self.epsilon.Enable(solvent == "Custom" and not mp2)
         svwn = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() == "SVWN"
