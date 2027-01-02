@@ -22,6 +22,13 @@ Choose an ordinary functional if you want to pick the basis set or the
 dispersion correction yourself. HF-3c is a Hartree-Fock method and is written
 as `HF-3c` without the `RKS` keyword.
 
+**B97-D3**, **wB97X-D3**, **wB97X-V**, **wB97M-V** and **B97M-V** also carry
+their own dispersion term (D3, or the VV10 non-local correlation), so the
+**Dispersion** choice is greyed out for them as well and no D3 or D4 keyword
+is written; a stored choice from before is left out with a note. The input
+checker marks a hand-edited `!` line that adds D3 or D4 to one of these, or
+to a composite, as a problem.
+
 ## RI approximation
 
 Next to **Auxiliary Basis**, **RI approximation** offers three choices:
@@ -42,6 +49,19 @@ The Calculation Summary names an active RI mode in the theory line (for example
 `RDFT · PBE0 D3BJ · RIJCOSX`) and shows the auxiliary basis under **CD
 Fitting** in the Basis Set box; **XC Fitting** stays empty because neither mode
 fits exchange.
+
+## Excited states (TD-DFT)
+
+**Calculate excited states** in the **Excited States (TD-DFT)** box gives the
+excited states of the structure in the calculation, in an **Energy** run.
+With any other run type (an optimisation, frequencies, a gradient, a reaction
+path or a conformer search) ORCA would follow the first excited state instead
+of the ground state, so ECCE writes no input and says so. To get the excited
+states of an optimised structure, optimise it first without excited states,
+then make an Energy calculation of the result with the box ticked. The input
+checker marks a hand-edited input with `%tddft` and `Opt`, `Freq` or another
+such keyword as a problem unless `%tddft` names the state to follow with
+`iroot`.
 
 ## Broken-symmetry guess (UHF and UDFT)
 

@@ -127,7 +127,8 @@ class Orca(Generator):
                 b'methanol', b'nitromethane', b'octanol', b'pyridine', b'THF', b'toluene')
 
     # RI-J with either COSX or exact exchange; an explicit mode overrides
-    # the old checkbox so choosing None also disables RI in older calculations.
+    # the old checkbox.  None writes no keyword: ORCA's own default applies
+    # (RIJCOSX for hybrids, RI-J for GGAs), as the help says.
     def RIToken(self, *args):
         try:
             data = (Path(os.environ.get('ECCE_HOME', '')) / 'scripts/parsers/orca-ri.defaults').read_bytes()
@@ -390,12 +391,22 @@ class Orca(Generator):
     def IsComposite3c(self, *args):
         return self.value('Category') == b'DFT' and self.value('ES.Theory.DFT.XCFunctionals') in (b'B97-3c', b'HF-3c', b'PBEh-3c', b'r2SCAN-3c', b'wB97X-3c')
 
+    OWN_DISPERSION = (b'B97-D3', b'wB97X-D3', b'wB97X-V', b'wB97M-V', b'B97M-V')
+
     #  "None", or no setting stored: a legacy functional name may carry it.
     def DispersionToken(self, *args):
         cat = self.value('Category')
         if self.IsComposite3c() or cat not in (b'DFT', b'SCF'):
             return b''
         disp = self.value('ES.Theory.SCF.Dispersion')
+        # These carry their own D3 or VV10 term; a second keyword would
+        # replace or double it.  The dialog greys the choice out for them.
+        func = self.value('ES.Theory.DFT.XCFunctionals')
+        if cat == b'DFT' and func in self.OWN_DISPERSION:
+            if disp in (b'D3BJ', b'D3(0)', b'D4'):
+                sys.stderr.buffer.write(b'ai.orca note [Dispersion]: %s includes its own dispersion correction; the %s setting '
+                                        b'is left out so that the correction is not replaced or counted twice.\n' % (func, disp))
+            return b''
         if disp in (b'D3BJ', b'D3(0)', b'D4'):
             return {b'D3(0)': b'D3ZERO'}.get(disp, disp)
         legacy = self.SplitDispersion(self.value('ES.Theory.DFT.XCFunctionals'))[1] if cat == b'DFT' else b''
@@ -517,6 +528,12 @@ class Orca(Generator):
             if model == b'CPCM' and solvent == b'Custom':
                 result += b'%cpcm\n  epsilon ' + (v('ES.Theory.SCF.Dielectric') or b'30') + b'\n  refrac ' + (v('ES.Theory.SCF.RefractiveIndex') or b'1.4') + b'\nend\n'
         if v('ES.Theory.TDDFT.Use') == b'1':
+            # With %tddft, ORCA optimises, or takes the gradient, frequencies
+            # or path of, excited state IRoot instead of the ground state.
+            if v('RunType') != b'Energy':
+                self.error(b'Calculate excited states (Theory Details) is only for an Energy run with ORCA: with "' + v('RunType') +
+                           b'" ORCA would follow the first excited state instead of the ground state. Run the ground-state calculation without excited states, '
+                           b'then an Energy calculation of its final structure with Calculate excited states ticked.')
             raw = v('ES.Theory.TDDFT.NStates')
             nroots = int(numeric(raw)) if raw not in (b'', b'0') else 10
             nroots = nroots if nroots >= 1 else 10

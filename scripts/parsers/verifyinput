@@ -468,6 +468,14 @@ def orca():
         finding('GOOD', bang, 'route', "The '!' keyword line is present.")
         keywords = re.sub(r'^\s*!', '', L[bang - 1], flags=re.A)
         unknownWords(code, keywords, bang, "'!' line")
+        words = keywords.split()
+        own = [w for w in words if w.lower() in ('b97-d3', 'wb97x-d3', 'wb97x-v', 'wb97m-v', 'b97m-v') or w.lower().endswith('-3c')]
+        extra = [w for w in words if w.lower() in ('d3', 'd3bj', 'd3zero', 'd4')]
+        if own and extra:
+            finding('BAD', bang, 'dispersion',
+                    '{} already includes a dispersion correction; {} on the '
+                    "'!' line would replace it or count it twice. Set Dispersion "
+                    'to None.'.format(own[0], extra[0].upper()))
     else:
         finding('BAD', 0, 'route',
                 "There is no '!' keyword line. ORCA will not know what to run.")
@@ -508,7 +516,7 @@ def orca():
     orcaBasis(L)
     tdAt = 0
     inTd = False
-    nroots = triplets = None
+    nroots = triplets = iroot = None
     for i, line in enumerate(L):
         if re.search(r'^\s*%tddft\s*$', line, re.I | re.A):
             inTd = True
@@ -524,6 +532,9 @@ def orca():
             triplet = re.search(r'^\s*triplets\s+(\w+)', line, re.I | re.A)
             if triplet:
                 triplets = triplet.group(1)
+            root = re.search(r'^\s*iroot\s+(\d+)', line, re.I | re.A)
+            if root:
+                iroot = root.group(1)
     if tdAt:
         if nroots is None:
             finding('UNSURE', tdAt, 'excited',
@@ -534,6 +545,19 @@ def orca():
         else:
             finding('GOOD', tdAt, 'excited', 'TD-DFT asks for {} states.'.format(nroots))
         kw = L[bang - 1] if bang else ''
+        # ORCA then follows root IRoot (default 1), not the ground state.
+        moving = re.search(r'(?:^|\s)!?\s*(C?Opt|OptTS|\w*Freq|EnGrad|NEB\S*|IRC|GOAT\S*)(?=\s|$)', kw, re.I | re.A)
+        if moving and iroot is None:
+            finding('BAD', tdAt, 'excited',
+                    "%tddft with {} on the '!' line makes ORCA follow the first "
+                    'excited state, not the ground state. For excited states of '
+                    'the ground-state structure, run the {} without %tddft and '
+                    'then an Energy calculation with it; to follow an excited '
+                    "state on purpose, give its number as 'iroot' in %tddft.".format(moving.group(1), moving.group(1)))
+        elif moving:
+            finding('UNSURE', tdAt, 'excited',
+                    '%tddft with {} follows excited state {} (iroot), not the '
+                    'ground state.'.format(moving.group(1), iroot))
         if re.search(r'\b(\w*MP2\w*|CCSD\w*|CASSCF|NEVPT2|CASPT2|DLPNO\S*)', kw, re.I | re.A):
             finding('UNSURE', tdAt, 'excited',
                     '%tddft acts on the SCF/DFT reference; the correlated '
