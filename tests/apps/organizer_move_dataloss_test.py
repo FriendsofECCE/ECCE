@@ -125,6 +125,8 @@ def local(display):
             project(D(*deep[:i + 1]))
         calc(D(*(deep + ["run"])), "Running")
         calc(D("gone", "calc"))
+        with open(D("src", "notes.txt"), "w") as h:
+            h.write("notes\n" * 100)
 
         def steps(say):
             say("treechildren " + U("src"))
@@ -155,6 +157,15 @@ def local(display):
             check(not os.path.exists(D("dest", "nolist")),
                   "[local] the copy missing that folder is not left behind",
                   os.listdir(D("dest")))
+
+            # A plain file, not a calculation: its checked copy is compared
+            # as one document, and the original goes.
+            r = say("server paste cut %s %s" % (U("dest"), U("src", "notes.txt")))
+            f = D("dest", "notes.txt")
+            check(os.path.isfile(f) and open(f).read() == "notes\n" * 100,
+                  "[local] Cut+Paste of a plain file makes the whole copy", r)
+            check(not os.path.exists(D("src", "notes.txt")),
+                  "[local] Cut+Paste of a plain file removes the original", r)
 
             r = say("server paste cut %s %s" % (U("dest"), U("deep")))
             check(os.path.isdir(D(*(deep + ["run"]))),
