@@ -1,12 +1,16 @@
 # Scripting and AI assistants
 
-Everything ECCE does can be done from the command line, so scripts and AI
+Much of what ECCE does can be done from the command line, so scripts and AI
 assistants can work with it too. The commands are `ecce-launch`,
 `ecce-terminate`, `ecce-rerun`, `ecce-annotate`, `ecce-move`, `ecce-copy`, `ecce-rename`,
 `ecce-reconnect`, `ecce-fetch` and
 `ecce-contacts`; see [Launch Selected](launch-selected.md) for the launch and
 terminate commands. `ecce-reconnect <calculation> jobid=N` attaches a job
 found in the queue after a `submitted?` answer.
+
+A first calculation is set up in the windows (Builder and Calculation
+Editor). From it as a template, `ecce-series` makes one calculation per
+structure; see [New series](new-series.md).
 
 ## Command line only
 

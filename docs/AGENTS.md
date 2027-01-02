@@ -4630,11 +4630,14 @@ or `%USERPROFILE%\.ECCE\RemoteServer\DataServers` exists, otherwise the
 Preferences local data folder, default `%USERPROFILE%\ecce-local`).
 `ECCE_LOCAL_DATA` set in the prompt overrides that.
 
-Exit codes of these four: 0 everything done; 1 something was not done; 2 no
+Exit codes of `ecce-launch`, `ecce-terminate`, `ecce-reconnect` and
+`ecce-fetch`: 0 everything done; 1 something was not done; 2 no
 running ECCE session; 3 the Organizer is busy with a Launch Selected batch
 (try again later); 4 no answer within the time limit (it may have been
 carried out: check before repeating); 5 the Organizer ended before answering;
-64 usage error.
+64 usage error. `ecce-annotate`, `ecce-rerun`, `ecce-move`, `ecce-copy`,
+`ecce-mkdir` and `ecce-rename` use the same codes without 3.
+`ecce-workflow`: 0 done, 1 refused or no answer, 2 no running ECCE, 64 usage.
 
 ### ecce-launch
 
@@ -4818,10 +4821,13 @@ before answering, 64 usage.
 ### ecce-reconnect
 
     ecce-reconnect <calculation>...
+    ecce-reconnect <calculation> jobid=N
 
 Reconnects calculations that were left Waiting for Login, or Submitted or
 Running with nothing following the job (ECCE restarted, connection lost).
-Reconnecting reads the job's output again from the start. A machine that needs
+Reconnecting reads the job's output again from the start. `jobid=N` (one
+calculation, N digits only) attaches queue job N, found after a launch that
+ended `submitted?`, to that calculation. A machine that needs
 a password asks for it in the Organizer window. Output: `name: reconnected,
 job id N` or `name: not reconnected: reason`.
 
@@ -5404,7 +5410,7 @@ calculation.
 |---|---|
 | `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<time>.txt`; it needs no running ECCE. Windows: `ecce-diagnose.cmd [-o directory]` in the installation folder (desktop by default). On macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`); without an archive it says why and where the files are, and leaves no empty folder. Changes nothing; sends nothing. `bin/ecce_report.py` replaces passwords, keys and tokens by `<masked>`, and user, computer, calculation and project names, addresses and folders by `<user>`, `<computer>`, `<name>`, `<address>`, `<path>`, in this file, in Report a Problem and in `ecce --bug`; if it cannot, no file or archive is made. The environment and shell startup files are not copied. It cannot find every name: a person must read the file before attaching it to an issue. `ecce --bug` runs it too |
 | `ecce-remote-setup <server-host> [data-port]` | Points this client installation at a central server; run once per client installation, as the owner of the installation. Users then start `ecce -remote` |
-| `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it). A per-user data server is deprecated (removed in 9.8): the start prints a warning to stderr each time and leaves `~/.ECCE/dataserver-notice` for the Gateway to show once (marker `~/.ECCE/dataserver-notice-shown`; `ECCE_NO_DATASERVER_NOTICE=1` leaves no notice, as the isolated tests do). A central server (`~/.ECCE/mosquitto.server`, an 8.x `activemq/server`, a non-loopback listen setting or TLS) and a shared-broker install get neither, and the Gateway shows it only in a session on the per-user data server (#1465) |
+| `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it). A per-user data server is deprecated since 9.7.1 and will be removed in 9.9 (still present in 9.8): the start prints a warning to stderr each time and leaves `~/.ECCE/dataserver-notice` for the Gateway to show once (marker `~/.ECCE/dataserver-notice-shown`; `ECCE_NO_DATASERVER_NOTICE=1` leaves no notice, as the isolated tests do). A central server (`~/.ECCE/mosquitto.server`, an 8.x `activemq/server`, a non-loopback listen setting or TLS) and a shared-broker install get neither, and the Gateway shows it only in a session on the per-user data server (#1465) |
 | `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts); `--passwd USER` changes an existing account's password from stdin or interactively |
 | `ecce-site-publish [DIR]` | Copy this install's site machine list to where the data server serves it to `-remote` clients |
 
