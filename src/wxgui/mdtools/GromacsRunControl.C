@@ -24,7 +24,6 @@ using std::string;
 GromacsRunControl::GromacsRunControl(MDEdBase *owner, wxWindow *parent, bool optimize)
   : wxPanel(parent, wxID_ANY), p_owner(owner)
 {
-  SetSizer(new wxBoxSizer(wxVERTICAL));
   details::Params par;
   par.restoreFlag = "GUIValues";      // no file: the values come from the model
   par.readOnly = "Writable";
@@ -34,9 +33,14 @@ GromacsRunControl::GromacsRunControl(MDEdBase *owner, wxWindow *parent, bool opt
     p_model.reset(new details::Model(p_desc, par));
     if (p_model->build(err)) {
       p_model->hideFooter = p_model->rangeTips = true;
+      //  The panel makes this host's sizer (itself and its footer); added to
+      //  it again it is drawn in a second, lower slot.  FitInside: the scroll
+      //  height follows the rows a run type shows or hides.
       p_panel = new details::DetailsPanel(this, *p_model, []() {},
-          [this]() { Layout(); if (GetParent()) GetParent()->Layout(); });
-      GetSizer()->Add(p_panel, 1, wxEXPAND);
+          [this]() {
+            Layout();
+            if (wxWindow *page = GetParent()) { page->FitInside(); page->Layout(); }
+          });
       p_model->attach(this, this);
       p_model->initialize();
     } else {
@@ -46,6 +50,7 @@ GromacsRunControl::GromacsRunControl(MDEdBase *owner, wxWindow *parent, bool opt
     err = p_desc.error;
   }
   if (!p_model) {
+    SetSizer(new wxBoxSizer(wxVERTICAL));
     p_problem = "The run control could not be read (gromacsruntype.dlg). " + err;
     GetSizer()->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8(p_problem.c_str())), 0, wxALL, 8);
   }
