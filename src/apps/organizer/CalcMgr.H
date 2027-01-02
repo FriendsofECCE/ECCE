@@ -714,6 +714,7 @@ protected:
   string copyAcrossTrees(const EcceURL& src, const EcceURL& destFolder,
                          bool move, bool unique, EcceURL& made);
   string moveByCopy(Resource *res, EcceURL& target);
+  string checkedMoveCopy(Resource *res, EcceURL& target);
   bool refuseAddedLaunch(const vector<EcceURL>& urls);
   void tellRefusal(const string& msg);
 
@@ -800,7 +801,8 @@ protected:
   void startBatch(const vector<LaunchSelected::Row>& rows, bool showReport);
   bool refuseDuringBatch(const string& what);
   bool refuseMoveOfActiveJob(Resource *res, const string& what);
-  string activeJobRefusal(Resource *res, const string& what);
+  string activeJobRefusal(Resource *res, const string& what,
+                          bool fresh = false);
   // Make Workflow... / Move into Workflow > (#807).
   string workflowMoveRefusal(Resource *calc);
   string moveIntoWorkflow(Resource *calc, Session *wf, const string& name,

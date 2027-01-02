@@ -5535,42 +5535,82 @@ static void testJobStartsDuringCopy()
 }
 
 
-// A move within one tree where the data layer's move is not a rename (a data
-// server, an SSH folder): the copy Cut+Paste makes, a check that it is there,
-// and only then the delete of the original.  "" when done, target then naming
-// the copy (a clash gets another name, as in a paste); else why not, with the
-// original still in place and in the tree.
-string CalcMgr::moveByCopy(Resource *res, EcceURL& target)
+// The copy a move within one tree makes before it deletes the original (Cut
+// and Paste; a drag off local disk): the copy (a clash gets another name, as
+// in a paste, and target then names it), the whole copy compared with the
+// original, and the original's jobs asked again at the store, as one may
+// have started while the copy ran.  "" when the original may go; else why
+// not, with whatever this copy made removed again.
+string CalcMgr::checkedMoveCopy(Resource *res, EcceURL& target)
 {
-  const string busy = activeJobRefusal(res, "Move");
-  if (!busy.empty()) return busy;
   const EcceURL src = res->getURL();
+  const EcceURL asked = target;
+  std::unique_ptr<EDSI> probe(EDSIFactory::getEDSI(target));
+  const bool clash = !probe || probe->exists();
   const ResourceDescriptor::CONTENTTYPE type = res->getContentType();
   if (!res->copy(target)) {
-    const string why = res->messages();
-    return why.empty() ? "The copy to " + target.toString() + " failed." : why;
+    string why = res->messages();
+    if (why.empty()) why = "The copy to " + target.toString() + " failed.";
+    // Only what this copy made: a name that was free, or the one the clash
+    // gave it.
+    std::unique_ptr<EDSI> left(EDSIFactory::getEDSI(target));
+    if ((!clash || !(target == asked)) && left && left->exists())
+      TreeCopy::removeTree(target);
+    return why + "\nThe original was left where it was.";
   }
   testJobStartsDuringCopy();
-  std::unique_ptr<EDSI> there(EDSIFactory::getEDSI(target));
-  Resource *copy = there && there->exists() ? EDSIFactory::getResource(target) : 0;
-  if (!copy || copy->getContentType() != type)
-    return "The copy at " + target.toString() + " could not be read back; "
-           "the original was left where it was.";
-  notifyCreate(target.toString());
+  string why = TreeCopy::compare(src, target);
+  if (why.empty()) {
+    Resource *copy = EDSIFactory::getResource(target);
+    if (!copy || copy->getContentType() != type)
+      why = "the copy could not be read back";
+  }
+  if (!why.empty())
+    why = "The copy at " + target.toString() + " is not complete (" + why +
+          "); it was removed and the original left where it was.";
+  else
+    why = activeJobRefusal(res, "Move", true);
+  if (!why.empty()) TreeCopy::removeTree(target);
+  return why;
+}
+
+
+// A move within one tree where the data layer's move is not a rename (a data
+// server, an SSH folder): the checked copy Cut+Paste makes, and only then the
+// delete of the original.  "" when done, target then naming the copy; else
+// why not, with the original still in place and in the tree.
+string CalcMgr::moveByCopy(Resource *res, EcceURL& target)
+{
+  const EcceURL src = res->getURL();
+  // The drop's own checks come first; this one stands on its own, as a
+  // copy into the original's own place or inside it ends in a delete.
+  if (target == src || target.isChildOf(src) ||
+      target.getParent() == src.getParent())
+    return "It is already in this folder, or the folder is inside it.";
+  const string busy = activeJobRefusal(res, "Move");
+  if (!busy.empty()) return busy;
+  const string bad = checkedMoveCopy(res, target);
+  if (!bad.empty()) return bad;
 
   // removeFromTree answers yes for a node it does not find: ask the store.
   string why;
   bool removed = p_treeCtrl->removeFromTree(src, true, &why);
   std::unique_ptr<EDSI> old(EDSIFactory::getEDSI(src));
-  if (removed && old && old->exists()) {
-    Resource *left = EDSIFactory::getResource(src);
-    removed = left && left->remove();
-    if (left && !removed) why = left->messages();
+  if (removed && old) {
+    old->m_msgStack.clear();
+    if (old->exists() || old->m_msgStack.size() > 0) {
+      Resource *left = EDSIFactory::getResource(src);
+      removed = left && left->remove();
+      if (left && !removed) why = left->messages();
+    }
   }
-  if (!removed)
+  if (!removed) {
+    notifyCreate(target.toString());
     return "Copied to " + target.toString() + ", but the original could not "
            "be removed" + (why.empty() ? string(".") : ": " + why);
-  notifyRemove(src.toString(), "");
+  }
+  // A rename, as a local move sends: an open tool follows its calculation.
+  notifyRename(src.toString(), target.toString(), "");
   return "";
 }
 
@@ -9857,11 +9897,26 @@ void CalcMgr::OnOpenExamplesClick( wxCommandEvent& event )
   stopDisabler();
 }
 
+// A calculation in an old flat example project that is no longer as the
+// import left it (state imported, never launched) is the user's, whatever
+// its name: run again, edited into a new input, or one of their own.
+static bool ranOrChanged(Resource *r)
+{
+  TaskJob *job = dynamic_cast<TaskJob*>(r);
+  if (!job) return false;
+  const string ns = VDoc::getEcceNamespace();
+  return job->getState() != ResourceDescriptor::STATE_LOADED ||
+         !job->getProp(ns + ":job_jobid").empty() ||
+         !job->getProp(ns + ":launch_user").empty();
+}
+
+
 /**
  * Earlier versions imported each set as a flat project (Examples,
  * Examples_Organic, ...).  A project that carries the example-set marker
  * of such a version (8 or earlier) loses the calculations whose names are
- * shipped examples; anything else in it is the user's and stays.  A project
+ * shipped examples and that are still as imported (ranOrChanged); anything
+ * else in it is the user's and stays.  A project
  * left empty is removed.  Returns the sets whose project was found, which the
  * first start after an upgrade imports again in the new layout.
  */
@@ -9898,7 +9953,8 @@ vector<string> CalcMgr::removeOldExamples()
     if (vector<Resource *> *c = res->getChildren(true)) children = *c;
     for (Resource *child : children) {
       if (child && shipped.count(child->getName()) && child->getDescriptor() &&
-          child->getDescriptor()->getName() != "project") {
+          child->getDescriptor()->getName() != "project" &&
+          !ranOrChanged(child)) {
         child->remove();
         changed = true;
       } else {
@@ -12528,14 +12584,34 @@ void CalcMgr::copySelectionToClipboard(bool deleteAfterPaste)
  */
 // Menu state can lag behind the selection (keyboard Delete, accelerators),
 // so the handlers refuse system folders themselves.
+//  The job's state as the store has it now: a job may have started since
+//  this Organizer read it (during a long copy, from another session).
+static ResourceDescriptor::RUNSTATE storedState(TaskJob *job)
+{
+  const string key = VDoc::getEcceNamespace() + ":state";
+  std::unique_ptr<EDSI> e(EDSIFactory::getEDSI(job->getURL()));
+  vector<MetaDataRequest> req(1);
+  req[0].name = key;
+  ResourceMetaDataResult r;
+  if (e && e->getMetaData(req, r, false))
+    for (const MetaDataResult &m : r.metaData)
+      if (m.name == key && !m.value.empty())
+        return ResourceUtils::stringToState(m.value);
+  return job->getState();
+}
+
 //  The job store writes a running job's results back to the calculation's
 //  address, so a calculation (or a folder holding one) is not renamed or
 //  moved while its job is submitted, running or waiting for login (#700).
-static bool activeJobIn(Resource *r, string& name, int depth)
+//  A tree deeper than can be walked counts as holding one (name ""): a
+//  move or delete must not pass on what it did not look at.
+static bool activeJobIn(Resource *r, string& name, int depth,
+                        bool fresh = false)
 {
   if (!r) return false;
   if (TaskJob *job = dynamic_cast<TaskJob*>(r)) {
-    const ResourceDescriptor::RUNSTATE st = job->getState();
+    const ResourceDescriptor::RUNSTATE st = fresh ? storedState(job)
+                                                  : job->getState();
     if (st == ResourceDescriptor::STATE_SUBMITTED ||
         st == ResourceDescriptor::STATE_RUNNING ||
         st == ResourceDescriptor::STATE_WAITING) {
@@ -12544,21 +12620,28 @@ static bool activeJobIn(Resource *r, string& name, int depth)
     }
     return false;
   }
-  if (depth > 8) return false;
+  if (depth > 200) {
+    name.clear();
+    return true;
+  }
   vector<Resource*> *children = r->getChildren();
   if (!children) return false;
   for (size_t i = 0; i < children->size(); i++)
-    if (activeJobIn((*children)[i], name, depth + 1)) return true;
+    if (activeJobIn((*children)[i], name, depth + 1, fresh)) return true;
   return false;
 }
 
 
 //  The #700 refusal as text ("" when the move is allowed); the dialog
-//  and ecce-move/ecce-rename say the same thing.
-string CalcMgr::activeJobRefusal(Resource *res, const string& what)
+//  and ecce-move/ecce-rename say the same thing.  fresh: each job's state
+//  read from the store, for the last check before an original is removed.
+string CalcMgr::activeJobRefusal(Resource *res, const string& what, bool fresh)
 {
   string name;
-  if (!activeJobIn(res, name, 0)) return "";
+  if (!activeJobIn(res, name, 0, fresh)) return "";
+  if (name.empty())
+    return what + " is not possible: the folders are nested too deeply to "
+           "check for a submitted or running job.";
   return what + " is not possible while the job of \"" + name +
       "\" is submitted or running: its results are written back to where "
       "the calculation is now. Wait until the job has ended, or terminate it.";
@@ -13037,7 +13120,8 @@ void CalcMgr::deleteUrls(const vector<EcceURL>& selection)
       dlg.ShowModal();
     }
 
-    if (!yesToAll && okToDelete != wxID_YES)
+    // Yes to All answers the question, never a refusal.
+    if (!allowedForDelete || (!yesToAll && okToDelete != wxID_YES))
       continue;
 
     string contentType = currentRes->getDescriptor()->getContentType();
@@ -13174,6 +13258,7 @@ void CalcMgr::paste()
   // Need to think about ret and msg
   string msg = "";
   vector<EcceURL> copiedFiles;
+  vector<EcceURL> copies;        // where each of copiedFiles went
   
   WxResourceTreeItemData * destination = p_treeCtrl->getSelection();
   EcceURL destinationUrl = destination->getUrl();
@@ -13242,13 +13327,20 @@ void CalcMgr::paste()
             continue;
           }
         }
-        if (!(source->getResource()->copy(newUrl))) {
+        if (p_deleteAfterPaste) {
+          const string bad = checkedMoveCopy(source->getResource(), newUrl);
+          if (!bad.empty()) {
+            msg += (msg.empty() ? "" : "\n") + bad;
+            continue;
+          }
+          copiedFiles.push_back(*itor);
+          copies.push_back(newUrl);
+        }
+        else if (!(source->getResource()->copy(newUrl))) {
           msg += source->getResource()->messages();
           break;
         }
         else {
-          if (p_deleteAfterPaste) testJobStartsDuringCopy();
-          copiedFiles.push_back(*itor);
           notifyCreate(newUrl.toString());
         }
       }
@@ -13282,16 +13374,30 @@ void CalcMgr::paste()
     if (p_deleteAfterPaste) {
       p_deleteAfterPaste = false;
 
-      // delete the original files that were copied successfully.
-      vector<EcceURL>::iterator itor = copiedFiles.begin();
-      for (; itor != copiedFiles.end(); itor++) {
-        Resource *res = EDSIFactory::getResource(*itor);
-        if (res != 0) {
-          if (p_treeCtrl->removeFromTree(*itor, true)) {
-            notifyRemove(itor->toString(), "");
-          }
+      // delete the originals that were copied, each after a last look at
+      // its jobs (the other copies took time too).
+      bool dropped = false;
+      for (size_t i = 0; i < copiedFiles.size(); i++) {
+        const EcceURL &orig = copiedFiles[i];
+        Resource *res = EDSIFactory::getResource(orig);
+        const string busy = res ? activeJobRefusal(res, "Move", true) : "";
+        if (!busy.empty()) {
+          TreeCopy::removeTree(copies[i]);
+          dropped = true;
+          msg += (msg.empty() ? "" : "\n") + busy;
+          continue;
+        }
+        string why;
+        if (res == 0 || p_treeCtrl->removeFromTree(orig, true, &why)) {
+          notifyRename(orig.toString(), copies[i].toString(), "");
+        } else {
+          notifyCreate(copies[i].toString());
+          msg += (msg.empty() ? "" : "\n") + string("Copied to ") +
+                 copies[i].toString() + ", but the original could not be "
+                 "removed: " + why;
         }
       }
+      if (dropped) p_treeCtrl->refresh(destination);
       p_clipboard.clear();
       p_toolBar->EnableTool(wxID_PASTE, false);
       ownMenuBar()->Enable(wxID_PASTE, false);

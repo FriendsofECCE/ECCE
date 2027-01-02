@@ -288,9 +288,16 @@ bool Resource::remove(void)
   if (!getEDSI()->removeResource()) {
     // Still there: this object stays in the pool, so the caller's pointer
     // and tree node stay valid and the messages can be shown.
+    // A check that fails (a dropped connection, a folder that cannot be
+    // entered) answers false too, with a message: not proof that it is gone.
+    EDSIMessage why;
+    why.add(getEDSI()->m_msgStack);
     getEDSI()->setURL(p_url);
-    if (getEDSI()->exists()) {
-      p_msgStack->add(getEDSI()->m_msgStack);
+    getEDSI()->m_msgStack.clear();
+    const bool there = getEDSI()->exists();
+    if (there || getEDSI()->m_msgStack.size() > 0) {
+      why.add(getEDSI()->m_msgStack);
+      p_msgStack->add(why);
       return false;
     }
   }

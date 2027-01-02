@@ -46,6 +46,11 @@ public:
   // same sizes, else what differs.
   static std::string verify(const EcceURL& target, const std::vector<Entry>& m);
 
+  // "" if copy holds every file and folder of original, the files with the
+  // same sizes; else what is missing or differs.  Before a move deletes
+  // the original it copied within one tree.
+  static std::string compare(const EcceURL& original, const EcceURL& copy);
+
   // Remove a resource and everything below it through its EDSI.
   static bool removeTree(const EcceURL& url);
 };

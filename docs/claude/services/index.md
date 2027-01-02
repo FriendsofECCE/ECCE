@@ -141,7 +141,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [ecce-annotate](ecce-annotate-writes-through-the-organizer.md): through the Organizer, else FileEDSI; never a hand-edited `.ecce-meta` (#742).
 - [ecce-move / ecce-rename](ecce-move-goes-through-the-organizer.md): the Organizer's own move, no offline mode (#824).
 - [Copy and move between trees](cross-tree-copy-890.md): TreeCopy through the EDSIs, verify then remove, ecce-copy (#890).
-- [Drag-move off local disk](drag-move-off-local-disk.md): a checked copy then the delete; removeFromTree is true for a missing node.
+- [Move by copy (Cut+Paste, drag off local disk)](drag-move-off-local-disk.md): whole copy compared, jobs re-read, then the delete; removeFromTree is true for a missing node.
 - [A root without a resource (server not connected) taken for the hidden root: findNode recursed to a stack overflow (#767)](unconnected-root-taken-for-hidden-root.md)
 - [A Windows drive colon in a file URL parsed as host:port: every command-line request refused (#1289)](drive-colon-taken-for-port-1289.md)
 - [AuthCache: an ssh password only for its own host[:port] and user, also under the job store's LAST_URL (#791)](authcache-ssh-own-host-only.md)
