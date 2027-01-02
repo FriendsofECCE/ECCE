@@ -54,6 +54,12 @@ Dunning (cc-pVDZ, aug-cc-pVDZ, cc-pVTZ); Karlsruhe (def2-SVP, def2-TZVP). A new 
 basis set in ECCE's library, as for the other codes. Spherical d and f functions are used throughout. An element that a basis set does not cover is named before the job is
 launched.
 
+ECCE-QM uses the non-relativistic Hamiltonian. Basis sets contracted for a
+relativistic one (x2c-SVPall, x2c-TZVPall, SARC-ZORA, SARC-DKH, the -DK and
+-DKH sets, ANO-RCC) give wrong bond lengths and energies with it, so the
+Input Checker marks such a set as a problem and the job is not launched.
+Use them with a code that has that Hamiltonian, such as ORCA.
+
 Elements beyond krypton need a basis set with an effective core potential
 (ECP), for example def2-SVP or def2-TZVP: a formula takes the place of the
 inner electrons (28 of the 53 in iodine), and only the outer ones are
