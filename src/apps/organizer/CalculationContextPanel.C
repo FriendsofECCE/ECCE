@@ -130,11 +130,10 @@ static string theoryReference(const string& stored, ICalculation *calc,
       return v && v->getValueAsString() == "1";
     };
     const bool singlet = sm == SpinMult::singlet;
-    //  An excited-state singlet and a broken-symmetry singlet are the
-    //  exceptions ai.ecceqm makes to the Unrestricted setting.
+    //  As ai.ecceqm: Unrestricted for every multiplicity, and a
+    //  broken-symmetry singlet is always unrestricted.
     const bool unrestricted =
-        (on("ES.Theory.ECCEQM.Unrestricted") &&
-         !(singlet && on("ES.Theory.TDDFT.Use"))) ||
+        on("ES.Theory.ECCEQM.Unrestricted") ||
         (singlet && on("ES.Theory.ECCEQM.BrokenSymmetry"));
     const string ref = unrestricted ? "U" : singlet ? "R" : "RO";
     if (name == "DFT") tip = ref + "KS";

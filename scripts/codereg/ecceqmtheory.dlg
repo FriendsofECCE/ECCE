@@ -14,13 +14,17 @@ check name=ES.Theory.ECCEQM.MP2AllElectrons label=" Correlate all electrons (def
 check name=ES.Theory.ECCEQM.MP2Fitting label=" Density-fitted MP2 (RI-MP2 where a fitting set exists)" default=1 export=1
 note label="Single-point energies only; the cost grows as about N⁵ with the size of the basis."
 
-# Open-shell systems use restricted orbitals unless "Unrestricted" is chosen.
+# Restricted by default for every multiplicity, as in Gaussian and ORCA.
+# MP2 keeps it greyed: an open-shell MP2 is always UMP2 (ai.ecceqm).
 box label="Open shells"
-radiopair name=ES.Theory.ECCEQM.Unrestricted first="Restricted open-shell (ROHF/ROKS)" second="Unrestricted (UHF/UKS)" enable_if="mult>1 && category!=MP2"
-note label="Closed shell (RHF/RKS), unless a lower open one is looked for:" show_if="mult<=1"
-# ai.ecceqm writes guess_mix; a singlet stays closed-shell otherwise.
+radiopair name=ES.Theory.ECCEQM.Unrestricted first="Restricted (RHF/RKS; ROHF/ROKS for open shells)" second="Unrestricted (UHF/UKS)" enable_if="category!=MP2"
+note label="An unrestricted singlet usually ends up closed-shell, unless:" show_if="mult<=1"
+# ai.ecceqm writes guess_mix, which needs unrestricted orbitals: ticking the
+# box chooses Unrestricted, choosing Restricted unticks it.
 check name=ES.Theory.ECCEQM.BrokenSymmetry label=" Broken-symmetry singlet (diradical, stretched bond)" default=0 export=1 enable_if="mult<=1" show_if="mult<=1"
-note label="Keeps an unrestricted (UHF/UKS) solution if it is lower in energy." show_if="mult<=1"
+note label="Starts from broken symmetry; keeps that solution if it is lower in energy." show_if="mult<=1"
+onedit name=ES.Theory.ECCEQM.BrokenSymmetry set=ES.Theory.ECCEQM.Unrestricted value=1 when="ES.Theory.ECCEQM.BrokenSymmetry==1"
+onedit name=ES.Theory.ECCEQM.Unrestricted set=ES.Theory.ECCEQM.BrokenSymmetry value=0 when="ES.Theory.ECCEQM.Unrestricted==0"
 
 box label="SCF"
 int name=ES.Theory.ECCEQM.MaxIterations label="Max. SCF iterations:" default=150 hard="[1..)" soft="[1..1000]" export=1
@@ -43,9 +47,9 @@ check name=ES.Theory.ECCEQM.Dispersion label=" D3(BJ) (Grimme, Becke-Johnson dam
 box label="Excited States" cols=1 when="runtype!=IRC"
 check name=ES.Theory.TDDFT.Use label=" Calculate excited states" default=0 export=1 enable_if="category!=MP2 && !(category==DFT && (ES.Theory.DFT.XCFunctionals==r2SCAN || ES.Theory.DFT.XCFunctionals==TPSS || ES.Theory.DFT.XCFunctionals==TPSSh)) && (mult<=1 || ES.Theory.ECCEQM.Unrestricted==1) && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None"
 int name=ES.Theory.TDDFT.NStates label="Number of states:" default=10 hard="[1..)" soft="[1..50]" export=1 enable_if="category!=MP2 && !(category==DFT && (ES.Theory.DFT.XCFunctionals==r2SCAN || ES.Theory.DFT.XCFunctionals==TPSS || ES.Theory.DFT.XCFunctionals==TPSSh)) && (mult<=1 || ES.Theory.ECCEQM.Unrestricted==1) && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None && ES.Theory.TDDFT.Use==1"
-combo name=ES.Theory.TDDFT.Spin label="Spin:" choices="Singlets|Triplets|Singlets and triplets" default=Singlets export=1 enable_if="category!=MP2 && !(category==DFT && (ES.Theory.DFT.XCFunctionals==r2SCAN || ES.Theory.DFT.XCFunctionals==TPSS || ES.Theory.DFT.XCFunctionals==TPSSh)) && (mult<=1 || ES.Theory.ECCEQM.Unrestricted==1) && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None && ES.Theory.TDDFT.Use==1 && mult<=1 && ES.Theory.ECCEQM.BrokenSymmetry!=1"
+combo name=ES.Theory.TDDFT.Spin label="Spin:" choices="Singlets|Triplets|Singlets and triplets" default=Singlets export=1 enable_if="category!=MP2 && !(category==DFT && (ES.Theory.DFT.XCFunctionals==r2SCAN || ES.Theory.DFT.XCFunctionals==TPSS || ES.Theory.DFT.XCFunctionals==TPSSh)) && (mult<=1 || ES.Theory.ECCEQM.Unrestricted==1) && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None && ES.Theory.TDDFT.Use==1 && mult<=1 && ES.Theory.ECCEQM.Unrestricted!=1 && ES.Theory.ECCEQM.BrokenSymmetry!=1"
 combo name=ES.Theory.ECCEQM.ExcitedMethod label="Method:" choices="Tamm-Dancoff (TDA, CIS)|Full (TD-DFT, TD-HF)" default="Tamm-Dancoff (TDA, CIS)" export=1 enable_if="category!=MP2 && !(category==DFT && (ES.Theory.DFT.XCFunctionals==r2SCAN || ES.Theory.DFT.XCFunctionals==TPSS || ES.Theory.DFT.XCFunctionals==TPSSh)) && (mult<=1 || ES.Theory.ECCEQM.Unrestricted==1) && ES.Theory.ECCEQM.Virtuals==Canonical && ES.Theory.ECCEQM.Solvent==None && ES.Theory.TDDFT.Use==1"
-note label="Open shells: unrestricted only, one list of states. No solvent, no IVO orbitals."
+note label="Unrestricted: one list of states. No solvent, no IVO orbitals."
 
 # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set without a
 # suitable fitting set.

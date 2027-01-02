@@ -15,7 +15,7 @@ CASES = [
     ("default", "Energy", 1, USE, ("10", "singlet", None, "hf")),
     ("both", "GeoVib", 1, dict(USE, **{"ES.Theory.TDDFT.NStates": "4", "ES.Theory.TDDFT.Spin": "Singlets and triplets"}), ("4", "both", None, "hf")),
     ("triplets", "Geometry", 1, dict(USE, **{"ES.Theory.TDDFT.NStates": "2", "ES.Theory.TDDFT.Spin": "Triplets"}), ("2", "triplet", None, "hf")),
-    ("left-over Unrestricted", "Energy", 1, dict(USE, **{Q + "Unrestricted": "1"}), ("10", "singlet", None, "hf")),
+    ("unrestricted singlet", "Energy", 1, dict(USE, **{Q + "Unrestricted": "1"}), ("10", "singlet", None, "uhf")),
     ("no solvent chosen", "Energy", 1, dict(USE, **{Q + "Solvent": "None"}), ("10", "singlet", None, "hf")),
     ("not ticked", "Energy", 1, {"ES.Theory.TDDFT.Use": "0", "ES.Theory.TDDFT.NStates": "4"}, None),
     ("full", "Energy", 1, dict(USE, **FULL), ("10", "singlet", "full", "hf")),

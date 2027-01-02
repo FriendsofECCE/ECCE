@@ -1581,8 +1581,8 @@ requested|displayed <URL>`, `Organizer: no structure for thumbnail <URL>` and
 Organizer details pane Theory line (#1560): it names the reference, not
 the category: `RDFT`/`RODFT`/`UDFT · <functional>`, `RHF`/`ROHF`/`UHF`.
 For ECCE-QM (stored `DFT/DFT`, `SCF/HF`) the reference comes from the spin
-multiplicity and `ES.Theory.ECCEQM.Unrestricted` (with ai.ecceqm's singlet
-exceptions: TD-DFT stays restricted, broken symmetry is unrestricted), and
+multiplicity and `ES.Theory.ECCEQM.Unrestricted`, as ai.ecceqm writes it
+(a broken-symmetry singlet is always unrestricted), and
 the tooltip gives the keyword (RKS/ROKS/UKS); a stored `X/X` reads `X`,
 anything else is unchanged. The `ECCE_TEST_ORGANIZER` hook `summary <url>`
 adds `TheoryTip=<tooltip|<none>>`. Test: `tests/apps/summary_test.py`.
@@ -2428,7 +2428,8 @@ blocks `excited_states` and `excited_transitions`, or the tensors
 ORCA and Gaussian-16 use, and `ES.Theory.ECCEQM.ExcitedMethod`
 (`Tamm-Dancoff (TDA, CIS)`, `Full (TD-DFT, TD-HF)`). An open shell also needs
 `ES.Theory.ECCEQM.Unrestricted` 1; its states carry `S2=...` (TDA) or
-`unrestricted` (full) as EXCISYM. The results are the properties EXCIENERGY (eV), EXCIOSC,
+`unrestricted` (full) as EXCISYM. An unrestricted singlet (Unrestricted 1 at
+multiplicity 1) also gives one list of states; `Spin` does not apply. The results are the properties EXCIENERGY (eV), EXCIOSC,
 EXCISYM and EXCITRANS, shown in the UV/Vis Spectrum panel. The deck leaves the states
 out for a restricted open shell, a solvent, IVO orbitals and IRC,
 and for the fragments of a counterpoise run.
@@ -2542,9 +2543,18 @@ exact ones: use one choice for all calculations of a reaction, scan or
 counterpoise series, and compare the setting before subtracting energies. No
 setting means exact.
 
+ECCE-QM restricted or unrestricted (Andy, 2027-01-02): `ES.Theory.ECCEQM.Unrestricted`
+(0/1, default 0) is offered for every multiplicity, as in Gaussian and ORCA:
+0 = restricted (RHF/RKS for a singlet, ROHF/ROKS for an open shell), 1 =
+unrestricted (UHF/UKS, `method u...` in the deck). Theory Details greys it only
+for MP2 (an open-shell MP2 is always UMP2). A stored value is never changed
+silently: Theory Details + OK on a stored unrestricted singlet keeps it.
+Test: `apps_calced_singlet_unrestricted`.
+
 ECCE-QM broken-symmetry singlets (#1198): setting `ES.Theory.ECCEQM.BrokenSymmetry`
 (0/1, default 0; "Broken-symmetry singlet" in Theory Details, multiplicity 1 only),
-deck keyword `guess_mix true` (with an unrestricted method). Output lines
+ticking it in the dialog also sets `ES.Theory.ECCEQM.Unrestricted` 1, choosing
+Restricted clears it; deck keyword `guess_mix true` (with an unrestricted method). Output lines
 `broken_symmetry <note>` (kept / none found lower / not converged), `broken_symmetry_note`
 (a closed-shell optimisation that ends where a lower one exists), `s_squared` and
 `s_squared_ideal`. One HOMO/LUMO pair only. Test: `qm_broken_symmetry`, `qm_broken_symmetry_deck`.

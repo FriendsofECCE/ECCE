@@ -24,9 +24,11 @@ issues: [454]
   quartet missing with 5 roots, there with 8): ask for more before looking for a bug here.
 - The label of an open-shell state is `S2=0.7612`, no "<": it is not "Doublet",
   because the state need not be one.
-- `ai.ecceqm` drops the keywords wherever the engine would stop, and writes a
-  singlet as closed shell when "Unrestricted" is left over from an open shell: the
-  dialog greys that choice but keeps its value. A multiplicity above 1 needs the tick.
+- `ai.ecceqm` drops the keywords wherever the engine would stop. "Unrestricted"
+  holds for a singlet too (one list of states, Spin greyed): the choice is offered
+  at every multiplicity, so a stored 1 is what the user sees. A multiplicity above
+  1 needs the tick. A greyed setting is lost on OK, so never grey a choice whose
+  stored value still matters.
 - `native_test.py` compares the order of the messages too: `Enable()` calls in the
   `.py` go in the order of the widgets in the `.dlg`.
 - The monitor keeps the last block of a run, so counterpoise fragments must not
