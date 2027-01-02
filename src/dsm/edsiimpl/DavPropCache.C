@@ -585,22 +585,31 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
         continue;
       }
 
+      // storeMetadata() is false when it stored: the value is then metadata
+      // only. The stream may go on with other keys from the same script
+      // (ORCA's THERMOSIGMA follows PNTGRP), so read on rather than stop.
       if (key.find("PNTGRP") != string::npos)
       {
          EcceURL url = p_vdoc->getConfiguration(p_vdoc->getMoleculeName());
 
-         if (!storeMetadata(*entry, log, 
+         if (!storeMetadata(*entry, log,
 		      url, VDoc::getEcceNamespace(),(string)":symmetrygroup"))
-          break;
+         {
+           delete entry;
+           continue;
+         }
       }
 
       if (key.find("VERSION") != string::npos)
       {
          EcceURL url = p_vdoc->getBaseURL();
 
-         if (!storeMetadata(*entry, log, 
+         if (!storeMetadata(*entry, log,
 		      url, VDoc::getEcceNamespace(),":version"))
-          break;
+         {
+           delete entry;
+           continue;
+         }
       }
 
       switch(propRef->classType)

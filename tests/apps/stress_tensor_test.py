@@ -45,7 +45,7 @@ def unit(work):
     print("PASS QE example and MLP parser stress/pressure signs and kbar units",flush=True)
 
 
-def builder(display, url, work, png):
+def builder(display, url, work, png, qe):
     import apps
     work.mkdir()
     script = work / "script"
@@ -83,8 +83,11 @@ def builder(display, url, work, png):
     shutil.copy(logpath, png / (work.name+".log"))
     require("FAIL" not in text and "unknown command" not in text, text[-3000:])
     require("vector STRESS arrows=6" in text, "three pairs of arrows")
-    require("Tension is positive, compression negative. The output of Quantum ESPRESSO uses the opposite sign." in " ".join(text.split()),
-            "sign convention in summary")
+    # The Quantum ESPRESSO sentence belongs to QE calculations only.
+    flat = " ".join(text.split())
+    require("Tension is positive, compression negative." in flat, "sign convention in summary")
+    require(("The output of Quantum ESPRESSO uses the opposite sign." in flat) == qe,
+            "QE sign note only for a QE calculation")
     states=re.findall(r"\[Stress Tensor shown=(\d) focus=(\d) box=([01-])\]",text)
     require(states==[("1","1","1"),("1","0","0"),("1","1","1"),("0","0","0")],
             "panel focus follows checkbox and panel replacement: "+repr(states))
@@ -111,7 +114,7 @@ def gui(work, png):
         try:
             # The existing QE example has a tensile final cell (P=-4.84 kbar).
             url = base.makeCalc(str(data), "qe-tension", source=str(source))
-            text = builder(display, url, work / "qe", png)
+            text = builder(display, url, work / "qe", png, True)
             require("Pressure p = \u2212(\u03c3xx + \u03c3yy + \u03c3zz)/3: -0.4840 GPa (-4.8400 kbar)" in text,
                     "QE pressure matches the stored PRESSURE")
             require(text.count("+0.4840 GPa (+4.8400 kbar)")==3,
@@ -126,9 +129,9 @@ def gui(work, png):
             (calc / "Props/STRESS").write_text(
                 '<vector name="STRESS" rows="9" units="kbar">'
                 '-20 -10 0 -10 -20 0 0 0 20</vector>\n')
-            text = builder(display, url, work / "mixed", png)
+            text = builder(display, url, work / "mixed", png, False)
             require("-0.6667 GPa (-6.6667 kbar)" in text, "mixed pressure")
-            require("Von Mises: 4.3589 GPa; max shear: 2.5000 GPa" in text,
+            require("Von Mises stress: 4.3589 GPa; maximum shear stress: 2.5000 GPa" in text,
                     "mixed shear")
             pattern = r"vector STRESS (\d+) start=(\S+) dir=(\S+) length=(\S+)"
             rows = re.findall(pattern, text)
