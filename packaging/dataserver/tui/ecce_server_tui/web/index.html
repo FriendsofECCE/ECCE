@@ -46,7 +46,7 @@
     <form id="bulk-users-form">
       <div class="section-heading"><h2>Bulk import users</h2><button id="close-bulk-users" class="close-button" type="button" aria-label="Close">×</button></div>
       <p class="form-note">Paste CSV text with a <code>username</code> heading. Optional columns: <code>email</code>, <code>first name</code>, <code>last name</code>, <code>groups</code>, <code>profile</code>, and <code>password</code>. Users with an email address can receive their login and client configuration after import.</p>
-      <label>CSV contents<textarea name="csv" rows="12" required spellcheck="false" placeholder="username,email,groups,profile\njsmith,jsmith@example.org,research,standard"></textarea></label>
+      <label>CSV contents<textarea name="csv" rows="12" required spellcheck="false" placeholder="username,email,groups,profile&#10;jsmith,jsmith@example.org,research,standard"></textarea></label>
       <fieldset class="group-checks"><legend>Default groups (CSV groups column overrides)</legend><div id="bulk-user-groups"></div></fieldset>
       <label>Default client profile (CSV profile column overrides)<select name="profile" id="bulk-user-profile"></select></label>
       <label>Client location<select name="clientLocation"><option value="remote">Remote client</option><option value="local">Client on this server</option></select></label>
