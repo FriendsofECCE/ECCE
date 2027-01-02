@@ -608,6 +608,11 @@ bool copyFile(const string& from, const string& to)
   if (fd < 0) return false;
   close(fd);
   ofstream out(to.c_str(), std::ios::binary | std::ios::trunc);
+  // Test hook: a read error in the file of that name, at its start.
+  const char *fail = getenv("ECCE_TEST_COPY_READ_FAIL");
+  if (fail && *fail && from.size() >= strlen(fail) &&
+      from.compare(from.size() - strlen(fail), string::npos, fail) == 0)
+    in.setstate(std::ios::badbit);
   char buf[65536];
   while (in.read(buf, sizeof(buf)) || in.gcount() > 0)
     out.write(buf, in.gcount());

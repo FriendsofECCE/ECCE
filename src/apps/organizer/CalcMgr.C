@@ -1387,6 +1387,21 @@ void CalcMgr::runTestCommand(const string& line)
           if (!flat.empty()) outcome += ": " + flat;
           p_pasteMessage.clear();
         }
+      } else if (sub == "deleteall") {
+        // "server deleteall URL...": Edit > Delete of these items, its
+        // question answered Yes to All; the text of the dialogs it shows.
+        vector<EcceURL> urls;
+        for (string u = a; !u.empty(); u.clear(), u = b, b = c, c.clear())
+          urls.push_back(hookURL(u));
+        for (string u; args >> u; ) urls.push_back(hookURL(u));
+        p_pasteMessage.clear();
+        p_testDeleteAnswer = wxID_YES_TO_ALL;
+        deleteUrls(urls);
+        p_testDeleteAnswer = 0;
+        string flat = p_pasteMessage;
+        std::replace(flat.begin(), flat.end(), '\n', ' ');
+        outcome = flat.empty() ? "ok" : "ok: " + flat;
+        p_pasteMessage.clear();
       }
     } else if (command == "examples") {
       // File > Open Example Calculations
@@ -5509,6 +5524,17 @@ string CalcMgr::copyAcrossTrees(const EcceURL& src, const EcceURL& destFolder,
 }
 
 
+// Test hook: the job of ECCE_TEST_RUNNING_AFTER_COPY starts while a move
+// copies, between the copy and the removal of the original.
+static void testJobStartsDuringCopy()
+{
+  const char *u = getenv("ECCE_TEST_RUNNING_AFTER_COPY");
+  if (!u || !*u) return;
+  if (TaskJob *job = dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(u))))
+    job->setState(ResourceDescriptor::STATE_RUNNING);
+}
+
+
 // A move within one tree where the data layer's move is not a rename (a data
 // server, an SSH folder): the copy Cut+Paste makes, a check that it is there,
 // and only then the delete of the original.  "" when done, target then naming
@@ -5524,6 +5550,7 @@ string CalcMgr::moveByCopy(Resource *res, EcceURL& target)
     const string why = res->messages();
     return why.empty() ? "The copy to " + target.toString() + " failed." : why;
   }
+  testJobStartsDuringCopy();
   std::unique_ptr<EDSI> there(EDSIFactory::getEDSI(target));
   Resource *copy = there && there->exists() ? EDSIFactory::getResource(target) : 0;
   if (!copy || copy->getContentType() != type)
@@ -12928,9 +12955,15 @@ void CalcMgr::deleteSelection()
 {
   if (selectionHasSystemFolder()) return;
   getSelection();
-  vector<EcceURL> selection = p_currentSelection;
-  vector<EcceURL>::iterator itor = selection.begin();
+  deleteUrls(p_currentSelection);
+}
+
+
+void CalcMgr::deleteUrls(const vector<EcceURL>& selection)
+{
+  vector<EcceURL>::const_iterator itor = selection.begin();
   bool yesToAll = false;
+  const bool testing = p_testDeleteAnswer != 0;
   for (; itor != selection.end(); itor++) {
 
     Resource *currentRes = EDSIFactory::getResource(*itor);
@@ -12976,13 +13009,17 @@ void CalcMgr::deleteSelection()
 
     int okToDelete = wxID_NO;
     if (allowedForDelete) {
-      if (ownMenuBar()->IsChecked(wxID_CONFIRM_DELETE) && !yesToAll
-          && msg != "") {
-        ewxMessageDialog dlg(this, msg, "Delete?",
-                             wxNO_DEFAULT|wxYES_NO|wxICON_QUESTION,
-                             wxDefaultPosition,
-                             (selection.size()>1?ECCE_YES_NO_TO_ALL:0));
-        okToDelete = dlg.ShowModal();
+      if ((testing || ownMenuBar()->IsChecked(wxID_CONFIRM_DELETE)) &&
+          !yesToAll && msg != "") {
+        if (testing) {
+          okToDelete = p_testDeleteAnswer;
+        } else {
+          ewxMessageDialog dlg(this, msg, "Delete?",
+                               wxNO_DEFAULT|wxYES_NO|wxICON_QUESTION,
+                               wxDefaultPosition,
+                               (selection.size()>1?ECCE_YES_NO_TO_ALL:0));
+          okToDelete = dlg.ShowModal();
+        }
         if (okToDelete == wxID_YES_TO_ALL)
           yesToAll = true;
         else if (okToDelete == wxID_NO_TO_ALL)
@@ -12991,22 +13028,29 @@ void CalcMgr::deleteSelection()
       else
         okToDelete = wxID_YES;
     }
+    else if (testing) {
+      dropFailed(msg, "Delete Not Allowed!");
+    }
     else {
       ewxMessageDialog dlg(this, msg, "Delete Not Allowed!",
                            wxOK|wxICON_EXCLAMATION, wxDefaultPosition);
       dlg.ShowModal();
     }
-    
+
     if (!yesToAll && okToDelete != wxID_YES)
       continue;
 
     string contentType = currentRes->getDescriptor()->getContentType();
     string why;
     if (!p_treeCtrl->removeFromTree(*itor, true, &why)) {
-      ewxMessageDialog dlg(this, "\"" + itor->getFilePathTail() +
-                           "\" could not be deleted.\n\n" + why,
-                           "Delete Failed!", wxOK|wxICON_EXCLAMATION,
-                           wxDefaultPosition);
+      const string failed = "\"" + itor->getFilePathTail() +
+                            "\" could not be deleted.\n\n" + why;
+      if (testing) {
+        dropFailed(failed, "Delete Failed!");
+        continue;
+      }
+      ewxMessageDialog dlg(this, failed, "Delete Failed!",
+                           wxOK|wxICON_EXCLAMATION, wxDefaultPosition);
       dlg.ShowModal();
       continue;
     }
@@ -13203,6 +13247,7 @@ void CalcMgr::paste()
           break;
         }
         else {
+          if (p_deleteAfterPaste) testJobStartsDuringCopy();
           copiedFiles.push_back(*itor);
           notifyCreate(newUrl.toString());
         }

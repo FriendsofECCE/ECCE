@@ -606,6 +606,7 @@ public:
   void chooseAndTransfer(bool cut);
   void dragScrollTick();
   void deleteSelection();
+  void deleteUrls(const vector<EcceURL>& selection);
   bool selectionHasSystemFolder();
   string getTreeSelectionName();
   bool getTypeAndState(WxResourceTreeItemData * itemData, 
@@ -992,6 +993,8 @@ protected:
 
   // The last failed paste's text, for the ECCE_TEST_ORGANIZER hook.
   string p_pasteMessage;
+  // Under the "server deleteall" hook: the answer to Delete's question.
+  int p_testDeleteAnswer = 0;
 
   bool p_focusOnTree;
   bool p_menusPending = false;   // MSW: menus rebuilt once per selection
