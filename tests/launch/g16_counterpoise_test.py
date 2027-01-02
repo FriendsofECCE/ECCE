@@ -150,17 +150,58 @@ def fragments_check(work):
     print('PASS Gaussian 16 counterpoise: TE/ESCF and orbitals of the complex, fragments left out')
 
 
+def route_and_archive(route, hf):
+    """The route as Gaussian echoes it, with the overlay lines after it (the
+    route entry takes four lines), and an archive whose HF= is hf."""
+    head = (' ----------------------------------\n %s\n'
+            ' ----------------------------------\n'
+            ' 1/38=1/1;\n 2/12=2/2;\n 99/5=1,9=1/99;\n'
+            ' ----------------------------------\n dimer\n' % route)
+    # The archive wraps mid-word; the db parser joins the lines.
+    flat = ('1\\1\\GINC-NODE\\SP\\RB3LYP\\def2SVP\\C6H8O2\\USER\\01-Jan-2027\\0\\\\%s\\\\dimer'
+            '\\\\0,1\\O,0.,0.,0.\\\\Version=ES64L-G16RevC.01\\HF=%.7f\\RMSD=1.0e-09\\PG=C01 [X(O1)]\\\\@'
+            % (route, hf))
+    archive = ''.join(' %s\n' % flat[i:i + 70] for i in range(0, len(flat), 70))
+    return head, archive + ' Job cpu time:       0 days  0 hours  1 minutes  2.0 seconds.\n' \
+        ' Normal termination of Gaussian 16.\n'
+
+
+def parse_in_order(work, name, log):
+    """Run the energy-related parsers on the replayed log in log order, as the
+    monitor does; a later value replaces an earlier one.  Returns the stored
+    TE/ESCF/ECPTOTAL and the keys each script emitted."""
+    path = work / (name + '.log')
+    path.write_text(log)
+    desc = read_desc(str(PARSERS / 'gaussian-16.desc'))
+    result = replay(desc, str(path))
+    assert not result.ambiguous, result.ambiguous
+    store = work / name
+    store.mkdir()
+    scripts = ('gaussian-16.routeflag', 'gaussian-16.energy', 'gaussian-16.db',
+               'gaussian-16.counterpoise')
+    stored, emitted = {}, {s: set() for s in scripts}
+    for block in sorted((b for b in result.blocks if b.delivered and b.entry.script in scripts),
+                        key=lambda b: b.begin_line):
+        out, err, rc = run_parser(str(PARSERS), block.entry, block,
+                                  ('.', 'Energy', 'SCF', 'DFT', '0'), workdir=str(store))
+        assert rc == 0, err
+        records = parse_parser_output(out)
+        emitted[block.entry.script].update(r['key'] for r in records)
+        stored.update((r['key'], float(r['flat']['values'])) for r in records
+                      if r['key'] in ('TE', 'ESCF', 'ECPTOTAL'))
+    return stored, emitted
+
+
 def archive_check(work):
     """An Energy run takes TE/ESCF from the archive, whose HF= is the last
-    fragment's in a Counterpoise= job: the stored values must be the complex's."""
+    fragment's in a Counterpoise= job: there they come from the complex's SCF
+    step instead, and the archive's are left out."""
     complex_, ghosts, owns = -383.912742028, (-307.486154137, -76.4139992259), \
         (-307.485463415, -76.4094816253)
     total = complex_ - sum(ghosts) + sum(owns)
     frag = ' Counterpoise: doing calculation for fragment   %d using the basis set of the %s\n'
-    log = (' ----------------------------------\n'
-           ' #P rB3LYP/def2SVP 6D 10F Counterpoise=2 NoSymm\n'
-           ' ----------------------------------\n'
-           ' Counterpoise: doing full-system calculation.\n' + step(complex_, 30) +
+    head, tail = route_and_archive('#P rB3LYP/def2SVP 6D 10F Counterpoise=2 NoSymm', owns[1])
+    log = (head + ' Counterpoise: doing full-system calculation.\n' + step(complex_, 30) +
            frag % (1, 'full-system, NewBq=T') + step(ghosts[0], 25) +
            frag % (2, 'full-system, NewBq=T') + step(ghosts[1], 5) +
            frag % (1, 'fragment.') + step(owns[0], 25) +
@@ -169,34 +210,19 @@ def archive_check(work):
            '                   BSSE energy = %19.12f\n' % (sum(owns) - sum(ghosts)) +
            '              sum of fragments = %19.12f\n' % sum(owns) +
            '           complexation energy =     -11.17 kcal/mole (raw)\n'
-           '           complexation energy =      -7.90 kcal/mole (corrected)\n'
-           ' 1\\1\\GINC-NODE\\SP\\RB3LYP\\def2SVP\\C6H8O2\\USER\\01-Jan-2027\\0\\\\#P rB3LYP/def2SVP 6D 10F Counter\n'
-           ' poise=2 NoSymm\\\\dimer\\\\0,1\\O,0.,0.,0.\\\\Version=ES64L-G16RevC.01\\HF=%.7f\\RMSD=1.0e-09\\PG=C01 [X(O1)]\\\\@\n'
-           % owns[1] +
-           ' Job cpu time:       0 days  0 hours  1 minutes  2.0 seconds.\n'
-           ' Normal termination of Gaussian 16.\n')
-    path = work / 'cp_archive.log'
-    path.write_text(log)
-    desc = read_desc(str(PARSERS / 'gaussian-16.desc'))
-    result = replay(desc, str(path))
-    assert not result.ambiguous, result.ambiguous
-    store = work / 'cp_archive'
-    store.mkdir()
-    scripts = ('gaussian-16.routeflag', 'gaussian-16.energy', 'gaussian-16.db',
-               'gaussian-16.counterpoise')
-    stored = {}
-    # The monitor runs the parsers in log order; a later value replaces an earlier one.
-    for block in sorted((b for b in result.blocks if b.delivered and b.entry.script in scripts),
-                        key=lambda b: b.begin_line):
-        out, err, rc = run_parser(str(PARSERS), block.entry, block,
-                                  ('.', 'Energy', 'SCF', 'DFT', '0'), workdir=str(store))
-        assert rc == 0, err
-        stored.update((r['key'], float(r['flat']['values'])) for r in parse_parser_output(out)
-                      if r['key'] in ('TE', 'ESCF', 'ECPTOTAL'))
-    assert set(stored) == {'TE', 'ESCF', 'ECPTOTAL'}, stored
+           '           complexation energy =      -7.90 kcal/mole (corrected)\n' + tail)
+    stored, emitted = parse_in_order(work, 'cp_archive', log)
+    assert not emitted['gaussian-16.db'] & {'TE', 'ESCF'}, emitted
+    assert set(stored) == {'TE', 'ESCF', 'ECPTOTAL'}, (stored, emitted)
     assert abs(stored['TE'] - complex_) < 1e-8 and abs(stored['ESCF'] - complex_) < 1e-8, stored
     assert abs(stored['ECPTOTAL'] - total) < 1e-9, stored
-    print('PASS Gaussian 16 counterpoise Energy run: TE/ESCF of the complex, not the archive')
+    # Without Counterpoise= the archive still gives TE/ESCF of an Energy run.
+    head, tail = route_and_archive('#P rB3LYP/def2SVP 6D 10F NoSymm', owns[1])
+    stored, emitted = parse_in_order(work, 'plain_archive', head + step(owns[1], 5) + tail)
+    assert not emitted['gaussian-16.energy'], emitted
+    assert set(stored) == {'TE', 'ESCF'}, (stored, emitted)
+    assert all(abs(v - owns[1]) < 1e-7 for v in stored.values()), stored
+    print('PASS Gaussian 16 Energy run: counterpoise TE/ESCF of the complex, plain from the archive')
 
 
 def main():
