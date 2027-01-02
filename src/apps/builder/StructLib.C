@@ -278,6 +278,8 @@ void StructLib::connectResource(const EcceURL& url, const ResourceTypeConstants 
             p_urlLibraryDefault = url;
 
             vector<Resource *> *vctRsrcs = rsrc->getChildren();
+            // A library that cannot be listed leaves the list empty.
+            if (vctRsrcs == NULL) return;
             int i, n;
             n = vctRsrcs->size();
 //            cout << "\tn=" << StringConverter::toString(n) << endl;

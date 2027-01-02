@@ -970,8 +970,9 @@ bool FileEDSI::listCollection(const vector<MetaDataRequest>& requests,
     m_msgStack.add("RESOURCE_NOT_FOUND",dir.path().c_str());
   } else if (!dir.is_dir()) {
     m_msgStack.add("NOT_COLLECTION",dir.path().c_str());
-  } else if (access(dir.path().c_str(), R_OK | X_OK) != 0) {
+  } else if (access(dir.path(true).c_str(), R_OK | X_OK) != 0) {
     // opendir fails there and the listing would be empty: not the same.
+    // Expanded, as exists() is: the structure library is "$ECCE_HOME/...".
     m_msgStack.add("UNABLE_TO_COMPLETE_REQUEST",
                    ("cannot list " + dir.path() + ": " + strerror(errno)).c_str());
   } else {
