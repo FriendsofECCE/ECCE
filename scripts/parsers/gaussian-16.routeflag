@@ -9,3 +9,7 @@ route = b" ".join(line.rstrip(b"\n") for line in stdin)
 route = sub(rb"\s+", b" ", route)
 if search(rb"\bOpt", route, re.I) and search(rb"\bTD\b|\bTD[(=]", route, re.I):
     write_file(os.path.join(sys.argv[1], "g16TdOpt"), b"1\n")
+# A Counterpoise= job's archive holds the last fragment's energies; with this
+# flag gaussian-16.energy gives TE/ESCF from the complex's step instead.
+if search(rb"\bCounterpoise\s*=", route, re.I):
+    write_file(os.path.join(sys.argv[1], "g16Counterpoise"), b"1\n")

@@ -2,6 +2,7 @@
 # Extract properties from Gaussian's archive ("db") section as a last resort:
 # prefer the ordinary output section when one exists. Split on backslashes,
 # then collect key=value pairs; adding a property needs only its archive key.
+import os
 import re
 import sys
 from xtb_parse import configure_streams, number
@@ -59,15 +60,19 @@ if not match('Geo', runtype, re.I):
 
 # Some energies occur only in the archive. Total-energy selection also lives
 # in gaussian-16.energy, so both places must recognise a new theory.
-for source, outkey, pattern in ((b'QCISD', 'EQCISD', 'QCISD'),
-                                (b'QCISD(T)', 'EQCISDT', 'QCISD.T.')):
+# In a Counterpoise= job the archive energies are the last fragment's;
+# gaussian-16.energy gives those of the complex (g16Counterpoise flag).
+counterpoise = os.path.exists(os.path.join(key, 'g16Counterpoise'))
+archive_only = () if counterpoise else ((b'QCISD', 'EQCISD', 'QCISD'),
+                                        (b'QCISD(T)', 'EQCISDT', 'QCISD.T.'))
+for source, outkey, pattern in archive_only:
     value = pairs.get(source, b'')
     if value:
         scalar(outkey, value)
         if match(pattern, theory, re.I) and (source != b'QCISD' or not match('QCISD.T.', theory)):
             scalar('TE', value)
 
-if not match('Geo', runtype, re.I):
+if not counterpoise and not match('Geo', runtype, re.I):
     sources = ('HF', 'MP2', 'MP3', 'MP4DQ', 'MP4SDQ', 'MP4SDTQ', 'MP5',
                'CCD', 'CCSD', 'CCSD(T)', 'CIS', 'CISD', 'MP4D')
     keys = ('ESCF', 'EMP2', 'EMP3', 'EMP4DQ', 'EMP4SDQ', 'EMP4SDTQ', 'EMP5',
