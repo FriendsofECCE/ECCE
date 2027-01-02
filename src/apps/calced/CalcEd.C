@@ -2618,11 +2618,24 @@ void CalcEd::refreshConstraintCount()
           name += (a ? "-" : "") + constraintAtomName(*p_frag, (*atoms)[a]->index());
         delete atoms;
         const double from = c->getConstraintValue();
-        const double to = from + c->getScanSteps() * c->getScanStep();
+        const double span = c->getScanSteps() * c->getScanStep();
+        double to = from + span;
         char buf[160];
-        snprintf(buf, sizeof buf, "%s from %.4g to %.4g %s in %d steps",
-                 name.c_str(), from, to, kind == 2 ? "Å" : "deg",
-                 c->getScanSteps());
+        // A torsion is periodic: its end is named in (-180, 180], and a scan
+        // over a whole turn has no end worth naming.
+        if (kind == 4 && std::fabs(span) >= 360.0 - std::fabs(c->getScanStep()) / 2) {
+          snprintf(buf, sizeof buf, "%s from %.4g deg through a full turn in %d steps",
+                   name.c_str(), from, c->getScanSteps());
+        } else {
+          if (kind == 4) {
+            to = std::fmod(to, 360.0);
+            if (to > 180.0) to -= 360.0;
+            else if (to <= -180.0) to += 360.0;
+          }
+          snprintf(buf, sizeof buf, "%s from %.4g to %.4g %s in %d steps",
+                   name.c_str(), from, to, kind == 2 ? "Å" : "deg",
+                   c->getScanSteps());
+        }
         p_scanTexts.push_back(buf);
       }
       delete list;

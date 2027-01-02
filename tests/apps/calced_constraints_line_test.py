@@ -9,7 +9,8 @@ and Opt-TS), and name a relaxed scan.  The CalcEd script command
 "constraints" prints the line; ECCE_CONSTRAINTS_PNG_DIR, when set, gets
 photographs of the editor for a scan and for an ignored combination.
 
-Each calculation holds a fixed O-H bond and a scan of the H-O-H angle.  Same
+Each calculation holds a fixed O-H bond and a scan of the H-O-H angle; a
+benzene one holds two torsion scans, one of them a full turn.  Same
 installed tree, isolation and services as run_tests.py.  Exit 77 (skip)
 without an install or Xvfb.
 """
@@ -69,11 +70,26 @@ CASES = [
 ]
 
 
-def makeCalc(project, name, source):
+# A torsion ends in (-180, 180]; a scan over a whole turn has no end to name.
+# Benzene's ring gives two four-atom chains: 180 + 36 x 10 and 60 + 6 x 30.
+TORSION_FIX = os.path.join(FIX, "calc-polar-c6h6-g16")
+TORSION_GCST = ("<GeomConstraintModel>\n"
+                '<Constraint type="torsion">\n  <Group>0 1 2 3</Group>\n  <Value>180</Value>\n'
+                '  <Scan steps="36" step="10.0"/>\n</Constraint>\n'
+                '<Constraint type="torsion">\n  <Group>1 2 3 4</Group>\n  <Value>60</Value>\n'
+                '  <Scan steps="6" step="30.0"/>\n</Constraint>\n'
+                "</GeomConstraintModel>\n")
+TORSION_SCANS = [
+    re.compile(r"Relaxed scan: (\S+) from 180 deg through a full turn in 36 steps,"),
+    re.compile(r"Relaxed scan: (\S+) from 60 to -120 deg in 6 steps,"),
+]
+
+
+def makeCalc(project, name, source, gcst=GCST):
     path = os.path.join(project, name)
     shutil.copytree(source, path, symlinks=True)
     with open(os.path.join(path, "Parameters", "GeomConstraintModel.gcst"), "w") as h:
-        h.write(GCST)
+        h.write(gcst)
     # Not run, so the run type may be changed.
     meta = os.path.join(path, ".ecce-meta")
     text = open(meta, errors="surrogateescape").read()
@@ -183,6 +199,17 @@ def main():
                               and ("Rigid scan" in text) == (template == RIGID),
                               "%s, %s: the Settings line is %s (shown=%s)"
                               % (label, runtype, "shown" if used else "hidden", vis))
+            calc = makeCalc(project, "torsion", TORSION_FIX, TORSION_GCST)
+            log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT",
+                               ["wait 9000", "constraints", "quit"], "file://" + calc + "/")
+            lines = LINE.findall(log)
+            note = lines[0][1] if lines else ""
+            print("torsion: %s" % note)
+            for want in TORSION_SCANS:
+                m = want.search(note)
+                sym.check(m is not None and m.group(1).count("-") == 3,
+                          "torsion: the line says %r (got %r)" % (want.pattern, note),
+                          run_tests._tail(log, 30))
             #  The Notes row holds the constraint line and why the calculation
             #  is not ready, in one place (#461).
             other = os.path.join(fixture.stateDir(), "constraintsline-nobasis")
