@@ -88,7 +88,8 @@ def main():
         lines = ["wait 1000", "import " + gro, "wait 1000",
                  "diffraction %s %s %s" % (png, csv, os.path.join(work, "given.xyz")),
                  "quit"]
-        text, _ = bo.runScript(s, display, env, wrappers, [], lines, work, "large")
+        # runScript empties state/<prefix>, so it must not be the fixture's folder.
+        text, _ = bo.runScript(s, display, env, wrappers, [], lines, work, "builder")
         bo.check("BUILDER: diffraction: done" in text, "the powder pattern of the box is calculated")
         m = re.search(r"BUILDER: diffraction table: rows=(\d+) listed=(\d+) virtual=(\d)", text)
         if not bo.check(bool(m), "the Diffraction view reports its reflection table"):
