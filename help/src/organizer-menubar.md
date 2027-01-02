@@ -297,8 +297,8 @@ code still opens, and scripts work as before.
 ### External programs
 
 Each row offers presets and **Other**, which takes a command with its
-arguments. `ECCE_EDITOR`, `ECCE_TERMINAL` and `ECCE_BROWSER`, when set, win
-over these settings, and the tab says so.
+arguments. `ECCE_EDITOR`, `ECCE_TERMINAL`, `ECCE_BROWSER` and `ECCE_POVRAY`,
+when set, win over these settings, and the tab says so.
 
 - **Editor**: for input and output files. **Default** uses `VISUAL` or
   `EDITOR` when set, otherwise `vi` (`open -t` on macOS).
@@ -306,6 +306,10 @@ over these settings, and the tab says so.
   **Default** is `xterm` on Linux and Terminal on macOS.
 - **Web browser**: for Help. **Automatic** uses `xdg-open`,
   `x-www-browser` or `sensible-browser`, whichever is found first.
+- **POV-Ray**: renders the `.pov` files the Builder saves (see
+  [Importing a structure](importing-a-structure.md)). **Automatic** uses
+  `povray` on PATH; on macOS also the Homebrew and MacPorts folders. On Windows
+  choose **Other** and give the full path of a command-line POV-Ray.
 - **Save Configuration...** writes your data servers and machines to one file,
   for example for the students of a course: the machines as in Register
   Machines, with queues, codes, modules, set-up commands and job submission

@@ -629,6 +629,24 @@ Pictures saved with ECCE 9.6.0 to 9.7.2, mostly at 1x and 2x, can lack small
 atoms: those narrower than about 1 % of the picture, for example in a large
 protein, a crystal or a box of solvent. Save such a picture again.
 
+### POV-Ray files
+
+**File > Save As...** with the type **POV-Ray (\*.pov)** writes the scene as a
+file for [POV-Ray](https://www.povray.org), a ray tracer you can use to edit
+the lighting and finishes by hand. The options ask for the finish of atoms,
+bonds and surfaces. With **Display** ticked, ECCE also runs POV-Ray on the file
+at the width and height given and shows the picture.
+
+POV-Ray is a separate program. On Debian and Ubuntu the ECCE package
+recommends it, so it is usually installed with ECCE; otherwise run
+`sudo apt install povray`. On macOS install it with Homebrew
+(`brew install povray`) or MacPorts. ECCE looks for `povray` on PATH; to use
+another copy, give its path under **Edit > Preferences > External programs >
+POV-Ray** or set `ECCE_POVRAY`. If POV-Ray is not found, the `.pov` file is
+still saved and a message says what to install. **File > Ray-traced Image
+(PNG)...** draws a ray-traced picture with ECCE alone and needs no other
+program.
+
 ## Next steps
 
 To run a calculation yourself, continue with [Machines](machines.md) and

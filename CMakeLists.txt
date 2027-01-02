@@ -2532,7 +2532,8 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-gemmi, python3
 # openssh-client: RCommand drives ssh/scp/sftp for remote machines;
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel, python3-textual")
+# povray: renders the Builder's .pov files (PovrayProgram.C).
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, povray, autodock-vina, openbabel, python3-textual")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser, python3-wxgtk4.0")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
@@ -2720,7 +2721,9 @@ if(ECCE_SPLIT_PACKAGES)
   # openbabel: without /usr/bin/obabel the Builder and the docking set-up read
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Suggests.
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client")
+  # povray: renders the .pov files the Builder writes (Display in the
+  # POV-Ray options); without it the .pov is still saved.
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client, povray")
   set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, xtb, cp2k, autodock-vina, openbabel, www-browser, python3-wxgtk4.0")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
@@ -2759,7 +2762,7 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
         "xterm, mosquitto, curl, openssl${_coin_rpm}")
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
-        "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox, python3-wxpython4")
+        "ecce-server, nwchem, gromacs, mopac, openssh-clients, povray, firefox, python3-wxpython4")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
     # idiomatic equivalent for "this package supersedes an older one
     # that owned the same paths", and Conflicts blocks the two from
@@ -2880,6 +2883,15 @@ add_test(NAME proptsvec_nearest COMMAND proptsvec_nearest_test)
 # A dihedral scan through 180 degrees is shown from -180 to 180.
 add_executable(dihedral_order_test tests/util/dihedral_order_test.C)
 add_test(NAME dihedral_order COMMAND dihedral_order_test)
+
+# POV-Ray: ECCE_POVRAY, the preference, PATH; without it, what to install.
+if(NOT WIN32)
+  add_executable(povray_program_test tests/util/povray_program_test.C)
+  target_link_libraries(povray_program_test PRIVATE ecceutil)
+  add_test(NAME povray_program COMMAND povray_program_test)
+  set_tests_properties(povray_program PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/povray-home")
+endif()
 
 # Energy Calculator: no energy for a reaction that is not balanced.
 add_executable(energysums_test tests/tdat/energysums_test.C)
