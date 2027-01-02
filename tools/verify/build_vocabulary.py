@@ -52,6 +52,20 @@ SOURCES = {
     "MOPAC":       ("ai.mopac",   "mopac.tpl", None),
 }
 
+#  Words a generator passes through from elsewhere rather than from its
+#  own literals: the theory names of its .edml (a semi-empirical method
+#  is written as named, RMP4(SDQ) as RMP4SDQ), the choices of the
+#  dialog combos named here, and point groups in the two-digit spelling
+#  ai.gauss16 writes (PG=D02H; PG=D2H would run in a smaller group).
+PASSED_THROUGH = {
+    "Gaussian-16": {
+        "edml": "Gaussian-16.edml",
+        "dlg": ("ged16theory.dlg",
+                ("ES.Theory.SCF.SCRF", "ES.Theory.SCF.Solvent")),
+        "twoDigitGroups": True,
+    },
+}
+
 #  A literal that is plainly a filesystem path, not deck text.
 #
 #  This used to reject any literal containing a slash or a space,
@@ -149,6 +163,26 @@ def vocabulary(code):
                 words.add(name.lower())
                 #  Gaussian spells the axial groups with a star.
                 words.add(name.lower().replace("inf", "*"))
+                if PASSED_THROUGH.get(code, {}).get("twoDigitGroups"):
+                    words.add(re.sub(r"^([cds])(\d)(?!\d)", r"\g<1>0\2",
+                                     name.lower()))
+
+    extra = PASSED_THROUGH.get(code, {})
+    if "edml" in extra:
+        path = os.path.join(ROOT, "data", "client", "cap", extra["edml"])
+        for name in re.findall(r'<Theory\b[^>]*\bname="([^"]+)"',
+                               open(path, errors="replace").read()):
+            words.update(tokenise(name, splitSlash))
+            joined = re.sub(r"\((FC|T)\)", "", name)
+            words.add(joined.replace("(", "").replace(")", "").lower())
+    if "dlg" in extra:
+        dialog, keys = extra["dlg"]
+        path = os.path.join(ROOT, "scripts", "codereg", dialog)
+        for line in open(path, errors="replace"):
+            match = re.match(r'\s*combo\s+name=(\S+).*?\bchoices="([^"]*)"', line)
+            if match and match.group(1) in keys:
+                for choice in match.group(2).split("|"):
+                    words.update(tokenise(choice, splitSlash))
 
     return words
 
