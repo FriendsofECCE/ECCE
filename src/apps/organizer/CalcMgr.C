@@ -1371,6 +1371,37 @@ void CalcMgr::runTestCommand(const string& line)
           const string why = transferTo(a == "cut", hookURL(c));
           outcome = why.empty() ? "ok" : "refused: " + why;
         }
+      } else if (sub == "drop") {
+        // "server drop move|copy SOURCE-URL FOLDER-URL": a drag of SOURCE onto
+        // FOLDER's tree node.  Answers what the drop became (move, copy,
+        // cancel) and the text of any dialog it would have shown.
+        WxResourceTreeItemData *to = findNode(hookURL(c), false, true);
+        if (!to) outcome = "error: no such folder";
+        else {
+          p_pasteMessage.clear();
+          const wxDragResult r = dropOnNode(vector<EcceURL>(1, hookURL(b)), to,
+                                            a == "move" ? wxDragMove : wxDragCopy);
+          outcome = r == wxDragMove ? "move" : r == wxDragCopy ? "copy" : "cancel";
+          string flat = p_pasteMessage;
+          std::replace(flat.begin(), flat.end(), '\n', ' ');
+          if (!flat.empty()) outcome += ": " + flat;
+          p_pasteMessage.clear();
+        }
+      } else if (sub == "deleteall") {
+        // "server deleteall URL...": Edit > Delete of these items, its
+        // question answered Yes to All; the text of the dialogs it shows.
+        vector<EcceURL> urls;
+        for (string u = a; !u.empty(); u.clear(), u = b, b = c, c.clear())
+          urls.push_back(hookURL(u));
+        for (string u; args >> u; ) urls.push_back(hookURL(u));
+        p_pasteMessage.clear();
+        p_testDeleteAnswer = wxID_YES_TO_ALL;
+        deleteUrls(urls);
+        p_testDeleteAnswer = 0;
+        string flat = p_pasteMessage;
+        std::replace(flat.begin(), flat.end(), '\n', ' ');
+        outcome = flat.empty() ? "ok" : "ok: " + flat;
+        p_pasteMessage.clear();
       }
     } else if (command == "examples") {
       // File > Open Example Calculations
@@ -2364,7 +2395,13 @@ void CalcMgr::runTestCommand(const string& line)
       string question;
       if (res) res->getDeleteMessage(allowed, question);
       std::replace(question.begin(), question.end(), '\n', ' ');
-      if (allowed) allowed = p_treeCtrl->removeFromTree(hookURL(calcName), true);
+      string why;
+      if (allowed &&
+          !p_treeCtrl->removeFromTree(hookURL(calcName), true, &why)) {
+        allowed = false;
+        std::replace(why.begin(), why.end(), '\n', ' ');
+        question = "delete failed (" + why + ") " + question;
+      }
       outcome = (allowed ? "ok " : "error: ") + question;
     } else if (command == "gmximportsel") {
       // "gmximportsel PROJECT-URL RUN-DIR": File > Import GROMACS Run...
@@ -5483,6 +5520,97 @@ string CalcMgr::copyAcrossTrees(const EcceURL& src, const EcceURL& destFolder,
              "removed.";
     notifyRemove(src.toString(), "");
   }
+  return "";
+}
+
+
+// Test hook: the job of ECCE_TEST_RUNNING_AFTER_COPY starts while a move
+// copies, between the copy and the removal of the original.
+static void testJobStartsDuringCopy()
+{
+  const char *u = getenv("ECCE_TEST_RUNNING_AFTER_COPY");
+  if (!u || !*u) return;
+  if (TaskJob *job = dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(u))))
+    job->setState(ResourceDescriptor::STATE_RUNNING);
+}
+
+
+// The copy a move within one tree makes before it deletes the original (Cut
+// and Paste; a drag off local disk): the copy (a clash gets another name, as
+// in a paste, and target then names it), the whole copy compared with the
+// original, and the original's jobs asked again at the store, as one may
+// have started while the copy ran.  "" when the original may go; else why
+// not, with whatever this copy made removed again.
+string CalcMgr::checkedMoveCopy(Resource *res, EcceURL& target)
+{
+  const EcceURL src = res->getURL();
+  const EcceURL asked = target;
+  std::unique_ptr<EDSI> probe(EDSIFactory::getEDSI(target));
+  const bool clash = !probe || probe->exists();
+  const ResourceDescriptor::CONTENTTYPE type = res->getContentType();
+  if (!res->copy(target)) {
+    string why = res->messages();
+    if (why.empty()) why = "The copy to " + target.toString() + " failed.";
+    // Only what this copy made: a name that was free, or the one the clash
+    // gave it.
+    std::unique_ptr<EDSI> left(EDSIFactory::getEDSI(target));
+    if ((!clash || !(target == asked)) && left && left->exists())
+      TreeCopy::removeTree(target);
+    return why + "\nThe original was left where it was.";
+  }
+  testJobStartsDuringCopy();
+  string why = TreeCopy::compare(src, target);
+  if (why.empty()) {
+    Resource *copy = EDSIFactory::getResource(target);
+    if (!copy || copy->getContentType() != type)
+      why = "the copy could not be read back";
+  }
+  if (!why.empty())
+    why = "The copy at " + target.toString() + " is not complete (" + why +
+          "); it was removed and the original left where it was.";
+  else
+    why = activeJobRefusal(res, "Move", true);
+  if (!why.empty()) TreeCopy::removeTree(target);
+  return why;
+}
+
+
+// A move within one tree where the data layer's move is not a rename (a data
+// server, an SSH folder): the checked copy Cut+Paste makes, and only then the
+// delete of the original.  "" when done, target then naming the copy; else
+// why not, with the original still in place and in the tree.
+string CalcMgr::moveByCopy(Resource *res, EcceURL& target)
+{
+  const EcceURL src = res->getURL();
+  // The drop's own checks come first; this one stands on its own, as a
+  // copy into the original's own place or inside it ends in a delete.
+  if (target == src || target.isChildOf(src) ||
+      target.getParent() == src.getParent())
+    return "It is already in this folder, or the folder is inside it.";
+  const string busy = activeJobRefusal(res, "Move");
+  if (!busy.empty()) return busy;
+  const string bad = checkedMoveCopy(res, target);
+  if (!bad.empty()) return bad;
+
+  // removeFromTree answers yes for a node it does not find: ask the store.
+  string why;
+  bool removed = p_treeCtrl->removeFromTree(src, true, &why);
+  std::unique_ptr<EDSI> old(EDSIFactory::getEDSI(src));
+  if (removed && old) {
+    old->m_msgStack.clear();
+    if (old->exists() || old->m_msgStack.size() > 0) {
+      Resource *left = EDSIFactory::getResource(src);
+      removed = left && left->remove();
+      if (left && !removed) why = left->messages();
+    }
+  }
+  if (!removed) {
+    notifyCreate(target.toString());
+    return "Copied to " + target.toString() + ", but the original could not "
+           "be removed" + (why.empty() ? string(".") : ": " + why);
+  }
+  // A rename, as a local move sends: an open tool follows its calculation.
+  notifyRename(src.toString(), target.toString(), "");
   return "";
 }
 
@@ -9455,7 +9583,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "60";
+const char *const kExampleSetVersion = "62";
 
 string treeName(string s)
 {
@@ -9769,12 +9897,27 @@ void CalcMgr::OnOpenExamplesClick( wxCommandEvent& event )
   stopDisabler();
 }
 
+// A calculation in an old flat example project that is no longer as the
+// import left it (state imported, never launched) is the user's, whatever
+// its name: run again, edited into a new input, or one of their own.
+static bool ranOrChanged(Resource *r)
+{
+  TaskJob *job = dynamic_cast<TaskJob*>(r);
+  if (!job) return false;
+  const string ns = VDoc::getEcceNamespace();
+  return job->getState() != ResourceDescriptor::STATE_LOADED ||
+         !job->getProp(ns + ":job_jobid").empty() ||
+         !job->getProp(ns + ":launch_user").empty();
+}
+
+
 /**
  * Earlier versions imported each set as a flat project (Examples,
  * Examples_Organic, ...).  A project that carries the example-set marker
- * of an older version loses the calculations whose names are shipped
- * examples; anything else in it is the user's and stays.  A project left
- * empty is removed.  Returns the sets whose project was found, which the
+ * of such a version (8 or earlier) loses the calculations whose names are
+ * shipped examples and that are still as imported (ranOrChanged); anything
+ * else in it is the user's and stays.  A project
+ * left empty is removed.  Returns the sets whose project was found, which the
  * first start after an upgrade imports again in the new layout.
  */
 vector<string> CalcMgr::removeOldExamples()
@@ -9793,7 +9936,12 @@ vector<string> CalcMgr::removeOldExamples()
     Resource *res = EDSIFactory::getResource(home.getChild(old.project));
     if (!res) continue;
     const string version = res->getProp(key);
-    if (version.empty() || version == kExampleSetVersion) continue;
+    // Example set 9 brought the new layout; a flat project marked 9 or later
+    // is one this function kept for the user's own calculations, and stays
+    // theirs at every later upgrade.
+    char *end = 0;
+    const long made = strtol(version.c_str(), &end, 10);
+    if (version.empty() || *end != '\0' || made >= 9) continue;
     found.push_back(old.setId);
     //  The tree's items point at these resources: drop them first, or the
     //  refresh below follows them into freed memory (a crash at the first
@@ -9805,7 +9953,8 @@ vector<string> CalcMgr::removeOldExamples()
     if (vector<Resource *> *c = res->getChildren(true)) children = *c;
     for (Resource *child : children) {
       if (child && shipped.count(child->getName()) && child->getDescriptor() &&
-          child->getDescriptor()->getName() != "project") {
+          child->getDescriptor()->getName() != "project" &&
+          !ranOrChanged(child)) {
         child->remove();
         changed = true;
       } else {
@@ -10097,8 +10246,10 @@ static const struct { const char *name, *text; } kNotes[] = {
      "l 9 (the LUMO, the pi* orbital, perpendicular to it): it has no height"
      " because the two orbitals do not overlap, so its oscillator strength i"
      "s 0. The first band with height is state 2 at 8.20 eV (151 nm, f = 0.1"
-     "7), from orbital 8 into orbital 10, a diffuse orbital of carbon s and "
-     "hydrogen s functions rather than pi*; the pi to pi* excitation (orbita"
+     "7), from orbital 8 into orbital 10, a compact valence orbital of carbo"
+     "n s and hydrogen s functions rather than pi*. The def2-SVP basis has n"
+     "o diffuse functions, so the n to 3s Rydberg state, measured near 7.1 e"
+     "V, needs a basis such as aug-cc-pVTZ. The pi to pi* excitation (orbita"
      "l 7 into 9) is mixed into state 4 at 9.70 eV with f = 0.007. The table"
      " lists the triplets after the singlets: n to pi* lies at 3.35 eV, 0.7 "
      "eV below its singlet, and pi to pi* (7 into 9) at 5.97 eV; triplets ha"
@@ -10760,8 +10911,7 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"CH3F",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows the polar C-F bond of fluoromethane,"
-     " with the dipole moment pointing along it from the CH3 group towards "
-     "fluorine."},
+     " with the dipole moment along it and fluorine at its negative end."},
     {"CO2",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows that CO2 has polar C=O bonds but no "
@@ -10839,7 +10989,7 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"NaCl_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows the dipole moment of a single NaCl molecule in "
-     "the gas phase, the most ionic of the six polar diatomics of the topic."},
+     "the gas phase, the largest of the six polar diatomics of the topic."},
     {"H2O_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows that the two polar O-H bonds of the bent water "
@@ -12435,14 +12585,34 @@ void CalcMgr::copySelectionToClipboard(bool deleteAfterPaste)
  */
 // Menu state can lag behind the selection (keyboard Delete, accelerators),
 // so the handlers refuse system folders themselves.
+//  The job's state as the store has it now: a job may have started since
+//  this Organizer read it (during a long copy, from another session).
+static ResourceDescriptor::RUNSTATE storedState(TaskJob *job)
+{
+  const string key = VDoc::getEcceNamespace() + ":state";
+  std::unique_ptr<EDSI> e(EDSIFactory::getEDSI(job->getURL()));
+  vector<MetaDataRequest> req(1);
+  req[0].name = key;
+  ResourceMetaDataResult r;
+  if (e && e->getMetaData(req, r, false))
+    for (const MetaDataResult &m : r.metaData)
+      if (m.name == key && !m.value.empty())
+        return ResourceUtils::stringToState(m.value);
+  return job->getState();
+}
+
 //  The job store writes a running job's results back to the calculation's
 //  address, so a calculation (or a folder holding one) is not renamed or
 //  moved while its job is submitted, running or waiting for login (#700).
-static bool activeJobIn(Resource *r, string& name, int depth)
+//  A tree deeper than can be walked counts as holding one (name ""): a
+//  move or delete must not pass on what it did not look at.
+static bool activeJobIn(Resource *r, string& name, int depth,
+                        bool fresh = false)
 {
   if (!r) return false;
   if (TaskJob *job = dynamic_cast<TaskJob*>(r)) {
-    const ResourceDescriptor::RUNSTATE st = job->getState();
+    const ResourceDescriptor::RUNSTATE st = fresh ? storedState(job)
+                                                  : job->getState();
     if (st == ResourceDescriptor::STATE_SUBMITTED ||
         st == ResourceDescriptor::STATE_RUNNING ||
         st == ResourceDescriptor::STATE_WAITING) {
@@ -12451,21 +12621,28 @@ static bool activeJobIn(Resource *r, string& name, int depth)
     }
     return false;
   }
-  if (depth > 8) return false;
+  if (depth > 200) {
+    name.clear();
+    return true;
+  }
   vector<Resource*> *children = r->getChildren();
   if (!children) return false;
   for (size_t i = 0; i < children->size(); i++)
-    if (activeJobIn((*children)[i], name, depth + 1)) return true;
+    if (activeJobIn((*children)[i], name, depth + 1, fresh)) return true;
   return false;
 }
 
 
 //  The #700 refusal as text ("" when the move is allowed); the dialog
-//  and ecce-move/ecce-rename say the same thing.
-string CalcMgr::activeJobRefusal(Resource *res, const string& what)
+//  and ecce-move/ecce-rename say the same thing.  fresh: each job's state
+//  read from the store, for the last check before an original is removed.
+string CalcMgr::activeJobRefusal(Resource *res, const string& what, bool fresh)
 {
   string name;
-  if (!activeJobIn(res, name, 0)) return "";
+  if (!activeJobIn(res, name, 0, fresh)) return "";
+  if (name.empty())
+    return what + " is not possible: the folders are nested too deeply to "
+           "check for a submitted or running job.";
   return what + " is not possible while the job of \"" + name +
       "\" is submitted or running: its results are written back to where "
       "the calculation is now. Wait until the job has ended, or terminate it.";
@@ -12862,9 +13039,15 @@ void CalcMgr::deleteSelection()
 {
   if (selectionHasSystemFolder()) return;
   getSelection();
-  vector<EcceURL> selection = p_currentSelection;
-  vector<EcceURL>::iterator itor = selection.begin();
+  deleteUrls(p_currentSelection);
+}
+
+
+void CalcMgr::deleteUrls(const vector<EcceURL>& selection)
+{
+  vector<EcceURL>::const_iterator itor = selection.begin();
   bool yesToAll = false;
+  const bool testing = p_testDeleteAnswer != 0;
   for (; itor != selection.end(); itor++) {
 
     Resource *currentRes = EDSIFactory::getResource(*itor);
@@ -12910,13 +13093,17 @@ void CalcMgr::deleteSelection()
 
     int okToDelete = wxID_NO;
     if (allowedForDelete) {
-      if (ownMenuBar()->IsChecked(wxID_CONFIRM_DELETE) && !yesToAll
-          && msg != "") {
-        ewxMessageDialog dlg(this, msg, "Delete?",
-                             wxNO_DEFAULT|wxYES_NO|wxICON_QUESTION,
-                             wxDefaultPosition,
-                             (selection.size()>1?ECCE_YES_NO_TO_ALL:0));
-        okToDelete = dlg.ShowModal();
+      if ((testing || ownMenuBar()->IsChecked(wxID_CONFIRM_DELETE)) &&
+          !yesToAll && msg != "") {
+        if (testing) {
+          okToDelete = p_testDeleteAnswer;
+        } else {
+          ewxMessageDialog dlg(this, msg, "Delete?",
+                               wxNO_DEFAULT|wxYES_NO|wxICON_QUESTION,
+                               wxDefaultPosition,
+                               (selection.size()>1?ECCE_YES_NO_TO_ALL:0));
+          okToDelete = dlg.ShowModal();
+        }
         if (okToDelete == wxID_YES_TO_ALL)
           yesToAll = true;
         else if (okToDelete == wxID_NO_TO_ALL)
@@ -12925,17 +13112,33 @@ void CalcMgr::deleteSelection()
       else
         okToDelete = wxID_YES;
     }
+    else if (testing) {
+      dropFailed(msg, "Delete Not Allowed!");
+    }
     else {
       ewxMessageDialog dlg(this, msg, "Delete Not Allowed!",
                            wxOK|wxICON_EXCLAMATION, wxDefaultPosition);
       dlg.ShowModal();
     }
-    
-    if (!yesToAll && okToDelete != wxID_YES)
+
+    // Yes to All answers the question, never a refusal.
+    if (!allowedForDelete || (!yesToAll && okToDelete != wxID_YES))
       continue;
 
     string contentType = currentRes->getDescriptor()->getContentType();
-    p_treeCtrl->removeFromTree(*itor, true);
+    string why;
+    if (!p_treeCtrl->removeFromTree(*itor, true, &why)) {
+      const string failed = "\"" + itor->getFilePathTail() +
+                            "\" could not be deleted.\n\n" + why;
+      if (testing) {
+        dropFailed(failed, "Delete Failed!");
+        continue;
+      }
+      ewxMessageDialog dlg(this, failed, "Delete Failed!",
+                           wxOK|wxICON_EXCLAMATION, wxDefaultPosition);
+      dlg.ShowModal();
+      continue;
+    }
     notifyRemove(itor->toString(), contentType);
   }
   
@@ -12994,6 +13197,9 @@ string CalcMgr::transferTo(bool cut, const EcceURL& dest)
     for (size_t i = 0; i < sources.size(); i++)
       if (sources[i].getParent() == dest) why = "It is already in this folder.";
   }
+  // Move to ends in a copy and a delete of the original (#700).
+  for (size_t i = 0; why.empty() && cut && i < sources.size(); i++)
+    why = activeJobRefusal(EDSIFactory::getResource(sources[i]), "Move");
   if (!why.empty()) return why;
 
   const vector<EcceURL> keep = p_clipboard;
@@ -13053,6 +13259,7 @@ void CalcMgr::paste()
   // Need to think about ret and msg
   string msg = "";
   vector<EcceURL> copiedFiles;
+  vector<EcceURL> copies;        // where each of copiedFiles went
   
   WxResourceTreeItemData * destination = p_treeCtrl->getSelection();
   EcceURL destinationUrl = destination->getUrl();
@@ -13112,12 +13319,29 @@ void CalcMgr::paste()
           }
           continue;     // a move has already removed its source
         }
-        if (!(source->getResource()->copy(newUrl))) {
+        // A cut is a copy and then a delete of the original, under a job
+        // that writes its results back to it (#700).
+        if (p_deleteAfterPaste) {
+          const string busy = activeJobRefusal(source->getResource(), "Move");
+          if (!busy.empty()) {
+            msg += (msg.empty() ? "" : "\n") + busy;
+            continue;
+          }
+        }
+        if (p_deleteAfterPaste) {
+          const string bad = checkedMoveCopy(source->getResource(), newUrl);
+          if (!bad.empty()) {
+            msg += (msg.empty() ? "" : "\n") + bad;
+            continue;
+          }
+          copiedFiles.push_back(*itor);
+          copies.push_back(newUrl);
+        }
+        else if (!(source->getResource()->copy(newUrl))) {
           msg += source->getResource()->messages();
           break;
         }
         else {
-          copiedFiles.push_back(*itor);
           notifyCreate(newUrl.toString());
         }
       }
@@ -13151,16 +13375,30 @@ void CalcMgr::paste()
     if (p_deleteAfterPaste) {
       p_deleteAfterPaste = false;
 
-      // delete the original files that were copied successfully.
-      vector<EcceURL>::iterator itor = copiedFiles.begin();
-      for (; itor != copiedFiles.end(); itor++) {
-        Resource *res = EDSIFactory::getResource(*itor);
-        if (res != 0) {
-          if (p_treeCtrl->removeFromTree(*itor, true)) {
-            notifyRemove(itor->toString(), "");
-          }
+      // delete the originals that were copied, each after a last look at
+      // its jobs (the other copies took time too).
+      bool dropped = false;
+      for (size_t i = 0; i < copiedFiles.size(); i++) {
+        const EcceURL &orig = copiedFiles[i];
+        Resource *res = EDSIFactory::getResource(orig);
+        const string busy = res ? activeJobRefusal(res, "Move", true) : "";
+        if (!busy.empty()) {
+          TreeCopy::removeTree(copies[i]);
+          dropped = true;
+          msg += (msg.empty() ? "" : "\n") + busy;
+          continue;
+        }
+        string why;
+        if (res == 0 || p_treeCtrl->removeFromTree(orig, true, &why)) {
+          notifyRename(orig.toString(), copies[i].toString(), "");
+        } else {
+          notifyCreate(copies[i].toString());
+          msg += (msg.empty() ? "" : "\n") + string("Copied to ") +
+                 copies[i].toString() + ", but the original could not be "
+                 "removed: " + why;
         }
       }
+      if (dropped) p_treeCtrl->refresh(destination);
       p_clipboard.clear();
       p_toolBar->EnableTool(wxID_PASTE, false);
       ownMenuBar()->Enable(wxID_PASTE, false);
@@ -19398,6 +19636,15 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
   WxResourceTreeItemData * target = dynamic_cast<WxResourceTreeItemData*>
     (p_treeCtrl->GetItemData(id));
 
+  return dropOnNode(urls, target, def);
+}
+
+
+//  The drop itself, on a tree node (dropInTree's hit test, or the test hook).
+wxDragResult CalcMgr::dropOnNode(const vector<EcceURL> & urls,
+                                 WxResourceTreeItemData *target,
+                                 wxDragResult def)
+{
   // Check if dropped target exists
   if (target == 0 || target->getUrl().toString().empty())
     return wxDragCancel;
@@ -19450,29 +19697,36 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
       const string why = copyAcrossTrees(sourceUrl, targetUrl,
                                          def == wxDragMove, true, made);
       if (!why.empty()) {
-        ewxMessageDialog dlg(this, why, def == wxDragMove ? "Move Failed!" : "Copy Failed!",
-                             wxOK|wxICON_EXCLAMATION, wxDefaultPosition);
-        dlg.ShowModal();
+        dropFailed(why, def == wxDragMove ? "Move Failed!" : "Copy Failed!");
         def = wxDragCancel;
         break;
       }
       continue;
     }
 
-    if (def == wxDragMove && !sourceUrl.isLocal())
-      def = wxDragCopy;
-
-    if (def == wxDragMove && refuseMoveOfActiveJob(source, "Move"))
-      continue;
     if (def == wxDragMove) {
+      const string busy = activeJobRefusal(source, "Move");
+      if (!busy.empty()) {
+        dropFailed(busy, "Move Not Allowed");
+        continue;
+      }
+    }
+    // A move off local disk (a central data server, an SSH folder) is a
+    // checked copy and then the delete of the original, as Cut+Paste is.
+    if (def == wxDragMove && !sourceUrl.isLocal()) {
+      const string why = moveByCopy(source, newUrl);
+      if (!why.empty()) {
+        dropFailed(why, "Move Failed!");
+        def = wxDragCancel;
+        break;
+      }
+    }
+    else if (def == wxDragMove) {
       if (source->move(newUrl)) {
         notifyRename(sourceUrl.toString(), newUrl.toString(), "");
       }
       else {
-        ewxMessageDialog dlg(this, source->messages(),
-                             "Move Failed!", wxOK|wxICON_EXCLAMATION, 
-                             wxDefaultPosition);
-        dlg.ShowModal();
+        dropFailed(source->messages(), "Move Failed!");
         def = wxDragCancel;
         break;
       }
@@ -19482,10 +19736,7 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
         notifyCreate(newUrl.toString());
       }
       else {
-        ewxMessageDialog dlg(this, source->messages(),
-                             "Copy Failed!", wxOK|wxICON_EXCLAMATION, 
-                             wxDefaultPosition);
-        dlg.ShowModal();
+        dropFailed(source->messages(), "Copy Failed!");
         def = wxDragCancel;
         break;
       }
@@ -19504,6 +19755,19 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
 
   stopDisabler();
   return def;
+}
+
+
+//  A drop's failure: a dialog, or under ECCE_TEST_ORGANIZER the hook's text.
+void CalcMgr::dropFailed(const string& msg, const string& title)
+{
+  if (getenv("ECCE_TEST_ORGANIZER")) {
+    p_pasteMessage += (p_pasteMessage.empty() ? "" : "\n") + msg;
+    return;
+  }
+  ewxMessageDialog dlg(this, msg, title, wxOK|wxICON_EXCLAMATION,
+                       wxDefaultPosition);
+  dlg.ShowModal();
 }
 
 

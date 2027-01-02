@@ -211,7 +211,7 @@ void BuilderGUI::CreateControls()
     itemMenu3->Append(wxID_SAVE, _("Save\tCtrl+s"), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(wxID_SAVEAS, _("Save As...\tCtrl+e"), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(ID_SAVE_IMAGE, _("Save Image..."), _T(""), wxITEM_NORMAL);
-    itemMenu3->Append(ID_RAYTRACE_IMAGE, _("Ray-traced Image (PNG)..."), _("A picture with shadows and soft shading, drawn by ECCE itself"), wxITEM_NORMAL);
+    itemMenu3->Append(ID_RAYTRACE_IMAGE, _("Ray-traced Image (PNG)..."), _("A ray-traced picture of the view, drawn by ECCE itself"), wxITEM_NORMAL);
     itemMenu3->Append(ID_EXPORT_STRUCTURE, _("Export Structure..."), _("Write the structure as .gro, .pdb or .xyz"), wxITEM_NORMAL);
     itemMenu3->Append(ID_SAVE_THUMB, _("Create Thumbnail"), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(ID_DUMPSG, _("Dump Scene Graph"), _T(""), wxITEM_NORMAL);

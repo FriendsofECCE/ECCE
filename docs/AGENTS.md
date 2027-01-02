@@ -549,6 +549,8 @@ The shipped Docking examples are regenerated with `tools/examples/redo_docking.p
 
 ORCA Theory Details sets `ES.Theory.SCF.Relativistic` (None, ZORA, DKH2, X2C: a route keyword; the basis is never exchanged. The library has x2c-SVPall/TZVPall/TZVPPall and SARC-ZORA-TZVP/SARC-DKH-TZVP (heavy elements); ai.orca warns `[Relativistic]` when Hamiltonian and set by name do not match, and writes SARC/J or x2c/J when RI is on with the default auxiliary set; ZORA-def2/DKH-def2 are typed in the final edit) and EPR properties (`ES.Theory.EPR.Use`, `.GTensor`, `.Hyperfine`, `.Elements`: element symbols or empty for all nuclei, written as `%eprnmr` with `aiso, adip, aorb`). Test: `tests/orca_epr`.
 
+ORCA excited states (`ES.Theory.TDDFT.Use` 1) are written only for RunType Energy: with any other run type ai.orca refuses (`Calculate excited states (Theory Details) is only for an Energy run with ORCA ...`), because ORCA would optimise or differentiate excited state IRoot; optimise first, then an Energy calculation of the result. The input checker gives BAD `excited` for a deck with `%tddft` and Opt/Freq/EnGrad/NEB/IRC/GOAT on the `!` line unless `%tddft` has `iroot N` (then UNSURE). `ES.Theory.SCF.Dispersion` is not written for B97-D3, wB97X-D3, wB97X-V, wB97M-V, B97M-V (their own dispersion; the dialog greys it, ai.orca notes `[Dispersion]`), nor for the -3c composites; the checker gives BAD `dispersion` for D3/D4 next to one of them. `ES.Theory.SCF.RIMode` None writes no RI keyword: ORCA then uses its own default (RIJCOSX for hybrids, RI-J for GGAs). Tests: `tddft_setup`, `orca_dispersion`, `verify`.
+
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `tests/parsers/{fixtures,expected}/ai-orca.json`. Run
 `ctest --test-dir build-cmake -R '^parsers_ai_(orca|cpfrag)$' --output-on-failure`.
@@ -860,6 +862,18 @@ name, label, x y z, drawn radius and colour to `<name>.txt`; `povray <name>`
 writes `<name>.pov` as File > Save does. `viewer-scenes <outdir> <script>
 <file.mvm>` runs a script on a stored structure without the Builder. Test:
 `tests/beads/beads_viewer_test.py` (`--time` for frame times of 5000 beads).
+
+POV-Ray rendering (`src/util/genutil/PovrayProgram.C`): File > Save As with
+type POV-Ray writes the `.pov` file; with **Display** ticked in the POV-Ray
+options it is rendered to a PNG by an external POV-Ray, found from
+`ECCE_POVRAY`, then Edit > Preferences > External programs > **POV-Ray**
+(`Povray` in the global preferences), then `povray` on PATH (on macOS also
+`/opt/homebrew/bin`, `/usr/local/bin`, `/opt/local/bin`). The Debian/Ubuntu
+`ecce-client` package Recommends `povray`. Not found: the `.pov` is still saved
+and a message says what to install (`sudo apt install povray` on Debian/Ubuntu)
+and that File > Ray-traced Image (PNG)... needs no other program. POV-Ray for
+Windows' `pvengine64.exe` is not looked for; give a command-line POV-Ray there.
+Test: `povray_program` (`tests/util/povray_program_test.C`).
 
 A GROMACS run whose particles are all Martini beads (masses 36, 45, 54, 72) is
 stored and shown as beads (#1201): launch writes `ecce-structure.mvm`, marks the
@@ -4689,11 +4703,14 @@ or `%USERPROFILE%\.ECCE\RemoteServer\DataServers` exists, otherwise the
 Preferences local data folder, default `%USERPROFILE%\ecce-local`).
 `ECCE_LOCAL_DATA` set in the prompt overrides that.
 
-Exit codes of these four: 0 everything done; 1 something was not done; 2 no
+Exit codes of `ecce-launch`, `ecce-terminate`, `ecce-reconnect` and
+`ecce-fetch`: 0 everything done; 1 something was not done; 2 no
 running ECCE session; 3 the Organizer is busy with a Launch Selected batch
 (try again later); 4 no answer within the time limit (it may have been
 carried out: check before repeating); 5 the Organizer ended before answering;
-64 usage error.
+64 usage error. `ecce-annotate`, `ecce-rerun`, `ecce-move`, `ecce-copy`,
+`ecce-mkdir` and `ecce-rename` use the same codes without 3.
+`ecce-workflow`: 0 done, 1 refused or no answer, 2 no running ECCE, 64 usage.
 
 ### ecce-launch
 
@@ -4877,10 +4894,13 @@ before answering, 64 usage.
 ### ecce-reconnect
 
     ecce-reconnect <calculation>...
+    ecce-reconnect <calculation> jobid=N
 
 Reconnects calculations that were left Waiting for Login, or Submitted or
 Running with nothing following the job (ECCE restarted, connection lost).
-Reconnecting reads the job's output again from the start. A machine that needs
+Reconnecting reads the job's output again from the start. `jobid=N` (one
+calculation, N digits only) attaches queue job N, found after a launch that
+ended `submitted?`, to that calculation. A machine that needs
 a password asks for it in the Organizer window. Output: `name: reconnected,
 job id N` or `name: not reconnected: reason`.
 
@@ -5467,7 +5487,7 @@ calculation.
 |---|---|
 | `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<time>.txt`; it needs no running ECCE. Windows: `ecce-diagnose.cmd [-o directory]` in the installation folder (desktop by default). On macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`); without an archive it says why and where the files are, and leaves no empty folder. Changes nothing; sends nothing. `bin/ecce_report.py` replaces passwords, keys and tokens by `<masked>`, and user, computer, calculation and project names, addresses and folders by `<user>`, `<computer>`, `<name>`, `<address>`, `<path>`, in this file, in Report a Problem and in `ecce --bug`; if it cannot, no file or archive is made. The environment and shell startup files are not copied. It cannot find every name: a person must read the file before attaching it to an issue. `ecce --bug` runs it too |
 | `ecce-remote-setup <server-host> [data-port]` | Points this client installation at a central server; run once per client installation, as the owner of the installation. Users then start `ecce -remote` |
-| `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it). A per-user data server is deprecated (removed in 9.8): the start prints a warning to stderr each time and leaves `~/.ECCE/dataserver-notice` for the Gateway to show once (marker `~/.ECCE/dataserver-notice-shown`; `ECCE_NO_DATASERVER_NOTICE=1` leaves no notice, as the isolated tests do). A central server (`~/.ECCE/mosquitto.server`, an 8.x `activemq/server`, a non-loopback listen setting or TLS) and a shared-broker install get neither, and the Gateway shows it only in a session on the per-user data server (#1465) |
+| `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it). A per-user data server is deprecated since 9.7.1 and will be removed in 9.9 (still present in 9.8): the start prints a warning to stderr each time and leaves `~/.ECCE/dataserver-notice` for the Gateway to show once (marker `~/.ECCE/dataserver-notice-shown`; `ECCE_NO_DATASERVER_NOTICE=1` leaves no notice, as the isolated tests do). A central server (`~/.ECCE/mosquitto.server`, an 8.x `activemq/server`, a non-loopback listen setting or TLS) and a shared-broker install get neither, and the Gateway shows it only in a session on the per-user data server (#1465) |
 | `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts); `--passwd USER` changes an existing account's password from stdin or interactively |
 | `ecce-site-publish [DIR]` | Copy this install's site machine list to where the data server serves it to `-remote` clients |
 

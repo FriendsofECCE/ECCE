@@ -302,12 +302,14 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [TS Search atom mapping (#464): computed from the picks on open and on every pick, not only by a modified, ready Save](ts-mapping-is-computed-from-the-picks-not-by-save.md)
 - [TS Search warnings (#468): end points at another level, and a straight path that cannot bend; Preopt_Ends](ts-warnings-levels-and-straight-path-468.md)
 - [TD-DFT options (#383): ORCA has no triplets-only switch, c vs 2c^2 weights, vocabulary rebuild](tddft-options-orca-triplets-and-weights-383.md)
+- [ORCA %tddft: other run types follow IRoot; FINAL SINGLE POINT ENERGY is the excited state's](orca-tddft-follows-iroot-and-its-energy.md)
 - [NWChem final orbitals as the next job's guess (#407)](nwchem-final-orbitals-movecs-as-guess-407.md) — nwchem.movecs kept; guess.movecsin; same basis only
 - [ECCE-QM final orbitals as guess (#407)](ecceqm-final-orbitals-as-guess-407.md)
 - [ECCE-QM ROHF/ROKS on O, F, S, Cl, Ti never converged: aufbau swapped the doubly and singly occupied members of a degenerate shell (#790)](ecceqm-rohf-degenerate-shell-mom-790.md)
 - [ECCE-QM implicit solvent (CPCM): model, keywords, run types, analytic gradient, EPCM vs ESOLV, validation against ORCA](ecceqm-cpcm-solvent.md)
 - [ECCE-QM IRC (#452 stage 2): Gonzalez-Schlegel, panel keys, oracle](ecceqm-irc-452.md)
 - [Example sets and topics are folders plus set.txt; tree Examples/<Set>/<Topic>/<calc>](example-sets-and-topics-are-data.md) — adding an example is data-only; version 9 upgrade
+- [A flat example project kept at the layout change is the user's](kept-flat-example-project-is-the-users.md) — removeOldExamples sweeps marks <= 8 only
 - [File= properties (GEOMTRACE, MDMSD) are stored last; a long GROMACS log delays them by minutes (#544)](file-parse-properties-are-stored-last.md)
 - [File= entries on the standard output, for imports](file-entries-on-the-standard-output-for-imports.md) — the .edml's primary name is replaced by the imported output; other names are looked for beside it
 - [Batch=yes: many blocks of a long log in one script run (#545)](batch-yes-blocks-stored-together-545.md)
@@ -396,3 +398,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM refine_energy/refine_opt: each member is a full run into a buffer, only the lowest is kept (#1590)](ecce-qm-refine-runs-members-into-buffers.md) - conformer_table with source_rank, refine_failed, .member temp files
 - [ECCE-QM Refine Ensemble reads its members from the staged ensemble.xyz (#1590)](ecce-qm-refine-ensemble-xyz-1590.md)
 - [A stored calculation without THERMOSIGMA gets sigma = 1: G and reaction delta G off by RT ln sigma (#1512)](stored-examples-need-thermosigma-1512.md)
+- [ORCA TD-DFT: FINAL SINGLE POINT ENERGY is the excited state; orca.energy takes DE(CIS) off](orca-tddft-final-energy-is-the-excited-state.md)

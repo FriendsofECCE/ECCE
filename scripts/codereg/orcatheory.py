@@ -2,6 +2,8 @@ from templates import *
 
 # Composite methods: own basis and dispersion; keep with orcatheory.dlg and ai.orca.
 COMPOSITES_3C = ("B97-3c", "HF-3c", "PBEh-3c", "r2SCAN-3c", "wB97X-3c")
+# Functionals with their own dispersion (D3 or VV10): no second correction.
+OWN_DISPERSION = ("B97-D3", "wB97X-D3", "wB97X-V", "wB97M-V", "B97M-V")
 
 # ECCE ORCA "Theory Details" dialog (issue #38, reduced scope).
 #
@@ -408,7 +410,8 @@ class OrcaTheoryPanel(EccePanel):
         if EcceGlobals.Category == "DFT":
             self.compNote.Show(comp)
         if EcceGlobals.Category in ("SCF", "DFT"):
-            self.dispersion.Enable(not comp)
+            self.dispersion.Enable(not comp and not (EcceGlobals.Category == "DFT" and
+                                                     self.xcFunc.GetValue() in OWN_DISPERSION))
         self.auxBasis.Enable(self.riMode.GetValue() != "None")
         # Grey the solvation controls out until solvation is asked for,
         # matching how auxBasis follows the RI mode above.

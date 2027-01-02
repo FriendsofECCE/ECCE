@@ -920,6 +920,10 @@ vector<Session::Link *> Session::getLinks() const
 void Session::getDeleteMessage(bool & canDelete, string & message)
 {
   canDelete = true;
+  if (refusedBelow(message)) {
+    canDelete = false;
+    return;
+  }
   message = "Study \"" + getName() + "\" contains "
     + StringConverter::toString(numMembers()) + 
     " tasks.\n\nAre you sure you want to delete this study and its tasks?";

@@ -282,6 +282,11 @@ CASES = [
     #  wrong by construction; the others are only worth a word.
     ("orca-tddft-nroots0.orcain", "ORCA",         4, [("BAD", "excited")]),
     ("orca-tddft-ccsd.orcain",  "ORCA",           4, [("UNSURE", "excited")]),
+    #  %tddft with Opt follows excited state IRoot: wrong unless IRoot is asked for.
+    ("orca-tddft-opt.orcain",   "ORCA",           3, [("BAD", "excited")]),
+    ("orca-tddft-opt-iroot.orcain", "ORCA",       3, [("UNSURE", "excited")]),
+    #  A functional with its own dispersion and a second correction.
+    ("orca-own-dispersion-d3bj.orcain", "ORCA",   3, [("BAD", "dispersion")]),
     #  A near-linear angle with Opt: a note pointing to Cartesian (COPT).
     ("orca-linear-opt.orcain",  "ORCA",           3, [("UNSURE", "coordinates")]),
     ("g16-td-nstates0.g16in",   "Gaussian-16",    4, [("UNSURE", "excited")]),
@@ -717,6 +722,10 @@ ACCEPTS_ANYWAY = {
         "'cartesian constraints+internals' (#306)",
     "nwchem-zcoord-noautoz.nw":
         "optimizes with the zcoord constraints ignored, exiting 0 (#306)",
+    "orca-tddft-opt.orcain":
+        "optimises the first excited state instead of the ground state",
+    "orca-own-dispersion-d3bj.orcain":
+        "adds a second dispersion correction to a functional that has one",
     "orca-no-route.orcain":
         "runs on its own defaults rather than what was asked for",
     "orca-ecp-no-lmax-shell.orcain":

@@ -286,8 +286,20 @@ bool Resource::remove(void)
 
   getEDSI()->setURL(p_url);
   if (!getEDSI()->removeResource()) {
-    p_msgStack->add(getEDSI()->m_msgStack);
-    ret =  false;
+    // Still there: this object stays in the pool, so the caller's pointer
+    // and tree node stay valid and the messages can be shown.
+    // A check that fails (a dropped connection, a folder that cannot be
+    // entered) answers false too, with a message: not proof that it is gone.
+    EDSIMessage why;
+    why.add(getEDSI()->m_msgStack);
+    getEDSI()->setURL(p_url);
+    getEDSI()->m_msgStack.clear();
+    const bool there = getEDSI()->exists();
+    if (there || getEDSI()->m_msgStack.size() > 0) {
+      why.add(getEDSI()->m_msgStack);
+      p_msgStack->add(why);
+      return false;
+    }
   }
 
   EDSIFactory::removePoolResource(p_url);
@@ -1622,6 +1634,10 @@ void Resource::getDeleteMessage(bool & canDelete, string & message)
     message = "Are you sure you want to delete the file \"" + getName() + "\"?";
   }
   else if (getContentType() == ResourceDescriptor::CT_PROJECT) {
+    if (refusedBelow(message)) {
+      canDelete = false;
+      return;
+    }
     vector<Resource*> *children = getChildren();
     int count = children ? (int)children->size() : 0;
     if (count == 0)
@@ -1635,6 +1651,30 @@ void Resource::getDeleteMessage(bool & canDelete, string & message)
   }
   else
     message = "Are you sure you want to delete the file \"" + getName() + "\"?";
+}
+
+
+/**
+ * True, with its message, when something inside refuses to be deleted (a
+ * calculation whose job is submitted or running): deleting the folder
+ * would take it away all the same.
+ */
+bool Resource::refusedBelow(string & message)
+{
+  vector<Resource*> *children = getChildren();
+  if (!children) return false;
+  const vector<Resource*> kids(*children);
+  for (Resource *child : kids) {
+    if (!child) continue;
+    bool canDelete = true;
+    string why;
+    child->getDeleteMessage(canDelete, why);
+    if (!canDelete) {
+      message = why;
+      return true;
+    }
+  }
+  return false;
 }
 
 

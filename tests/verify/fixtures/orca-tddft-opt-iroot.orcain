@@ -1,0 +1,12 @@
+! B3LYP def2-SVP Opt
+%tddft
+  nroots 3
+  iroot 1
+  tda true
+end
+
+* xyz 0 1
+ O 0.0 0.0 0.0
+ H 0.0 0.76 0.59
+ H 0.0 -0.76 0.59
+*

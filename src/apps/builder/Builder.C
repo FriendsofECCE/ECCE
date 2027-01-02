@@ -248,6 +248,7 @@ using std::vector;
 #include "wxviz/PovrayCmd.H"
 #include "wxviz/RayTraceScene.H"
 #include "RayTraceOptionsDialog.H"
+#include "util/PovrayProgram.H"
 #include "wxviz/RenderFileCmd.H"
 #include "wxviz/SelectionPanel.H"
 
@@ -6998,22 +6999,14 @@ bool Builder::writeFragmentToImageFile(SFile *file, wxString type, wxString ext)
 
       if (po.isDisplayChecked()) {
         SFile *tmpoutfile = TempStorage::getTempFile();
-        const vector<string> argv = {
-            "povray", "+W" + std::to_string(po.getWidth()),
-            "+H" + std::to_string(po.getHeight()), "+A",
-            "+O" + tmpoutfile->path(), file->path()};
-        try {
-            const int status = Spawn::run(argv).status;
-            if (status != 0)
-              throw SystemCommandException(status,
-                  ("Error executing: povray " + file->path()).c_str(), WHERE);
-            BrowserHelp().showPage("file:"+tmpoutfile->path()+".png");
-        } catch (SystemCommandException& ce) {
-            string msg = ce.what();
-            msg += "\n\nYou must have POV-Ray installed and in your path.";
-            msg += "\n\nSee http://www.povray.org";
-            showMessage(msg, true);
-            ret = false;
+        const string png = tmpoutfile->path() + ".png";
+        string error;
+        if (PovrayProgram::render(file->path(), png, po.getWidth(),
+                                  po.getHeight(), error)) {
+          BrowserHelp().showPage("file:" + png);
+        } else {
+          // The .pov is still saved: rendering is a preview on top of it.
+          showMessage(error, true);
         }
         delete tmpoutfile;
       }

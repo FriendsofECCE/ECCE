@@ -47,6 +47,15 @@ def run(display):
             shutil.copy(PROJECT_META, os.path.join(folders[name], ".ecce-meta"))
         calc = os.path.join(folders["src"], "water")
         shutil.copytree(SRC, calc, symlinks=True)
+        # A running calculation: its job writes back to where it is (#700).
+        busy = os.path.join(folders["src"], "busy")
+        shutil.copytree(SRC, busy, symlinks=True)
+        meta = os.path.join(busy, ".ecce-meta")
+        text, n = re.subn(r"(?m)^(\.\t\S*ecce:state\t[^\t\n]*\t).*$",
+                          lambda m: m.group(1) + "Running", open(meta).read())
+        assert n == 1, meta
+        with open(meta, "w") as h:
+            h.write(text)
         url = lambda p: "file://" + p
         lines = [
             "menulabels %s" % url(calc),
@@ -55,6 +64,9 @@ def run(display):
             "server moveto copy %s %s" % (url(folders["dest"]), url(folders["dest"])),
             "server moveto cut %s %s" % (url(os.path.join(folders["dest2"], "water")),
                                          url(folders["dest2"])),
+            "server moveto cut %s %s" % (url(busy), url(folders["dest"])),
+            "server paste cut %s %s" % (url(folders["dest2"]), url(busy)),
+            "server moveto copy %s %s" % (url(busy), url(folders["dest2"])),
         ]
         cmds = os.path.join(work, "commands")
         with open(cmds, "w") as h:
@@ -97,6 +109,18 @@ def run(display):
         r = ans(4) or ""
         check(r.startswith("refused: ") and "already in this folder" in r,
               "Move to the same folder is refused with the text", r)
+        r = ans(5) or ""
+        check(r.startswith("refused: ") and "submitted or running" in r,
+              "Move to of a running calculation is refused", r)
+        r = ans(6) or ""
+        check(r.startswith("refused: ") and "submitted or running" in r,
+              "Cut and Paste of a running calculation is refused", r)
+        check(os.path.isdir(busy), "the running calculation stayed where it was")
+        check(not os.path.exists(os.path.join(folders["dest"], "busy")),
+              "Move to made no copy of the running calculation")
+        check(ans(7) == "ok" and
+              os.path.isdir(os.path.join(folders["dest2"], "busy")),
+              "Copy to of a running calculation still copies", ans(7))
     finally:
         shutil.rmtree(data, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)

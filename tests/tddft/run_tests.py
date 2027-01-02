@@ -24,15 +24,15 @@ def check(ok, what):
     fails += not ok
 
 
-def deck(code, tpl, extra, work, cat="DFT", theory="RDFT", mult=1):
+def deck(code, tpl, extra, work, cat="DFT", theory="RDFT", mult=1, runtype="Energy"):
     shutil.copy(os.path.join(PARSERS, tpl), os.path.join(work, "t.tpl"))
     open(os.path.join(work, "w.frag"), "w").write(H2CO)
     open(os.path.join(work, "w.basis"), "w").write(
         "useRouteCard " + ("def2-SVP" if code == "orca" else "6-31G(d)") + "\n")
     open(os.path.join(work, "w.param"), "w").write(
-        "Category: %s\nTheory: %s\nRunType: Energy\nCharge: 0\n"
+        "Category: %s\nTheory: %s\nRunType: %s\nCharge: 0\n"
         "ChemSys.Multiplicity: %d\nES.Theory.DFT.XCFunctionals: B3LYP\n%s"
-        % (cat, theory, mult, extra))
+        % (cat, theory, runtype, mult, extra))
     env = dict(os.environ, ECCE_HOME=ROOT)
     p = subprocess.run(["python3", os.path.join(PARSERS, "ai." + ("orca" if code == "orca" else "gauss16")),
                         "-p", "-f", "-b", "-c", "-n", "w", "-t", "t.tpl"],
@@ -61,6 +61,18 @@ def generation(work):
     check("%tddft" not in d, "ORCA: nothing without the option")
     d = deck("orca", "orca.tpl", "ES.Theory.TDDFT.Use: 0\n" + td(5, "Singlets", 0).split("\n", 1)[1], work)
     check("%tddft" not in d, "ORCA: Use=0 emits nothing")
+    # With %tddft, ORCA optimises (or takes the gradient or frequencies of)
+    # excited state IRoot, not the ground state: the generator refuses it.
+    for runtype in ("Geometry", "GeoVib", "Vibration", "Gradient", "IRC"):
+        try:
+            deck("orca", "orca.tpl", td(5, "Singlets", 0), work, runtype=runtype)
+            refused = ""
+        except RuntimeError as exc:
+            refused = str(exc)
+        check("excited state" in refused and "Energy" in refused,
+              "ORCA: excited states with %s are refused: %r" % (runtype, refused.strip()[:80]))
+    d = deck("orca", "orca.tpl", "", work, runtype="Geometry")
+    check("%tddft" not in d and "Opt" in d, "ORCA: an optimisation without excited states is written")
 
     def route(extra, **kw):
         t = deck("g16", "g16.tpl", extra, work, **kw)

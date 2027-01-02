@@ -134,6 +134,8 @@ class Resource {
 
     virtual void getDeleteMessage(bool & canDelete, string & message);
 
+    bool refusedBelow(string & message);
+
     virtual void notifyProperty(const string & name, const string & value);
 
     virtual void notifyState(const string & state);

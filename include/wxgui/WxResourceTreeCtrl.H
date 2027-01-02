@@ -95,7 +95,8 @@ public:
                             bool refresh = false);
 
   virtual WxResourceTreeItemData * addToTree(const EcceURL & url);
-  virtual bool removeFromTree(const EcceURL & url, bool deleteFromServer);
+  virtual bool removeFromTree(const EcceURL & url, bool deleteFromServer,
+                              string *why = 0);
 
   virtual WxResourceTreeItemData * findNode(const EcceURL & targetUrl,
                                             bool openWhenFound = true,

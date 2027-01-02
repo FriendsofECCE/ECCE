@@ -673,13 +673,28 @@ drawn. A picture larger than the view recomputes the orbital or density
 on show on a finer grid, as Save Image does. A picture that takes longer
 than half a second shows its progress, and **Cancel** stops it without
 writing a file.
+
 **File > Save As...** offers the same as the type "Ray-traced image", saved
 into a project. The Trajectory panel's output **Format** "Ray-traced PNG" draws
 each saved frame this way, in the Glossy look at Good quality on the background
 of the view, every frame framed as the view.
 
-POV-Ray files (**File > Save As...**, type POV-Ray) are still written for
-those who render with POV-Ray themselves.
+### POV-Ray files
+
+**File > Save As...** with the type **POV-Ray (\*.pov)** writes the scene as a
+file for [POV-Ray](https://www.povray.org), a ray tracer you can use to edit
+the lighting and finishes by hand. The options ask for the finish of atoms,
+bonds and surfaces. With **Display** ticked, ECCE also runs POV-Ray on the file
+at the width and height given and shows the picture.
+
+POV-Ray is a separate program. On Debian and Ubuntu the ECCE package
+recommends it, so it is usually installed with ECCE; otherwise run
+`sudo apt install povray`. On macOS install it with Homebrew
+(`brew install povray`) or MacPorts. ECCE looks for `povray` on PATH; to use
+another copy, give its path under **Edit > Preferences > External programs >
+POV-Ray** or set `ECCE_POVRAY`. If POV-Ray is not found, the `.pov` file is
+still saved and a message says what to install. The built-in ray tracer above
+needs no other program.
 
 ## Next steps
 

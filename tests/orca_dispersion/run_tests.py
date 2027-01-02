@@ -82,6 +82,13 @@ def main():
         check("wB97X-D3" in r and "D3ZERO" not in r, "wB97X-D3 is a functional, not split")
         r = route(work, "", func="B97-D3")
         check("B97-D3" in r and "D3ZERO" not in r, "B97-D3 is a functional, not split")
+        # Functionals that carry their own dispersion (D3 or VV10) take no
+        # second correction, whatever the stored setting says.
+        for func in ("B97-D3", "wB97X-D3", "wB97X-V", "wB97M-V", "B97M-V"):
+            for choice in ("D3BJ", "D3(0)", "D4"):
+                r = route(work, d(choice), func=func)
+                check(func in r and not any(k in r for k in ("D3BJ", "D3ZERO", "D4")),
+                      "%s with %s: no second correction: %s" % (func, choice, " ".join(r)))
         # -3c composites (#772): the keyword alone, no basis, no D3/D4.
         for comp in ("r2SCAN-3c", "B97-3c", "PBEh-3c", "wB97X-3c"):
             r = route(work, d("D4"), func=comp)

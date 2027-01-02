@@ -344,8 +344,8 @@ GlobalPrefs::GlobalPrefs(wxWindow* parent)
     p_saveConfiguration(NULL), p_loadConfiguration(NULL),
     p_resetAll(NULL), p_restoring(true)
 {
-  p_editor.choice = p_terminal.choice = p_browser.choice = NULL;
-  p_editor.text = p_terminal.text = p_browser.text = NULL;
+  p_editor.choice = p_terminal.choice = p_browser.choice = p_povray.choice = NULL;
+  p_editor.text = p_terminal.text = p_browser.text = p_povray.text = NULL;
 
   ewxFrame::Create(parent, wxID_ANY, _("ECCE Preferences"), wxDefaultPosition,
                    wxDefaultSize,
@@ -779,6 +779,15 @@ void GlobalPrefs::createProgramsPage(wxWindow* page)
                              PrefLabels::BROWSER);
   p_browser.choice->SetToolTip(_("Used for Help. Automatic uses xdg-open, x-www-browser or sensible-browser, whichever is found first"));
 
+  // Renders the .pov files that File > Save As writes, when Display is ticked.
+  vector<string> povVals(1, "");
+  vector<string> povLabels;
+  povLabels.push_back("Automatic");
+  povLabels.push_back("Other");
+  p_povray = makeProgramRow(sb, grid, _("POV-Ray:"), povLabels, povVals,
+                            PrefLabels::POVRAY);
+  p_povray.choice->SetToolTip(_("Renders POV-Ray files. Automatic looks for povray on PATH. Other takes the program's full path"));
+
   outer->Add(box, 0, wxGROW|wxALL, PAD);
 
   outer->Add(new ewxStaticText(page, wxID_ANY,
@@ -795,8 +804,9 @@ void GlobalPrefs::createProgramsPage(wxWindow* page)
   // Environment variables win over the settings above.
   string note = envOverrideNote("ECCE_EDITOR", "the editor");
   const char* more[][2] = {{"ECCE_TERMINAL", "the terminal"},
-                           {"ECCE_BROWSER", "the browser"}};
-  for (int i = 0; i < 2; i++) {
+                           {"ECCE_BROWSER", "the browser"},
+                           {"ECCE_POVRAY", "the POV-Ray"}};
+  for (int i = 0; i < 3; i++) {
     string b = envOverrideNote(more[i][0], more[i][1]);
     if (!note.empty() && !b.empty()) note += "\n";
     note += b;
@@ -1991,8 +2001,8 @@ void GlobalPrefs::setProgramRow(ProgramRow& row, const string& value)
 
 void GlobalPrefs::OnProgramChoice(wxCommandEvent& event)
 {
-  ProgramRow* rows[] = {&p_editor, &p_terminal, &p_browser};
-  for (int i = 0; i < 3; i++) {
+  ProgramRow* rows[] = {&p_editor, &p_terminal, &p_browser, &p_povray};
+  for (int i = 0; i < 4; i++) {
     ProgramRow& row = *rows[i];
     if (event.GetEventObject() != row.choice) continue;
     int sel = row.choice->GetSelection();
@@ -2071,6 +2081,7 @@ void GlobalPrefs::OnResetAll(wxCommandEvent& event)
     setProgramRow(p_editor, "");
     setProgramRow(p_terminal, "");
     setProgramRow(p_browser, "");
+    setProgramRow(p_povray, "");
   }
 
   p_restoring = false;
@@ -2164,6 +2175,7 @@ void GlobalPrefs::saveSettings()
   eccePref.setString(PrefLabels::EDITOR, programValue(p_editor));
   eccePref.setString(PrefLabels::TERMINAL, programValue(p_terminal));
   eccePref.setString(PrefLabels::BROWSER, programValue(p_browser));
+  eccePref.setString(PrefLabels::POVRAY, programValue(p_povray));
   {
     const int g = p_glPath->GetSelection();
     eccePref.setString("Advanced.GLPath",
@@ -2280,6 +2292,9 @@ void GlobalPrefs::restoreSettings()
   strBuf = "";
   eccePref.getString(PrefLabels::BROWSER, strBuf);
   setProgramRow(p_browser, strBuf);
+  strBuf = "";
+  eccePref.getString(PrefLabels::POVRAY, strBuf);
+  setProgramRow(p_povray, strBuf);
 
   strBuf = "";
   eccePref.getString("Advanced.GLPath", strBuf);
@@ -2399,7 +2414,7 @@ bool GlobalPrefs::isDefaultGatewayPref()
 bool GlobalPrefs::isDefaultPrograms()
 {
   return programValue(p_editor).empty() && programValue(p_terminal).empty() &&
-         programValue(p_browser).empty();
+         programValue(p_browser).empty() && programValue(p_povray).empty();
 }
 
 

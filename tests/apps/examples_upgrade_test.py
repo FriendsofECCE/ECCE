@@ -4,8 +4,8 @@ an earlier version with Examples/<Set>/<Topic>/<calculation> (headless).
 
     tests/apps/examples_upgrade_test.py        own Xvfb, services, local data
 
-The data folder is made as version 8 left it: Examples (water, benzene and a
-calculation of the user's own), Examples_Organic (ethane and one of the
+The data folder is made as version 8 left it: Examples (water, benzene and two
+calculations of the user's own, one named ethanol as a shipped example is), Examples_Organic (ethane and one of the
 user's own) and Examples_Spectroscopy (sulfate only), each marked with
 exampleSet 8, and the Organizer preference that says the examples were
 imported.  After the start, the three sets are there in the new layout; the
@@ -64,7 +64,9 @@ def run(display, data, work, problems):
     oldProject(root, "Examples", {
         "water": stored("getting-started", "ecceqm-water", "water"),
         "benzene": stored("getting-started", "orca-benzene", "benzene"),
-        "mine": mine})
+        "mine": mine,
+        # the user's own, run, under a shipped example's name
+        "ethanol": mine})
     oldProject(root, "Examples_Organic", {
         "ethane": stored("organic", "bonding-in-hydrocarbons/ecceqm-ethane",
                          "ethane"),
@@ -99,6 +101,9 @@ def run(display, data, work, problems):
             problems.append("old Examples/%s was not removed" % gone)
     if not os.path.isdir(os.path.join(top, "mine")):
         problems.append("the user's calculation Examples/mine is gone")
+    if not os.path.isdir(os.path.join(top, "ethanol")):
+        problems.append("the user's own run calculation Examples/ethanol, named "
+                        "like a shipped example, is gone")
     organic = os.path.join(root, "Examples_Organic")
     if sorted(d for d in os.listdir(organic) if not d.startswith(".")) != ["myown"]:
         problems.append("Examples_Organic holds %s" % sorted(os.listdir(organic)))

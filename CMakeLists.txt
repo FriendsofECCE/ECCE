@@ -2532,7 +2532,8 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-gemmi, python3
 # openssh-client: RCommand drives ssh/scp/sftp for remote machines;
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel, python3-textual")
+# povray: renders the Builder's .pov files (PovrayProgram.C).
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, povray, autodock-vina, openbabel, python3-textual")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser, python3-wxgtk4.0")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
@@ -2720,7 +2721,9 @@ if(ECCE_SPLIT_PACKAGES)
   # openbabel: without /usr/bin/obabel the Builder and the docking set-up read
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Suggests.
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client")
+  # povray: renders the .pov files the Builder writes (Display in the
+  # POV-Ray options); without it the .pov is still saved.
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client, povray")
   set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, xtb, cp2k, autodock-vina, openbabel, www-browser, python3-wxgtk4.0")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
@@ -2759,7 +2762,7 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
         "xterm, mosquitto, curl, openssl${_coin_rpm}")
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
-        "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox, python3-wxpython4")
+        "ecce-server, nwchem, gromacs, mopac, openssh-clients, povray, firefox, python3-wxpython4")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
     # idiomatic equivalent for "this package supersedes an older one
     # that owned the same paths", and Conflicts blocks the two from
@@ -2880,6 +2883,15 @@ add_test(NAME proptsvec_nearest COMMAND proptsvec_nearest_test)
 # A dihedral scan through 180 degrees is shown from -180 to 180.
 add_executable(dihedral_order_test tests/util/dihedral_order_test.C)
 add_test(NAME dihedral_order COMMAND dihedral_order_test)
+
+# POV-Ray: ECCE_POVRAY, the preference, PATH; without it, what to install.
+if(NOT WIN32)
+  add_executable(povray_program_test tests/util/povray_program_test.C)
+  target_link_libraries(povray_program_test PRIVATE ecceutil)
+  add_test(NAME povray_program COMMAND povray_program_test)
+  set_tests_properties(povray_program PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/povray-home")
+endif()
 
 # Energy Calculator: no energy for a reaction that is not balanced.
 add_executable(energysums_test tests/tdat/energysums_test.C)
@@ -4957,6 +4969,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_units_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  # NPA of an open-shell run is the total density's, not the beta spin table.
+  add_test(NAME parsers_g16_npa_open_shell
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_npa_open_shell_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
   # A rigid scan whose title Gaussian wraps onto a second line (#818).
   add_test(NAME parsers_g16_rigid_title
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5441,6 +5459,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_examples_upgrade PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # A flat project the upgrade kept for the user's calculations is theirs.
+  add_test(NAME apps_examples_upgrade_kept
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_upgrade_kept_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_examples_upgrade_kept PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Every General Chemistry example opens in the Viewer, for a new user and
   # after the top-up of a 9.7 copy: the students' first use of ECCE.
   foreach(_arm fresh upgrade)
@@ -5517,6 +5542,10 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_geomtrace_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  # What an example's note says about its dipole moment matches DIPOLE.
+  add_test(NAME apps_examples_dipole_notes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_dipole_notes_test.py)
   # Structure Library > Ligands attach to a metal's nub in the Builder
   # (ECCE_BUILDER_SCRIPT select/selectnub/libatom/bonds).
   add_test(NAME apps_ligands
@@ -6758,6 +6787,30 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_moveto_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_moveto PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # Organizer Delete: a folder holding a running job, a delete that fails.
+  add_test(NAME apps_organizer_delete_guard
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_delete_guard_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_delete_guard PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # Organizer moves and deletes that must keep the original.
+  add_test(NAME apps_organizer_move_dataloss
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_move_dataloss_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_move_dataloss PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # Organizer drag to another project moves on a data server too.
+  add_test(NAME apps_organizer_drag_move
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_drag_move_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_drag_move PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
   # Organizer follows changes made outside ECCE in the shown folder (#889).
@@ -10569,6 +10622,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     parsers/orca_mo_split
     parsers/orca_neb_run
     parsers/orca_scan_orbitals
+    parsers/orca_tddft_te
     parsers/xtb_trace_ps
     parsers/mlp_md_results
     basis/gaussian_python_port dialogs/probe

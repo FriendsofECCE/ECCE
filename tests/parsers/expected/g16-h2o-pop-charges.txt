@@ -231,7 +231,7 @@ args:    '.' 'Vibration' 'SCF' 'RHF' '0'
       values: -0.614670 0.307335 0.307335
       units: e
 
-[NPA]  Script=gaussian-16.npa  Freq=last  Skip=1  Lines=-
+[NPA]  Script=gaussian-16.npa  Freq=all  Skip=1  Lines=-
   Begin= Summary of Natural Population Analysis
   End=\* Total \*
   begins=1 delivered=1 buffered_away=0

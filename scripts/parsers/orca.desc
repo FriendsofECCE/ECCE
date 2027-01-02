@@ -160,6 +160,16 @@ Skip=0
 Lines=1
 [END]
 
+# The excitation energy a CIS/TD-DFT run adds to the final energy; orca.energy
+# takes it off, so TE stays the ground state.
+[CISDE]
+Script=orca.cisde
+Begin=^\s+DE\(CIS\)\s*=
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
 # ORCA's "TOTAL SCF ENERGY" block repeats once per SCF evaluation (once
 # per geometry step during an optimization), same shape every time --
 # confirmed against a real ORCA 6.1.1 RHF/STO-3G Opt+Freq run (this
