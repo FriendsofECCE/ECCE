@@ -4969,6 +4969,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_units_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  # NPA of an open-shell run is the total density's, not the beta spin table.
+  add_test(NAME parsers_g16_npa_open_shell
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_npa_open_shell_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
   # A rigid scan whose title Gaussian wraps onto a second line (#818).
   add_test(NAME parsers_g16_rigid_title
            COMMAND ${PYTHON3_EXECUTABLE}
