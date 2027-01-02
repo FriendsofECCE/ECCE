@@ -241,7 +241,7 @@ private:
   wxListCtrl *p_list;
   wxSizer *p_left;
   std::vector<double> p_tt, p_y, p_meas;
-  struct Line { double tt, d, rel; wxString hkl; int h, k, l, mult; bool a2; };
+  struct Line { double tt, d, rel; wxString hkl; int h, k, l, mult; bool a2; double fa; };
   std::vector<Line> p_lines;
 };
 

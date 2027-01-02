@@ -3439,6 +3439,10 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
 - `xrd state` reports view, generation, completed generation, running, dirty,
   manual, docked, source, wavelength, pointer-repeat override and whether
   Options is open.
+- `xrd table` reports the powder reflection table: `rows=` lines calculated,
+  `listed=` rows in the table and `virtual=1` (the table asks only for the
+  rows it draws, so a large cell does not hold the GUI thread). The
+  `diffraction` command prints the same as `BUILDER: diffraction table: ...`.
 - `xrd set KEY VALUE` changes a real control (additional values simulate a
   typing burst through the same text events). Text keys: wavelength, min, max,
   step, width, B, distance, film, length, misalignment, repeat, gamma, layer,
