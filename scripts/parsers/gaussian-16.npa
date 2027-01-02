@@ -1,5 +1,25 @@
 #!/usr/bin/env python3
 # NPA atomic charges, one per atom, for the shared charge panel.
+# NBO prints an open-shell NPA table three times: for the total density, then
+# once per spin under an "Alpha/Beta spin orbitals" banner, where the Charge
+# column is Z/2 minus that spin's population, not the atom's charge.  The
+# banner (its own .desc entry, same script) leaves a note that makes the next
+# table be skipped.
+import io
+import os
+import re
+import sys
+
 from atomcharges import charge_rows, emit_charges
 
+note = os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "g16NboSpin")
+text = sys.stdin.buffer.read()
+if re.search(rb"(Alpha|Beta)\s+spin orbitals", text):
+    with open(note, "wb"):
+        pass
+    sys.exit(0)
+if os.path.exists(note):
+    os.remove(note)
+    sys.exit(0)
+sys.stdin = io.TextIOWrapper(io.BytesIO(text))
 emit_charges("NPA", charge_rows())
