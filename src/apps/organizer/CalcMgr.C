@@ -5509,6 +5509,45 @@ string CalcMgr::copyAcrossTrees(const EcceURL& src, const EcceURL& destFolder,
 }
 
 
+// A move within one tree where the data layer's move is not a rename (a data
+// server, an SSH folder): the copy Cut+Paste makes, a check that it is there,
+// and only then the delete of the original.  "" when done, target then naming
+// the copy (a clash gets another name, as in a paste); else why not, with the
+// original still in place and in the tree.
+string CalcMgr::moveByCopy(Resource *res, EcceURL& target)
+{
+  const string busy = activeJobRefusal(res, "Move");
+  if (!busy.empty()) return busy;
+  const EcceURL src = res->getURL();
+  const ResourceDescriptor::CONTENTTYPE type = res->getContentType();
+  if (!res->copy(target)) {
+    const string why = res->messages();
+    return why.empty() ? "The copy to " + target.toString() + " failed." : why;
+  }
+  std::unique_ptr<EDSI> there(EDSIFactory::getEDSI(target));
+  Resource *copy = there && there->exists() ? EDSIFactory::getResource(target) : 0;
+  if (!copy || copy->getContentType() != type)
+    return "The copy at " + target.toString() + " could not be read back; "
+           "the original was left where it was.";
+  notifyCreate(target.toString());
+
+  // removeFromTree answers yes for a node it does not find: ask the store.
+  string why;
+  bool removed = p_treeCtrl->removeFromTree(src, true, &why);
+  std::unique_ptr<EDSI> old(EDSIFactory::getEDSI(src));
+  if (removed && old && old->exists()) {
+    Resource *left = EDSIFactory::getResource(src);
+    removed = left && left->remove();
+    if (left && !removed) why = left->messages();
+  }
+  if (!removed)
+    return "Copied to " + target.toString() + ", but the original could not "
+           "be removed" + (why.empty() ? string(".") : ": " + why);
+  notifyRemove(src.toString(), "");
+  return "";
+}
+
+
 // A calculation on an added server is launched with that server's login:
 // ask for it when this session has none, and refuse (with the reason) when
 // it is not given or not accepted, instead of letting the job store hang on it.
@@ -19513,9 +19552,6 @@ wxDragResult CalcMgr::dropOnNode(const vector<EcceURL> & urls,
       continue;
     }
 
-    if (def == wxDragMove && !sourceUrl.isLocal())
-      def = wxDragCopy;
-
     if (def == wxDragMove) {
       const string busy = activeJobRefusal(source, "Move");
       if (!busy.empty()) {
@@ -19523,7 +19559,17 @@ wxDragResult CalcMgr::dropOnNode(const vector<EcceURL> & urls,
         continue;
       }
     }
-    if (def == wxDragMove) {
+    // A move off local disk (a central data server, an SSH folder) is a
+    // checked copy and then the delete of the original, as Cut+Paste is.
+    if (def == wxDragMove && !sourceUrl.isLocal()) {
+      const string why = moveByCopy(source, newUrl);
+      if (!why.empty()) {
+        dropFailed(why, "Move Failed!");
+        def = wxDragCancel;
+        break;
+      }
+    }
+    else if (def == wxDragMove) {
       if (source->move(newUrl)) {
         notifyRename(sourceUrl.toString(), newUrl.toString(), "");
       }

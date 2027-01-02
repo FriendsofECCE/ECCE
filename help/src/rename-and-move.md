@@ -10,6 +10,12 @@ without the clipboard: choose the folder in the list that opens. While you
 drag an item in the tree, holding the mouse near the top or bottom edge of
 the tree scrolls it.
 
+A drag moves in every mode: in Local data, on a central data server (`ecce
+-remote`) and in an SSH folder. On a data server or in an SSH folder the
+move is a copy followed by the removal of the original, as with Cut and
+Paste. The original is removed only after the copy is in place; if the
+original cannot be removed, ECCE says so and both stay in the tree.
+
 ## While a job is running
 
 A calculation whose job is **Submitted**, **Running** or **Waiting for

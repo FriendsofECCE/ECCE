@@ -712,6 +712,7 @@ protected:
   bool isCrossTree(const EcceURL& a, const EcceURL& b);
   string copyAcrossTrees(const EcceURL& src, const EcceURL& destFolder,
                          bool move, bool unique, EcceURL& made);
+  string moveByCopy(Resource *res, EcceURL& target);
   bool refuseAddedLaunch(const vector<EcceURL>& urls);
   void tellRefusal(const string& msg);
 
