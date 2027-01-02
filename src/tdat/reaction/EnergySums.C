@@ -109,6 +109,12 @@ SumResult sumEnergies(const vector<EnergyTerm>& a, const vector<EnergyTerm>& b)
         r.warnings.push_back(e.state.name + " gives a heat of formation, not "
                              "a total energy.");
       if (e.scanned) scans[i] = true;
+      // ecce-thermo and the codes skip an imaginary mode, so H and G miss it.
+      if (e.imaginary > 0)
+        r.warnings.push_back(e.state.name + ": " + std::to_string(e.imaginary) +
+                             (e.imaginary == 1 ? " imaginary frequency" : " imaginary frequencies") +
+                             ", so it is not a minimum; its H and G leave " +
+                             (e.imaginary == 1 ? "that mode" : "those modes") + " out.");
     }
   if (scans[0] != scans[1])
     r.warnings.push_back("One side has the last point of a relaxed scan, the "

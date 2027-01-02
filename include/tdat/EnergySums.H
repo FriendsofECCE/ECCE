@@ -22,6 +22,7 @@ struct EnergyTerm
    std::string url;              ///< the calculation, for recomputing G (#692)
    bool heat = false;            ///< the energy is a heat of formation (MOPAC)
    bool scanned = false;         ///< the energy is a relaxed scan's last point
+   int imaginary = 0;            ///< imaginary frequencies stored (not a minimum)
 };
 
 /** One row of the table: A and B sums in hartree, or why it is not there. */

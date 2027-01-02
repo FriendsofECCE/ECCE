@@ -20,6 +20,7 @@
 #include "tdat/TTheory.H"
 #include "util/EcceURL.H"
 #include "util/ThermoRun.H"
+#include "util/VibFrequency.H"
 
 #include <sstream>
 #include <algorithm>
@@ -153,6 +154,10 @@ EnergyTerm gatherEnergyTerm(const string& url, int coeff)
     s.state.gibbs = gibbs;
     s.state.temperature = tt ? temp : 0;
   }
+  PropVector *freq = dynamic_cast<PropVector*>(t->getProperty("VIBFREQ"));
+  if (freq)
+    for (double f : freq->values())
+      if (VibFrequency::isImaginary(f)) s.imaginary++;
   PropString *sm = dynamic_cast<PropString*>(t->getProperty("SOLVMODEL"));
   if (sm) s.state.solvent = sm->value();
 

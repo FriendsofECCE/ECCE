@@ -192,6 +192,9 @@ reaction that is not balanced. There is a warning when
   The table then says "not balanced" instead of an energy. Use + for every
   calculation, with the reactants on side A and the products on side B: the
   table takes B - A itself;
+- a calculation has an imaginary frequency: it is not a minimum (for a
+  transition state that is expected), and its H and G leave that mode out,
+  as the programs and `ecce-thermo` do;
 - the temperatures of the frequency calculations differ, so H and G are not
   comparable;
 - a calculation gives a heat of formation (MOPAC) instead of a total energy, or

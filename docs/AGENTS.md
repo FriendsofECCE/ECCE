@@ -5023,7 +5023,8 @@ low frequencies were treated and the program's own delta G. The table then has a
 (dH - dG)/T in J/(K mol), dH being that of the treatment (the H row stays the
 program's own at the stored T). The notes warn when the code, method, density
 functional (`ES.Theory.DFT.XCFunctionals`), basis set or dispersion correction
-(any sensitive `ES.Theory.*.Dispersion`) differs between the calculations.
+(any sensitive `ES.Theory.*.Dispersion`) differs between the calculations, and
+name a calculation with imaginary frequencies (its H and G leave them out).
 
     ecce-thermo proj/N2 --treatment rrho --T 723 --json
     ecce-thermo proj/N2 --treatment rrho --contributions
