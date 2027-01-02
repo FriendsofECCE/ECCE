@@ -320,7 +320,7 @@ void MullikenPanel::fillUI()
 
 
   double min = std::numeric_limits<double>::max();
-  double max = std::numeric_limits<double>::min();
+  double max = std::numeric_limits<double>::lowest();
   // Get the main property
   PropVector *vec =  (PropVector*) calc->getProperty(p_key);
   if (vec != (PropVector*)0) {
@@ -442,6 +442,11 @@ void MullikenPanel::fillUI()
         if (-min < max) min = -max;
         if (max < 0) max = 0.0;
         if (max < -min) max = -min;
+        //  A scale of a few millionths (C2, F2: rounding left +-2e-6) paints
+        //  one atom full red and the other full blue, a polar bond where
+        //  there is none.  Below 0.01 e nothing is chemically charged.
+        const double s_minSpan = 0.01;
+        if (max < s_minSpan) { max = s_minSpan; min = -s_minSpan; }
 
 
         setSpectrumRange(min,max);

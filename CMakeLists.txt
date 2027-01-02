@@ -6621,6 +6621,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_charge_difference_panel PROPERTIES TIMEOUT 300
                        SKIP_RETURN_CODE 77)
+  # The Mulliken panel's atom colours on water, C2 and He from genchem.
+  add_test(NAME apps_charge_colours
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/charge_colours_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_charge_colours PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
   # Band Structure panel on silicon from ecce-pw's own output (#1188).
   add_test(NAME apps_band_panel
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -8716,6 +8724,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_md_editors PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  # The GROMACS Run control page starts at the top, with no empty band above
+  # its first control, for each task type and window size (private Xvfb).
+  add_test(NAME launch_md_runcontrol_layout
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/md_runcontrol_layout_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_md_runcontrol_layout PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # Builder overlays, the Organizer thumbnail and New of MD studies, through
   # the controls' own event paths (private Xvfb); skipped (77) without Xvfb,
   # ImageMagick's import or python3-pil.
