@@ -6767,6 +6767,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_organizer_delete_guard PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # Organizer moves and deletes that must keep the original.
+  add_test(NAME apps_organizer_move_dataloss
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_move_dataloss_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_move_dataloss PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # Organizer drag to another project moves on a data server too.
   add_test(NAME apps_organizer_drag_move
            COMMAND ${PYTHON3_EXECUTABLE}
