@@ -2364,7 +2364,13 @@ void CalcMgr::runTestCommand(const string& line)
       string question;
       if (res) res->getDeleteMessage(allowed, question);
       std::replace(question.begin(), question.end(), '\n', ' ');
-      if (allowed) allowed = p_treeCtrl->removeFromTree(hookURL(calcName), true);
+      string why;
+      if (allowed &&
+          !p_treeCtrl->removeFromTree(hookURL(calcName), true, &why)) {
+        allowed = false;
+        std::replace(why.begin(), why.end(), '\n', ' ');
+        question = "delete failed (" + why + ") " + question;
+      }
       outcome = (allowed ? "ok " : "error: ") + question;
     } else if (command == "gmximportsel") {
       // "gmximportsel PROJECT-URL RUN-DIR": File > Import GROMACS Run...
@@ -12940,7 +12946,15 @@ void CalcMgr::deleteSelection()
       continue;
 
     string contentType = currentRes->getDescriptor()->getContentType();
-    p_treeCtrl->removeFromTree(*itor, true);
+    string why;
+    if (!p_treeCtrl->removeFromTree(*itor, true, &why)) {
+      ewxMessageDialog dlg(this, "\"" + itor->getFilePathTail() +
+                           "\" could not be deleted.\n\n" + why,
+                           "Delete Failed!", wxOK|wxICON_EXCLAMATION,
+                           wxDefaultPosition);
+      dlg.ShowModal();
+      continue;
+    }
     notifyRemove(itor->toString(), contentType);
   }
   
