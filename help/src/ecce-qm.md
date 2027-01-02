@@ -56,7 +56,7 @@ launched.
 
 ECCE-QM uses the non-relativistic Hamiltonian. Basis sets contracted for a
 relativistic one (x2c-SVPall, x2c-TZVPall, SARC-ZORA, SARC-DKH, the -DK and
--DKH sets, ANO-RCC) give wrong bond lengths and energies with it, so the
+-DKH sets) give wrong bond lengths and energies with it, so the
 Input Checker marks such a set as a problem and the job is not launched.
 Use them with a code that has that Hamiltonian, such as ORCA.
 

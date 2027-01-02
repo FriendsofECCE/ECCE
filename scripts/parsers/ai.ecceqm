@@ -233,11 +233,12 @@ class EcceQM(Generator):
     # contracted for X2C, ZORA or DKH gives wrong bonds and energies with it
     # (HI in x2c-TZVPall: 1.35 A instead of 1.62 A). The library offers such
     # sets to every code, so it is said here. Judged by the set's name; a mix
-    # of sets is written as "custom" and cannot be judged.
+    # of sets is written as "custom" and cannot be judged. ANO-RCC is not
+    # refused: for light elements it works without DKH.
     def verifyRelativisticBasis(self):
         m = re.match(rb'basis\s+(.+?)\s*$', self.basis.split(b'\n', 1)[0])
         name = m.group(1).decode(errors='replace') if m else ''
-        if re.search(r'(^|-)x2c(-|$)|zora|dkh|-dk(\s|$)|ano-rcc', name.lower()):
+        if re.search(r'(^|-)x2c(-|$)|^sarc|zora|dkh|-dk(\s|$)', name.lower()):
             sys.stderr.buffer.write(("ai.ecceqm warning [basis %s]: the basis set %s is contracted for a "
                                      "relativistic Hamiltonian (X2C, ZORA or DKH), which ECCE-QM does not have; "
                                      "its results would be wrong. Choose a set made for the usual Hamiltonian, "

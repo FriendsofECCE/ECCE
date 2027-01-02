@@ -2551,7 +2551,7 @@ potentials out and says so. Format: `help/src/ecce-qm-files.md`.
 
 ECCE-QM and relativistic basis sets: ECCE-QM has no relativistic Hamiltonian,
 so `ai.ecceqm` refuses a set contracted for one (by name: x2c-*, *ZORA*,
-*DKH*, *-DK, ANO-RCC) with `ai.ecceqm warning [basis <name>]`; the Input
+*DKH*, *-DK, SARC*; not ANO-RCC, which works for light elements) with `ai.ecceqm warning [basis <name>]`; the Input
 Checker marks the basis line and Launch stops. The deck is still written. A
 mix of sets (`basis custom`) is not judged. Test: `ecceqm_relativistic_basis`.
 
