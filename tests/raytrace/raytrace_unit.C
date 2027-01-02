@@ -3,8 +3,8 @@
 // ball's centre is red, the top corners are the background, the key light
 // casts a shadow on the floor, the ball is as wide as the camera says,
 // a transparent pane blends, outlines are black, and the picture does not
-// depend on the number of threads; the looks, depth cueing and the rim of a
-// transparent surface.
+// depend on the number of threads; the looks, depth cueing, POV-Ray's
+// plastic finish and fitting the camera to the scene.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -90,8 +90,9 @@ int main()
   Options o = draft(W, H);
   check(render(s, o, img, &st, &msg) && img.size() == (size_t)W * H * 3,
         "a 200x150 picture is rendered (" + msg + ")");
-  const Px c = at(img, W, W / 2, H / 2);
-  check(c.r > 120 && c.g < 60 && c.b < 60, "the ball's centre is red " + str(c));
+  // Off the centre, where the highlight of the light beside the camera is.
+  const Px c = at(img, W, W / 2 + 15, H / 2 + 15);
+  check(c.r > 120 && c.g < 60 && c.b < 60, "the ball is red " + str(c));
   const Px tl = at(img, W, 0, 0), tr = at(img, W, W - 1, 0);
   check(tl.r == 0 && tl.g == 0 && tl.b == 255 && tr.r == 0 && tr.g == 0 && tr.b == 255,
         "the top corners are the background " + str(tl) + " " + str(tr));
@@ -99,8 +100,10 @@ int main()
   check(bl.r > 60 && std::abs(bl.r - bl.g) < 8 && bl.b < 250,
         "the floor is grey at the bottom left " + str(bl));
 
-  // The key light is at the upper left, so the ball's shadow falls on the
-  // floor to the lower right of the ball.
+  // With soft shadows the key light is at the upper left, so the ball's
+  // shadow falls on the floor to the lower right of the ball.
+  o.softShadows = true;
+  render(s, o, img);
   o.shadows = false;
   render(s, o, noShadow);
   long darker = 0, darkerLeft = 0;
@@ -156,9 +159,10 @@ int main()
   pane.p[0] = Vec3(-3, -3, 2); pane.p[1] = Vec3(3, -3, 2); pane.p[2] = Vec3(0, 3, 2);
   sp.triangles.push_back(pane);
   o = draft(W, H);
+  o.look = PLAIN;
   o.shadows = false;
   render(sp, o, img);
-  const Px m = at(img, W, W / 2, H / 2);
+  const Px m = at(img, W, W / 2 + 15, H / 2 + 15);
   check(m.r > 50 && m.g > 50 && m.b < 60, "a half-transparent pane blends with the ball " + str(m));
 
   // A wide transparent pane between the key light and the ball casts no
@@ -177,6 +181,7 @@ int main()
   std::vector<unsigned char> lit, flat, nlit, nflat;
   o = draft(W, H);
   o.shadows = true;
+  o.softShadows = true;
   o.ambientOcclusion = true;
   render(sw, o, lit);
   render(sn, o, nlit);
@@ -201,8 +206,8 @@ int main()
   cy.rgb = Vec3(0.1f, 0.1f, 0.9f);
   sc.cylinders.push_back(cy);
   render(sc, o, img);
-  const Px cc = at(img, W, W / 2, H / 2);
-  check(cc.b > 120 && cc.r < 60, "the cylinder hides the ball's centre " + str(cc));
+  const Px cc = at(img, W, W / 2 + 20, H / 2 + 4);
+  check(cc.b > 120 && cc.r < 60, "the cylinder hides the ball " + str(cc));
 
   // Outlines: a line 3 pixels wide is centred on the ball's edge, so on the
   // middle row a black pixel comes within 3 pixels of the first that is not
@@ -251,21 +256,24 @@ int main()
               " of 1600 rows)");
   }
 
-  // Looks: plain is the viewer's (no shadows, occlusion or fog), publication
-  // soft with outlines and more samples; the words parse.
+  // Looks: glossy (POV-Ray's) is the default, plain the viewer's, soft adds
+  // soft shadows and occlusion, publication outlines and more samples.
   {
     Options l;
+    check(Options().look == GLOSSY && !Options().softShadows && !Options().ambientOcclusion &&
+              !Options().outlines && Options().depthCue == 0 && Options().fit,
+          "glossy, without extras, is the default look");
     applyLook(PLAIN, l);
     check(l.look == PLAIN && !l.shadows && !l.ambientOcclusion && !l.outlines && l.depthCue == 0,
           "plain has no shadows, occlusion, outlines or depth cueing");
     applyLook(PUBLICATION, l);
-    check(l.look == PUBLICATION && l.shadows && l.ambientOcclusion && l.outlines &&
-              l.quality == BEST && l.depthCue > 0,
-          "publication is soft with outlines at best quality");
+    check(l.look == PUBLICATION && l.softShadows && l.ambientOcclusion && l.outlines &&
+              l.quality == BEST,
+          "publication has soft shadows, occlusion and outlines at best quality");
     Look w;
-    check(parseLook("soft", w) && w == SOFT && !parseLook("shiny", w), "look words parse");
-    check(Options().look == SOFT && Options().shadows && Options().ambientOcclusion,
-          "soft is the default look");
+    check(parseLook("glossy", w) && w == GLOSSY && parseLook("soft", w) && w == SOFT &&
+              !parseLook("shiny", w),
+          "look words parse");
   }
 
   // Depth cueing: of two like balls, the far one fades toward the background.
@@ -278,6 +286,7 @@ int main()
     sd.spheres = {near, far};
     sd.camera = orthographic(Vec3(0, 0, 6), Vec3(0, 0, 0), Vec3(0, 1, 0), 4.0f, (float)W / H);
     o = draft(W, H);
+    o.look = PLAIN;
     o.shadows = false;
     o.depthCue = 0;
     std::vector<unsigned char> clear, fog;
@@ -292,26 +301,59 @@ int main()
               ", near " + str(n0) + " -> " + str(n1));
   }
 
-  // A transparent ball seen edge-on is denser in the soft look (the rim).
+  // POV-Ray's plastic finish, as ECCE's .pov export has it: ambient 0.4 and
+  // diffuse 0.8 of the colour, unchanged.  A grey ball (ECCE's carbon) 0.6
+  // of its radius from the centre faces the light at about 37 degrees:
+  // 0.565 (0.4 + 0.8 cos 37) = 0.59, no highlight there; its centre carries
+  // the white highlight; a white ball is white where it faces the light.
   {
-    Scene st;
-    Sphere glass;
-    glass.radius = 1.5f;
-    glass.rgb = Vec3(0.1f, 0.8f, 0.1f);
-    glass.alpha = 0.3f;
-    st.spheres.push_back(glass);
-    st.camera = orthographic(Vec3(0, 0, 6), Vec3(0, 0, 0), Vec3(0, 1, 0), 4.0f, (float)W / H);
+    Scene sg;
+    Sphere grey, white;
+    grey.centre = Vec3(-1.2f, 0, 0);
+    white.centre = Vec3(1.2f, 0, 0);
+    grey.rgb = Vec3(0.5647f, 0.5647f, 0.5647f);
+    white.rgb = Vec3(1, 1, 1);
+    sg.spheres = {grey, white};
+    sg.camera = orthographic(Vec3(0, 0, 20), Vec3(0, 0, 0), Vec3(0, 1, 0), 4.0f, (float)W / H);
     o = draft(W, H);
-    o.shadows = false;
-    o.depthCue = 0;
-    std::vector<unsigned char> soft, plain;
-    render(st, o, soft);
-    o.look = PLAIN;
-    render(st, o, plain);
-    const int xr = W / 2 + (int)(1.45f / 4 * H);
-    const Px s1 = at(soft, W, xr, H / 2), p1 = at(plain, W, xr, H / 2);
-    check(s1.b < p1.b - 20, "a transparent ball's rim is denser in the soft look " + str(s1) +
-                                " vs plain " + str(p1));
+    render(sg, o, img);
+    const float px = H / 4.0f;   // pixels a unit
+    const Px g6 = at(img, W, (int)(W / 2 - 1.2f * px), (int)(H / 2 + 0.6f * px));
+    const Px gc = at(img, W, (int)(W / 2 - 1.2f * px), H / 2);
+    const Px wc = at(img, W, (int)(W / 2 + 1.2f * px) + 3, H / 2 + 3);
+    check(std::abs(g6.r - 150) <= 8 && g6.r == g6.g && g6.g == g6.b,
+          "plastic: the grey ball is 0.565 (0.4 + 0.8 cos) " + str(g6));
+    check(gc.r > 240, "plastic: the highlight is white " + str(gc));
+    check(wc.r == 255 && wc.g == 255 && wc.b == 255, "plastic: a white ball stays white " + str(wc));
+  }
+
+  // fitCamera: a ball far from the camera fills the picture's height but
+  // the margin once fitted, and stays in the middle.
+  {
+    Scene sf;
+    Sphere b;
+    b.centre = Vec3(3, 1, 0);
+    sf.spheres.push_back(b);
+    sf.camera = perspective(Vec3(0, 0, 40), Vec3(0, 0, 0), Vec3(0, 1, 0), 0.7f, (float)W / H);
+    fitCamera(sf, 0.05f);
+    o = draft(W, H);
+    o.background = Vec3(0, 0, 0);
+    render(sf, o, img);
+    int top = -1, bottom = -1, left = -1, right = -1;
+    for (int y = 0; y < H; y++)
+      for (int x = 0; x < W; x++)
+        if (at(img, W, x, y).r > 0) {
+          if (top < 0) top = y;
+          bottom = y;
+          if (left < 0 || x < left) left = x;
+          right = std::max(right, x);
+        }
+    const int tall = bottom - top + 1;
+    check(std::abs(tall - (int)(0.9f * H)) <= 3 && std::abs((left + right) / 2 - W / 2) <= 2 &&
+              std::abs((top + bottom) / 2 - H / 2) <= 2,
+          "a fitted ball is " + std::to_string(tall) + " px high of " + std::to_string(H) +
+              ", centred at " + std::to_string((left + right) / 2) + "," +
+              std::to_string((top + bottom) / 2));
   }
 
   // An empty scene is the background; a bad size is refused.

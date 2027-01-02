@@ -47,6 +47,14 @@ light (`Tracer::opaqueHit`): a lobe shadowing the lobe behind it drew a faint
 extra circle and darkened the inner lobe, which the viewer never shows.
 
 A test that compares a ray-traced picture with the viewer's pixel by pixel
-(atom positions, runs across a bond) must ask for `1x plain`: the default is
-twice the view's size and the soft look, whose depth cueing, occlusion and
-more vivid colours move every pixel's colour.
+(atom positions, runs across a bond) must ask for `1x plain nofit`: the default
+is twice the view's size, the glossy look (POV-Ray's finishes, white
+highlights) and the camera window fitted to the structure (`fitCamera`), which
+moves every atom away from where the viewer draws it.
+
+The glossy look copies POV-Ray on ECCE's own .pov export (PovrayCmd:
+`SGFinish` plastic for atoms and bonds, `Glassy` for isosurfaces, the light at
+the camera moved back by the viewer light's direction).  POV-Ray clips each
+sample before anti-aliasing; without that, white hydrogens (ambient 0.4 +
+diffuse 0.8 = 1.2) bleed into their edges.  Glassy's reflection 0.2 is left
+out: POV-Ray's own pictures of the lobes show no trace of it.

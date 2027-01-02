@@ -1216,6 +1216,7 @@ void TrajectoryPanel::SaveIt()
     opt.width = width;
     opt.height = height;
     opt.background = raytrace::Vec3(color[0], color[1], color[2]);
+    opt.fit = false;   // every frame framed as the view, so the frames line up
     RayTraceScene::Run run;
     run.parent = this;
     std::string err;

@@ -57,6 +57,8 @@ class MolSurfaceView : public wxPanel
     bool setPart(const std::string& part);
     /** Takes the viewer's selection as the part's atoms ("Use selection"). */
     void useSelection();
+    /** The surface's clearness in percent, 0 (opaque) to 95, as the panel's box. */
+    bool setClear(int percent);
     bool busy() const { return p_job != nullptr; }
     bool measured() const { return p_mesh != nullptr; }   // done, or failed
     /** One line: shown, kind, probe, colour, area, volume, atoms, of, busy. */

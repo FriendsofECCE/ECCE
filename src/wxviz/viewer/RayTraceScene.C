@@ -604,6 +604,7 @@ bool RayTraceScene::image(SGViewer *viewer, const std::string &pngPath,
   std::vector<Label> labels;
   const int refHeight = viewer->GetSize().GetHeight();
   collect(viewer, opt.width, opt.height, refHeight, scene, &notes, &labels);
+  if (opt.fit) raytrace::fitCamera(scene);
   if (const char *dump = getenv("ECCE_RAYTRACE_DUMP")) {
     //  Test hook: the scene beside the picture's name, for tuning the look.
     const size_t slash = pngPath.find_last_of("/\\");

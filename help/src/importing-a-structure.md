@@ -637,26 +637,29 @@ and bonds exact cylinders, and edges are smoothed by many samples per pixel.
 Nothing has to be installed, and the picture is the same on Linux, Windows and
 macOS. The dialog asks for:
 
-- **Look**: Soft (the default) lights the molecule with a broad key light from
-  the upper left front, whose soft shadows fall on the neighbouring atoms and
-  bonds, a weak fill light and a rim light from behind; it darkens crevices and contacts by
-  ambient occlusion, gives glossy highlights, makes the outline of a
-  transparent surface a little denser (its far side is left out, so the tint is
-  not doubled) and fades the back of the scene toward
-  the background (depth cueing). Plain is lit as the view is, without shadows:
-  a sharp copy of the view. Publication is Soft with black outlines and more
-  samples per pixel. Choosing a look sets the boxes below, which can then be
-  changed one by one. Transparent orbital and density surfaces cast no
-  shadows, as in the view.
+- **Look**: Glossy (the default) shades the picture as POV-Ray draws the
+  POV-Ray file that ECCE writes (File > Save As..., type POV-Ray): one white
+  light just behind the camera, bright colours as in the view (white
+  hydrogens, red oxygens), crisp white highlights and no outlines;
+  orbital and density surfaces are see-through and glassy. Plain is lit as
+  the view is: a sharp copy of the view. Soft is Glossy with soft shadows and
+  ambient occlusion; Publication is Soft with black outlines and more samples
+  per pixel. Choosing a look sets the boxes below, which can then be changed
+  one by one. Transparent orbital and density surfaces cast no shadows, as in
+  the view.
 - **Width** and **Height** in pixels (twice the size of the view to begin with,
-  the longer side at most 3200;
-  the camera is the view's, so a different shape shows more or less at the
-  sides).
+  the longer side at most 3200).
 - **Quality**: Draft (one sample per pixel, for a quick look), Good (16) or
   Best (25, slow for large pictures).
-- **Shadows**, **Ambient occlusion**, **Black outlines** (lines where one
-  object lies in front of another, or against the background) and **Depth
-  cueing**.
+- **Soft shadows** (part of the light comes from the upper left, and the
+  shadows of atoms fall softly on their neighbours), **Ambient occlusion**
+  (crevices and contacts darker), **Black outlines** (lines where one object
+  lies in front of another, or against the background) and **Depth cueing**
+  (the back of the scene fades toward the background); all off in Glossy.
+- **Fill the picture with the structure** (on to begin with): the structure
+  fills the picture, with a small margin, seen from where the view sees it.
+  Off, the picture shows what the view's camera shows, so a different shape
+  shows more or less at the sides.
 - **White background** (on to begin with); otherwise the background of the
   view. **Light grey gradient background** fades from white at the top to a
   light grey at the bottom instead.
@@ -672,8 +675,8 @@ than half a second shows its progress, and **Cancel** stops it without
 writing a file.
 **File > Save As...** offers the same as the type "Ray-traced image", saved
 into a project. The Trajectory panel's output **Format** "Ray-traced PNG" draws
-each saved frame this way, in the Soft look at Good quality on the background
-of the view.
+each saved frame this way, in the Glossy look at Good quality on the background
+of the view, every frame framed as the view.
 
 POV-Ray files (**File > Save As...**, type POV-Ray) are still written for
 those who render with POV-Ray themselves.

@@ -5,9 +5,8 @@
  *
  * One bounding volume hierarchy holds every primitive; each picture sample
  * follows its ray through transparent layers.  The plain look lights every
- * layer as the viewer does; the soft look adds an area key light from the
- * upper left (soft shadows), a fill light, an ambient term darkened by
- * ambient occlusion over a few Angstrom, glossy highlights and depth cueing.
+ * layer as the viewer does; the glossy look as POV-Ray lights ECCE's .pov
+ * export (PovrayCmd), with soft shadows and ambient occlusion as options.
  * Random numbers come from the pixel's position, so a picture does not
  * depend on the number of threads.
  */
@@ -81,6 +80,7 @@ const char *qualityName(Quality q)
 bool parseLook(const std::string &word, Look &look)
 {
   if (word == "plain") look = PLAIN;
+  else if (word == "glossy") look = GLOSSY;
   else if (word == "soft") look = SOFT;
   else if (word == "publication") look = PUBLICATION;
   else return false;
@@ -89,17 +89,70 @@ bool parseLook(const std::string &word, Look &look)
 
 const char *lookName(Look look)
 {
-  return look == PLAIN ? "plain" : (look == PUBLICATION ? "publication" : "soft");
+  switch (look) {
+    case PLAIN: return "plain";
+    case SOFT: return "soft";
+    case PUBLICATION: return "publication";
+    default: return "glossy";
+  }
 }
 
 void applyLook(Look look, Options &opt)
 {
   opt.look = look;
   opt.shadows = look != PLAIN;
-  opt.ambientOcclusion = look != PLAIN;
+  opt.softShadows = look == SOFT || look == PUBLICATION;
+  opt.ambientOcclusion = opt.softShadows;
   opt.outlines = look == PUBLICATION;
   opt.quality = look == PUBLICATION ? BEST : GOOD;
-  opt.depthCue = look == PLAIN ? 0.0f : 0.15f;
+  opt.depthCue = 0;
+}
+
+void fitCamera(Scene &scene, float margin)
+{
+  Camera &c = scene.camera;
+  const float wlen = std::sqrt(dot(c.du, c.du)), hlen = std::sqrt(dot(c.dv, c.dv));
+  if (!(wlen > 0) || !(hlen > 0)) return;
+  const Vec3 right = c.du * (1 / wlen), up = c.dv * (1 / hlen);
+  const Vec3 fwd = normalize(cross(up, right));
+  //  Coordinates on the picture plane about its foot point o (where the
+  //  line of sight from the eye meets it); a sphere's silhouette reaches a
+  //  little further out than its centre's distance plus its radius.
+  const float dist = c.ortho ? 0 : dot(c.corner - c.eye, fwd);
+  if (!c.ortho && !(dist > 0)) return;
+  const Vec3 o = c.ortho ? c.corner : c.eye + fwd * dist;
+  const float inf = std::numeric_limits<float>::infinity();
+  float x0 = inf, x1 = -inf, y0 = inf, y1 = -inf;
+  auto add = [&](const Vec3 &p, float r) {
+    const Vec3 d = c.ortho ? p - o : p - c.eye;
+    float x = dot(d, right), y = dot(d, up), grow = r;
+    if (!c.ortho) {
+      const float z = dot(d, fwd);
+      if (!(z > r * 1.01f)) return;   // at or behind the eye: it cannot be framed
+      x *= dist / z;
+      y *= dist / z;
+      grow = r * dist / std::sqrt(z * z - r * r);
+    }
+    x0 = std::min(x0, x - grow);
+    x1 = std::max(x1, x + grow);
+    y0 = std::min(y0, y - grow);
+    y1 = std::max(y1, y + grow);
+  };
+  for (const Sphere &s : scene.spheres)
+    if (s.radius > 0) add(s.centre, s.radius);
+  for (const Cylinder &cy : scene.cylinders) {
+    add(cy.a, cy.radius);
+    add(cy.b, cy.radius);
+  }
+  for (const Triangle &t : scene.triangles)
+    for (int k = 0; k < 3; k++) add(t.p[k], 0);
+  if (!(x1 > x0) || !(y1 > y0)) return;
+  const float aspect = wlen / hlen, keep = std::max(0.05f, 1 - 2 * margin);
+  const float h = std::max(y1 - y0, (x1 - x0) / aspect) / keep, w = h * aspect;
+  const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
+  c.corner = o + right * (cx - 0.5f * w) + up * (cy - 0.5f * h);
+  c.du = right * w;
+  c.dv = up * h;
 }
 
 namespace {
@@ -203,10 +256,10 @@ private:
   int p_grid = 1;
   int p_aoSamples = 0;       // a hit
   int p_shadowSamples = 1;   // a hit
-  bool p_soft = false;
+  bool p_plain = false;
   Vec3 p_key, p_back;   // towards the key light; towards the camera (orthographic)
-  Vec3 p_fill, p_keyU, p_keyV;   // towards the fill light; across the key light's disc
-  Vec3 p_rim;                    // towards the rim light, behind the scene
+  Vec3 p_keyU, p_keyV;  // across the key light's disc (soft shadows)
+  Vec3 p_light;         // the point light beside the camera (glossy)
   Vec3 p_viewDir;
   float p_zNear = 0, p_zFar = 1;   // the scene along p_viewDir, for depth cueing
 
@@ -290,7 +343,7 @@ Tracer::Tracer(const Scene &scene, const Options &opt) : p_scene(scene), p_opt(o
     build(0, 0, (unsigned)p_prims.size(), 0);
   }
   p_eps = 1e-4f * std::max(p_radius, 1e-3f);
-  p_soft = opt.look != PLAIN;
+  p_plain = opt.look == PLAIN;
   //  Crevices between atoms and under bonds are a few Angstrom deep; a
   //  longer reach only greys whole molecules.
   p_aoDist = opt.aoDistance > 0 ? opt.aoDistance
@@ -299,21 +352,22 @@ Tracer::Tracer(const Scene &scene, const Options &opt) : p_scene(scene), p_opt(o
   //  With many samples a pixel, a few occlusion and shadow rays a sample
   //  already average out; a draft picture has one sample, so it takes more.
   p_aoSamples = !opt.ambientOcclusion ? 0 : (p_grid == 1 ? 16 : 6);
-  p_shadowSamples = !p_soft ? 1 : (p_grid == 1 ? 6 : 3);
+  p_shadowSamples = !opt.softShadows || p_plain ? 1 : (p_grid == 1 ? 6 : 3);
 
   const Camera &c = scene.camera;
   const Vec3 right = normalize(c.du), up = normalize(c.dv);
-  const Vec3 centre = c.corner + c.du * 0.5f + c.dv * 0.5f;
-  p_back = c.ortho ? -normalize(c.dir) : normalize(c.eye - centre);
-  //  Soft: the key light 45 degrees up and 35 to the left of the view, so
-  //  shadows fall on the atoms and bonds below and to the right; the rim
-  //  light from behind and above picks out the outline.
-  p_key = p_soft ? normalize(right * -0.41f + up * 0.71f + p_back * 0.58f)
-                 : normalize(right * -0.45f + up * 0.55f + p_back);
-  p_fill = normalize(right * 0.6f - up * 0.25f + p_back);
-  p_rim = normalize(right * 0.3f + up * 0.6f - p_back * 0.75f);
+  //  Towards the camera along its axis (the window may be off-centre).
+  p_back = normalize(cross(c.du, c.dv));
+  //  Soft shadows: the key light 45 degrees up and 35 to the left of the
+  //  view, so shadows fall on the atoms and bonds below and to the right.
+  //  Plain: the viewer's light, a little up and to the left.
+  p_key = p_plain ? normalize(right * -0.45f + up * 0.55f + p_back)
+                  : normalize(right * -0.41f + up * 0.71f + p_back * 0.58f);
   p_keyU = normalize(cross(p_key, up));
   p_keyV = cross(p_keyU, p_key);
+  //  Where ECCE's .pov export puts its light: the camera moved back by the
+  //  viewer light's direction, about an Angstrom.
+  p_light = c.eye + right * -0.2f + up * 0.2f + p_back * 0.98f;
   p_viewDir = -p_back;
   p_zNear = INF;
   p_zFar = -INF;
@@ -649,14 +703,6 @@ float Tracer::ambientOcclusion(const Vec3 &from, const Vec3 &n, const Hit &h, Rn
   return 1 - occ / p_aoSamples;
 }
 
-// Colours a shade more vivid, as the soft look's light greys them a little.
-Vec3 saturate(const Vec3 &c, float s)
-{
-  const float l = 0.3f * c.x + 0.59f * c.y + 0.11f * c.z;
-  auto one = [&](float v) { return std::min(1.0f, std::max(0.0f, l + (v - l) * s)); };
-  return Vec3(one(c.x), one(c.y), one(c.z));
-}
-
 // The diffuse colour; the white highlight goes to spec, so the caller can
 // keep it bright on a transparent surface.
 Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 &spec) const
@@ -668,7 +714,7 @@ Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 
   // A primitive never shadows itself from the lit side; skipping it avoids
   // speckles where a ray grazes its own surface.
   Hit sh;
-  if (!p_soft) {
+  if (p_plain) {
     // As the viewer: one light, hard shadows only when asked for.
     float lit = std::max(0.0f, dot(s.n, p_key));
     if (lit > 0 && p_opt.shadows && opaqueHit(Ray{from, p_key}, INF, sh, h.type, h.index))
@@ -682,32 +728,47 @@ Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 
     spec = Vec3(sp, sp, sp);
     return s.rgb * (0.22f * ao + 0.62f * lit + 0.28f * fill * (0.5f + 0.5f * ao));
   }
-  // An area light: each sample sees a point of a disc about 12 degrees
-  // across, so shadow edges are soft.
-  float key = 0, gloss = 0;
-  for (int k = 0; k < p_shadowSamples; k++) {
-    const float rr = 0.26f * std::sqrt(rng.next()), phi = 6.2831853f * rng.next();
-    const Vec3 L = normalize(p_key + p_keyU * (rr * std::cos(phi)) + p_keyV * (rr * std::sin(phi)));
-    const float c = dot(s.n, L);
-    if (c <= 0) continue;
-    if (p_opt.shadows && opaqueHit(Ray{from, L}, INF, sh, h.type, h.index)) continue;
-    key += c;
-    gloss += std::pow(std::max(0.0f, dot(s.n, normalize(L + view))), 80.0f);
+  //  POV-Ray's finishes from ECCE's .pov export: plastic for atoms and bonds,
+  //  glassy (with its transmit) for see-through surfaces.  Colours stay as
+  //  the viewer has them; a white highlight goes to spec.
+  const bool glassy = s.alpha < 0.99f;
+  const float ambient = glassy ? 0.8f : 0.4f, diffuse = glassy ? 0.7f : 0.8f;
+  auto highlight = [&](const Vec3 &L) {
+    if (glassy)   // specular 0.5, roughness 0.05
+      return 0.5f * std::pow(std::max(0.0f, dot(s.n, normalize(L + view))), 20.0f);
+    //  phong 1, phong_size 40: the light seen in the mirror direction
+    const Vec3 refl = r.d - s.n * (2 * dot(r.d, s.n));
+    return std::pow(std::max(0.0f, dot(refl, L)), 40.0f);
+  };
+  float lit = 0, gloss = 0;
+  const Vec3 toLight = p_light - s.p;
+  const float dist = std::sqrt(dot(toLight, toLight));
+  const Vec3 L0 = toLight * (1 / std::max(dist, 1e-6f));
+  const float c0 = dot(s.n, L0);
+  if (c0 > 0 && !(p_opt.shadows && opaqueHit(Ray{from, L0}, dist, sh, h.type, h.index))) {
+    lit = c0;
+    gloss = highlight(L0);
   }
-  key /= p_shadowSamples;
-  gloss /= p_shadowSamples;
+  if (p_opt.softShadows) {
+    //  Part of the light moves to the upper left as an area light, a disc
+    //  about 12 degrees across: its soft shadows fall on the neighbours,
+    //  while the light at the camera keeps the colours and highlights.
+    float key = 0, keyGloss = 0;
+    for (int k = 0; k < p_shadowSamples; k++) {
+      const float rr = 0.26f * std::sqrt(rng.next()), phi = 6.2831853f * rng.next();
+      const Vec3 L = normalize(p_key + p_keyU * (rr * std::cos(phi)) + p_keyV * (rr * std::sin(phi)));
+      const float c = dot(s.n, L);
+      if (c <= 0) continue;
+      if (p_opt.shadows && opaqueHit(Ray{from, L}, INF, sh, h.type, h.index)) continue;
+      key += c;
+      keyGloss += highlight(L);
+    }
+    lit = 0.45f * lit + 0.7f * key / p_shadowSamples;
+    gloss += 0.3f * keyGloss / p_shadowSamples;
+  }
   const float ao = ambientOcclusion(from, s.n, h, rng);
-  const float fill = std::max(0.0f, dot(s.n, p_fill));
-  const float fillGloss = std::pow(std::max(0.0f, dot(s.n, normalize(p_fill + view))), 40.0f);
-  //  The rim light grazes the edges turned away from the viewer.
-  const float edge = 1 - std::max(0.0f, dot(s.n, view));
-  const float rim = edge * edge * edge * std::max(0.0f, dot(s.n, p_rim) + 0.3f);
-  const float sp = 0.6f * gloss + 0.08f * fillGloss * ao + 0.3f * rim * ao;
-  spec = Vec3(sp, sp, sp);
-  //  Occlusion darkens the ambient light fully and the key light a little,
-  //  so the crevices read even where the key light reaches.
-  const float k = 0.3f * ao * std::sqrt(ao) + 0.72f * key * (0.7f + 0.3f * ao) + 0.1f * fill * ao;
-  return saturate(s.rgb, 1.2f) * k;
+  spec = Vec3(gloss, gloss, gloss);
+  return s.rgb * (ambient * ao + diffuse * lit);
 }
 
 Ray Tracer::primaryRay(float u, float v) const
@@ -739,7 +800,7 @@ Vec3 Tracer::trace(Ray r, Rng &rng, const Vec3 &bg) const
       acc += bg * T;
       return acc;
     }
-    if (p_soft && h.type == TRIANGLE && backOfTransparent(r, h)) {
+    if (!p_plain && h.type == TRIANGLE && backOfTransparent(r, h)) {
       //  The far wall of a see-through surface, seen from inside: drawn, it
       //  doubles the tint and its highlights float in the middle as patches.
       r.o = r.o + r.d * (h.t + p_eps);
@@ -751,12 +812,10 @@ Vec3 Tracer::trace(Ray r, Rng &rng, const Vec3 &bg) const
     Vec3 spec;
     Vec3 c = shade(s, r, h, rng, spec);
     float a = s.alpha;
-    if (p_soft && a < 0.99f && !s.unlit) {
-      // A Fresnel-like rim: a transparent surface seen edge-on is denser,
-      // so its outline reads; the highlight stays nearly full strength.
-      const float e = 1 - std::fabs(dot(s.n, r.d));
-      a += (1 - a) * 0.35f * e * e * e;
-      c = c * a + spec * std::max(a, 0.8f);
+    if (!p_plain && a < 0.99f && !s.unlit) {
+      // As POV-Ray's transmit: what lies behind shows through unfiltered,
+      // the highlight keeps its full strength.
+      c = c * a + spec;
     } else {
       c = (c + spec) * a;
     }
@@ -801,7 +860,10 @@ bool Tracer::renderRow(int y, float *rowRgb, float *rowDepth,
         const float jy = g == 1 ? 0.5f : (sy + rng.next()) / g;
         const float u = (x + jx) / W;
         const float v = 1 - (y + jy) / H;
-        sum += trace(primaryRay(u, v), rng, bg);
+        //  Each sample clipped, as POV-Ray does: a white atom's light
+        //  beyond 1 does not bleed into its anti-aliased edge.
+        const Vec3 t = trace(primaryRay(u, v), rng, bg);
+        sum += Vec3(std::min(1.0f, t.x), std::min(1.0f, t.y), std::min(1.0f, t.z));
       }
     sum = sum * (1.0f / (g * g));
     rowRgb[3 * x] = sum.x;

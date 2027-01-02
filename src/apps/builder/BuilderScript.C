@@ -1643,10 +1643,11 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         OnSaveImageClick(ev);
         unsetenv("ECCE_SAVE_IMAGE_ANSWERS");
       } else if (w[0] == "raytrace" && w.size() >= 2) {
-        //  "raytrace <path.png> [W H | 1x..4x] [plain|soft|publication]
-        //  [draft|good|best] [white] [gradient] [outline] [noshadow] [noao] [fog|nofog]
-        //  [cancel]": File > Ray-traced Image (PNG)... with its dialog answered;
-        //  twice the view's size and the soft look unless given.  The look is
+        //  "raytrace <path.png> [W H | 1x..4x] [plain|glossy|soft|publication]
+        //  [draft|good|best] [white] [gradient] [shadows] [ao] [outline] [noshadow]
+        //  [noao] [fog|nofog] [nofit] [cancel]": File > Ray-traced Image (PNG)...
+        //  with its dialog answered; twice the view's size and the glossy look
+        //  unless given.  The look is
         //  set first, the single words change it.  cancel presses Cancel as
         //  soon as the first row is done.
         raytrace::Options opt;
@@ -1671,8 +1672,11 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           else if (x == "white") white = true;
           else if (x == "gradient") opt.gradient = true;
           else if (x == "outline" || x == "outlines") opt.outlines = true;
-          else if (x == "noshadow" || x == "noshadows") opt.shadows = false;
+          else if (x == "shadows" || x == "softshadows") opt.softShadows = true;
+          else if (x == "ao") opt.ambientOcclusion = true;
+          else if (x == "noshadow" || x == "noshadows") opt.shadows = opt.softShadows = false;
           else if (x == "noao") opt.ambientOcclusion = false;
+          else if (x == "nofit") opt.fit = false;
           else if (x == "fog") opt.depthCue = 0.25f;
           else if (x == "nofog") opt.depthCue = 0;
           else if (x == "cancel") cancel = true;
@@ -3846,7 +3850,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         SbVec3f np;
         r.multVec(cam->position.getValue(), np);
         cam->position.setValue(np);
-        cam->orientation.setValue(r * cam->orientation.getValue());
+        cam->orientation.setValue(cam->orientation.getValue() * r);   // orient, then orbit
       } else if (w[0] == "unitcell") {
         // unitcell [step=N|cif=FILE|calc=URL|cell=A,B,C,AL,BE,GA] [z=N] [zref=N]
         UnitCellPanel *cell = 0;
@@ -4054,6 +4058,8 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           if (!mv->setPart(w[2])) outcome = "FAIL: of selected, unselected, all or protein";
         } else if (w[1] == "useselection" && w.size() == 2) {
           mv->useSelection();
+        } else if (w[1] == "clear" && w.size() == 3) {
+          if (!mv->setClear(atoi(w[2].c_str()))) outcome = "FAIL: clear 0 to 95 (percent)";
         } else if (w[1] == "colour" && w.size() >= 3) {
           if (!mv->setColour(w[2], w.size() > 3 ? atoi(w[3].c_str()) : 1))
             outcome = "FAIL: colour one, element or charge [n]";
@@ -4068,7 +4074,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           };
           st->waitUntil = wxGetLocalTimeMillis() + 60000;
         } else if (w[1] != "state") {
-          outcome = "FAIL: molsurface show|hide|probe|colour|of|useselection|wait|state";
+          outcome = "FAIL: molsurface show|hide|probe|colour|clear|of|useselection|wait|state";
         }
         if (outcome == "ok" && w[1] != "show" && w[1] != "wait") {
           mv = MolSurfaceView::of(p_calculation);

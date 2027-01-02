@@ -1004,7 +1004,7 @@ perspective one (it moves the camera along its axis); the shorter window side
 counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
-`raytrace <path.png> [W H | 1x..4x] [plain|soft|publication] [draft|good|best] [white] [gradient] [outline] [noshadow] [noao] [fog|nofog] [cancel]`
+`raytrace <path.png> [W H | 1x..4x] [plain|glossy|soft|publication] [draft|good|best] [white] [gradient] [shadows] [ao] [outline] [noshadow] [noao] [fog|nofog] [nofit] [cancel]`
 (Builder script, `ECCE_BUILDER_SCRIPT`; a scene script hands it over) is File >
 Ray-traced Image (PNG)... with its dialog answered: ECCE's own ray tracer
 (`src/util/genutil/RayTracer.C`; no POV-Ray or any other program) draws the
@@ -1014,12 +1014,19 @@ opacity too), read from the ChemDisplay nodes; surfaces, polyhedra, arrows and
 cell-image spheres come from the scene graph (`src/wxviz/viewer/RayTraceScene.C`),
 lines (cell edges, mesh surfaces) as thin cylinders in their plain colour.
 Looks (the dialog's Look choice; the word sets the look first, the other words
-change it): `soft` (the default) has an area key light 45 degrees up and 35 to the left
-of the view, whose soft shadows fall on the neighbouring atoms and bonds, ambient
-occlusion in the crevices, glossy highlights, a weak fill light, a rim light from behind,
-slightly more vivid colours, a denser rim on transparent surfaces and depth cueing
-(`nofog` turns it off); `plain` is lit as the viewer is, no shadows, occlusion or
-fog (a sharp copy of the view); `publication` is soft with outlines and best quality.
+change it): `glossy` (the default) shades as POV-Ray draws ECCE's own .pov export
+(PovrayCmd): one white point light about an Angstrom behind the camera, atoms and bonds
+with its plastic finish (ambient 0.4, diffuse 0.8, phong 1 of size 40: white
+highlights, the colours as the view has them, pure white hydrogens), transparent
+surfaces with its glassy finish (ambient 0.8, diffuse 0.7, specular 0.5 of roughness
+0.05, what lies behind shows through unfiltered), hard shadows, no outlines, no fog;
+`plain` is lit as the viewer is, no shadows, occlusion or fog (a sharp copy of the
+view); `soft` is glossy with soft shadows (`shadows`: part of the light comes 45
+degrees up and 35 to the left, as an area light) and ambient occlusion (`ao`);
+`publication` is soft with outlines and best quality. `fog` adds depth cueing.
+The picture is fitted to the structure (4 % margin each side; the eye and direction
+of view stay, the picture window narrows or widens) unless `nofit` (the dialog's Fill
+the picture with the structure), which keeps the view's framing.
 Transparent surfaces cast no shadow and darken nothing, as in the view. Jittered
 supersampling with 1, 16 or 25 samples a pixel for draft, good, best; `outline`
 draws smooth black lines centred where the depth jumps (2.5 px at 1200 x 900, wider in
@@ -1041,12 +1048,12 @@ as Save Image does. Log line: `BUILDER: raytrace WxH LOOK QUALITY: N primitives,
 samples a pixel, T threads, X s`. The picture does not depend on the number of
 threads (random numbers come from the pixel). File > Save As... offers the same
 as the type "Ray-traced image (*.png)", and the Trajectory panel's Output > Format
-has "Ray-traced PNG" (one PNG a frame, `<prefix><step:05>.png`, the soft look at Good quality, the
-viewer's background; not scriptable, no test). Tests: `raytrace_unit` (the renderer on
+has "Ray-traced PNG" (one PNG a frame, `<prefix><step:05>.png`, the glossy look at Good quality, the
+viewer's background, the view's framing for every frame; not scriptable, no test). Tests: `raytrace_unit` (the renderer on
 scenes with known pixels) and `tests/apps/raytrace_test.py` (the water example);
 `tests/apps/raytrace_look.py` (not a ctest test) draws ibuprofen space-filling, turned
-ball-and-stick and with its surface, the water HOMO and tilted benzene, soft and
-publication at 1200 x 900, beside the viewer's picture and a POV-Ray export (`<name>-pov.pov`), to
+ball-and-stick and with its opaque surface, the water HOMO and tilted benzene, glossy
+(`<name>-ours.png`), soft and publication at 1200 x 900, beside the viewer's picture and a POV-Ray export (`<name>-pov.pov`), to
 judge by eye; with `ECCE_RAYTRACE_DUMP=<dir>` every ray-traced picture also
 writes its scene there (`raytrace::readScene`), to tune the look outside ECCE.
 
@@ -5906,7 +5913,8 @@ moved by whole lattice vectors only, never rotated or shifted. ECCE writes the p
 Molecular and solvent-accessible surface (#969): the Surfaces list has "Molecular surface"
 and "Solvent-accessible surface" for every calculation, no wavefunction needed. Builder
 script: `molsurface show molecular|accessible|density` (density: the MOs panel only), `molsurface hide`, `molsurface close` (as closing the pane), `molsurface probe <A>`
-(0 to 5, default 1.4), `molsurface colour one|element|charge [n]`, `molsurface wait`
+(0 to 5, default 1.4), `molsurface colour one|element|charge [n]`, `molsurface clear <percent>` (the
+Clear box, 0 opaque to 95), `molsurface wait`
 (returns when the surface is computed), `molsurface state`. `state` (and every command but
 `show`) prints `BUILDER: molsurface shown=<0|1> kind=<name> probe=<A> colour=<one|element|chargeN>
 area=<A^2> volume=<A^3> polar=<A^2 on N, O and their H> atoms=<N> busy=<0|1> drawn=<nodes in the scene> controls=<0|1>`. Drive it: `show`, `wait`, `state`.

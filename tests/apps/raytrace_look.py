@@ -2,11 +2,12 @@
 """
 Pictures for judging the ray tracer's looks by eye, not a ctest test:
 ibuprofen space-filling (CPK), ibuprofen ball-and-stick turned out of the
-screen plane, ibuprofen with its molecular surface, the water HOMO and
-benzene tilted by 30 degrees.  Each comes as the viewer draws it
+screen plane, ibuprofen with its molecular surface (opaque), the water HOMO
+turned by 50 degrees and benzene tilted by 50 degrees.  Each comes as the viewer draws it
 (<name>-viewer.png, at twice the view's size), as a POV-Ray scene from the
 Builder's export (<name>-pov.pov, for a POV-Ray picture to compare with)
-and ray-traced soft and publication at 1200 x 900 (<name>-<look>.png).
+and ray-traced at 1200 x 900 in the default look (<name>-ours.png, to compare
+with POV-Ray's picture of the .pov), soft and publication (<name>-<look>.png).
 
     run-offload.sh --host H <sha> apptest tests/apps/raytrace_look.py
 
@@ -32,7 +33,8 @@ CALCS = {"water": os.path.join(HERE, "fixtures", "calc-water-opt"),
          "edit": os.path.join(HERE, "fixtures", "calc-water-opt")}
 LOOKS = """saveimage {out}/{name}-viewer.png 2 white
 povray {name}-pov
-raytrace {out}/{name}-soft.png 1200 900 white
+raytrace {out}/{name}-ours.png 1200 900 white
+raytrace {out}/{name}-soft.png 1200 900 soft white
 raytrace {out}/{name}-publication.png 1200 900 publication white
 """
 BENZENE = """wait 3000
@@ -42,17 +44,17 @@ smiles c1ccccc1
 wait 1500
 style Ball And Stick
 menu Options|Show Bond Orders Used by Clean
-rotatex 30
+rotatex 50
 viewall
 wait 1000
 """ + LOOKS.format(out="{out}", name="benzene") + "quit\n"
 HOMO = """windowsize 1500 1050
 background 1 1 1
-rotate 50
-viewall
 moselect 5
 mopanel compute
 hold 2
+rotate 50
+viewall
 """ + LOOKS.format(out="{out}", name="homo")
 IBUPROFEN = """wait 3000
 windowsize 1500 1050
@@ -71,6 +73,7 @@ wait 1000
 wait 1000
 """ + LOOKS.format(out="{out}", name="ibubs") + """molsurface show molecular
 molsurface wait
+molsurface clear 0
 molsurface state
 wait 1000
 """ + LOOKS.format(out="{out}", name="ibusurf") + "quit\n"

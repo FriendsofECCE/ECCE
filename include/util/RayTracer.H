@@ -2,9 +2,9 @@
  * @file
  *
  * ECCE's own ray tracer: exact spheres and cylinders for atoms and bonds,
- * triangle meshes for surfaces, soft shadows from an area light, ambient
- * occlusion, glossy highlights, depth cueing, supersampling and optional
- * outlines. No GUI, no third-party
+ * triangle meshes for surfaces, POV-Ray's plastic and glassy finishes,
+ * supersampling and, as options, soft shadows, ambient occlusion, depth
+ * cueing and outlines. No GUI, no third-party
  * library, so the same pictures come out on every platform.
  */
 #ifndef RAYTRACER_H_
@@ -91,24 +91,28 @@ struct Scene {
 
 enum Quality { DRAFT, GOOD, BEST };
 
-// PLAIN is lit as the viewer is (a headlight, no shadows): a sharper copy of
-// the view.  SOFT adds an area key light from the upper left front whose
-// soft shadows fall on the neighbouring atoms, a weak fill, a rim light,
-// ambient occlusion in the crevices and glossy highlights, as PyMOL's ray
-// or VMD's Tachyon do; PUBLICATION is SOFT with outlines and more samples.
-enum Look { PLAIN, SOFT, PUBLICATION };
+// GLOSSY shades as POV-Ray draws ECCE's own .pov export: one white point
+// light beside the camera, atoms and bonds with its plastic finish (ambient
+// 0.4, diffuse 0.8, phong 1), see-through surfaces with its glassy finish
+// (ambient 0.8, diffuse 0.7, specular 0.5, see-through), the colours as
+// the viewer has them.  PLAIN is lit as the viewer is: a sharper copy of
+// the view.  SOFT is GLOSSY with soft shadows and ambient occlusion;
+// PUBLICATION adds outlines and more samples.
+enum Look { PLAIN, GLOSSY, SOFT, PUBLICATION };
 
 struct Options {
   int width = 800;
   int height = 600;
-  Look look = SOFT;
+  Look look = GLOSSY;
   Quality quality = GOOD;
-  bool shadows = true;
-  bool ambientOcclusion = true;
+  bool shadows = true;        // hard shadows from the light (beside the camera: barely seen)
+  bool softShadows = false;   // the light moves to the upper left and grows: soft shadows on the neighbours
+  bool ambientOcclusion = false;
   bool outlines = false;
-  float depthCue = 0.25f;     // 0..1: how far the back of the scene fades toward the background
+  float depthCue = 0;         // 0..1: how far the back of the scene fades toward the background
   Vec3 background{1, 1, 1};
   bool gradient = false;      // background from white at the top to a light grey below
+  bool fit = true;            // fitCamera() before drawing (RayTraceScene::image)
   int threads = 0;           // 0: one per processor
   float aoDistance = 0;       // 0: a few Angstrom, less for a very small scene
   int outlineWidth = 0;       // pixels; 0: from the size of the picture
@@ -118,6 +122,12 @@ struct Options {
 // quality, depth cueing); single flags may be changed afterwards.
 void applyLook(Look look, Options &opt);
 
+// Narrows or widens the camera's picture window onto everything in the
+// scene with margin (a fraction of each side) left free, keeping the
+// window's aspect, the eye and the direction of view: the molecule fills
+// the picture as it fills the viewer.
+void fitCamera(Scene &scene, float margin = 0.04f);
+
 struct Stats {
   double seconds = 0;
   size_t primitives = 0;
@@ -125,7 +135,7 @@ struct Stats {
   int threads = 0;
 };
 
-// "draft", "good" or "best"; "plain", "soft" or "publication".
+// "draft", "good" or "best"; "plain", "glossy", "soft" or "publication".
 bool parseQuality(const std::string &word, Quality &q);
 const char *qualityName(Quality q);
 bool parseLook(const std::string &word, Look &look);

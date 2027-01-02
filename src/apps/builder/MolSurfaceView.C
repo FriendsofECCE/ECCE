@@ -271,6 +271,14 @@ void MolSurfaceView::partChosen()
   if (p_show->GetValue()) start();
 }
 
+bool MolSurfaceView::setClear(int percent)
+{
+  if (percent < p_clear->GetMin() || percent > p_clear->GetMax()) return false;
+  p_clear->SetValue(percent);
+  draw();
+  return true;
+}
+
 void MolSurfaceView::useSelection()
 {
   SGContainer *sg = scene();

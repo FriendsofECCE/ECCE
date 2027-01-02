@@ -25,7 +25,7 @@ class RayTraceOptionsDialog : public wxDialog
     raytrace::Options p_start;
     wxSpinCtrl *p_width, *p_height;
     wxChoice *p_look, *p_quality;
-    wxCheckBox *p_shadows, *p_ao, *p_outlines, *p_fog, *p_white, *p_gradient;
+    wxCheckBox *p_shadows, *p_ao, *p_outlines, *p_fog, *p_fit, *p_white, *p_gradient;
 
     // The look sets the boxes and the quality below it.
     void showOptions(const raytrace::Options &opt);
