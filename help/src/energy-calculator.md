@@ -37,7 +37,10 @@ Hartree, and **B - A** in kJ/mol, kcal/mol and eV:
   calculation on both sides; otherwise the row says "needs frequencies" and a
   note names the calculations that lack it.
 - **S** (at the temperature of the H and G rows) is the entropy change of the
-  reaction, (ΔH − ΔG)/T, in J K⁻¹ mol⁻¹. With the 1 M standard state ticked
+  reaction, (ΔH − ΔG)/T, in J K⁻¹ mol⁻¹, with the ΔH of the G treatment
+  chosen (Truhlar and Head-Gordon change H as well, while the **H** row at
+  the temperature of the frequency calculations is the program's own). With
+  the 1 M standard state ticked
   it includes the correction to G.
 - The solvent model of each side is listed under the table.
 
@@ -181,7 +184,8 @@ The **Notes** area, below the table, says when the sides are not directly
 comparable. Nothing is blocked; the numbers are still shown, except for a
 reaction that is not balanced. There is a warning when
 
-- the code, the method (theory), the basis set or the dispersion correction
+- the code, the method (theory), the density functional, the basis set or
+  the dispersion correction
   differs between any two of the calculations;
 - the solvent model differs (except for the gas phase / solvent case above);
 - the atoms on the two sides differ, so the sides are not a balanced reaction.

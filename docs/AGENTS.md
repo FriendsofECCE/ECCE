@@ -5020,7 +5020,10 @@ sets the dialog's T / K field (`-` leaves it).
 the lines `Voltage` (-(B - A of E)/(nF), in V) and `E per formula unit`. The dialog uses the shared
 treatment (below), `compareenergies` only the one it is given; both print how
 low frequencies were treated and the program's own delta G. The table then has an `S (T K)` row,
-(dH - dG)/T in J/(K mol).
+(dH - dG)/T in J/(K mol), dH being that of the treatment (the H row stays the
+program's own at the stored T). The notes warn when the code, method, density
+functional (`ES.Theory.DFT.XCFunctionals`), basis set or dispersion correction
+(any sensitive `ES.Theory.*.Dispersion`) differs between the calculations.
 
     ecce-thermo proj/N2 --treatment rrho --T 723 --json
     ecce-thermo proj/N2 --treatment rrho --contributions

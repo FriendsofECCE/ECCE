@@ -77,6 +77,10 @@ struct SumResult
    bool haveOwnG = false;
    double ownDeltaG = 0;         ///< hartree, the program's own, at ownT and 1 atm
    double ownT = 0;              ///< K
+   /** The H that goes with a recomputed G row, for the S row: the H row stays
+       the program's own, but Truhlar and Head-Gordon change H as well (hartree). */
+   bool haveTreatmentH = false;
+   double treatmentHa = 0, treatmentHb = 0;
    int electrons = 0;            ///< transferred from A to B; 0 = no voltage
    int units = 1;                ///< formula units formed; 1 = no extra line
 };

@@ -170,10 +170,17 @@ EnergyTerm gatherEnergyTerm(const string& url, int coeff)
     }
     s.state.multiplicity = SpinMult::toString(c->spinMultiplicity());
     GUIValues *gv = c->guiparams();
-    GUIValue *d = gv ? gv->get("ES.Theory.SCF.Dispersion") : 0;
-    if (d) s.dispersion = d->getValueAsString();
+    // Each code's theory dialog keeps dispersion under its own section
+    // (SCF, DFT, ...); a greyed-out setting was not used by the run.
+    if (gv)
+      for (const auto& kv : *gv)
+        if (kv.second && kv.second->m_sensitive && kv.first.compare(0, 10, "ES.Theory.") == 0 &&
+            kv.first.size() > 11 && kv.first.compare(kv.first.size() - 11, 11, ".Dispersion") == 0) {
+          s.dispersion = kv.second->getValueAsString();
+          break;
+        }
     GUIValue *xc = gv ? gv->get("ES.Theory.DFT.XCFunctionals") : 0;
-    if (xc) s.xc = xc->getValueAsString();
+    if (xc && xc->m_sensitive) s.xc = xc->getValueAsString();
     s.state.method += densityFittingNote(gv);
     if (!s.xc.empty()) s.xc += densityFittingNote(gv);
     delete gv;
@@ -304,6 +311,9 @@ string applyThermoTreatments(SumResult& r, const vector<EnergyTerm>& a,
     g->b = gb;
     r.gIsOwn = false;
     r.gTreatment = thermoTreatmentLabel(used);
+    r.haveTreatmentH = true;
+    r.treatmentHa = ha;
+    r.treatmentHb = hb;
     for (const ThermoTreatmentInfo& info : tr)
       if (used == info.cli)
         r.notes.push_back(string(retemp ? "H and G are" : "G is") +
