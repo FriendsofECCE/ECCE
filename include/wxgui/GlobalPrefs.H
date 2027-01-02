@@ -215,6 +215,7 @@ private:
   ProgramRow p_editor;
   ProgramRow p_terminal;
   ProgramRow p_browser;
+  ProgramRow p_povray;
 
   ewxButton* p_resetAll;
 

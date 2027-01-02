@@ -861,6 +861,18 @@ writes `<name>.pov` as File > Save does. `viewer-scenes <outdir> <script>
 <file.mvm>` runs a script on a stored structure without the Builder. Test:
 `tests/beads/beads_viewer_test.py` (`--time` for frame times of 5000 beads).
 
+POV-Ray rendering (`src/util/genutil/PovrayProgram.C`): File > Save As with
+type POV-Ray writes the `.pov` file; with **Display** ticked in the POV-Ray
+options it is rendered to a PNG by an external POV-Ray, found from
+`ECCE_POVRAY`, then Edit > Preferences > External programs > **POV-Ray**
+(`Povray` in the global preferences), then `povray` on PATH (on macOS also
+`/opt/homebrew/bin`, `/usr/local/bin`, `/opt/local/bin`). The Debian/Ubuntu
+`ecce-client` package Recommends `povray`. Not found: the `.pov` is still saved
+and a message says what to install (`sudo apt install povray` on Debian/Ubuntu)
+and that File > Ray-traced Image (PNG)... needs no other program. POV-Ray for
+Windows' `pvengine64.exe` is not looked for; give a command-line POV-Ray there.
+Test: `povray_program` (`tests/util/povray_program_test.C`).
+
 A GROMACS run whose particles are all Martini beads (masses 36, 45, 54, 72) is
 stored and shown as beads (#1201): launch writes `ecce-structure.mvm`, marks the
 .mdp `; ECCE-BEADS`, and the Viewer and Geometry Trace use the beads (radius
