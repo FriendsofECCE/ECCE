@@ -22,12 +22,18 @@ args:    '.' 'Energy' 'DFT' 'B3LYP' '0'
   block 1: begin-line=1152 fed=1 rc=0 first-fed='FINAL SINGLE POINT ENERGY      -114.208212377781'
     key: TE
       size: 1
-      values: -114.208212377781
+      values: -114.355889294781
       units: Hartree
     key: TEVEC
       size: 1
-      values: -114.208212377781
+      values: -114.355889294781
       units: Hartree
+
+[CISDE]  Script=orca.cisde  Freq=all  Skip=0  Lines=1
+  Begin=^\s+DE\(CIS\)\s*=
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=1143 fed=1 rc=0 first-fed='    DE(CIS) =      0.147676917 Eh (Root  1)'
+    (script emitted no property)
 
 [NNREPUL][ONEELEC][TWOELEC]  Script=orca.energydecomp  Freq=all  Skip=0  Lines=4
   Begin=Nuclear Repulsion\s*:
