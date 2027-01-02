@@ -136,6 +136,10 @@ DIVERGENCES = (
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
     ('C', b'Illegal division by zero at gensub line 487.',
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    # Processors per node is a whole count: PBS and Moab refuse Perl's
+    # fraction, so 7 processors on 3 nodes ask for 3 per node.
+    ('A', b'select=3:ncpus=2.33333333333333', b'select=3:ncpus=3'),
+    ('A', b'nodes=3:ppn=2.33333333333333', b'nodes=3:ppn=3'),
     # #1469: a conformer search's $hostguest block; both parts of the best
     # conformer are relaxed apart and every frame carries their energies.
     ('B', b'rm -f crest.xyz solvent.xyz\nawk \'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n',
