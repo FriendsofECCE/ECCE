@@ -77,6 +77,10 @@ def literals(path):
     if not os.path.exists(path):
         return set()
     text = open(path, errors="replace").read()
+    #  An empty literal (b'') pairs its closing quote with the next opening
+    #  one, and every keyword after it on the line is lost (EnGrad, NMR).
+    text = re.sub(r"(?<!['\"\w])b?''(?!')", " ", text)
+    text = re.sub(r'(?<![\'"\w])b?""(?!")', " ", text)
     found = set()
     for match in re.finditer(r'"([^"\n]{1,60})"', text):
         found.add(match.group(1))

@@ -29,12 +29,9 @@ $theory
 .cardsin
 .con
 .frag
-.join
-.open
 .param
 .qst%d.frag
-.replace
-.split
+0.0\n
 0\n
 0\n%s-ecp
 1.00\n
@@ -81,7 +78,6 @@ $theory
 ?v$
 [\r\n]+
 [^\n]*\n|[^\n]+$
-[b
 [cds]
 [charge
 \*|inf|oo
@@ -174,7 +170,6 @@ becke89
 becke95
 becke97
 becke98
-behavior
 bhandh
 bhandhlyp
 bj
@@ -228,6 +223,8 @@ cc-pv6z
 cc-pvdz
 cc-pvqz
 cc-pvtz
+cc.convergenceenergy.value
+cc.convergenceiterations
 ccsd|qcisd.t.|romp|hf|dft
 cc|qci
 cd
@@ -241,6 +238,9 @@ chelpg
 chemsys.multiplicity
 choose
 ci
+ci.convergenceenergy.value
+ci.convergenceiterations
+ci.convergencestates
 cis
 cisd
 coarse
@@ -326,12 +326,10 @@ dzp
 ecce-rigid-scan
 ecp
 efieldstepsize
-else
 empiricaldispersion
 end\n
 energy
 enonly
-enumerate
 epr-ii
 epr-iii
 eps
@@ -360,6 +358,7 @@ es.theory.aim.useaim
 es.theory.dft.dispersion
 es.theory.dft.griddensity
 es.theory.dft.usegd3bj
+es.theory.mp.direct
 es.theory.scf.dielectric
 es.theory.scf.direct
 es.theory.scf.fragmentguess
@@ -377,12 +376,9 @@ es.theory.usefrozencores
 espcharges
 every
 exchangefunctionals
-excluded
 excludedvirtualvalue
 extended
 f
-f[1]
-f[2]
 f\n
 false
 fc
@@ -435,7 +431,6 @@ gill
 gradient
 griddensity
 grimme
-group
 group>\s*$
 guess
 h
@@ -455,12 +450,12 @@ huckel
 hybrid
 hyperpol.
 i
-if
 igaim
 ih
 in
 incore
 initialguess
+initialhessian
 input
 integral
 iop
@@ -555,6 +550,7 @@ nosymm
 not
 note
 nstates
+nuc
 numerical
 o
 o3lyp
@@ -619,6 +615,7 @@ quadratic
 r
 raman
 range
+rb
 rccd
 rdfreq
 rdft
@@ -667,16 +664,7 @@ search
 searchfor
 self.atoms
 self.atoms[i][0]
-self.behavior
-self.computehessian
-self.convergenceiterations
-self.convergencestates
-self.convergencetolerance
-self.cp_fragments
 self.d[key]
-self.mpmemorydiskusage
-self.point
-self.value
 semi-direct
 semidirect
 set
@@ -756,7 +744,6 @@ ultrafine
 ump2
 ump3
 ump4
-undefined
 unknown
 unrecognized
 unrestricted

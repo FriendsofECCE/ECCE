@@ -88,6 +88,7 @@ defined
 denout
 dielectric
 do
+doublet
 drops
 ecce
 ecce_home
@@ -151,10 +152,13 @@ na
 ne
 never
 no
+none
+nonet
 norm
 number
 numprocessors
 o
+octet
 of
 oh
 oldens
@@ -171,6 +175,8 @@ pm7
 pm7/pm6/pm3/am1/rm1/mndo
 precise
 precision
+quartet
+quintet
 r
 r/u
 read
@@ -186,6 +192,8 @@ s8
 scf
 scope
 search
+septet
+sextet
 singlet
 solvent
 solvents:
@@ -207,6 +215,7 @@ tighter
 title
 to
 transition
+triplet
 ts
 u
 uhf

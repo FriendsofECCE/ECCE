@@ -31,7 +31,6 @@
 -pcv[5-8]
 .encode
 .frag
-.join
 1.e-7
 1/rpa
 1997-1
@@ -50,7 +49,6 @@
 ?aug-.*v\
 ?|c[78][vh]|c9.*|d[79].*|d8d?|[cds]10.*
 [a-z][a-z]?
-[b
 [cds]
 \\\n
 \d+
@@ -76,8 +74,8 @@ acetonitrile
 acm
 adiabatic
 all
-amin
 and
+angle
 angstrom\n
 annotation
 ao
@@ -126,6 +124,7 @@ bp86
 bq
 bqx
 bsse\n
+c
 c1
 c2
 c2h
@@ -144,6 +143,7 @@ c6h
 c6v
 c7
 c8
+calculation
 cam-b3lyp
 cam-s12g
 cam-s12h
@@ -182,16 +182,15 @@ constant
 constrain
 constraints\n
 convergence
+convergencetolerance
 convggm
 coordinants
-coords
 core
 corr.
 correction
 cosmo\n
 could
 couldn't
-cp_options
 cpbe96
 cpkzb99
 cpmd.
@@ -211,6 +210,7 @@ cutoff
 cvsxc
 cyclohexane
 d-
+d1
 d2
 d2d
 d2h
@@ -259,7 +259,6 @@ end\n
 end|basis|ecp
 energy
 energy\n
-enumerate
 equal
 error:
 es.runtype.counterpoise
@@ -318,7 +317,6 @@ filesize
 fine
 fix
 fixed
-fixed[i:i+10]
 for
 forceconstant
 format
@@ -387,11 +385,11 @@ hybr.
 hybrid
 hyperbolic
 hyperfine
+hypforceconstant
+hyptolerance
 i
-i:
 if
 ih
-in
 inf
 initialguess
 input
@@ -402,10 +400,9 @@ is
 iterations
 iterative
 key
-kind
 label
-lambda
 large!!
+latin1
 lattice
 lattice_vectors:
 lattice_vectors\n
@@ -434,6 +431,7 @@ m11
 mapping
 mass
 maxiter
+maxiterations
 memory
 meta-gga
 methanol
@@ -478,7 +476,6 @@ not
 np_dimensions
 nr
 num_atoms:
-numeric
 numerical
 nwchem
 nwchem.movecs
@@ -503,7 +500,6 @@ open
 optimize
 optimized
 optx
-or
 orbeta\n
 os.strerror
 other
@@ -546,7 +542,6 @@ readcnstrntfile
 replace
 response
 restrain
-restraint
 revision:
 revpbe
 rexponent
@@ -560,6 +555,7 @@ rotation
 rows
 rpbe
 rsolv
+runs
 runtype
 s12g
 s12h
@@ -580,16 +576,14 @@ scflevel
 scftheory
 screen
 searchfor
-self.atoms[i][0].decode
 self.d[key]
-self.geo_zcoords
-self.mass
-self.value
 semidirect
 send
+set
 shielding
 simulation_cell\n
 slater
+so
 sorry
 spacing
 special
@@ -606,8 +600,8 @@ stepsizerms
 suffix
 suffix_list:
 symbol
-symbol_to_number.get
 symmetry
+symmetry.\n
 system
 t
 tables
@@ -623,6 +617,7 @@ this
 thresh
 through
 tight
+tightness
 time_step
 timestep
 title
@@ -631,9 +626,11 @@ tmpfile
 tmpfile2
 to
 tol2e
+tolerance
 tolerance_energy
 tolerance_gradient
 tolerances
+torsion
 total
 tpss03
 tpssh
@@ -642,7 +639,6 @@ transition
 translation
 treutler
 trust
-truth
 ts
 type
 type\s*
@@ -659,6 +655,7 @@ utf-8
 u|ro
 v
 value
+vdw
 vectors
 velocity
 velocity\n
@@ -676,6 +673,7 @@ vwn_5
 water
 wb
 wb97x
+without
 write
 x3lyp
 xc

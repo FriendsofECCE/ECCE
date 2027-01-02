@@ -119,6 +119,13 @@ class Orca(Generator):
         scan = self.scans and re.search(b'Geo', runtype, re.I)
         return b'UseSym' if wanted == b'1' and not self.IsNebTS(runtype) and not self.IsGoat() and not scan and not self.flips else b''
 
+    # The dialog's auxiliary sets and CPCM solvents (orcatheory.py), spelled
+    # out because the input checker harvests its vocabulary from this file.
+    RI_AUXILIARY = (b'def2/J', b'def2/JK', b'SARC/J', b'x2c/J')
+    SOLVENTS = (b'water', b'acetonitrile', b'acetone', b'ammonia', b'benzene', b'CCl4', b'CH2Cl2',
+                b'chloroform', b'cyclohexane', b'DMF', b'DMSO', b'ethanol', b'heptane', b'hexane',
+                b'methanol', b'nitromethane', b'octanol', b'pyridine', b'THF', b'toluene')
+
     # RI-J with either COSX or exact exchange; an explicit mode overrides
     # the old checkbox so choosing None also disables RI in older calculations.
     def RIToken(self, *args):
@@ -156,10 +163,8 @@ class Orca(Generator):
     # 6.1.1 binary -- the block-only form is accepted and genuinely engages
     # the model ("CPCM SOLVATION MODEL", Epsilon 78.3550, "SMD-CDS solvent
     # descriptors" all present in the output for water).
-    # Solvent names are kept in lockstep with orcatheory.py's list, every
-    # entry of which was checked by submitting "! HF STO-3G CPCM(<name>)" and
-    # looking for ORCA's "INPUT ERROR". A name the dialog offers that this
-    # sub does not know would silently produce a gas-phase job.
+    # Every name in SOLVENTS was checked by submitting "! HF STO-3G CPCM(<name>)"
+    # and looking for ORCA's "INPUT ERROR"; the name is written as stored.
     # "! CHELPG" -- ESP-fitted partial charges (issue #88).
     # orca.desc has parsed the resulting "CHELPG Charges" block into
     # ESPCHARGE since ORCA was integrated, but nothing could ever request
@@ -376,7 +381,7 @@ class Orca(Generator):
         grid = self.value('ES.Theory.DFT.Grid')
         match = re.match(rb'^DefGrid([123])$', grid, re.I)
         if match:
-            return b'DEFGRID' + match[1]
+            return {b'1': b'DEFGRID1', b'2': b'DEFGRID2', b'3': b'DEFGRID3'}[match[1]]
         return self.SplitDispersion(self.value('ES.Theory.DFT.XCFunctionals'))[2] if grid in (b'', b'Default') else b''
 
     #  The ORCA 6 "-3c" composites prescribe their own basis set and dispersion

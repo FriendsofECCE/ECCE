@@ -164,6 +164,9 @@ def unknownWords(codeName, text, line, what):
         bare = re.sub(r'^(ro|r|u)', '', key)
         if bare != key and bare in words:
             continue
+        # ai.orca writes the correlation fit as the basis name plus /C.
+        if codeName == 'ORCA' and key.endswith('/c') and key[:-2] in words:
+            continue
         if key in reported:
             continue
         reported.add(key)
