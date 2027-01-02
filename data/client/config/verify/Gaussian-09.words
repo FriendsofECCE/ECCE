@@ -21,10 +21,8 @@ $theory
 .chk
 .con
 .frag
-.join
-.open
 .param
-.replace
+0.0\n
 0\n
 0\n%s-ecp
 1.00\n
@@ -119,7 +117,6 @@ becke89
 becke95
 becke97
 becke98
-behavior
 bhandh
 bhandhlyp
 bj
@@ -165,6 +162,8 @@ cc-pv6z
 cc-pvdz
 cc-pvqz
 cc-pvtz
+cc.convergenceenergy.value
+cc.convergenceiterations
 ccsd|qcisd.t.|romp|hf|dft
 cc|qci
 cd
@@ -172,6 +171,9 @@ charge
 checkfordsandfs
 chemsys.multiplicity
 ci
+ci.convergenceenergy.value
+ci.convergenceiterations
+ci.convergencestates
 cis
 cisd
 coarse
@@ -235,7 +237,6 @@ empiricaldispersion
 end\n
 energy
 enonly
-enumerate
 error
 error:
 es.runtype.geomopt.convergencegradient
@@ -250,6 +251,7 @@ es.theory.aim.useaim
 es.theory.dft.dispersion
 es.theory.dft.griddensity
 es.theory.dft.usegd3bj
+es.theory.mp.direct
 es.theory.scf.dielectric
 es.theory.scf.direct
 es.theory.scf.scrf
@@ -258,7 +260,6 @@ es.theory.scf.usescrf
 es.theory.usecartesian
 es.theory.usefrozencores
 exchangefunctionals
-excluded
 excludedvirtualvalue
 extended
 f
@@ -306,7 +307,6 @@ gill
 gradient
 griddensity
 grimme
-group
 group>\s*$
 guess
 h
@@ -323,7 +323,6 @@ huckel
 hybrid
 hyperpol.
 i
-if
 igaim
 ih
 in
@@ -400,6 +399,7 @@ nonlocal
 nosymm
 not
 nstates
+nuc
 numerical
 o
 o3lyp
@@ -446,6 +446,7 @@ qc
 quadratic
 r
 range
+rb
 rccd
 rdft
 read
@@ -481,13 +482,7 @@ sd
 sdq
 se
 searchfor
-self.behavior
-self.convergenceiterations
-self.convergencestates
-self.convergencetolerance
 self.d[key]
-self.mpmemorydiskusage
-self.value
 semi-direct
 semidirect
 set
@@ -550,7 +545,6 @@ ultrafine
 ump2
 ump3
 ump4
-undefined
 unknown
 unrecognized
 uqcisd

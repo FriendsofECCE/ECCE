@@ -844,6 +844,71 @@ WARN_CASES = [
 ]
 
 
+#  Decks the real ai.orca writes for dialog settings: the checker must know
+#  every word on their '!' line.  (name, basis route name, param lines)
+ORCA_DECKS = [
+    ("gradient", "def2-SVP", ["RunType: Gradient"]),
+    ("nmr", "def2-SVP", ["RunType: Magnetic"]),
+    ("neb-ci", "def2-SVP", ["RunType: Transition State (NEB-CI)"]),
+    ("cpcm-acetonitrile", "def2-SVP",
+     ["ES.Theory.SCF.UseSolvation: 1", "ES.Theory.SCF.SolvationModel: CPCM",
+      "ES.Theory.SCF.Solvent: acetonitrile"]),
+    ("cpcm-thf", "def2-SVP",
+     ["ES.Theory.SCF.UseSolvation: 1", "ES.Theory.SCF.SolvationModel: CPCM",
+      "ES.Theory.SCF.Solvent: THF"]),
+    ("defgrid1", "def2-SVP", ["ES.Theory.DFT.Grid: DefGrid1"]),
+    ("rijcosx-def2-jk", "def2-SVP",
+     ["ES.Theory.SCF.RIMode: RIJCOSX", "ES.Theory.SCF.RIJCOSXAuxBasis: def2/JK"]),
+    ("double-hybrid-tzvp", "def2-TZVP", ["ES.Theory.DFT.XCFunctionals: B2PLYP"]),
+    ("dlpno-ccpvtz", "cc-pVTZ", ["Category: CC", "Theory: DLPNO-CCSD(T)"]),
+]
+
+
+def generated_orca_decks():
+    import shutil
+    import tempfile
+    failures = 0
+    parsers = os.path.join(ROOT, os.pardir, "scripts", "parsers")
+    base = {"Category": "DFT", "Theory": "RDFT", "RunType": "Energy",
+            "Charge": "0", "ChemSys.Multiplicity": "1",
+            "ES.Theory.DFT.XCFunctionals": "B3LYP"}
+    water = "O 0.0 0.0 0.1\nH 0.0 0.76 -0.47\nH 0.0 -0.76 -0.47\n"
+    for name, basis, extra in ORCA_DECKS:
+        work = tempfile.mkdtemp(prefix="ecce-orcawords-")
+        try:
+            shutil.copy(os.path.join(parsers, "orca.tpl"), os.path.join(work, "t.tpl"))
+            with open(os.path.join(work, "w.frag"), "w") as f:
+                f.write("# frag\nnum_atoms: 3\ntitle: water\n"
+                        "atom_info: symbol\natom_list:\n" + water)
+            with open(os.path.join(work, "neb_product.xyz"), "w") as f:
+                f.write("3\nproduct\n" + water)
+            with open(os.path.join(work, "w.basis"), "w") as f:
+                f.write("useRouteCard %s\n" % basis)
+            params = dict(base)
+            params.update(line.split(": ", 1) for line in extra)
+            with open(os.path.join(work, "w.param"), "w") as f:
+                f.write("".join("%s: %s\n" % kv for kv in params.items()))
+            env = dict(os.environ, ECCE_HOME=os.path.join(ROOT, os.pardir))
+            p = subprocess.run([sys.executable, os.path.join(parsers, "ai.orca"),
+                                "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
+                               cwd=work, env=env, capture_output=True, text=True)
+            deck = os.path.join(work, "t.tpl")
+            with open(deck) as f:
+                route = next((l for l in f if l.startswith("!")), "")
+            amber = [m for level, check, m in run(deck, "ORCA", 0)[1]
+                     if level == "UNSURE" and check == "keywords"]
+            if p.returncode or amber:
+                failures += 1
+                print("FAIL  generated ORCA deck %s: %s" % (name, route.strip()))
+                for m in amber or [p.stderr.strip()]:
+                    print("        %s" % m)
+            else:
+                print("ok    generated ORCA deck %s: every word known" % name)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return failures
+
+
 def generator_warnings():
     """Each case must exit 0, write a deck holding the anchor, and print
     exactly one well-formed warning line naming that anchor."""
@@ -1104,6 +1169,7 @@ def main():
     else:
         print("ok    every word in the ECCE-generated fixtures is known")
 
+    failures += generated_orca_decks()
     failures += generator_warnings()
     failures += compatibility_checks()
 
