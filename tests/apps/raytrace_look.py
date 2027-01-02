@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
 Pictures for judging the ray tracer's looks by eye, not a ctest test:
-benzene, ethene, the water HOMO and ibuprofen (33 atoms, with its molecular
-surface), each as the viewer draws it (<name>-viewer.png) and ray-traced
-plain, soft and publication (<name>-<look>.png) at twice the view's size,
-plus soft pictures at 1200 x 900 for the timings printed at the end.
+ibuprofen space-filling (CPK), ibuprofen ball-and-stick turned out of the
+screen plane, ibuprofen with its molecular surface, the water HOMO and
+benzene tilted by 30 degrees.  Each comes as the viewer draws it
+(<name>-viewer.png, at twice the view's size), as a POV-Ray scene from the
+Builder's export (<name>-pov.pov, for a POV-Ray picture to compare with)
+and ray-traced soft and publication at 1200 x 900 (<name>-<look>.png).
 
     run-offload.sh --host H <sha> apptest tests/apps/raytrace_look.py
 
@@ -28,40 +30,50 @@ from ecceqm_builder_test import installLocal   # noqa: E402
 
 CALCS = {"water": os.path.join(HERE, "fixtures", "calc-water-opt"),
          "edit": os.path.join(HERE, "fixtures", "calc-water-opt")}
-LOOKS = """saveimage {out}/{name}-viewer.png 1 white
-raytrace {out}/{name}-plain.png plain white
-raytrace {out}/{name}-soft.png white
-raytrace {out}/{name}-publication.png publication white
-raytrace {out}/{name}-soft1200.png 1200 900 white
+LOOKS = """saveimage {out}/{name}-viewer.png 2 white
+povray {name}-pov
+raytrace {out}/{name}-soft.png 1200 900 white
+raytrace {out}/{name}-publication.png 1200 900 publication white
 """
-BONDS = """wait 3000
+BENZENE = """wait 3000
+windowsize 1500 1050
 background 1 1 1
-smiles {smiles}
+smiles c1ccccc1
 wait 1500
 style Ball And Stick
 menu Options|Show Bond Orders Used by Clean
+rotatex 30
+viewall
 wait 1000
-""" + LOOKS + "quit\n"
-HOMO = """windowsize 900 700
+""" + LOOKS.format(out="{out}", name="benzene") + "quit\n"
+HOMO = """windowsize 1500 1050
 background 1 1 1
+rotate 50
 viewall
 moselect 5
 mopanel compute
 hold 2
-""" + LOOKS
-SURFACE = """wait 3000
+""" + LOOKS.format(out="{out}", name="homo")
+IBUPROFEN = """wait 3000
+windowsize 1500 1050
 background 1 1 1
 select 1 2 3
 key delete
 wait 500
-smiles {smiles}
+smiles CC(C)Cc1ccc(cc1)C(C)C(=O)O
 wait 2000
-style Ball And Stick
-molsurface show molecular
+style CPK
+rotate 30
+rotatex 20
+viewall
+wait 1000
+""" + LOOKS.format(out="{out}", name="ibucpk") + """style Ball And Stick
+wait 1000
+""" + LOOKS.format(out="{out}", name="ibubs") + """molsurface show molecular
 molsurface wait
 molsurface state
 wait 1000
-""" + LOOKS + "quit\n"
+""" + LOOKS.format(out="{out}", name="ibusurf") + "quit\n"
 
 
 def main():
@@ -88,36 +100,34 @@ def main():
             out = os.path.join(folder, "shots")
             shutil.rmtree(out, ignore_errors=True)
             os.makedirs(out, exist_ok=True)
-            for mol, smiles in (("ethene", "C=C"), ("benzene", "c1ccccc1")):
-                script = os.path.join(folder, "look-" + mol)
-                with open(script, "w") as h:
-                    h.write(BONDS.format(out=out, name=mol, smiles=smiles))
-                env = dict(env0, ECCE_BUILDER_SCRIPT=script)
-                logs.append(apps.run(display, "builder", windowTimeout=240, settle=600,
-                                     env=env).log or "")
-            scene = os.path.join(folder, "look-homo")
+            script = os.path.join(out, "look-benzene")
+            with open(script, "w") as h:
+                h.write(BENZENE.format(out=out))
+            env = dict(env0, ECCE_BUILDER_SCRIPT=script)
+            logs.append(apps.run(display, "builder", windowTimeout=240, settle=600,
+                                 env=env).log or "")
+            scene = os.path.join(out, "look-homo")
             with open(scene, "w") as h:
-                h.write(HOMO.format(out=out, name="homo"))
+                h.write(HOMO.format(out=out))
             env = dict(env0, ECCE_OPEN_PANEL="MOs", ECCE_VIEWER_SCENE=scene,
                        ECCE_VIEWER_SCENE_OUT=out, ECCE_VIEWER_SCENE_HOLD="5")
             logs.append(apps.run(display, "builder", args=("-context", urls["water"]),
                                  windowTimeout=240, settle=600, env=env).log or "")
             # The surface needs a calculation: ibuprofen replaces the water.
-            script = os.path.join(folder, "look-ibuprofen")
+            script = os.path.join(out, "look-ibuprofen")
             with open(script, "w") as h:
-                h.write(SURFACE.format(out=out, name="ibuprofen",
-                                       smiles="CC(C)Cc1ccc(cc1)C(C)C(=O)O"))
+                h.write(IBUPROFEN.format(out=out))
             env = dict(env0, ECCE_BUILDER_SCRIPT=script, ECCE_OPEN_PANEL="MOs",
                        ECCE_TEST_DIALOG_CLOSE="1")
             logs.append(apps.run(display, "builder", args=("-context", urls["edit"]),
                                  windowTimeout=240, settle=600, env=env).log or "")
             for f in os.listdir(out):
-                if f.endswith(".png"):
+                if f.endswith(".png") or f.endswith(".pov"):
                     shutil.copy(os.path.join(out, f), dest)
             print("pictures in %s: %s" % (dest, " ".join(sorted(os.listdir(dest)))))
             for log in logs:
                 for l in log.splitlines():
-                    if re.search(r"BUILDER: raytrace|FAIL|molsurface shown|BUILDER: smiles|BUILDER: delete", l):
+                    if re.search(r"BUILDER: raytrace|FAIL|molsurface shown|BUILDER: smiles|BUILDER: delete|povray", l):
                         print("   ", l.strip()[:300])
         finally:
             restore()
