@@ -28,6 +28,8 @@ int name=ES.Theory.SCF.MemorySize label="Memory Per Core:" default=1 hard="[0..5
 # The -3c composites bring their own basis and dispersion (ai.orca writes only
 # the keyword).
 list COMP3C = B97-3c|HF-3c|PBEh-3c|r2SCAN-3c|wB97X-3c
+# These carry their own dispersion (D3 or VV10); ai.orca writes no second one.
+list OWNDISP = B97-3c|HF-3c|PBEh-3c|r2SCAN-3c|wB97X-3c|B97-D3|wB97X-D3|wB97X-V|wB97M-V|B97M-V
 
 # Alphabetical, default picked by name.
 box label="DFT Functional" cols=1 when="category==DFT"
@@ -37,7 +39,7 @@ note label="the composite carries its own basis" show_if="ES.Theory.DFT.XCFuncti
 # ai.orca maps D3(0) to ORCA's D3ZERO.  ORCA 6.1.1 accepts HF D3BJ/D4 too.
 list DISPCAT = SCF|DFT
 box label="Dispersion" cols=1 when="category in @DISPCAT"
-combo name=ES.Theory.SCF.Dispersion label="Correction:" choices="None|D3BJ|D3(0)|D4" default=None export=1 enable_if="ES.Theory.DFT.XCFunctionals not in @COMP3C"
+combo name=ES.Theory.SCF.Dispersion label="Correction:" choices="None|D3BJ|D3(0)|D4" default=None export=1 enable_if="ES.Theory.DFT.XCFunctionals not in @OWNDISP"
 
 # ai.orca writes DEFGRID1/2/3 as its own keyword; ORCA's DefGridN sets the DFT
 # and the COSX grid together.  Default writes nothing.
