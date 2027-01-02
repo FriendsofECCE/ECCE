@@ -360,9 +360,9 @@ protein residues and water molecules, how many positive and negative ions were
 added, the net charge before and after the ions, and the type and size of the
 box. The numbers are taken from the files and messages of the GROMACS tools, not
 counted again by ECCE. The same values are properties of the task: in the Viewer
-they are listed under **Run Statistics** (number of atoms, protein residues,
-water molecules, ions added, net charge before and after, box lengths and
-angles).
+they are listed in **Calculation Summary**, under **Run Statistics** (number of
+atoms, protein residues, water molecules, ions added, net charge before and
+after, box lengths and angles).
 
 **The box in the Viewer.** Open the finished task in the Viewer to see the
 solvated protein. Choose **Tools > Periodic Builder** to draw the cell around

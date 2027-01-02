@@ -2057,6 +2057,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           else if (!dd->savePng(dw[1], why) || !dd->saveCsv(dw[2], why)) err = why;
         }
         fprintf(stderr, "BUILDER: diffraction: %s\n", err.empty() ? "done" : ("refused: " + err).c_str());
+        if (dd && err.empty())
+          fprintf(stderr, "BUILDER: diffraction table: %s\n",
+                  dd->view()->script({"xrd", "table"}).ToUTF8().data());
         if (dd) dd->Destroy();
       } else if (w[0] == "diffractionplane" && w.size() == 4) {
         //  diffractionplane H K L: Tools > Diffraction..., the indices typed in

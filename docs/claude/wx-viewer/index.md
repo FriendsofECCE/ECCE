@@ -196,3 +196,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Wireframe lines are unlit: a colour as light as the background vanishes (#1553)](wireframe-lines-contrast-with-background-1553.md)
 - [Children laid out but drawn at an old layout: stale GTK allocation; drawnRect and applyChildRects (#1598)](gtk-zero-height-control-drawn-at-old-place-1598.md)
 - [A seed removes menu items off GTK: guard Check/Enable with SeedMenus::check/enable (#953)](seed-hidden-menu-items-are-removed-off-gtk-953.md)
+- [A wxListCtrl filled row by row holds the GUI thread on a large system: use wxLC_VIRTUAL](large-list-filled-row-by-row-holds-gui-thread.md)

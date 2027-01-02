@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 
 #include <wx/dcbuffer.h>
@@ -94,6 +95,24 @@ string tool()
   const char *home = getenv("ECCE_HOME");
   return home && *home ? string(home) + "/bin/ecce-xrd" : string("ecce-xrd");
 }
+
+// A large cell (a solvated MD box) has tens of thousands of powder lines;
+// inserting them one by one, each measuring its text, held the GUI thread for
+// seconds. The virtual list asks only for the rows it draws.
+class ReflectionList : public wxListCtrl
+{
+public:
+  ReflectionList(wxWindow *parent, std::function<wxString(long, long)> text)
+    : wxListCtrl(parent, wxID_ANY, wxDefaultPosition, wxSize(150, 130),
+                 wxLC_REPORT | wxLC_SINGLE_SEL | wxLC_VIRTUAL),
+      p_text(std::move(text)) {}
+
+protected:
+  wxString OnGetItemText(long item, long column) const override { return p_text(item, column); }
+
+private:
+  std::function<wxString(long, long)> p_text;
+};
 }  // namespace
 
 
@@ -1167,7 +1186,19 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_frings = check(display, "Resolution rings", 8, "Draw rings at spacings of 3, 2, 1.5 and 1 Angstrom");
   p_plabel = new wxSpinCtrl(lp, wxID_ANY, "8", wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0, 100, 8);
   row(display, "Label peaks above (%)", p_plabel, 2, "hkl labels at or above this percentage of the strongest peak");
-  p_list = new wxListCtrl(lp, wxID_ANY, wxDefaultPosition, wxSize(150, 130), wxLC_REPORT | wxLC_SINGLE_SEL);
+  p_list = new ReflectionList(lp, [this](long i, long col) -> wxString {
+    if (i < 0 || i >= (long)p_lines.size()) return wxString();
+    const Line& ln = p_lines[i];
+    switch (col) {
+      case 0: return ln.hkl;
+      case 1: return wxString::Format("%.4f", ln.d);
+      case 2: return wxString::Format("%.3f", ln.tt);
+      case 3: return wxString::Format("%.2f", ln.fa);
+      case 4: return wxString::Format("%d", ln.mult);
+      case 5: return wxString::Format("%.2f", ln.rel);
+    }
+    return wxString();
+  });
   const char *cols[] = {"h k l", "d (Å)", "2θ (°)", "|F|", "Multiplicity", "I (rel.)"};
   for (int i = 0; i < 6; i++) p_list->InsertColumn(i, U(cols[i]), wxLIST_FORMAT_LEFT, i ? 72 : 70);
   row(display, "", p_list, 2, "Calculated reflection list; clicking a peak selects its row here");
@@ -1331,6 +1362,7 @@ void DiffractionView::onPattern(int mode)
   if (!crystalMode(mode)) openSteps(false);
   p_experimental->Enable(p_powder || mode == 0);
   p_lines.clear();
+  p_list->SetItemCount(0);
   p_tt.clear(); p_y.clear(); p_meas.clear();
   p_plot->Refresh();
   p_pointer->SetLabel("");
@@ -1557,7 +1589,7 @@ bool DiffractionView::calculatePowder(string& why)
         for (size_t k = 0; k < use.size(); k++) p_cy[k].push_back(v[use[k]]);
       }
       if (p_tt.size() < 2 || use.empty()) { why = "ecce-xrd factors wrote no curve"; return false; }
-      p_list->DeleteAllItems();
+      p_list->SetItemCount(0);
       p_curveShown = mode;
       p_plot->Refresh();
       return true;
@@ -1595,7 +1627,7 @@ bool DiffractionView::calculatePowder(string& why)
     p_tt.push_back(t); p_y.push_back(y); p_meas.push_back(n == 3 ? m : std::nan(""));
   }
   if (p_measured.empty()) p_meas.clear();
-  p_list->DeleteAllItems();
+  p_list->SetItemCount(0);
   if (!p_debye) {
     std::ifstream g(p_tab);
     std::getline(g, line);
@@ -1606,16 +1638,12 @@ bool DiffractionView::calculatePowder(string& why)
       const int nf = sscanf(line.c_str(), "%d,%d,%d,%lf,%lf,%lf,%d,%lf,%7s", &h, &k, &l, &d, &tt, &fa, &mult, &rel, which);
       if (nf < 8) continue;
       Line ln = {tt, d, rel, wxString::Format("%d %d %d", h, k, l) + (nf == 9 ? U((string("  K\xCE\xB1") + (string(which) == "Ka2" ? "2" : "1")).c_str()) : wxString()),
-                 h, k, l, mult, nf == 9 && string(which) == "Ka2"};
+                 h, k, l, mult, nf == 9 && string(which) == "Ka2", fa};
       p_lines.push_back(ln);
-      const long row = p_list->InsertItem(p_list->GetItemCount(), ln.hkl);
-      p_list->SetItem(row, 1, wxString::Format("%.4f", d));
-      p_list->SetItem(row, 2, wxString::Format("%.3f", tt));
-      p_list->SetItem(row, 3, wxString::Format("%.2f", fa));
-      p_list->SetItem(row, 4, wxString::Format("%d", mult));
-      p_list->SetItem(row, 5, wxString::Format("%.2f", rel));
     }
   }
+  p_list->SetItemCount((long)p_lines.size());
+  p_list->Refresh();
   p_plot->Refresh();
   return true;
   }, why);
@@ -2327,6 +2355,9 @@ wxString DiffractionView::script(const vector<string>& args)
     return wxString::Format("pinned=%d selected=%s", p_pinned,
                             row >= 0 ? p_list->GetItemText(row) : wxString("none"));
   }
+  if (args[1] == "table")
+    return wxString::Format("rows=%d listed=%d virtual=%d", (int)p_lines.size(), (int)p_list->GetItemCount(),
+                            p_list->HasFlag(wxLC_VIRTUAL) ? 1 : 0);
   if (args[1] == "update") { startCalculation(); return "started"; }
   if (args[1] == "cancel") { abortCalculation(); return "cancelled"; }
   if (args[1] == "progress")
