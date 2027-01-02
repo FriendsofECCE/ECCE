@@ -43,7 +43,8 @@ Its own structure does not matter, and it need not have been run. If some of
 the structures have unpaired electrons, use an unrestricted theory in the
 template: the series keeps the template's theory as it is.
 
-The new calculations appear next to the template in state Ready with their
+The new calculations appear in the folder given as `<folder>` (see
+[Command](#command)) in state Ready with their
 input files generated. Select them in the Organizer and choose
 **Run Mgmt > Launch Selected**.
 

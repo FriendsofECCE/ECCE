@@ -74,6 +74,9 @@ as a downloaded editor copy.
     calculations of the same molecule with one electron more and one fewer. It
     is grey, with the reason, until the calculation is finished and has
     orbitals; see [Electron density views](electron-density-views.md).
+  - **Refine Ensemble with ECCE-QM...**, for a calculation that holds a stored
+    ensemble (conformers or tautomers): single-point energies of every member,
+    in a new calculation you set up.
   - **Screen Adsorption Sites (MACE)...**, for a periodic calculation: one MLP
     calculation for each interstitial site or vacancy pair of the host; see
     [MLP (MACE)](mlp.md).
