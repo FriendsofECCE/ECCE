@@ -108,23 +108,23 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `diffraction` `diffractionplane` `distortdlg` `dna` `drawn` `drawnbonds`
 `drawnstyles` `dummy` `element` `elementdata` `ellipsoid` `emptyclick`
 `energyunit` `expect` `exportclick` `fetchdlg` `findpockets` `focus` `fold`
-`fragment` `fragmentpanel` `fragments` `framesize` `gmxa` `gridstate` `hbonds`
-`hover` `import` `importcalc` `importend` `info` `inview` `ionsites` `ircadd`
-`ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng` `ircremove`
-`ircrow` `ircstep` `ircview` `isotope` `key` `labelclick` `labelcolors`
-`libatom` `library` `libsearch` `ligand` `ligands` `manipulator` `markclean`
-`mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `measurelabels`
-`menu` `menuenabled` `menustate` `method` `minsizes` `modal` `mode`
-`molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay` `panel`
-`paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom`
-`plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra` `polymer`
-`popup` `poses` `progress` `propchange` `propertyitem` `pullcsv` `quit`
-`receptor` `refine` `refinecancel` `refinestate` `refinewait` `replacegroup`
-`replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
-`rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
-`savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
-`scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
-`scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
+`fragment` `fragmentpanel` `fragments` `framesize` `gltf` `gmxa` `gridstate`
+`hbonds` `hover` `import` `importcalc` `importend` `info` `inview` `ionsites`
+`ircadd` `ircaxes` `irccalc` `ircclick` `ircpath` `ircplayopt` `ircpng`
+`ircremove` `ircrow` `ircstep` `ircview` `isotope` `key` `labelclick`
+`labelcolors` `libatom` `library` `libsearch` `ligand` `ligands` `manipulator`
+`markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot`
+`measurelabels` `menu` `menuenabled` `menustate` `method` `minsizes` `modal`
+`mode` `molsurface` `mopick` `mostate` `mult` `nmr` `openbusy` `overlay`
+`panel` `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pertab`
+`pickatom` `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra`
+`polymer` `popup` `poses` `progress` `propchange` `propertyitem` `pullcsv`
+`quit` `receptor` `refine` `refinecancel` `refinestate` `refinewait`
+`replacegroup` `replacegroupcalc` `replacegrouplib` `resatoms` `residues`
+`rotamers` `rotationfields` `rows` `rxnenergies` `save` `saveimagemenu`
+`savemenu` `savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare`
+`scancsv` `scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng`
+`scanrow` `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
 `selectbonds` `selectelem` `selection` `selectnub` `setelement` `sethome`
 `showh` `showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
@@ -1041,6 +1041,24 @@ and the cell it leads to. Code: `src/tdat/chemistry/PolymerChain.C`,
 
 Builder opens (File > Open, Add Structure from File, `importfile PATH`, `ecce FILE`) **SDF/MOL (V2000), MOL2 and PDBQT** natively (`DockReader::readSdf/readMol2/readPdbqt`, first record only; bond orders from the file, MOL2 `ar` and SDF order 4 are aromatic = 1.5; PDBQT bonds are perceived; MOL2/PDBQT partial charges are kept) and, when `obabel` is found (`$ECCE_OBABEL`, then `PATH`), every other format `obabel -L formats read` lists (`.cml`, `.smi`, ...) and V3000 molfiles, by running `obabel -osdf -l 1` as a subprocess (nothing linked, GPL). 0D input (SMILES) is rerun with `--gen3d`. The file dialog has an extra "Other formats (Open Babel)" entry only with obabel. Without obabel a V3000 file fails with an error naming Open Babel. One shared code path: `DockFragmentIO` (tdat), used by `FragUtil::load` (Add Structure) and `StructFileCalculation` (Open). `tests/dock/structure_formats.py`: ctest `structure_formats_native|oracle|bridge` (the last two skip, 77, without obabel). Dumper: `dockread_dump FILE TYPE`.
 Builder File > Export Structure... writes `.gro` or `.pdb` with residues and the cell (`.xyz` without); Builder script `savegro PATH` / `savepdb PATH` (prints `BUILDER: savegro: done`). Atoms without a residue are written as HOH (water, OW/HW1/HW2) or as a residue named by the element (a lone ion). Test: ctest `fragreaders`.
+
+Builder File > Export glTF Scene (.glb)... writes what the 3-D view shows as
+one binary glTF 2.0 file for Blender (File > Import > glTF 2.0) and other 3-D
+programs; Builder script `gltf PATH.glb` does the same (also from a scene
+script) and prints `BUILDER: gltf: done atoms=N bonds=N meshes=N surfaces=N
+triangles=N lines=N`. 1 unit = 1 Angstrom. Atoms are nodes named by element
+and number (`O1`, `H2`) under `Atoms`, each an instance of one shared unit
+sphere scaled to the radius drawn; bonds are nodes `O1-H2` under `Bonds` with
+two half cylinders in the colours of their atoms (wireframe bonds 0.03 A
+thick). Surfaces, polyhedra, arrows and cell spheres are triangle meshes with
+normals under `Surfaces`; lines (cell edges, lattice planes, H bonds) are
+0.03 A cylinders under `Lines`. Materials are PBR (metallic 0, roughness 0.5,
+linear colours), `BLEND` for transparent surfaces and atoms, one per colour:
+an orbital's two lobes are two materials. The scene is turned and centred so
+that the view as shown looks down -Z with +Y up, and a camera node `View`
+gives that view. Not exported: text (labels, measures), cartoon/ribbon
+residue styles, nubs. Code: `src/wxviz/viewer/ViewerScene.C` (what is drawn)
+and `GltfWriter.C`. Test: ctest `apps_gltf_export`.
 GROMACS Prepare, source **Box of molecules** (#543): one or two kinds (`BoxKIND1`, `BoxKIND2`: `lj`,
 `water`, `salt`, `mol`, `none`) packed at random in a cube at launch (#1548: `gmx_box.pack()`, molecules
 whole at random orientations, atoms of two molecules at least the sum of their radii apart, 0.4 σ for

@@ -58,6 +58,7 @@ const wxWindowID BuilderGUI::ID_TAKE_COORDS = wxNewId();
 const wxWindowID BuilderGUI::ID_SAVE_THUMB = wxNewId();
 const wxWindowID BuilderGUI::ID_SAVE_IMAGE = wxNewId();
 const wxWindowID BuilderGUI::ID_EXPORT_STRUCTURE = wxNewId();
+const wxWindowID BuilderGUI::ID_EXPORT_GLTF = wxNewId();
 const wxWindowID BuilderGUI::ID_SUPPORT = wxNewId();
 const wxWindowID BuilderGUI::ID_MODE_PREV = wxNewId();
 
@@ -211,6 +212,7 @@ void BuilderGUI::CreateControls()
     itemMenu3->Append(wxID_SAVEAS, _("Save As...\tCtrl+e"), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(ID_SAVE_IMAGE, _("Save Image..."), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(ID_EXPORT_STRUCTURE, _("Export Structure..."), _("Write the structure as .gro, .pdb or .xyz"), wxITEM_NORMAL);
+    itemMenu3->Append(ID_EXPORT_GLTF, _("Export glTF Scene (.glb)..."), _("Write the 3-D view as a scene for Blender and other 3-D programs"), wxITEM_NORMAL);
     itemMenu3->Append(ID_SAVE_THUMB, _("Create Thumbnail"), _T(""), wxITEM_NORMAL);
     itemMenu3->Append(ID_DUMPSG, _("Dump Scene Graph"), _T(""), wxITEM_NORMAL);
     itemMenu3->AppendSeparator();

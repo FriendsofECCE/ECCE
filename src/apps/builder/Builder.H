@@ -446,6 +446,11 @@ class Builder: public BuilderGUI,
           cell, .xyz without; "" when written, else the reason. */
       string exportStructure(const string& path);
       void OnExportStructureClick(wxCommandEvent& event);
+      /** File > Export glTF Scene...: the 3-D view as a binary glTF file
+          (.glb) for Blender; "" when written, else the reason.  summary
+          gets what was written (atoms, bonds, meshes). */
+      string exportGltf(const string& path, string *summary = 0);
+      void OnExportGltfClick(wxCommandEvent& event);
       string writeStructureXyz(const string& path, vector<int>& selected,
                                int traceStep = -1);
       // The calculation has a lattice (#587): powder and single crystal are

@@ -10427,6 +10427,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/layout2
     apps/local_file
     apps/fetch_dialog
+    apps/gltf_export
     apps/modiagram_aufbau
     apps/modiagram_core_pref
     apps/modiagram_degenerate_click

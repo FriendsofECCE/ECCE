@@ -118,6 +118,10 @@ public:
     void loadBeadRows();
     // Bond cylinder radius of the style atom idx is drawn in (0 if none).
     double displayedBondRadius(int idx);
+    // Colour (sRGB) and opacity of atom idx as its display style draws it:
+    // the style's own colour node (Block Color, Atom Charge, ...) or the
+    // element colours.
+    void displayedAtomColor(int idx, float rgba[4]);
     // Display-only copies of atoms on the cell's corners, edges and faces
     // at their equivalent boundary positions (#859); number drawn.
     void updateCellImages();

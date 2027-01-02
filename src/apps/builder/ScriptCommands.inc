@@ -165,6 +165,7 @@
 {"fragmentpanel", TAB_SCRIPT},
 {"fragments", TAB_SCRIPT},
 {"framesize", TAB_SCRIPT},
+{"gltf", TAB_SCRIPT},
 {"gmxa", TAB_SCRIPT},
 {"gridfaces", SCENE_SCRIPT},
 {"gridnuclei", SCENE_SCRIPT},

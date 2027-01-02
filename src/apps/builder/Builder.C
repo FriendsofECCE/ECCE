@@ -246,6 +246,7 @@ using std::vector;
 #include "wxviz/VizStyleChooser.H"
 #include "tdat/DisplayDescriptor.H"
 #include "wxviz/PovrayCmd.H"
+#include "wxviz/GltfWriter.H"
 #include "wxviz/RenderFileCmd.H"
 #include "wxviz/SelectionPanel.H"
 
@@ -311,6 +312,7 @@ IMPLEMENT_CLASS( Builder, BuilderGUI )
 BEGIN_EVENT_TABLE( Builder, BuilderGUI )
     EVT_MENU( ID_SAVE_IMAGE, Builder::OnSaveImageClick )
     EVT_MENU( ID_EXPORT_STRUCTURE, Builder::OnExportStructureClick )
+    EVT_MENU( ID_EXPORT_GLTF, Builder::OnExportGltfClick )
     EVT_MENU( ID_MODE_SELECT, Builder::OnModeClick )
     EVT_MENU( ID_MODE_ROTATE, Builder::OnModeClick )
     EVT_MENU( ID_MODE_TRANSLATE, Builder::OnModeClick )
@@ -7092,6 +7094,37 @@ void Builder::OnExportStructureClick(wxCommandEvent&)
     fn.SetExt(fd.GetFilterIndex() == 1 ? "pdb" : fd.GetFilterIndex() == 2 ? "xyz" : "gro");
   const string err = exportStructure(string(fn.GetFullPath().ToUTF8()));
   if (!err.empty()) showMessage("Export Structure: " + err, true);
+}
+
+
+string Builder::exportGltf(const string& path, string *summary)
+{
+  if (!p_viewer || !getSG()) return "no 3-D view";
+  const ViewerScene scene = ViewerScene::collect(p_viewer->getTopNode(), getSG());
+  if (summary) *summary = scene.summary();
+  const wxSize size = p_viewer->GetSize();
+  const float aspect = size.GetHeight() > 0 ? (float)size.GetWidth() / size.GetHeight() : 1.0f;
+  return GltfWriter::write(path, scene, GltfWriter::viewOf(p_viewer->getCamera(), aspect,
+                                                           p_viewer->getBackgroundColor()));
+}
+
+
+/**
+ * File > Export glTF Scene...: what the 3-D view shows, as meshes with
+ * materials, to be rendered or animated in Blender.
+ */
+void Builder::OnExportGltfClick(wxCommandEvent&)
+{
+  ExportFileDialog fd(this, _("Export glTF Scene"), p_calculation ? p_calculation->getURL().getFilePathTail() : string(), "scene",
+                      "glTF binary (*.glb)|*.glb");
+  if (fd.ShowModal() != wxID_OK) return;
+  wxFileName fn(fd.GetPath());
+  if (fn.GetExt().empty()) fn.SetExt("glb");
+  string summary;
+  const string err = exportGltf(string(fn.GetFullPath().ToUTF8()), &summary);
+  fprintf(stderr, "BUILDER: export glTF %s: %s\n", (const char*)fn.GetFullPath().ToUTF8(),
+          err.empty() ? summary.c_str() : err.c_str());
+  if (!err.empty()) showMessage("Export glTF Scene: " + err, true);
 }
 
 

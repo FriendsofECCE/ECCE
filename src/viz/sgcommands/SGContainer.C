@@ -2347,6 +2347,33 @@ double SGContainer::displayedSphereRadius(int idx)
    return 0.0;
 }
 
+void SGContainer::displayedAtomColor(int idx, float rgba[4])
+{
+   rgba[0] = rgba[1] = rgba[2] = 0.7f;
+   rgba[3] = 1.0f;
+   SGFragment *frag = getFragment();
+   if (!frag || idx < 0 || idx >= (int)frag->numAtoms()) return;
+   const ChemColor *src = p_colors;
+   DisplayStyle style = frag->atomRef(idx)->displayStyle();
+   for (size_t k = 0; k < p_displayDescs.size() && k < p_displayParams.size(); k++) {
+      if (style.getName() != p_displayDescs[k].getName()) continue;
+      rgba[3] = p_displayParams[k]->atomOpacity.getValue();
+      SoGroup *g = (int)k < p_dynamicStyles->getNumChildren() ?
+         dynamic_cast<SoGroup*>(p_dynamicStyles->getChild(k)) : 0;
+      ChemColor *cc = g && g->getNumChildren() > 0 ?
+         dynamic_cast<ChemColor*>(g->getChild(0)) : 0;
+      if (cc && cc->atomColor.getNum() > 0) src = cc;
+      break;
+   }
+   int ci = frag->getAtomIndex(idx);
+   if (src->atomColorBinding.getValue() == ChemColor::ATOM_OVERALL) ci = 0;
+   else if (src->atomColorBinding.getValue() == ChemColor::ATOM_PER_ATOM) ci = idx;
+   if (ci >= 0 && ci < src->atomColor.getNum()) {
+      const SbColor c = src->atomColor[ci];
+      rgba[0] = c[0]; rgba[1] = c[1]; rgba[2] = c[2];
+   }
+}
+
 void SGContainer::updateNMVecStarts()
 {
    SoSwitch *root = getNMVecRoot();

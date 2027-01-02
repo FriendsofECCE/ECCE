@@ -629,6 +629,19 @@ Pictures saved with ECCE 9.6.0 to 9.7.2, mostly at 1x and 2x, can lack small
 atoms: those narrower than about 1 % of the picture, for example in a large
 protein, a crystal or a box of solvent. Save such a picture again.
 
+## Exporting the 3-D scene for Blender
+
+**File > Export glTF Scene (.glb)...** writes what the 3-D view shows as a
+3-D scene in the glTF 2.0 format, one `.glb` file, for rendering or animating
+in Blender (**File > Import > glTF 2.0**) or another 3-D program. Atoms are
+spheres with the radii and colours of the view, named by element and number
+(O1, H2, ...), bonds are cylinders named by their atoms (O1-H2), and orbital
+lobes, densities, polyhedra, arrows and the cell are meshes with their own
+colours; transparent surfaces stay transparent. One unit in the file is one
+ångström. The scene is turned so that the file's camera, named View, sees it
+as the 3-D view shows it. Text such as atom labels and measurements, and the
+cartoon and ribbon styles of proteins, are not exported.
+
 ## Next steps
 
 To run a calculation yourself, continue with [Machines](machines.md) and
