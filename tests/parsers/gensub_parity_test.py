@@ -140,6 +140,16 @@ DIVERGENCES = (
     # fraction, so 7 processors on 3 nodes ask for 3 per node.
     ('A', b'select=3:ncpus=2.33333333333333', b'select=3:ncpus=3'),
     ('A', b'nodes=3:ppn=2.33333333333333', b'nodes=3:ppn=3'),
+    # The Launcher's memory is per node: PBS and Moab mem= take the whole job
+    # ($jobMemory), LSF -M each process in MB ($taskMemory); the queue cases
+    # ask for 2000 MB on 1 node x 1 process (A) or 2 nodes x 8 processes (B, C).
+    ('A', b'#BSUB -M 2000\n', b'#BSUB -M 2000MB\n'),
+    ('B', b'#BSUB -M 2000\n', b'#BSUB -M 500MB\n'),
+    ('C', b'#BSUB -M 2000\n', b'#BSUB -M 500MB\n'),
+    ('B', b'#PBS -l mem=2000mb\n', b'#PBS -l mem=4000mb\n'),
+    ('C', b'#PBS -l mem=2000mb\n', b'#PBS -l mem=4000mb\n'),
+    ('B', b'#MSUB -l mem=2000mb\n', b'#MSUB -l mem=4000mb\n'),
+    ('C', b'#MSUB -l mem=2000mb\n', b'#MSUB -l mem=4000mb\n'),
     # #1469: a conformer search's $hostguest block; both parts of the best
     # conformer are relaxed apart and every frame carries their energies.
     ('B', b'rm -f crest.xyz solvent.xyz\nawk \'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n',
