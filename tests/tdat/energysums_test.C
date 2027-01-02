@@ -122,6 +122,20 @@ int main()
   r.electrons = 3;
   check(cellVoltage(r, &volt) && std::fabs(volt + 2.2676) < 1e-4, "charging: the sign turns", "");
 
+  // One code and method name ("RDFT") for two functionals: the functional
+  // itself has to be compared, or B3LYP and M06-2X subtract without a word.
+  EnergyTerm b3 = donor, m06 = acceptor;
+  b3.xc = "B3LYP (hybrid)";
+  m06.xc = "M06-2X (hybrid meta-GGA)";
+  vector<EnergyTerm> mixedA = {b3}, mixedB = {m06};
+  r = sumEnergies(mixedA, mixedB);
+  check(has(sumNotes(r), "The functional differs: A B3LYP (hybrid), B M06-2X"),
+        "B3LYP against M06-2X: the functional differs", sumNotes(r));
+  m06.xc = b3.xc;
+  mixedB = {m06};
+  r = sumEnergies(mixedA, mixedB);
+  check(!has(sumNotes(r), "functional"), "one functional: no warning", sumNotes(r));
+
   vector<EnergyTerm> one = {donor};
   r = sumEnergies(one, b);
   check(!r.balanced && !has(sumNotes(r), "Use +"),

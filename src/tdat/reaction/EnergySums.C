@@ -109,18 +109,33 @@ SumResult sumEnergies(const vector<EnergyTerm>& a, const vector<EnergyTerm>& b)
         r.warnings.push_back(e.state.name + " gives a heat of formation, not "
                              "a total energy.");
       if (e.scanned) scans[i] = true;
+      // ecce-thermo and the codes skip an imaginary mode, so H and G miss it.
+      if (e.imaginary > 0)
+        r.warnings.push_back(e.state.name + ": " + std::to_string(e.imaginary) +
+                             (e.imaginary == 1 ? " imaginary frequency" : " imaginary frequencies") +
+                             ", so it is not a minimum; its H and G leave " +
+                             (e.imaginary == 1 ? "that mode" : "those modes") + " out.");
     }
   if (scans[0] != scans[1])
     r.warnings.push_back("One side has the last point of a relaxed scan, the "
                          "other does not.");
 
-  const struct { const char *what; Getter get; } d[4] = {
+  // Gaussian and NWChem name every functional "RDFT", so the functional is
+  // compared on its own.
+  const struct { const char *what; Getter get; } d[5] = {
     {"code", [](const EnergyTerm& e) { return e.code; }},
     {"method", [](const EnergyTerm& e) { return e.state.method; }},
     {"basis set", [](const EnergyTerm& e) { return e.state.basis; }},
     {"dispersion correction",
-     [](const EnergyTerm& e) { return noneName(e.dispersion); }}};
-  for (int i = 0; i < 4; i++)
+     [](const EnergyTerm& e) { return noneName(e.dispersion); }},
+    {"functional", [](const EnergyTerm& e) {
+       // Density fitting is already in the method, so it is not said twice.
+       const string fit = " (density fitting)";
+       string x = e.xc;
+       if (x.size() >= fit.size() && x.compare(x.size() - fit.size(), fit.size(), fit) == 0)
+         x.erase(x.size() - fit.size());
+       return x; }}};
+  for (int i = 0; i < 5; i++)
     if (distinctCount(a, b, d[i].get) > 1)
       r.warnings.push_back(string("The ") + d[i].what + " differs: A " +
           valuesOf(a, d[i].get) + ", B " + valuesOf(b, d[i].get) + ".");
@@ -336,7 +351,8 @@ string sumTable(const SumResult& r, bool full)
     if (w.label.compare(0, 1, "G") == 0) gr = &w;
   }
   if (r.balanced && hr && gr && hr->available && gr->available && r.gTemperature > 0) {
-    const double dS = (hartreeTo(hr->delta(), EU_KJ) - hartreeTo(gr->delta(), EU_KJ)) *
+    const double dH = r.haveTreatmentH ? r.treatmentHb - r.treatmentHa : hr->delta();
+    const double dS = (hartreeTo(dH, EU_KJ) - hartreeTo(gr->delta(), EU_KJ)) *
                       1000.0 / r.gTemperature;
     t += padRight("S" + gr->label.substr(1), LW) + padLeft("", 2 * AW) +
          padLeft(full ? num(dS, 10) : num(dS, 1), DW) + "  J/(K mol)\n";
