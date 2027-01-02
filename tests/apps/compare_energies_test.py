@@ -19,6 +19,7 @@ another code; C without a final energy.  The ECCE_TEST_ORGANIZER hook
 - functional and dispersion as Gaussian and NWChem store them: either one
   differing warns, greyed-out settings are not compared;
 - Head-Gordon: the S row is ecce-thermo's delta S for that treatment;
+- a species with an imaginary frequency is named in a warning;
 - the dialog shows the same table and notes in its two areas, and its Copy
   text keeps full precision.
 
@@ -178,6 +179,9 @@ def run(display, pngs):
         c = makeCalc(project, "water-c", None, "NWChem")
         ua, ub, uc = ("file://" + p for p in (a, b, c))
         tua, tub, ref = thermoCase(display, project, data)
+        # A saddle point, as planar s-cis butadiene is: one imaginary mode.
+        import thermo_panel_test as tp
+        usad = "file://" + tp.makeThermoCalc(project, "saddle", [-127.0] + SOFT_A[1:])
         uf, uf2 = makeFitted(project, "water-fitted"), makeFitted(project, "water-fitted-2")
         # Functional and dispersion under the keys Gaussian and NWChem use.
         ux = makeLevel(project, "water-b3lyp-d3", "B3LYP (hybrid)", "Grimme D3(BJ)")
@@ -203,6 +207,7 @@ def run(display, pngs):
                 "compareenergies %s %s" % (ux, um),
                 "compareenergies %s %s" % (uo1, uo2),
                 "compareenergies %s %s head-gordon" % (tua, tub),
+                "compareenergies %s %s stored" % (usad, tub),
                 "comparedialog %s %s %s" % (ua, uf, os.path.join(pngs, "compare-fitted.png")),
                 # One setting for all windows (#1512): the default, a choice made
                 # while the window is open, and the next window.
@@ -224,10 +229,10 @@ def run(display, pngs):
             return
         ab = answers(log, "compareenergies")
         dlg = answers(log, "comparedialog")
-        thermo, fitted, level, hg = ab[3:5], ab[5:7], ab[7:10], ab[10:]
+        thermo, fitted, level, hg, sad = ab[3:5], ab[5:7], ab[7:10], ab[10:11], ab[11:]
         ab = ab[:3]
         if not check(len(ab) == 3 and len(dlg) == 5 and len(thermo) == 2 and len(fitted) == 2 and
-                     len(level) == 3 and len(hg) == 1, "every command answered",
+                     len(level) == 3 and len(hg) == 1 and len(sad) == 1, "every command answered",
                      run_tests._tail(log, 30)):
             return
         for line in ab + fitted + dlg:
@@ -285,6 +290,12 @@ def run(display, pngs):
         want = ref["deltaS_J_mol_K"]["head-gordon"]
         check(len(got) == 1 and abs(float(got[0]) - want) < 0.15,
               "Head-Gordon: delta S equals ecce-thermo's", "%r vs %.2f" % (line, want))
+        # As ecce-rate does: a species that is not a minimum is named, and its
+        # H and G lack the imaginary mode.
+        check("Warning: saddle: 1 imaginary frequency, so it is not a minimum; "
+              "its H and G leave that mode out." in sad[0],
+              "a species with an imaginary frequency is named", sad[0])
+        check("imaginary" not in thermo[0], "minima only: nothing about imaginary modes", thermo[0])
         check("density fitting" in dlg[1] and os.path.exists(os.path.join(pngs, "compare-fitted.png")),
               "the dialog names density fitting", dlg[1])
         spread = ref["spread_kJ_per_mol"]
