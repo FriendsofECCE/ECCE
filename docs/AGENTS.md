@@ -119,15 +119,15 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom`
 `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra` `polymer`
 `popup` `poses` `progress` `propchange` `propertyitem` `pullcsv` `quit`
-`receptor` `refine` `refinecancel` `refinestate` `replacegroup`
+`receptor` `refine` `refinecancel` `refinestate` `refinewait` `replacegroup`
 `replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
 `rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
 `savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
 `scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
 `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
-`selectbonds` `selectelem` `selection` `selectnub` `sethome` `showh`
-`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
+`selectbonds` `selectelem` `selection` `selectnub` `setelement` `sethome`
+`showh` `showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
 `spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
 `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
 `umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
