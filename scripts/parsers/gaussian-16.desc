@@ -412,13 +412,23 @@ Frequency=all
 End=SavETr:
 [END]
 
+# Every table, in order: an open-shell run repeats it per spin under a banner,
+# and "last" would be the beta spin's.  The banner entry makes the script skip
+# the table that follows it; a later geometry's total table replaces NPA.
 [NPA]
 Script=gaussian-16.npa
 Begin= Summary of Natural Population Analysis
 Skip=1
-Frequency=last
-Release=Link1:  Proceeding to internal job step number
+Frequency=all
 End=\* Total \*
+[END]
+
+[NPASPIN]
+Script=gaussian-16.npa
+Begin=^\s*\*{5,}\s+(Alpha|Beta)\s+spin orbitals\s+\*{5,}
+Frequency=all
+Skip=0
+Lines=1
 [END]
 
 [FERMICON]
