@@ -136,6 +136,20 @@ DIVERGENCES = (
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
     ('C', b'Illegal division by zero at gensub line 487.',
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    # Processors per node is a whole count: PBS and Moab refuse Perl's
+    # fraction, so 7 processors on 3 nodes ask for 3 per node.
+    ('A', b'select=3:ncpus=2.33333333333333', b'select=3:ncpus=3'),
+    ('A', b'nodes=3:ppn=2.33333333333333', b'nodes=3:ppn=3'),
+    # The Launcher's memory is per node: PBS and Moab mem= take the whole job
+    # ($jobMemory), LSF -M each process in MB ($taskMemory); the queue cases
+    # ask for 2000 MB on 1 node x 1 process (A) or 2 nodes x 8 processes (B, C).
+    ('A', b'#BSUB -M 2000\n', b'#BSUB -M 2000MB\n'),
+    ('B', b'#BSUB -M 2000\n', b'#BSUB -M 500MB\n'),
+    ('C', b'#BSUB -M 2000\n', b'#BSUB -M 500MB\n'),
+    ('B', b'#PBS -l mem=2000mb\n', b'#PBS -l mem=4000mb\n'),
+    ('C', b'#PBS -l mem=2000mb\n', b'#PBS -l mem=4000mb\n'),
+    ('B', b'#MSUB -l mem=2000mb\n', b'#MSUB -l mem=4000mb\n'),
+    ('C', b'#MSUB -l mem=2000mb\n', b'#MSUB -l mem=4000mb\n'),
     # #1469: a conformer search's $hostguest block; both parts of the best
     # conformer are relaxed apart and every frame carries their energies.
     ('B', b'rm -f crest.xyz solvent.xyz\nawk \'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n',
@@ -414,6 +428,17 @@ genionRun() {
 '''),
 )
 
+# Divergences in what GENSUB_DUMP_CONFIG and GENSUB_EXPLAIN print (stdout): the
+# submit.site blocks themselves. Kept apart so that no rule for a job script
+# can patch a printed config.
+STDOUT_DIVERGENCES = (
+    # The per-job and per-process memory of the PBS, Moab and LSF blocks.
+    ('A', br'#BSUB -M $memory\n#BSUB -P', br'#BSUB -M $taskMemoryMB\n#BSUB -P'),
+    ('A', b'#PBS -l mem=$memorymb', b'#PBS -l mem=$jobMemorymb'),
+    ('A', b'#MSUB -l mem=$memorymb', b'#MSUB -l mem=$jobMemorymb'),
+)
+DIVERGENCES += STDOUT_DIVERGENCES
+
 
 # A stored example names the computer that made it, which is another one after
 # each regeneration.  The generator only looks up CONFIG.<name> and prints the
@@ -450,7 +475,13 @@ def diverged(case, want, applied):
         if stage == case['stage'] and before in stderr:
             stderr = stderr.replace(before, after)
             applied.add(index)
-    return dict(want, files=files, stderr=encoded(stderr))
+    stdout = base64.b64decode(want['stdout'])
+    first = len(DIVERGENCES)-len(STDOUT_DIVERGENCES)
+    for index, (stage, before, after) in enumerate(STDOUT_DIVERGENCES, first):
+        if stage == case['stage'] and before in stdout:
+            stdout = stdout.replace(before, after)
+            applied.add(index)
+    return dict(want, files=files, stderr=encoded(stderr), stdout=encoded(stdout))
 
 
 def gensub_block(name):

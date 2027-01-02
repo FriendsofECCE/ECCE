@@ -23,6 +23,12 @@ def numeric(value):
     return number(value.decode('latin1'))
 
 
+def no_amount(value):
+    """True for an amount left empty or 0 (0.0, -0): the user lets the
+    code choose, so the directive is left out rather than asking for 0."""
+    return re.fullmatch(rb'\s*[+-]?(0+\.?0*|\.0+)?\s*', value or b'') is not None
+
+
 def scalar(value):
     return ('%.15g' % value).encode('ascii')
 

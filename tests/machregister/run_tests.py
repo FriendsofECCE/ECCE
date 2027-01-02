@@ -81,6 +81,22 @@ def main():
             print("FAIL  testGpuLaunchCheck exited %d" % run.returncode)
             return 1
 
+        exe4 = os.path.join(work, "testLaunchMemoryMax")
+        build = subprocess.run(
+            ["g++", "-O0", "-w", "-o", exe4,
+             os.path.join(HERE, "testLaunchMemoryMax.C")],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if build.returncode != 0:
+            print("FAIL  Launcher memory-maximum driver did not compile:\n%s"
+                  % build.stdout.decode("utf-8", "replace"))
+            return 1
+        run = subprocess.run([exe4], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT)
+        print(run.stdout.decode("utf-8", "replace"))
+        if run.returncode != 0:
+            print("FAIL  testLaunchMemoryMax exited %d" % run.returncode)
+            return 1
+
         print("PASS")
         return 0
     finally:

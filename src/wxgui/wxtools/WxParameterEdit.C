@@ -224,7 +224,7 @@ void WxParameterEdit::setRange(int vmin, int vmax)
     p_rangeStaticText->GetTextExtent(s, &w, &h);
     p_rangeStaticText->SetMinSize(wxSize(w, -1));
 
-    int numChars = (int)(ceil(log10((double)(vmax))));
+    int numChars = (int)(ceil(log10((double)max(vmax, 1))));
     numChars = max(numChars, 3);
 
     p_valueSpinCtrl->GetTextExtent("0", &w, &h);

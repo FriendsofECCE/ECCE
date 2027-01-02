@@ -3874,7 +3874,8 @@ text and its **Check** names keys ECCE does not read. Copy a file to
 that is not registered stops ECCE from starting.
 
 Placeholders in request lines and commands: `$nodes`, `$totalprocs`, `$ppn`,
-`$wallTime`, `$memory`/`$memoryM`, `$account`, `$queue`, `$scratchDir`. A request
+`$wallTime`, `$memory`/`$memoryM` (per node, MB), `$jobMemory` (times `$nodes`),
+`$taskMemory` (`$jobMemory` / `$totalprocs`), `$account`, `$queue`, `$scratchDir`. A request
 line whose placeholder is empty is left out. Placeholders do not work in
 environment variables.
 

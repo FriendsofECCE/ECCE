@@ -257,12 +257,15 @@ over the site's.
 
 Variables you can use:
 
-`$account` `$code` `$ecceDir` `$host` `$infile` `$inFile` `$memory`
-`$memoryMw` `$nodes` `$outfile` `$outFile` `$ppn` `$queue` `$runDir`
-`$scratchDir` `$submitFile` `$totalprocs` `$USER` `$wallTime` `$wallHrMin`
+`$account` `$code` `$ecceDir` `$host` `$infile` `$inFile` `$jobMemory` `$memory`
+`$nodes` `$outfile` `$outFile` `$ppn` `$queue` `$runDir`
+`$scratchDir` `$submitFile` `$taskMemory` `$totalprocs` `$USER` `$wallTime` `$wallHrMin`
 `$wallSeconds`
 
 `$wallTime` is `H:M:00` and is not zero-padded; `$wallHrMin` is `H:M`.
+`$memory` is the Launcher's memory per node in MB; `$jobMemory` is that times
+`$nodes` (PBS and Moab `mem=` are for the whole job) and `$taskMemory` is
+`$jobMemory` divided by `$totalprocs` (LSF `-M` is per process).
 
 Supported queue managers: **Slurm**, PBS (OpenPBS/PBS Pro), LSF, Moab, SGE,
 HTCondor, and Shell (run directly, no scheduler).

@@ -724,7 +724,11 @@ class Gensub:
             self.fail('Node count is 0: set Nodes to 1 or more', 487)
         vals = dict(v)
         # Processors per node is a whole count: an uneven split rounds up.
-        vals.update(ppn=pstr(math.ceil(number(pstr(v['totalprocs']))/number(pstr(v['nodes'])))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='',
+        # NaN or Inf (an unparsable count) is written as Perl writes it.
+        ppn = number(pstr(v['totalprocs']))/number(pstr(v['nodes']))
+        if math.isfinite(ppn):
+            ppn = float(math.ceil(ppn))
+        vals.update(ppn=pstr(ppn), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='',
                     gpus=v['gpus'] or '')
         if number(pstr(v['threads'])) > 1:
             vals.update(tasksPerNode=pint((v['mpiRanks']+number(pstr(v['nodes']))-1)/number(pstr(v['nodes']))), cpusPerTask=v['threads'])
@@ -732,7 +736,14 @@ class Gensub:
         if match:
             h, m, s = map(int, match.groups())
             vals['wallSeconds'] = h*3600+m*60+s
-        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 scratchSpace submitFile mdSystemName mdCalcName gpuType gpus').split()
+        # The Launcher's memory is per node (MB). PBS and Moab take mem= for
+        # the whole job, LSF -M for each process: the same amount per node
+        # becomes $jobMemory and $taskMemory.
+        mem, nodes, procs = (number(pstr(v[k])) for k in ('memory', 'nodes', 'totalprocs'))
+        if mem > 0:
+            vals['jobMemory'] = pint(mem * nodes)
+            vals['taskMemory'] = pint(mem * nodes // procs) if procs > 0 else ''
+        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 jobMemory taskMemory scratchSpace submitFile mdSystemName mdCalcName gpuType gpus').split()
         original = text.split('\n')
         for key in names:
             text = re.sub(r'\$'+key, lambda m: pstr(vals.get(key, '')), text, flags=0 if key == 'host' else re.I | re.ASCII)

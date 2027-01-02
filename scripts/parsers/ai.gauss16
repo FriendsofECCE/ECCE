@@ -8,7 +8,7 @@ import re
 import shutil
 import sys
 
-from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from ai_common import Generator, GeneratorError, WS, no_amount, numeric, scalar, main
 from atom_basis import gaussianAtomBasis
 from cpfrag import cpPlan, fragmentGuess
 from pertab import symbol_to_number
@@ -68,6 +68,14 @@ class Gaussian16(Generator):
         if clear:
             self.line = b''
         return b''
+
+    # Memory 0 or empty lets Gaussian choose: no %Mem line at all.
+    # None hands any other value to the template unchanged.
+    def MemorySize(self, value=b''):
+        if no_amount(value):
+            self.line = b''
+            return b''
+        return None
 
     # %OldChk reads the staged guess copy and %Chk writes a new file, so the
     # guess is never overwritten. The fixed names are independent of the
