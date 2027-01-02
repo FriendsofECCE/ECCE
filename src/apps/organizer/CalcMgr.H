@@ -629,6 +629,9 @@ public:
   // TreeCtrl drag and drop related functions
   wxDragResult dropInTree( const vector<EcceURL> & urls,
                            wxCoord x, wxCoord y, wxDragResult def );
+  wxDragResult dropOnNode(const vector<EcceURL> & urls,
+                          WxResourceTreeItemData *target, wxDragResult def);
+  void dropFailed(const string& msg, const string& title);
   void enableTreeDropHighlight(bool flag, wxCoord x = 0, wxCoord y = 0);
   bool canDropOnTree(wxCoord x, wxCoord y);
 

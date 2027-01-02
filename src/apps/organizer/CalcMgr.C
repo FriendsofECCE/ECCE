@@ -1371,6 +1371,22 @@ void CalcMgr::runTestCommand(const string& line)
           const string why = transferTo(a == "cut", hookURL(c));
           outcome = why.empty() ? "ok" : "refused: " + why;
         }
+      } else if (sub == "drop") {
+        // "server drop move|copy SOURCE-URL FOLDER-URL": a drag of SOURCE onto
+        // FOLDER's tree node.  Answers what the drop became (move, copy,
+        // cancel) and the text of any dialog it would have shown.
+        WxResourceTreeItemData *to = findNode(hookURL(c), false, true);
+        if (!to) outcome = "error: no such folder";
+        else {
+          p_pasteMessage.clear();
+          const wxDragResult r = dropOnNode(vector<EcceURL>(1, hookURL(b)), to,
+                                            a == "move" ? wxDragMove : wxDragCopy);
+          outcome = r == wxDragMove ? "move" : r == wxDragCopy ? "copy" : "cancel";
+          string flat = p_pasteMessage;
+          std::replace(flat.begin(), flat.end(), '\n', ' ');
+          if (!flat.empty()) outcome += ": " + flat;
+          p_pasteMessage.clear();
+        }
       }
     } else if (command == "examples") {
       // File > Open Example Calculations
@@ -19429,6 +19445,15 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
   WxResourceTreeItemData * target = dynamic_cast<WxResourceTreeItemData*>
     (p_treeCtrl->GetItemData(id));
 
+  return dropOnNode(urls, target, def);
+}
+
+
+//  The drop itself, on a tree node (dropInTree's hit test, or the test hook).
+wxDragResult CalcMgr::dropOnNode(const vector<EcceURL> & urls,
+                                 WxResourceTreeItemData *target,
+                                 wxDragResult def)
+{
   // Check if dropped target exists
   if (target == 0 || target->getUrl().toString().empty())
     return wxDragCancel;
@@ -19481,9 +19506,7 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
       const string why = copyAcrossTrees(sourceUrl, targetUrl,
                                          def == wxDragMove, true, made);
       if (!why.empty()) {
-        ewxMessageDialog dlg(this, why, def == wxDragMove ? "Move Failed!" : "Copy Failed!",
-                             wxOK|wxICON_EXCLAMATION, wxDefaultPosition);
-        dlg.ShowModal();
+        dropFailed(why, def == wxDragMove ? "Move Failed!" : "Copy Failed!");
         def = wxDragCancel;
         break;
       }
@@ -19493,17 +19516,19 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
     if (def == wxDragMove && !sourceUrl.isLocal())
       def = wxDragCopy;
 
-    if (def == wxDragMove && refuseMoveOfActiveJob(source, "Move"))
-      continue;
+    if (def == wxDragMove) {
+      const string busy = activeJobRefusal(source, "Move");
+      if (!busy.empty()) {
+        dropFailed(busy, "Move Not Allowed");
+        continue;
+      }
+    }
     if (def == wxDragMove) {
       if (source->move(newUrl)) {
         notifyRename(sourceUrl.toString(), newUrl.toString(), "");
       }
       else {
-        ewxMessageDialog dlg(this, source->messages(),
-                             "Move Failed!", wxOK|wxICON_EXCLAMATION, 
-                             wxDefaultPosition);
-        dlg.ShowModal();
+        dropFailed(source->messages(), "Move Failed!");
         def = wxDragCancel;
         break;
       }
@@ -19513,10 +19538,7 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
         notifyCreate(newUrl.toString());
       }
       else {
-        ewxMessageDialog dlg(this, source->messages(),
-                             "Copy Failed!", wxOK|wxICON_EXCLAMATION, 
-                             wxDefaultPosition);
-        dlg.ShowModal();
+        dropFailed(source->messages(), "Copy Failed!");
         def = wxDragCancel;
         break;
       }
@@ -19535,6 +19557,19 @@ wxDragResult CalcMgr::dropInTree( const vector<EcceURL> & urls,
 
   stopDisabler();
   return def;
+}
+
+
+//  A drop's failure: a dialog, or under ECCE_TEST_ORGANIZER the hook's text.
+void CalcMgr::dropFailed(const string& msg, const string& title)
+{
+  if (getenv("ECCE_TEST_ORGANIZER")) {
+    p_pasteMessage += (p_pasteMessage.empty() ? "" : "\n") + msg;
+    return;
+  }
+  ewxMessageDialog dlg(this, msg, title, wxOK|wxICON_EXCLAMATION,
+                       wxDefaultPosition);
+  dlg.ShowModal();
 }
 
 
