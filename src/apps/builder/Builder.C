@@ -312,7 +312,6 @@ IMPLEMENT_CLASS( Builder, BuilderGUI )
 BEGIN_EVENT_TABLE( Builder, BuilderGUI )
     EVT_MENU( ID_SAVE_IMAGE, Builder::OnSaveImageClick )
     EVT_MENU( ID_EXPORT_STRUCTURE, Builder::OnExportStructureClick )
-    EVT_MENU( ID_EXPORT_GLTF, Builder::OnExportGltfClick )
     EVT_MENU( ID_MODE_SELECT, Builder::OnModeClick )
     EVT_MENU( ID_MODE_ROTATE, Builder::OnModeClick )
     EVT_MENU( ID_MODE_TRANSLATE, Builder::OnModeClick )
@@ -707,6 +706,9 @@ bool Builder::Create( wxWindow* parent, bool standalone, wxWindowID id,
     Bind(wxEVT_MENU, [this](wxCommandEvent& ev) { ev.Skip(); focusView(); }, id);
   Bind(wxEVT_MENU, [this](wxCommandEvent& ev) { ev.Skip(); focusView(); },
        ID_LIGAND_FIRST, ID_LIGAND_FIRST + 15);
+  //  Bound here, not in the event table: the table is filled during static
+  //  initialisation, possibly before BuilderGUI.C has given its ids values.
+  Bind(wxEVT_MENU, &Builder::OnExportGltfClick, this, ID_EXPORT_GLTF);
   //  Key events go to the focused child (the 3-D canvas), never the frame,
   //  so Delete is an accelerator: deleteKey leaves editable text fields alone.
   //  The same holds for the File/Select/Mode menu shortcuts (Ctrl+S did

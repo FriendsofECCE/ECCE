@@ -40,6 +40,7 @@ mopanel compute
 hold 2
 gltf {out}/water-homo.glb
 menu File|Export glTF Scene (.glb)...
+menu File|Export Structure...
 """
 
 SIZES = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
@@ -267,7 +268,8 @@ def main():
                                    "ECCE_EXPORT_DIALOG_ANSWER": menu})
             log = result.log or ""
             for l in log.splitlines():
-                if "BUILDER: gltf" in l or "BUILDER: export glTF" in l:
+                if "BUILDER: gltf" in l or "glTF" in l or "EXPORT dialog" in l or \
+                        "ECCE_VIEWER_SCENE:" in l or "menu File" in l:
                     print("      " + l.strip())
             if "FAIL" in log and re.search(r"FAIL.*(gltf|menu)", log):
                 results.fail("gltf_script", "a scene command failed")
@@ -277,6 +279,11 @@ def main():
             menus = [f for f in os.listdir(menu) if f.endswith(".glb")]
             mdoc = checkFile(os.path.join(menu, menus[0]) if menus else os.path.join(menu, "none.glb"),
                              "gltf menu item", results)
+            # The same route for an older item, for comparison only.
+            print("      menu File|Export Structure... wrote: %s" %
+                  ([f for f in os.listdir(menu) if not f.endswith(".glb")] or "nothing"))
+            if result.crashed or result.returncode not in (None, 0):
+                print("      builder ended with %s" % result.returncode)
             if doc and mdoc and [n.get("name") for n in doc["nodes"]] != \
                     [n.get("name") for n in mdoc["nodes"]]:
                 results.fail("gltf_menu", "the menu item wrote another scene than the script command")
