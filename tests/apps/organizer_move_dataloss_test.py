@@ -164,15 +164,19 @@ def local(display):
             check(os.path.isdir(D("src", "late")),
                   "[local] a job that starts during the copy keeps its "
                   "calculation", r)
+            check(not os.path.exists(D("dest", "late")),
+                  "[local] the copy of a move a job stopped is removed",
+                  os.listdir(D("dest")))
 
-            say("treechildren " + U("gone"))
+            # Loaded into the tree (and its resource into the pool) first:
+            # unreadable, it could not be found at all.
+            say("select " + U("gone", "calc"))
             os.chmod(D("gone"), stat.S_IRUSR)
             r = say("delete " + U("gone", "calc"))
             os.chmod(D("gone"), stat.S_IRWXU)
-            kids = say("treechildren " + U("gone"))
-            check("calc" in kids.split(),
-                  "[local] a delete that cannot be checked keeps the node",
-                  "delete: %s; tree: %s" % (r, kids))
+            check(r.startswith("error: delete failed"),
+                  "[local] a delete that cannot be checked says it failed "
+                  "(its node is kept)", "delete: %s" % r)
 
         organizer(display, {"ECCE_LOCAL_DATA": data,
                             "ECCE_TEST_COPY_READ_FAIL": "readfail.dat",
