@@ -130,7 +130,7 @@ class EcceqmTheoryPanel(EccePanel):
                                                   label="Unrestricted (UHF/UKS)",
                                                   name="ES.Theory.ECCEQM.Unrestricted")
         self.closedNote = wx.StaticText(self,
-                                        label="An unrestricted singlet usually falls back to the restricted solution, unless:")
+                                        label="An unrestricted singlet usually ends up closed-shell, unless:")
         self.broken = EcceCheckBox(self,
                                    label=" Broken-symmetry singlet (diradical, stretched bond)",
                                    name="ES.Theory.ECCEQM.BrokenSymmetry",
@@ -219,7 +219,7 @@ class EcceqmTheoryPanel(EccePanel):
                                             export=1)
             excSizer.AddWidget(self.stateMethod)
             excSizer.AddWidget(wx.StaticText(self,
-                                             label="Unrestricted (needed for an open shell): one list of states. No solvent, no IVO orbitals."))
+                                             label="Unrestricted: one list of states. No solvent, no IVO orbitals."))
             self.panelSizer.Add(excSizer)
         # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
         # without a suitable fitting set.
