@@ -69,10 +69,13 @@ def open_shell(charges, spins):
 FIRST = [-0.48000, 0.16000, 0.16000, 0.16000]
 FINAL = [-0.48669, 0.16224, 0.16222, 0.16223]
 SPIN = [1.08514, -0.02838, -0.02838, -0.02838]
-LOG = (" #P UB3LYP/6-31G* Opt Pop=(NBO,full)\n\n"
+# [ROUTEFLAG] takes the route line and the three after it, so the route is
+# followed by its rule and title as in a real log, not by a table.
+ROUTE = " ----------------------------------------------------------------------\n \n Methyl radical\n \n"
+LOG = (" #P UB3LYP/6-31G* Opt Pop=(NBO,full)\n" + ROUTE
        + open_shell(FIRST, SPIN) + "\n Optimization completed.\n"
        + open_shell(FINAL, SPIN) + "\n Normal termination of Gaussian 16\n")
-CLOSED = (" #P RB3LYP/6-31G* Pop=NPA\n"
+CLOSED = (" #P RB3LYP/6-31G* Pop=NPA\n" + ROUTE
           + table([("O", -0.88855, 8.88855), ("H", 0.44427, 0.55573), ("H", 0.44428, 0.55572)])
           + "\n Normal termination of Gaussian 16\n")
 
