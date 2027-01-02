@@ -358,6 +358,9 @@ def main():
     harness.link(UMB, os.path.join(s.home, "bin", "ecce-umbrella"))
     #  Else ecce-umbrella takes that of an ECCE installed on the computer.
     harness.link(os.path.join(build, "mdanalysis"), os.path.join(s.home, "bin", "mdanalysis"))
+    #  WHAM is ecce-numerics, found beside ecce-umbrella: outside ctest no
+    #  ECCE_NUMERICS points at the build's.
+    harness.link(os.path.join(build, "ecce-numerics"), os.path.join(s.home, "bin", "ecce-numerics"))
     gw = os.path.join(REPO, "packaging", "gateway")
     for name in os.listdir(gw):
         if name.startswith("ecce-"):

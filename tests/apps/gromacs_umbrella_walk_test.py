@@ -144,6 +144,9 @@ def main():
     harness.link(os.path.join(REPO, "scripts", "ecce_umbrella.py"),
                  os.path.join(s.home, "bin", "ecce-umbrella"))
     harness.link(os.path.join(build, "mdanalysis"), os.path.join(s.home, "bin", "mdanalysis"))
+    #  WHAM is ecce-numerics, found beside ecce-umbrella: outside ctest no
+    #  ECCE_NUMERICS points at the build's.
+    harness.link(os.path.join(build, "ecce-numerics"), os.path.join(s.home, "bin", "ecce-numerics"))
     harness.link(os.path.join(REPO, "scripts", "ecce_gmxanalysis.py"),
                  os.path.join(s.home, "bin", "ecce-gmxanalysis"))
     gw = os.path.join(REPO, "packaging", "gateway")

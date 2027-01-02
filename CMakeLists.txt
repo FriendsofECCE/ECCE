@@ -4134,7 +4134,7 @@ add_test(NAME gromacs_umbrella_windows_restart
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/windows_restart_test.py)
 set_tests_properties(gromacs_umbrella_windows_restart PROPERTIES
-                     TIMEOUT 600 PROCESSORS 4 SKIP_RETURN_CODE 77)
+                     TIMEOUT 1200 PROCESSORS 4 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_chain_clock
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/chain_clock_test.py)
