@@ -9,6 +9,8 @@
 #include "wx/wx.h"
 #endif
 
+#include <climits>
+#include <functional>
 #include <iostream>
   using std::cout;
   using std::endl;
@@ -254,6 +256,8 @@ void MDEdBase::startTestHook()
  * title                the window's title
  * size <w> <h>         resize the window (a small screen)
  * scroll-end           scroll the selected page to its bottom
+ * page-top             the selected page: top=<y of its first shown control in the
+ *                      visible area> height=<visible height> scrolled=<y>
  * snap <png>           the window as a PNG
  * quit                 close without asking
  */
@@ -375,6 +379,26 @@ string MDEdBase::runTestCommand(const string& line)
          sw->GetSize().x, sw->GetSize().y, sw->GetVirtualSize().x,
          sw->GetVirtualSize().y, p_notebook->GetSize().x,
          p_notebook->GetSize().y).ToStdString();
+   } else if (cmd == "page-top") {
+      //  Leaf windows only: a panel holding the controls may start higher.
+      wxWindow *page = p_notebook->GetCurrentPage();
+      if (page == 0) return "no page";
+      for (int i = 0; i < 4; i++) { wxYield(); }
+      const int origin = page->ClientToScreen(wxPoint(0, 0)).y;
+      int top = INT_MAX;
+      std::function<void(wxWindow*)> walk = [&](wxWindow *w) {
+         for (wxWindow *c : w->GetChildren()) {
+            if (!c->IsShown()) continue;
+            if (c->GetChildren().empty()) top = std::min(top, c->GetScreenPosition().y - origin);
+            else walk(c);
+         }
+      };
+      walk(page);
+      wxScrolledWindow *sw = dynamic_cast<wxScrolledWindow*>(page);
+      int sx = 0, sy = 0;
+      if (sw != 0) sw->GetViewStart(&sx, &sy);
+      return wxString::Format("top=%d height=%d scrolled=%d", top == INT_MAX ? -1 : top,
+         page->GetClientSize().y, sy).ToStdString();
    } else if (cmd == "snap") {
       return ecceWindowShot(this, wxString::FromUTF8(arg.c_str())) ? "saved"
                                                                   : "not saved";
