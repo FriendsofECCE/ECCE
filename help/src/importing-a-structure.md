@@ -632,20 +632,29 @@ protein, a crystal or a box of solvent. Save such a picture again.
 ## Ray-traced pictures
 
 **File > Ray-traced Image (PNG)...** draws the 3-D view with ECCE's own ray
-tracer, in the manner of PyMOL's `ray`: atoms are exact spheres and bonds exact
-cylinders, the key light from the upper left casts shadows, crevices and
-contacts are darkened by ambient occlusion (transparent orbital and density
-surfaces cast no shadows, as in the view), and edges are smoothed by several
-samples per pixel. Nothing has to be installed, and the picture is the same on
-Linux, Windows and macOS. The dialog asks for:
+tracer, in the manner of PyMOL's `ray` or VMD's Tachyon: atoms are exact spheres
+and bonds exact cylinders, and edges are smoothed by many samples per pixel.
+Nothing has to be installed, and the picture is the same on Linux, Windows and
+macOS. The dialog asks for:
 
-- **Width** and **Height** in pixels (twice the size of the view to begin with;
+- **Look**: Soft (the default) lights the molecule with a broad key light from
+  the upper left that casts soft shadows, darkens crevices and contacts by
+  ambient occlusion, gives glossy highlights, makes the outline of a
+  transparent surface a little denser and fades the back of the scene toward
+  the background (depth cueing). Plain is lit as the view is, without shadows:
+  a sharp copy of the view. Publication is Soft with black outlines and more
+  samples per pixel. Choosing a look sets the boxes below, which can then be
+  changed one by one. Transparent orbital and density surfaces cast no
+  shadows, as in the view.
+- **Width** and **Height** in pixels (twice the size of the view to begin with,
+  the longer side at most 3200;
   the camera is the view's, so a different shape shows more or less at the
   sides).
-- **Quality**: Draft (one sample per pixel, for a quick look), Good (four) or
-  Best (nine, slow for large pictures).
-- **Shadows**, **Ambient occlusion** and **Black outlines** (lines where one
-  object lies in front of another, or against the background).
+- **Quality**: Draft (one sample per pixel, for a quick look), Good (16) or
+  Best (25, slow for large pictures).
+- **Shadows**, **Ambient occlusion**, **Black outlines** (lines where one
+  object lies in front of another, or against the background) and **Depth
+  cueing**.
 - **White background**; otherwise the background of the view.
 
 The picture follows the view: the display style, radii and colours of the
@@ -659,7 +668,8 @@ than half a second shows its progress, and **Cancel** stops it without
 writing a file.
 **File > Save As...** offers the same as the type "Ray-traced image", saved
 into a project. The Trajectory panel's output **Format** "Ray-traced PNG" draws
-each saved frame this way, at Good quality on the background of the view.
+each saved frame this way, in the Soft look at Good quality on the background
+of the view.
 
 POV-Ray files (**File > Save As...**, type POV-Ray) are still written for
 those who render with POV-Ray themselves.

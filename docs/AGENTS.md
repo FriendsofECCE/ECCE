@@ -1004,7 +1004,7 @@ perspective one (it moves the camera along its axis); the shorter window side
 counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
-`raytrace <path.png> [W H] [draft|good|best] [white] [outline] [noshadow] [noao] [cancel]`
+`raytrace <path.png> [W H | 1x..4x] [plain|soft|publication] [draft|good|best] [white] [outline] [noshadow] [noao] [fog|nofog] [cancel]`
 (Builder script, `ECCE_BUILDER_SCRIPT`; a scene script hands it over) is File >
 Ray-traced Image (PNG)... with its dialog answered: ECCE's own ray tracer
 (`src/util/genutil/RayTracer.C`; no POV-Ray or any other program) draws the
@@ -1013,11 +1013,18 @@ exact spheres and cylinders in the styles, radii and colours on show (atom
 opacity too), read from the ChemDisplay nodes; surfaces, polyhedra, arrows and
 cell-image spheres come from the scene graph (`src/wxviz/viewer/RayTraceScene.C`),
 lines (cell edges, mesh surfaces) as thin cylinders in their plain colour.
-Shading: a key light at the upper left with hard shadows (transparent surfaces
-cast none and darken nothing, as in the view), ambient occlusion, a fill light from the
-camera; jittered supersampling with 1, 4 or 9 samples a pixel for draft, good,
-best; `outline` draws black lines where the depth jumps. Without W H the size is
-the view's; the background is the view's unless `white`. Solid surfaces (isosurface
+Looks (the dialog's Look choice; the word sets the look first, the other words
+change it): `soft` (the default) has an area key light at the upper left with soft
+shadows, ambient occlusion over a few Angstrom, glossy highlights, a fill light,
+slightly more vivid colours, a denser rim on transparent surfaces and depth cueing
+(`nofog` turns it off); `plain` is lit as the viewer is, no shadows, occlusion or
+fog (a sharp copy of the view); `publication` is soft with outlines and best quality.
+Transparent surfaces cast no shadow and darken nothing, as in the view. Jittered
+supersampling with 1, 16 or 25 samples a pixel for draft, good, best; `outline`
+draws black lines where the depth jumps (2-3 px at twice the view's size).
+Without W H the size is twice the view's (`1x`..`4x` for another multiple; the
+longer side held to 3200 px), as the dialog offers; the background is the view's
+unless `white`. Solid surfaces (isosurface
 lobes) show only their front faces, as GL culls them; lobe colours come from
 their own packed vertex colours. Multiple bonds are drawn as the view draws them
 (ChemDisplay::getBondPieces), atom labels and SoText2 text as a 2-D overlay.
@@ -1026,13 +1033,17 @@ Cancel; `cancel` presses it once the first row is done (log
 `BUILDER: raytrace cancelled`, nothing written). Not drawn: bond labels,
 residue styles (ribbons, tubes), the selection highlight. A picture
 larger than the view recomputes the shown orbital/density on a finer grid first,
-as Save Image does. Log line: `BUILDER: raytrace WxH QUALITY: N primitives, S
+as Save Image does. Log line: `BUILDER: raytrace WxH LOOK QUALITY: N primitives, S
 samples a pixel, T threads, X s`. The picture does not depend on the number of
 threads (random numbers come from the pixel). File > Save As... offers the same
 as the type "Ray-traced image (*.png)", and the Trajectory panel's Output > Format
-has "Ray-traced PNG" (one PNG a frame, `<prefix><step:05>.png`, Good quality, the
+has "Ray-traced PNG" (one PNG a frame, `<prefix><step:05>.png`, the soft look at Good quality, the
 viewer's background; not scriptable, no test). Tests: `raytrace_unit` (the renderer on
-scenes with known pixels) and `tests/apps/raytrace_test.py` (the water example).
+scenes with known pixels) and `tests/apps/raytrace_test.py` (the water example);
+`tests/apps/raytrace_look.py` (not a ctest test) draws benzene, ethene, the water
+HOMO and ibuprofen with its surface in every look beside the viewer's picture, to
+judge by eye; with `ECCE_RAYTRACE_DUMP=<dir>` every ray-traced picture also
+writes its scene there (`raytrace::readScene`), to tune the look outside ECCE.
 
 Layer Builder (`ECCE_BUILDER_SCRIPT`): `pbclayer <field> <value>` sets a field (layers, spacing, shifta, shiftb, ion1/ion2/ion3 with ion1n, ion1q, ion1min and likewise 2 and 3, water, watermin, seed); `pbcpress layers` presses Build Layers. Three ion rows. Test: `tests/apps/pbc_layers_test.py`.
 

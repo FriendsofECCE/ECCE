@@ -26,7 +26,8 @@ import fixture    # noqa: E402
 import run_tests  # noqa: E402
 from ecceqm_builder_test import installLocal   # noqa: E402
 
-CALCS = {"water": os.path.join(HERE, "fixtures", "calc-water-opt")}
+CALCS = {"water": os.path.join(HERE, "fixtures", "calc-water-opt"),
+         "edit": os.path.join(HERE, "fixtures", "calc-water-opt")}
 LOOKS = """saveimage {out}/{name}-viewer.png 1 white
 raytrace {out}/{name}-plain.png plain white
 raytrace {out}/{name}-soft.png white
@@ -50,6 +51,9 @@ hold 2
 """ + LOOKS
 SURFACE = """wait 3000
 background 1 1 1
+select 1 2 3
+key delete
+wait 500
 smiles {smiles}
 wait 2000
 style Ball And Stick
@@ -64,6 +68,12 @@ def main():
     def checkApp(display, name, results, verbose=False):
         folder = os.path.join(fixture.stateDir(), "raytrace-look")
         urls = installLocal(folder, CALCS)
+        # A finished calculation is read-only; ibuprofen replaces the water in a copy.
+        meta = os.path.join(urls["edit"][len("file://"):], ".ecce-meta")
+        with open(meta) as h:
+            text = h.read()
+        with open(meta, "w") as h:
+            h.write(text.replace("ecce:state\t\tComplete", "ecce:state\t\tCreated"))
         os.environ["ECCE_LOCAL_DATA"] = folder
         restore = fixture.settleUpgradeNotices()
         home = os.environ.get("ECCE_TEST_HOME")
@@ -99,7 +109,7 @@ def main():
                                        smiles="CC(C)Cc1ccc(cc1)C(C)C(=O)O"))
             env = dict(env0, ECCE_BUILDER_SCRIPT=script, ECCE_OPEN_PANEL="MOs",
                        ECCE_TEST_DIALOG_CLOSE="1")
-            logs.append(apps.run(display, "builder", args=("-context", urls["water"]),
+            logs.append(apps.run(display, "builder", args=("-context", urls["edit"]),
                                  windowTimeout=240, settle=600, env=env).log or "")
             for f in os.listdir(out):
                 if f.endswith(".png"):
@@ -107,7 +117,7 @@ def main():
             print("pictures in %s: %s" % (dest, " ".join(sorted(os.listdir(dest)))))
             for log in logs:
                 for l in log.splitlines():
-                    if re.search(r"BUILDER: raytrace|FAIL|molsurface shown", l):
+                    if re.search(r"BUILDER: raytrace|FAIL|molsurface shown|BUILDER: smiles|BUILDER: delete", l):
                         print("   ", l.strip()[:300])
         finally:
             restore()

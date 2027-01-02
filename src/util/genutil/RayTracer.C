@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <map>
+#include <tuple>
 #include <thread>
 
 #include "util/RayTracer.H"
@@ -301,7 +303,8 @@ Tracer::Tracer(const Scene &scene, const Options &opt) : p_scene(scene), p_opt(o
   const Vec3 right = normalize(c.du), up = normalize(c.dv);
   const Vec3 centre = c.corner + c.du * 0.5f + c.dv * 0.5f;
   p_back = c.ortho ? -normalize(c.dir) : normalize(c.eye - centre);
-  p_key = normalize(right * -0.45f + up * 0.55f + p_back);
+  p_key = p_soft ? normalize(right * -0.6f + up * 0.7f + p_back * 0.75f)
+                 : normalize(right * -0.45f + up * 0.55f + p_back);
   p_fill = normalize(right * 0.6f - up * 0.25f + p_back);
   p_keyU = normalize(cross(p_key, up));
   p_keyV = cross(p_keyU, p_key);
@@ -670,16 +673,16 @@ Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 
     if (c <= 0) continue;
     if (p_opt.shadows && opaqueHit(Ray{from, L}, INF, sh, h.type, h.index)) continue;
     key += c;
-    gloss += std::pow(std::max(0.0f, dot(s.n, normalize(L + view))), 60.0f);
+    gloss += std::pow(std::max(0.0f, dot(s.n, normalize(L + view))), 80.0f);
   }
   key /= p_shadowSamples;
   gloss /= p_shadowSamples;
   const float ao = ambientOcclusion(from, s.n, h, rng);
   const float fill = std::max(0.0f, dot(s.n, p_fill));
   const float fillGloss = std::pow(std::max(0.0f, dot(s.n, normalize(p_fill + view))), 40.0f);
-  const float sp = 0.55f * gloss + 0.12f * fillGloss * ao;
+  const float sp = 0.6f * gloss + 0.1f * fillGloss * ao;
   spec = Vec3(sp, sp, sp);
-  const float k = 0.36f * ao + 0.56f * key + 0.2f * fill * (0.3f + 0.7f * ao);
+  const float k = 0.42f * ao * ao + 0.52f * key + 0.2f * fill * (0.3f + 0.7f * ao);
   return saturate(s.rgb, 1.2f) * k;
 }
 
@@ -777,6 +780,48 @@ bool Tracer::renderRow(int y, float *rowRgb, float *rowDepth,
   return true;
 }
 
+// Vertex normals for meshes drawn with one normal a face (or none), which
+// the soft light would show as facets: each corner takes the area-weighted
+// mean of the faces meeting at its position that bend less than about 35
+// degrees from its own, so the edges of polyhedra stay sharp.
+bool smoothNormals(std::vector<Triangle> &tris)
+{
+  auto flat = [](const Triangle &t) {
+    if (!t.hasNormals) return true;
+    return dot(t.n[0], t.n[1]) > 0.9999f && dot(t.n[0], t.n[2]) > 0.9999f;
+  };
+  bool any = false;
+  for (const Triangle &t : tris) any = any || flat(t);
+  if (!any) return false;
+  typedef std::tuple<long, long, long> Key;
+  auto key = [](const Vec3 &p) {
+    return Key(std::lround(p.x * 1e4f), std::lround(p.y * 1e4f), std::lround(p.z * 1e4f));
+  };
+  std::vector<Vec3> faceN(tris.size());
+  std::map<Key, std::vector<unsigned>> at;
+  for (unsigned i = 0; i < tris.size(); i++) {
+    if (!flat(tris[i])) continue;
+    faceN[i] = cross(tris[i].p[1] - tris[i].p[0], tris[i].p[2] - tris[i].p[0]);
+    for (int k = 0; k < 3; k++) at[key(tris[i].p[k])].push_back(i);
+  }
+  for (unsigned i = 0; i < tris.size(); i++) {
+    if (!flat(tris[i])) continue;
+    Triangle &t = tris[i];
+    const Vec3 own = normalize(faceN[i]);
+    for (int k = 0; k < 3; k++) {
+      Vec3 sum;
+      for (unsigned j : at[key(t.p[k])]) {
+        // Faces wound either way belong to the same surface.
+        const float c = dot(normalize(faceN[j]), own);
+        if (std::fabs(c) > 0.8f) sum += faceN[j] * (c < 0 ? -1.0f : 1.0f);
+      }
+      t.n[k] = normalize(sum);
+    }
+    t.hasNormals = true;
+  }
+  return true;
+}
+
 // Black lines on the near side of every jump in depth (silhouettes and
 // overlaps), width pixels wide.
 void outline(std::vector<float> &rgb, const std::vector<float> &depth, int W, int H,
@@ -827,7 +872,18 @@ bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &
     return false;
   }
   const auto t0 = std::chrono::steady_clock::now();
-  Tracer tracer(scene, opt);
+  Scene smoothed;
+  const Scene *use = &scene;
+  if (opt.look != PLAIN) {
+    smoothed.triangles = scene.triangles;
+    if (smoothNormals(smoothed.triangles)) {
+      smoothed.camera = scene.camera;
+      smoothed.spheres = scene.spheres;
+      smoothed.cylinders = scene.cylinders;
+      use = &smoothed;
+    }
+  }
+  Tracer tracer(*use, opt);
   std::vector<float> img((size_t)W * H * 3);
   std::vector<float> depth;
   if (opt.outlines) depth.assign((size_t)W * H, INF);

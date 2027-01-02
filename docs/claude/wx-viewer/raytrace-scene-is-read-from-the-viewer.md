@@ -45,3 +45,8 @@ Save Image.
 Transparent primitives (alpha < 0.99) cast no shadow and occlude no ambient
 light (`Tracer::opaqueHit`): a lobe shadowing the lobe behind it drew a faint
 extra circle and darkened the inner lobe, which the viewer never shows.
+
+A test that compares a ray-traced picture with the viewer's pixel by pixel
+(atom positions, runs across a bond) must ask for `1x plain`: the default is
+twice the view's size and the soft look, whose depth cueing, occlusion and
+more vivid colours move every pixel's colour.
