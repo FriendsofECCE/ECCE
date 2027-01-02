@@ -5441,6 +5441,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_examples_upgrade PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # A flat project the upgrade kept for the user's calculations is theirs.
+  add_test(NAME apps_examples_upgrade_kept
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_upgrade_kept_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_examples_upgrade_kept PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Every General Chemistry example opens in the Viewer, for a new user and
   # after the top-up of a 9.7 copy: the students' first use of ECCE.
   foreach(_arm fresh upgrade)
