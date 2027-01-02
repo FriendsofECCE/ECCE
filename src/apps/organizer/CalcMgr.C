@@ -9455,7 +9455,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "61";
+const char *const kExampleSetVersion = "62";
 
 string treeName(string s)
 {
@@ -10762,8 +10762,7 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"CH3F",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows the polar C-F bond of fluoromethane,"
-     " with the dipole moment pointing along it from the CH3 group towards "
-     "fluorine."},
+     " with the dipole moment along it and fluorine at its negative end."},
     {"CO2",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals "
      "localised. This calculation shows that CO2 has polar C=O bonds but no "
@@ -10841,7 +10840,7 @@ static const struct { const char *name, *text; } kNotes[] = {
     {"NaCl_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows the dipole moment of a single NaCl molecule in "
-     "the gas phase, the most ionic of the six polar diatomics of the topic."},
+     "the gas phase, the largest of the six polar diatomics of the topic."},
     {"H2O_dipole",
      "ECCE-QM, B3LYP/aug-cc-pVDZ, geometry optimisation, orbitals localised. "
      "This calculation shows that the two polar O-H bonds of the bent water "
