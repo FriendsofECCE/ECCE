@@ -1,0 +1,17 @@
+%Mem=6GB
+%Chk=g16.chk
+#P rB3LYP/6-31G* 6D 10F  SCRF=(SMD,Solvent=Acetonitrile)
+Symmetry=(PG=D02H,Loose) GFInput  Punch=(MO) empiricaldispersion=GD3BJ
+Pop=(full) 
+
+Ethene-SMD
+
+0 1 ! charge and multiplicity
+ C     0.66950000     0.00000000     0.00000000
+ C     -0.66950000     0.00000000     0.00000000
+ H     1.23210000     0.92890000     0.00000000
+ H     1.23210000     -0.92890000     0.00000000
+ H     -1.23210000     0.92890000     0.00000000
+ H     -1.23210000     -0.92890000     0.00000000
+
+
