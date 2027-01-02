@@ -4,8 +4,9 @@
 Three shipped genchem examples (ionisation and electron affinity) are
 unrestricted singlets.  Opening Theory Details and pressing OK must not
 change that: the regenerated input still has an unrestricted method and the
-stored setting is still 1.  The choice was greyed for a singlet, and a greyed
-value was lost on OK, so the next input became restricted without a word.
+stored setting is still 1.  Then excited states are asked for on F_anion:
+the input generator made such a singlet restricted without a word, while
+the dialog showed Unrestricted chosen (greyed).
 Exit 77 (skip) without an install or Xvfb.
 """
 
@@ -78,6 +79,21 @@ def main():
                 value = base.stored(calc, KEY)
                 sym.check(value is not None and value[1] == "1",
                           "%s: the stored setting is still 1" % example, str(value))
+            # Excited states on an unrestricted singlet: still unrestricted.
+            calc = os.path.join(project, "F_anion")
+            log = base.runScript(display, calc, [
+                "details theory", "ready", "wait 3000",
+                "guiw ES.Theory.TDDFT.Use 1", "close-details",
+                "button save", "wait 8000"])
+            deck = decks(calc)
+            methods = re.findall(r"^method\s+(\S+)", deck, re.M)
+            print("F_anion with excited states: method %s" % methods)
+            sym.check(re.search(r"^excited_states", deck, re.M) is not None,
+                      "F_anion: the input asks for excited states",
+                      deck[:600] + "\n" + run_tests._tail(log, 40))
+            sym.check(methods != [] and all(m.startswith("u") for m in methods),
+                      "F_anion with excited states: the input is still unrestricted",
+                      deck[:600])
         finally:
             restorePrefs()
             os.environ.pop("ECCE_LOCAL_DATA", None)
