@@ -3778,7 +3778,7 @@ add_executable(thermo_panel_units_test tests/units/thermo_panel_units_test.C)
 target_compile_definitions(thermo_panel_units_test PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(thermo_panel_units_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(thermo_panel_units_test PRIVATE ${ECCE_MDED_LINK}
-  ${wxWidgets_LIBRARIES})
+  ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME thermo_panel_units
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
