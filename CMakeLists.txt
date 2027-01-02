@@ -3778,7 +3778,8 @@ add_executable(text_unit_default_test tests/units/text_unit_default_test.C)
 target_compile_definitions(text_unit_default_test PRIVATE ${wxWidgets_DEFINITIONS})
 target_include_directories(text_unit_default_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
 target_link_libraries(text_unit_default_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
-  eccetdat ecceutil)
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME text_unit_default
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
