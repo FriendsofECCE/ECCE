@@ -157,7 +157,8 @@ class Tracer
 {
 public:
   Tracer(const Scene &scene, const Options &opt);
-  void renderRow(int y, float *rowRgb, float *rowDepth) const;
+  // False when cancel was set before the row was done.
+  bool renderRow(int y, float *rowRgb, float *rowDepth, const std::atomic<bool> *cancel) const;
   size_t primitives() const { return p_prims.size(); }
   int samplesPerPixel() const { return p_grid * p_grid; }
   float diameter() const { return 2 * p_radius; }
@@ -412,6 +413,7 @@ bool Tracer::hitPrim(const Prim &p, const Ray &r, float tmax, Hit &hit) const
   const Vec3 pv = cross(r.d, e2);
   const float det = dot(e1, pv);
   if (std::fabs(det) < 1e-14f) return false;
+  if (tr.cullBack && det < 0) return false;   // the back of a solid shape
   const float inv = 1.0f / det;
   const Vec3 tv = r.o - tr.p[0];
   const float u = dot(tv, pv) * inv;
@@ -624,11 +626,13 @@ Vec3 Tracer::trace(Ray r, Rng &rng, float *firstT) const
   return acc;
 }
 
-void Tracer::renderRow(int y, float *rowRgb, float *rowDepth) const
+bool Tracer::renderRow(int y, float *rowRgb, float *rowDepth,
+                       const std::atomic<bool> *cancel) const
 {
   const int W = p_opt.width, H = p_opt.height;
   const int g = p_grid;
   for (int x = 0; x < W; x++) {
+    if (cancel && cancel->load(std::memory_order_relaxed)) return false;
     Rng rng(mix((uint32_t)x * 73856093u ^ mix((uint32_t)y * 19349663u + 0x1234567u)));
     Vec3 sum;
     for (int sy = 0; sy < g; sy++)
@@ -649,6 +653,7 @@ void Tracer::renderRow(int y, float *rowRgb, float *rowDepth) const
       rowDepth[x] = closest(r, INF, h, -1, 0) ? h.t : INF;
     }
   }
+  return true;
 }
 
 // Black lines on the near side of every jump in depth (silhouettes and
@@ -672,14 +677,28 @@ void outline(std::vector<float> &rgb, const std::vector<float> &depth, int W, in
         }
       edge[y * W + x] = e;
     }
-  for (int i = 0; i < W * H; i++)
-    if (edge[i]) rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = 0;
+  //  A 3 x 3 box filter softens the stair steps of the one-sample mask; a
+  //  line one pixel wide stays as it is, or it would not be black.
+  const int soft = width >= 2 ? 1 : 0;
+  for (int y = 0; y < H; y++)
+    for (int x = 0; x < W; x++) {
+      int n = 0, on = 0;
+      for (int dy = -soft; dy <= soft; dy++)
+        for (int dx = -soft; dx <= soft; dx++) {
+          const int xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          n++;
+          on += edge[yy * W + xx];
+        }
+      const float k = 1 - (float)on / n;
+      for (int c = 0; c < 3; c++) rgb[3 * (y * W + x) + c] *= k;
+    }
 }
 
 }
 
 bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &rgb,
-            Stats *stats, std::string *msg)
+            Stats *stats, std::string *msg, Progress *progress)
 {
   const int W = opt.width, H = opt.height;
   if (W <= 0 || H <= 0 || W > 16384 || H > 16384 || (double)W * H > 1.2e8) {
@@ -695,17 +714,27 @@ bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &
   int nt = opt.threads > 0 ? opt.threads : (int)std::thread::hardware_concurrency();
   nt = std::max(1, std::min(nt, H));
   std::atomic<int> next(0);
+  const std::atomic<bool> *cancel = progress ? &progress->cancel : 0;
   auto work = [&]() {
-    for (int y; (y = next++) < H;)
-      tracer.renderRow(y, &img[(size_t)y * W * 3], opt.outlines ? &depth[(size_t)y * W] : 0);
+    for (int y; (y = next++) < H;) {
+      if (!tracer.renderRow(y, &img[(size_t)y * W * 3], opt.outlines ? &depth[(size_t)y * W] : 0,
+                            cancel))
+        return;
+      if (progress) progress->rows++;
+    }
   };
   std::vector<std::thread> pool;
   for (int i = 1; i < nt; i++) pool.emplace_back(work);
   work();
   for (std::thread &t : pool) t.join();
+  if (cancel && cancel->load()) {
+    rgb.clear();
+    if (msg) *msg = "cancelled";
+    return false;
+  }
 
   if (opt.outlines) {
-    const int width = opt.outlineWidth > 0 ? opt.outlineWidth : std::max(1, std::min(W, H) / 450);
+    const int width = opt.outlineWidth > 0 ? opt.outlineWidth : std::max(2, std::min(W, H) / 300);
     outline(img, depth, W, H, width, std::max(0.02f * tracer.diameter(), 1e-4f));
   }
   rgb.resize((size_t)W * H * 3);

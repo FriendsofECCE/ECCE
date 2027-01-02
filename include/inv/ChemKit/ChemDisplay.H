@@ -82,6 +82,7 @@
 #include "inv/ChemKit/ChemBondBBox.H"
 #include "inv/ChemKit/ChemDisplayParam.H"
 #include "inv/ChemKit/ChemkitBasic.H"
+#include <vector>
 
 class ChemAtomBBox;
 class ChemLabelBBox;
@@ -171,6 +172,27 @@ class CHEMKIT_DLL_API ChemDisplay : public SoNonIndexedShape {
 		int32_t         getNumberOfResidues(SoAction *action) const;
     int32_t         getNumberOfResidueLabels(SoAction *action) const;
 // <-- CAstick
+    // For a picture drawn outside GL (the ray tracer): the parallel pieces
+    // the viewer draws for bond b, in object space, as the last GL render
+    // laid them out.  cylinders: the Stick/Ball-and-Stick rules (only while
+    // multiple-bond cylinders are on), else the wireframe lines.  lateral is
+    // how far the piece reaches from the bond axis, cutback the extra
+    // shortening at each end.  Returns 0 for a bond drawn single.
+    struct BondPiece {
+        SbVec3f from, to;
+        float   radius;
+        float   lateral;
+        float   cutback;
+    };
+    int     getBondPieces(int32_t b, const ChemBaseData *chemData,
+                          const ChemDisplayParam *cdp, SbBool cylinders,
+                          BondPiece pieces[4]) const;
+    // The circles the wireframe draws in aromatic rings, as closed polygons.
+    void    getAromaticRingPolygons(const ChemDisplayParam *cdp,
+                                    std::vector<std::vector<SbVec3f> > &rings) const;
+    // The text of atom a's label for the format (%a name, %i id, %e atomic number).
+    static SbString atomLabelText(const char *labelFormat, int32_t a,
+                                  const ChemBaseData *chemData);
 // --> schematics
     int32_t         getNumberOfSchematics() const;
     void getResiduesForSchematicChain(MFVec2i* residues, int32_t* from, int32_t chain);

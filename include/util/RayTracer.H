@@ -9,6 +9,7 @@
 #ifndef RAYTRACER_H_
 #define RAYTRACER_H_
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,7 @@ struct Triangle {
   float alpha = 1;
   bool hasNormals = false;
   bool unlit = false;
+  bool cullBack = false;   // as GL culls a solid shape: seen only from the side p0 p1 p2 run anticlockwise
 };
 
 // A ray for the picture point (u, v), both 0..1 from the lower left, goes
@@ -112,10 +114,19 @@ struct Stats {
 bool parseQuality(const std::string &word, Quality &q);
 const char *qualityName(Quality q);
 
+// Shared with the thread that started render(): rows finished so far, and
+// a request to stop.  render() checks cancel between pixels, so it returns
+// within about one pixel's work once it is set.
+struct Progress {
+  std::atomic<int> rows{0};
+  std::atomic<bool> cancel{false};
+};
+
 // RGB, 8 bits a channel, rows from the top.  False (with msg) for a size
-// that is not positive or too large to hold.
+// that is not positive or too large to hold, and for a cancelled picture
+// (msg "cancelled", rgb left empty).
 bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &rgb,
-            Stats *stats = 0, std::string *msg = 0);
+            Stats *stats = 0, std::string *msg = 0, Progress *progress = 0);
 
 }
 

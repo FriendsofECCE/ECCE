@@ -6981,8 +6981,9 @@ bool Builder::writeFragmentToImageFile(SFile *file, wxString type, wxString ext)
     if (!askRayTraceOptions(this, p_viewer->GetSize(), p_viewer->getBackgroundColor(), opt))
       return false;
     string msg;
-    ret = rayTraceImage(file->path(), opt, msg);
-    if (!ret) showMessage("Ray-traced image: " + msg, true);
+    bool cancelled = false;
+    ret = rayTraceImage(file->path(), opt, msg, false, &cancelled);
+    if (!ret && !cancelled) showMessage("Ray-traced image: " + msg, true);
     return ret;
   }
 
@@ -7170,11 +7171,14 @@ void Builder::OnSaveImageClick(wxCommandEvent& event)
 }
 
 
-bool Builder::rayTraceImage(const string& path, const raytrace::Options& opt, string& msg)
+bool Builder::rayTraceImage(const string& path, const raytrace::Options& opt, string& msg,
+                            bool cancelOnceStarted, bool *cancelled)
 {
   raytrace::Stats stats;
-  auto render = [&]() { return RayTraceScene::image(p_viewer, path, opt, msg, &stats); };
-  wxBusyCursor busy;
+  RayTraceScene::Run run;
+  run.parent = this;
+  run.cancelOnceStarted = cancelOnceStarted;
+  auto render = [&]() { return RayTraceScene::image(p_viewer, path, opt, msg, &stats, &run); };
   const wxSize view = p_viewer->GetSize();
   const double over = std::max((double)opt.width / std::max(1, view.GetWidth()),
                                (double)opt.height / std::max(1, view.GetHeight()));
@@ -7190,6 +7194,11 @@ bool Builder::rayTraceImage(const string& path, const raytrace::Options& opt, st
       }
   }
   if (!done) ok = render();
+  if (cancelled) *cancelled = run.cancelled;
+  if (run.cancelled) {
+    fprintf(stderr, "BUILDER: raytrace cancelled\n");
+    return false;
+  }
   fprintf(stderr, "BUILDER: raytrace %dx%d %s: %zu primitives, %d samples a pixel, "
           "%d threads, %.2f s%s%s\n", opt.width, opt.height, raytrace::qualityName(opt.quality),
           stats.primitives, stats.samplesPerPixel, stats.threads, stats.seconds,
@@ -7214,9 +7223,10 @@ void Builder::OnRayTraceImageClick(wxCommandEvent&)
   wxFileName fn(fd.GetPath());
   if (fn.GetExt().empty()) fn.SetExt("png");
   string msg;
-  if (!rayTraceImage(string(fn.GetFullPath().ToUTF8()), opt, msg))
-    showMessage("Ray-traced image: " + msg, true);
-  else if (!msg.empty())
+  bool cancelled = false;
+  if (!rayTraceImage(string(fn.GetFullPath().ToUTF8()), opt, msg, false, &cancelled)) {
+    if (!cancelled) showMessage("Ray-traced image: " + msg, true);
+  } else if (!msg.empty())
     showMessage("Ray-traced image: " + msg, false);
 }
 

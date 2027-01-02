@@ -9664,3 +9664,22 @@ resonanceBondsHighlighted
 //
 // End of WIREFRAME section
 //
+
+//  normalSixRing's circles, for pictures made outside GL.
+void
+ChemDisplay::getAromaticRingPolygons(const ChemDisplayParam *cdp,
+	std::vector<std::vector<SbVec3f> > &rings) const
+{
+	rings.clear();
+	if (!cdp->showMultipleBonds.getValue() || aromaticRingCoords == NULL) return;
+	for (int i = 0; i < aromaticRingList.getLength(); i++) {
+		const ChemAromaticRing *ring = (const ChemAromaticRing *)aromaticRingList[i];
+		std::vector<SbVec3f> poly;
+		for (int j = 0; j < lastAromaticRingNumSides; j++) {
+			SbVec3f v;
+			ring->transform.multVecMatrix(aromaticRingCoords[j], v);
+			poly.push_back(v);
+		}
+		rings.push_back(poly);
+	}
+}

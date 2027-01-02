@@ -8,16 +8,20 @@
  * spheres, and every other shape its triangles and line segments.
  */
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <set>
+#include <thread>
 #include <vector>
 
 #include "wx/wxprec.h"
 #ifndef WX_PRECOMP
 #include "wx/wx.h"
 #endif
+#include <wx/dcmemory.h>
 #include <wx/image.h>
+#include <wx/progdlg.h>
 
 #include "inv/SbLinear.H"
 #include "inv/SbViewportRegion.H"
@@ -28,7 +32,10 @@
 #include "inv/nodes/SoLightModel.H"
 #include "inv/nodes/SoShape.H"
 #include "inv/nodes/SoSphere.H"
+#include "inv/nodes/SoShapeHints.H"
 #include "inv/nodes/SoText2.H"
+#include "inv/nodes/SoVertexProperty.H"
+#include "inv/nodes/SoVertexShape.H"
 
 #include "inv/ChemKit/ChemBaseData.H"
 #include "inv/ChemKit/ChemBaseDataElement.H"
@@ -57,6 +64,8 @@ struct Collector {
   int refHeight = 500;
   int aspectW = 1, aspectH = 1;
   int residueStyles = 0;
+  int bondLabels = 0;
+  std::vector<RayTraceScene::Label> *labels = 0;
 
   void setVolume(const SbViewVolume &vv)
   {
@@ -114,8 +123,30 @@ SoCallbackAction::Response cameraCB(void *data, SoCallbackAction *action, const 
   return SoCallbackAction::CONTINUE;
 }
 
-SoCallbackAction::Response pruneCB(void *, SoCallbackAction *, const SoNode *)
+SoCallbackAction::Response text2CB(void *data, SoCallbackAction *action, const SoNode *node)
 {
+  Collector *c = (Collector *)data;
+  if (!c->labels || action->getDrawStyle() == SoDrawStyle::INVISIBLE)
+    return SoCallbackAction::PRUNE;
+  const SoText2 *t = (const SoText2 *)node;
+  SbVec3f p;
+  action->getModelMatrix().multVecMatrix(SbVec3f(0, 0, 0), p);
+  RayTraceScene::Label l;
+  l.pos = v3(p);
+  float alpha;
+  material(action, 0, l.rgb, alpha);
+  l.size = std::max(4.0f, action->getFontSize());
+  switch (t->justification.getValue()) {
+    case SoText2::RIGHT: l.lr = 1; break;
+    case SoText2::CENTER: l.lr = 0; break;
+    default: l.lr = -1; break;
+  }
+  //  Lines go down from the first, as SoText2 sets them.
+  for (int i = 0; i < t->string.getNum(); i++) {
+    l.text = t->string[i].getString();
+    l.line = i;
+    if (!l.text.empty()) c->labels->push_back(l);
+  }
   return SoCallbackAction::PRUNE;
 }
 
@@ -135,6 +166,24 @@ SoCallbackAction::Response sphereCB(void *data, SoCallbackAction *action, const 
   return SoCallbackAction::PRUNE;
 }
 
+// The packed colours of the shape's own SoVertexProperty (isosurface lobes
+// keep their colour there), or 0.
+const SoMFUInt32 *packedColours(SoCallbackAction *action)
+{
+  const SoNode *tail = action->getCurPathTail();
+  if (!tail || !tail->isOfType(SoVertexShape::getClassTypeId())) return 0;
+  const SoNode *vp = ((const SoVertexShape *)tail)->vertexProperty.getValue();
+  if (!vp || !vp->isOfType(SoVertexProperty::getClassTypeId())) return 0;
+  const SoMFUInt32 &rgba = ((const SoVertexProperty *)vp)->orderedRGBA;
+  return rgba.getNum() > 0 ? &rgba : 0;
+}
+
+void unpack(uint32_t c, Vec3 &rgb, float &alpha)
+{
+  rgb = Vec3(((c >> 24) & 255) / 255.0f, ((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f);
+  alpha = (c & 255) / 255.0f;
+}
+
 void triangleCB(void *data, SoCallbackAction *action, const SoPrimitiveVertex *v1,
                 const SoPrimitiveVertex *v2, const SoPrimitiveVertex *v3p)
 {
@@ -146,6 +195,7 @@ void triangleCB(void *data, SoCallbackAction *action, const SoPrimitiveVertex *v
   raytrace::Triangle t;
   t.unlit = action->getLightModel() == SoLightModel::BASE_COLOR;
   float alpha = 0;
+  const SoMFUInt32 *packed = packedColours(action);
   bool normals = true;
   for (int k = 0; k < 3; k++) {
     SbVec3f p, n;
@@ -159,11 +209,27 @@ void triangleCB(void *data, SoCallbackAction *action, const SoPrimitiveVertex *v
       normals = false;
     }
     float a;
-    material(action, v[k]->getMaterialIndex(), t.rgb[k], a);
+    const int mi = v[k]->getMaterialIndex();
+    if (packed)
+      unpack((*packed)[packed->getNum() == 1 ? 0 : std::min(std::max(mi, 0), packed->getNum() - 1)],
+             t.rgb[k], a);
+    else
+      material(action, mi, t.rgb[k], a);
     alpha += a / 3;
   }
   t.alpha = alpha;
   t.hasNormals = normals;
+  //  A solid shape with a known vertex order is culled by GL: only its
+  //  front faces show, so a transparent lobe does not stack its inside.
+  if (action->getShapeType() == SoShapeHints::SOLID &&
+      action->getVertexOrdering() != SoShapeHints::UNKNOWN_ORDERING) {
+    t.cullBack = true;
+    if (action->getVertexOrdering() == SoShapeHints::CLOCKWISE) {
+      std::swap(t.p[1], t.p[2]);
+      std::swap(t.n[1], t.n[2]);
+      std::swap(t.rgb[1], t.rgb[2]);
+    }
+  }
   if (ds == SoDrawStyle::LINES) {
     //  A mesh surface: its edges (each shared edge twice; they coincide).
     const float r = 0.5f * std::max(1.0f, action->getLineWidth()) * c->pixel;
@@ -241,6 +307,11 @@ SoCallbackAction::Response chemCB(void *data, SoCallbackAction *action, const So
     m.multVecMatrix(chem->getAtomCoordinates(i), p);
     return v3(p);
   };
+  auto world = [&](const SbVec3f &o) {
+    SbVec3f p;
+    m.multVecMatrix(o, p);
+    return v3(p);
+  };
   auto atomColour = [&](int i) {
     const int n = colors->atomColor.getNum();
     int k = 0;
@@ -310,6 +381,41 @@ SoCallbackAction::Response chemCB(void *data, SoCallbackAction *action, const So
       const int from = chem->getBondFrom(b), to = chem->getBondTo(b);
       if (from < 0 || to < 0 || from >= nAtoms || to >= nAtoms) return;
       if (!doH && (chem->getAtomicNumber(from) == 1 || chem->getAtomicNumber(to) == 1)) return;
+      ChemDisplay::BondPiece pieces[4];
+      const int np = cd->getBondPieces(b, chem, cdp, sticks, pieces);
+      if (np > 0) {
+        //  Parallel cylinders or lines, placed by ChemDisplay itself; each
+        //  ends inside the ball where it would show, as renderMultiBondCylinders.
+        Vec3 cf, ct;
+        bondColours(b, from, to, cf, ct);
+        if (!balls) {
+          bonded.insert(from);
+          bonded.insert(to);
+        }
+        const bool trim = sticks && balls;
+        const float R1 = trim ? atomRadius(from) : 0, R2 = trim ? atomRadius(to) : 0;
+        for (int k = 0; k < np; k++) {
+          const ChemDisplay::BondPiece &pc = pieces[k];
+          SbVec3f axis = pc.to - pc.from;
+          const float len = axis.length();
+          if (len < 1e-6f) continue;
+          axis *= 1.0f / len;
+          float z1 = pc.cutback, z2 = pc.cutback;
+          if (R1 > pc.lateral) z1 += 0.9f * std::sqrt(R1 * R1 - pc.lateral * pc.lateral);
+          if (R2 > pc.lateral) z2 += 0.9f * std::sqrt(R2 * R2 - pc.lateral * pc.lateral);
+          if (z1 + z2 > 0.9f * len) {
+            const float f = 0.9f * len / (z1 + z2);
+            z1 *= f;
+            z2 *= f;
+          }
+          const Vec3 pa = world(pc.from + axis * z1), pe = world(pc.to - axis * z2);
+          const float pr = sticks ? pc.radius * scale : r;
+          const Vec3 mid = (pa + pe) * 0.5f;
+          cylinder(pa, mid, pr, cf, sticks);
+          cylinder(mid, pe, pr, ct, sticks);
+        }
+        return;
+      }
       Vec3 a = pos(from), e = pos(to);
       Vec3 cf, ct;
       bondColours(b, from, to, cf, ct);
@@ -346,16 +452,51 @@ SoCallbackAction::Response chemCB(void *data, SoCallbackAction *action, const So
       });
     }
   }
+  if (wires) {
+    //  The wireframe's circles in aromatic rings.
+    std::vector<std::vector<SbVec3f> > rings;
+    cd->getAromaticRingPolygons(cdp, rings);
+    const float r = bondRad * scale;
+    const Vec3 rgb = v3(cdp->aromaticRingColor.getValue());
+    for (const std::vector<SbVec3f> &ring : rings)
+      for (size_t k = 0; k < ring.size(); k++) {
+        const Vec3 p = world(ring[k]), q = world(ring[(k + 1) % ring.size()]);
+        cylinder(p, q, r, rgb, false);
+        sphere(p, r, rgb, 1.0f);
+      }
+  }
+  if (cdp->showBondLabels.getValue() && cd->bondLabelIndex.getNum() > 0) c->bondLabels++;
+  if (c->labels && cdp->showAtomLabels.getValue()) {
+    const char *format = cdp->atomLabelString.getValue().getString();
+    const int lr = cdp->atomLabelLeftRightJustification.getValue();
+    const int tb = cdp->atomLabelTopBottomJustification.getValue();
+    eachIndex(cd->atomLabelIndex, nAtoms, [&](int i) {
+      if (!doH && chem->getAtomicNumber(i) == 1) return;
+      RayTraceScene::Label l;
+      l.pos = pos(i);
+      l.text = ChemDisplay::atomLabelText(format, i, chem).getString();
+      if (l.text.empty()) return;
+      const int n = colors->atomLabelColor.getNum();
+      l.rgb = colors->atomLabelColorBinding.getValue() == ChemColor::ATOM_LABEL_PER_ATOM || n == 0
+                  ? atomColour(i) : v3(colors->atomLabelColor[0]);
+      l.lr = lr == ChemDisplayParam::LABEL_LR_RIGHT ? 1 : (lr == ChemDisplayParam::LABEL_LR_CENTER ? 0 : -1);
+      l.tb = tb == ChemDisplayParam::LABEL_TB_TOP ? 1 : (tb == ChemDisplayParam::LABEL_TB_MIDDLE ? 0 : -1);
+      l.size = std::max(4.0f, cdp->fontSize.getValue());
+      c->labels->push_back(l);
+    });
+  }
   return SoCallbackAction::PRUNE;
 }
 
 }
 
 void RayTraceScene::collect(SGViewer *viewer, int width, int height, int refHeight,
-                            raytrace::Scene &scene, std::string *notes)
+                            raytrace::Scene &scene, std::string *notes,
+                            std::vector<Label> *labels)
 {
   Collector c;
   c.scene = &scene;
+  c.labels = labels;
   c.camera = viewer->getCamera();
   c.refHeight = refHeight;
   const float aspect = (float)width / std::max(1, height);
@@ -376,7 +517,7 @@ void RayTraceScene::collect(SGViewer *viewer, int width, int height, int refHeig
   action.addPostCallback(SoCamera::getClassTypeId(), cameraCB, &c);
   action.addPreCallback(ChemDisplay::getClassTypeId(), chemCB, &c);
   action.addPreCallback(SoSphere::getClassTypeId(), sphereCB, &c);
-  action.addPreCallback(SoText2::getClassTypeId(), pruneCB, &c);
+  action.addPreCallback(SoText2::getClassTypeId(), text2CB, &c);
   action.addTriangleCallback(SoShape::getClassTypeId(), triangleCB, &c);
   action.addLineSegmentCallback(SoShape::getClassTypeId(), lineCB, &c);
   action.apply(viewer->getTopNode());
@@ -397,21 +538,112 @@ void RayTraceScene::collect(SGViewer *viewer, int width, int height, int refHeig
   if (notes) {
     notes->clear();
     if (c.residueStyles > 0) *notes = "residue styles (ribbons, tubes) are not ray-traced yet";
+    if (c.bondLabels > 0)
+      *notes += std::string(notes->empty() ? "" : "; ") + "bond labels are not drawn";
   }
+}
+
+bool RayTraceScene::project(const raytrace::Camera &cam, const Vec3 &p, int width, int height,
+                            float &x, float &y)
+{
+  //  Onto the picture plane (corner, du, dv), along the ray through p.
+  const Vec3 n = raytrace::cross(cam.du, cam.dv);
+  const Vec3 d = cam.ortho ? cam.dir : p - cam.eye;
+  const float dn = raytrace::dot(d, n);
+  if (std::fabs(dn) < 1e-12f) return false;
+  const float t = raytrace::dot(cam.corner - p, n) / dn;
+  if (!cam.ortho && t > 0) return false;   // the plane lies between eye and p: t < 0
+  const Vec3 q = p + d * t - cam.corner;
+  const float u = raytrace::dot(q, cam.du) / std::max(1e-20f, raytrace::dot(cam.du, cam.du));
+  const float v = raytrace::dot(q, cam.dv) / std::max(1e-20f, raytrace::dot(cam.dv, cam.dv));
+  x = u * width;
+  y = (1 - v) * height;
+  return true;
+}
+
+namespace {
+
+// The labels over the picture, as the viewer draws them over the scene.
+void drawLabels(wxImage &img, const raytrace::Camera &cam,
+                const std::vector<RayTraceScene::Label> &labels, float scale)
+{
+  wxBitmap bmp(img);
+  {
+    wxMemoryDC dc(bmp);
+    for (const RayTraceScene::Label &l : labels) {
+      float x, y;
+      if (!RayTraceScene::project(cam, l.pos, img.GetWidth(), img.GetHeight(), x, y)) continue;
+      wxFont font(wxFontInfo().Family(wxFONTFAMILY_SWISS));
+      font.SetPixelSize(wxSize(0, std::max(4, (int)std::lround(l.size * scale))));
+      dc.SetFont(font);
+      const wxString text = wxString::FromUTF8(l.text.c_str());
+      wxCoord w, h;
+      dc.GetTextExtent(text, &w, &h);
+      x -= l.lr < 0 ? 0 : (l.lr == 0 ? w / 2 : w);
+      y -= l.tb < 0 ? h : (l.tb == 0 ? h / 2 : 0);
+      y += l.line * h;
+      dc.SetTextForeground(wxColour((unsigned char)std::lround(255 * l.rgb.x),
+                                    (unsigned char)std::lround(255 * l.rgb.y),
+                                    (unsigned char)std::lround(255 * l.rgb.z)));
+      dc.DrawText(text, (wxCoord)std::lround(x), (wxCoord)std::lround(y));
+    }
+  }
+  img = bmp.ConvertToImage();
+}
+
 }
 
 bool RayTraceScene::image(SGViewer *viewer, const std::string &pngPath,
                           const raytrace::Options &opt, std::string &msg,
-                          raytrace::Stats *stats)
+                          raytrace::Stats *stats, Run *run)
 {
   msg.clear();
   raytrace::Scene scene;
   std::string notes;
-  collect(viewer, opt.width, opt.height, viewer->GetSize().GetHeight(), scene, &notes);
+  std::vector<Label> labels;
+  const int refHeight = viewer->GetSize().GetHeight();
+  collect(viewer, opt.width, opt.height, refHeight, scene, &notes, &labels);
+
+  //  The picture on worker threads; this thread only watches, so a long
+  //  picture shows its progress and can be cancelled.
   std::vector<unsigned char> rgb;
-  if (!raytrace::render(scene, opt, rgb, stats, &msg)) return false;
+  raytrace::Progress progress;
+  std::atomic<bool> done(false);
+  bool ok = false;
+  std::string err;
+  std::thread worker([&]() {
+    ok = raytrace::render(scene, opt, rgb, stats, &err, &progress);
+    done = true;
+  });
+  wxProgressDialog *dlg = 0;
+  const wxLongLong t0 = wxGetLocalTimeMillis();
+  while (!done) {
+    wxMilliSleep(20);
+    if (run && run->cancelOnceStarted && progress.rows > 0) progress.cancel = true;
+    if (!dlg && run && run->parent && !progress.cancel && wxGetLocalTimeMillis() - t0 > 500)
+      dlg = new wxProgressDialog(_("Ray-traced Image"), _("Drawing the picture..."), 1000,
+                                 run->parent, wxPD_CAN_ABORT | wxPD_AUTO_HIDE |
+                                 wxPD_ELAPSED_TIME | wxPD_REMAINING_TIME);
+    if (dlg && !progress.cancel &&
+        !dlg->Update(std::min(999, (int)(1000.0 * progress.rows / std::max(1, opt.height)))))
+      progress.cancel = true;
+  }
+  worker.join();
+  delete dlg;
+  if (progress.cancel) {
+    if (run) run->cancelled = true;
+    msg = "cancelled";
+    return false;
+  }
+  if (!ok) {
+    msg = err;
+    return false;
+  }
+
   wxImage img(opt.width, opt.height, false);
   memcpy(img.GetData(), rgb.data(), rgb.size());
+  if (!labels.empty())
+    drawLabels(img, scene.camera, labels, (float)opt.height / std::max(1, refHeight));
   if (!img.SaveFile(wxString::FromUTF8(pngPath.c_str()), wxBITMAP_TYPE_PNG)) {
     msg = "cannot write " + pngPath;
     return false;

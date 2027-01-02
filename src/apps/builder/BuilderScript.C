@@ -1472,6 +1472,12 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         } else {
           wxCommandEvent ev(wxEVT_MENU, id);
           ev.SetEventObject(this);
+          //  A check item flips and says its new state, as a click does.
+          wxMenuItem *item = GetMenuBar()->FindItem(id);
+          if (item && item->IsCheckable()) {
+            item->Check(!item->IsChecked());
+            ev.SetInt(item->IsChecked() ? 1 : 0);
+          }
           GetEventHandler()->ProcessEvent(ev);
         }
       } else if (w[0] == "hbonds" && frag) {
@@ -1637,10 +1643,12 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         unsetenv("ECCE_SAVE_IMAGE_ANSWERS");
       } else if (w[0] == "raytrace" && w.size() >= 2) {
         //  "raytrace <path.png> [W H] [draft|good|best] [white] [outline]
-        //  [noshadow] [noao]": File > Ray-traced Image (PNG)... with its
+        //  [noshadow] [noao] [cancel]": File > Ray-traced Image (PNG)... with its
         //  dialog answered; the view's size and Good unless given.
+        //  cancel presses Cancel as soon as the first row is done.
         raytrace::Options opt;
         const wxSize sz = p_viewer->GetSize();
+        bool cancel = false;
         opt.width = sz.GetWidth();
         opt.height = sz.GetHeight();
         bool white = false;
@@ -1654,6 +1662,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           else if (w[i] == "outline" || w[i] == "outlines") opt.outlines = true;
           else if (w[i] == "noshadow" || w[i] == "noshadows") opt.shadows = false;
           else if (w[i] == "noao") opt.ambientOcclusion = false;
+          else if (w[i] == "cancel") cancel = true;
           else bad = w[i];
         }
         if (nums.size() == 2) {
@@ -1668,7 +1677,9 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           const SbColor bg = p_viewer->getBackgroundColor();
           opt.background = white ? raytrace::Vec3(1, 1, 1) : raytrace::Vec3(bg[0], bg[1], bg[2]);
           std::string msg;
-          if (!rayTraceImage(w[1], opt, msg)) outcome = "FAIL: raytrace: " + msg;
+          bool cancelled = false;
+          if (!rayTraceImage(w[1], opt, msg, cancel, &cancelled) && !cancelled)
+            outcome = "FAIL: raytrace: " + msg;
         }
       } else if (w[0] == "exportclick" && w.size() >= 3) {
         //  "exportclick <folder|cancel> <start of the button's label>"; a

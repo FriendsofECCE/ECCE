@@ -35,6 +35,7 @@ CALCS = {"water": os.path.join(HERE, "fixtures", "calc-water-opt")}
 SCRIPT = """raytrace {out}/water-draft.png 320 240 draft white
 raytrace {out}/water-outline.png 320 240 draft white outline noao
 raytrace {out}/water-bad.png 320 240 sparkly
+raytrace {out}/water-cancel.png 1600 1200 best cancel
 quit
 """
 SCENE = """windowsize 900 700
@@ -45,6 +46,8 @@ mopanel compute
 hold 2
 raytrace {out}/homo-draft.png 480 360 draft
 raytrace {out}/homo-good.png 1200 900 good white
+saveimage {out}/homo-viewer.png 1 white
+raytrace {out}/homo-ray.png good white
 """
 
 
@@ -100,6 +103,8 @@ def checkStructure(out, log):
         p.append("outline added no black lines (%d -> %d px)" % (k1, k2))
     if not re.search(r"raytrace 320x240 draft: \d+ primitives, 1 samples a pixel", log):
         p.append("no BUILDER: raytrace log line")
+    if os.path.exists(os.path.join(out, "water-cancel.png")) or "BUILDER: raytrace cancelled" not in log:
+        p.append("a cancelled picture was written or not reported")
     if "raytrace: unknown option sparkly" not in log:
         p.append("an unknown word did not fail")
     if os.path.exists(os.path.join(out, "water-bad.png")):

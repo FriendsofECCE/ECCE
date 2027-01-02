@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "util/RayTracer.H"
@@ -184,6 +185,32 @@ int main()
   check(x0 > 0 && edge.r < 20 && edge.g < 20 && edge.b < 20,
         "the ball's outline is black " + str(edge));
   check(at(img, W, W / 2, H / 2).r > 120, "inside the outline the ball is red");
+
+  // Cancel: set before the start, nothing is drawn; set from another thread
+  // once rows are coming, render stops long before the last row.
+  {
+    Progress pr;
+    pr.cancel = true;
+    std::vector<unsigned char> out;
+    std::string m;
+    o = draft(W, H);
+    check(!render(so, o, out, 0, &m, &pr) && m == "cancelled" && out.empty(),
+          "a picture cancelled before it starts is refused: " + m);
+    Progress pr2;
+    Options big = draft(1600, 1600);
+    big.quality = BEST;
+    big.threads = 2;
+    std::thread stopper([&]() {
+      while (pr2.rows.load() < 1) std::this_thread::yield();
+      pr2.cancel = true;
+    });
+    m.clear();
+    const bool ok = render(so, big, out, 0, &m, &pr2);
+    stopper.join();
+    check(!ok && m == "cancelled" && out.empty() && pr2.rows.load() < 1600,
+          "a picture cancelled while drawing stops (" + std::to_string(pr2.rows.load()) +
+              " of 1600 rows)");
+  }
 
   // An empty scene is the background; a bad size is refused.
   Scene empty;

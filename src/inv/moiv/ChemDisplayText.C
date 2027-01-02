@@ -14967,3 +14967,12 @@ void ChemDisplay::pickResiduesLabels(SoRayPickAction *action)
 #undef RESIDUELOOP_START
 #undef RESIDUELOOP_END
 // <-- residue labels
+
+SbString
+ChemDisplay::atomLabelText(const char *labelFormat, int32_t a,
+	const ChemBaseData *chemData)
+{
+	SbString label;
+	parseAtomLabel(labelFormat, a, chemData, label);
+	return label;
+}

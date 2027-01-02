@@ -866,8 +866,10 @@ class Builder: public BuilderGUI,
       //  A PNG drawn by ECCE's own ray tracer (opt.background already set); the
       //  orbital or density on show is recomputed on a finer grid for a picture
       //  larger than the view.  msg: why not, or what was left out.
+      //  The progress dialog offers Cancel; cancelled: nothing was written.
       bool rayTraceImage(const std::string& path, const raytrace::Options& opt,
-                         std::string& msg);
+                         std::string& msg, bool cancelOnceStarted = false,
+                         bool *cancelled = 0);
       void collapseLog();
       bool paneWanted(const wxAuiPaneInfo& pane) const;
       string layoutPrefix() const;

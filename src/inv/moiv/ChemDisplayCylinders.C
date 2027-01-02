@@ -733,6 +733,97 @@ ChemDisplay::renderMultiBondCylinders(SoState *state,
 	glDisable(GL_COLOR_MATERIAL);
 }
 
+//  The pieces renderMultiBondCylinders and the wireframe multiple-bond
+//  passes draw, for pictures made outside GL; the same rules, so the two
+//  cannot disagree about where a second line goes.
+int
+ChemDisplay::getBondPieces(int32_t b, const ChemBaseData *chemData,
+	const ChemDisplayParam *cdp, SbBool cylinders, BondPiece pieces[4]) const
+{
+	if (!cdp->showMultipleBonds.getValue() || bondAttributes == NULL ||
+		bondAttributesIndex == NULL || b < 0 || b >= globalNumberOfBonds)
+		return 0;
+	if (cylinders && !multiBondCylinders()) return 0;
+	const int32_t k = bondAttributesIndex[b];
+	if (k < 0 || k >= localNumberOfBonds || bondAttributes[k].index != b) return 0;
+	const ChemBondStuff &attr = bondAttributes[k];
+	const int type = chemData->getBondType(b);
+	const SbVec3f c1 = chemData->getAtomCoordinates(attr.from).getValue();
+	const SbVec3f c2 = chemData->getAtomCoordinates(attr.to).getValue();
+
+	if (cylinders) {
+		const float rad = cdp->bondCylinderRadius.getValue();
+		MultiPart parts[3];
+		const int n = multiBondParts(type,
+			!attr.isSymmetric && attr.perpNormal[0] < 9000.0f, rad,
+			cdp->multipleBondSeparation.getValue(), parts);
+		if (n == 0) return 0;
+		SbVec3f axis = c2 - c1;
+		const float len = axis.length();
+		if (len < 1e-6f) return 0;
+		axis *= 1.0f / len;
+		SbVec3f perp = attr.perpNormal;
+		if (perp[0] > 9000.0f || fabsf(perp.dot(axis)) > 0.5f ||
+			perp.length() < 0.5f) {
+			perp = axis.cross(fabsf(axis[1]) < 0.9f ?
+				SbVec3f(0, 1, 0) : SbVec3f(1, 0, 0));
+		}
+		else {
+			perp -= axis * perp.dot(axis);
+		}
+		perp.normalize();
+		for (int i = 0; i < n; i++) {
+			const SbVec3f shift = perp * parts[i].offset;
+			pieces[i].from = c1 + shift;
+			pieces[i].to = c2 + shift;
+			pieces[i].radius = parts[i].radius;
+			pieces[i].lateral = fabsf(parts[i].offset) + parts[i].radius;
+			pieces[i].cutback = parts[i].cutback;
+		}
+		return n;
+	}
+
+	if (attr.perpNormal[0] > 9000.0f) return 0;
+	const float sep = cdp->multipleBondSeparation.getValue();
+	const SbVec3f tsep = attr.perpNormal * sep;
+	float offsets[4];
+	int n = 0;
+	if (type == ChemBaseData::QUADRUPLE_BOND) {
+		offsets[0] = 0.5f; offsets[1] = 1.5f; offsets[2] = -0.5f; offsets[3] = -1.5f;
+		n = 4;
+	}
+	else if (type == ChemBaseData::TRIPLE_BOND) {
+		offsets[0] = 0.0f; offsets[1] = 1.0f; offsets[2] = -1.0f;
+		n = 3;
+	}
+	else if (type == ChemBaseData::DOUBLE_BOND ||
+		type == ChemBaseData::RESONANCE_BOND) {
+		if (!attr.isSymmetric) {
+			//  The axis line and the shorter one inside the ring.
+			pieces[0].from = c1;
+			pieces[0].to = c2;
+			pieces[1].from = attr.start;
+			pieces[1].to = attr.end;
+			for (int i = 0; i < 2; i++) {
+				pieces[i].radius = 0;
+				pieces[i].lateral = i * sep;
+				pieces[i].cutback = 0;
+			}
+			return 2;
+		}
+		offsets[0] = 0.5f; offsets[1] = -0.5f;
+		n = 2;
+	}
+	for (int i = 0; i < n; i++) {
+		pieces[i].from = c1 + tsep * offsets[i];
+		pieces[i].to = c2 + tsep * offsets[i];
+		pieces[i].radius = 0;
+		pieces[i].lateral = fabsf(offsets[i]) * sep;
+		pieces[i].cutback = 0;
+	}
+	return n;
+}
+
 ////////////////////////////////////////////////////////////////////////
 // 
 // Description:

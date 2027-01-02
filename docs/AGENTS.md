@@ -1004,7 +1004,7 @@ perspective one (it moves the camera along its axis); the shorter window side
 counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
-`raytrace <path.png> [W H] [draft|good|best] [white] [outline] [noshadow] [noao]`
+`raytrace <path.png> [W H] [draft|good|best] [white] [outline] [noshadow] [noao] [cancel]`
 (Builder script, `ECCE_BUILDER_SCRIPT`; a scene script hands it over) is File >
 Ray-traced Image (PNG)... with its dialog answered: ECCE's own ray tracer
 (`src/util/genutil/RayTracer.C`; no POV-Ray or any other program) draws the
@@ -1017,8 +1017,14 @@ Shading: a key light at the upper left with hard shadows (transparent surfaces
 let part of the light through), ambient occlusion, a fill light from the
 camera; jittered supersampling with 1, 4 or 9 samples a pixel for draft, good,
 best; `outline` draws black lines where the depth jumps. Without W H the size is
-the view's; the background is the view's unless `white`. Not drawn: text and
-labels, residue styles (ribbons, tubes), the selection highlight. A picture
+the view's; the background is the view's unless `white`. Solid surfaces (isosurface
+lobes) show only their front faces, as GL culls them; lobe colours come from
+their own packed vertex colours. Multiple bonds are drawn as the view draws them
+(ChemDisplay::getBondPieces), atom labels and SoText2 text as a 2-D overlay.
+Rendering runs on worker threads; after half a second a progress dialog offers
+Cancel; `cancel` presses it once the first row is done (log
+`BUILDER: raytrace cancelled`, nothing written). Not drawn: bond labels,
+residue styles (ribbons, tubes), the selection highlight. A picture
 larger than the view recomputes the shown orbital/density on a finer grid first,
 as Save Image does. Log line: `BUILDER: raytrace WxH QUALITY: N primitives, S
 samples a pixel, T threads, X s`. The picture does not depend on the number of

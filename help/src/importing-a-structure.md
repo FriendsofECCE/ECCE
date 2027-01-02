@@ -649,11 +649,13 @@ Linux, Windows and macOS. The dialog asks for:
 
 The picture follows the view: the display style, radii and colours of the
 atoms, their opacity, orbital and density surfaces with their transparency,
-coordination polyhedra, vibration arrows and the unit cell. Text and labels,
-ribbons and tubes of residue styles, and the highlight of selected atoms are
-not drawn. A picture larger than the view recomputes the orbital or density
-on show on a finer grid, as Save Image does. The Builder waits while the
-picture is drawn: a few seconds for a small molecule at Good.
+coordination polyhedra, vibration arrows and the unit cell, double and
+triple bonds as the view draws them, and atom labels. Bond labels, ribbons
+and tubes of residue styles, and the highlight of selected atoms are not
+drawn. A picture larger than the view recomputes the orbital or density
+on show on a finer grid, as Save Image does. A picture that takes longer
+than half a second shows its progress, and **Cancel** stops it without
+writing a file.
 **File > Save As...** offers the same as the type "Ray-traced image", saved
 into a project.
 

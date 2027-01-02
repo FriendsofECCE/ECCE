@@ -1,8 +1,8 @@
 ---
 type: map
-title: "Ray-traced images: atoms and bonds from the ChemDisplay elements, everything else from SoCallbackAction primitives; labels are not drawn"
+title: "Ray-traced images: atoms and bonds from the ChemDisplay elements, everything else from SoCallbackAction primitives; labels as a 2-D overlay"
 area: wx-viewer
-paths: [src/util/genutil/RayTracer.C, include/util/RayTracer.H, src/wxviz/viewer/RayTraceScene.C, include/wxviz/RayTraceScene.H, src/apps/builder/Builder.C, src/apps/builder/BuilderScript.C, src/apps/builder/RayTraceOptionsDialog.C, tests/raytrace/raytrace_unit.C, tests/apps/raytrace_test.py]
+paths: [src/inv/moiv/ChemDisplayCylinders.C, src/util/genutil/RayTracer.C, include/util/RayTracer.H, src/wxviz/viewer/RayTraceScene.C, include/wxviz/RayTraceScene.H, src/apps/builder/Builder.C, src/apps/builder/BuilderScript.C, src/apps/builder/RayTraceOptionsDialog.C, tests/raytrace/raytrace_unit.C, tests/apps/raytrace_test.py]
 issues: []
 ---
 File > Ray-traced Image (PNG)... and the Builder-script command `raytrace`
@@ -17,7 +17,16 @@ spheres, cylinders and triangles). `RayTraceScene::collect` runs one
   colours meeting in the middle of the visible part, round joints for stick
   and wireframe), and returns PRUNE so its tessellated primitives never come.
   A new display rule in ChemDisplay must be repeated there.
-- `SoSphere` (cell images) becomes an exact sphere; `SoText2` is pruned.
+- `SoSphere` (cell images) becomes an exact sphere; `SoText2` and ChemDisplay
+  atom labels become a 2-D overlay drawn with wxMemoryDC after rendering.
+- Multiple bonds come from `ChemDisplay::getBondPieces` (the same
+  `multiBondParts`/wireframe rules as GL, from `bondAttributes` of the last GL
+  render), so they show only where the view shows them (bond orders appear
+  only with View > Advanced > Show Bond Orders Used by Clean).
+- `SoShapeHints` SOLID with a known vertex order: triangles are back-face
+  culled as GL does, else transparent lobes stack their insides into rings.
+  Isosurface lobe colours are read from the shape's own SoVertexProperty
+  orderedRGBA.
 - Every other shape arrives as triangles (material per vertex index, so
   packed ESP colours work) or line segments (cylinders in their plain colour,
   width from the canvas: `pixel` = view height at the focal distance over the
@@ -26,9 +35,10 @@ spheres, cylinders and triangles). `RayTraceScene::collect` runs one
   volume the camera sets for that aspect (ADJUST_CAMERA); rays go through
   `projectPointToLine` corners, so perspective, orthographic and zoom match.
 
-Not drawn: text and labels (ChemDisplay draws them in GL), residue styles
-(`notes` says so), the selection highlight, multiple-bond cylinders
-(`ECCE_MULTIBOND_CYLINDERS`). Random numbers come from the pixel, so the
+Not drawn: bond labels and residue styles (`notes` says so), the selection
+highlight. `render` runs on worker threads; `RayTraceScene::image` watches
+from the main thread (wxProgressDialog after 0.5 s, Cancel), never touching wx
+from a worker. Random numbers come from the pixel, so the
 picture does not depend on the thread count (the unit test compares 1 and 3).
 A picture larger than the view goes through `MoPanel::renderOnFineGrid` like
 Save Image.
