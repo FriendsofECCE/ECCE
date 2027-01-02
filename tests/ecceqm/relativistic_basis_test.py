@@ -4,7 +4,7 @@
 ECCE-QM has no relativistic Hamiltonian. With x2c-TZVPall, HI came out at
 1.346 A (def2-TZVP: 1.616 A), because the set's contractions belong to the
 X2C Hamiltonian. The library offers such sets (x2c-*, SARC-ZORA/DKH, *-DK,
-*-DKH, ANO-RCC) to every code through the Basis Set Tool, so ai.ecceqm says
+*-DKH) to every code through the Basis Set Tool, so ai.ecceqm says
 so as a generator warning: the Input Checker marks the deck's basis line
 and the launch stops. Sets made for the usual Hamiltonian stay quiet.
 """
@@ -56,7 +56,7 @@ def warnings(err):
 
 def main():
     for name in ("x2c-tzvpall", "x2c-SVPall", "x2c-TZVPPall", "sarc-zora-tzvp", "sarc-dkh-tzvp",
-                 "cc-pVTZ-DK", "aug-cc-pVTZ-DK Diffuse", "DZP-DKH", "ANO-RCC"):
+                 "cc-pVTZ-DK", "aug-cc-pVTZ-DK Diffuse", "DZP-DKH", "SARC2-QZV"):
         rc, deck, err = generate(name)
         w = warnings(err)
         check(rc == 0, "%s: the deck is still written (rc %d)" % (name, rc))
@@ -64,7 +64,8 @@ def main():
         # CalcEd marks the first deck line containing the anchor.
         check(bool(w) and any(w[0][0] in line for line in deck.splitlines() if line.startswith("basis ")),
               "%s: the warning marks the basis line" % name)
-    for name in ("def2-TZVP", "def2-SVP", "6-31G*", "cc-pVDZ", "custom", "STO-3G"):
+    # ANO-RCC works for light elements without DKH; it is not refused.
+    for name in ("def2-TZVP", "def2-SVP", "6-31G*", "cc-pVDZ", "custom", "STO-3G", "ANO-RCC"):
         rc, deck, err = generate(name)
         check(rc == 0 and not warnings(err), "%s: no warning %r" % (name, err))
     if fails:
