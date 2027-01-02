@@ -69,6 +69,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A GROMACS topology's local includes (min.ff/...) are collected on attach and staged flat as folder__SLASH__file (#260)](gromacs-includes-in-folders-travel-flat.md)
 - [GROMACS run settings (defines, residue-name groups, barostat type, extra .mdp lines): model, md.gmxtask, ai.gromacs, and the index file written at launch](gromacs-run-settings-travel-md-gmxtask-ai-launchpp-gensub.md)
 - [GROMACS Run control page (#1483): a view of the task model through md.gmxtask; only changed keys go back](gromacs-run-control-page-is-a-view-of-the-model-1483.md)
+- [An embedded DetailsPanel sets its host's sizer itself: never add it to the host's sizer again](embedded-detailspanel-owns-its-hosts-sizer.md)
 - [Beads (#1202): a dummy atom with a type; isDummy(), and bonds that survive deleteAllBonds](beads-are-dummy-atoms-with-a-type-1202.md)
 - [Excluded nodes (#1401): excludeNodes in CONFIG, checked twice, joined to an own --exclude](excluded-nodes-slurm-1401.md)
 - [Configuration file: new settings under moreSettings, version stays 3](configuration-file-fields.md)
