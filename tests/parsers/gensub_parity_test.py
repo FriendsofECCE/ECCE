@@ -428,6 +428,17 @@ genionRun() {
 '''),
 )
 
+# Divergences in what GENSUB_DUMP_CONFIG and GENSUB_EXPLAIN print (stdout): the
+# submit.site blocks themselves. Kept apart so that no rule for a job script
+# can patch a printed config.
+STDOUT_DIVERGENCES = (
+    # The per-job and per-process memory of the PBS, Moab and LSF blocks.
+    ('A', br'#BSUB -M $memory\n#BSUB -P', br'#BSUB -M $taskMemoryMB\n#BSUB -P'),
+    ('A', b'#PBS -l mem=$memorymb', b'#PBS -l mem=$jobMemorymb'),
+    ('A', b'#MSUB -l mem=$memorymb', b'#MSUB -l mem=$jobMemorymb'),
+)
+DIVERGENCES += STDOUT_DIVERGENCES
+
 
 # A stored example names the computer that made it, which is another one after
 # each regeneration.  The generator only looks up CONFIG.<name> and prints the
@@ -464,7 +475,13 @@ def diverged(case, want, applied):
         if stage == case['stage'] and before in stderr:
             stderr = stderr.replace(before, after)
             applied.add(index)
-    return dict(want, files=files, stderr=encoded(stderr))
+    stdout = base64.b64decode(want['stdout'])
+    first = len(DIVERGENCES)-len(STDOUT_DIVERGENCES)
+    for index, (stage, before, after) in enumerate(STDOUT_DIVERGENCES, first):
+        if stage == case['stage'] and before in stdout:
+            stdout = stdout.replace(before, after)
+            applied.add(index)
+    return dict(want, files=files, stderr=encoded(stderr), stdout=encoded(stdout))
 
 
 def gensub_block(name):
