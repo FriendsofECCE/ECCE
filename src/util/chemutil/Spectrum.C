@@ -313,7 +313,10 @@ void Spectrum::getPosNegMidpointValue(float value, float& red, float& green, flo
          // Set to max (full blue)
          green = red = 0.;
       } else {
-         green = red = 1.0 - ((value + - p_min)/ (range));
+         //  Measured from the midpoint, as the red half is: from p_min,
+         //  just above the midpoint was already half blue, so +0.1 looked
+         //  far stronger than -0.1.
+         green = red = 1.0 - ((value - midpoint) / (range/2.));
       }
    } else {
       // Fix red
