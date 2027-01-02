@@ -9772,9 +9772,9 @@ void CalcMgr::OnOpenExamplesClick( wxCommandEvent& event )
 /**
  * Earlier versions imported each set as a flat project (Examples,
  * Examples_Organic, ...).  A project that carries the example-set marker
- * of an older version loses the calculations whose names are shipped
- * examples; anything else in it is the user's and stays.  A project left
- * empty is removed.  Returns the sets whose project was found, which the
+ * of such a version (8 or earlier) loses the calculations whose names are
+ * shipped examples; anything else in it is the user's and stays.  A project
+ * left empty is removed.  Returns the sets whose project was found, which the
  * first start after an upgrade imports again in the new layout.
  */
 vector<string> CalcMgr::removeOldExamples()
@@ -9793,7 +9793,12 @@ vector<string> CalcMgr::removeOldExamples()
     Resource *res = EDSIFactory::getResource(home.getChild(old.project));
     if (!res) continue;
     const string version = res->getProp(key);
-    if (version.empty() || version == kExampleSetVersion) continue;
+    // Example set 9 brought the new layout; a flat project marked 9 or later
+    // is one this function kept for the user's own calculations, and stays
+    // theirs at every later upgrade.
+    char *end = 0;
+    const long made = strtol(version.c_str(), &end, 10);
+    if (version.empty() || *end != '\0' || made >= 9) continue;
     found.push_back(old.setId);
     //  The tree's items point at these resources: drop them first, or the
     //  refresh below follows them into freed memory (a crash at the first
@@ -12994,6 +12999,9 @@ string CalcMgr::transferTo(bool cut, const EcceURL& dest)
     for (size_t i = 0; i < sources.size(); i++)
       if (sources[i].getParent() == dest) why = "It is already in this folder.";
   }
+  // Move to ends in a copy and a delete of the original (#700).
+  for (size_t i = 0; why.empty() && cut && i < sources.size(); i++)
+    why = activeJobRefusal(EDSIFactory::getResource(sources[i]), "Move");
   if (!why.empty()) return why;
 
   const vector<EcceURL> keep = p_clipboard;
@@ -13111,6 +13119,15 @@ void CalcMgr::paste()
             break;
           }
           continue;     // a move has already removed its source
+        }
+        // A cut is a copy and then a delete of the original, under a job
+        // that writes its results back to it (#700).
+        if (p_deleteAfterPaste) {
+          const string busy = activeJobRefusal(source->getResource(), "Move");
+          if (!busy.empty()) {
+            msg += (msg.empty() ? "" : "\n") + busy;
+            continue;
+          }
         }
         if (!(source->getResource()->copy(newUrl))) {
           msg += source->getResource()->messages();

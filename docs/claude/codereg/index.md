@@ -306,6 +306,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM implicit solvent (CPCM): model, keywords, run types, analytic gradient, EPCM vs ESOLV, validation against ORCA](ecceqm-cpcm-solvent.md)
 - [ECCE-QM IRC (#452 stage 2): Gonzalez-Schlegel, panel keys, oracle](ecceqm-irc-452.md)
 - [Example sets and topics are folders plus set.txt; tree Examples/<Set>/<Topic>/<calc>](example-sets-and-topics-are-data.md) — adding an example is data-only; version 9 upgrade
+- [A flat example project kept at the layout change is the user's](kept-flat-example-project-is-the-users.md) — removeOldExamples sweeps marks <= 8 only
 - [File= properties (GEOMTRACE, MDMSD) are stored last; a long GROMACS log delays them by minutes (#544)](file-parse-properties-are-stored-last.md)
 - [File= entries on the standard output, for imports](file-entries-on-the-standard-output-for-imports.md) — the .edml's primary name is replaced by the imported output; other names are looked for beside it
 - [Batch=yes: many blocks of a long log in one script run (#545)](batch-yes-blocks-stored-together-545.md)
