@@ -4092,6 +4092,9 @@ UNCOVERED = {
 
     #  gaussian-16: theories no fixture uses. These are not suspicious --
     #  each needs a job run at that level of theory.
+    ('gaussian-16.desc', 'NPASPIN'):
+        "Needs an open-shell Pop=NBO/NPA job; the synthetic log in "
+        "g16_npa_open_shell_test.py covers it.",
     ('gaussian-16.desc', 'EMP4SDTQ][EMP4SDTQVEC'): "Needs an MP4(SDTQ) job.",
     ('gaussian-16.desc', 'EMP5][EMP5VEC'): "Needs an MP5 job.",
     ('gaussian-16.desc', 'ECISD][ECISDVEC'): "Needs a CISD job.",
