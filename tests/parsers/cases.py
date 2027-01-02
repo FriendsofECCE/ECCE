@@ -3916,6 +3916,8 @@ KNOWN_SILENT_SCRIPTS = {
     'gaussian-03.null': 'Deliberate no-op (see gaussian-16.null).',
     'nwchem.null': 'Deliberate no-op (see gaussian-16.null).',
     'orca.null': 'Deliberate no-op (see gaussian-16.null).',
+    'orca.cisde': 'Only leaves the excitation energy DE(CIS) for orca.energy, '
+                  'which takes it off the final energy: TE is the ground state.',
     'gaussian-16.geomtrace-input': 'Holds the Input/Z-Matrix block in a side '
                      'file; the Standard block (gaussian-16.geomtrace) or '
                      '"Symmetry turned off" (-flush) publishes it (#498).',

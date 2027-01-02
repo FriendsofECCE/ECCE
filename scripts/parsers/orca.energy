@@ -32,6 +32,7 @@
 import os
 import re
 import sys
+from decimal import Decimal, InvalidOperation
 
 from xtb_parse import configure_streams, scalar
 
@@ -42,6 +43,16 @@ if m:
     value = m.group(1)
     key = sys.argv[1] if len(sys.argv) > 1 else ""
     runtype = sys.argv[2] if len(sys.argv) > 2 else ""
+    # A CIS/TD-DFT run adds the excitation energy of IRoot (orca.cisde):
+    # TE and its trace stay the ground-state energy.
+    try:
+        with open(os.path.join(key, "orcaCisDE"), encoding="utf-8") as stream:
+            deltaE = Decimal(stream.read().strip())
+        os.remove(os.path.join(key, "orcaCisDE"))
+    except (OSError, InvalidOperation):
+        pass
+    else:
+        value = str(Decimal(value) - deltaE)
     # The TS energy of an IRC: the IRC banner starts the path with it (orca.ircpoint).
     if re.search(r"IRC", runtype, re.ASCII | re.IGNORECASE):
         try:

@@ -398,3 +398,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM refine_energy/refine_opt: each member is a full run into a buffer, only the lowest is kept (#1590)](ecce-qm-refine-runs-members-into-buffers.md) - conformer_table with source_rank, refine_failed, .member temp files
 - [ECCE-QM Refine Ensemble reads its members from the staged ensemble.xyz (#1590)](ecce-qm-refine-ensemble-xyz-1590.md)
 - [A stored calculation without THERMOSIGMA gets sigma = 1: G and reaction delta G off by RT ln sigma (#1512)](stored-examples-need-thermosigma-1512.md)
+- [ORCA TD-DFT: FINAL SINGLE POINT ENERGY is the excited state; orca.energy takes DE(CIS) off](orca-tddft-final-energy-is-the-excited-state.md)

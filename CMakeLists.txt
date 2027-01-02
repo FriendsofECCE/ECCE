@@ -10612,6 +10612,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     parsers/orca_mo_split
     parsers/orca_neb_run
     parsers/orca_scan_orbitals
+    parsers/orca_tddft_te
     parsers/xtb_trace_ps
     parsers/mlp_md_results
     basis/gaussian_python_port dialogs/probe
