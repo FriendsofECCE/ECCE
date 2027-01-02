@@ -91,7 +91,8 @@ def main():
         print("== killed in the production of window 2")
         job.start()
         w2 = os.path.join(d, "w02")
-        check(job.until("ECCE-WINDOW 2 .* running production"), "window 2 runs")
+        #  Window 1 runs first: on a loaded host its 6000 steps take minutes.
+        check(job.until("ECCE-WINDOW 2 .* running production", seconds=600), "window 2 runs")
         until = time.time() + 60
         while time.time() < until and job.p.poll() is None and not os.path.exists(w2 + "/state.cpt"):
             time.sleep(0.05)
