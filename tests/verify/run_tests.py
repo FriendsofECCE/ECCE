@@ -68,6 +68,13 @@ CASES = [
                                                       ("GOOD", "charge")]),
     ("g16-ozone-sci.g16in",   "Gaussian-16",      3, [("GOOD", "geometry")]),
     ("g16-gen-basis.g16in",   "Gaussian-16",      3, [("GOOD", "basis")]),
+    #  Words that reach the deck from a dialog choice or a theory name
+    #  rather than from a literal in ai.gauss16: the two-digit point
+    #  group, the solvent model and solvent, a semi-empirical method.
+    ("g16-ethene-pg-smd.g16in", "Gaussian-16",    6, [("GOOD", "route"),
+                                                      ("GOOD", "geometry")]),
+    ("g16-water-pm6.g16in",   "Gaussian-16",      3, [("GOOD", "route"),
+                                                      ("GOOD", "geometry")]),
     #  #1574: a counterpoise deck has a charge and multiplicity pair per
     #  fragment and (Fragment=n) on every atom; both are Gaussian's syntax.
     ("g16-counterpoise.g16in", "Gaussian-16",     6, [("GOOD", "geometry"),
@@ -1082,7 +1089,7 @@ def main():
             continue
         if not any(fixture.startswith(prefix)
                    for prefix in ("g16-water", "g16-gen-basis",
-                                  "g16-ozone", "orca-ethane",
+                                  "g16-ozone", "g16-ethene", "orca-ethane",
                                   "mopac-methane")):
             continue
         _rc, findings = run(fixture, code, 0)

@@ -1,0 +1,12 @@
+%Mem=6GB
+%Chk=g16.chk
+#P RPM6  NoSymm GFInput  Density Pop=(full) 
+
+Water-PM6
+
+0 1 ! charge and multiplicity
+ O     0.00000000     0.03558600     0.00000000
+ H     0.75371700     0.63461300     0.00000000
+ H     -0.75371700     0.63461300     0.00000000
+
+
