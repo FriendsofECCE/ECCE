@@ -606,6 +606,7 @@ public:
   void chooseAndTransfer(bool cut);
   void dragScrollTick();
   void deleteSelection();
+  void deleteUrls(const vector<EcceURL>& selection);
   bool selectionHasSystemFolder();
   string getTreeSelectionName();
   bool getTypeAndState(WxResourceTreeItemData * itemData, 
@@ -629,6 +630,9 @@ public:
   // TreeCtrl drag and drop related functions
   wxDragResult dropInTree( const vector<EcceURL> & urls,
                            wxCoord x, wxCoord y, wxDragResult def );
+  wxDragResult dropOnNode(const vector<EcceURL> & urls,
+                          WxResourceTreeItemData *target, wxDragResult def);
+  void dropFailed(const string& msg, const string& title);
   void enableTreeDropHighlight(bool flag, wxCoord x = 0, wxCoord y = 0);
   bool canDropOnTree(wxCoord x, wxCoord y);
 
@@ -709,6 +713,8 @@ protected:
   bool isCrossTree(const EcceURL& a, const EcceURL& b);
   string copyAcrossTrees(const EcceURL& src, const EcceURL& destFolder,
                          bool move, bool unique, EcceURL& made);
+  string moveByCopy(Resource *res, EcceURL& target);
+  string checkedMoveCopy(Resource *res, EcceURL& target);
   bool refuseAddedLaunch(const vector<EcceURL>& urls);
   void tellRefusal(const string& msg);
 
@@ -795,7 +801,8 @@ protected:
   void startBatch(const vector<LaunchSelected::Row>& rows, bool showReport);
   bool refuseDuringBatch(const string& what);
   bool refuseMoveOfActiveJob(Resource *res, const string& what);
-  string activeJobRefusal(Resource *res, const string& what);
+  string activeJobRefusal(Resource *res, const string& what,
+                          bool fresh = false);
   // Make Workflow... / Move into Workflow > (#807).
   string workflowMoveRefusal(Resource *calc);
   string moveIntoWorkflow(Resource *calc, Session *wf, const string& name,
@@ -988,6 +995,8 @@ protected:
 
   // The last failed paste's text, for the ECCE_TEST_ORGANIZER hook.
   string p_pasteMessage;
+  // Under the "server deleteall" hook: the answer to Delete's question.
+  int p_testDeleteAnswer = 0;
 
   bool p_focusOnTree;
   bool p_menusPending = false;   // MSW: menus rebuilt once per selection

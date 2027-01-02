@@ -629,7 +629,7 @@ WxResourceTreeItemData * WxResourceTreeCtrl::addToTree(const EcceURL & url)
  * @param url The child node's url.
  */
 bool WxResourceTreeCtrl::removeFromTree(const EcceURL & url,
-                                        bool deleteFromServer)
+                                        bool deleteFromServer, string *why)
 {
   // See if the node is in the tree, if not no need to do anything.
   // GDB 2/11/13 pass loadFromServer as true or sometimes the node isn't found
@@ -637,26 +637,28 @@ bool WxResourceTreeCtrl::removeFromTree(const EcceURL & url,
   if (node == 0)
     return true;
 
-  bool ret = true;
-  
-  EcceURL selection = getSelection()->getUrl();
-
   // Find its parent without going back to server.
   WxResourceTreeItemData * parent = getParent(node);
-
-  if (selection == url)
+  const bool selected = getSelection()->getUrl() == url;
+  if (selected)
     SelectItem(parent->GetId());
 
   if (deleteFromServer) {
+    // A failed delete leaves it on disk: the node stays, so the tree does
+    // not claim it is gone.
     Resource * res = node->getResource();
-    ret = res->remove();
+    if (res && !res->remove()) {
+      if (why) *why = res->messages();
+      if (selected) SelectItem(node->GetId());
+      return false;
+    }
   }
   else
     EDSIFactory::removePoolResource(url);
 
   Delete(node->GetId());
 
-  return ret;
+  return true;
 }
 
 

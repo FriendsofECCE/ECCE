@@ -297,3 +297,33 @@ bool TreeCopy::removeTree(const EcceURL& url)
   EDSIFactory::removePoolResource(url);
   return ok;
 }
+
+
+string TreeCopy::compare(const EcceURL& original, const EcceURL& copy)
+{
+  EdsiPtr a = edsiFor(original), b = edsiFor(copy);
+  ResourceMetaDataResult root;
+  vector<MetaDataRequest> none;
+  if (!a || !b || !a->getMetaData(none, root, false))
+    return "the original cannot be read";
+  if (!isDir(root)) {
+    b->setURL(copy);
+    if (!b->exists()) return "the copy is not there";
+    return a->getDataSetSize() == b->getDataSetSize() ? ""
+                                                      : "the copy differs in size";
+  }
+  std::map<string, std::pair<bool, unsigned long> > mine, theirs;
+  string err;
+  listTree(original, "", mine, err);
+  if (!err.empty()) return err + " (the original)";
+  listTree(copy, "", theirs, err);
+  if (!err.empty()) return err + " (the copy)";
+  for (const auto& m : mine) {
+    const auto f = theirs.find(m.first);
+    if (f == theirs.end()) return m.first + " is missing in the copy";
+    if (f->second.first != m.second.first) return m.first + " has the wrong type";
+    if (!m.second.first && f->second.second != m.second.second)
+      return m.first + " has a different size in the copy";
+  }
+  return "";
+}

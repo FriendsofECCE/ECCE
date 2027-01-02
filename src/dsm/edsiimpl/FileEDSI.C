@@ -608,11 +608,18 @@ bool copyFile(const string& from, const string& to)
   if (fd < 0) return false;
   close(fd);
   ofstream out(to.c_str(), std::ios::binary | std::ios::trunc);
+  // Test hook: a read error in the file of that name, at its start.
+  const char *fail = getenv("ECCE_TEST_COPY_READ_FAIL");
+  if (fail && *fail && from.size() >= strlen(fail) &&
+      from.compare(from.size() - strlen(fail), string::npos, fail) == 0)
+    in.setstate(std::ios::badbit);
   char buf[65536];
   while (in.read(buf, sizeof(buf)) || in.gcount() > 0)
     out.write(buf, in.gcount());
   out.close();
-  if (!out) { unlink(to.c_str()); return false; }
+  // A read error ends the loop as the end of the file does: a short copy
+  // must not pass for the file, or a Cut+Paste deletes the original.
+  if (!out || in.bad()) { unlink(to.c_str()); return false; }
   return true;
 }
 
@@ -621,6 +628,8 @@ bool copyFile(const string& from, const string& to)
 bool copyTree(const string& from, const string& to)
 {
   if (!isDirectory(from)) return copyFile(from, to);
+  // A folder that cannot be listed lists as empty.
+  if (access(from.c_str(), R_OK | X_OK) != 0) return false;
   if (mkdir(to.c_str(), 0755) != 0) return false;
   SDirectory dir(from);
   vector<SFile> kids = dir.get_files(false);
@@ -850,7 +859,15 @@ static void appendVirtualMetaData(const string& dir, const MetaStore& store,
 bool FileEDSI::exists(const bool& newUser)
 {
   SFile test(getURL().getPath());
-  return test.exists();
+  errno = ENOENT;
+  if (test.exists()) return true;
+  // Not there, or not known (a folder on the way that cannot be entered):
+  // the message tells a caller that must not take it for gone.
+  if (errno != ENOENT && errno != ENOTDIR)
+    m_msgStack.add("UNABLE_TO_COMPLETE_REQUEST",
+                   ("cannot tell whether " + getURL().getPath() + " exists: " +
+                    strerror(errno)).c_str());
+  return false;
 }
 
 istream* FileEDSI::getDataSubSet(int start_position, int length)
@@ -953,6 +970,10 @@ bool FileEDSI::listCollection(const vector<MetaDataRequest>& requests,
     m_msgStack.add("RESOURCE_NOT_FOUND",dir.path().c_str());
   } else if (!dir.is_dir()) {
     m_msgStack.add("NOT_COLLECTION",dir.path().c_str());
+  } else if (access(dir.path().c_str(), R_OK | X_OK) != 0) {
+    // opendir fails there and the listing would be empty: not the same.
+    m_msgStack.add("UNABLE_TO_COMPLETE_REQUEST",
+                   ("cannot list " + dir.path() + ": " + strerror(errno)).c_str());
   } else {
     vector<SFile> files = dir.get_files(false);
     ret = true;
@@ -1266,7 +1287,11 @@ bool FileEDSI::copyResource(EcceURL& targetURL, EDSIOverwrite overwrite)
   if (!prepareTarget(targetURL, overwrite)) return false;
   string to = trimSlash(targetURL.getPath());
   if (isDirectory(from)) {
+    const bool existed = pathExists(to);
     if (!copyTree(from, to)) {
+      // What this copy made goes again: a half copy left in the folder
+      // looks like a whole calculation.
+      if (!existed && pathExists(to)) SDirectory(to.c_str()).remove();
       m_msgStack.add("UNABLE_TO_WRITE", to.c_str());
       return false;
     }
