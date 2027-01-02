@@ -63,8 +63,11 @@ class NWChem(Generator):
         return self.setline(b'')
 
     # Memory 0 or empty lets NWChem choose: no Memory line at all.
-    # None hands any other value to the template unchanged.
-    def MemorySize(self, value=b''):
+    # None hands any other value to the template unchanged; with no
+    # MemorySize in the .param the tag goes as it always did.
+    def MemorySize(self, value=None):
+        if value is None:
+            return None
         if no_amount(value):
             return self.setline(b'')
         return None
