@@ -454,6 +454,9 @@ class Gensub:
             v['mpiRanks'] = 1
         # The original selects the final component and removes one submit__ prefix.
         v['jobName'] = re.sub('submit__', '', v['submitFile'].split('/')[-1], count=1)[:14]
+        # It goes unquoted into -N/-J directives: a calculation name with a
+        # space or shell character would break them, so those become '_'.
+        v['jobName'] = re.sub(r'[^A-Za-z0-9_.-]', '_', v['jobName'])
         v['metascheduler'] = bool(re.search('Silver', opts.get('Q') or '', re.I | re.ASCII))
         if 'h' in flags:
             sys.stdout.buffer.write(b'gensub -Q <QueueManager> -c <CodeName> -H <Machine> -r <RunDir>\n'
@@ -720,7 +723,8 @@ class Gensub:
         if number(pstr(v['nodes'])) == 0:
             self.fail('Node count is 0: set Nodes to 1 or more', 487)
         vals = dict(v)
-        vals.update(ppn=pstr(number(pstr(v['totalprocs']))/number(pstr(v['nodes']))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='',
+        # Processors per node is a whole count: an uneven split rounds up.
+        vals.update(ppn=pstr(math.ceil(number(pstr(v['totalprocs']))/number(pstr(v['nodes'])))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='',
                     gpus=v['gpus'] or '')
         if number(pstr(v['threads'])) > 1:
             vals.update(tasksPerNode=pint((v['mpiRanks']+number(pstr(v['nodes']))-1)/number(pstr(v['nodes']))), cpusPerTask=v['threads'])

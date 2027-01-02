@@ -196,7 +196,7 @@ Molecule readInput(const std::string& path, Options& opt, RunOptions& run) {
     } else if (key == "irc_step") {
       if (!((run.ircOptions.step = real(value)) > 0)) stop("irc_step is above 0");
     } else if (key == "irc_max_points") {
-      if ((run.ircOptions.max_points = whole(value)) < 1) stop("irc_max_points is 1 or more");
+      if ((run.ircOptions.max_points = whole(value)) < 0) stop("irc_max_points is 0 (automatic) or more");
     } else if (key == "irc_hessian_every") {
       if ((run.ircOptions.hessian_every = whole(value)) < 0) stop("irc_hessian_every is 0 or more");
     } else if (key == "irc_direction") {

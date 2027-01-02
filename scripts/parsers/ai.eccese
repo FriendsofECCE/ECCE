@@ -76,8 +76,10 @@ class EcceSe(Generator):
         if run == b'IRC':
             points = self.value('ES.Runtype.IRC.MaximumStepsValue').strip()
             step = self.value('ES.Runtype.IRC.StepSize').strip()
-            lines.extend([b'irc_max_points ' + (points if re.fullmatch(rb'[1-9]\d*', points) else b'20'),
-                          b'irc_step ' + (step if re.fullmatch(rb'\d*\.?\d+', step) and numeric(step) > 0 else b'0.1'),
+            # 0 or empty: the engine runs to a minimum, its ceiling set by the size.
+            if re.fullmatch(rb'[1-9]\d*', points):
+                lines.append(b'irc_max_points ' + points)
+            lines.extend([b'irc_step ' + (step if re.fullmatch(rb'\d*\.?\d+', step) and numeric(step) > 0 else b'0.1'),
                           b'irc_direction ' + (self.value('ES.Runtype.IRC.Direction').strip().lower() or b'both')])
         if self.value('RunType') == b'Conformer Search':
             for word, key in ((b'conf_window ', 'Window'), (b'conf_starts ', 'Starts')):

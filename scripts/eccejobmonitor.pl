@@ -116,6 +116,13 @@ my $JOB_STATE_RUNNING	= 0x2;
 my $JOB_STATE_DONE	= 0x4;
 my $JOB_STATE_NONE	= 0x8;
 
+# Slurm states of a job that is still alive: a suspended, held or requeued
+# job (or one whose nodes are still booting) waits, a job being signalled or
+# staged out still runs. Neither may be taken for a finished job.
+my @SLURM_ALIVE_WAITING = qw{SUSPENDED STOPPED CONFIGURING REQUEUED
+                             REQUEUE_HOLD REQUEUE_FED RESV_DEL_HOLD};
+my @SLURM_ALIVE_RUNNING = qw{SIGNALING RESIZING STAGE_OUT};
+
 # return values from file checking; cannot conflict with $JOB_STATE_*
 my $FILE_EXISTS_1	= 0x100;
 my $FILE_EXISTS_2	= 0x200;
@@ -2426,6 +2433,16 @@ sub JobCheck
                     &SlurmQueueSend($id);
                     last;
                 }
+                elsif (grep {$state eq $_} @SLURM_ALIVE_WAITING)
+                {
+                    $status = $JOB_STATE_PENDING;
+                    last;
+                }
+                elsif (grep {$state eq $_} @SLURM_ALIVE_RUNNING)
+                {
+                    $status = $JOB_STATE_RUNNING;
+                    last;
+                }
                 elsif (grep {$state eq $_} qw{COMPLETING
 											  COMPLETED})
                 {
@@ -2457,6 +2474,16 @@ sub JobCheck
 				                {
 				                    $status = $JOB_STATE_PENDING;
 				                    &SlurmQueueSend($id);
+				                    last;
+				                }
+				                elsif (grep {$state eq $_} @SLURM_ALIVE_WAITING)
+				                {
+				                    $status = $JOB_STATE_PENDING;
+				                    last;
+				                }
+				                elsif (grep {$state eq $_} @SLURM_ALIVE_RUNNING)
+				                {
+				                    $status = $JOB_STATE_RUNNING;
 				                    last;
 				                }
 				                elsif (grep {$state eq $_} qw{COMPLETING

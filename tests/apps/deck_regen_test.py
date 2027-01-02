@@ -143,6 +143,9 @@ def main():
         os.environ["ECCE_RCOM_LOGMODE"] = "1"
         write = os.environ.get("DECK_REGEN_OUT")
         restorePrefs = fixture.settleUpgradeNotices()
+        # Unasked, the code bar offers only ECCE's own programs; tick the switch targets.
+        restoreCodes = fixture.showCodes(["ORCA", "Gaussian-16", "NWChem", "ECCE-QM"]
+                                         + [code for _, _, code in CASES if code])
         try:
             for label, source, code in CASES:
                 if label in notRun:
@@ -194,6 +197,7 @@ def main():
                           "".join(difflib.unified_diff(lines(want), lines(got),
                                                        "stored", "written", n=0)))
         finally:
+            restoreCodes()
             restorePrefs()
             for var in ("ECCE_LOCAL_DATA", "ECCE_TEST_DIALOG_CLOSE",
                         "ECCE_TEST_DIALOG_ANSWER", "ECCE_RCOM_LOGMODE"):

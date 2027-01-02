@@ -2,7 +2,7 @@
 type: map
 title: "ECCE-QM IRC (#452 stage 2): runtype irc, Gonzalez-Schlegel, output keys the IRC panel reads"
 area: codereg
-paths: ["src/qm/irc.cpp", "src/qm/main.cpp", "src/qm/output.cpp", "scripts/parsers/ecceqm.desc", "scripts/parsers/ecceqm.parse", "scripts/parsers/ai.ecceqm", "scripts/parsers/verifyinput", "scripts/codereg/ecceqmruntype.py", "tests/qm/irc_test.py", "tests/qm/irc_offset_test.py", "tests/qm/irc_sn2_test.py"]
+paths: ["src/qm/irc.cpp", "src/qm/main.cpp", "src/qm/output.cpp", "scripts/parsers/ecceqm.desc", "scripts/parsers/ecceqm.parse", "scripts/parsers/ai.ecceqm", "scripts/parsers/verifyinput", "scripts/codereg/ecceqmruntype.py", "tests/qm/irc_test.py", "tests/qm/irc_offset_test.py", "tests/qm/irc_sn2_test.py", "tests/xtb/irc_size_test.py"]
 issues: [452, 764]
 ---
 `runtype irc` starts from the editor's structure as the transition state:
@@ -10,12 +10,15 @@ Hessian there (the one frequency runs use), then each direction leaves along
 the imaginary mode, Gonzalez-Schlegel steps in mass-weighted Cartesians
 (constrained minimum on a sphere of radius step/2 about a pivot half a step
 downhill, Bofill-updated Hessian, translation and rotation projected out).
-Keywords: `irc_step` (0.1 bohr*sqrt(amu)), `irc_max_points` (20 per
-direction), `irc_direction both|forward|backward`, `irc_hessian_every`.
+Keywords: `irc_step` (0.1 bohr*sqrt(amu)), `irc_max_points` (0 per
+direction: to a minimum under `irc_ceiling`, (5 + atoms)/step points; a number
+is the ceiling; `irc_end forward minimum|ceiling|stopped` in the output), `irc_direction both|forward|backward`, `irc_hessian_every`.
 A direction ends at rms/max gradient 5e-4/2e-3 (ORCA's) once the gradient
 has also fallen to half the largest one met on the path and the last step
 lowered the energy by under 1e-6 Eh (a slowly falling plateau is not a
-minimum, #764), when the energy rises or the downhill direction turns back
+minimum, #764; with irc_max_points 0 that plateau is instead optimised with
+`IrcOptions::finish` and the minimum appended: the Claisen tail falls ~4e-5 Eh a
+point and would need hundreds more, `tests/xtb/irc_size_test.py`), when the energy rises or the downhill direction turns back
 (both bracket a minimum), or at the point limit; neither stop applies before
 5 points. Trap (#764): a start a little off the saddle (another program's TS,
 rounded coordinates) with a soft heavy-atom mode puts the saddle more than one
@@ -34,7 +37,7 @@ the mode is positive; the sign of an eigenvector means nothing.
   in the middle). `begin irc_table` is rewritten after every point
   (`Frequency=last`), the `irc_geometry` blocks come once at the end, in path
   order; an aborted run has the table but no structures.
-* Progress box: `progress irc point=k/N` (N = directions * max points; k is the
+* Progress box: `progress irc point=k/N` (N = directions * irc_ceiling; k is the
   real count. A final line adds `ended: forward 33 points, <reason>; ...`). The stage is named `irc`.
 * A Run type named `IRC`, like ORCA's; not offered for a single atom. No
   constraints or dummy atoms. Step, max points and direction are in the

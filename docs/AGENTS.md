@@ -119,15 +119,15 @@ Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `
 `paneloverlaps` `paneltoggle` `paneoptions` `panesize` `pertab` `pickatom`
 `plane` `plist` `plotheights` `pockets` `pointnotes` `polyhedra` `polymer`
 `popup` `poses` `progress` `propchange` `propertyitem` `pullcsv` `quit`
-`receptor` `refine` `refinecancel` `refinestate` `replacegroup`
+`receptor` `refine` `refinecancel` `refinestate` `refinewait` `replacegroup`
 `replacegroupcalc` `replacegrouplib` `resatoms` `residues` `rotamers`
 `rotationfields` `rows` `rxnenergies` `save` `saveimagemenu` `savemenu`
 `savestate` `savexyz` `scan` `scancalc` `scanclick` `scancompare` `scancsv`
 `scanjoin` `scanlayout` `scanmorse` `scanplayopt` `scanpng` `scanrow`
 `scanstatus` `scanstep` `scanview` `scanxaxis` `scanzero` `scfstep`
 `select_hetero` `select_ligand` `select_protein` `select_within` `selectatoms`
-`selectbonds` `selectelem` `selection` `selectnub` `sethome` `showh`
-`showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
+`selectbonds` `selectelem` `selection` `selectnub` `setelement` `sethome`
+`showh` `showwater` `silentedit` `smiles` `solvate` `specclick` `specfactor`
 `spectrumcsv` `stamp` `stepseries` `stressinfo` `stubs` `surface` `symmetry`
 `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar` `umbrellaanalysis`
 `umbrellaclip` `umbrellacreate` `umbrelladetails` `umbrellaexport`
@@ -2298,7 +2298,10 @@ A TS from one structure is `runtype="Geometry"` (or GeoVib) with
 `ES.Runtype.GeomOpt.SearchFor=Transition State` (input `runtype ts`; frequencies
 always follow), plus `ES.Runtype.TS.Mode` and `ES.Runtype.TS.Follow` (`bond 1 5`);
 `runtype="Transition State (Two Ends)"` takes the product picked as for ECCE-QM
-(`ES.Runtype.TS.Images`, 9); `runtype="IRC"` with `ES.Runtype.IRC.MaximumStepsValue`,
+(`ES.Runtype.TS.Images`, 9); `runtype="IRC"` with `ES.Runtype.IRC.MaximumStepsValue`
+(0, automatic: each direction runs to a minimum, at most (5 + atoms)/step points;
+a small gradient on a still-falling soft tail is finished by an optimisation whose minimum is the last point;
+a number is the ceiling; the output has `irc_end forward|backward minimum|ceiling|stopped`),
 `.StepSize`, `.Direction`. Held coordinates come from the Builder (Geometry), a scan
 from a marked coordinate (Geometry relaxed, Energy rigid). Hessian from gradients
 at every TS step up to 40 atoms (`ts_hessian_every` in the input). Exit status 1
@@ -2645,7 +2648,7 @@ before launching. Crystals are matched by distance alone.
 ECCE-QM limits (#504): `ES.Theory.ECCEQM.MaxIterations` (SCF iterations, 150; deck
 `maxiter`), `ES.Runtype.ECCEQM.MaxSteps` (geometry steps of Geometry, GeoVib and both TS searches,
 per scan point, 100; deck `maxsteps`) and `ES.Runtype.IRC.MaximumStepsValue` (points
-per direction, 20). In a CalcEd script: `details theory` (or `runtype`), then `guiw KEY N`.
+per direction, 0 = automatic: to a minimum, at most (5 + atoms) bohr·√amu; deck `irc_max_points`). In a CalcEd script: `details theory` (or `runtype`), then `guiw KEY N`.
 
 ECCE-QM TS search from reactant and product (#1480): run type `Transition State
 (Two Ends)`, frequencies included. The calculation's own structure is the reactant;
@@ -5216,7 +5219,8 @@ into it. In a script:
   Reconnect or launch again, which copies it without computing.
   `arrived damaged` names any job's file whose copy is larger than the host's.
 - Builder script, Pull Force panel open: `umbrellarunall <eq> <prod> [open]`
-  (range from the page's fields; `open`: with the Launcher) and `umbrellaruns`,
+  (range from the page's fields, which `umbrellafind <spacing> [<from> <to>]`
+  fills as a person would; `open`: with the Launcher) and `umbrellaruns`,
   the table as `number;distance;state;progress;reason;calculation`, rows
   separated by ` | `.
 - State of each window without a window open: the calculation's property

@@ -25,7 +25,7 @@ int name=ES.Runtype.TS.Images label="Points on the path (no TS guess):" default=
 int name=ES.Runtype.ECCESE.MaxSteps label="Maximum steps:" default=200 hard="[1..)" export=1
 
 box label="Reaction Path" when="runtype in @IRC"
-int name=ES.Runtype.IRC.MaximumStepsValue label="Max points per direction:" default=20 hard="[1..)" soft="[1..200]" export=1
+int name=ES.Runtype.IRC.MaximumStepsValue label="Max points per direction (0: automatic):" default=0 hard="[0..)" soft="[0..500]" export=1
 float name=ES.Runtype.IRC.StepSize label="Step (bohr*sqrt(amu)):" default=0.1 hard="(0..)" soft="[0.02..0.5]" export=1
 combo name=ES.Runtype.IRC.Direction label="Direction:" choices="Both|Forward|Backward" default=Both export=1
 

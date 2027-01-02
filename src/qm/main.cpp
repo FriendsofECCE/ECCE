@@ -295,7 +295,8 @@ static int run_one(qm::Input& in, qm::BasisLibrary& lib, std::ostream& os, const
     double step;
     const qm::Mat H0 = derivatives(in.mol, step).hessian;
     auto hess = [&](const qm::Molecule& m) { evaluate(m); double st; return derivatives(m, st).hessian; };
-    const int dirs = in.irc_direction == 0 ? 2 : 1, total = dirs * in.irc.max_points;
+    const int dirs = in.irc_direction == 0 ? 2 : 1,
+              total = dirs * qm::irc_ceiling(in.irc, static_cast<int>(in.mol.atoms.size()));
     std::vector<qm::IrcPoint> back, fwd;
     qm::IrcPoint ts;
     ts.mol = in.mol;
@@ -316,7 +317,9 @@ static int run_one(qm::Input& in, qm::BasisLibrary& lib, std::ostream& os, const
       std::string why;
       std::vector<qm::PointOrbitals>& orb = sign > 0 ? fwd_orb : back_orb;
       look = true;  // the other side ended in its own state
-      qm::irc_path(in.mol, H0, sign, in.irc, evaluate, hess, [&](const qm::IrcPoint& p) {
+      qm::IrcOptions irc = in.irc;
+      irc.finish = in.opt;   // the soft tail optimised as an optimize run would
+      qm::irc_path(in.mol, H0, sign, irc, evaluate, hess, [&](const qm::IrcPoint& p) {
         into.push_back(p);
         if (!same(at_full, p.mol)) evaluate(p.mol);
         if (in.point_orbitals) orb.push_back(qm::point_orbitals(r));
@@ -324,6 +327,7 @@ static int run_one(qm::Input& in, qm::BasisLibrary& lib, std::ostream& os, const
         qm::write_progress_irc(os, ++done, total);
         if (verbose) std::cerr << "irc point s = " << p.s << "  E = " << p.energy << "\n";
       }, &why);
+      os << "irc_end " << (sign > 0 ? "forward" : "backward") << " " << qm::irc_end_word(why) << "\n";
       // done stays the real number of points; a shorter path is reported, not hidden.
       ended += std::string(ended.empty() ? "" : "; ") + (sign > 0 ? "forward" : "backward") + " " +
                std::to_string(into.size()) + " points, " + why;

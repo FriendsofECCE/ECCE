@@ -235,7 +235,7 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     const qm::Molecule ts = inputMol;
     const qm::OptEval e0 = evaluate(ts);
     const qm::Mat H0 = hessian(ts);
-    const int total = (run.ircDirection == 0 ? 2 : 1) * run.ircOptions.max_points;
+    const int total = (run.ircDirection == 0 ? 2 : 1) * qm::irc_ceiling(run.ircOptions, static_cast<int>(ts.atoms.size()));
     std::vector<qm::IrcPoint> back, fwd;
     qm::IrcPoint top;
     top.mol = ts;
@@ -252,11 +252,14 @@ int runAndReport(const Molecule& start, const Options& options, const RunOptions
     const auto walk = [&](int sign, std::vector<qm::IrcPoint>& into) {
       std::string why;
       state.resize(0);
-      qm::irc_path(ts, H0, sign, run.ircOptions, evaluate, hessian, [&](const qm::IrcPoint& p) {
+      qm::IrcOptions irc = run.ircOptions;
+      irc.finish = geo;   // the soft tail optimised as an optimize run would
+      qm::irc_path(ts, H0, sign, irc, evaluate, hessian, [&](const qm::IrcPoint& p) {
         into.push_back(p);
         qm::write_irc_table(os, table());
         qm::write_progress_irc(os, ++done, total);
       }, &why);
+      os << "irc_end " << (sign > 0 ? "forward" : "backward") << " " << qm::irc_end_word(why) << "\n";
       ended += std::string(ended.empty() ? "" : "; ") + (sign > 0 ? "forward" : "backward") + " " +
                std::to_string(into.size()) + " points, " + why;
     };

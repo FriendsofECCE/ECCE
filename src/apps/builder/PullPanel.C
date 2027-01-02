@@ -335,6 +335,13 @@ bool PullPanel::umbrellaFind(double spacing, const wxString& from, const wxStrin
 {
   MdTask *t = pullTask(getCalculation());
   if (!t) { umbrellaSay("This is not a GROMACS Dynamics task."); return false; }
+  //  Run all windows and Create window calculations cut the windows again from
+  //  the fields: a find asked for by a script must leave them as it used them.
+  double shown = 0;
+  if (!p_spacing->GetValue().ToDouble(&shown) || shown != spacing)
+    p_spacing->ChangeValue(wxString::Format("%g", spacing));
+  if (p_from->GetValue() != from) p_from->ChangeValue(from);
+  if (p_to->GetValue() != to) p_to->ChangeValue(to);
   wxBusyCursor wait;
   MiniJson j;
   std::string why;

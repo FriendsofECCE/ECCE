@@ -261,15 +261,17 @@ void ewxTextCtrl::setValueAsDouble(double value, string curFamilyName)
 {
    char buf[120];
    if (p_unitHelper) {
-     string userFamilyName = p_unitHelper->getBaseFamily();
+     // The value is in curFamilyName; the field shows the helper's current
+     // family, so convert into that one (not into or out of the base family).
+     string userFamilyName = p_unitHelper->getFamily();
      UnitFactory& uf = UnitFactory::getInstance();
      UnitFamily& userFamily = uf.getUnitFamily(userFamilyName);
      UnitFamily& curFamily = uf.getUnitFamily(curFamilyName);
 
      if (userFamilyName != curFamilyName) {
        string unitClass = p_unitHelper->getUnitClass();
-       string from = userFamily.get(unitClass);
-       string to = curFamily.get(unitClass);
+       string from = curFamily.get(unitClass);
+       string to = userFamily.get(unitClass);
 
        // Get converter & convert
        UnitConverter& uconv = uf.getUnitConverter(unitClass);

@@ -3482,7 +3482,11 @@ add_test(NAME metal_clean COMMAND metal_clean_test)
 add_executable(crowded_clean_test tests/metal_bonds/crowded_clean_test.C)
 target_link_libraries(crowded_clean_test PRIVATE eccetdat ecceutil)
 add_test(NAME crowded_clean COMMAND crowded_clean_test)
-set_tests_properties(metal_clean crowded_clean PROPERTIES
+# #1616: Clean on complexes read from an MVM file without bond records.
+add_executable(clean_metal_table_test tests/metal_bonds/clean_metal_table_test.C)
+target_link_libraries(clean_metal_table_test PRIVATE eccetdat ecceutil)
+add_test(NAME clean_metal_table COMMAND clean_metal_table_test)
+set_tests_properties(metal_clean crowded_clean clean_metal_table PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 set_tests_properties(metal_bonds PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
@@ -3784,6 +3788,21 @@ if(XVFB_RUN_FOR_GRIDVIEW)
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
                    $<TARGET_FILE:thermo_panel_units_test>)
   set_tests_properties(thermo_panel_units PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+endif()
+
+# tests/units -- a value from another unit family (MD Prepare's box defaults
+# in Angstrom) lands in the family the field shows; needs a display.
+add_executable(text_unit_default_test tests/units/text_unit_default_test.C)
+target_compile_definitions(text_unit_default_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(text_unit_default_test PRIVATE ${wxWidgets_INCLUDE_DIRS})
+target_link_libraries(text_unit_default_test PRIVATE eccewxgui ${wxWidgets_LIBRARIES}
+  eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil
+  ${XercesC_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME text_unit_default
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1280x1024x24 -noreset"
+                   $<TARGET_FILE:text_unit_default_test>)
+  set_tests_properties(text_unit_default PROPERTIES ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 endif()
 
 # tests/queues -- the window that asks for user name, project and run
@@ -8717,6 +8736,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_umbrella_panel PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # The whole umbrella workflow through real launches and the Builder's
+  # panels, on a small ion pair (about 10 min on four threads).
+  add_test(NAME apps_gromacs_umbrella_walk
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/gromacs_umbrella_walk_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_gromacs_umbrella_walk PROPERTIES TIMEOUT 2400 PROCESSORS 4
+                       SKIP_RETURN_CODE 77 LABELS long)
   # Stepping and playing a geometry trace (GROMACS box, ORCA optimisation)
   # keeps a zoomed-in camera; skipped (77) without Xvfb.
   add_test(NAME apps_trace_camera
@@ -9249,6 +9277,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/sge_states_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_sge_states PROPERTIES TIMEOUT 600)
+  # A CONFIGURING or SUSPENDED Slurm job is alive, not finished.
+  add_test(NAME launch_slurm_alive_states
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/slurm_alive_states_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_slurm_alive_states PROPERTIES TIMEOUT 300)
   add_test(NAME launch_machines
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/machines_test.py
@@ -10514,9 +10548,15 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     set_tests_properties(${_name} PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endforeach()
   # 25 windows of 100 ps, each mdrun on 4 threads: 43-53 min on an idle
-  # machine, so the stretched 900 s left no room, and without PROCESSORS a
-  # parallel ctest put other tests on its cores.
-  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+  # machine. Beside other tests its mdrun threads lose their cores and it never
+  # finishes inside the stretched limit, so the full run goes alone and with
+  # the long tests; the suite runs the same pipeline with short windows.
+  set_tests_properties(gromacs_md_umbrella PROPERTIES TIMEOUT 1800 PROCESSORS 4
+                       RUN_SERIAL TRUE LABELS long)
+  add_test(NAME gromacs_md_umbrella_quick
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/gromacs_md/umbrella_test.py --quick)
+  set_tests_properties(gromacs_md_umbrella_quick PROPERTIES TIMEOUT 2400 PROCESSORS 4
+                       SKIP_RETURN_CODE 77)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
   set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
@@ -10680,7 +10720,8 @@ if(TEST gromacs_own_wham)
                "ECCE_NUMERICS=set:$<TARGET_FILE:ecce-numerics>")
 endif()
 # Nor is mdanalysis: these would take that of an ECCE installed on the computer.
-foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella)
+foreach(_t gromacs_umbrella_cut gromacs_umbrella_windows_job gromacs_md_umbrella
+           gromacs_md_umbrella_quick)
   if(TEST ${_t})
     set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT_MODIFICATION
                  "ECCE_MDANALYSIS=set:$<TARGET_FILE:mdanalysis>")
