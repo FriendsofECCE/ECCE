@@ -131,7 +131,7 @@ def gui(work, png):
                 '-20 -10 0 -10 -20 0 0 0 20</vector>\n')
             text = builder(display, url, work / "mixed", png, False)
             require("-0.6667 GPa (-6.6667 kbar)" in text, "mixed pressure")
-            require("Von Mises: 4.3589 GPa; max shear: 2.5000 GPa" in text,
+            require("Von Mises stress: 4.3589 GPa; maximum shear stress: 2.5000 GPa" in text,
                     "mixed shear")
             pattern = r"vector STRESS (\d+) start=(\S+) dir=(\S+) length=(\S+)"
             rows = re.findall(pattern, text)
