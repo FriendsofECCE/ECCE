@@ -5,6 +5,7 @@
 // a transparent pane blends, outlines are black, and the picture does not
 // depend on the number of threads; the looks, depth cueing and the rim of a
 // transparent surface.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -161,24 +162,35 @@ int main()
   check(m.r > 50 && m.g > 50 && m.b < 60, "a half-transparent pane blends with the ball " + str(m));
 
   // A wide transparent pane between the key light and the ball casts no
-  // shadow and hides no sky: the ball looks the same with shadows and
-  // ambient occlusion on, as a viewer lobe never darkens what is behind it.
+  // shadow and hides no sky, as a viewer lobe never darkens what is behind
+  // it: what shadows and occlusion (from the floor) change on the ball is,
+  // seen through the half-transparent pane, half what they change without it.
+  // The pane is unlit, so the floor's occlusion of the pane itself is not
+  // counted.
   Scene sw = ballScene(false, W, H);
   sw.triangles.clear();
+  Scene sn = sw;
   pane.alpha = 0.5f;
+  pane.unlit = true;
   pane.p[0] = Vec3(-20, -20, 2); pane.p[1] = Vec3(20, -20, 2); pane.p[2] = Vec3(0, 20, 2);
   sw.triangles.push_back(pane);
-  std::vector<unsigned char> lit, flat;
+  std::vector<unsigned char> lit, flat, nlit, nflat;
   o = draft(W, H);
   o.shadows = true;
   o.ambientOcclusion = true;
   render(sw, o, lit);
+  render(sn, o, nlit);
   o.shadows = false;
   o.ambientOcclusion = false;
   render(sw, o, flat);
-  const Px pl = at(lit, W, W / 2 - 10, H / 2 - 10), pf = at(flat, W, W / 2 - 10, H / 2 - 10);
-  check(std::abs(pl.r - pf.r) + std::abs(pl.g - pf.g) + std::abs(pl.b - pf.b) <= 30,
-        "a transparent pane casts no shadow on the ball " + str(pl) + " vs " + str(pf));
+  render(sn, o, nflat);
+  const int px = W / 2 - 10, py = H / 2 - 10;
+  const Px pl = at(lit, W, px, py), pf = at(flat, W, px, py);
+  const Px nl = at(nlit, W, px, py), nf = at(nflat, W, px, py);
+  check(std::abs(2 * (pl.r - pf.r) - (nl.r - nf.r)) + std::abs(2 * (pl.g - pf.g) - (nl.g - nf.g)) +
+            std::abs(2 * (pl.b - pf.b) - (nl.b - nf.b)) <= 30,
+        "a transparent pane casts no shadow on the ball " + str(pl) + " vs " + str(pf) +
+            ", without the pane " + str(nl) + " vs " + str(nf));
 
   // A cylinder across the view, in front of the ball.
   Scene sc = ballScene(false, W, H);
@@ -192,17 +204,23 @@ int main()
   const Px cc = at(img, W, W / 2, H / 2);
   check(cc.b > 120 && cc.r < 60, "the cylinder hides the ball's centre " + str(cc));
 
-  // Outlines: the first pixel of the ball from the left on the middle row is black.
+  // Outlines: a line 3 pixels wide is centred on the ball's edge, so on the
+  // middle row a black pixel comes within 3 pixels of the first that is not
+  // background.
   o = draft(W, H);
   o.outlines = true;
-  o.outlineWidth = 1;
+  o.outlineWidth = 3;
   render(so, o, img);
   int x0 = -1;
   for (int x = 0; x < W && x0 < 0; x++) {
     const Px p = at(img, W, x, H / 2);
     if (!(p.r == 0 && p.g == 0 && p.b == 255)) x0 = x;
   }
-  const Px edge = x0 >= 0 ? at(img, W, x0, H / 2) : Px{255, 255, 255};
+  Px edge{255, 255, 255};
+  for (int x = std::max(x0, 0); x0 >= 0 && x < x0 + 3; x++) {
+    const Px p = at(img, W, x, H / 2);
+    if (p.r + p.g + p.b < edge.r + edge.g + edge.b) edge = p;
+  }
   check(x0 > 0 && edge.r < 20 && edge.g < 20 && edge.b < 20,
         "the ball's outline is black " + str(edge));
   check(at(img, W, W / 2, H / 2).r > 120, "inside the outline the ball is red");

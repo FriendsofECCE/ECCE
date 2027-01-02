@@ -53,7 +53,9 @@ RayTraceOptionsDialog::RayTraceOptionsDialog(wxWindow *parent, const raytrace::O
   p_fog = new wxCheckBox(this, wxID_ANY, _("Depth cueing (the back fades)"));
   p_white = new wxCheckBox(this, wxID_ANY, _("White background (else the view's)"));
   p_white->SetValue(white);
-  for (wxCheckBox *b : {p_shadows, p_ao, p_outlines, p_fog, p_white})
+  p_gradient = new wxCheckBox(this, wxID_ANY, _("Light grey gradient background"));
+  p_gradient->SetValue(opt.gradient);
+  for (wxCheckBox *b : {p_shadows, p_ao, p_outlines, p_fog, p_white, p_gradient})
     top->Add(b, 0, wxLEFT | wxRIGHT | wxTOP, 10);
   showOptions(opt);
   p_look->Bind(wxEVT_CHOICE, [this](wxCommandEvent &) {
@@ -91,6 +93,7 @@ raytrace::Options RayTraceOptionsDialog::options() const
   o.ambientOcclusion = p_ao->GetValue();
   o.outlines = p_outlines->GetValue();
   o.depthCue = p_fog->GetValue() ? 0.25f : 0.0f;
+  o.gradient = p_gradient->GetValue();
   return o;
 }
 

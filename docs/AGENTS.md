@@ -1004,7 +1004,7 @@ perspective one (it moves the camera along its axis); the shorter window side
 counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
-`raytrace <path.png> [W H | 1x..4x] [plain|soft|publication] [draft|good|best] [white] [outline] [noshadow] [noao] [fog|nofog] [cancel]`
+`raytrace <path.png> [W H | 1x..4x] [plain|soft|publication] [draft|good|best] [white] [gradient] [outline] [noshadow] [noao] [fog|nofog] [cancel]`
 (Builder script, `ECCE_BUILDER_SCRIPT`; a scene script hands it over) is File >
 Ray-traced Image (PNG)... with its dialog answered: ECCE's own ray tracer
 (`src/util/genutil/RayTracer.C`; no POV-Ray or any other program) draws the
@@ -1014,17 +1014,21 @@ opacity too), read from the ChemDisplay nodes; surfaces, polyhedra, arrows and
 cell-image spheres come from the scene graph (`src/wxviz/viewer/RayTraceScene.C`),
 lines (cell edges, mesh surfaces) as thin cylinders in their plain colour.
 Looks (the dialog's Look choice; the word sets the look first, the other words
-change it): `soft` (the default) has an area key light at the upper left with soft
-shadows, ambient occlusion over a few Angstrom, glossy highlights, a fill light,
+change it): `soft` (the default) has an area key light 45 degrees up and 35 to the left
+of the view, whose soft shadows fall on the neighbouring atoms and bonds, ambient
+occlusion in the crevices, glossy highlights, a weak fill light, a rim light from behind,
 slightly more vivid colours, a denser rim on transparent surfaces and depth cueing
 (`nofog` turns it off); `plain` is lit as the viewer is, no shadows, occlusion or
 fog (a sharp copy of the view); `publication` is soft with outlines and best quality.
 Transparent surfaces cast no shadow and darken nothing, as in the view. Jittered
 supersampling with 1, 16 or 25 samples a pixel for draft, good, best; `outline`
-draws black lines where the depth jumps (2-3 px at twice the view's size).
+draws smooth black lines centred where the depth jumps (2.5 px at 1200 x 900, wider in
+step with larger pictures). The far wall of a transparent surface (its normals facing
+away) is not drawn, so the tint is not doubled.
 Without W H the size is twice the view's (`1x`..`4x` for another multiple; the
 longer side held to 3200 px), as the dialog offers; the background is the view's
-unless `white`. Solid surfaces (isosurface
+unless `white` (the dialog starts with White background on); `gradient` (the dialog's
+Light grey gradient background) fades it from white at the top to a light grey. Solid surfaces (isosurface
 lobes) show only their front faces, as GL culls them; lobe colours come from
 their own packed vertex colours. Multiple bonds are drawn as the view draws them
 (ChemDisplay::getBondPieces), atom labels and SoText2 text as a 2-D overlay.
@@ -1040,8 +1044,9 @@ as the type "Ray-traced image (*.png)", and the Trajectory panel's Output > Form
 has "Ray-traced PNG" (one PNG a frame, `<prefix><step:05>.png`, the soft look at Good quality, the
 viewer's background; not scriptable, no test). Tests: `raytrace_unit` (the renderer on
 scenes with known pixels) and `tests/apps/raytrace_test.py` (the water example);
-`tests/apps/raytrace_look.py` (not a ctest test) draws benzene, ethene, the water
-HOMO and ibuprofen with its surface in every look beside the viewer's picture, to
+`tests/apps/raytrace_look.py` (not a ctest test) draws ibuprofen space-filling, turned
+ball-and-stick and with its surface, the water HOMO and tilted benzene, soft and
+publication at 1200 x 900, beside the viewer's picture and a POV-Ray export (`<name>-pov.pov`), to
 judge by eye; with `ECCE_RAYTRACE_DUMP=<dir>` every ray-traced picture also
 writes its scene there (`raytrace::readScene`), to tune the look outside ECCE.
 

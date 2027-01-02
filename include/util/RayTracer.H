@@ -92,9 +92,10 @@ struct Scene {
 enum Quality { DRAFT, GOOD, BEST };
 
 // PLAIN is lit as the viewer is (a headlight, no shadows): a sharper copy of
-// the view.  SOFT adds an area light with soft shadows, ambient occlusion,
-// glossy highlights and a rim on transparent surfaces, as PyMOL's ray or
-// VMD's Tachyon do; PUBLICATION is SOFT with outlines and more samples.
+// the view.  SOFT adds an area key light from the upper left front whose
+// soft shadows fall on the neighbouring atoms, a weak fill, a rim light,
+// ambient occlusion in the crevices and glossy highlights, as PyMOL's ray
+// or VMD's Tachyon do; PUBLICATION is SOFT with outlines and more samples.
 enum Look { PLAIN, SOFT, PUBLICATION };
 
 struct Options {
@@ -107,7 +108,8 @@ struct Options {
   bool outlines = false;
   float depthCue = 0.25f;     // 0..1: how far the back of the scene fades toward the background
   Vec3 background{1, 1, 1};
-  int threads = 0;            // 0: one per processor
+  bool gradient = false;      // background from white at the top to a light grey below
+  int threads = 0;           // 0: one per processor
   float aoDistance = 0;       // 0: a few Angstrom, less for a very small scene
   int outlineWidth = 0;       // pixels; 0: from the size of the picture
 };

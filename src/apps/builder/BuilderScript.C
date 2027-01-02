@@ -1644,7 +1644,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         unsetenv("ECCE_SAVE_IMAGE_ANSWERS");
       } else if (w[0] == "raytrace" && w.size() >= 2) {
         //  "raytrace <path.png> [W H | 1x..4x] [plain|soft|publication]
-        //  [draft|good|best] [white] [outline] [noshadow] [noao] [fog|nofog]
+        //  [draft|good|best] [white] [gradient] [outline] [noshadow] [noao] [fog|nofog]
         //  [cancel]": File > Ray-traced Image (PNG)... with its dialog answered;
         //  twice the view's size and the soft look unless given.  The look is
         //  set first, the single words change it.  cancel presses Cancel as
@@ -1669,6 +1669,7 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
           raytrace::Quality q;
           if (raytrace::parseQuality(x, q)) opt.quality = q;
           else if (x == "white") white = true;
+          else if (x == "gradient") opt.gradient = true;
           else if (x == "outline" || x == "outlines") opt.outlines = true;
           else if (x == "noshadow" || x == "noshadows") opt.shadows = false;
           else if (x == "noao") opt.ambientOcclusion = false;

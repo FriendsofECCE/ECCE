@@ -99,7 +99,7 @@ void applyLook(Look look, Options &opt)
   opt.ambientOcclusion = look != PLAIN;
   opt.outlines = look == PUBLICATION;
   opt.quality = look == PUBLICATION ? BEST : GOOD;
-  opt.depthCue = look == PLAIN ? 0.0f : 0.25f;
+  opt.depthCue = look == PLAIN ? 0.0f : 0.15f;
 }
 
 namespace {
@@ -206,6 +206,7 @@ private:
   bool p_soft = false;
   Vec3 p_key, p_back;   // towards the key light; towards the camera (orthographic)
   Vec3 p_fill, p_keyU, p_keyV;   // towards the fill light; across the key light's disc
+  Vec3 p_rim;                    // towards the rim light, behind the scene
   Vec3 p_viewDir;
   float p_zNear = 0, p_zFar = 1;   // the scene along p_viewDir, for depth cueing
 
@@ -214,11 +215,12 @@ private:
   bool hitPrim(const Prim &p, const Ray &r, float tmax, Hit &hit) const;
   Surface surfaceAt(const Ray &r, const Hit &h) const;
   float alphaOf(const Hit &h) const;
+  bool backOfTransparent(const Ray &r, const Hit &h) const;
   bool opaqueHit(Ray r, float tmax, Hit &hit, int skipType, unsigned skipIndex) const;
   Vec3 shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 &spec) const;
   float ambientOcclusion(const Vec3 &from, const Vec3 &n, const Hit &h, Rng &rng) const;
   Ray primaryRay(float u, float v) const;
-  Vec3 trace(Ray r, Rng &rng, float *firstT) const;
+  Vec3 trace(Ray r, Rng &rng, const Vec3 &bg) const;
 };
 
 bool hitBox(const Box &b, const Ray &r, const Vec3 &inv, float tmax, float &tnear)
@@ -296,16 +298,20 @@ Tracer::Tracer(const Scene &scene, const Options &opt) : p_scene(scene), p_opt(o
   p_grid = opt.quality == DRAFT ? 1 : (opt.quality == GOOD ? 4 : 5);
   //  With many samples a pixel, a few occlusion and shadow rays a sample
   //  already average out; a draft picture has one sample, so it takes more.
-  p_aoSamples = !opt.ambientOcclusion ? 0 : (p_grid == 1 ? 12 : 2);
-  p_shadowSamples = p_soft && p_grid == 1 ? 4 : 1;
+  p_aoSamples = !opt.ambientOcclusion ? 0 : (p_grid == 1 ? 16 : 6);
+  p_shadowSamples = !p_soft ? 1 : (p_grid == 1 ? 6 : 3);
 
   const Camera &c = scene.camera;
   const Vec3 right = normalize(c.du), up = normalize(c.dv);
   const Vec3 centre = c.corner + c.du * 0.5f + c.dv * 0.5f;
   p_back = c.ortho ? -normalize(c.dir) : normalize(c.eye - centre);
-  p_key = p_soft ? normalize(right * -0.6f + up * 0.7f + p_back * 0.75f)
+  //  Soft: the key light 45 degrees up and 35 to the left of the view, so
+  //  shadows fall on the atoms and bonds below and to the right; the rim
+  //  light from behind and above picks out the outline.
+  p_key = p_soft ? normalize(right * -0.41f + up * 0.71f + p_back * 0.58f)
                  : normalize(right * -0.45f + up * 0.55f + p_back);
   p_fill = normalize(right * 0.6f - up * 0.25f + p_back);
+  p_rim = normalize(right * 0.3f + up * 0.6f - p_back * 0.75f);
   p_keyU = normalize(cross(p_key, up));
   p_keyV = cross(p_keyU, p_key);
   p_viewDir = -p_back;
@@ -475,10 +481,13 @@ bool Tracer::hitPrim(const Prim &p, const Ray &r, float tmax, Hit &hit) const
   const float inv = 1.0f / det;
   const Vec3 tv = r.o - tr.p[0];
   const float u = dot(tv, pv) * inv;
-  if (u < 0 || u > 1) return false;
+  // A little slack closes the cracks between neighbouring triangles, which
+  // rounding leaves open and a ray can slip through.
+  const float tol = 2e-5f;
+  if (u < -tol || u > 1 + tol) return false;
   const Vec3 qv = cross(tv, e1);
   const float v = dot(r.d, qv) * inv;
-  if (v < 0 || u + v > 1) return false;
+  if (v < -tol || u + v > 1 + tol) return false;
   const float t = dot(e2, qv) * inv;
   if (t <= 0 || t >= tmax) return false;
   hit.t = t;
@@ -583,6 +592,16 @@ float Tracer::alphaOf(const Hit &h) const
                              : p_scene.triangles[h.index].alpha);
 }
 
+// A see-through triangle whose own normals face away from the ray: the
+// inside of a closed surface (surfaces come with outward normals).
+bool Tracer::backOfTransparent(const Ray &r, const Hit &h) const
+{
+  const Triangle &t = p_scene.triangles[h.index];
+  if (t.alpha >= 0.99f || t.unlit || !t.hasNormals) return false;
+  const float w0 = 1 - h.u - h.v;
+  return dot(t.n[0] * w0 + t.n[1] * h.u + t.n[2] * h.v, r.d) > 0;
+}
+
 // The first opaque primitive along r.  Transparent ones (orbital lobes, see-
 // through atoms) are passed: they cast no shadow and hide no sky, as in the
 // viewer, where a lobe never darkens what lies behind it.
@@ -667,7 +686,7 @@ Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 
   // across, so shadow edges are soft.
   float key = 0, gloss = 0;
   for (int k = 0; k < p_shadowSamples; k++) {
-    const float rr = 0.2f * std::sqrt(rng.next()), phi = 6.2831853f * rng.next();
+    const float rr = 0.26f * std::sqrt(rng.next()), phi = 6.2831853f * rng.next();
     const Vec3 L = normalize(p_key + p_keyU * (rr * std::cos(phi)) + p_keyV * (rr * std::sin(phi)));
     const float c = dot(s.n, L);
     if (c <= 0) continue;
@@ -680,9 +699,14 @@ Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 
   const float ao = ambientOcclusion(from, s.n, h, rng);
   const float fill = std::max(0.0f, dot(s.n, p_fill));
   const float fillGloss = std::pow(std::max(0.0f, dot(s.n, normalize(p_fill + view))), 40.0f);
-  const float sp = 0.6f * gloss + 0.1f * fillGloss * ao;
+  //  The rim light grazes the edges turned away from the viewer.
+  const float edge = 1 - std::max(0.0f, dot(s.n, view));
+  const float rim = edge * edge * edge * std::max(0.0f, dot(s.n, p_rim) + 0.3f);
+  const float sp = 0.6f * gloss + 0.08f * fillGloss * ao + 0.3f * rim * ao;
   spec = Vec3(sp, sp, sp);
-  const float k = 0.42f * ao * ao + 0.52f * key + 0.2f * fill * (0.3f + 0.7f * ao);
+  //  Occlusion darkens the ambient light fully and the key light a little,
+  //  so the crevices read even where the key light reaches.
+  const float k = 0.3f * ao * std::sqrt(ao) + 0.72f * key * (0.7f + 0.3f * ao) + 0.1f * fill * ao;
   return saturate(s.rgb, 1.2f) * k;
 }
 
@@ -703,20 +727,26 @@ Ray Tracer::primaryRay(float u, float v) const
   return r;
 }
 
-Vec3 Tracer::trace(Ray r, Rng &rng, float *firstT) const
+Vec3 Tracer::trace(Ray r, Rng &rng, const Vec3 &bg) const
 {
   Vec3 acc;
   float T = 1;
   int skipType = -1;
   unsigned skipIndex = 0;
-  if (firstT) *firstT = INF;
-  for (int layer = 0; layer < 16; layer++) {
+  for (int layer = 0; layer < 24; layer++) {
     Hit h;
     if (!closest(r, INF, h, skipType, skipIndex)) {
-      acc += p_opt.background * T;
+      acc += bg * T;
       return acc;
     }
-    if (layer == 0 && firstT) *firstT = h.t;
+    if (p_soft && h.type == TRIANGLE && backOfTransparent(r, h)) {
+      //  The far wall of a see-through surface, seen from inside: drawn, it
+      //  doubles the tint and its highlights float in the middle as patches.
+      r.o = r.o + r.d * (h.t + p_eps);
+      skipType = h.type;
+      skipIndex = h.index;
+      continue;
+    }
     const Surface s = surfaceAt(r, h);
     Vec3 spec;
     Vec3 c = shade(s, r, h, rng, spec);
@@ -725,7 +755,7 @@ Vec3 Tracer::trace(Ray r, Rng &rng, float *firstT) const
       // A Fresnel-like rim: a transparent surface seen edge-on is denser,
       // so its outline reads; the highlight stays nearly full strength.
       const float e = 1 - std::fabs(dot(s.n, r.d));
-      a += (1 - a) * 0.6f * e * e * e;
+      a += (1 - a) * 0.35f * e * e * e;
       c = c * a + spec * std::max(a, 0.8f);
     } else {
       c = (c + spec) * a;
@@ -735,18 +765,20 @@ Vec3 Tracer::trace(Ray r, Rng &rng, float *firstT) const
       float z = (dot(s.p, p_viewDir) - p_zNear) / (p_zFar - p_zNear);
       z = std::min(1.0f, std::max(0.0f, z));
       const float f = std::min(1.0f, p_opt.depthCue) * z * z * (3 - 2 * z);
-      c = c * (1 - f) + p_opt.background * (a * f);
+      c = c * (1 - f) + bg * (a * f);
     }
     acc += c * T;
     T *= 1 - a;
     if (T < 0.004f) return acc;
     // On through the transparent layer; the same convex primitive is not
     // met again on the way out.
-    r.o = s.p;
+    //  A step past a triangle, so its neighbour across the shared edge is
+    //  not met again at once.
+    r.o = h.type == TRIANGLE ? s.p + r.d * p_eps : s.p;
     skipType = h.type;
     skipIndex = h.index;
   }
-  acc += p_opt.background * T;
+  acc += bg * T;
   return acc;
 }
 
@@ -757,6 +789,10 @@ bool Tracer::renderRow(int y, float *rowRgb, float *rowDepth,
   const int g = p_grid;
   for (int x = 0; x < W; x++) {
     if (cancel && cancel->load(std::memory_order_relaxed)) return false;
+    //  The gradient runs from white at the top to a light, slightly cool grey.
+    const float down = (y + 0.5f) / H;
+    const Vec3 bg = p_opt.gradient ? Vec3(1 - 0.15f * down, 1 - 0.14f * down, 1 - 0.12f * down)
+                                   : p_opt.background;
     Rng rng(mix((uint32_t)x * 73856093u ^ mix((uint32_t)y * 19349663u + 0x1234567u)));
     Vec3 sum;
     for (int sy = 0; sy < g; sy++)
@@ -765,7 +801,7 @@ bool Tracer::renderRow(int y, float *rowRgb, float *rowDepth,
         const float jy = g == 1 ? 0.5f : (sy + rng.next()) / g;
         const float u = (x + jx) / W;
         const float v = 1 - (y + jy) / H;
-        sum += trace(primaryRay(u, v), rng, 0);
+        sum += trace(primaryRay(u, v), rng, bg);
       }
     sum = sum * (1.0f / (g * g));
     rowRgb[3 * x] = sum.x;
@@ -780,84 +816,127 @@ bool Tracer::renderRow(int y, float *rowRgb, float *rowDepth,
   return true;
 }
 
-// Vertex normals for meshes drawn with one normal a face (or none), which
-// the soft light would show as facets: each corner takes the area-weighted
-// mean of the faces meeting at its position that bend less than about 35
-// degrees from its own, so the edges of polyhedra stay sharp.
+// Vertex normals from the mesh itself, for the soft looks.  Meshes come
+// with one normal a face, none, or normals from a coarse grid; surface
+// meshes are also a little bumpy from triangle to triangle.  A glossy light
+// shows all of that as facets or square patches, so each vertex takes the
+// area-weighted mean of its faces, smoothed over a few rings of
+// neighbours.  A corner whose face bends more than about 35 degrees from
+// that keeps the mean of its own side only, so polyhedra keep sharp edges.
+// Normals turn to the side the given ones face (outward for surfaces).
 bool smoothNormals(std::vector<Triangle> &tris)
 {
-  auto flat = [](const Triangle &t) {
-    if (!t.hasNormals) return true;
-    return dot(t.n[0], t.n[1]) > 0.9999f && dot(t.n[0], t.n[2]) > 0.9999f;
-  };
-  bool any = false;
-  for (const Triangle &t : tris) any = any || flat(t);
-  if (!any) return false;
   typedef std::tuple<long, long, long> Key;
   auto key = [](const Vec3 &p) {
     return Key(std::lround(p.x * 1e4f), std::lround(p.y * 1e4f), std::lround(p.z * 1e4f));
   };
-  std::vector<Vec3> faceN(tris.size());
-  std::map<Key, std::vector<unsigned>> at;
-  for (unsigned i = 0; i < tris.size(); i++) {
-    if (!flat(tris[i])) continue;
-    faceN[i] = cross(tris[i].p[1] - tris[i].p[0], tris[i].p[2] - tris[i].p[0]);
-    for (int k = 0; k < 3; k++) at[key(tris[i].p[k])].push_back(i);
+  const size_t n = tris.size();
+  std::vector<Vec3> faceN(n);
+  std::vector<unsigned> vid(3 * n, 0);
+  std::map<Key, unsigned> ids;
+  std::vector<std::vector<unsigned>> facesAt;
+  std::vector<char> use(n, 0);
+  for (size_t i = 0; i < n; i++) {
+    const Triangle &t = tris[i];
+    if (t.unlit) continue;
+    Vec3 f = cross(t.p[1] - t.p[0], t.p[2] - t.p[0]);
+    if (!(dot(f, f) > 0)) continue;
+    if (t.hasNormals && dot(f, t.n[0] + t.n[1] + t.n[2]) < 0) f = -f;
+    faceN[i] = f;
+    use[i] = 1;
+    for (int k = 0; k < 3; k++) {
+      auto it = ids.emplace(key(t.p[k]), (unsigned)facesAt.size()).first;
+      if (it->second == facesAt.size()) facesAt.emplace_back();
+      vid[3 * i + k] = it->second;
+      facesAt[it->second].push_back((unsigned)i);
+    }
   }
-  for (unsigned i = 0; i < tris.size(); i++) {
-    if (!flat(tris[i])) continue;
+  if (facesAt.empty()) return false;
+  std::vector<Vec3> V(facesAt.size());
+  for (size_t v = 0; v < V.size(); v++) {
+    Vec3 s;
+    for (unsigned j : facesAt[v]) s += faceN[j];
+    V[v] = normalize(s);
+  }
+  for (int pass = 0; pass < 3; pass++) {
+    std::vector<Vec3> W = V;
+    for (size_t i = 0; i < n; i++) {
+      if (!use[i]) continue;
+      for (int k = 0; k < 3; k++) {
+        const unsigned a = vid[3 * i + k];
+        const unsigned b = vid[3 * i + (k + 1) % 3], c = vid[3 * i + (k + 2) % 3];
+        //  Across a sharp edge the neighbour does not count.
+        if (dot(V[a], V[b]) > 0.8f) W[a] += V[b];
+        if (dot(V[a], V[c]) > 0.8f) W[a] += V[c];
+      }
+    }
+    for (size_t v = 0; v < V.size(); v++) V[v] = normalize(W[v]);
+  }
+  for (size_t i = 0; i < n; i++) {
+    if (!use[i]) continue;
     Triangle &t = tris[i];
     const Vec3 own = normalize(faceN[i]);
     for (int k = 0; k < 3; k++) {
-      Vec3 sum;
-      for (unsigned j : at[key(t.p[k])]) {
-        // Faces wound either way belong to the same surface.
-        const float c = dot(normalize(faceN[j]), own);
-        if (std::fabs(c) > 0.8f) sum += faceN[j] * (c < 0 ? -1.0f : 1.0f);
+      const unsigned v = vid[3 * i + k];
+      Vec3 nv = V[v];
+      if (dot(nv, own) < 0.8f) {
+        Vec3 s;
+        for (unsigned j : facesAt[v])
+          if (dot(normalize(faceN[j]), own) > 0.8f) s += faceN[j];
+        nv = normalize(s);
       }
-      t.n[k] = normalize(sum);
+      t.n[k] = nv;
     }
     t.hasNormals = true;
   }
   return true;
 }
 
-// Black lines on the near side of every jump in depth (silhouettes and
-// overlaps), width pixels wide.
+// Black lines along every jump in depth (silhouettes and overlaps), centred
+// on the jump and about width pixels wide.  Each pixel darkens by how much
+// of the line covers it, from its distance to the nearest jump, so the
+// lines have smooth edges at any width.
 void outline(std::vector<float> &rgb, const std::vector<float> &depth, int W, int H,
-             int width, float jump)
+             float width, float jump)
 {
-  std::vector<unsigned char> edge(W * H, 0);
+  //  Bit k: a jump between the pixel and its neighbour at step[k]; the jump
+  //  lies half way between the two pixel centres.
+  static const int step[4][2] = {{1, 0}, {0, 1}, {1, 1}, {-1, 1}};
+  auto jumps = [&](float a, float b, float scale) {
+    if (a == INF && b == INF) return false;
+    return a == INF || b == INF || std::fabs(a - b) > jump * scale;
+  };
+  std::vector<unsigned char> bits((size_t)W * H, 0);
+  bool any = false;
+  for (int y = 0; y < H; y++)
+    for (int x = 0; x < W; x++)
+      for (int k = 0; k < 4; k++) {
+        const int xx = x + step[k][0], yy = y + step[k][1];
+        if (xx < 0 || xx >= W || yy >= H) continue;
+        if (jumps(depth[(size_t)y * W + x], depth[(size_t)yy * W + xx], k < 2 ? 1.0f : 1.42f)) {
+          bits[(size_t)y * W + x] |= 1 << k;
+          any = true;
+        }
+      }
+  if (!any) return;
+  const float half = 0.5f * width;
+  const int R = (int)std::ceil(half + 1.5f);
   for (int y = 0; y < H; y++)
     for (int x = 0; x < W; x++) {
-      const float d = depth[y * W + x];
-      if (d == INF) continue;
-      bool e = false;
-      for (int dy = -width; dy <= width && !e; dy++)
-        for (int dx = -width; dx <= width && !e; dx++) {
-          if (dx * dx + dy * dy > width * width) continue;
-          const int xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-          const float o = depth[yy * W + xx];
-          if (o == INF || o - d > jump) e = true;
+      float best = INF;
+      for (int yy = std::max(0, y - R); yy <= std::min(H - 1, y + R); yy++)
+        for (int xx = std::max(0, x - R); xx <= std::min(W - 1, x + R); xx++) {
+          const unsigned char b = bits[(size_t)yy * W + xx];
+          if (!b) continue;
+          for (int k = 0; k < 4; k++) {
+            if (!(b & (1 << k))) continue;
+            const float dx = xx + 0.5f * step[k][0] - x, dy = yy + 0.5f * step[k][1] - y;
+            best = std::min(best, dx * dx + dy * dy);
+          }
         }
-      edge[y * W + x] = e;
-    }
-  //  A 3 x 3 box filter softens the stair steps of the one-sample mask; a
-  //  line one pixel wide stays as it is, or it would not be black.
-  const int soft = width >= 2 ? 1 : 0;
-  for (int y = 0; y < H; y++)
-    for (int x = 0; x < W; x++) {
-      int n = 0, on = 0;
-      for (int dy = -soft; dy <= soft; dy++)
-        for (int dx = -soft; dx <= soft; dx++) {
-          const int xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
-          n++;
-          on += edge[yy * W + xx];
-        }
-      const float k = 1 - (float)on / n;
-      for (int c = 0; c < 3; c++) rgb[3 * (y * W + x) + c] *= k;
+      if (best == INF) continue;
+      const float cover = std::min(1.0f, std::max(0.0f, half + 0.5f - std::sqrt(best)));
+      for (int c = 0; c < 3; c++) rgb[3 * ((size_t)y * W + x) + c] *= 1 - cover;
     }
 }
 
@@ -911,7 +990,9 @@ bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &
   }
 
   if (opt.outlines) {
-    const int width = opt.outlineWidth > 0 ? opt.outlineWidth : std::max(2, (int)std::lround(std::min(W, H) / 500.0));
+    //  About 2.5 pixels at 1200 x 900, in step with larger pictures.
+    const float width = opt.outlineWidth > 0 ? (float)opt.outlineWidth
+                                             : std::max(2.5f, std::min(W, H) / 360.0f);
     outline(img, depth, W, H, width, std::max(0.02f * tracer.diameter(), 1e-4f));
   }
   rgb.resize((size_t)W * H * 3);

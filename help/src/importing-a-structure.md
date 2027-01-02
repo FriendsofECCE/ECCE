@@ -638,9 +638,11 @@ Nothing has to be installed, and the picture is the same on Linux, Windows and
 macOS. The dialog asks for:
 
 - **Look**: Soft (the default) lights the molecule with a broad key light from
-  the upper left that casts soft shadows, darkens crevices and contacts by
+  the upper left front, whose soft shadows fall on the neighbouring atoms and
+  bonds, a weak fill light and a rim light from behind; it darkens crevices and contacts by
   ambient occlusion, gives glossy highlights, makes the outline of a
-  transparent surface a little denser and fades the back of the scene toward
+  transparent surface a little denser (its far side is left out, so the tint is
+  not doubled) and fades the back of the scene toward
   the background (depth cueing). Plain is lit as the view is, without shadows:
   a sharp copy of the view. Publication is Soft with black outlines and more
   samples per pixel. Choosing a look sets the boxes below, which can then be
@@ -655,7 +657,9 @@ macOS. The dialog asks for:
 - **Shadows**, **Ambient occlusion**, **Black outlines** (lines where one
   object lies in front of another, or against the background) and **Depth
   cueing**.
-- **White background**; otherwise the background of the view.
+- **White background** (on to begin with); otherwise the background of the
+  view. **Light grey gradient background** fades from white at the top to a
+  light grey at the bottom instead.
 
 The picture follows the view: the display style, radii and colours of the
 atoms, their opacity, orbital and density surfaces with their transparency,

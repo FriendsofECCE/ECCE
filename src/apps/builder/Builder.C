@@ -6953,7 +6953,7 @@ static bool askRayTraceOptions(wxWindow *parent, const wxSize& view, const SbCol
                                raytrace::Options& opt)
 {
   static raytrace::Options last;
-  static bool lastWhite = false, first = true;
+  static bool lastWhite = true, first = true;   // white unless the user picks the view's
   if (first) {
     RayTraceScene::defaultSize(view.GetWidth(), view.GetHeight(), 2, last.width, last.height);
     first = false;
