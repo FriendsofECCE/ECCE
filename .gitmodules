@@ -1,0 +1,3 @@
+[submodule "browser-organizer"]
+	path = browser-organizer
+	url = https://github.com/matthewasplund/ECCE-browser-organizer.git
