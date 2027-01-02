@@ -2308,18 +2308,28 @@ sub JobCheck
             while (<QUERY>)
             {
                 LogMsg "JobCheck: SGE qstat line: $_";
-                if (/^\s*$id/)
+                # The id must end at a blank: job 12 is not job 120.
+                if (/^\s*\Q$id\E\s/)
                 {
                     my $state = (split)[4];
+                    $state = '' unless defined $state;
 
                     &MsgSendUp("SGE job id '$id' in state '$state'");
 
-                    if (grep {$state eq $_} qw{r
-                                               t})
+                    # State letters combine (hqw, Rr, Eqw). Suspended (s, S,
+                    # T) is alive and waits; an error state (E) is neither.
+                    if ($state =~ /E/)
+                    {
+                    }
+                    elsif ($state =~ /[sST]/)
+                    {
+                        $status = $JOB_STATE_PENDING;
+                    }
+                    elsif ($state =~ /[rt]/)
                     {
                         $status = $JOB_STATE_RUNNING;
                     }
-                    elsif (grep {$state eq $_} qw{qw})
+                    elsif ($state =~ /[hqw]/)
                     {
                         $status = $JOB_STATE_PENDING;
                     }

@@ -452,8 +452,9 @@ void ThermodynamicsPanel::OnSpinctrlThermIntegEnsemblesMaxUpdated( wxSpinEvent& 
 void ThermodynamicsPanel::OnTextctrlThermIntegErrorEnter( wxCommandEvent& event )
 {
   // update model
+  // The model holds kJ/mol whatever unit family the field shows.
   getThermodynamicsModel()->setErrorMax(
-          ((ewxTextCtrl*)FindWindow(event.GetId()))->getValueAsDouble());
+          ((ewxTextCtrl*)FindWindow(event.GetId()))->getBaseValueAsDouble());
 
   // update save state
   p_helper->setSaveState(true);
@@ -466,8 +467,9 @@ void ThermodynamicsPanel::OnTextctrlThermIntegErrorEnter( wxCommandEvent& event 
 void ThermodynamicsPanel::OnTextctrlThermIntegDriftEnter( wxCommandEvent& event )
 {
   // update model
+  // The model holds kJ/mol/ps whatever unit family the field shows.
   getThermodynamicsModel()->setDriftMax(
-          ((ewxTextCtrl*)FindWindow(event.GetId()))->getValueAsDouble());
+          ((ewxTextCtrl*)FindWindow(event.GetId()))->getBaseValueAsDouble());
 
   // update save state
   p_helper->setSaveState(true);

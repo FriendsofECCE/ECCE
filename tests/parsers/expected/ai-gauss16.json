@@ -5879,7 +5879,7 @@
     "stdout": ""
   },
   "setting-MemorySize-0": {
-    "file-deck.tpl": "JU1lbT1HQgojUCByaGYvU1RPLTNHIDZEIDEwRiAgTm9TeW1tIEdGSW5wdXQgIFB1bmNoPShNTykgUG9wPShmdWxsKSAKCnBhcml0eQoKMCAxICEgY2hhcmdlIGFuZCBtdWx0aXBsaWNpdHkKIE8gICAgIDAuMCAgICAgMC4wICAgICAwLjAKIE8gICAgIDAuMCAgICAgMC4wICAgICAxLjQKIEggICAgIDAuMCAgICAgMC45ICAgICAtMC4zCiBIICAgICAwLjkgICAgIDAuMCAgICAgMS43CgoK",
+    "file-deck.tpl": "I1AgcmhmL1NUTy0zRyA2RCAxMEYgIE5vU3ltbSBHRklucHV0ICBQdW5jaD0oTU8pIFBvcD0oZnVsbCkgCgpwYXJpdHkKCjAgMSAhIGNoYXJnZSBhbmQgbXVsdGlwbGljaXR5CiBPICAgICAwLjAgICAgIDAuMCAgICAgMC4wCiBPICAgICAwLjAgICAgIDAuMCAgICAgMS40CiBIICAgICAwLjAgICAgIDAuOSAgICAgLTAuMwogSCAgICAgMC45ICAgICAwLjAgICAgIDEuNwoKCg==",
     "file-x.basis": "dXNlUm91dGVDYXJkIFNUTy0zRwo=",
     "file-x.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuMCAwLjAKTyAwLjAgMC4wIDEuNApIIDAuMCAwLjkgLTAuMwpIIDAuOSAwLjAgMS43Cg==",
     "file-x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxCmFubm90YXRpb246IHBhcml0eQpNZW1vcnlTaXplOiAxCk1lbW9yeVNpemU6IAo=",
@@ -5901,6 +5901,15 @@
     "file-x.basis": "dXNlUm91dGVDYXJkIFNUTy0zRwo=",
     "file-x.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuMCAwLjAKTyAwLjAgMC4wIDEuNApIIDAuMCAwLjkgLTAuMwpIIDAuOSAwLjAgMS43Cg==",
     "file-x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxCmFubm90YXRpb246IHBhcml0eQpNZW1vcnlTaXplOiAxCk1lbW9yeVNpemU6IDQK",
+    "rc": "MAo=",
+    "stderr": "",
+    "stdout": ""
+  },
+  "setting-MemorySize-3": {
+    "file-deck.tpl": "I1AgcmhmL1NUTy0zRyA2RCAxMEYgIE5vU3ltbSBHRklucHV0ICBQdW5jaD0oTU8pIFBvcD0oZnVsbCkgCgpwYXJpdHkKCjAgMSAhIGNoYXJnZSBhbmQgbXVsdGlwbGljaXR5CiBPICAgICAwLjAgICAgIDAuMCAgICAgMC4wCiBPICAgICAwLjAgICAgIDAuMCAgICAgMS40CiBIICAgICAwLjAgICAgIDAuOSAgICAgLTAuMwogSCAgICAgMC45ICAgICAwLjAgICAgIDEuNwoKCg==",
+    "file-x.basis": "dXNlUm91dGVDYXJkIFNUTy0zRwo=",
+    "file-x.frag": "IyBmcmFnCm51bV9hdG9tczogNAp0aXRsZTogaDJvMgphdG9tX2luZm86IHN5bWJvbAphdG9tX2xpc3Q6Ck8gMC4wIDAuMCAwLjAKTyAwLjAgMC4wIDEuNApIIDAuMCAwLjkgLTAuMwpIIDAuOSAwLjAgMS43Cg==",
+    "file-x.param": "Q2F0ZWdvcnk6IFNDRgpUaGVvcnk6IFJIRgpSdW5UeXBlOiBFbmVyZ3kKQ2hhcmdlOiAwCkNoZW1TeXMuTXVsdGlwbGljaXR5OiAxCmFubm90YXRpb246IHBhcml0eQpNZW1vcnlTaXplOiAxCk1lbW9yeVNpemU6IDAK",
     "rc": "MAo=",
     "stderr": "",
     "stdout": ""

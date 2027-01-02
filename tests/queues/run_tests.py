@@ -114,7 +114,7 @@ def expectedDirectives(mgr, p, jobname, rundir="/qtest/run"):
         add("#PBS -q %s" % p["queue"], p["queue"])
         add("#PBS -l select=%d:ncpus=%d" % (p["nodes"], ppn))
         add("#PBS -l walltime=%s" % p["wall"], p["wall"])
-        add("#PBS -l mem=%smb" % p["mem"], p["mem"])
+        add("#PBS -l mem=%smb" % (p["mem"] * p["nodes"] if p["mem"] else None), p["mem"])
         add("#PBS -A %s" % p["account"], p["account"])
         out += ["#PBS -j oe", "#PBS -o pbs.out", "#PBS -S /bin/sh"]
     elif mgr == "lsf":
@@ -122,7 +122,7 @@ def expectedDirectives(mgr, p, jobname, rundir="/qtest/run"):
         add("#BSUB -q %s" % p["queue"], p["queue"])
         add("#BSUB -n %d" % p["procs"])
         add("#BSUB -W %s" % p["hrmin"], p["hrmin"])
-        add("#BSUB -M %s" % p["mem"], p["mem"])
+        add("#BSUB -M %sMB" % (p["mem"] * p["nodes"] // p["procs"] if p["mem"] else None), p["mem"])
         add("#BSUB -P %s" % p["account"], p["account"])
         out += ["#BSUB -o %s.out" % jobname, "#BSUB -e %s.err" % jobname,
                 "#BSUB -L /bin/sh"]
@@ -131,7 +131,7 @@ def expectedDirectives(mgr, p, jobname, rundir="/qtest/run"):
         add("#MSUB -q %s" % p["queue"], p["queue"])
         add("#MSUB -l nodes=%d:ppn=%d" % (p["nodes"], ppn))
         add("#MSUB -l walltime=%s" % p["wall"], p["wall"])
-        add("#MSUB -l mem=%smb" % p["mem"], p["mem"])
+        add("#MSUB -l mem=%smb" % (p["mem"] * p["nodes"] if p["mem"] else None), p["mem"])
         add("#MSUB -A %s" % p["account"], p["account"])
         out += ["#MSUB -j oe", "#MSUB -o moab.out"]
     elif mgr == "sge":
@@ -360,6 +360,7 @@ def goldenSuite(args, rep):
         spacedJobName(g, rep)
         unevenNodes(g, rep)
         requestLines(g, rep)
+        memoryPerNode(g, rep)
         threadsPerRank(g, rep)
         realParsers(g, rep, args)
     finally:
@@ -472,6 +473,25 @@ def requestLines(g, rep):
     rep.check(not any("--constraint" in l for l in plain.splitlines()),
               "without -R the script has none")
     rep.done()
+
+
+def memoryPerNode(g, rep):
+    """The Launcher's memory is per node: 16000 MB on 2 nodes of 4 processes
+    is 32000 MB for the job (PBS, Moab mem=), 4000 MB for each process
+    (LSF -M) and stays 16000M for Slurm's per-node --mem."""
+    p = dict(queue="normal", nodes=2, procs=8, wall="1:0:00", hrmin="1:0",
+             mem=16000, account=None)
+    for mgr, line in (("pbs", "#PBS -l mem=32000mb"), ("moab", "#MSUB -l mem=32000mb"),
+                      ("lsf", "#BSUB -M 4000MB"), ("slurm", "#SBATCH --mem=16000M")):
+        rep.row("golden", mgr, "-", "memory per node on 2 nodes")
+        try:
+            got = directiveLines(g.script(mgr, "nwchem", p, name="mem" + mgr), mgr)
+        except RuntimeError as exc:
+            rep.check(False, str(exc))
+            rep.done()
+            continue
+        rep.check(line in got, "%s (directives: %r)" % (line, got))
+        rep.done()
 
 
 CSH_LEFTOVERS = re.compile(

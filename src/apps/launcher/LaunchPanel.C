@@ -2435,10 +2435,11 @@ void LaunchPanel::refreshMemoryLimit(const Queue *slctQueue)
         if (limited && value > vmax)
             value = vmax / 2;
 
-        p_maxMemoryParamEdit->setRange(0, limited ? MemoryUnits::mbToGB(vmax)
-                                                  : MAX_MEMORY_GB);
+        const unsigned int topGB = limited ? MemoryUnits::maxGB(vmax)
+                                           : (unsigned int)MAX_MEMORY_GB;
+        p_maxMemoryParamEdit->setRange(0, topGB);
         p_maxMemoryParamEdit->setRangeVisible(limited);
-        p_maxMemoryParamEdit->setValue(MemoryUnits::mbToGB(value));
+        p_maxMemoryParamEdit->setValue(std::min(MemoryUnits::mbToGB(value), topGB));
         p_maxMemoryParamEdit->setUnitsLabel("GB");
         // The generated layout hides the units label; show it once it has text.
         p_maxMemoryParamEdit->setUnitsVisible(true);

@@ -2062,16 +2062,23 @@ def JobCheck(job_id, q, file_name):
             MsgSendErr(MSG_TYPE_E_WARN, "'%s' failed: %s" % (cmd, _err_str(exc)))
         else:
             gotState = 0
-            pat = re.compile(r'^\s*' + job_id_s, re.ASCII)
+            # The id must end at a blank: job 12 is not job 120.
+            pat = re.compile(r'^\s*' + re.escape(job_id_s) + r'\s', re.ASCII)
             for line in _iter_query_lines(proc):
                 LogMsg('JobCheck: SGE qstat line: %s' % line)
                 if pat.search(line):
                     fields = line.split()
                     state = fields[4] if len(fields) > 4 else ''
                     MsgSendUp("SGE job id '%s' in state '%s'" % (job_id_s, state))
-                    if state in ('r', 't'):
+                    # State letters combine (hqw, Rr, Eqw). Suspended (s, S,
+                    # T) is alive and waits; an error state (E) is neither.
+                    if 'E' in state:
+                        pass
+                    elif re.search(r'[sST]', state):
+                        status = JOB_STATE_PENDING
+                    elif re.search(r'[rt]', state):
                         status = JOB_STATE_RUNNING
-                    elif state == 'qw':
+                    elif re.search(r'[hqw]', state):
                         status = JOB_STATE_PENDING
                     gotState = 1
                     break
