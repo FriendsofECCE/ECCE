@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 #include <thread>
@@ -603,6 +604,12 @@ bool RayTraceScene::image(SGViewer *viewer, const std::string &pngPath,
   std::vector<Label> labels;
   const int refHeight = viewer->GetSize().GetHeight();
   collect(viewer, opt.width, opt.height, refHeight, scene, &notes, &labels);
+  if (const char *dump = getenv("ECCE_RAYTRACE_DUMP")) {
+    //  Test hook: the scene beside the picture's name, for tuning the look.
+    const size_t slash = pngPath.find_last_of("/\\");
+    raytrace::writeScene(scene, std::string(dump) + "/" +
+                                    pngPath.substr(slash == std::string::npos ? 0 : slash + 1) + ".scene");
+  }
 
   //  The picture on worker threads; this thread only watches, so a long
   //  picture shows its progress and can be cancelled.
@@ -650,4 +657,16 @@ bool RayTraceScene::image(SGViewer *viewer, const std::string &pngPath,
   }
   msg = notes;
   return true;
+}
+
+void RayTraceScene::defaultSize(int viewWidth, int viewHeight, int factor, int &width,
+                                int &height)
+{
+  width = std::max(16, factor * viewWidth);
+  height = std::max(16, factor * viewHeight);
+  const int longest = std::max(width, height);
+  if (longest > 3200) {
+    width = std::max(16, (int)std::lround((double)width * 3200 / longest));
+    height = std::max(16, (int)std::lround((double)height * 3200 / longest));
+  }
 }

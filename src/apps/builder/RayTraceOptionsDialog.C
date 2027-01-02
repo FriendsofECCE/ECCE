@@ -16,11 +16,18 @@ RayTraceOptionsDialog::RayTraceOptionsDialog(wxWindow *parent, const raytrace::O
   SetName("RayTraceOptionsDialog");
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
   top->Add(new wxStaticText(this, wxID_ANY,
-               _("A picture of the 3-D view with shadows and soft shading,\n"
-                 "drawn by ECCE itself. Larger pictures and Best take longer.")),
+               _("A picture of the 3-D view drawn by ECCE itself, with soft\n"
+                 "shadows and shading. Larger pictures and Best take longer.")),
            0, wxALL, 10);
 
   wxFlexGridSizer *grid = new wxFlexGridSizer(2, 8, 10);
+  grid->Add(new wxStaticText(this, wxID_ANY, _("Look:")), 0, wxALIGN_CENTER_VERTICAL);
+  p_look = new wxChoice(this, wxID_ANY);
+  p_look->Append(_("Plain (as the viewer, fast)"));
+  p_look->Append(_("Soft (shadows, ambient occlusion)"));
+  p_look->Append(_("Publication (soft, outlines, more samples)"));
+  p_look->SetName("RayTraceLook");
+  grid->Add(p_look);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Width (pixels):")), 0, wxALIGN_CENTER_VERTICAL);
   p_width = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
                            wxSP_ARROW_KEYS, 16, 8000, opt.width);
@@ -36,25 +43,39 @@ RayTraceOptionsDialog::RayTraceOptionsDialog(wxWindow *parent, const raytrace::O
   p_quality->Append(_("Draft (fast, rough edges)"));
   p_quality->Append(_("Good"));
   p_quality->Append(_("Best (slow)"));
-  p_quality->SetSelection(opt.quality == raytrace::DRAFT ? 0 : (opt.quality == raytrace::BEST ? 2 : 1));
   p_quality->SetName("RayTraceQuality");
   grid->Add(p_quality);
   top->Add(grid, 0, wxLEFT | wxRIGHT, 10);
 
   p_shadows = new wxCheckBox(this, wxID_ANY, _("Shadows"));
-  p_shadows->SetValue(opt.shadows);
   p_ao = new wxCheckBox(this, wxID_ANY, _("Ambient occlusion (darker in crevices)"));
-  p_ao->SetValue(opt.ambientOcclusion);
   p_outlines = new wxCheckBox(this, wxID_ANY, _("Black outlines"));
-  p_outlines->SetValue(opt.outlines);
+  p_fog = new wxCheckBox(this, wxID_ANY, _("Depth cueing (the back fades)"));
   p_white = new wxCheckBox(this, wxID_ANY, _("White background (else the view's)"));
   p_white->SetValue(white);
-  for (wxCheckBox *b : {p_shadows, p_ao, p_outlines, p_white})
+  for (wxCheckBox *b : {p_shadows, p_ao, p_outlines, p_fog, p_white})
     top->Add(b, 0, wxLEFT | wxRIGHT | wxTOP, 10);
+  showOptions(opt);
+  p_look->Bind(wxEVT_CHOICE, [this](wxCommandEvent &) {
+    raytrace::Options o = options();
+    const int l = p_look->GetSelection();
+    raytrace::applyLook(l == 0 ? raytrace::PLAIN : (l == 2 ? raytrace::PUBLICATION : raytrace::SOFT), o);
+    showOptions(o);
+  });
 
   wxSizer *buttons = CreateStdDialogButtonSizer(wxOK | wxCANCEL);
   if (buttons) top->Add(buttons, 0, wxEXPAND | wxALL, 10);
   SetSizerAndFit(top);
+}
+
+void RayTraceOptionsDialog::showOptions(const raytrace::Options &opt)
+{
+  p_look->SetSelection(opt.look == raytrace::PLAIN ? 0 : (opt.look == raytrace::PUBLICATION ? 2 : 1));
+  p_quality->SetSelection(opt.quality == raytrace::DRAFT ? 0 : (opt.quality == raytrace::BEST ? 2 : 1));
+  p_shadows->SetValue(opt.shadows);
+  p_ao->SetValue(opt.ambientOcclusion);
+  p_outlines->SetValue(opt.outlines);
+  p_fog->SetValue(opt.depthCue > 0);
 }
 
 raytrace::Options RayTraceOptionsDialog::options() const
@@ -62,11 +83,14 @@ raytrace::Options RayTraceOptionsDialog::options() const
   raytrace::Options o = p_start;
   o.width = p_width->GetValue();
   o.height = p_height->GetValue();
+  const int l = p_look->GetSelection();
+  o.look = l == 0 ? raytrace::PLAIN : (l == 2 ? raytrace::PUBLICATION : raytrace::SOFT);
   const int q = p_quality->GetSelection();
   o.quality = q == 0 ? raytrace::DRAFT : (q == 2 ? raytrace::BEST : raytrace::GOOD);
   o.shadows = p_shadows->GetValue();
   o.ambientOcclusion = p_ao->GetValue();
   o.outlines = p_outlines->GetValue();
+  o.depthCue = p_fog->GetValue() ? 0.25f : 0.0f;
   return o;
 }
 

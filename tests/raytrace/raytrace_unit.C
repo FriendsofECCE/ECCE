@@ -3,7 +3,8 @@
 // ball's centre is red, the top corners are the background, the key light
 // casts a shadow on the floor, the ball is as wide as the camera says,
 // a transparent pane blends, outlines are black, and the picture does not
-// depend on the number of threads.
+// depend on the number of threads; the looks, depth cueing and the rim of a
+// transparent surface.
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -230,6 +231,69 @@ int main()
     check(!ok && m == "cancelled" && out.empty() && pr2.rows.load() < 1600,
           "a picture cancelled while drawing stops (" + std::to_string(pr2.rows.load()) +
               " of 1600 rows)");
+  }
+
+  // Looks: plain is the viewer's (no shadows, occlusion or fog), publication
+  // soft with outlines and more samples; the words parse.
+  {
+    Options l;
+    applyLook(PLAIN, l);
+    check(l.look == PLAIN && !l.shadows && !l.ambientOcclusion && !l.outlines && l.depthCue == 0,
+          "plain has no shadows, occlusion, outlines or depth cueing");
+    applyLook(PUBLICATION, l);
+    check(l.look == PUBLICATION && l.shadows && l.ambientOcclusion && l.outlines &&
+              l.quality == BEST && l.depthCue > 0,
+          "publication is soft with outlines at best quality");
+    Look w;
+    check(parseLook("soft", w) && w == SOFT && !parseLook("shiny", w), "look words parse");
+    check(Options().look == SOFT && Options().shadows && Options().ambientOcclusion,
+          "soft is the default look");
+  }
+
+  // Depth cueing: of two like balls, the far one fades toward the background.
+  {
+    Scene sd;
+    Sphere near, far;
+    near.centre = Vec3(-1.2f, 0, 0);
+    far.centre = Vec3(1.2f, 0, -6);
+    near.rgb = far.rgb = Vec3(0.9f, 0.1f, 0.1f);
+    sd.spheres = {near, far};
+    sd.camera = orthographic(Vec3(0, 0, 6), Vec3(0, 0, 0), Vec3(0, 1, 0), 4.0f, (float)W / H);
+    o = draft(W, H);
+    o.shadows = false;
+    o.depthCue = 0;
+    std::vector<unsigned char> clear, fog;
+    render(sd, o, clear);
+    o.depthCue = 1;
+    render(sd, o, fog);
+    const int xn = W / 2 - (int)(1.2f / 4 * H), xf = W / 2 + (int)(1.2f / 4 * H);
+    const Px n0 = at(clear, W, xn, H / 2), n1 = at(fog, W, xn, H / 2);
+    const Px f0 = at(clear, W, xf, H / 2), f1 = at(fog, W, xf, H / 2);
+    check(f1.b - f0.b > 100 && std::abs(n1.b - n0.b) < 10,
+          "depth cueing fades the far ball only: far " + str(f0) + " -> " + str(f1) +
+              ", near " + str(n0) + " -> " + str(n1));
+  }
+
+  // A transparent ball seen edge-on is denser in the soft look (the rim).
+  {
+    Scene st;
+    Sphere glass;
+    glass.radius = 1.5f;
+    glass.rgb = Vec3(0.1f, 0.8f, 0.1f);
+    glass.alpha = 0.3f;
+    st.spheres.push_back(glass);
+    st.camera = orthographic(Vec3(0, 0, 6), Vec3(0, 0, 0), Vec3(0, 1, 0), 4.0f, (float)W / H);
+    o = draft(W, H);
+    o.shadows = false;
+    o.depthCue = 0;
+    std::vector<unsigned char> soft, plain;
+    render(st, o, soft);
+    o.look = PLAIN;
+    render(st, o, plain);
+    const int xr = W / 2 + (int)(1.45f / 4 * H);
+    const Px s1 = at(soft, W, xr, H / 2), p1 = at(plain, W, xr, H / 2);
+    check(s1.b < p1.b - 20, "a transparent ball's rim is denser in the soft look " + str(s1) +
+                                " vs plain " + str(p1));
   }
 
   // An empty scene is the background; a bad size is refused.

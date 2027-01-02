@@ -6955,8 +6955,7 @@ static bool askRayTraceOptions(wxWindow *parent, const wxSize& view, const SbCol
   static raytrace::Options last;
   static bool lastWhite = false, first = true;
   if (first) {
-    last.width = std::min(4000, std::max(16, 2 * view.GetWidth()));
-    last.height = std::min(4000, std::max(16, 2 * view.GetHeight()));
+    RayTraceScene::defaultSize(view.GetWidth(), view.GetHeight(), 2, last.width, last.height);
     first = false;
   }
   RayTraceOptionsDialog dlg(parent, last, lastWhite);
@@ -7199,8 +7198,9 @@ bool Builder::rayTraceImage(const string& path, const raytrace::Options& opt, st
     fprintf(stderr, "BUILDER: raytrace cancelled\n");
     return false;
   }
-  fprintf(stderr, "BUILDER: raytrace %dx%d %s: %zu primitives, %d samples a pixel, "
-          "%d threads, %.2f s%s%s\n", opt.width, opt.height, raytrace::qualityName(opt.quality),
+  fprintf(stderr, "BUILDER: raytrace %dx%d %s %s: %zu primitives, %d samples a pixel, "
+          "%d threads, %.2f s%s%s\n", opt.width, opt.height, raytrace::lookName(opt.look),
+          raytrace::qualityName(opt.quality),
           stats.primitives, stats.samplesPerPixel, stats.threads, stats.seconds,
           msg.empty() ? "" : "; ", msg.c_str());
   return ok;

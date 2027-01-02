@@ -52,7 +52,7 @@ hold 2
 raytrace {out}/homo-draft.png 480 360 draft
 raytrace {out}/homo-good.png 1200 900 good white
 saveimage {out}/homo-viewer.png 1 white
-raytrace {out}/homo-ray.png good white
+raytrace {out}/homo-ray.png 1x plain white
 """
 
 
@@ -64,11 +64,11 @@ style Ball And Stick
 viewpos 0 0
 atompos 1
 atompos 2
-raytrace {out}/{name}-single-ray.png good white
+raytrace {out}/{name}-single-ray.png 1x plain white
 menu Options|Show Bond Orders Used by Clean
 wait 1000
 saveimage {out}/{name}-viewer.png 1 white
-raytrace {out}/{name}-ray.png good white
+raytrace {out}/{name}-ray.png 1x plain white
 quit
 """
 
@@ -181,7 +181,7 @@ def checkStructure(out, log):
         p.append("no red oxygen (%d px)" % o)
     if k2 < k1 + 60:
         p.append("outline added no black lines (%d -> %d px)" % (k1, k2))
-    if not re.search(r"raytrace 320x240 draft: \d+ primitives, 1 samples a pixel", log):
+    if not re.search(r"raytrace 320x240 soft draft: \d+ primitives, 1 samples a pixel", log):
         p.append("no BUILDER: raytrace log line")
     if os.path.exists(os.path.join(out, "water-cancel.png")) or "BUILDER: raytrace cancelled" not in log:
         p.append("a cancelled picture was written or not reported")
@@ -209,7 +209,7 @@ def checkOrbital(out, log):
         p.append("the 1200x900 picture has %d lobe px, the 480x360 one %d" % (lb2, lb))
     if w2 < 1200 * 900 // 4:
         p.append("the white background is missing in the good picture")
-    m = re.search(r"BUILDER: raytrace 1200x900 good: (\d+) primitives, 4 samples a pixel, "
+    m = re.search(r"BUILDER: raytrace 1200x900 soft good: (\d+) primitives, 16 samples a pixel, "
                   r"(\d+) threads, ([0-9.]+) s", log)
     if not m:
         p.append("no timing line for the good picture")

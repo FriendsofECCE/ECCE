@@ -2,8 +2,9 @@
  * @file
  *
  * ECCE's own ray tracer: exact spheres and cylinders for atoms and bonds,
- * triangle meshes for surfaces, hard shadows from a key light, ambient
- * occlusion, supersampling and optional outlines. No GUI, no third-party
+ * triangle meshes for surfaces, soft shadows from an area light, ambient
+ * occlusion, glossy highlights, depth cueing, supersampling and optional
+ * outlines. No GUI, no third-party
  * library, so the same pictures come out on every platform.
  */
 #ifndef RAYTRACER_H_
@@ -90,18 +91,30 @@ struct Scene {
 
 enum Quality { DRAFT, GOOD, BEST };
 
+// PLAIN is lit as the viewer is (a headlight, no shadows): a sharper copy of
+// the view.  SOFT adds an area light with soft shadows, ambient occlusion,
+// glossy highlights and a rim on transparent surfaces, as PyMOL's ray or
+// VMD's Tachyon do; PUBLICATION is SOFT with outlines and more samples.
+enum Look { PLAIN, SOFT, PUBLICATION };
+
 struct Options {
   int width = 800;
   int height = 600;
+  Look look = SOFT;
   Quality quality = GOOD;
   bool shadows = true;
   bool ambientOcclusion = true;
   bool outlines = false;
+  float depthCue = 0.25f;     // 0..1: how far the back of the scene fades toward the background
   Vec3 background{1, 1, 1};
   int threads = 0;            // 0: one per processor
-  float aoDistance = 0;       // 0: from the size of the scene
+  float aoDistance = 0;       // 0: a few Angstrom, less for a very small scene
   int outlineWidth = 0;       // pixels; 0: from the size of the picture
 };
+
+// Sets the look and what goes with it (shadows, occlusion, outlines,
+// quality, depth cueing); single flags may be changed afterwards.
+void applyLook(Look look, Options &opt);
 
 struct Stats {
   double seconds = 0;
@@ -110,9 +123,11 @@ struct Stats {
   int threads = 0;
 };
 
-// "draft", "good" or "best".
+// "draft", "good" or "best"; "plain", "soft" or "publication".
 bool parseQuality(const std::string &word, Quality &q);
 const char *qualityName(Quality q);
+bool parseLook(const std::string &word, Look &look);
+const char *lookName(Look look);
 
 // Shared with the thread that started render(): rows finished so far, and
 // a request to stop.  render() checks cancel between pixels, so it returns
@@ -127,6 +142,11 @@ struct Progress {
 // (msg "cancelled", rgb left empty).
 bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &rgb,
             Stats *stats = 0, std::string *msg = 0, Progress *progress = 0);
+
+// The scene as raw bytes, readable by the same build only: for tuning the
+// look on a scene taken from ECCE (RayTraceScene, ECCE_RAYTRACE_DUMP).
+bool writeScene(const Scene &scene, const std::string &path);
+bool readScene(Scene &scene, const std::string &path);
 
 }
 

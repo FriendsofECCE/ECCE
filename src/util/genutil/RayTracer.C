@@ -4,9 +4,10 @@
  * A small ray tracer for molecular pictures (see util/RayTracer.H).
  *
  * One bounding volume hierarchy holds every primitive; each picture sample
- * follows its ray through transparent layers, and every layer is lit by a
- * key light from the upper left (shadowed), a fill light from the camera and
- * an ambient term darkened by ambient occlusion, as PyMOL's ray does.
+ * follows its ray through transparent layers.  The plain look lights every
+ * layer as the viewer does; the soft look adds an area key light from the
+ * upper left (soft shadows), a fill light, an ambient term darkened by
+ * ambient occlusion over a few Angstrom, glossy highlights and depth cueing.
  * Random numbers come from the pixel's position, so a picture does not
  * depend on the number of threads.
  */
@@ -15,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <thread>
 
@@ -72,6 +74,30 @@ bool parseQuality(const std::string &word, Quality &q)
 const char *qualityName(Quality q)
 {
   return q == DRAFT ? "draft" : (q == BEST ? "best" : "good");
+}
+
+bool parseLook(const std::string &word, Look &look)
+{
+  if (word == "plain") look = PLAIN;
+  else if (word == "soft") look = SOFT;
+  else if (word == "publication") look = PUBLICATION;
+  else return false;
+  return true;
+}
+
+const char *lookName(Look look)
+{
+  return look == PLAIN ? "plain" : (look == PUBLICATION ? "publication" : "soft");
+}
+
+void applyLook(Look look, Options &opt)
+{
+  opt.look = look;
+  opt.shadows = look != PLAIN;
+  opt.ambientOcclusion = look != PLAIN;
+  opt.outlines = look == PUBLICATION;
+  opt.quality = look == PUBLICATION ? BEST : GOOD;
+  opt.depthCue = look == PLAIN ? 0.0f : 0.25f;
 }
 
 namespace {
@@ -173,8 +199,13 @@ private:
   float p_eps = 1e-6f;
   float p_aoDist = 1;
   int p_grid = 1;
-  int p_aoSamples = 0;
+  int p_aoSamples = 0;       // a hit
+  int p_shadowSamples = 1;   // a hit
+  bool p_soft = false;
   Vec3 p_key, p_back;   // towards the key light; towards the camera (orthographic)
+  Vec3 p_fill, p_keyU, p_keyV;   // towards the fill light; across the key light's disc
+  Vec3 p_viewDir;
+  float p_zNear = 0, p_zFar = 1;   // the scene along p_viewDir, for depth cueing
 
   unsigned build(unsigned node, unsigned start, unsigned end, int depth);
   bool closest(const Ray &r, float tmax, Hit &hit, int skipType, unsigned skipIndex) const;
@@ -182,7 +213,8 @@ private:
   Surface surfaceAt(const Ray &r, const Hit &h) const;
   float alphaOf(const Hit &h) const;
   bool opaqueHit(Ray r, float tmax, Hit &hit, int skipType, unsigned skipIndex) const;
-  Vec3 shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng) const;
+  Vec3 shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 &spec) const;
+  float ambientOcclusion(const Vec3 &from, const Vec3 &n, const Hit &h, Rng &rng) const;
   Ray primaryRay(float u, float v) const;
   Vec3 trace(Ray r, Rng &rng, float *firstT) const;
 };
@@ -254,15 +286,38 @@ Tracer::Tracer(const Scene &scene, const Options &opt) : p_scene(scene), p_opt(o
     build(0, 0, (unsigned)p_prims.size(), 0);
   }
   p_eps = 1e-4f * std::max(p_radius, 1e-3f);
-  p_aoDist = opt.aoDistance > 0 ? opt.aoDistance : 0.4f * std::max(p_radius, 1e-3f);
-  p_grid = opt.quality == DRAFT ? 1 : (opt.quality == GOOD ? 2 : 3);
-  p_aoSamples = !opt.ambientOcclusion ? 0 : (opt.quality == BEST ? 6 : 4);
+  p_soft = opt.look != PLAIN;
+  //  Crevices between atoms and under bonds are a few Angstrom deep; a
+  //  longer reach only greys whole molecules.
+  p_aoDist = opt.aoDistance > 0 ? opt.aoDistance
+                                : std::min(3.5f, std::max(p_radius, 1e-3f));
+  p_grid = opt.quality == DRAFT ? 1 : (opt.quality == GOOD ? 4 : 5);
+  //  With many samples a pixel, a few occlusion and shadow rays a sample
+  //  already average out; a draft picture has one sample, so it takes more.
+  p_aoSamples = !opt.ambientOcclusion ? 0 : (p_grid == 1 ? 12 : 2);
+  p_shadowSamples = p_soft && p_grid == 1 ? 4 : 1;
 
   const Camera &c = scene.camera;
   const Vec3 right = normalize(c.du), up = normalize(c.dv);
   const Vec3 centre = c.corner + c.du * 0.5f + c.dv * 0.5f;
   p_back = c.ortho ? -normalize(c.dir) : normalize(c.eye - centre);
   p_key = normalize(right * -0.45f + up * 0.55f + p_back);
+  p_fill = normalize(right * 0.6f - up * 0.25f + p_back);
+  p_keyU = normalize(cross(p_key, up));
+  p_keyV = cross(p_keyU, p_key);
+  p_viewDir = -p_back;
+  p_zNear = INF;
+  p_zFar = -INF;
+  for (const Prim &p : p_prims)
+    for (int k = 0; k < 8; k++) {
+      const Vec3 q((k & 1) ? p.box.hi.x : p.box.lo.x, (k & 2) ? p.box.hi.y : p.box.lo.y,
+                   (k & 4) ? p.box.hi.z : p.box.lo.z);
+      const float z = dot(q, p_viewDir);
+      p_zNear = std::min(p_zNear, z);
+      p_zFar = std::max(p_zFar, z);
+    }
+  if (!c.ortho) p_zNear = std::max(p_zNear, dot(c.eye, p_viewDir));   // nothing behind the eye is seen
+  if (!(p_zFar > p_zNear)) p_zNear = 0, p_zFar = 1;
 }
 
 unsigned Tracer::build(unsigned node, unsigned start, unsigned end, int depth)
@@ -548,44 +603,84 @@ bool Tracer::opaqueHit(Ray r, float tmax, Hit &hit, int skipType, unsigned skipI
   return false;
 }
 
-Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng) const
+float Tracer::ambientOcclusion(const Vec3 &from, const Vec3 &n, const Hit &h, Rng &rng) const
 {
+  if (p_aoSamples <= 0) return 1;
+  const Vec3 a = std::fabs(n.x) > 0.9f ? Vec3(0, 1, 0) : Vec3(1, 0, 0);
+  const Vec3 t1 = normalize(cross(n, a)), t2 = cross(n, t1);
+  float occ = 0;
+  const float off = rng.next();
+  for (int k = 0; k < p_aoSamples; k++) {
+    // Cosine-weighted directions, stratified in angle.
+    const float phi = 6.2831853f * ((k + off) / p_aoSamples);
+    const float r2 = rng.next();
+    const float sr = std::sqrt(r2);
+    const Vec3 d = normalize(t1 * (std::cos(phi) * sr) + t2 * (std::sin(phi) * sr) +
+                             n * std::sqrt(std::max(0.0f, 1 - r2)));
+    Hit oh;
+    if (opaqueHit(Ray{from, d}, p_aoDist, oh, h.type, h.index)) {
+      // Near occluders count fully, those at the end of the range less.
+      const float f = oh.t / p_aoDist;
+      occ += 1 - f * f;
+    }
+  }
+  return 1 - occ / p_aoSamples;
+}
+
+// Colours a shade more vivid, as the soft look's light greys them a little.
+Vec3 saturate(const Vec3 &c, float s)
+{
+  const float l = 0.3f * c.x + 0.59f * c.y + 0.11f * c.z;
+  auto one = [&](float v) { return std::min(1.0f, std::max(0.0f, l + (v - l) * s)); };
+  return Vec3(one(c.x), one(c.y), one(c.z));
+}
+
+// The diffuse colour; the white highlight goes to spec, so the caller can
+// keep it bright on a transparent surface.
+Vec3 Tracer::shade(const Surface &s, const Ray &r, const Hit &h, Rng &rng, Vec3 &spec) const
+{
+  spec = Vec3();
   if (s.unlit) return s.rgb;
   const Vec3 from = s.p + s.n * p_eps;
+  const Vec3 view = -r.d;
   // A primitive never shadows itself from the lit side; skipping it avoids
   // speckles where a ray grazes its own surface.
-  float lit = std::max(0.0f, dot(s.n, p_key));
   Hit sh;
-  if (lit > 0 && p_opt.shadows && opaqueHit(Ray{from, p_key}, INF, sh, h.type, h.index)) lit = 0;
-  float ao = 1;
-  if (p_aoSamples > 0) {
-    const Vec3 a = std::fabs(s.n.x) > 0.9f ? Vec3(0, 1, 0) : Vec3(1, 0, 0);
-    const Vec3 t1 = normalize(cross(s.n, a)), t2 = cross(s.n, t1);
-    float occ = 0;
-    const float off = rng.next();
-    for (int k = 0; k < p_aoSamples; k++) {
-      // Cosine-weighted directions, stratified in angle.
-      const float phi = 6.2831853f * ((k + off) / p_aoSamples);
-      const float r2 = rng.next();
-      const float sr = std::sqrt(r2);
-      const Vec3 d = normalize(t1 * (std::cos(phi) * sr) + t2 * (std::sin(phi) * sr) +
-                               s.n * std::sqrt(std::max(0.0f, 1 - r2)));
-      Hit oh;
-      if (opaqueHit(Ray{from, d}, p_aoDist, oh, h.type, h.index)) {
-        // Near occluders count fully, those at the end of the range less.
-        occ += 1 - 0.5f * oh.t / p_aoDist;
-      }
-    }
-    ao = 1 - occ / p_aoSamples;
-  }
-  const Vec3 view = -r.d;
-  const float fill = std::max(0.0f, dot(s.n, view));
-  const Vec3 half = normalize(p_key + view);
-  const float spec = lit > 0 ? 0.3f * std::pow(std::max(0.0f, dot(s.n, half)), 40.0f) *
+  if (!p_soft) {
+    // As the viewer: one light, hard shadows only when asked for.
+    float lit = std::max(0.0f, dot(s.n, p_key));
+    if (lit > 0 && p_opt.shadows && opaqueHit(Ray{from, p_key}, INF, sh, h.type, h.index))
+      lit = 0;
+    const float ao = ambientOcclusion(from, s.n, h, rng);
+    const float fill = std::max(0.0f, dot(s.n, view));
+    const Vec3 half = normalize(p_key + view);
+    const float sp = lit > 0 ? 0.3f * std::pow(std::max(0.0f, dot(s.n, half)), 40.0f) *
                                    (lit / std::max(dot(s.n, p_key), 1e-6f))
                              : 0.0f;
-  const float k = 0.22f * ao + 0.62f * lit + 0.28f * fill * (0.5f + 0.5f * ao);
-  return s.rgb * k + Vec3(spec, spec, spec);
+    spec = Vec3(sp, sp, sp);
+    return s.rgb * (0.22f * ao + 0.62f * lit + 0.28f * fill * (0.5f + 0.5f * ao));
+  }
+  // An area light: each sample sees a point of a disc about 12 degrees
+  // across, so shadow edges are soft.
+  float key = 0, gloss = 0;
+  for (int k = 0; k < p_shadowSamples; k++) {
+    const float rr = 0.2f * std::sqrt(rng.next()), phi = 6.2831853f * rng.next();
+    const Vec3 L = normalize(p_key + p_keyU * (rr * std::cos(phi)) + p_keyV * (rr * std::sin(phi)));
+    const float c = dot(s.n, L);
+    if (c <= 0) continue;
+    if (p_opt.shadows && opaqueHit(Ray{from, L}, INF, sh, h.type, h.index)) continue;
+    key += c;
+    gloss += std::pow(std::max(0.0f, dot(s.n, normalize(L + view))), 60.0f);
+  }
+  key /= p_shadowSamples;
+  gloss /= p_shadowSamples;
+  const float ao = ambientOcclusion(from, s.n, h, rng);
+  const float fill = std::max(0.0f, dot(s.n, p_fill));
+  const float fillGloss = std::pow(std::max(0.0f, dot(s.n, normalize(p_fill + view))), 40.0f);
+  const float sp = 0.55f * gloss + 0.12f * fillGloss * ao;
+  spec = Vec3(sp, sp, sp);
+  const float k = 0.36f * ao + 0.56f * key + 0.2f * fill * (0.3f + 0.7f * ao);
+  return saturate(s.rgb, 1.2f) * k;
 }
 
 Ray Tracer::primaryRay(float u, float v) const
@@ -620,8 +715,27 @@ Vec3 Tracer::trace(Ray r, Rng &rng, float *firstT) const
     }
     if (layer == 0 && firstT) *firstT = h.t;
     const Surface s = surfaceAt(r, h);
-    acc += shade(s, r, h, rng) * (T * s.alpha);
-    T *= 1 - s.alpha;
+    Vec3 spec;
+    Vec3 c = shade(s, r, h, rng, spec);
+    float a = s.alpha;
+    if (p_soft && a < 0.99f && !s.unlit) {
+      // A Fresnel-like rim: a transparent surface seen edge-on is denser,
+      // so its outline reads; the highlight stays nearly full strength.
+      const float e = 1 - std::fabs(dot(s.n, r.d));
+      a += (1 - a) * 0.6f * e * e * e;
+      c = c * a + spec * std::max(a, 0.8f);
+    } else {
+      c = (c + spec) * a;
+    }
+    if (p_opt.depthCue > 0 && !s.unlit) {
+      // Depth cueing: the back of the scene fades toward the background.
+      float z = (dot(s.p, p_viewDir) - p_zNear) / (p_zFar - p_zNear);
+      z = std::min(1.0f, std::max(0.0f, z));
+      const float f = std::min(1.0f, p_opt.depthCue) * z * z * (3 - 2 * z);
+      c = c * (1 - f) + p_opt.background * (a * f);
+    }
+    acc += c * T;
+    T *= 1 - a;
     if (T < 0.004f) return acc;
     // On through the transparent layer; the same convex primitive is not
     // met again on the way out.
@@ -741,7 +855,7 @@ bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &
   }
 
   if (opt.outlines) {
-    const int width = opt.outlineWidth > 0 ? opt.outlineWidth : std::max(2, std::min(W, H) / 300);
+    const int width = opt.outlineWidth > 0 ? opt.outlineWidth : std::max(2, (int)std::lround(std::min(W, H) / 500.0));
     outline(img, depth, W, H, width, std::max(0.02f * tracer.diameter(), 1e-4f));
   }
   rgb.resize((size_t)W * H * 3);
@@ -756,6 +870,45 @@ bool render(const Scene &scene, const Options &opt, std::vector<unsigned char> &
     stats->threads = nt;
   }
   return true;
+}
+
+namespace {
+
+template <class T> bool writeVec(FILE *f, const std::vector<T> &v)
+{
+  const uint64_t n = v.size();
+  return fwrite(&n, sizeof n, 1, f) == 1 && (n == 0 || fwrite(v.data(), sizeof(T), n, f) == n);
+}
+
+template <class T> bool readVec(FILE *f, std::vector<T> &v)
+{
+  uint64_t n = 0;
+  if (fread(&n, sizeof n, 1, f) != 1 || n > (1u << 28)) return false;
+  v.resize(n);
+  return n == 0 || fread(v.data(), sizeof(T), n, f) == n;
+}
+
+}
+
+bool writeScene(const Scene &scene, const std::string &path)
+{
+  FILE *f = fopen(path.c_str(), "wb");
+  if (!f) return false;
+  const bool ok = fwrite(&scene.camera, sizeof scene.camera, 1, f) == 1 &&
+                  writeVec(f, scene.spheres) && writeVec(f, scene.cylinders) &&
+                  writeVec(f, scene.triangles);
+  return fclose(f) == 0 && ok;
+}
+
+bool readScene(Scene &scene, const std::string &path)
+{
+  FILE *f = fopen(path.c_str(), "rb");
+  if (!f) return false;
+  const bool ok = fread(&scene.camera, sizeof scene.camera, 1, f) == 1 &&
+                  readVec(f, scene.spheres) && readVec(f, scene.cylinders) &&
+                  readVec(f, scene.triangles);
+  fclose(f);
+  return ok;
 }
 
 }

@@ -51,6 +51,10 @@ class RayTraceScene
     static bool image(SGViewer *viewer, const std::string &pngPath,
                       const raytrace::Options &opt, std::string &msg,
                       raytrace::Stats *stats = 0, Run *run = 0);
+    // A picture factor times the view's size, the longer side held to 3200
+    // pixels (print-sharp at 2x without drawing for minutes).
+    static void defaultSize(int viewWidth, int viewHeight, int factor, int &width,
+                            int &height);
     // Where a point of the scene lands in a width x height picture of the
     // camera, in pixels from the top left.  False behind the eye.
     static bool project(const raytrace::Camera &cam, const raytrace::Vec3 &p, int width,

@@ -202,6 +202,7 @@
 #include "tdat/TPerTab.H"
 #include "MiniPerTab.H"
 #include "util/RayTracer.H"
+#include "wxviz/RayTraceScene.H"
 #include "ElementChooser.H"
 #include "FragmentFromCalc.H"
 #include "viz/VRVector.H"
@@ -1642,29 +1643,41 @@ void Builder::prepareScript(ScriptState *st, wxTimer *timer)
         OnSaveImageClick(ev);
         unsetenv("ECCE_SAVE_IMAGE_ANSWERS");
       } else if (w[0] == "raytrace" && w.size() >= 2) {
-        //  "raytrace <path.png> [W H] [draft|good|best] [white] [outline]
-        //  [noshadow] [noao] [cancel]": File > Ray-traced Image (PNG)... with its
-        //  dialog answered; the view's size and Good unless given.
-        //  cancel presses Cancel as soon as the first row is done.
+        //  "raytrace <path.png> [W H | 1x..4x] [plain|soft|publication]
+        //  [draft|good|best] [white] [outline] [noshadow] [noao] [fog|nofog]
+        //  [cancel]": File > Ray-traced Image (PNG)... with its dialog answered;
+        //  twice the view's size and the soft look unless given.  The look is
+        //  set first, the single words change it.  cancel presses Cancel as
+        //  soon as the first row is done.
         raytrace::Options opt;
         const wxSize sz = p_viewer->GetSize();
         bool cancel = false;
-        opt.width = sz.GetWidth();
-        opt.height = sz.GetHeight();
+        int factor = 2;
         bool white = false;
         std::vector<int> nums;
+        std::vector<std::string> flags;
         std::string bad;
         for (size_t i = 2; i < w.size(); i++) {
-          raytrace::Quality q;
-          if (!w[i].empty() && w[i][0] >= '0' && w[i][0] <= '9') nums.push_back(atoi(w[i].c_str()));
-          else if (raytrace::parseQuality(w[i], q)) opt.quality = q;
-          else if (w[i] == "white") white = true;
-          else if (w[i] == "outline" || w[i] == "outlines") opt.outlines = true;
-          else if (w[i] == "noshadow" || w[i] == "noshadows") opt.shadows = false;
-          else if (w[i] == "noao") opt.ambientOcclusion = false;
-          else if (w[i] == "cancel") cancel = true;
-          else bad = w[i];
+          raytrace::Look look;
+          const std::string &x = w[i];
+          if (x.size() == 2 && x[1] == 'x' && x[0] >= '1' && x[0] <= '4') factor = x[0] - '0';
+          else if (!x.empty() && x[0] >= '0' && x[0] <= '9') nums.push_back(atoi(x.c_str()));
+          else if (raytrace::parseLook(x, look)) raytrace::applyLook(look, opt);
+          else flags.push_back(x);
         }
+        for (const std::string &x : flags) {
+          raytrace::Quality q;
+          if (raytrace::parseQuality(x, q)) opt.quality = q;
+          else if (x == "white") white = true;
+          else if (x == "outline" || x == "outlines") opt.outlines = true;
+          else if (x == "noshadow" || x == "noshadows") opt.shadows = false;
+          else if (x == "noao") opt.ambientOcclusion = false;
+          else if (x == "fog") opt.depthCue = 0.25f;
+          else if (x == "nofog") opt.depthCue = 0;
+          else if (x == "cancel") cancel = true;
+          else bad = x;
+        }
+        RayTraceScene::defaultSize(sz.GetWidth(), sz.GetHeight(), factor, opt.width, opt.height);
         if (nums.size() == 2) {
           opt.width = nums[0];
           opt.height = nums[1];
