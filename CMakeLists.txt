@@ -5529,6 +5529,10 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_geomtrace_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  # What an example's note says about its dipole moment matches DIPOLE.
+  add_test(NAME apps_examples_dipole_notes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_dipole_notes_test.py)
   # Structure Library > Ligands attach to a metal's nub in the Builder
   # (ECCE_BUILDER_SCRIPT select/selectnub/libatom/bonds).
   add_test(NAME apps_ligands
